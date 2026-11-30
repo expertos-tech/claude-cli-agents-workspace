@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests of scripts/docker-network.py, check (with its boxes A and C), session-start and setup, end to end: a fake docker (fake-docker.py, through
+# Tests of scripts/docker-network.py, check (with its boxes A and C), session-start, setup, fix and guard (and the guard
+# of sonar.sh up), end to end: a fake docker (fake-docker.py, through
 # AIWP_NET_DOCKER), the machine's networks from a JSON fixture (AIWP_NET_HOST_JSON), a fake daemon.json and Colima
 # folder, a fake sudo and a fake restart, a workspace root of its own (CLAUDE_PROJECT_DIR) for the language. Never the
 # real Docker, its configuration or the machine's network.
@@ -613,6 +614,247 @@ test_setup_refuses_a_broken_daemon_json() {
   has "is not valid JSON"
   [ "$(cat "$AIWP_NET_DAEMON_JSON")" = '{not json' ]; check "left as it was" $?
   not_called restart
+}
+
+# --- fix (BR-5, AC-4, AC-5)
+
+# Succeeds when the fake engine still has a network of that name.
+has_network() {
+  "$PY3" -I -c 'import json, sys
+sys.exit(0 if any(n["Name"] == sys.argv[2] for n in json.load(open(sys.argv[1]))["networks"]) else 1)' "$FAKE_DOCKER_STATE" "$1"
+}
+
+test_fix_without_docker_or_conflict_changes_nothing() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  run_mod fix
+  rc_is 0
+  has "ok: no Docker engine answers; nothing to fix"
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' "[$(net agent_1120-acme_edge "$ID_EDGE" 10.213.4.0/24 agent_1120-acme)]"
+  run_mod fix
+  rc_is 0
+  has "ok: Docker's address pools 10.213.0.0/16 (size 24) and its 1 networks collide"
+  ! grep -q 'compose\|network rm' "$FAKE_DOCKER_LOG"; check "nothing removed" $?
+  absent "$AIWP_NET_DAEMON_JSON"
+}
+
+test_fix_removes_the_copy_network_and_moves_the_pools() {
+  fixture
+  mkdir -p "$T/etc"
+  printf '{"runtimes": {"nvidia": {"path": "nvidia-container-runtime"}}}\n' >"$AIWP_NET_DAEMON_JSON"
+  incident 'null'
+  run_mod fix --yes
+  rc_is 0
+  has "down: the task copy agent_1120-acme (docker compose -p agent_1120-acme down; its volumes and images kept)"
+  has "removed: the network agent_1120-acme_edge (192.168.0.0/20) of the task copy agent_1120-acme"
+  has "set: Docker's address pools are 10.213.0.0/16 in /24 blocks"
+  has "ok: Docker's address pools 10.213.0.0/16 (size 24) and its 0 networks collide with no network of this machine"
+  grep -qx 'compose -p agent_1120-acme down' "$FAKE_DOCKER_LOG"; check "the group down, never -v" $?
+  ! has_network agent_1120-acme_edge; check "the copy's network is gone" $?
+  [ "$(pools_of "$AIWP_NET_DAEMON_JSON")" = '[{"base": "10.213.0.0/16", "size": 24}]' ]; check "the pool written" $?
+  grep -q nvidia-container-runtime "$AIWP_NET_DAEMON_JSON"; check "the runtime kept" $?
+  called restart
+  run_mod check
+  rc_is 0
+  # Again: nothing more to do.
+  : >"$FAKE_DOCKER_LOG"
+  : >"$T/calls"
+  run_mod fix --yes
+  rc_is 0
+  has "ok: Docker's address pools 10.213.0.0/16"
+  ! grep -q 'compose\|network rm' "$FAKE_DOCKER_LOG"; check "idempotent: nothing removed" $?
+  not_called restart
+}
+
+test_fix_keeps_and_names_another_project_network() {
+  fixture
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' \
+    "[$(net agent_1120-acme_edge "$ID_EDGE" 192.168.0.0/20 agent_1120-acme), $(net billing_default "$ID_OTHER" 192.168.0.0/24 billing)]"
+  run_mod fix
+  rc_is 1
+  has "removed: the network agent_1120-acme_edge (192.168.0.0/20) of the task copy agent_1120-acme"
+  has "kept: the Docker network billing_default (192.168.0.0/24, compose project billing) is not a task copy's, so the fix never removes it. Stop its containers (docker ps --filter network=billing_default), then remove it: docker network rm billing_default"
+  has "conflict: the Docker network billing_default (192.168.0.0/24, compose project billing) overlaps"
+  has "error: conflicts remain: remove the networks of other projects named above"
+  ! grep -q 'compose -p billing\|network rm billing\|network rm abcdef' "$FAKE_DOCKER_LOG"; check "another project untouched" $?
+  has_network billing_default; check "another project's network still there" $?
+  ! has_network agent_1120-acme_edge; check "the copy's network gone" $?
+  not_called restart
+  # The person removed it: the fix, then the check, pass.
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' '[]'
+  run_mod fix
+  rc_is 0
+  run_mod check
+  rc_is 0
+  # A label that only looks like a copy's (no agent_<MMDD>-<slug>) is another project's.
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' "[$(net agent_side "$ID_OTHER" 192.168.0.0/24 agent_side)]"
+  run_mod fix
+  rc_is 1
+  has "kept: the Docker network agent_side (192.168.0.0/24, compose project agent_side) is not a task copy's"
+  ! grep -q 'compose -p agent_side' "$FAKE_DOCKER_LOG"; check "never taken down" $?
+}
+
+test_fix_reports_a_copy_network_it_cannot_remove() {
+  fixture
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' "[$(net agent_1120-acme_edge "$ID_EDGE" 192.168.0.0/20 agent_1120-acme)]"
+  "$PY3" -I -c 'import json, sys
+state = json.load(open(sys.argv[1]))
+state["networks"][0]["busy"] = True
+json.dump(state, open(sys.argv[1], "w"))' "$FAKE_DOCKER_STATE"
+  FAKE_DOCKER_DOWN_FAILS=1 run_mod fix
+  rc_is 1
+  has "attention: docker compose -p agent_1120-acme down failed: compose down failed"
+  has "error: the network agent_1120-acme_edge (192.168.0.0/20) of the task copy agent_1120-acme stays: Error response from daemon"
+  has "conflict: the Docker network agent_1120-acme_edge"
+}
+
+test_fix_needing_the_password_runs_nothing() {
+  fixture
+  mkdir -p "$T/etc"
+  echo '{"debug": true}' >"$AIWP_NET_DAEMON_JSON"
+  chmod 444 "$AIWP_NET_DAEMON_JSON"
+  incident 'null'
+  CLAUDECODE=1 run_mod fix --yes
+  rc_is 3
+  has "needs your administrator password"
+  has "  aiwp network --fix"
+  ! grep -q 'compose\|network rm' "$FAKE_DOCKER_LOG"; check "no network removed" $?
+  has_network agent_1120-acme_edge; check "the copy's network still there" $?
+  [ "$(cat "$AIWP_NET_DAEMON_JSON")" = '{"debug": true}' ]; check "nothing written" $?
+  not_called sudo
+  not_called restart
+  lang português
+  CLAUDECODE=1 run_mod fix --yes
+  rc_is 3
+  has "Esta correção mexe na configuração do Docker e precisa da sua senha de administrador."
+}
+
+test_fix_asks_before_the_restart() {
+  fixture
+  incident 'null'
+  # No terminal and no --yes: nothing changes.
+  run_mod fix
+  rc_is 1
+  has "no terminal to ask before restarting Docker; nothing changed"
+  has_network agent_1120-acme_edge; check "no terminal: the network stays" $?
+  in_pty "Restart Docker? [y/N]" n fix
+  rc_is 1
+  has "running containers stop"
+  has "nothing changed"
+  has_network agent_1120-acme_edge; check "refused: the network stays" $?
+  absent "$AIWP_NET_DAEMON_JSON"
+  not_called restart
+  in_pty "Restart Docker? [y/N]" y fix
+  rc_is 0
+  ! has_network agent_1120-acme_edge; check "confirmed: the network gone" $?
+  called restart
+  has "ok: Docker's address pools 10.213.0.0/16"
+}
+
+test_fix_with_a_broken_daemon_json_changes_nothing() {
+  fixture
+  mkdir -p "$T/etc"
+  echo '{not json' >"$AIWP_NET_DAEMON_JSON"
+  incident 'null'
+  run_mod fix --yes
+  rc_is 1
+  has "is not valid JSON"
+  has "nothing changed"
+  has_network agent_1120-acme_edge; check "the network stays" $?
+  # Every candidate taken: the copies still go, and the pools are named as the conflict left.
+  rm -f "$AIWP_NET_DAEMON_JSON"
+  host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}, {"dst": "10.0.0.0/8", "dev": "tun0"}]' '[]'
+  run_mod fix --yes
+  rc_is 1
+  has "every candidate pool"
+  has "removed: the network agent_1120-acme_edge"
+  has "conflict: Docker's address pools are not set"
+}
+
+# --- guard (BR-6, AC-6)
+
+test_guard_exit_codes_and_box_c_by_point() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  run_mod guard --point up
+  rc_is 0
+  [ -z "$OUT" ]; check "no Docker: nothing printed" $?
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' '[]'
+  run_mod guard --point deploy
+  rc_is 0
+  [ -z "$OUT" ]; check "no conflict: nothing printed" $?
+  incident
+  local point
+  for point in up deploy; do
+    run_mod guard --point "$point"
+    rc_is 3
+    has "╭─ ⛔ DOCKER PUBLISHING BLOCKED ─"
+    said "What: the network conflict remains: the network agent_1120-acme_edge (192.168.0.0/20) uses the address of your router (192.168.0.1)"
+    has "  2. Run without Docker"
+  done
+  for point in rollback tools sonar caw-docker-deploy caw-test-install test; do
+    run_mod guard --point "$point"
+    rc_is 3
+    has "  2. Do not publish now"
+  done
+  lang portuguese
+  run_mod guard --point up
+  rc_is 3
+  has "╭─ ⛔ PUBLICAÇÃO NO DOCKER BLOQUEADA ─"
+  # After a publication: only a network of that project blocks.
+  run_mod guard --point up --project agent_1120-acme
+  rc_is 3
+  said "a rede agent_1120-acme_edge (192.168.0.0/20)"
+  run_mod guard --point deploy --project billing
+  rc_is 0
+  # A check that does not finish blocks: nothing is published blind.
+  delay 4
+  local start=$SECONDS
+  run_mod guard --point up --limit 1
+  rc_is 3
+  has "blocked: the Docker network check did not finish within 1 s, so nothing is published blind."
+  [ $((SECONDS - start)) -lt 4 ]; check "stopped at the limit" $?
+  local args
+  while IFS= read -r args; do
+    # shellcheck disable=SC2086  # the words of each case
+    run_mod $args
+    rc_is 2
+  done <<'CASES'
+guard
+guard --point
+guard --point bogus
+guard --point up --project Bad!
+guard --point up --project
+guard --point up --bogus
+guard --point up --limit 0
+fix --force
+CASES
+}
+
+# sonar.sh up is a publication: it runs the guard first (sonar has no suite of its own; its docker is this fake).
+test_sonar_up_runs_the_guard_first() {
+  fixture
+  local ws="$T/sonar-ws" scripts
+  scripts="$(cd "$HERE/../.." && pwd)"
+  mkdir -p "$ws/scripts/lib" "$ws/custom/env" "$ws/docker/sonar"
+  cp "$scripts/sonar.sh" "$MODULE" "$ws/scripts/"
+  cp "$scripts/lib/env.sh" "$ws/scripts/lib/"
+  printf 'SONAR_DB_PASSWORD=x\n' >"$ws/custom/env/docker-sonar.env"
+  : >"$ws/docker/sonar/compose.yaml"
+  incident
+  OUT="$(PATH="$T/bin:$PATH" bash "$ws/scripts/sonar.sh" up 2>&1)"
+  RC=$?
+  rc_is 3
+  has "╭─ ⛔ DOCKER PUBLISHING BLOCKED ─"
+  has "  2. Do not publish now"
+  ! grep -q '^compose' "$FAKE_DOCKER_LOG"; check "nothing started" $?
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' '[]'
+  OUT="$(PATH="$T/bin:$PATH" bash "$ws/scripts/sonar.sh" up 2>&1)"
+  RC=$?
+  rc_is 0
+  has "SonarQube starting"
+  grep -q "^compose --progress quiet --env-file $ws/custom/env/docker-sonar.env -f $ws/docker/sonar/compose.yaml up -d sonarqube$" "$FAKE_DOCKER_LOG"
+  check "started after the guard passed" $?
 }
 
 # Runs every test_* function (or the one given with --only) in a subshell.

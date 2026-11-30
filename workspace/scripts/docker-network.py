@@ -7,6 +7,8 @@ address pools, and its own defaults include 192.168.0.0/16, the range of home ne
 Usage: python3 -I docker-network.py check [--json | --quiet | --box A|C [--point <point>]] [--limit <seconds>]
        python3 -I docker-network.py session-start [--limit <seconds>]
        python3 -I docker-network.py setup [--yes]
+       python3 -I docker-network.py fix [--yes]
+       python3 -I docker-network.py guard --point <point> [--project <name>] [--limit <seconds>]
        python3 -I docker-network.py --help
 
 check   Reads the engine (docker info, docker network ls/inspect, a 5-second limit) and the IPv4 networks of this
@@ -44,12 +46,29 @@ setup   The pools of the installer: a pool already set that lies outside 192.168
         question (a session asks the person in its reply first). When it needs the administrator password inside a
         Claude Code session (CLAUDECODE=1) or with no terminal, it runs nothing, prints what to run in a terminal
         outside Claude Code, and exits 3.
+fix     The fix of the conflicts (aiwp network --fix; a session runs it after box A or box C, with --yes once the
+        person agreed to the restart). A conflicting network of a task copy (compose project agent_<MMDD>-<slug>)
+        goes with its group: docker compose -p <group> down (containers and networks; volumes and images kept), then
+        docker network rm of what is left of it. A conflicting network of another project is never touched: it is
+        named with the command to remove it, once its containers stop. Pools not set, in 192.168.0.0/16 or colliding
+        move as setup moves them (the same files and restart). Before the restart it asks on the terminal, unless
+        --yes; with no terminal and no --yes, nothing changes. When the pools need the administrator password inside
+        a Claude Code session or with no terminal, nothing runs at all: message D, exit 3. Then the check runs again;
+        exit 0 only when it passes. Run again, it changes nothing more.
+guard   The check before a publication to Docker (aiwp-cmds.sh up, deploy and rollback, run-tools.sh up, sonar.sh up):
+        no engine answers or nothing collides: exit 0, nothing printed. A conflict: box C of --point (as --box C),
+        exit 3. The check does not finish within --limit (default 30 s): one blocked: line, exit 3, so nothing is
+        published blind. --project <name>: the check after a publication; only a colliding network of that compose
+        project blocks, and the caller takes that project down.
 
 Exit codes:
   check  0 no Docker engine answers, or nothing collides; 1 a conflict; 2 usage error
   session-start  0 always; 2 usage error
   setup  0 the pools are safe (kept or set); 1 failed, refused at the question, or no Docker engine answers;
          3 needs the administrator password (the command to run is printed); 2 usage error
+  fix    0 nothing collides after it; 1 failed, refused at the question, or conflicts remain (each named);
+         3 needs the administrator password (message D printed, nothing changed); 2 usage error
+  guard  0 publish; 3 blocked (box C printed, or the check did not finish); 2 usage error
 
 Environment:
   CLAUDE_PROJECT_DIR    the workspace root, where .claude/settings.local.json gives the language (default: the folder
@@ -71,6 +90,8 @@ Examples:
   python3 -I scripts/docker-network.py check --box A
   python3 -I scripts/docker-network.py check --box C --point up
   python3 -I scripts/docker-network.py setup
+  python3 -I scripts/docker-network.py fix
+  python3 -I scripts/docker-network.py guard --point up
 """
 
 import ipaddress
@@ -108,6 +129,11 @@ RESOLVED_CONF = '/run/systemd/resolve/resolv.conf'
 SYSTEMD_DIR = '/run/systemd/system'
 TTY = '/dev/tty'
 SESSION_LIMIT = 10
+GUARD_LIMIT = 30
+# A task copy's compose project, as scripts/agent-copy.py names it: the fix removes only these.
+COPY_GROUP_RE = re.compile(r'^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$')
+PROJECT_RE = re.compile(r'^[a-z0-9][a-z0-9_-]*$')
+DOWN_TIMEOUT = 180
 MAX_LIMIT = 600
 # Where a publication stops (box C): option 2 is the playground for the project's app, "do not publish now" elsewhere.
 POINTS = ('up', 'deploy', 'rollback', 'tools', 'sonar', 'caw-docker-deploy', 'caw-test-install', 'test')
@@ -131,10 +157,10 @@ class Refused(Exception):
 # --- commands
 
 
-def run(args, timeout=DOCKER_TIMEOUT):
+def run(args, timeout=DOCKER_TIMEOUT, cwd=None, env=None):
     """Runs a command and returns (exit code, stdout, stderr); 127 when it is not found, 124 on a timeout."""
     try:
-        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False)
+        done = subprocess.run(args, capture_output=True, text=True, timeout=timeout, check=False, cwd=cwd, env=env)
     except (FileNotFoundError, PermissionError):
         return 127, '', f'{args[0]} not found'
     except subprocess.TimeoutExpired:
@@ -143,7 +169,10 @@ def run(args, timeout=DOCKER_TIMEOUT):
 
 
 def run_live(args):
-    """Runs a command with its output on this terminal; returns its exit code (127 when it is not found)."""
+    """Runs a command with its output on this terminal (what was printed before goes first); returns its exit code
+    (127 when it is not found)."""
+    sys.stdout.flush()
+    sys.stderr.flush()
     try:
         return subprocess.run(args, check=False).returncode
     except (FileNotFoundError, PermissionError):
@@ -634,12 +663,17 @@ def cmd_check(mode, box='', point='', limit=0):
     for conflict in state['conflicts']:
         print(f'conflict: {conflict["text"]}')
     if not code:
-        pools = pools_text([(item['base'], item['size']) for item in state['pools']])
-        print(
-            f"ok: Docker's address pools {pools} and its {state['networks']} networks collide with no network "
-            'of this machine'
-        )
+        print(ok_line(state))
     return code
+
+
+def ok_line(state):
+    """Returns the ok line of a check with an engine and no conflict: its pools and how many networks it has."""
+    pools = pools_text([(item['base'], item['size']) for item in state['pools']])
+    return (
+        f"ok: Docker's address pools {pools} and its {state['networks']} networks collide with no network of this "
+        'machine'
+    )
 
 
 # --- time limit
@@ -1235,30 +1269,54 @@ def wait_for_pools(base):
         time.sleep(RESTART_POLL)
 
 
-def apply_pool(kind, profile, base, yes):
-    """Writes the pool into the engine's configuration and restarts it, asking first; returns the exit code."""
+def pool_plan(kind, profile, base):
+    """Returns what setting a pool takes: the file and its new content, the restart command, whether this user writes
+    the file, and whether the administrator password is needed; refuses a file it cannot edit."""
     target = config_target(kind, profile)
     restart = restart_command(kind, profile)
     content = colima_content(target, base) if kind == 'colima' else daemon_content(target, base)
     direct = writable(target)
-    needs_root = not direct or (restart is not None and restart_needs_root(kind))
-    if needs_root and (in_session() or not has_tty()):
-        print(message_d(language_code()))
-        return 3
-    if restart is not None and not yes:
-        if not has_tty():
-            print('error: no terminal to ask before restarting Docker; nothing changed. Run setup in a terminal.')
-            return 1
-        question = f'Docker restarts now to use {base}: its running containers stop. Restart Docker? [y/N] '
-        if not ask(question):
-            print(f'nothing changed: Docker keeps its address pools. Run {FIX_COMMAND} when Docker can restart.')
-            return 1
-    if not direct:
-        print(f'sudo asks for the administrator password to write {target}')
-    if direct:
-        write_file(target, content)
+    return {
+        'kind': kind,
+        'base': base,
+        'target': target,
+        'content': content,
+        'restart': restart,
+        'direct': direct,
+        'root': not direct or (restart is not None and restart_needs_root(kind)),
+    }
+
+
+def password_blocked(plan):
+    """Returns True when the plan needs the administrator password where none can be typed (a session, no terminal)."""
+    return plan['root'] and (in_session() or not has_tty())
+
+
+def confirm_restart(plan, yes):
+    """Asks on the terminal before Docker restarts (not with --yes or with no restart); returns True to go on."""
+    if plan['restart'] is None or yes:
+        return True
+    if not has_tty():
+        print(
+            'error: no terminal to ask before restarting Docker; nothing changed. Run it in a terminal, or with --yes '
+            'once the person agreed: Docker restarts and its running containers stop.'
+        )
+        return False
+    question = f'Docker restarts now to use {plan["base"]}: its running containers stop. Restart Docker? [y/N] '
+    if not ask(question):
+        print(f'nothing changed: Docker keeps its address pools. Run {FIX_COMMAND} when Docker can restart.')
+        return False
+    return True
+
+
+def write_pool(plan):
+    """Writes the pool of a plan (directly or through sudo) and restarts the engine; returns the exit code."""
+    target, base, restart, kind = plan['target'], plan['base'], plan['restart'], plan['kind']
+    if plan['direct']:
+        write_file(target, plan['content'])
     else:
-        sudo_write(target, content)
+        print(f'sudo asks for the administrator password to write {target}')
+        sudo_write(target, plan['content'])
     print(f'written: {target} ({POOLS_KEY} {base}, size {POOL_SIZE}; every other key kept)')
     if restart is None:
         print('restart Docker Desktop (its menu: Restart) for the new address pools to apply')
@@ -1272,6 +1330,17 @@ def apply_pool(kind, profile, base, yes):
         return 1
     print(f"set: Docker's address pools are {base} in /{POOL_SIZE} blocks")
     return 0
+
+
+def apply_pool(kind, profile, base, yes):
+    """Writes the pool into the engine's configuration and restarts it, asking first; returns the exit code."""
+    plan = pool_plan(kind, profile, base)
+    if password_blocked(plan):
+        print(message_d(language_code()))
+        return 3
+    if not confirm_restart(plan, yes):
+        return 1
+    return write_pool(plan)
 
 
 def cmd_setup(yes):
@@ -1302,6 +1371,154 @@ def cmd_setup(yes):
         return 1
 
 
+# --- fix (BR-5)
+
+
+def first_line(text):
+    """Returns the first non-empty line of a text, or an empty string."""
+    for line in (text or '').splitlines():
+        if line.strip():
+            return line.strip()
+    return ''
+
+
+def compose_down(group):
+    """Takes a task copy's group down: docker compose -p <group> down, never -v, from an empty folder and with no
+    compose file of the environment, so only that project's containers and networks go; returns (exit code, error)."""
+    env = {key: value for key, value in os.environ.items() if key not in ('COMPOSE_FILE', 'COMPOSE_PROJECT_NAME')}
+    with tempfile.TemporaryDirectory(prefix='aiwp-down-') as folder:
+        code, out, err = run([docker_cmd(), 'compose', '-p', group, 'down'], DOWN_TIMEOUT, cwd=folder, env=env)
+    return code, err or out
+
+
+def split_networks(conflicts):
+    """Returns ({copy group: its conflicting networks, one each}, the conflicting networks of other projects)."""
+    copies, others, seen = {}, [], set()
+    for conflict in conflicts:
+        key = conflict.get('id') or conflict['subject']
+        if conflict['kind'] != 'network' or key in seen:
+            continue
+        seen.add(key)
+        if conflict.get('copy') and COPY_GROUP_RE.match(conflict.get('project') or ''):
+            copies.setdefault(conflict['project'], []).append(conflict)
+        else:
+            others.append(conflict)
+    return copies, others
+
+
+def remove_copy(group, nets):
+    """Removes a task copy's conflicting networks: its group down (so no container holds them), then docker network rm
+    of each one still there. Returns True when none is left."""
+    code, err = compose_down(group)
+    if code == 0:
+        print(f'down: the task copy {group} (docker compose -p {group} down; its volumes and images kept)')
+    else:
+        print(f'attention: docker compose -p {group} down failed: {first_line(err) or code}')
+    left = {key for net in docker_networks() for key in (net['id'], net['name'])}
+    removed = True
+    for net in nets:
+        key = net.get('id') or net['subject']
+        what = f'the network {net["subject"]} ({net["subnet"]}) of the task copy {group}'
+        if key in left:
+            code, out, err = run([docker_cmd(), 'network', 'rm', key])
+            if code != 0:
+                print(f'error: {what} stays: {first_line(err or out) or code}')
+                removed = False
+                continue
+        print(f'removed: {what}')
+    return removed
+
+
+def other_line(conflict):
+    """Returns the line that names another project's conflicting network with the command to remove it."""
+    name = conflict['subject']
+    owner = f'compose project {conflict["project"]}' if conflict.get('project') else 'no compose project'
+    return (
+        f"kept: the Docker network {name} ({conflict['subnet']}, {owner}) is not a task copy's, so the fix never "
+        f'removes it. Stop its containers (docker ps --filter network={shlex.quote(name)}), then remove it: '
+        f'docker network rm {shlex.quote(name)}'
+    )
+
+
+def fix_plan(info, state):
+    """Returns (the plan of the pools to move, or None when they stay; the exit code that stops the fix, or None)."""
+    if not restarts(state):
+        return None, None
+    if not state['target']:
+        print(f'error: every candidate pool ({", ".join(CANDIDATES)}) collides with a network here')
+        return None, None
+    kind, profile = engine_kind(info)
+    try:
+        plan = pool_plan(kind, profile, ipaddress.ip_network(state['target']))
+    except (Refused, OSError) as error:
+        print(f'error: {error}; nothing changed')
+        return None, 1
+    if password_blocked(plan):
+        print(message_d(language_code()))
+        return None, 3
+    return plan, None
+
+
+def cmd_fix(yes):
+    """The fix subcommand (BR-5): the copies' conflicting networks go, another project's are named, the pools move
+    (asking before the restart); exit 0 only when the check passes after it, 3 when it needs the password."""
+    info = docker_info()
+    if info is None:
+        print('ok: no Docker engine answers; nothing to fix')
+        return 0
+    state = check_state()
+    for note in state['notes']:
+        print(f'note: {note}', file=sys.stderr)
+    if not state['conflicts']:
+        print(ok_line(state))
+        return 0
+    plan, stop = fix_plan(info, state)
+    if stop is not None:
+        return stop
+    if plan is not None and not confirm_restart(plan, yes):
+        return 1
+    copies, others = split_networks(state['conflicts'])
+    for group, nets in sorted(copies.items()):
+        remove_copy(group, nets)
+    for conflict in others:
+        print(other_line(conflict))
+    if plan is not None:
+        try:
+            write_pool(plan)
+        except (Refused, OSError) as error:
+            print(f'error: {error}')
+    after = check_state()
+    if not after['conflicts']:
+        print(ok_line(after) if after['docker'] else 'ok: no Docker engine answers; nothing to check')
+        return 0
+    for conflict in after['conflicts']:
+        print(f'conflict: {conflict["text"]}')
+    hint = 'remove the networks of other projects named above, then ' if others else ''
+    print(f'error: conflicts remain: {hint}run python3 -I scripts/docker-network.py check again')
+    return 1
+
+
+# --- guard (BR-6)
+
+
+def cmd_guard(point, project, limit):
+    """The guard subcommand: the check before a publication (with a project, after it); 0 go on, 3 blocked."""
+    state = within(limit, check_state)
+    if state is None:
+        print(
+            f'blocked: the Docker network check did not finish within {limit} s, so nothing is published blind. See '
+            'why with python3 -I scripts/docker-network.py check (or aiwp network), then publish again.'
+        )
+        return 3
+    conflicts = state['conflicts']
+    if project:
+        conflicts = [item for item in conflicts if item['kind'] == 'network' and item.get('project') == project]
+    if not conflicts:
+        return 0
+    print(box_c(dict(state, conflicts=conflicts), point, language_code()))
+    return 3
+
+
 # --- command line
 
 
@@ -1323,24 +1540,30 @@ def parse_limit(options, default):
     return int(value), ''
 
 
-def parse_check(options):
-    """Parses the options of check; returns (keyword arguments of cmd_check, error message or '')."""
-    options = list(options)
-    limit, error = parse_limit(options, 0)
-    if error:
-        return {}, error
-    box = point = ''
-    for name in ('--box', '--point'):
+def take_values(options, names):
+    """Removes each '<name> <value>' of names from options; returns ({name: value}, error message or '')."""
+    values = {}
+    for name in names:
         if name in options:
             index = options.index(name)
             value = options[index + 1] if index + 1 < len(options) else ''
             del options[index : index + 2]
             if not value or value.startswith('--'):
                 return {}, f'{name} needs a value'
-            if name == '--box':
-                box = value
-            else:
-                point = value
+            values[name] = value
+    return values, ''
+
+
+def parse_check(options):
+    """Parses the options of check; returns (keyword arguments of cmd_check, error message or '')."""
+    options = list(options)
+    limit, error = parse_limit(options, 0)
+    if error:
+        return {}, error
+    values, error = take_values(options, ('--box', '--point'))
+    if error:
+        return {}, error
+    box, point = values.get('--box', ''), values.get('--point', '')
     unknown = [option for option in options if option not in ('--json', '--quiet')]
     if unknown:
         return {}, f'unknown option of check: {unknown[0]}'
@@ -1358,13 +1581,32 @@ def parse_check(options):
     return {'mode': mode, 'box': box, 'point': point, 'limit': limit}, ''
 
 
+def parse_guard(options):
+    """Parses the options of guard; returns (keyword arguments of cmd_guard, error message or '')."""
+    options = list(options)
+    limit, error = parse_limit(options, GUARD_LIMIT)
+    if error:
+        return {}, error
+    values, error = take_values(options, ('--point', '--project'))
+    if error:
+        return {}, error
+    if options:
+        return {}, f'unknown option of guard: {options[0]}'
+    point, project = values.get('--point', ''), values.get('--project', '')
+    if point not in POINTS:
+        return {}, f'guard needs --point, one of {", ".join(POINTS)}'
+    if project and not PROJECT_RE.match(project):
+        return {}, f'--project takes a compose project name, not {project}'
+    return {'point': point, 'project': project, 'limit': limit}, ''
+
+
 def main(argv):
     """Parses the command line and runs a subcommand; returns the exit code."""
     if argv and argv[0] in ('--help', '-h'):
         print(__doc__.strip())
         return 0
     if not argv:
-        return usage_error('a subcommand is needed: check, session-start or setup')
+        return usage_error('a subcommand is needed: check, session-start, setup, fix or guard')
     command, options = argv[0], argv[1:]
     engine = os.environ.get('AIWP_NET_ENGINE') or ''
     if engine and engine not in ENGINES:
@@ -1380,11 +1622,16 @@ def main(argv):
         if error or options:
             return usage_error(error or f'unknown option of session-start: {options[0]}')
         return cmd_session_start(limit)
-    if command == 'setup':
+    if command in ('setup', 'fix'):
         unknown = [option for option in options if option != '--yes']
         if unknown:
-            return usage_error(f'unknown option of setup: {unknown[0]}')
-        return cmd_setup('--yes' in options)
+            return usage_error(f'unknown option of {command}: {unknown[0]}')
+        return (cmd_setup if command == 'setup' else cmd_fix)('--yes' in options)
+    if command == 'guard':
+        args, error = parse_guard(options)
+        if error:
+            return usage_error(error)
+        return cmd_guard(**args)
     return usage_error(f'unknown subcommand: {command}')
 
 

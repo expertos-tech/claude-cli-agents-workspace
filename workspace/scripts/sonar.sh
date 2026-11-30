@@ -8,7 +8,10 @@ usage() {
 Usage: scripts/sonar.sh <up|down|status|scan> [--key <project-key>] [--path <dir>] [--help]
 
 Commands:
-  up       Start SonarQube and its database (http://127.0.0.1:29000). Needs custom/env/docker-sonar.env.
+  up       Start SonarQube and its database (http://127.0.0.1:29000). Needs custom/env/docker-sonar.env. A publication
+           to Docker: first the network check (scripts/docker-network.py guard --point sonar); while a Docker network
+           or address pool collides with a network of this machine, nothing starts, box C is printed and the exit
+           code is 3.
   down     Stop them (data volumes kept).
   status   Print the server status.
   scan     Analyze a folder. Needs SONAR_TOKEN in custom/env/docker-sonar.env and --key. The folder is mounted
@@ -23,6 +26,8 @@ Options:
   --path <dir>         Folder to scan, relative to the workspace root. Default: workspace root.
                        A sonar-project.properties inside it is honored (coverage report paths, exclusions).
   --help               Show this help.
+
+Exit codes: 0 done; 1 failed; 2 usage error or configuration missing; 3 blocked by the network check (up).
 
 Example:
   bash scripts/sync-env.sh --path docker/sonar && scripts/sonar.sh up
@@ -72,8 +77,19 @@ compose() {
   WORKSPACE_DIR="$root" docker compose --progress quiet --env-file "$file" -f "$compose_file" "$@"
 }
 
+# The network check of a publication: box C and exit 3 while a Docker network collides with the machine's networks.
+network_guard() {
+  local rc=0
+  CLAUDE_PROJECT_DIR="$root" python3 -I "$root/scripts/docker-network.py" guard --point sonar || rc=$?
+  case "$rc" in
+    0) ;;
+    3) echo "blocked: SonarQube not started (the Docker network check fails)" >&2; exit 3 ;;
+    *) echo "error: the Docker network check could not run (exit $rc): SonarQube not started" >&2; exit 1 ;;
+  esac
+}
+
 case "$cmd" in
-  up) require_env; compose up -d sonarqube && echo "SonarQube starting at http://127.0.0.1:29000" ;;
+  up) require_env; network_guard; compose up -d sonarqube && echo "SonarQube starting at http://127.0.0.1:29000" ;;
   down) compose down ;;
   status) curl -fsS http://127.0.0.1:29000/api/system/status || { echo "SonarQube not reachable"; exit 1; } ;;
   scan)

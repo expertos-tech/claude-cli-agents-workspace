@@ -3,7 +3,7 @@
 # dpkg-query, rpm, systemctl, launchctl and make on PATH: no real Docker, service manager or tool is touched. Covers the
 # console detection (Docker CE, Colima, none), missing configuration, busy port, the rollback tag, the move from an old
 # compose project (volume copy, refusal when another stack uses a network, restore when the copy fails), down without
-# deleting anything, and the real tools/compose.yaml.
+# deleting anything, the Docker network check before up, and the real tools/compose.yaml.
 # shellcheck disable=SC2319  # ok reads the status of the test right before it, on purpose
 set -uo pipefail
 
@@ -149,10 +149,10 @@ fresh() {
   fx="$work/fx-$1"
   mkdir -p "$ws/scripts" "$ws/tools/acme-web" "$ws/tools/acme-store" "$ws/tools/acme-metrics" "$ws/custom/env" \
     "$ws/custom/config/acme-web" "$fx"
-  cp "$repo/scripts/run-tools.sh" "$repo/scripts/run-tools.py" "$ws/scripts/"
+  cp "$repo/scripts/run-tools.sh" "$repo/scripts/run-tools.py" "$repo/scripts/docker-network.py" "$ws/scripts/"
   : >"$fx/calls.log"
   export FAKE_FX="$fx" HOME="$work/home-$1" XDG_CONFIG_HOME="$work/home-$1/.config"
-  unset FAKE_ENGINE FAKE_DPKG FAKE_UNAME FAKE_UP_RC FAKE_RUN_RC FAKE_STOP_RC STORE_KEY
+  unset FAKE_ENGINE FAKE_DPKG FAKE_UNAME FAKE_UP_RC FAKE_RUN_RC FAKE_STOP_RC STORE_KEY AIWP_NET_DOCKER AIWP_NET_HOST_JSON
   web_port="$(free_port)"
   store_port="$(free_port)"
   metrics_port="$(free_port)"
@@ -478,6 +478,33 @@ fresh upfail
 FAKE_UP_RC=1 run up acme-metrics
 [ "$rc" -eq 1 ]; ok $? "compose up fails: exit 1"
 has "rollback-latest"; ok $? "compose up fails: says where the previous images are"
+
+# The Docker network check (BR-6): while a Docker network collides with a network of this machine, up starts nothing
+# (exit 3, box C); a console alone is no publication. The check sees the fake engine of the docker-network suite.
+fresh netguard
+printf '#!/usr/bin/env bash\nexec python3 -I %q "$@"\n' "$repo/scripts/tests/docker-network/fake-docker.py" >"$fx/netdocker"
+chmod +x "$fx/netdocker"
+printf '{"routes": [{"dst": "192.168.0.0/24", "dev": "wlp2s0"}], "gateways": ["192.168.0.1"], "dns": ["192.168.0.1"]}\n' >"$fx/host.json"
+python3 -I -c 'import json, sys
+net = {"Name": "billing_default", "Id": "ab" * 32, "Driver": "bridge", "IPAM": {"Config": [{"Subnet": "192.168.0.0/20"}]},
+       "Labels": {"com.docker.compose.project": "billing"}}
+json.dump({"answers": True, "info": {"DefaultAddressPools": [{"Base": "10.213.0.0/16", "Size": 24}]}, "networks": [net]},
+          open(sys.argv[1], "w"))' "$fx/net.json"
+export AIWP_NET_DOCKER="$fx/netdocker" AIWP_NET_HOST_JSON="$fx/host.json" FAKE_DOCKER_STATE="$fx/net.json"
+run up acme-metrics
+[ "$rc" -eq 3 ]; ok $? "network conflict: exit 3"
+has "DOCKER PUBLISHING BLOCKED"; ok $? "network conflict: box C"
+has "2. Do not publish now"; ok $? "network conflict: option 2 is not to publish"
+has "blocked: no tool started"; ok $? "network conflict: says nothing started"
+! logged "compose .*up|^docker tag"; ok $? "network conflict: nothing started or tagged"
+FAKE_ENGINE="Docker Engine - Community" run up container-console-docker-ce
+ok "$rc" "network conflict: a console alone still starts"
+rm "$ws/scripts/docker-network.py"
+run up acme-metrics
+[ "$rc" -eq 1 ]; ok $? "no network check: exit 1"
+has "the Docker network check could not run"; ok $? "no network check: says so"
+! logged "compose .*up"; ok $? "no network check: nothing started"
+unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE
 
 # Down: compose stop only (no rm, no -v), the old project's container stopped, never a volume.
 fresh down

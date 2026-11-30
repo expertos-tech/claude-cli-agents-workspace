@@ -111,6 +111,12 @@ Commands:
         as _) reach the compose files (interpolation) and every service's environment, and are kept in
         tmp/work/<work>/agent-<clone>.ports.env. No rollback tag for a copy. <repo> is refused: the final stack of
         projects/<repo> changes only by deploy (/docker-deploy).
+        Docker network check (also deploy and rollback): before anything starts, scripts/docker-network.py guard
+        (--point up, deploy or rollback); while a Docker network or address pool collides with a network of this
+        machine, nothing is created, box C is printed (option 2: run without Docker, a playground, for up and deploy;
+        do not publish now for rollback) and the exit code is 3. After the compose up of up, deploy and rollback the
+        check runs again for the group: a network of it that collides takes it down at once (up: agent-copy.py
+        destroy of the group; deploy and rollback: docker compose down, never -v), box C, exit 3.
   down <work>/<clone>
         Stops the copy: docker compose down of its group; containers and networks go, volumes and images stay.
   deploy <repo> [developer|main] [-- <docker compose options>...]
@@ -160,7 +166,7 @@ compose folder label lies in the clone. The work is in scripts/agent-copy.py.
 Environment: AIWP_SECRETS_CMD replaces the gitleaks run (tests); it gets the repo and the range as arguments.
 AIWP_DOCKER and AIWP_VALIDATE replace docker and scripts/validate.sh in the scan of a request open commits (tests).
 AIWP_CUSTOM_DIR (as in run-tools.sh): binds under custom/ of the workspace are read from that folder instead.
-Exit: 0 ok; 1 refused or failed; 2 usage error.
+Exit: 0 ok; 1 refused or failed; 2 usage error; 3 blocked by the Docker network check (up, deploy, rollback: box C).
 USAGE
 }
 
@@ -975,6 +981,30 @@ is_clone_arg() {
   [[ "${given%%/*}" =~ $work_re ]] && [[ "$given" == */* ]]
 }
 
+# The Docker network check before a publication (scripts/docker-network.py guard --point $1): exit 3 with box C while
+# a Docker network or address pool collides with a network of this machine; nothing is created then.
+network_guard() {
+  local rc=0
+  CLAUDE_PROJECT_DIR="$root" python3 -I "$root/scripts/docker-network.py" guard --point "$1" || rc=$?
+  case "$rc" in
+    0) ;;
+    3) echo "blocked: nothing published (the Docker network check fails)" >&2; exit 3 ;;
+    *) die 1 "the Docker network check could not run (exit $rc): nothing published" ;;
+  esac
+}
+
+# The check after a publication: a network of compose project $2 that collides with a network of this machine takes the
+# project down at once, with the command after them ($3...), and box C is printed. Returns 3 then, else 0.
+network_recheck() {
+  local point="$1" project="$2" rc=0
+  shift 2
+  CLAUDE_PROJECT_DIR="$root" python3 -I "$root/scripts/docker-network.py" guard --point "$point" --project "$project" || rc=$?
+  [ "$rc" -eq 3 ] || return 0
+  echo "blocked: a network of $project collides with a network of this machine: $project goes down now" >&2
+  "$@" || echo "attention: $project could not be taken down: stop it by hand (docker compose -p $project down) before anything else" >&2
+  return 3
+}
+
 # Prints the compose folder of the final stack of a repo of projects/ (rollback, deploy), or exits.
 final_folder() {
   is_clone_arg "$1" && die 1 "refused: $1 is a clone: its copy has no rollback tags and is not a final stack (publish it again with up)"
@@ -1047,12 +1077,13 @@ tag_published() {
 cmd_up() {
   [ $# -ge 1 ] || die 2 "usage: up <work>/<clone> [-- <docker compose options>...]"
   is_clone_arg "$1" || die 1 "refused: up publishes a task's copy (<work>/<clone>); the final stack of projects/$1 changes only by the person's /docker-deploy (bash scripts/aiwp-cmds.sh deploy $1 [developer|main])"
-  local clone group work base fallback=() suffix
+  local clone group work base fallback=() suffix rc=0
   clone="$(clone_path "$1")"
   shift
   [ "${1:-}" != "--" ] || shift
   command -v docker >/dev/null 2>&1 || die 1 "docker not found"
   command -v python3 >/dev/null 2>&1 || die 1 "python3 not found"
+  network_guard up
   group="$(copy_group "$clone")"
   work="$(basename "$(dirname "$clone")")"
   base="agent_${work:5:2}${work:8:2}-${work:11}"
@@ -1061,7 +1092,13 @@ cmd_up() {
     suffix="$(printf '%s' "${clone##*/}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9-' '-')"
     fallback=(--fallback "$base--${suffix#-}")
   fi
-  agent_copy up "$group" "$clone" "$(copy_override "$clone")" ${fallback[@]+"${fallback[@]}"} --custom-root "$root/custom" -- "$@"
+  agent_copy up "$group" "$clone" "$(copy_override "$clone")" ${fallback[@]+"${fallback[@]}"} --custom-root "$root/custom" -- "$@" || rc=$?
+  # The group up may be the fallback: the override file records the one used.
+  group="$(override_group "$(copy_override "$clone")")"
+  if [ -n "$group" ]; then
+    network_recheck up "$group" agent_copy destroy "$group" || exit 3
+  fi
+  return "$rc"
 }
 
 # down: the copy's group stops; volumes and images stay.
@@ -1093,7 +1130,7 @@ require_unbound() {
 cmd_deploy() {
   [ $# -ge 1 ] || die 2 "usage: deploy <repo> [developer|main] [-- <docker compose options>...]"
   local repo="$1" branch=developer src folder project current changes url start stamp sha rc=0 args override="" opts \
-    line deploy_opts=()
+    line deploy_opts=() blocked=0
   shift
   case "${1:-}" in developer | main) branch="$1"; shift ;; esac
   [ "${1:-}" != "--" ] || shift
@@ -1102,6 +1139,7 @@ cmd_deploy() {
   # shellcheck source=lib/projects.sh
   . "$root/scripts/lib/projects.sh"
   command -v docker >/dev/null 2>&1 || die 1 "docker not found"
+  network_guard deploy
   project="$( (cd "$src" && docker compose "$@" config --format json) | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("name", ""))')" ||
     die 1 "docker compose config failed in projects/$repo"
   [ -n "$project" ] || die 1 "no compose project in projects/$repo"
@@ -1143,7 +1181,8 @@ cmd_deploy() {
   echo "deploy: $project from projects/$repo $branch at $sha"
   tag_rollback "$folder" "$stamp" "${args[@]}"
   (cd "$folder" && docker compose "${args[@]}" up -d --build) || rc=$?
-  [ "$rc" -ne 0 ] || tag_published "$folder" "$stamp" "$sha" "${args[@]}"
+  network_recheck deploy "$project" compose_down "$folder" "${args[@]}" || blocked=3
+  [ "$rc" -ne 0 ] || [ "$blocked" -ne 0 ] || tag_published "$folder" "$stamp" "$sha" "${args[@]}"
   if [ "$branch" = main ]; then
     if agent_copy bound-under "$folder" >/dev/null 2>&1; then
       echo "kept: ${folder#"$root"/} (a container binds a path inside it)"
@@ -1151,6 +1190,7 @@ cmd_deploy() {
       rm -rf "${folder:?}" "$override"
     fi
   fi
+  [ "$blocked" -eq 0 ] || exit 3
   [ "$rc" -eq 0 ] || die 1 "docker compose up failed (exit $rc); the images before it are <name>:rollback-latest: bash scripts/aiwp-cmds.sh rollback $repo"
   echo "deployed: $project from projects/$repo $branch at $sha (rollback: bash scripts/aiwp-cmds.sh rollback $repo)"
 }
@@ -1158,11 +1198,12 @@ cmd_deploy() {
 # rollback: each image of the final stack back to its rollback-latest tag, then up -d --no-build.
 cmd_rollback() {
   [ $# -ge 1 ] || die 2 "usage: rollback <repo> [-- <docker compose options>...]"
-  local folder ref name moved=0
+  local folder ref name moved=0 project rc=0
   folder="$(final_folder "$1")"
   shift
   [ "${1:-}" != "--" ] || shift
   command -v docker >/dev/null 2>&1 || die 1 "docker not found"
+  network_guard rollback
   while IFS= read -r ref; do
     [ -n "$ref" ] || continue
     name="${ref%:*}"
@@ -1174,7 +1215,20 @@ cmd_rollback() {
     fi
   done < <(cd "$folder" && docker compose "$@" config --images)
   [ "$moved" -eq 1 ] || die 1 "no rollback-latest tag for the images of this stack"
-  (cd "$folder" && docker compose "$@" up -d --no-build)
+  (cd "$folder" && docker compose "$@" up -d --no-build) || rc=$?
+  project="$( (cd "$folder" && docker compose "$@" config --format json 2>/dev/null) | python3 -I -c 'import json, sys; print(json.load(sys.stdin).get("name", ""))' 2>/dev/null)" || project=""
+  if [ -n "$project" ]; then
+    network_recheck rollback "$project" compose_down "$folder" "$@" || exit 3
+  fi
+  return "$rc"
+}
+
+# Takes a final stack down from its compose folder ($1) with its compose options: docker compose down, never -v (the
+# volumes stay).
+compose_down() {
+  local folder="$1"
+  shift
+  (cd "$folder" && docker compose "$@" down)
 }
 
 # _stop-check: Claude Code Stop hook. Blocks the end of a reply once while a clone has commits not on its remote.

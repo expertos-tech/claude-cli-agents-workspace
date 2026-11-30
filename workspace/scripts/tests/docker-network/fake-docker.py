@@ -5,6 +5,9 @@ State: the JSON file of FAKE_DOCKER_STATE, {"answers": bool, "group_only": bool,
 sleeps that long first (an engine that hangs). "group_only": the engine answers only
 when FAKE_DOCKER_GROUP=1 (the fake sg sets it: a user just added to the group docker). Every call is appended to the
 file of FAKE_DOCKER_LOG when set.
+"compose -p <project> down" removes the networks labeled with that compose project, "network rm <id or name>" one
+network, refused (exit 1) when it has "busy": true (a container of another project holds it); FAKE_DOCKER_DOWN_FAILS
+makes compose down fail.
 Pseudo-commands of the tests: _install [--group] (the engine answers from now on; with --group, only to the group
 docker), _restart (the pools of AIWP_NET_DAEMON_JSON,
 else of the docker: line of AIWP_NET_COLIMA_DIR/default/colima.yaml, become those of docker info).
@@ -14,6 +17,8 @@ import json
 import os
 import sys
 import time
+
+PROJECT = 'com.docker.compose.project'
 
 
 def load():
@@ -84,6 +89,27 @@ def main(args):
         wanted = set(args[2:])
         print(json.dumps([net for net in networks if net['Id'] in wanted]))
         return 0
+    if args[:2] == ['compose', '-p'] and args[3:] == ['down']:
+        if os.environ.get('FAKE_DOCKER_DOWN_FAILS'):
+            print('compose down failed', file=sys.stderr)
+            return 1
+        project = args[2]
+        state['networks'] = [n for n in networks if (n.get('Labels') or {}).get(PROJECT) != project]
+        save(state)
+        return 0
+    if args[:2] == ['network', 'rm']:
+        for net in networks:
+            if args[2] in (net['Id'], net['Name']):
+                if net.get('busy'):
+                    print(
+                        f'Error response from daemon: error while removing network: {net["Name"]} has active endpoints'
+                    )
+                    return 1
+                state['networks'] = [n for n in networks if n is not net]
+                save(state)
+                return 0
+        print(f'Error response from daemon: network {args[2]} not found', file=sys.stderr)
+        return 1
     return 0
 
 

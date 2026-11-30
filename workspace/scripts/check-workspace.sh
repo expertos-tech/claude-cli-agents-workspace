@@ -520,10 +520,10 @@ suite_inputs() {
     tests/test-projects-layout.sh) echo "tests/test-projects-layout.sh init-repo.sh history.sh lib/projects.sh ../VERSION" ;;
     tests/check-workspace/test-check-workspace.sh) echo "check-workspace.sh check-ledger.sh validate.sh lib/env.sh tests/check-workspace" ;;
     tests/guard-subagent-model/test-guard-subagent-model.sh) echo "guard-subagent-model.sh guard-subagent-model.py tests/guard-subagent-model ../rules/agents/settings.json" ;;
-    tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json" ;;
+    tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json" ;;
     tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
-    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh agent-copy.py lib/projects.sh tests/aiwp-cmds tests/test_agent_copy.py" ;;
+    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh agent-copy.py docker-network.py lib/projects.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
     tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
     tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
@@ -531,8 +531,8 @@ suite_inputs() {
     tests/aiwp-update-list/test-aiwp-update-list.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update-list" ;;
     tests/pilot-mode/test-pilot-mode.sh) echo "pilot-mode.sh rules-config.py tests/pilot-mode ../rules/manifest.json" ;;
     tests/sync-env/test-sync-env.sh) echo "sync-env.sh lib/env.sh tests/sync-env" ;;
-    tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
-    tests/docker-network/test-docker-network.sh) echo "docker-network.py tests/docker-network tests/test_docker_network.py" ;;
+    tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py docker-network.py tests/docker-network/fake-docker.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
+    tests/docker-network/test-docker-network.sh) echo "docker-network.py sonar.sh lib/env.sh tests/docker-network tests/test_docker_network.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }

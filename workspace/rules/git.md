@@ -47,6 +47,7 @@ A wave is one step of a plan in steps ("Steps and effort" of a request); a reque
 
 - A part never goes through the gate on its own: the merge happens only when the human types `/merge` (the gate refuses phase 2 otherwise).
 - End of a task: the tests of what changed pass; publish the task's Docker copy (`bash scripts/aiwp-cmds.sh up <work>/<clone>`; a project with no compose stack: nothing to publish); the closing board gives the copy's addresses, what to test (one item per acceptance criterion) and the two ways out. `/pilot` decides who runs the detailed check of the copy (`rules/quality.md` "Verification mode").
+- `up` exits 3 when the Docker network check fails (`rules/security.md`): nothing was published, or the copy it just started collided and was destroyed. Show box C exactly as printed and ask 1 or 2. 1, fix: `python3 -I scripts/docker-network.py fix`; when it stops because Docker must restart, say that its running containers stop, ask, and on yes run it with `--yes`; exit 3: show the message it prints (the command for a terminal outside Claude Code) and wait until the person says it ran; then `up` again. 2, run without Docker: `bash scripts/aiwp-cmds.sh playground <work>/<clone>`. The board's `Copy:` never claims a copy that was not published.
 - A base that publishes to production (a pipeline of the repo deploys from it, or its docs say so): the gate asks the human before phase 2.
 
 Closing a wave, in this order:
@@ -83,7 +84,7 @@ The closing board:
 WAVE CLOSED: <step>
 Done:       <what changed; repo, branch and sha pushed>
 Verified:   <check and result>
-Copy:       <group agent_<MMDD>-<slug>: each address with its port | none: no compose stack>
+Copy:       <group agent_<MMDD>-<slug>: each address with its port | none: no compose stack | not published: Docker network check (playground: each address | waits for the fix)>
 Test:       <one item per acceptance criterion: what to do on the copy and what to see>
 Left:       <next steps, with effort | nothing: the plan is over>
 Pending:    <refused push | none>

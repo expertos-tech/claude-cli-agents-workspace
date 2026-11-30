@@ -22,5 +22,12 @@ lives in its own `agent_<MMDD>-<slug>` group and never touches it.
    from a temporary checkout of `main` that the script removes afterwards.
 3. A failure: show the output and stop; never retry with other options and never delete a volume or a container to get
    past it. The stack can go back: `bash scripts/aiwp-cmds.sh rollback <repo>`.
-4. Reply: the branch and sha now running, each service with its address (`docker compose ps` of the stack, ports), the
+4. Exit 3 (`deploy` or `rollback`): the Docker network check fails and nothing was published, or the stack it just
+   started collided and went down. Show box C exactly as printed and ask 1 or 2. 1, fix:
+   `python3 -I scripts/docker-network.py fix`; when it stops because Docker must restart, say that its running
+   containers stop, ask, and on yes run it with `--yes`; exit 3: show the message it prints (the command for a
+   terminal outside Claude Code) and wait until the person says it ran; then step 2 again. 2: for `deploy`, run
+   without Docker (`bash scripts/aiwp-cmds.sh playground <work>/<clone>`, from a clone of the branch); for
+   `rollback`, nothing is published now. The reply never claims a stack that is not running.
+5. Reply: the branch and sha now running, each service with its address (`docker compose ps` of the stack, ports), the
    rollback tags written, and the rollback command.

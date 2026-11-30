@@ -43,7 +43,9 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
   cp "$SCRIPT" "$R/scripts/aiwp-cmds.sh"
   cp "$(dirname "$SCRIPT")/lib/projects.sh" "$R/scripts/lib/"
-  cp "$(dirname "$SCRIPT")/agent-copy.py" "$R/scripts/"
+  cp "$(dirname "$SCRIPT")/agent-copy.py" "$(dirname "$SCRIPT")/docker-network.py" "$R/scripts/"
+  # The network check reads the docker of PATH (the stub, or the real one) unless a test gives it the fake engine.
+  unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE FAKE_DOCKER_LOG UP_STATE
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
   git init -q -b main "$R/projects/app"
   printf '.env\n' >"$R/projects/app/.gitignore"
@@ -329,6 +331,7 @@ case "$*" in
   compose*" ps -aq"*) [ -n "${STACK_DOWN:-}" ] || echo c1 ;;
   compose*" up -d --build"*)
     echo "cwd $PWD" >>"$DOCKER_LOG"
+    [ -z "${UP_STATE:-}" ] || cp "$UP_STATE" "$FAKE_DOCKER_STATE"
     for a in "$@"; do case "$a" in *.binds.compose.yaml) cp "$a" "$STUB/binds.yaml" ;; esac; done
     [ -z "${UP_FAILS:-}" ] || exit 1
     ;;
@@ -353,6 +356,103 @@ stub_config() {
 dock() { # aiwp-cmds.sh with the docker stub first on PATH; output in OUT
   OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh "$@" 2>&1)"
   RC=$?
+}
+
+# The engine the network check sees (scripts/docker-network.py through AIWP_NET_DOCKER: the fake of its suite), apart
+# from the stub that answers agent-copy.py and aiwp-cmds.sh: $1 the state file to write, $2 a network subnet, $3 its
+# compose project (none: no network). The machine is on 192.168.0.0/24, router and DNS 192.168.0.1; the pools are safe.
+net_engine() {
+  mkdir -p "$BASE/net"
+  printf '#!/usr/bin/env bash\nexec python3 -I %q "$@"\n' "$SCRIPT_DIR/tests/docker-network/fake-docker.py" >"$BASE/net/docker"
+  chmod +x "$BASE/net/docker"
+  printf '{"routes": [{"dst": "192.168.0.0/24", "dev": "wlp2s0"}], "addresses": [], "gateways": ["192.168.0.1"], "dns": ["192.168.0.1"]}\n' >"$BASE/net/host.json"
+  python3 -I -c 'import json, sys
+nets = []
+if sys.argv[2]:
+    nets.append({"Name": sys.argv[3] + "_default", "Id": "0123456789ab" + "0" * 52, "Driver": "bridge",
+                 "IPAM": {"Config": [{"Subnet": sys.argv[2]}]}, "Labels": {"com.docker.compose.project": sys.argv[3]}})
+json.dump({"answers": True, "info": {"ServerVersion": "28.4.0", "OperatingSystem": "Ubuntu",
+           "DefaultAddressPools": [{"Base": "10.213.0.0/16", "Size": 24}]}, "networks": nets}, open(sys.argv[1], "w"))' \
+    "$1" "${2:-}" "${3:-}"
+  export AIWP_NET_DOCKER="$BASE/net/docker" AIWP_NET_HOST_JSON="$BASE/net/host.json"
+}
+
+# BR-6, AC-6: while the check fails, up, deploy and rollback create nothing and print box C (exit 3).
+test_publications_are_blocked_by_a_network_conflict() {
+  fixture
+  docker_stub
+  stub_config
+  run open "$W" app
+  printf 'services: {}\n' >"$(clone)/compose.yaml"
+  export FAKE_DOCKER_STATE="$BASE/net.$CURRENT.json"
+  net_engine "$FAKE_DOCKER_STATE" 192.168.0.0/20 billing
+  : >"$DOCKER_LOG"
+  dock up "$W/app"
+  rc_is 3
+  has "╭─ ⛔ DOCKER PUBLISHING BLOCKED ─"
+  has "  2. Run without Docker"
+  has "blocked: nothing published (the Docker network check fails)"
+  ! grep -q 'compose\|network create' "$DOCKER_LOG"; check "up: nothing created" $?
+  [ ! -e "$R/tmp/work/$W/agent-app.compose.yaml" ]; check "up: no override written" $?
+  stub_config "" app
+  dock deploy app
+  rc_is 3
+  has "  2. Run without Docker"
+  ! grep -q 'compose\|docker tag' "$DOCKER_LOG"; check "deploy: nothing built or tagged" $?
+  dock rollback app
+  rc_is 3
+  has "  2. Do not publish now"
+  ! grep -q 'compose\|docker tag' "$DOCKER_LOG"; check "rollback: nothing moved" $?
+  # The check passes: up goes on as before.
+  net_engine "$FAKE_DOCKER_STATE"
+  stub_config
+  dock up "$W/app"
+  rc_is 0
+  has "published: agent_1116-sample-change"
+  # The check cannot run (no module): refused, nothing published.
+  rm "$R/scripts/docker-network.py"
+  : >"$DOCKER_LOG"
+  dock up "$W/app"
+  rc_is 1
+  has "the Docker network check could not run"
+  ! grep -q 'compose' "$DOCKER_LOG"; check "no module: nothing created" $?
+}
+
+# The check after a publication: a network of the group that collides takes the group down at once (exit 3, box C).
+test_a_publication_whose_network_collides_goes_down_at_once() {
+  fixture
+  docker_stub
+  stub_config
+  run open "$W" app
+  printf 'services: {}\n' >"$(clone)/compose.yaml"
+  local g=agent_1116-sample-change
+  export FAKE_DOCKER_STATE="$BASE/net.$CURRENT.json" UP_STATE="$BASE/net-after.$CURRENT.json"
+  net_engine "$FAKE_DOCKER_STATE"
+  net_engine "$UP_STATE" 192.168.0.0/20 "$g"
+  dock up "$W/app"
+  rc_is 3
+  has "blocked: a network of $g collides with a network of this machine: $g goes down now"
+  has "╭─ ⛔ DOCKER PUBLISHING BLOCKED ─"
+  has "${g}_default"
+  grep -q "ps -aq --filter label=com.docker.compose.project=$g" "$DOCKER_LOG"; check "the group destroyed by its label" $?
+  # deploy: the final stack goes down, its volumes kept, no published tag.
+  stub_config "" app
+  net_engine "$FAKE_DOCKER_STATE"
+  net_engine "$UP_STATE" 192.168.0.0/20 app
+  : >"$DOCKER_LOG"
+  dock deploy app
+  rc_is 3
+  grep -qx 'docker compose -p app down' "$DOCKER_LOG"; check "deploy: compose down, never -v" $?
+  ! grep -q 'published-' "$DOCKER_LOG"; check "deploy: no published tag" $?
+  hasnt "deployed:"
+  # Another project's network after the up is not this group's: the copy stays.
+  net_engine "$FAKE_DOCKER_STATE"
+  net_engine "$UP_STATE" 192.168.0.0/20 billing
+  stub_config
+  : >"$DOCKER_LOG"
+  dock up "$W/app"
+  rc_is 0
+  ! grep -q 'rm -f\|network rm' "$DOCKER_LOG"; check "the copy stays" $?
 }
 
 test_up_publishes_the_copy_in_its_own_group() {

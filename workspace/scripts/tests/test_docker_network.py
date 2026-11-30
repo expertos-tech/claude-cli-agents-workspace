@@ -92,7 +92,7 @@ class FakeRun:
         self.table = table
         self.calls = []
 
-    def __call__(self, args, timeout=None):
+    def __call__(self, args, timeout=None, cwd=None, env=None):
         """Returns the answer of the longest matching prefix, else 127."""
         self.calls.append(list(args))
         for size in range(len(args), 0, -1):
@@ -141,6 +141,11 @@ class CommandsTest(Base):
         self.assertEqual((code, out.strip()), (0, 'hi'))
         self.assertEqual(dn.run([os.path.join(self.tmp, 'none')])[0], 127)
         self.assertEqual(dn.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=0.2)[0], 124)
+        script = 'import os; print(os.getcwd(), os.environ.get("ACME"))'
+        code, out, _ = dn.run([sys.executable, '-c', script], cwd=self.tmp, env={'ACME': 'billing'})
+        self.assertEqual(out.split(), [os.path.realpath(self.tmp), 'billing'])
+        self.assertEqual(dn.first_line('\n  \n first \nsecond'), 'first')
+        self.assertEqual(dn.first_line(None), '')
 
     def test_run_live(self):
         """The exit code; 127 when missing."""
@@ -1053,6 +1058,235 @@ class SetupTest(Base):
         self.assertIn('setting 10.213.0.0/16 in /24 blocks (system engine)', out)
 
 
+ID_OTHER = 'abcdef012345' + '1' * 52
+
+
+def copy_state(*raws, pools=None):
+    """Returns a check state of the home machine with these networks (raw inspect entries) and pools."""
+    networks = [dn.network_entry(raw) for raw in raws]
+    pools = [(net4(base), 24) for base in pools or ['10.213.0.0/16']] if pools != [] else []
+    conflicts = dn.conflicts_of(pools, networks, home_host())
+    return {
+        'docker': True,
+        'engine': 'system',
+        'pools': [{'base': str(base), 'size': size} for base, size in pools],
+        'target': None if pools else '10.213.0.0/16',
+        'networks': len(networks),
+        'conflicts': conflicts,
+        'notes': [],
+    }
+
+
+EDGE = raw_network('agent_1120-acme_edge', '192.168.0.0/20', 'agent_1120-acme')
+BILLING = raw_network('billing_default', '192.168.0.0/24', 'billing', net_id=ID_OTHER)
+SAFE = copy_state()
+
+
+class FixPartsTest(Base):
+    """The parts of fix: which networks go, the group down, the lines, the plan of the pools."""
+
+    def test_split_networks(self):
+        """A copy's networks by group, once each; another project's and a look-alike's are others."""
+        lookalike = raw_network('agent_side', '192.168.0.0/24', 'agent_side', net_id='9' * 64)
+        state = copy_state(EDGE, BILLING, lookalike, pools=[])
+        conflicts = state['conflicts'] + [state['conflicts'][-1]]
+        copies, others = dn.split_networks(conflicts)
+        self.assertEqual(list(copies), ['agent_1120-acme'])
+        self.assertEqual([item['subject'] for item in copies['agent_1120-acme']], ['agent_1120-acme_edge'])
+        self.assertEqual([item['subject'] for item in others], ['billing_default', 'agent_side'])
+        line = dn.other_line(others[0])
+        self.assertIn('billing_default (192.168.0.0/24, compose project billing)', line)
+        self.assertTrue(line.endswith('docker network rm billing_default'))
+        bare = dict(others[0], project='', subject='odd name')
+        self.assertIn('(192.168.0.0/24, no compose project)', dn.other_line(bare))
+        self.assertIn("docker network rm 'odd name'", dn.other_line(bare))
+
+    def test_compose_down(self):
+        """docker compose -p <group> down, never -v, from an empty folder, with no compose file of the environment."""
+        os.environ.update(COMPOSE_FILE='/acme/compose.yaml', COMPOSE_PROJECT_NAME='acme', AIWP_NET_DOCKER='/t/docker')
+        seen = {}
+
+        def fake(args, timeout=None, cwd=None, env=None):
+            """Records the call."""
+            seen.update(args=args, timeout=timeout, files=os.listdir(cwd), env=env)
+            return 1, '', 'boom'
+
+        with mock.patch.object(dn, 'run', side_effect=fake):
+            self.assertEqual(dn.compose_down('agent_1120-acme'), (1, 'boom'))
+        self.assertEqual(seen['args'], ['/t/docker', 'compose', '-p', 'agent_1120-acme', 'down'])
+        self.assertEqual((seen['timeout'], seen['files']), (dn.DOWN_TIMEOUT, []))
+        self.assertNotIn('COMPOSE_FILE', seen['env'])
+        self.assertNotIn('COMPOSE_PROJECT_NAME', seen['env'])
+        os.environ.pop('COMPOSE_FILE')
+        os.environ.pop('COMPOSE_PROJECT_NAME')
+
+    def test_remove_copy(self):
+        """Down, then network rm of what is left; a network that stays is said and fails."""
+        nets = dn.split_networks(copy_state(EDGE)['conflicts'])[0]['agent_1120-acme']
+        edge = dn.network_entry(EDGE)
+        with (
+            mock.patch.object(dn, 'compose_down', return_value=(0, '')),
+            mock.patch.object(dn, 'docker_networks', return_value=[]),
+        ):
+            ok, out, _ = self.capture(dn.remove_copy, 'agent_1120-acme', nets)
+        self.assertTrue(ok)
+        self.assertIn('down: the task copy agent_1120-acme', out)
+        self.assertIn('removed: the network agent_1120-acme_edge (192.168.0.0/20)', out)
+        fake = FakeRun({('docker', 'network', 'rm'): (0, '', '')})
+        with (
+            mock.patch.object(dn, 'compose_down', return_value=(1, 'no compose')),
+            mock.patch.object(dn, 'docker_networks', return_value=[edge]),
+            mock.patch.object(dn, 'run', fake),
+        ):
+            ok, out, _ = self.capture(dn.remove_copy, 'agent_1120-acme', nets)
+        self.assertTrue(ok)
+        self.assertIn('attention: docker compose -p agent_1120-acme down failed: no compose', out)
+        self.assertEqual(fake.calls, [['docker', 'network', 'rm', ID_EDGE]])
+        fake = FakeRun({('docker', 'network', 'rm'): (1, '', 'has active endpoints')})
+        with (
+            mock.patch.object(dn, 'compose_down', return_value=(0, '')),
+            mock.patch.object(dn, 'docker_networks', return_value=[edge]),
+            mock.patch.object(dn, 'run', fake),
+        ):
+            ok, out, _ = self.capture(dn.remove_copy, 'agent_1120-acme', nets)
+        self.assertFalse(ok)
+        self.assertIn('stays: has active endpoints', out)
+
+    def test_fix_plan(self):
+        """No pool to move; no candidate; a file it cannot edit; the password; a plan."""
+        self.assertEqual(dn.fix_plan(info(), copy_state(EDGE)), (None, None))
+        unset = copy_state(pools=[])
+        code, out, _ = self.capture(dn.fix_plan, info(), dict(unset, target=None))
+        self.assertEqual(code, (None, None))
+        self.assertIn('every candidate pool', out)
+        with mock.patch.object(dn, 'engine_kind', return_value=('system', '')):
+            with mock.patch.object(dn, 'pool_plan', side_effect=dn.Refused('bad file')):
+                result, out, _ = self.capture(dn.fix_plan, info(), unset)
+            self.assertEqual(result, (None, 1))
+            self.assertIn('error: bad file; nothing changed', out)
+            with (
+                mock.patch.object(dn, 'pool_plan', return_value={'root': True}),
+                mock.patch.object(dn, 'password_blocked', return_value=True),
+            ):
+                result, out, _ = self.capture(dn.fix_plan, info(), unset)
+            self.assertEqual(result, (None, 3))
+            self.assertIn('aiwp network --fix', out)
+            with (
+                mock.patch.object(dn, 'pool_plan', return_value={'root': False}) as plan,
+                mock.patch.object(dn, 'password_blocked', return_value=False),
+            ):
+                self.assertEqual(dn.fix_plan(info(), unset), ({'root': False}, None))
+            self.assertEqual(plan.call_args.args[2], net4('10.213.0.0/16'))
+
+
+class FixTest(Base):
+    """cmd_fix: the order of its steps and its exit codes."""
+
+    def fix(self, states, plan=(None, None), confirm=True, yes=False, write=None):
+        """Runs cmd_fix with these check states in turn; returns (code, out, err, the mocks)."""
+        with contextlib.ExitStack() as stack:
+            mocks = {
+                'docker_info': stack.enter_context(mock.patch.object(dn, 'docker_info', return_value=info())),
+                'check_state': stack.enter_context(mock.patch.object(dn, 'check_state', side_effect=states)),
+                'fix_plan': stack.enter_context(mock.patch.object(dn, 'fix_plan', return_value=plan)),
+                'confirm': stack.enter_context(mock.patch.object(dn, 'confirm_restart', return_value=confirm)),
+                'remove': stack.enter_context(mock.patch.object(dn, 'remove_copy', return_value=True)),
+                'write': stack.enter_context(mock.patch.object(dn, 'write_pool', side_effect=write or (lambda p: 0))),
+            }
+            code, out, err = self.capture(dn.cmd_fix, yes)
+        return code, out, err, mocks
+
+    def test_nothing_to_fix(self):
+        """No engine; no conflict (a note goes to stderr)."""
+        with mock.patch.object(dn, 'docker_info', return_value=None):
+            code, out, _ = self.capture(dn.cmd_fix, False)
+        self.assertEqual((code, out.strip()), (0, 'ok: no Docker engine answers; nothing to fix'))
+        code, out, err, mocks = self.fix([dict(SAFE, notes=['a probe failed'])])
+        self.assertEqual(code, 0)
+        self.assertIn("ok: Docker's address pools 10.213.0.0/16", out)
+        self.assertIn('note: a probe failed', err)
+        mocks['remove'].assert_not_called()
+
+    def test_stops_before_anything_changes(self):
+        """The password (3) and a no at the question (1) change nothing."""
+        state = copy_state(EDGE, pools=[])
+        code, _, _, mocks = self.fix([state], plan=(None, 3))
+        self.assertEqual(code, 3)
+        mocks['remove'].assert_not_called()
+        code, _, _, mocks = self.fix([state], plan=({'base': 'x'}, None), confirm=False)
+        self.assertEqual(code, 1)
+        mocks['remove'].assert_not_called()
+        mocks['write'].assert_not_called()
+
+    def test_removes_names_moves_and_checks_again(self):
+        """The copies go, the others are named, the pools move, then the check: passing, failing, no engine."""
+        state = copy_state(EDGE, BILLING, pools=[])
+        code, out, _, mocks = self.fix([state, SAFE], plan=({'base': 'x'}, None), yes=True)
+        self.assertEqual(code, 0)
+        mocks['confirm'].assert_called_once_with({'base': 'x'}, True)
+        self.assertEqual(mocks['remove'].call_args.args[0], 'agent_1120-acme')
+        self.assertIn('kept: the Docker network billing_default', out)
+        mocks['write'].assert_called_once_with({'base': 'x'})
+        self.assertIn("ok: Docker's address pools", out)
+
+        def broken(plan):
+            """A write that fails."""
+            raise dn.Refused('sudo could not write')
+
+        left = copy_state(BILLING)
+        code, out, _, _ = self.fix([state, left], plan=({'base': 'x'}, None), write=broken)
+        self.assertEqual(code, 1)
+        self.assertIn('error: sudo could not write', out)
+        self.assertIn('conflict: the Docker network billing_default', out)
+        self.assertIn('error: conflicts remain: remove the networks of other projects named above', out)
+        code, out, _, _ = self.fix([copy_state(EDGE), copy_state(EDGE)])
+        self.assertEqual(code, 1)
+        self.assertIn('error: conflicts remain: run python3', out)
+        code, out, _, _ = self.fix([copy_state(EDGE), dict(SAFE, docker=False)])
+        self.assertEqual(code, 0)
+        self.assertIn('ok: no Docker engine answers', out)
+
+
+class GuardTest(Base):
+    """cmd_guard and its options."""
+
+    def test_cmd_guard(self):
+        """Nothing printed when it passes; box C on a conflict; a project filters; a check past its limit blocks."""
+        with mock.patch.object(dn, 'check_state', return_value=SAFE):
+            self.assertEqual(self.capture(dn.cmd_guard, 'up', '', 0)[:2], (0, ''))
+        with mock.patch.object(dn, 'check_state', return_value=copy_state(EDGE, BILLING)):
+            code, out, _ = self.capture(dn.cmd_guard, 'tools', '', 0)
+            self.assertEqual(code, 3)
+            self.assertIn('DOCKER PUBLISHING BLOCKED', out)
+            self.assertIn('2. Do not publish now', out)
+            code, out, _ = self.capture(dn.cmd_guard, 'up', 'billing', 0)
+            self.assertEqual(code, 3)
+            self.assertIn('billing_default', out)
+            self.assertNotIn('agent_1120-acme_edge', out)
+            self.assertEqual(self.capture(dn.cmd_guard, 'deploy', 'acme', 0)[0], 0)
+        with mock.patch.object(dn, 'within', return_value=None):
+            code, out, _ = self.capture(dn.cmd_guard, 'up', '', 30)
+        self.assertEqual(code, 3)
+        self.assertIn('blocked: the Docker network check did not finish within 30 s', out)
+
+    def test_parse_guard(self):
+        """The point is needed, the project is a compose name, the limit defaults to GUARD_LIMIT."""
+        self.assertEqual(
+            dn.parse_guard(['--point', 'up']), ({'point': 'up', 'project': '', 'limit': dn.GUARD_LIMIT}, '')
+        )
+        args, error = dn.parse_guard(['--project', 'agent_1120-acme', '--point', 'deploy', '--limit', '5'])
+        self.assertEqual((args, error), ({'point': 'deploy', 'project': 'agent_1120-acme', 'limit': 5}, ''))
+        for options in (
+            [],
+            ['--point'],
+            ['--point', 'bogus'],
+            ['--point', 'up', '--project', 'Bad!'],
+            ['--point', 'up', '--x'],
+            ['--point', 'up', '--limit', '0'],
+        ):
+            self.assertTrue(dn.parse_guard(options)[1], options)
+
+
 class MainTest(Base):
     """The command line."""
 
@@ -1075,6 +1309,14 @@ class MainTest(Base):
             dn.main(['setup', '--yes'])
             dn.main(['setup'])
         self.assertEqual([call.args[0] for call in setup.call_args_list], [True, False])
+        with mock.patch.object(dn, 'cmd_fix', return_value=3) as fix:
+            self.assertEqual(dn.main(['fix', '--yes']), 3)
+        fix.assert_called_once_with(True)
+        self.assertEqual(self.capture(dn.main, ['fix', '--force'])[0], 2)
+        with mock.patch.object(dn, 'cmd_guard', return_value=3) as guard:
+            self.assertEqual(dn.main(['guard', '--point', 'sonar']), 3)
+        guard.assert_called_once_with(point='sonar', project='', limit=dn.GUARD_LIMIT)
+        self.assertEqual(self.capture(dn.main, ['guard'])[0], 2)
 
 
 if __name__ == '__main__':
