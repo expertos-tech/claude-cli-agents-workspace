@@ -31,6 +31,7 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | `draft-prompt.md` | `/draft-prompt` turns a loose text into a plan in a priority order; `/draft-request` renamed `/new-request`, with a summary on screen; plans in the person's language, requests in English, the screen in the person's language | `requests/qa/draft-prompt.md` |
 | `import-workspace-code-folders.md` | Every code folder of an older workspace found by extension, classified in rounds (POC, tool, project) and brought with a local repository | `requests/import-workspace-code-folders.md` |
 | `session-names.md` | Session names that follow the life of a request: `ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`; `/rename-workspace`; `/rename` free | `requests/session-names.md` |
+| `docker-network-guard.md` | A Docker network never takes an address of the machine's network: the installer sets an uncommon range, the session start checks, a hard block on publishing while a conflict lasts, a playground without Docker | `requests/docker-network-guard.md` |
 | `terms-list.md` | The company-terms list of the maintainer machine, the commit e-mail, a visible SKIP when there is none | none: option A (as today) decided |
 
 The order in which they run is in `maintainers/requests/README.md`.
