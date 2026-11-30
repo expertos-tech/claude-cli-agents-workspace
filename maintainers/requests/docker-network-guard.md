@@ -41,11 +41,12 @@ Docker in place of a blocked publication.
   agent runs nothing and shows message D of the plan: the command, to run in a terminal outside Claude Code, because
   a session cannot take a password. Then the check runs again.
 - BR-6: Every publication to Docker runs the check first: the task copy at the end of a wave, `/docker-deploy` and
-  `rollback` of the final stack, `/run-tools`, Sonar, and in this repository `/caw-docker-deploy` and
-  `/caw-test-install`; a new publication point joins it. On `1` it stops with box C of the plan ("DOCKER PUBLISHING
+  `rollback` of the final stack, `/run-tools`, Sonar, and in this repository `/caw-docker-deploy`,
+  `/caw-test-install` and every test that creates a Docker network (`tests/test-caw-work.sh`, the product's script
+  tests); a new publication point joins it. On `1` it stops with box C of the plan ("DOCKER PUBLISHING
   BLOCKED"): 1. Fix, then publish; 2. Run without Docker, for the task copy and the final stack; for the tools, Sonar
   and `rollback`, 2 is "do not publish now". The workspace's own containers (validations, gate, gitleaks, the Sonar
-  scanner) create no new Docker network, so the gate runs while the check fails.
+  scanner) are not publications: they run as they do today, and the check never stops them.
 - BR-7: Run without Docker: a temporary playground in `tmp/playground/<work>/<clone>/`, the app on a free port of the
   machine; runtimes, services (a database, for example) and dependencies in portable versions, downloaded into and
   run from that folder; nothing installed on the machine. It starts what it can and names each service with no
@@ -90,7 +91,7 @@ Docker in place of a blocked publication.
 | The check, `aiwp network`, box A and the start question | high | a hook |
 | The fix, box C at every publication, the hard rules in `guard-bash` | high | hooks, security rules, a destructive step |
 | The playground without Docker | high | runs on the machine, downloads portable versions |
-| Docs, the test installation, `/caw-docker-deploy` | medium | clear scope |
+| Docs, the test installation, `/caw-docker-deploy`, the repository's tests | medium | clear scope |
 
 The subagents of each step run with the step's effort, passed in the call.
 

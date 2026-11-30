@@ -191,8 +191,9 @@ A opção C, com o desenho abaixo.
 - A opção 2 vale para o que é do projeto (a cópia e a pilha final). Nas ferramentas, no Sonar e no `rollback`, ela
   vira "não publicar agora".
 - Um ponto de publicação novo entra na mesma checagem.
-- Os containers do próprio workspace (validações, gate, gitleaks, o scanner do Sonar) rodam sem criar rede nova, na
-  rede padrão do Docker ou sem rede. Assim o `/merge` e as validações seguem funcionando com o bloqueio ativo.
+- Os containers do próprio workspace (validações, gate, gitleaks, o scanner do Sonar) não são publicação: seguem como
+  hoje, e a checagem nunca os para. O que não pode haver é conflito com a rede local; resolvido isso, tudo segue como
+  já fazemos.
 
 ### 7. Subir sem Docker (o playground)
 - **Onde:** uma pasta temporária em `tmp/playground/<trabalho>/<clone>/`. O app roda direto na máquina, numa porta
@@ -213,7 +214,8 @@ A opção C, com o desenho abaixo.
   quando a rede já caiu.
 
 ### 10. Manutenção
-- A instalação de teste e os testes deste repositório rodam a mesma checagem antes de publicar.
+- A instalação de teste, o `/caw-docker-deploy` e todo teste deste repositório que cria uma rede Docker
+  (`tests/test-caw-work.sh`, os testes de scripts do produto) rodam a mesma checagem antes.
 
 ## Quadros
 
@@ -292,7 +294,8 @@ Exibidos no idioma da pessoa; aqui em português.
   automáticos incluídos.
 - D-11 Playground: pasta temporária, runtimes e serviços em versões portáteis dentro dela, nada instalado na
   máquina; sobe o que dá e diz o que ficou de fora; é destruído no `/merge` ou no `close`.
-- D-12 Containers do workspace: rodam sem rede nova, para o gate não travar.
+- D-12 Containers do workspace: não são publicação; seguem como hoje, e a checagem nunca os para (resposta ao
+  aviso W-1 da revisão do merge).
 - D-13 Instalador: exige Docker, instala por padrão (Colima no macOS, docker-ce no Linux e no WSL) ou segue sem;
   configura a faixa e pergunta antes de reiniciar.
 - D-14 Alerta de início: o quadro A aparece no terminal mesmo sem acesso ao serviço de IA, e a primeira resposta
