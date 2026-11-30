@@ -97,6 +97,16 @@
             "timeout": 20
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/docker-network.py\" session-start",
+            "timeout": 15
+          }
+        ]
       }
     ],
     "Stop": [

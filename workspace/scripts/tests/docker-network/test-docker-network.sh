@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Tests of scripts/docker-network.py, check and setup, end to end: a fake docker (fake-docker.py, through
+# Tests of scripts/docker-network.py, check (with its boxes A and C), session-start and setup, end to end: a fake docker (fake-docker.py, through
 # AIWP_NET_DOCKER), the machine's networks from a JSON fixture (AIWP_NET_HOST_JSON), a fake daemon.json and Colima
-# folder, a fake sudo and a fake restart. Never the real Docker, its configuration or the machine's network.
+# folder, a fake sudo and a fake restart, a workspace root of its own (CLAUDE_PROJECT_DIR) for the language. Never the
+# real Docker, its configuration or the machine's network.
 # Run: bash scripts/tests/docker-network/test-docker-network.sh [--only <test_name>]
 # shellcheck disable=SC2319  # check reads the status of the test right before it, on purpose
 set -uo pipefail
@@ -38,6 +39,8 @@ fixture() {
   export FAKE_DOCKER_STATE="$T/state.json" FAKE_DOCKER_LOG="$T/docker.log"
   export AIWP_NET_DOCKER="$T/bin/docker" AIWP_NET_HOST_JSON="$T/host.json" AIWP_NET_DAEMON_JSON="$T/etc/daemon.json"
   export AIWP_NET_COLIMA_DIR="$T/colima" AIWP_NET_ENGINE=system AIWP_NET_SUDO="$T/bin/sudo" AIWP_NET_RESTART="$T/bin/restart"
+  mkdir -p "$T/ws/.claude"
+  export CLAUDE_PROJECT_DIR="$T/ws"
   engine 'null' '[]'
   host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}]' '[{"address": "192.168.0.112/24", "dev": "wlp2s0"}]'
 }
@@ -48,6 +51,27 @@ engine() {
 json.dump({"answers": True, "context": sys.argv[4], "info": {"ServerVersion": "28.4.0", "OperatingSystem": "Ubuntu",
            "DefaultAddressPools": json.loads(sys.argv[2])}, "networks": json.loads(sys.argv[3])}, open(sys.argv[1], "w"))' \
     "$FAKE_DOCKER_STATE" "$1" "$2" "${3:-default}"
+}
+
+# Sets the person's language of the workspace: $1 the value of "language" in .claude/settings.local.json.
+lang() {
+  printf '{"model": "opus", "language": "%s"}\n' "$1" >"$T/ws/.claude/settings.local.json"
+}
+
+# Makes the fake engine wait $1 seconds before it answers docker info.
+delay() {
+  "$PY3" -I -c 'import json, sys
+state = json.load(open(sys.argv[1]))
+state["delay"] = float(sys.argv[2])
+json.dump(state, open(sys.argv[1], "w"))' "$FAKE_DOCKER_STATE" "$1"
+}
+
+# The incident: a task copy's network took 192.168.0.0/20 and the machine is on 192.168.0.0/24, router and DNS
+# 192.168.0.1; the pools are safe ($1 overrides them).
+incident() {
+  local pools='[{"Base": "10.213.0.0/16", "Size": 24}]'
+  [ $# -eq 0 ] || pools="$1"
+  engine "$pools" "[$(net agent_1120-acme_edge "$ID_EDGE" 192.168.0.0/20 agent_1120-acme)]"
 }
 
 # Writes the machine's networks: $1 routes, $2 addresses (JSON lists); router and DNS 192.168.0.1 unless $3, $4.
@@ -114,6 +138,12 @@ check() { # description, status (0 = ok)
   fi
 }
 has() { case "$OUT" in *"$1"*) ;; *) check "missing [$1]" 1 ;; esac; }
+# Like has, on the text of a box read as one line: the frame and the wrapping gone.
+said() {
+  local flat
+  flat="$(printf '%s' "$OUT" | tr '\n' ' ' | sed 's/│//g' | tr -s ' ')"
+  case "$flat" in *"$1"*) ;; *) check "missing in the box [$1]" 1 ;; esac
+}
 hasnt() { case "$OUT" in *"$1"*) check "unexpected [$1]" 1 ;; esac; }
 rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
 absent() { [ ! -e "$1" ]; check "absent: $1" $?; }
@@ -228,10 +258,237 @@ test_usage_errors() {
   rc_is 2
   AIWP_NET_ENGINE=podman run_mod check
   rc_is 2
+  local args
+  while IFS= read -r args; do
+    # shellcheck disable=SC2086  # the words of each case
+    run_mod $args
+    rc_is 2
+  done <<'CASES'
+check --box B
+check --box
+check --point up
+check --box A --point up
+check --box C --point bogus
+check --box A --json
+check --box C --quiet
+check --limit 0
+check --limit x
+check --limit 601
+check --limit
+session-start --bogus
+session-start --limit 0
+CASES
   run_mod --help
   rc_is 0
-  has "Usage: python3 -I docker-network.py check [--json | --quiet]"
+  has "Usage: python3 -I docker-network.py check [--json | --quiet | --box A|C [--point <point>]] [--limit <seconds>]"
+  has "session-start"
   has "AIWP_NET_RESTART"
+}
+
+# --- the boxes (BR-4, BR-6) and the language
+
+test_box_a_names_the_network_and_the_router_in_each_language() {
+  fixture
+  incident
+  run_mod check --box A
+  rc_is 1
+  has "╭─ ⚠ DOCKER NETWORK CONFLICT ─"
+  said "What: the network agent_1120-acme_edge (192.168.0.0/20) uses the address of your router (192.168.0.1)"
+  said "Risk: the machine can lose the internet and DNS at any moment, and this session with it."
+  said "Cause: Docker hands out addresses from ranges common in home networks."
+  said "Fix: removes the conflicting networks of task copies."
+  has "  1. Fix"
+  has "  2. Go on without fixing"
+  hasnt "Docker restarts"
+  hasnt "conflict: "
+  lang portuguese
+  run_mod check --box A
+  rc_is 1
+  has "╭─ ⚠ CONFLITO DE REDE NO DOCKER ─"
+  said "O quê: a rede agent_1120-acme_edge (192.168.0.0/20) usa o endereço do seu roteador (192.168.0.1)"
+  said "Risco: a máquina pode perder a internet e o DNS a qualquer momento, e esta sessão junto."
+  said "Causa: o Docker distribui endereços de faixas comuns em redes domésticas."
+  said "Correção: remove as redes de cópia em conflito."
+  has "  1. Corrigir"
+  has "  2. Seguir sem corrigir"
+  lang "Español"
+  run_mod check --box A
+  rc_is 1
+  has "╭─ ⚠ CONFLICTO DE RED EN DOCKER ─"
+  said "Qué: la red agent_1120-acme_edge (192.168.0.0/20) usa la dirección de tu router (192.168.0.1)"
+  has "  1. Corregir"
+  has "  2. Seguir sin corregir"
+}
+
+test_box_a_fix_follows_the_conflicts() {
+  fixture
+  # Pools unset and a copy's network at home: the plan's box, verbatim in Portuguese.
+  incident 'null'
+  lang português
+  run_mod check --box A
+  rc_is 1
+  said "• as faixas de endereços do Docker não estão definidas"
+  said "• a rede agent_1120-acme_edge (192.168.0.0/20) usa"
+  said "Correção: remove as redes de cópia em conflito e passa o Docker para a faixa 10.213.0.0/16. O Docker reinicia, e os containers em execução param."
+  # Pools in the home range only: the pools move to the first free candidate, nothing removed.
+  lang english
+  host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}, {"dst": "10.213.5.0/24", "dev": "eth0"}]' '[]'
+  engine '[{"Base": "192.168.128.0/17", "Size": 24}]' '[]'
+  run_mod check --box A
+  rc_is 1
+  said "What: Docker's address pool 192.168.128.0/17 lies in 192.168.0.0/16, the range of home networks."
+  said "Fix: moves Docker to the range 10.217.0.0/16. Docker restarts, and running containers stop."
+  hasnt "task copies"
+  # Another project's network: named, never removed, no restart.
+  fixture
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' "[$(net billing_default "$ID_OTHER" 192.168.0.0/24 billing)]"
+  run_mod check --box A
+  rc_is 1
+  said "the network billing_default (192.168.0.0/24) uses"
+  said "Fix: A network of another project is not removed: the fix names it with the command to remove it."
+  hasnt "restarts"
+}
+
+test_box_c_option_two_by_point() {
+  fixture
+  incident
+  local point
+  for point in up deploy; do
+    run_mod check --box C --point "$point"
+    rc_is 1
+    has "╭─ ⛔ DOCKER PUBLISHING BLOCKED ─"
+    said "What: the network conflict remains: the network agent_1120-acme_edge (192.168.0.0/20) uses the address of your router (192.168.0.1)"
+    said "Why: publishing would create another network in the same situation"
+    said "Option 1: fix now, then publish to Docker."
+    said "Option 2: run without Docker, in a temporary playground"
+    has "  2. Run without Docker"
+  done
+  for point in rollback tools sonar caw-docker-deploy caw-test-install test ""; do
+    if [ -n "$point" ]; then run_mod check --box C --point "$point"; else run_mod check --box C; fi
+    rc_is 1
+    said "Option 2: do not publish now"
+    has "  2. Do not publish now"
+    hasnt "playground"
+  done
+  lang Portuguese
+  run_mod check --box C --point up
+  has "╭─ ⛔ PUBLICAÇÃO NO DOCKER BLOQUEADA ─"
+  said "O quê: o conflito de rede continua: a rede agent_1120-acme_edge (192.168.0.0/20) usa o endereço do seu roteador (192.168.0.1)"
+  said "Opção 2: subir sem Docker, num playground temporário: tudo em versões portáteis dentro da pasta do playground, nada instalado na máquina, e o app fica sem o isolamento do Docker."
+  has "  2. Subir sem Docker"
+  run_mod check --box C --point sonar
+  has "  2. Não publicar agora"
+  lang spanish
+  run_mod check --box C --point deploy
+  has "╭─ ⛔ PUBLICACIÓN EN DOCKER BLOQUEADA ─"
+  has "  2. Levantar sin Docker"
+}
+
+test_box_without_a_conflict_is_the_ok_line() {
+  fixture
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' '[]'
+  run_mod check --box A
+  rc_is 0
+  has "ok: Docker's address pools 10.213.0.0/16"
+  hasnt "╭─"
+  rm -f "$FAKE_DOCKER_STATE"
+  run_mod check --box C --point up
+  rc_is 0
+  has "ok: no Docker engine answers"
+  hasnt "╭─"
+}
+
+test_language_falls_back_to_english() {
+  fixture
+  incident
+  lang german
+  run_mod check --box A
+  has "DOCKER NETWORK CONFLICT"
+  echo '{not json' >"$T/ws/.claude/settings.local.json"
+  run_mod check --box A
+  has "DOCKER NETWORK CONFLICT"
+  rm -f "$T/ws/.claude/settings.local.json"
+  run_mod check --box A
+  has "DOCKER NETWORK CONFLICT"
+}
+
+test_message_d_in_the_persons_language() {
+  fixture
+  mkdir -p "$T/etc"
+  echo '{}' >"$AIWP_NET_DAEMON_JSON"
+  chmod 444 "$AIWP_NET_DAEMON_JSON"
+  lang portuguese
+  CLAUDECODE=1 run_mod setup --yes
+  rc_is 3
+  has "Esta correção mexe na configuração do Docker e precisa da sua senha de administrador."
+  has "  aiwp network --fix"
+  not_called sudo
+}
+
+test_check_limit_stops_as_no_engine() {
+  fixture
+  incident
+  delay 4
+  local start=$SECONDS
+  run_mod check --box A --limit 1
+  rc_is 0
+  [ -z "$OUT" ]; check "nothing printed past the limit" $?
+  [ $((SECONDS - start)) -lt 4 ]; check "stopped at the limit" $?
+}
+
+# --- session-start (BR-4, AC-3)
+
+test_session_start_prints_box_a_and_the_question() {
+  fixture
+  incident 'null'
+  OUT="$(echo '{"hook_event_name": "SessionStart", "source": "startup"}' | "$PY3" -I "$MODULE" session-start 2>"$T/err")"
+  RC=$?
+  rc_is 0
+  [ ! -s "$T/err" ]; check "nothing on stderr" $?
+  "$PY3" -I -c 'import json, sys
+data = json.loads(sys.argv[1])
+assert set(data) == {"systemMessage", "hookSpecificOutput"}, data.keys()
+box, extra = data["systemMessage"], data["hookSpecificOutput"]
+assert extra["hookEventName"] == "SessionStart", extra
+context = extra["additionalContext"]
+assert box.startswith("╭─ ⚠ DOCKER NETWORK CONFLICT"), box
+flat = " ".join(box.replace("│", " ").split())
+assert "agent_1120-acme_edge (192.168.0.0/20) uses the address of your router (192.168.0.1)" in flat, flat
+assert box.rstrip().endswith("2. Go on without fixing"), box
+assert box in context, "the box is in the context"
+for text in ("choose 1 or 2", "fix --yes", "running containers stop", "Exit 3", "Message B:", "Message D:",
+             "publish nothing to Docker", "aiwp network --fix", "check` and say the result"):
+    assert text in context, text
+assert len(box) < 10000 and len(context) < 10000' "$OUT"
+  check "one JSON object: box A for the person, the instructions for the model" $?
+  lang portuguese
+  OUT="$("$PY3" -I "$MODULE" session-start </dev/null)"
+  "$PY3" -I -c 'import json, sys
+data = json.loads(sys.argv[1])
+assert data["systemMessage"].startswith("╭─ ⚠ CONFLITO DE REDE NO DOCKER"), data
+context = data["hookSpecificOutput"]["additionalContext"]
+assert "Combinado, a sessão segue." in context and "precisa da sua senha de administrador" in context' "$OUT"
+  check "box A and messages B and D in Portuguese" $?
+}
+
+test_session_start_is_silent_without_a_conflict() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  run_mod session-start
+  rc_is 0
+  [ -z "$OUT" ]; check "no Docker: nothing" $?
+  engine '[{"Base": "10.213.0.0/16", "Size": 24}]' '[]'
+  run_mod session-start
+  rc_is 0
+  [ -z "$OUT" ]; check "no conflict: nothing" $?
+  # An engine that hangs: nothing, within the limit.
+  incident
+  delay 4
+  local start=$SECONDS
+  run_mod session-start --limit 1
+  rc_is 0
+  [ -z "$OUT" ]; check "past the limit: nothing" $?
+  [ $((SECONDS - start)) -lt 4 ]; check "stopped at the limit" $?
 }
 
 # --- setup

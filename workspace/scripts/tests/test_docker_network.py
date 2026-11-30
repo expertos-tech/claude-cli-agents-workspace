@@ -11,10 +11,12 @@ import io
 import ipaddress
 import json
 import os
+import signal
 import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -36,6 +38,7 @@ CLEAN_ENV = {
         'AIWP_NET_SUDO',
         'AIWP_NET_RESTART',
         'CLAUDECODE',
+        'CLAUDE_PROJECT_DIR',
         'DOCKER_HOST',
         'COLIMA_HOME',
     )
@@ -111,6 +114,7 @@ class Base(unittest.TestCase):
             os.environ.pop(key, None)
         self.tmp = tempfile.mkdtemp()
         self.addCleanup(self._cleanup)
+        os.environ['CLAUDE_PROJECT_DIR'] = self.tmp
 
     def _cleanup(self):
         """Removes the temporary folder, giving write permission back first."""
@@ -475,6 +479,7 @@ class RuleTest(Base):
             self.assertIn('note: a probe failed', err)
             code, out, _ = self.capture(dn.cmd_check, 'json')
             self.assertEqual((code, len(json.loads(out)['conflicts'])), (1, 2))
+            self.assertEqual(json.loads(out)['target'], '10.213.0.0/16')
             self.assertEqual(self.capture(dn.cmd_check, 'quiet')[:2], (1, ''))
         safe = info([{'Base': '10.213.0.0/16', 'Size': 24}])
         with (
@@ -486,6 +491,299 @@ class RuleTest(Base):
             code, out, _ = self.capture(dn.cmd_check, 'lines')
         self.assertEqual(code, 0)
         self.assertIn("ok: Docker's address pools 10.213.0.0/16 (size 24) and its 0 networks collide with no", out)
+
+
+def conflict_state(pools=None, extra=()):
+    """Returns a check state with a task copy's network over the router, and the conflicts given after it."""
+    networks = [dn.network_entry(raw_network('agent_1120-acme_edge', '192.168.0.0/20', 'agent_1120-acme'))]
+    networks += list(extra)
+    found = dn.conflicts_of(pools if pools is not None else [(net4('10.213.0.0/16'), 24)], networks, home_host())
+    return {'docker': True, 'target': None, 'conflicts': found, 'notes': []}
+
+
+def flat(text):
+    """Returns a box read as one line: the frame and the wrapping gone."""
+    return ' '.join(text.replace('│', ' ').split())
+
+
+class LanguageTest(Base):
+    """The workspace root and the person's language."""
+
+    def write_language(self, value):
+        """Writes .claude/settings.local.json of the temporary workspace with a language."""
+        os.makedirs(os.path.join(self.tmp, '.claude'), exist_ok=True)
+        with open(os.path.join(self.tmp, '.claude', 'settings.local.json'), 'w', encoding='utf-8') as handle:
+            handle.write(value)
+
+    def test_root(self):
+        """CLAUDE_PROJECT_DIR, else the folder above the script's folder."""
+        self.assertEqual(dn.workspace_root(), self.tmp)
+        os.environ.pop('CLAUDE_PROJECT_DIR')
+        self.assertEqual(dn.workspace_root(), str(MODULE_PATH.parent.parent))
+
+    def test_language_code(self):
+        """Portuguese and Spanish by name or code; anything else, a broken file or none: English."""
+        self.assertEqual(dn.language_code(), 'en')
+        cases = {
+            'portuguese': 'pt',
+            'Português': 'pt',
+            'Brazilian Portuguese': 'pt',
+            'pt-BR': 'pt',
+            'spanish': 'es',
+            'Español': 'es',
+            'castellano': 'es',
+            'es': 'es',
+            'german': 'en',
+            'espresso': 'en',
+            'ptx': 'en',
+            '': 'en',
+        }
+        for value, code in cases.items():
+            self.write_language(json.dumps({'language': value}))
+            self.assertEqual(dn.language_code(), code, value)
+        self.write_language('{broken')
+        self.assertEqual(dn.language_code(), 'en')
+        self.write_language('["portuguese"]')
+        self.assertEqual(dn.language_code(), 'en')
+        self.write_language('{"language": null}')
+        self.assertEqual(dn.language_code(self.tmp), 'en')
+
+    def test_messages(self):
+        """Message D in each language; the English one is MESSAGE_D; an unknown language is English."""
+        self.assertEqual(dn.message_d('en'), dn.MESSAGE_D)
+        self.assertEqual(dn.message_d('xx'), dn.MESSAGE_D)
+        self.assertIn('precisa da sua senha de administrador', dn.message_d('pt'))
+        self.assertIn('necesita tu contraseña de administrador', dn.message_d('es'))
+        for lang in ('en', 'pt', 'es'):
+            self.assertTrue(dn.message_d(lang).endswith('\n  aiwp network --fix'), lang)
+            self.assertIn('`aiwp network --fix`', dn.TEXTS[lang]['message_b'])
+        self.assertEqual(set(dn.TEXTS['en']), set(dn.TEXTS['pt']))
+        self.assertEqual(set(dn.TEXTS['en']), set(dn.TEXTS['es']))
+
+
+class BoxTest(Base):
+    """The sentences and boxes A and C."""
+
+    def test_hits(self):
+        """Each description of machine_items said again; an unknown one as it is."""
+        words = dn.TEXTS['pt']
+        said = [
+            dn.say_hit(text, words)
+            for text in (
+                'your router 192.168.0.1',
+                'your DNS server 192.168.0.53',
+                'the network 192.168.0.0/24 of wlp2s0',
+                'the network 10.30.0.0/16',
+                'your address 10.98.0.1 on tun0',
+                'your address 10.99.0.1',
+                'something else',
+            )
+        ]
+        self.assertEqual(
+            said,
+            [
+                'o endereço do seu roteador (192.168.0.1)',
+                'o endereço do seu servidor DNS (192.168.0.53)',
+                'a faixa da rede 192.168.0.0/24 de wlp2s0',
+                'a faixa da rede 10.30.0.0/16',
+                'o seu endereço 10.98.0.1 em tun0',
+                'o seu endereço 10.99.0.1',
+                'something else',
+            ],
+        )
+        self.assertEqual(dn.say_hits([], words), '?')
+        self.assertEqual(dn.say_hits(['a', 'b', 'c'], dn.TEXTS['es']), 'a, b y c')
+
+    def test_conflicts_said(self):
+        """Each kind; one sentence alone, several as bullets; past BOX_SHOWN, the rest counted."""
+        words = dn.TEXTS['en']
+        host = home_host()
+        host['routes'].append((net4('10.20.0.0/16'), 'tun0'))
+        found = dn.conflicts_of([(net4('192.168.0.0/16'), 24), (net4('10.0.0.0/8'), 24)], [], host)
+        said = dn.say_conflicts(found, words)
+        self.assertEqual(
+            said,
+            [
+                "• Docker's address pool 192.168.0.0/16 lies in 192.168.0.0/16, the range of home networks.",
+                "• Docker's address pool 10.0.0.0/8 covers the range of the network 10.20.0.0/16 of tun0.",
+            ],
+        )
+        self.assertEqual(dn.say_conflicts(found[:1], words, 'lead: ')[0][:6], 'lead: ')
+        self.assertEqual(dn.say_conflicts(found, words, 'lead: ')[0], 'lead:')
+        many = [dict(found[0]) for _ in range(dn.BOX_SHOWN + 2)]
+        said = dn.say_conflicts(many, words)
+        self.assertEqual(len(said), dn.BOX_SHOWN + 1)
+        self.assertEqual(said[-1], '• and 2 more: aiwp network lists them all.')
+
+    def test_fix_said(self):
+        """The copies' networks, the pools (with the target), another project's networks."""
+        words = dn.TEXTS['en']
+        state = conflict_state()
+        self.assertEqual(dn.say_fix(state, words), 'removes the conflicting networks of task copies.')
+        self.assertFalse(dn.restarts(state))
+        state = conflict_state(pools=[])
+        state['target'] = '10.217.0.0/16'
+        self.assertEqual(
+            dn.say_fix(state, words),
+            'removes the conflicting networks of task copies and moves Docker to the range 10.217.0.0/16. Docker '
+            'restarts, and running containers stop.',
+        )
+        self.assertTrue(dn.restarts(state))
+        other = dn.network_entry(raw_network('billing_default', '192.168.0.0/24', 'billing', net_id='f' * 64))
+        state = conflict_state(extra=[other])
+        self.assertIn('A network of another project is not removed', dn.say_fix(state, words))
+        state['conflicts'] = state['conflicts'][1:]
+        self.assertTrue(dn.say_fix(state, words).startswith('A network of another project'))
+
+    def test_box_a(self):
+        """Box A of the plan, in Portuguese: title, rows, choices; every line within the width."""
+        state = conflict_state(pools=[])
+        box = dn.box_a(state, 'pt')
+        lines = box.splitlines()
+        self.assertTrue(lines[0].startswith('╭─ ⚠ CONFLITO DE REDE NO DOCKER ─'))
+        self.assertEqual(lines[-3:], ['╰' + '─' * 60, '  1. Corrigir', '  2. Seguir sem corrigir'])
+        self.assertIn(
+            'Correção: remove as redes de cópia em conflito e passa o Docker para a faixa 10.213.0.0/16. O Docker '
+            'reinicia, e os containers em execução param.',
+            flat(box),
+        )
+        self.assertTrue(all(len(line) <= dn.BOX_WIDTH for line in lines), box)
+        self.assertIn('DOCKER NETWORK CONFLICT', dn.box_a(state, 'xx'))
+
+    def test_box_c(self):
+        """Option 2 by the point: the playground for up and deploy, do not publish now for the others."""
+        state = conflict_state()
+        for point in dn.POINTS + ('',):
+            box = dn.box_c(state, point, 'en')
+            self.assertIn('DOCKER PUBLISHING BLOCKED', box)
+            self.assertIn('What: the network conflict remains: the network agent_1120-acme_edge', flat(box))
+            last = box.splitlines()[-1]
+            self.assertEqual(
+                last, '  2. Run without Docker' if point in ('up', 'deploy') else '  2. Do not publish now'
+            )
+        self.assertTrue(dn.box_c(state, 'up', 'es').splitlines()[-1].endswith('Levantar sin Docker'))
+        self.assertTrue(dn.box_c(state, 'tools', 'pt').splitlines()[-1].endswith('Não publicar agora'))
+        many = conflict_state(pools=[])
+        self.assertIn('o conflito de rede continua: • as faixas', flat(dn.box_c(many, 'up', 'pt')))
+
+
+class SessionStartTest(Base):
+    """The time limit, the check with a box, and session-start."""
+
+    def test_within(self):
+        """No limit; a result within the limit; past it, None; the alarm handler restored."""
+        self.assertEqual(dn.within(0, lambda: 7), 7)
+        self.assertEqual(dn.within(5, lambda: 8), 8)
+
+        def slow():
+            """Sleeps past the limit."""
+            time.sleep(3)
+            return 9
+
+        before = signal.getsignal(signal.SIGALRM)
+        self.assertIsNone(dn.within(1, slow))
+        self.assertEqual(signal.getsignal(signal.SIGALRM), before)
+        self.assertEqual(signal.alarm(0), 0)
+
+    def test_check_with_a_box(self):
+        """--box A and C on a conflict, in the person's language; past the limit, nothing and exit 0."""
+        state = conflict_state()
+        with mock.patch.object(dn, 'check_state', return_value=state):
+            code, out, _ = self.capture(dn.cmd_check, 'lines', 'A')
+            self.assertEqual(code, 1)
+            self.assertIn('DOCKER NETWORK CONFLICT', out)
+            with mock.patch.object(dn, 'language_code', return_value='pt'):
+                code, out, _ = self.capture(dn.cmd_check, 'lines', 'C', 'deploy')
+            self.assertEqual(code, 1)
+            self.assertIn('PUBLICAÇÃO NO DOCKER BLOQUEADA', out)
+            self.assertIn('2. Subir sem Docker', out)
+        with mock.patch.object(dn, 'within', return_value=None):
+            self.assertEqual(self.capture(dn.cmd_check, 'lines', 'A', '', 1), (0, '', ''))
+
+    def test_session_output(self):
+        """systemMessage is box A; the context holds the box, the steps and messages B and D; both under the cap."""
+        state = conflict_state(pools=[])
+        data = dn.session_output(state, 'es')
+        box = data['systemMessage']
+        self.assertTrue(box.startswith('╭─ ⚠ CONFLICTO DE RED EN DOCKER'))
+        context = data['hookSpecificOutput']['additionalContext']
+        self.assertEqual(data['hookSpecificOutput']['hookEventName'], 'SessionStart')
+        self.assertIn(box, context)
+        self.assertIn('running containers stop', context)
+        self.assertIn('De acuerdo, la sesión sigue.', context)
+        self.assertIn(dn.message_d('es'), context)
+        context = dn.session_context(conflict_state(), 'en', 'BOX')
+        self.assertIn('Run `python3 -I scripts/docker-network.py fix --yes`', context)
+        self.assertNotIn('running containers stop', context)
+        self.assertEqual(dn.clip('x' * (dn.HOOK_CAP + 5))[-1], '…')
+        self.assertEqual(len(dn.clip('x' * (dn.HOOK_CAP + 5))), dn.HOOK_CAP)
+        self.assertEqual(dn.clip('short'), 'short')
+
+    def test_cmd_session_start(self):
+        """A conflict: one JSON line; none, no engine, an error or past the limit: nothing; always 0."""
+        with (
+            mock.patch.object(dn, 'read_hook_input'),
+            mock.patch.object(dn, 'check_state', return_value=conflict_state()),
+        ):
+            code, out, err = self.capture(dn.cmd_session_start, 5)
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('DOCKER NETWORK CONFLICT', json.loads(out)['systemMessage'])
+        quiet = {'docker': True, 'target': None, 'conflicts': [], 'notes': []}
+        with mock.patch.object(dn, 'session_start_state', return_value=quiet):
+            self.assertEqual(self.capture(dn.cmd_session_start, 5), (0, '', ''))
+        with mock.patch.object(dn, 'within', return_value=None):
+            self.assertEqual(self.capture(dn.cmd_session_start, 5), (0, '', ''))
+        with mock.patch.object(dn, 'within', side_effect=RuntimeError('boom')):
+            self.assertEqual(self.capture(dn.cmd_session_start, 5), (0, '', ''))
+
+    def test_hook_input(self):
+        """The hook JSON is read to its end; a terminal is never read."""
+        with mock.patch.object(sys, 'stdin', io.StringIO('{"source": "startup"}')) as stdin:
+            with mock.patch.object(dn, 'check_state', return_value='state'):
+                self.assertEqual(dn.session_start_state(), 'state')
+            self.assertEqual(stdin.read(), '')
+        terminal = mock.Mock()
+        terminal.isatty.return_value = True
+        with mock.patch.object(sys, 'stdin', terminal):
+            dn.read_hook_input()
+        terminal.read.assert_not_called()
+
+    def test_arguments(self):
+        """--limit, --box, --point and their errors; session-start's options."""
+        self.assertEqual(dn.parse_limit(['--json'], 3), (3, ''))
+        options = ['--limit', '20', '--json']
+        self.assertEqual(dn.parse_limit(options, 0), (20, ''))
+        self.assertEqual(options, ['--json'])
+        for bad in (['--limit'], ['--limit', '0'], ['--limit', 'x'], ['--limit', str(dn.MAX_LIMIT + 1)]):
+            self.assertTrue(dn.parse_limit(list(bad), 0)[1], bad)
+        self.assertEqual(
+            dn.parse_check(['--box', 'C', '--point', 'up', '--limit', '9']),
+            ({'mode': 'lines', 'box': 'C', 'point': 'up', 'limit': 9}, ''),
+        )
+        self.assertEqual(dn.parse_check(['--quiet'])[0]['mode'], 'quiet')
+        for bad in (
+            ['--limit', '0'],
+            ['--box'],
+            ['--box', '--json'],
+            ['--box', 'B'],
+            ['--box', 'A', '--json'],
+            ['--point', 'up'],
+            ['--box', 'A', '--point', 'up'],
+            ['--box', 'C', '--point', 'nowhere'],
+            ['--x'],
+            ['--json', '--quiet'],
+        ):
+            self.assertTrue(dn.parse_check(bad)[1], bad)
+        with mock.patch.object(dn, 'cmd_session_start', return_value=0) as start:
+            self.assertEqual(dn.main(['session-start']), 0)
+            self.assertEqual(dn.main(['session-start', '--limit', '3']), 0)
+        self.assertEqual([call.args[0] for call in start.call_args_list], [dn.SESSION_LIMIT, 3])
+        for argv in (['session-start', '--x'], ['session-start', '--limit', '0'], ['check', '--box', 'Z']):
+            self.assertEqual(self.capture(dn.main, argv)[0], 2, argv)
+        with mock.patch.object(dn, 'cmd_check', return_value=1) as check:
+            dn.main(['check', '--box', 'A', '--limit', '4'])
+        self.assertEqual(check.call_args.args, ('lines',))
+        self.assertEqual(check.call_args.kwargs, {'box': 'A', 'point': '', 'limit': 4})
 
 
 class SetupPartsTest(Base):

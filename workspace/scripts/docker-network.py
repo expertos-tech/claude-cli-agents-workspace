@@ -4,7 +4,8 @@ A Docker network that takes an address of a network the machine uses (its router
 of its interfaces) cuts the machine off when that network comes back. Docker hands out addresses from its default
 address pools, and its own defaults include 192.168.0.0/16, the range of home networks.
 
-Usage: python3 -I docker-network.py check [--json | --quiet]
+Usage: python3 -I docker-network.py check [--json | --quiet | --box A|C [--point <point>]] [--limit <seconds>]
+       python3 -I docker-network.py session-start [--limit <seconds>]
        python3 -I docker-network.py setup [--yes]
        python3 -I docker-network.py --help
 
@@ -15,7 +16,21 @@ check   Reads the engine (docker info, docker network ls/inspect, a 5-second lim
         in 192.168.0.0/16; a pool or a Docker network overlaps a network of this machine, one of its addresses, its
         router or a DNS server. Prints one line per conflict, "conflict: <what>", naming the network, its subnet, its
         compose project (a task copy's when it starts with agent_) and what it collides with; or one "ok:" line.
-        --json prints {"docker", "engine", "pools", "networks", "conflicts", "notes"} instead; --quiet prints nothing.
+        --json prints {"docker", "engine", "pools", "target", "networks", "conflicts", "notes"} instead (target: the
+        range the fix would move the pools to, null when they are safe); --quiet prints nothing.
+        --box A prints, on a conflict, box A in the person's language: "DOCKER NETWORK CONFLICT", what collides,
+        the risk, the cause and what the fix does, then 1. Fix, 2. Go on without fixing. --box C prints box C,
+        "DOCKER PUBLISHING BLOCKED", with option 2 by --point: "run without Docker" (a temporary playground) for up
+        and deploy, "do not publish now" for rollback, tools, sonar, caw-docker-deploy, caw-test-install, test, or
+        with no --point. No conflict: the ok line. The language: "language" of .claude/settings.local.json at the
+        workspace root (portuguese or português: Portuguese; spanish or español: Spanish; anything else: English).
+        --limit <seconds> (1 to 600): past it, the check stops as if no engine answered: exit 0, nothing printed.
+session-start  The SessionStart hook (matcher startup|resume|clear): on a conflict it prints one JSON object, the
+        box A as "systemMessage" (Claude Code shows it before any reply, with or without the AI service) and, in
+        hookSpecificOutput.additionalContext, what the session does: show box A, ask 1 or 2; 1 runs the fix (asking
+        first when Docker restarts), message D when it needs the administrator password, then the check again;
+        2 shows message B; nothing is published to Docker while the conflict lasts. No engine answering, no
+        conflict, any error, or past the limit (default 10 s): nothing printed. Always exit 0, but 2 on usage.
 setup   The pools of the installer: a pool already set that lies outside 192.168.0.0/16 and collides with nothing is
         kept; otherwise the first of 10.213.0.0/16, 10.217.0.0/16, 10.229.0.0/16, 10.241.0.0/16 that overlaps no
         network of this machine and no Docker network is set, in /24 blocks, merged into the engine's configuration
@@ -32,11 +47,15 @@ setup   The pools of the installer: a pool already set that lies outside 192.168
 
 Exit codes:
   check  0 no Docker engine answers, or nothing collides; 1 a conflict; 2 usage error
+  session-start  0 always; 2 usage error
   setup  0 the pools are safe (kept or set); 1 failed, refused at the question, or no Docker engine answers;
          3 needs the administrator password (the command to run is printed); 2 usage error
 
+Environment:
+  CLAUDE_PROJECT_DIR    the workspace root, where .claude/settings.local.json gives the language (default: the folder
+                        above this script's folder)
 Environment (tests only):
-  AIWP_NET_DOCKER       the docker executable (default: docker on PATH)
+  AIWP_NET_DOCKER      the docker executable (default: docker on PATH)
   AIWP_NET_HOST_JSON    a file {"routes": [...], "addresses": [...], "gateways": [...], "dns": [...]} that replaces
                         the probes of the machine; a route is "<cidr>" or {"dst", "dev"}, an address "<ip>[/len]" or
                         {"address", "dev"}
@@ -49,6 +68,8 @@ Environment (tests only):
 Examples:
   python3 -I scripts/docker-network.py check
   python3 -I scripts/docker-network.py check --json
+  python3 -I scripts/docker-network.py check --box A
+  python3 -I scripts/docker-network.py check --box C --point up
   python3 -I scripts/docker-network.py setup
 """
 
@@ -58,9 +79,11 @@ import os
 import re
 import shlex
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import textwrap
 import time
 
 CANDIDATES = ('10.213.0.0/16', '10.217.0.0/16', '10.229.0.0/16', '10.241.0.0/16')
@@ -84,6 +107,16 @@ RESOLV_CONF = '/etc/resolv.conf'
 RESOLVED_CONF = '/run/systemd/resolve/resolv.conf'
 SYSTEMD_DIR = '/run/systemd/system'
 TTY = '/dev/tty'
+SESSION_LIMIT = 10
+MAX_LIMIT = 600
+# Where a publication stops (box C): option 2 is the playground for the project's app, "do not publish now" elsewhere.
+POINTS = ('up', 'deploy', 'rollback', 'tools', 'sonar', 'caw-docker-deploy', 'caw-test-install', 'test')
+PLAYGROUND_POINTS = ('up', 'deploy')
+BOX_WIDTH = 61
+BOX_SHOWN = 6
+BULLET = '• '
+# Claude Code caps each string of a hook's JSON at 10 000 characters.
+HOOK_CAP = 9500
 MESSAGE_D = (
     "This fix changes Docker's configuration and needs your administrator password, which cannot be typed from "
     'here. Open a terminal outside Claude Code, run the command below, and say when it ends, so the check runs '
@@ -548,14 +581,25 @@ def check_state():
     notes = []
     info = docker_info()
     if info is None:
-        return {'docker': False, 'engine': '', 'pools': None, 'networks': 0, 'conflicts': [], 'notes': notes}
+        return {
+            'docker': False,
+            'engine': '',
+            'pools': None,
+            'target': None,
+            'networks': 0,
+            'conflicts': [],
+            'notes': notes,
+        }
     pools = read_pools(info)
     networks = docker_networks()
     host = host_networks(notes)
+    items = machine_items(host, own_devices(networks))
+    target = None if safe_pools(pools, items) else choose_pool(items, networks)
     return {
         'docker': True,
         'engine': engine_kind(info)[0],
         'pools': [{'base': str(base), 'size': size} for base, size in pools],
+        'target': str(target) if target else None,
         'networks': len(networks),
         'conflicts': conflicts_of(pools, networks, host),
         'notes': notes,
@@ -567,9 +611,11 @@ def pools_text(pools):
     return ', '.join(f'{base} (size {size})' for base, size in pools) or 'not set'
 
 
-def cmd_check(mode):
-    """The check subcommand: prints the conflicts (or ok), as plain lines, JSON or nothing; exit 0 or 1."""
-    state = check_state()
+def cmd_check(mode, box='', point='', limit=0):
+    """The check subcommand: prints the conflicts (or ok), as plain lines, a box, JSON or nothing; exit 0 or 1."""
+    state = within(limit, check_state)
+    if state is None:
+        return 0
     code = 1 if state['conflicts'] else 0
     if mode == 'json':
         print(json.dumps(state, indent=2))
@@ -581,6 +627,10 @@ def cmd_check(mode):
     if not state['docker']:
         print('ok: no Docker engine answers; nothing to check')
         return 0
+    if code and box:
+        lang = language_code()
+        print(box_a(state, lang) if box == 'A' else box_c(state, point, lang))
+        return code
     for conflict in state['conflicts']:
         print(f'conflict: {conflict["text"]}')
     if not code:
@@ -590,6 +640,409 @@ def cmd_check(mode):
             'of this machine'
         )
     return code
+
+
+# --- time limit
+
+
+class Deadline(Exception):
+    """The time limit of a run (--limit, or the one of session-start) passed."""
+
+
+def on_alarm(_signum, _frame):
+    """Raises Deadline when the alarm of the time limit rings."""
+    raise Deadline
+
+
+def within(limit, func):
+    """Returns func(), or None when it does not end within limit seconds; 0 runs it with no limit."""
+    if not limit:
+        return func()
+    previous = signal.signal(signal.SIGALRM, on_alarm)
+    signal.alarm(limit)
+    try:
+        return func()
+    except Deadline:
+        return None
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+# --- the person's language and the boxes (BR-4, BR-6)
+
+TEXTS = {
+    'en': {
+        'title_a': 'DOCKER NETWORK CONFLICT',
+        'title_c': 'DOCKER PUBLISHING BLOCKED',
+        'what': 'What:',
+        'risk': 'Risk:',
+        'cause': 'Cause:',
+        'fix': 'Fix:',
+        'why': 'Why:',
+        'option1': 'Option 1:',
+        'option2': 'Option 2:',
+        'risk_text': 'the machine can lose the internet and DNS at any moment, and this session with it.',
+        'cause_text': 'Docker hands out addresses from ranges common in home networks.',
+        'remains': 'the network conflict remains: ',
+        'why_text': "publishing would create another network in the same situation, and if the machine's network goes "
+        'down I can no longer fix it.',
+        'option1_text': 'fix now, then publish to Docker.',
+        'playground_text': 'run without Docker, in a temporary playground: everything in portable versions inside the '
+        "playground folder, nothing installed on the machine, and the app runs without Docker's isolation.",
+        'wait_text': 'do not publish now: the rest of the work goes on, and publishing waits for the fix.',
+        'choice_fix': 'Fix',
+        'choice_go_on': 'Go on without fixing',
+        'choice_playground': 'Run without Docker',
+        'choice_wait': 'Do not publish now',
+        'network': 'the network {name} ({subnet}) uses {hits}.',
+        'pools_unset': "Docker's address pools are not set: Docker takes its defaults, which include 192.168.0.0/16, "
+        'the range of home networks.',
+        'pool_home': "Docker's address pool {base} lies in 192.168.0.0/16, the range of home networks.",
+        'pool': "Docker's address pool {base} covers {hits}.",
+        'router': 'the address of your router ({0})',
+        'dns': 'the address of your DNS server ({0})',
+        'net_dev': 'the range of the network {0} of {1}',
+        'net': 'the range of the network {0}',
+        'addr_dev': 'your address {0} on {1}',
+        'addr': 'your address {0}',
+        'and': ' and ',
+        'more': 'and {n} more: aiwp network lists them all.',
+        'fix_copies': 'removes the conflicting networks of task copies',
+        'fix_pool': 'moves Docker to the range {target}',
+        'fix_restart': 'Docker restarts, and running containers stop.',
+        'fix_others': 'A network of another project is not removed: the fix names it with the command to remove it.',
+        'message_b': 'Agreed, the session goes on. While the conflict lasts, the workspace publishes nothing to '
+        "Docker. The reason is simple: if the machine's network goes down, I lose the connection to the AI service and "
+        'can no longer fix anything, nor tell you. When it is time to publish, I offer to run without Docker. To fix '
+        f'it whenever you want, run `{FIX_COMMAND}` in a terminal or open a new session.',
+        'message_d': MESSAGE_D,
+    },
+    'pt': {
+        'title_a': 'CONFLITO DE REDE NO DOCKER',
+        'title_c': 'PUBLICAÇÃO NO DOCKER BLOQUEADA',
+        'what': 'O quê:',
+        'risk': 'Risco:',
+        'cause': 'Causa:',
+        'fix': 'Correção:',
+        'why': 'Por quê:',
+        'option1': 'Opção 1:',
+        'option2': 'Opção 2:',
+        'risk_text': 'a máquina pode perder a internet e o DNS a qualquer momento, e esta sessão junto.',
+        'cause_text': 'o Docker distribui endereços de faixas comuns em redes domésticas.',
+        'remains': 'o conflito de rede continua: ',
+        'why_text': 'publicar criaria outra rede na mesma situação, e se a rede da máquina cair eu não consigo mais '
+        'corrigir.',
+        'option1_text': 'corrigir agora e publicar no Docker em seguida.',
+        'playground_text': 'subir sem Docker, num playground temporário: tudo em versões portáteis dentro da pasta do '
+        'playground, nada instalado na máquina, e o app fica sem o isolamento do Docker.',
+        'wait_text': 'não publicar agora: o resto do trabalho segue, e a publicação espera a correção.',
+        'choice_fix': 'Corrigir',
+        'choice_go_on': 'Seguir sem corrigir',
+        'choice_playground': 'Subir sem Docker',
+        'choice_wait': 'Não publicar agora',
+        'network': 'a rede {name} ({subnet}) usa {hits}.',
+        'pools_unset': 'as faixas de endereços do Docker não estão definidas: o Docker usa as padrão, que incluem '
+        '192.168.0.0/16, a faixa das redes domésticas.',
+        'pool_home': 'a faixa de endereços {base} do Docker fica em 192.168.0.0/16, a faixa das redes domésticas.',
+        'pool': 'a faixa de endereços {base} do Docker cobre {hits}.',
+        'router': 'o endereço do seu roteador ({0})',
+        'dns': 'o endereço do seu servidor DNS ({0})',
+        'net_dev': 'a faixa da rede {0} de {1}',
+        'net': 'a faixa da rede {0}',
+        'addr_dev': 'o seu endereço {0} em {1}',
+        'addr': 'o seu endereço {0}',
+        'and': ' e ',
+        'more': 'e mais {n}: aiwp network lista todos.',
+        'fix_copies': 'remove as redes de cópia em conflito',
+        'fix_pool': 'passa o Docker para a faixa {target}',
+        'fix_restart': 'O Docker reinicia, e os containers em execução param.',
+        'fix_others': 'A rede de outro projeto não é removida: a correção mostra o comando para removê-la.',
+        'message_b': 'Combinado, a sessão segue. Enquanto o conflito existir, o workspace não publica nada no Docker. '
+        'O motivo é simples: se a rede da máquina cair, eu perco a conexão com o serviço de IA e não consigo mais '
+        'corrigir nada, nem avisar você. Na hora de publicar, ofereço subir sem Docker. Para corrigir quando quiser, '
+        f'rode `{FIX_COMMAND}` num terminal ou abra uma nova sessão.',
+        'message_d': 'Esta correção mexe na configuração do Docker e precisa da sua senha de administrador. Eu não '
+        'consigo digitá-la daqui. Abra um terminal fora do Claude Code, rode o comando abaixo e me avise quando '
+        f'terminar, para eu conferir de novo:\n  {FIX_COMMAND}',
+    },
+    'es': {
+        'title_a': 'CONFLICTO DE RED EN DOCKER',
+        'title_c': 'PUBLICACIÓN EN DOCKER BLOQUEADA',
+        'what': 'Qué:',
+        'risk': 'Riesgo:',
+        'cause': 'Causa:',
+        'fix': 'Corrección:',
+        'why': 'Por qué:',
+        'option1': 'Opción 1:',
+        'option2': 'Opción 2:',
+        'risk_text': 'la máquina puede perder internet y el DNS en cualquier momento, y esta sesión con ella.',
+        'cause_text': 'Docker reparte direcciones de rangos comunes en redes domésticas.',
+        'remains': 'el conflicto de red continúa: ',
+        'why_text': 'publicar crearía otra red en la misma situación, y si la red de la máquina cae ya no puedo '
+        'corregirlo.',
+        'option1_text': 'corregir ahora y publicar en Docker después.',
+        'playground_text': 'levantar sin Docker, en un playground temporal: todo en versiones portátiles dentro de la '
+        'carpeta del playground, nada instalado en la máquina, y la app queda sin el aislamiento de Docker.',
+        'wait_text': 'no publicar ahora: el resto del trabajo sigue, y la publicación espera la corrección.',
+        'choice_fix': 'Corregir',
+        'choice_go_on': 'Seguir sin corregir',
+        'choice_playground': 'Levantar sin Docker',
+        'choice_wait': 'No publicar ahora',
+        'network': 'la red {name} ({subnet}) usa {hits}.',
+        'pools_unset': 'los rangos de direcciones de Docker no están definidos: Docker usa los predeterminados, que '
+        'incluyen 192.168.0.0/16, el rango de las redes domésticas.',
+        'pool_home': 'el rango de direcciones {base} de Docker está en 192.168.0.0/16, el rango de las redes '
+        'domésticas.',
+        'pool': 'el rango de direcciones {base} de Docker cubre {hits}.',
+        'router': 'la dirección de tu router ({0})',
+        'dns': 'la dirección de tu servidor DNS ({0})',
+        'net_dev': 'el rango de la red {0} de {1}',
+        'net': 'el rango de la red {0}',
+        'addr_dev': 'tu dirección {0} en {1}',
+        'addr': 'tu dirección {0}',
+        'and': ' y ',
+        'more': 'y {n} más: aiwp network los lista todos.',
+        'fix_copies': 'elimina las redes de copia en conflicto',
+        'fix_pool': 'pasa Docker al rango {target}',
+        'fix_restart': 'Docker se reinicia, y los contenedores en ejecución se detienen.',
+        'fix_others': 'La red de otro proyecto no se elimina: la corrección muestra el comando para eliminarla.',
+        'message_b': 'De acuerdo, la sesión sigue. Mientras exista el conflicto, el workspace no publica nada en '
+        'Docker. El motivo es simple: si la red de la máquina cae, pierdo la conexión con el servicio de IA y ya no '
+        'puedo corregir nada, ni avisarte. Al momento de publicar, ofrezco levantar sin Docker. Para corregirlo '
+        f'cuando quieras, ejecuta `{FIX_COMMAND}` en una terminal o abre una nueva sesión.',
+        'message_d': 'Esta corrección cambia la configuración de Docker y necesita tu contraseña de administrador. No '
+        'puedo escribirla desde aquí. Abre una terminal fuera de Claude Code, ejecuta el comando de abajo y avísame '
+        f'cuando termine, para que lo compruebe de nuevo:\n  {FIX_COMMAND}',
+    },
+}
+# The descriptions of machine_items, read back to say them in the person's language.
+HIT_PATTERNS = (
+    ('router', re.compile(r'^your router (\S+)$')),
+    ('dns', re.compile(r'^your DNS server (\S+)$')),
+    ('net_dev', re.compile(r'^the network (\S+) of (\S+)$')),
+    ('net', re.compile(r'^the network (\S+)$')),
+    ('addr_dev', re.compile(r'^your address (\S+) on (\S+)$')),
+    ('addr', re.compile(r'^your address (\S+)$')),
+)
+
+
+def workspace_root():
+    """Returns the workspace root: CLAUDE_PROJECT_DIR, else the folder above this script's folder."""
+    return os.environ.get('CLAUDE_PROJECT_DIR') or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def language_code(root=None):
+    """Returns en, pt or es from "language" of .claude/settings.local.json at the workspace root (en by default)."""
+    path = os.path.join(root or workspace_root(), '.claude', 'settings.local.json')
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return 'en'
+    value = str(data.get('language') or '' if isinstance(data, dict) else '').strip().lower()
+    if 'portug' in value or re.match(r'^pt([-_ ]|$)', value):
+        return 'pt'
+    if any(word in value for word in ('spanish', 'español', 'espanol', 'castellano')) or re.match(
+        r'^es([-_ ]|$)', value
+    ):
+        return 'es'
+    return 'en'
+
+
+def message_d(lang):
+    """Returns message D, the fix that needs the administrator password, in a language (en, pt, es)."""
+    return TEXTS.get(lang, TEXTS['en'])['message_d']
+
+
+def say_hit(text, words):
+    """Returns one description of machine_items in the language of words; an unknown one as it is."""
+    for key, pattern in HIT_PATTERNS:
+        found = pattern.match(text)
+        if found:
+            return words[key].format(*found.groups())
+    return text
+
+
+def say_hits(hits, words):
+    """Returns descriptions joined as 'a', 'a and b', 'a, b and c' in the language of words."""
+    said = [say_hit(text, words) for text in hits] or ['?']
+    return said[0] if len(said) == 1 else ', '.join(said[:-1]) + words['and'] + said[-1]
+
+
+def say_conflict(conflict, words):
+    """Returns one conflict of conflicts_of as a sentence in the language of words."""
+    kind = conflict['kind']
+    if kind == 'pools-unset':
+        return words['pools_unset']
+    if kind == 'pool-home':
+        return words['pool_home'].format(base=conflict['subject'])
+    hits = say_hits(conflict['collides'], words)
+    if kind == 'pool':
+        return words['pool'].format(base=conflict['subject'], hits=hits)
+    return words['network'].format(name=conflict['subject'], subnet=conflict['subnet'], hits=hits)
+
+
+def say_conflicts(conflicts, words, lead=''):
+    """Returns the paragraphs of the conflicts after a lead: one sentence, or a bullet each (at most BOX_SHOWN)."""
+    said = [say_conflict(conflict, words) for conflict in conflicts[:BOX_SHOWN]]
+    if len(conflicts) > BOX_SHOWN:
+        said.append(words['more'].format(n=len(conflicts) - BOX_SHOWN))
+    if len(said) == 1:
+        return [lead + said[0]]
+    return ([lead.strip()] if lead else []) + [BULLET + text for text in said]
+
+
+def say_fix(state, words):
+    """Returns what the fix does for these conflicts: the copies' networks, the pools, another project's networks."""
+    conflicts = state['conflicts']
+    networks = [item for item in conflicts if item['kind'] == 'network']
+    actions = []
+    if any(item.get('copy') for item in networks):
+        actions.append(words['fix_copies'])
+    moves = any(item['kind'] != 'network' for item in conflicts)
+    if moves:
+        actions.append(words['fix_pool'].format(target=state.get('target') or CANDIDATES[0]))
+    sentences = []
+    if actions:
+        sentences.append(words['and'].join(actions) + '.')
+    if moves:
+        sentences.append(words['fix_restart'])
+    if any(not item.get('copy') for item in networks):
+        sentences.append(words['fix_others'])
+    return ' '.join(sentences)
+
+
+def restarts(state):
+    """Returns True when the fix of these conflicts moves Docker's pools, which restarts Docker."""
+    return any(item['kind'] != 'network' for item in state['conflicts'])
+
+
+def frame(icon, title, rows, choices):
+    """Returns a box: a title line, rows (label, paragraphs) wrapped beside their label, then the numbered choices."""
+    column = max(10, max(len(label) for label, _ in rows) + 1)
+    width = BOX_WIDTH - 2 - column
+    head = f'╭─ {icon} {title} '
+    lines = [head + '─' * max(3, BOX_WIDTH - len(head))]
+    for label, paragraphs in rows:
+        first = True
+        for paragraph in paragraphs:
+            indent = ' ' * len(BULLET) if paragraph.startswith(BULLET) else ''
+            wrapped = textwrap.wrap(
+                paragraph, width, subsequent_indent=indent, break_long_words=False, break_on_hyphens=False
+            )
+            for text in wrapped:
+                lines.append('│ ' + (label if first else '').ljust(column) + text)
+                first = False
+    lines.append('╰' + '─' * (BOX_WIDTH - 1))
+    lines += [f'  {number}. {choice}' for number, choice in enumerate(choices, 1)]
+    return '\n'.join(lines)
+
+
+def box_a(state, lang):
+    """Returns box A, the conflict at the session start, in a language: what, risk, cause, fix; 1. Fix, 2. Go on."""
+    words = TEXTS.get(lang, TEXTS['en'])
+    rows = [
+        (words['what'], say_conflicts(state['conflicts'], words)),
+        (words['risk'], [words['risk_text']]),
+        (words['cause'], [words['cause_text']]),
+        (words['fix'], [say_fix(state, words)]),
+    ]
+    return frame('⚠', words['title_a'], rows, [words['choice_fix'], words['choice_go_on']])
+
+
+def box_c(state, point, lang):
+    """Returns box C, a publication blocked, in a language; option 2 is the playground for up and deploy only."""
+    words = TEXTS.get(lang, TEXTS['en'])
+    said = say_conflicts(state['conflicts'], words, words['remains'])
+    playground = point in PLAYGROUND_POINTS
+    rows = [
+        (words['what'], said),
+        (words['why'], [words['why_text']]),
+        (words['option1'], [words['option1_text']]),
+        (words['option2'], [words['playground_text' if playground else 'wait_text']]),
+    ]
+    choices = [words['choice_fix'], words['choice_playground' if playground else 'choice_wait']]
+    return frame('⛔', words['title_c'], rows, choices)
+
+
+# --- session start
+
+
+def clip(text):
+    """Returns a text cut to the cap of a hook's JSON string."""
+    return text if len(text) <= HOOK_CAP else text[: HOOK_CAP - 1] + '…'
+
+
+def session_context(state, lang, box):
+    """Returns the additionalContext of the SessionStart hook: what the session does about the conflict."""
+    words = TEXTS.get(lang, TEXTS['en'])
+    script = 'python3 -I scripts/docker-network.py'
+    if restarts(state):
+        confirm = (
+            'The fix restarts Docker: first say, in the conversation, that its running containers stop, and ask the '
+            f'person to confirm; on yes, run `{script} fix --yes`'
+        )
+    else:
+        confirm = f'Run `{script} fix --yes`'
+    return '\n'.join(
+        [
+            'Docker network check (SessionStart, scripts/docker-network.py): a Docker network or address pool '
+            "collides with a network of this machine. If the machine's network goes down, this session loses the AI "
+            'service and can fix nothing.',
+            'Your first reply, before anything else, shows the box below exactly as it is, in a text block, and asks '
+            'the person, in their language, to choose 1 or 2; wait for the answer.',
+            box,
+            f'Answer 1 (fix): {confirm}, from the workspace root. Exit 3: it needs the administrator password, which '
+            'a session cannot type: show message D below exactly, run nothing else for the fix, and stop until the '
+            f'person says it ended. Otherwise show what it printed. Then run `{script} check` and say the result.',
+            "Answer 2 (go on): show message B below exactly, then go on with the person's request.",
+            f'While `{script} check` exits 1, publish nothing to Docker and create no Docker network: no docker '
+            'network create, docker compose up/create/run, docker stack deploy, aiwp-cmds.sh up or deploy, run-tools '
+            "or sonar; the workspace's own validation containers (validate.sh, the gate) are not publications.",
+            'Message B:',
+            words['message_b'],
+            'Message D:',
+            message_d(lang),
+        ]
+    )
+
+
+def session_output(state, lang):
+    """Returns the hook JSON of a conflict: systemMessage (box A for the person) and the additionalContext."""
+    box = clip(box_a(state, lang))
+    return {
+        'systemMessage': box,
+        'hookSpecificOutput': {
+            'hookEventName': 'SessionStart',
+            'additionalContext': clip(session_context(state, lang, box)),
+        },
+    }
+
+
+def read_hook_input():
+    """Reads the hook's JSON on stdin to its end, so the writer never fails; it is not used."""
+    if not sys.stdin.isatty():
+        sys.stdin.read()
+
+
+def session_start_state():
+    """Reads the hook input, then the state of the check: what session-start runs within its time limit."""
+    read_hook_input()
+    return check_state()
+
+
+def cmd_session_start(limit):
+    """The session-start subcommand: one JSON object on a conflict, else nothing; never fails the session."""
+    try:
+        state = within(limit, session_start_state)
+        if not state or not state['conflicts']:
+            return 0
+        text = json.dumps(session_output(state, language_code()), ensure_ascii=False)
+    except Exception:  # noqa: BLE001 - the SessionStart hook must never fail or block the session
+        return 0
+    print(text)
+    return 0
 
 
 # --- setup
@@ -790,7 +1243,7 @@ def apply_pool(kind, profile, base, yes):
     direct = writable(target)
     needs_root = not direct or (restart is not None and restart_needs_root(kind))
     if needs_root and (in_session() or not has_tty()):
-        print(MESSAGE_D)
+        print(message_d(language_code()))
         return 3
     if restart is not None and not yes:
         if not has_tty():
@@ -858,25 +1311,75 @@ def usage_error(message):
     return 2
 
 
+def parse_limit(options, default):
+    """Removes --limit <seconds> from options; returns (seconds, error message or '')."""
+    if '--limit' not in options:
+        return default, ''
+    index = options.index('--limit')
+    value = options[index + 1] if index + 1 < len(options) else ''
+    del options[index : index + 2]
+    if not value.isdigit() or not 1 <= int(value) <= MAX_LIMIT:
+        return default, f'--limit takes whole seconds, 1 to {MAX_LIMIT}'
+    return int(value), ''
+
+
+def parse_check(options):
+    """Parses the options of check; returns (keyword arguments of cmd_check, error message or '')."""
+    options = list(options)
+    limit, error = parse_limit(options, 0)
+    if error:
+        return {}, error
+    box = point = ''
+    for name in ('--box', '--point'):
+        if name in options:
+            index = options.index(name)
+            value = options[index + 1] if index + 1 < len(options) else ''
+            del options[index : index + 2]
+            if not value or value.startswith('--'):
+                return {}, f'{name} needs a value'
+            if name == '--box':
+                box = value
+            else:
+                point = value
+    unknown = [option for option in options if option not in ('--json', '--quiet')]
+    if unknown:
+        return {}, f'unknown option of check: {unknown[0]}'
+    if '--json' in options and '--quiet' in options:
+        return {}, '--json and --quiet exclude each other'
+    mode = 'json' if '--json' in options else 'quiet' if '--quiet' in options else 'lines'
+    if box and box not in ('A', 'C'):
+        return {}, '--box takes A or C'
+    if box and mode != 'lines':
+        return {}, '--box excludes --json and --quiet'
+    if point and box != 'C':
+        return {}, '--point goes with --box C'
+    if box == 'C' and point and point not in POINTS:
+        return {}, f'--point takes one of {", ".join(POINTS)}'
+    return {'mode': mode, 'box': box, 'point': point, 'limit': limit}, ''
+
+
 def main(argv):
     """Parses the command line and runs a subcommand; returns the exit code."""
     if argv and argv[0] in ('--help', '-h'):
         print(__doc__.strip())
         return 0
     if not argv:
-        return usage_error('a subcommand is needed: check or setup')
+        return usage_error('a subcommand is needed: check, session-start or setup')
     command, options = argv[0], argv[1:]
     engine = os.environ.get('AIWP_NET_ENGINE') or ''
     if engine and engine not in ENGINES:
         return usage_error(f'AIWP_NET_ENGINE must be one of {", ".join(ENGINES)}, not {engine}')
     if command == 'check':
-        unknown = [option for option in options if option not in ('--json', '--quiet')]
-        if unknown:
-            return usage_error(f'unknown option of check: {unknown[0]}')
-        if '--json' in options and '--quiet' in options:
-            return usage_error('--json and --quiet exclude each other')
-        mode = 'json' if '--json' in options else 'quiet' if '--quiet' in options else 'lines'
-        return cmd_check(mode)
+        args, error = parse_check(options)
+        if error:
+            return usage_error(error)
+        return cmd_check(args.pop('mode'), **args)
+    if command == 'session-start':
+        options = list(options)
+        limit, error = parse_limit(options, SESSION_LIMIT)
+        if error or options:
+            return usage_error(error or f'unknown option of session-start: {options[0]}')
+        return cmd_session_start(limit)
     if command == 'setup':
         unknown = [option for option in options if option != '--yes']
         if unknown:

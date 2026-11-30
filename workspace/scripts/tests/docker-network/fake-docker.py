@@ -1,7 +1,8 @@
 """A fake docker for the tests of docker-network.py and install.sh: no real engine is ever reached.
 
 State: the JSON file of FAKE_DOCKER_STATE, {"answers": bool, "group_only": bool, "info": {...}, "context": "...",
-"networks": [<docker network inspect entries>]}; no file: no engine answers. "group_only": the engine answers only
+"networks": [<docker network inspect entries>], "delay": seconds}; no file: no engine answers. "delay": docker info
+sleeps that long first (an engine that hangs). "group_only": the engine answers only
 when FAKE_DOCKER_GROUP=1 (the fake sg sets it: a user just added to the group docker). Every call is appended to the
 file of FAKE_DOCKER_LOG when set.
 Pseudo-commands of the tests: _install [--group] (the engine answers from now on; with --group, only to the group
@@ -12,6 +13,7 @@ else of the docker: line of AIWP_NET_COLIMA_DIR/default/colima.yaml, become thos
 import json
 import os
 import sys
+import time
 
 
 def load():
@@ -70,6 +72,7 @@ def main(args):
         return 1
     networks = state.get('networks') or []
     if args[:1] == ['info']:
+        time.sleep(float(state.get('delay') or 0))
         info = dict({'ServerVersion': '28.4.0'}, **state.get('info', {}))
         print(json.dumps(info) if '{{json .}}' in args else info['ServerVersion'])
         return 0

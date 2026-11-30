@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests of install.sh, aiwp new, the opening, the release check and notice, a core changed by hand (update stops, repair
-# fixes), the registry, the refusals inside a session and the self-update of scripts/aiwp.sh. The shared fixture and
+# Tests of install.sh, aiwp new, the opening (with the Docker network box), aiwp network, the release check and notice, a
+# core changed by hand (update stops, repair fixes), the registry, the refusals inside a session and the self-update of
+# scripts/aiwp.sh. The shared fixture and
 # helpers: lib.sh (fully offline).
 # Run: bash scripts/tests/aiwp/test-aiwp.sh [--only <test_name>]
 # shellcheck disable=SC2319  # check reads the status of the test right before it, on purpose
@@ -1252,6 +1253,104 @@ CASES
   RC=$?
   rc_is 1
   has "refused inside a Claude Code session"
+}
+
+# --- the Docker network check: the opening and aiwp network (BR-4, BR-8)
+
+# Makes the fake engine hold the incident: a task copy's network on 192.168.0.0/20, over the machine's router
+# 192.168.0.1; the pools are safe.
+docker_conflict() {
+  "$PY3" -I -c 'import json, sys
+net = {"Name": "agent_1120-acme_edge", "Id": "0123456789ab" + "0" * 52, "Driver": "bridge",
+       "IPAM": {"Config": [{"Subnet": "192.168.0.0/20"}]}, "Labels": {"com.docker.compose.project": "agent_1120-acme"},
+       "Options": {}}
+json.dump({"answers": True, "info": {"ServerVersion": "28.4.0",
+           "DefaultAddressPools": [{"Base": "10.213.0.0/16", "Size": 24}]}, "networks": [net]}, open(sys.argv[1], "w"))' \
+    "$FAKE_DOCKER_STATE"
+}
+
+test_open_prints_the_network_box_before_claude() {
+  fixture
+  setup_ws || return
+  run_aiwp_in "$WS"
+  rc_is 0
+  has "claude-stub cwd=$WS"
+  hasnt "DOCKER NETWORK CONFLICT"
+  docker_conflict
+  run_aiwp_in "$WS"
+  rc_is 0
+  has "╭─ ⚠ DOCKER NETWORK CONFLICT"
+  has "agent_1120-acme_edge"
+  has "  2. Go on without fixing"
+  has "claude-stub cwd=$WS"
+  case "$OUT" in *"DOCKER NETWORK CONFLICT"*"claude-stub"*) ;; *) check "the box comes before claude starts" 1 ;; esac
+  # In the person's language, from the workspace's settings.
+  printf '{"language": "portuguese"}\n' >"$WS/.claude/settings.local.json"
+  run_aiwp_in "$WS"
+  rc_is 0
+  has "╭─ ⚠ CONFLITO DE REDE NO DOCKER"
+  has "  1. Corrigir"
+  has "claude-stub"
+  # Docker not answering: nothing, and claude starts.
+  rm -f "$FAKE_DOCKER_STATE"
+  run_aiwp_in "$WS"
+  rc_is 0
+  hasnt "CONFLITO"
+  has "claude-stub"
+}
+
+test_network_check_is_registered_at_session_start() {
+  local command
+  command="$(python3 -I -c 'import json, sys
+hooks = json.load(open(sys.argv[1]))["hooks"]["SessionStart"]
+found = [(b["matcher"], h) for b in hooks for h in b["hooks"] if "docker-network.py" in h["command"]]
+assert len(found) == 1, found
+matcher, hook = found[0]
+assert set(matcher.split("|")) == {"startup", "resume", "clear"} and hook["timeout"] == 15, found
+print(hook["command"])' "$SETTINGS")"
+  check "one SessionStart hook runs docker-network.py, at startup, resume and clear, timeout 15" $?
+  # shellcheck disable=SC2016  # the command as settings.json holds it, expanded by Claude Code
+  [ "$command" = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/docker-network.py" session-start' ]
+  check "the hook command" $?
+}
+
+test_network_command() {
+  fixture
+  setup_ws || return
+  run_aiwp_in "$WS/docs" network
+  rc_is 0
+  has "ok: Docker's address pools 10.213.0.0/16 (size 24)"
+  hasnt "claude-stub"
+  docker_conflict
+  run_aiwp_in "$WS/docs" network
+  rc_is 1
+  has "╭─ ⚠ DOCKER NETWORK CONFLICT"
+  has "  1. Fix"
+  # Allowed inside a Claude Code session, whichever variable says so.
+  CLAUDE_CODE_CHILD_SESSION=1 CLAUDECODE=1 run_aiwp_in "$WS" network
+  rc_is 1
+  hasnt "refused"
+  has "DOCKER NETWORK CONFLICT"
+  # Outside a workspace: the data folder's module.
+  run_aiwp_in "$T" network
+  rc_is 1
+  has "DOCKER NETWORK CONFLICT"
+  rm -f "$FAKE_DOCKER_STATE"
+  run_aiwp_in "$WS" network
+  rc_is 0
+  has "ok: no Docker engine answers"
+  run_aiwp_in "$WS" network --bogus
+  rc_is 2
+  has "unknown option for network: --bogus"
+  run_aiwp_in "$WS" network --help
+  rc_is 0
+  has "aiwp network [--fix]"
+  # Neither the workspace nor the data folder has the module: said, exit 1.
+  chmod -R u+w "$WS/scripts" "$DATA/workspace/scripts"
+  rm -f "$WS/scripts/docker-network.py" "$DATA/workspace/scripts/docker-network.py"
+  run_aiwp_in "$WS" network
+  rc_is 1
+  has "no scripts/docker-network.py"
 }
 
 # --- self-update
