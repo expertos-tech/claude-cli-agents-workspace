@@ -29,7 +29,10 @@ test_install_linux() {
   has "aiwp new ~/my-workspace"
   has "cd ~/my-workspace && aiwp"
   absent "$T/sudo-called"
-  ! grep -qE '(^|[^a-z])sudo [a-z-]' "$INSTALLER"; check "the installer calls no sudo" $?
+  # An engine answering with a safe pool: kept, nothing written, nothing restarted, nothing installed.
+  has "kept: Docker's address pools 10.213.0.0/16 (size 24) collide with no network of this machine"
+  absent "$AIWP_NET_DAEMON_JSON"
+  absent "$T/calls"
 }
 
 test_install_warns_about_docker_and_claude() {
@@ -37,12 +40,147 @@ test_install_warns_about_docker_and_claude() {
   local tool
   mkdir -p "$T/bin"
   for tool in git python3 mkdir dirname ls grep sed sort tail cat ln rm; do ln -s "$(command -v "$tool")" "$T/bin/$tool"; done
-  OUT="$(PATH="$T/bin" AIWP_OS=linux notty "$(command -v bash)" "$INSTALLER" 2>&1)"
+  OUT="$(PATH="$T/bin" AIWP_NET_DOCKER='' AIWP_OS=linux notty "$(command -v bash)" "$INSTALLER" 2>&1)"
   RC=$?
   rc_is 0
-  has "warning: docker not found"
+  has "warning: Docker is not installed (docker not found), and there is no terminal to ask: nothing was installed."
+  has "note: going on without Docker: the install finishes, and a feature that needs Docker says so when used."
   has "warning: claude not found"
   [ -L "$HOME/.local/bin/aiwp" ]; check "installed anyway" $?
+  absent "$T/calls"
+}
+
+# --- install.sh and Docker (BR-1, BR-2 of docker-network-guard), with the fakes of lib.sh: nothing is installed
+
+# Makes the fake curl serve an install script that installs the fake engine as $T/bin/docker ($1: options of its
+# _install), and the fake sudo run what it is given.
+fake_get_docker() {
+  cat >"$T/get-docker.sh" <<STUB
+#!/bin/sh
+echo "get-docker ran" >>"$T/calls"
+printf '#!/usr/bin/env bash\\nexec %s -I %s "\$@"\\n' "$PY3" "$FAKE_DOCKER" >"$T/bin/docker"
+chmod 755 "$T/bin/docker"
+"$PY3" -I "$FAKE_DOCKER" _install ${1:-}
+STUB
+  cat >"$T/stub/curl" <<STUB
+#!/usr/bin/env bash
+echo "curl \$*" >>"$T/calls"
+cp "$T/get-docker.sh" "\$4"
+STUB
+  cat >"$T/stub/sudo" <<STUB
+#!/usr/bin/env bash
+echo "sudo \$*" >>"$T/calls"
+exec "\$@"
+STUB
+  chmod 755 "$T/stub/curl" "$T/stub/sudo"
+}
+
+test_install_docker_missing_with_no_terminal() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  AIWP_NET_DOCKER="$T/bin/docker" run_install
+  rc_is 0
+  has "warning: Docker is not installed (docker not found), and there is no terminal to ask: nothing was installed."
+  has "going on without Docker"
+  [ -L "$HOME/.local/bin/aiwp" ]; check "installed anyway" $?
+  absent "$T/calls"
+  # Installed but not answering (the daemon stopped): said so.
+  run_install
+  rc_is 0
+  has "warning: Docker is installed, but no engine answers (docker info failed)"
+}
+
+test_install_docker_ce_on_linux() {
+  fixture
+  mkdir -p "$T/bin"
+  rm -f "$FAKE_DOCKER_STATE"
+  # The engine answers only to the group docker, as right after the install: the setup runs through sg.
+  fake_get_docker --group
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" "" "Restart Docker? [y/N]" y "custom layer repository" "" \
+    "Preferred language" ""
+  AIWP_NET_DOCKER="$T/bin/docker" AIWP_OS=linux AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
+  rc_is 0
+  has "Docker is not installed (docker not found). The workspace needs a Docker engine"
+  has "1) Install Docker (default): Docker CE with its official script (get.docker.com), through sudo"
+  grep -q "^curl -fsSL https://get.docker.com -o " "$T/calls"; check "the official script downloaded" $?
+  grep -q "^sudo sh " "$T/calls"; check "the script run through sudo" $?
+  grep -q "^get-docker ran" "$T/calls"; check "the script ran" $?
+  grep -qE "^sudo (systemctl enable --now docker|service docker start)" "$T/calls"; check "the service started" $?
+  if ! id -nG "$(id -un)" | tr ' ' '\n' | grep -qx docker; then
+    grep -q "^sudo usermod -aG docker $(id -un)" "$T/calls"; check "added to the group docker" $?
+    has "takes effect at the next login"
+  fi
+  grep -q "^sg docker -c" "$T/calls"; check "the setup ran through sg" $?
+  has "set: Docker's address pools are 10.213.0.0/16 in /24 blocks"
+  grep -q '"base": "10.213.0.0/16"' "$AIWP_NET_DAEMON_JSON"; check "the pool written" $?
+  has "created: $WS"
+}
+
+test_install_go_on_without_docker() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" 3 "Answer 1 or 2." 2 "custom layer repository" "" "Preferred language" ""
+  AIWP_NET_DOCKER="$T/bin/docker" AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
+  rc_is 0
+  has "note: going on without Docker"
+  has "created: $WS"
+  absent "$T/calls"
+}
+
+test_install_colima_on_macos() {
+  fixture
+  rm -f "$FAKE_DOCKER_STATE"
+  unset AIWP_NET_DAEMON_JSON
+  echo 'docker: {}' >"$T/colima/default/colima.yaml"
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" 1 "Restart Docker? [y/N]" y "custom layer repository" "" \
+    "Preferred language" ""
+  AIWP_OS=macos AIWP_NET_ENGINE=colima AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
+  rc_is 0
+  has "1) Install Docker (default): Colima, the docker command and Compose, with Homebrew"
+  grep -q "^brew install colima docker docker-compose" "$T/calls"; check "brew install" $?
+  grep -q "^colima start" "$T/calls"; check "colima start" $?
+  grep -q 'docker: {"default-address-pools": \[{"base": "10.213.0.0/16", "size": 24}\]}' "$T/colima/default/colima.yaml"
+  check "the pool in colima.yaml" $?
+  ! grep -q "^sudo" "$T/calls"; check "no sudo on macOS" $?
+  # No Homebrew: it says how to get it and goes on without Docker.
+  rm -f "$T/stub/brew" "$FAKE_DOCKER_STATE" "$T/calls"
+  answers "$T/answers" "Choose [1-2, Enter: 1]:" "" "custom layer repository" "" "Preferred language" ""
+  AIWP_OS=macos AIWP_NET_ENGINE=colima AIWP_WORKSPACE="$T/ws2" PATH="$T/stub:/usr/bin:/bin" in_pty "$T" "$T/answers" \
+    bash "$INSTALLER"
+  rc_is 0
+  has "Homebrew not found: get it from https://brew.sh"
+  has "going on without Docker"
+  absent "$T/calls"
+}
+
+test_install_sets_unset_pools_after_the_question() {
+  fixture
+  docker_state null
+  answers "$T/answers" "Restart Docker? [y/N]" y "custom layer repository" "" "Preferred language" ""
+  AIWP_WORKSPACE="$WS" in_pty "$T" "$T/answers" bash "$INSTALLER"
+  rc_is 0
+  has "running containers stop"
+  has "set: Docker's address pools are 10.213.0.0/16 in /24 blocks"
+  grep -q '"base": "10.213.0.0/16"' "$AIWP_NET_DAEMON_JSON"; check "the pool written" $?
+  # Refused at the question: nothing changes, and the install finishes with a warning.
+  rm -f "$AIWP_NET_DAEMON_JSON" "$T/calls"
+  docker_state null
+  answers "$T/answers" "empty: only update the installation):" "" "Restart Docker? [y/N]" n
+  in_pty "$T" "$T/answers" bash "$INSTALLER"
+  rc_is 0
+  has "nothing changed"
+  has "warning: Docker's address pools were not set (exit 1)"
+  absent "$AIWP_NET_DAEMON_JSON"
+  absent "$T/calls"
+  # In a session, a root-owned configuration: nothing run, the command for a terminal outside Claude Code.
+  echo '{}' >"$AIWP_NET_DAEMON_JSON"
+  chmod 444 "$AIWP_NET_DAEMON_JSON"
+  CLAUDECODE=1 run_install
+  rc_is 0
+  has "needs your administrator password"
+  has "warning: Docker's address pools are not set yet: run the command above in a terminal"
+  absent "$T/calls"
+  absent "$T/sudo-called"
 }
 
 test_install_again_updates_and_path_ok() {

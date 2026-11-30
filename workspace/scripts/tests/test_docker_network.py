@@ -1,0 +1,783 @@
+"""Unit tests of scripts/docker-network.py, in-process so the coverage gate measures them.
+
+Every command the module runs goes through its run and run_live, replaced here: no real Docker, sudo or network
+probe is reached. The data is invented (acme, billing); tests/docker-network/test-docker-network.sh covers the same
+behavior end to end with a fake docker.
+"""
+
+import contextlib
+import importlib.util
+import io
+import ipaddress
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+MODULE_PATH = Path(__file__).resolve().parent.parent / 'docker-network.py'
+SPEC = importlib.util.spec_from_file_location('docker_network', MODULE_PATH)
+dn = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(dn)
+
+ID_EDGE = '0123456789ab' + '0' * 52
+CLEAN_ENV = {
+    key: ''
+    for key in (
+        'AIWP_NET_DOCKER',
+        'AIWP_NET_HOST_JSON',
+        'AIWP_NET_DAEMON_JSON',
+        'AIWP_NET_COLIMA_DIR',
+        'AIWP_NET_ENGINE',
+        'AIWP_NET_SUDO',
+        'AIWP_NET_RESTART',
+        'CLAUDECODE',
+        'DOCKER_HOST',
+        'COLIMA_HOME',
+    )
+}
+
+
+def net4(text):
+    """Returns an IPv4 network."""
+    return ipaddress.ip_network(text)
+
+
+def addr4(text):
+    """Returns an IPv4 address."""
+    return ipaddress.ip_address(text)
+
+
+def raw_network(name, subnet, project='', net_id=ID_EDGE, driver='bridge', options=None):
+    """Returns a docker network inspect entry."""
+    return {
+        'Name': name,
+        'Id': net_id,
+        'Driver': driver,
+        'IPAM': {'Config': [{'Subnet': subnet}]},
+        'Labels': {'com.docker.compose.project': project} if project else {},
+        'Options': options or {},
+    }
+
+
+def home_host():
+    """Returns a machine on the home network 192.168.0.0/24, router and DNS 192.168.0.1."""
+    host = dn.empty_host()
+    host['routes'].append((net4('192.168.0.0/24'), 'wlp2s0'))
+    host['addresses'].append((addr4('192.168.0.112'), 'wlp2s0'))
+    host['gateways'].append(addr4('192.168.0.1'))
+    host['dns'].append(addr4('192.168.0.1'))
+    return host
+
+
+def info(pools=None, **extra):
+    """Returns a docker info dict."""
+    data = {'ServerVersion': '28.4.0', 'OperatingSystem': 'Ubuntu', 'DefaultAddressPools': pools}
+    data.update(extra)
+    return data
+
+
+class FakeRun:
+    """Answers the module's run() from a table of command prefixes: (code, stdout, stderr); records each call."""
+
+    def __init__(self, table):
+        """Keeps the table: {tuple of leading words: answer}."""
+        self.table = table
+        self.calls = []
+
+    def __call__(self, args, timeout=None):
+        """Returns the answer of the longest matching prefix, else 127."""
+        self.calls.append(list(args))
+        for size in range(len(args), 0, -1):
+            key = tuple(args[:size])
+            if key in self.table:
+                return self.table[key]
+        return 127, '', 'not found'
+
+
+class Base(unittest.TestCase):
+    """Runs each test with no AIWP_NET_* override and no session set, in a temporary folder."""
+
+    def setUp(self):
+        """Clears the environment the module reads and makes a temporary folder."""
+        patcher = mock.patch.dict(os.environ, CLEAN_ENV)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for key in CLEAN_ENV:
+            os.environ.pop(key, None)
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(self._cleanup)
+
+    def _cleanup(self):
+        """Removes the temporary folder, giving write permission back first."""
+        for root, dirs, _files in os.walk(self.tmp):
+            for name in dirs:
+                os.chmod(os.path.join(root, name), 0o755)
+        os.chmod(self.tmp, 0o755)
+        subprocess.run(['rm', '-rf', self.tmp], check=False)
+
+    def capture(self, func, *args):
+        """Runs a function and returns (its result, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            result = func(*args)
+        return result, out.getvalue(), err.getvalue()
+
+
+class CommandsTest(Base):
+    """run, run_live and the executables."""
+
+    def test_run(self):
+        """A command's output, a missing command, a timeout."""
+        code, out, _ = dn.run([sys.executable, '-c', 'print("hi")'])
+        self.assertEqual((code, out.strip()), (0, 'hi'))
+        self.assertEqual(dn.run([os.path.join(self.tmp, 'none')])[0], 127)
+        self.assertEqual(dn.run([sys.executable, '-c', 'import time; time.sleep(5)'], timeout=0.2)[0], 124)
+
+    def test_run_live(self):
+        """The exit code; 127 when missing."""
+        self.assertEqual(dn.run_live([sys.executable, '-c', 'raise SystemExit(4)']), 4)
+        self.assertEqual(dn.run_live([os.path.join(self.tmp, 'none')]), 127)
+
+    def test_executables(self):
+        """docker and sudo from the overrides, else from PATH."""
+        self.assertEqual((dn.docker_cmd(), dn.sudo_cmd()), ('docker', 'sudo'))
+        os.environ.update(AIWP_NET_DOCKER='/x/docker', AIWP_NET_SUDO='/x/sudo')
+        self.assertEqual((dn.docker_cmd(), dn.sudo_cmd()), ('/x/docker', '/x/sudo'))
+
+
+class DockerTest(Base):
+    """docker info, the pools, the networks and the engine kind."""
+
+    def test_docker_info(self):
+        """None when the engine does not answer, gives no JSON, an error or no version; the dict otherwise."""
+        cases = [
+            ((1, '', 'cannot connect'), None),
+            ((0, 'not json', ''), None),
+            ((0, '[]', ''), None),
+            ((0, json.dumps({'ServerErrors': ['down'], 'ServerVersion': '28'}), ''), None),
+            ((0, json.dumps({'ServerVersion': ''}), ''), None),
+            ((0, json.dumps(info()), ''), info()),
+        ]
+        for answer, expected in cases:
+            with mock.patch.object(dn, 'run', FakeRun({('docker', 'info'): answer})):
+                self.assertEqual(dn.docker_info(), expected)
+
+    def test_read_pools(self):
+        """IPv4 pools with their size; bad and IPv6 entries skipped; none set is []."""
+        self.assertEqual(dn.read_pools(info(None)), [])
+        pools = [{'Base': '10.200.0.0/16', 'Size': 24}, {'Base': 'bad'}, {'Base': 'fd00::/8', 'Size': 64}, 'x']
+        self.assertEqual(dn.read_pools(info(pools)), [(net4('10.200.0.0/16'), 24)])
+        self.assertEqual(dn.read_pools(info([{'Base': '10.1.0.0/16'}])), [(net4('10.1.0.0/16'), 24)])
+
+    def test_network_entry(self):
+        """The bridge from the option, else br-<id12> for a bridge; the copy label; IPv4 subnets only."""
+        entry = dn.network_entry(raw_network('agent_1120-acme_edge', '192.168.0.0/20', 'agent_1120-acme'))
+        self.assertEqual(entry['bridge'], 'br-0123456789ab')
+        self.assertTrue(entry['copy'])
+        self.assertEqual(entry['subnets'], [net4('192.168.0.0/20')])
+        default = dn.network_entry(raw_network('bridge', '172.17.0.0/16', options={dn.BRIDGE_OPTION: 'docker0'}))
+        self.assertEqual((default['bridge'], default['copy']), ('docker0', False))
+        raw = raw_network('host', '', driver='host')
+        raw['IPAM']['Config'] = [{'Subnet': 'fd00::/64'}, {'Subnet': 'bad'}, 'x']
+        hostnet = dn.network_entry(raw)
+        self.assertEqual((hostnet['bridge'], hostnet['subnets']), ('', []))
+        self.assertEqual(dn.network_entry({'Id': ID_EDGE})['name'], '0123456789ab')
+
+    def test_docker_networks(self):
+        """[] when ls or inspect fail or give nothing usable; the entries otherwise."""
+        listing = (0, ID_EDGE + '\n', '')
+        good = (0, json.dumps([raw_network('a', '10.1.0.0/24'), 'x']), '')
+        cases = [
+            ({('docker', 'network', 'ls'): (1, '', 'down')}, 0),
+            ({('docker', 'network', 'ls'): (0, '', '')}, 0),
+            ({('docker', 'network', 'ls'): listing, ('docker', 'network', 'inspect'): (1, '', '')}, 0),
+            ({('docker', 'network', 'ls'): listing, ('docker', 'network', 'inspect'): (0, 'bad', '')}, 0),
+            ({('docker', 'network', 'ls'): listing, ('docker', 'network', 'inspect'): (0, '{}', '')}, 0),
+            ({('docker', 'network', 'ls'): listing, ('docker', 'network', 'inspect'): good}, 1),
+        ]
+        for table, count in cases:
+            with mock.patch.object(dn, 'run', FakeRun(table)):
+                self.assertEqual(len(dn.docker_networks()), count)
+
+    def test_colima_profile(self):
+        """From DOCKER_HOST, else from the docker context; '' for anything else."""
+        os.environ['DOCKER_HOST'] = 'unix:///Users/acme/.colima/work/docker.sock'
+        self.assertEqual(dn.colima_profile(), 'work')
+        os.environ.pop('DOCKER_HOST')
+        for answer, expected in (
+            ((0, 'colima\n', ''), 'default'),
+            ((0, 'colima-dev\n', ''), 'dev'),
+            ((0, 'default\n', ''), ''),
+            ((1, '', ''), ''),
+        ):
+            with mock.patch.object(dn, 'run', FakeRun({('docker', 'context', 'show'): answer})):
+                self.assertEqual(dn.colima_profile(), expected)
+
+    def test_engine_kind(self):
+        """The override wins; Desktop, rootless and Colima are told apart; else the system engine."""
+        context = FakeRun({('docker', 'context', 'show'): (0, 'default\n', '')})
+        with mock.patch.object(dn, 'run', context):
+            os.environ['AIWP_NET_ENGINE'] = 'rootless'
+            self.assertEqual(dn.engine_kind(info()), ('rootless', ''))
+            os.environ['AIWP_NET_ENGINE'] = 'colima'
+            self.assertEqual(dn.engine_kind(info()), ('colima', 'default'))
+            os.environ.pop('AIWP_NET_ENGINE')
+            self.assertEqual(dn.engine_kind(info(OperatingSystem='Docker Desktop')), ('desktop', ''))
+            self.assertEqual(dn.engine_kind(info(SecurityOptions=['name=rootless'])), ('rootless', ''))
+            self.assertEqual(dn.engine_kind(info()), ('system', ''))
+        with mock.patch.object(dn, 'run', FakeRun({('docker', 'context', 'show'): (0, 'colima\n', '')})):
+            self.assertEqual(dn.engine_kind(info()), ('colima', 'default'))
+
+
+NETSTAT = """Routing tables
+
+Internet:
+Destination        Gateway            Flags               Netif Expire
+default            192.168.0.1        UGScg                 en0
+127                127.0.0.1          UCS                   lo0
+169.254            link#14            UCS                   en0      !
+192.168.0          link#14            UCS                   en0      !
+192.168.0.1/32     link#14            UCS                   en0      !
+192.168.0.1        a4:2b:b0:aa:bb:cc  UHLWIir               en0   1186
+10/8               10.8.0.1           UGSc                  utun3
+10.8               link#20            UCS                   utun3
+bad.x              link#14            UCS                   en0
+short
+"""
+IFCONFIG = """lo0: flags=8049<UP,LOOPBACK,RUNNING,MULTICAST> mtu 16384
+\tinet 127.0.0.1 netmask 0xff000000
+en0: flags=8863<UP,BROADCAST,SMART,RUNNING,SIMPLEX,MULTICAST> mtu 1500
+\tinet6 fe80::1%en0 prefixlen 64 scopeid 0xe
+\tinet 192.168.0.112 netmask 0xffffff00 broadcast 192.168.0.255
+"""
+SCUTIL = """DNS configuration
+
+resolver #1
+  nameserver[0] : 192.168.0.1
+  nameserver[1] : fe80::1
+"""
+
+
+class HostTest(Base):
+    """The probes of the machine and their parsers."""
+
+    def test_conversions(self):
+        """IPv4 only; ignored ranges."""
+        self.assertIsNone(dn.to_network('fd00::/8'))
+        self.assertIsNone(dn.to_network('bad'))
+        self.assertEqual(dn.to_network('192.168.0.1'), net4('192.168.0.1/32'))
+        self.assertIsNone(dn.to_address('fe80::1'))
+        self.assertIsNone(dn.to_address('bad'))
+        self.assertEqual(dn.to_address('10.0.0.5/8'), addr4('10.0.0.5'))
+        for text in ('127.0.0.0/8', '169.254.0.0/16', '224.0.0.0/4', '0.0.0.0/0'):
+            self.assertTrue(dn.ignored(net4(text)), text)
+        self.assertFalse(dn.ignored(net4('10.0.0.0/8')))
+
+    def test_host_from_json(self):
+        """Both forms of routes and addresses; loopback and duplicates left out."""
+        path = os.path.join(self.tmp, 'host.json')
+        data = {
+            'routes': ['10.20.0.0/16', {'dst': '192.168.0.0/24', 'dev': 'wlp2s0'}, {'dst': '127.0.0.0/8', 'dev': 'lo'}],
+            'addresses': ['10.20.0.5', {'address': '192.168.0.112/24', 'dev': 'wlp2s0'}],
+            'gateways': ['192.168.0.1', '192.168.0.1'],
+            'dns': ['127.0.0.53', '192.168.0.1'],
+        }
+        Path(path).write_text(json.dumps(data), encoding='utf-8')
+        host = dn.host_from_json(path)
+        self.assertEqual(host['routes'], [(net4('10.20.0.0/16'), ''), (net4('192.168.0.0/24'), 'wlp2s0')])
+        self.assertEqual(len(host['addresses']), 2)
+        self.assertEqual(host['gateways'], [addr4('192.168.0.1')])
+        self.assertEqual(host['dns'], [addr4('192.168.0.1')])
+
+    def test_parse_ip(self):
+        """On-link routes, default gateways, inet addresses; bad input ignored."""
+        host = dn.empty_host()
+        dn.parse_ip_routes(host, 'bad')
+        dn.parse_ip_routes(host, '{}')
+        routes = [
+            {'dst': 'default', 'gateway': '192.168.0.1', 'dev': 'wlp2s0'},
+            {'dst': '192.168.0.0/24', 'dev': 'wlp2s0', 'scope': 'link'},
+            {'dst': '10.9.0.0/16', 'gateway': '192.168.0.50', 'dev': 'wlp2s0'},
+            {'dst': '10.66.0.0/16', 'type': 'blackhole'},
+            'x',
+        ]
+        dn.parse_ip_routes(host, json.dumps(routes))
+        self.assertEqual(host['routes'], [(net4('192.168.0.0/24'), 'wlp2s0')])
+        self.assertEqual(host['gateways'], [addr4('192.168.0.1')])
+        dn.parse_ip_addresses(host, 'bad')
+        links = [
+            {'ifname': 'lo', 'addr_info': [{'family': 'inet', 'local': '127.0.0.1'}]},
+            {'ifname': 'wlp2s0', 'addr_info': [{'family': 'inet', 'local': '192.168.0.112'}, {'family': 'inet6'}]},
+            'x',
+        ]
+        dn.parse_ip_addresses(host, json.dumps(links))
+        self.assertEqual(host['addresses'], [(addr4('192.168.0.112'), 'wlp2s0')])
+
+    def test_dns_of_linux(self):
+        """resolv.conf; behind the stub, resolvectl, else systemd-resolved's file; nothing when there is none."""
+        resolv = os.path.join(self.tmp, 'resolv.conf')
+        resolved = os.path.join(self.tmp, 'resolved.conf')
+        with mock.patch.object(dn, 'RESOLV_CONF', resolv), mock.patch.object(dn, 'RESOLVED_CONF', resolved):
+            Path(resolv).write_text('# c\nnameserver 192.168.0.1\nsearch x\n', encoding='utf-8')
+            host = dn.empty_host()
+            dn.linux_dns(host)
+            self.assertEqual(host['dns'], [addr4('192.168.0.1')])
+            Path(resolv).write_text('nameserver 127.0.0.53\n', encoding='utf-8')
+            text = 'Global: 1.1.1.1\nLink 3 (wlp2s0): 192.168.0.1 fe80::1%3\nLink 9 (docker0): 10.1.0.1\nnoise\n'
+            with mock.patch.object(dn, 'run', FakeRun({('resolvectl', 'dns'): (0, text, '')})):
+                host = dn.empty_host()
+                dn.linux_dns(host)
+            self.assertEqual(host['dns'], [addr4('1.1.1.1'), addr4('192.168.0.1')])
+            Path(resolved).write_text('nameserver 10.0.0.2\n', encoding='utf-8')
+            with mock.patch.object(dn, 'run', FakeRun({})):
+                host = dn.empty_host()
+                dn.linux_dns(host)
+            self.assertEqual(host['dns'], [addr4('10.0.0.2')])
+            os.unlink(resolv)
+            host = dn.empty_host()
+            dn.linux_dns(host)
+            self.assertEqual(host['dns'], [])
+
+    def test_mac_parsers(self):
+        """netstat, ifconfig and scutil of macOS."""
+        self.assertEqual(dn.mac_destination('192.168.0'), net4('192.168.0.0/24'))
+        self.assertEqual(dn.mac_destination('10/8'), net4('10.0.0.0/8'))
+        self.assertIsNone(dn.mac_destination('a.b'))
+        self.assertIsNone(dn.mac_destination('1.2.3.4.5'))
+        host = dn.empty_host()
+        dn.parse_netstat(host, NETSTAT)
+        self.assertEqual(
+            host['routes'],
+            [
+                (net4('192.168.0.0/24'), 'en0'),
+                (net4('192.168.0.1/32'), 'en0'),
+                (net4('192.168.0.1/32'), 'en0'),
+                (net4('10.8.0.0/16'), 'utun3'),
+            ],
+        )
+        self.assertEqual(host['gateways'], [addr4('192.168.0.1')])
+        dn.parse_ifconfig(host, IFCONFIG)
+        self.assertEqual(host['addresses'], [(addr4('192.168.0.112'), 'en0')])
+        dn.parse_scutil(host, SCUTIL)
+        self.assertEqual(host['dns'], [addr4('192.168.0.1')])
+
+    def test_host_networks(self):
+        """The JSON override (and a broken one); the probes of Linux and macOS, a failing one noted."""
+        path = os.path.join(self.tmp, 'host.json')
+        Path(path).write_text('{"gateways": ["192.168.0.1"]}', encoding='utf-8')
+        os.environ['AIWP_NET_HOST_JSON'] = path
+        notes = []
+        self.assertEqual(dn.host_networks(notes)['gateways'], [addr4('192.168.0.1')])
+        Path(path).write_text('not json', encoding='utf-8')
+        self.assertEqual(dn.host_networks(notes), dn.empty_host())
+        self.assertIn('AIWP_NET_HOST_JSON could not be read', notes[0])
+        os.environ.pop('AIWP_NET_HOST_JSON')
+        routes = json.dumps([{'dst': '192.168.0.0/24', 'dev': 'wlp2s0'}])
+        fake = FakeRun({('ip', '-j', 'route'): (0, routes, ''), ('ip', '-j', 'addr'): (1, '', 'denied')})
+        notes = []
+        with (
+            mock.patch.object(dn, 'run', fake),
+            mock.patch.object(dn, 'linux_dns'),
+            mock.patch.object(dn.sys, 'platform', 'linux'),
+        ):
+            host = dn.host_networks(notes)
+        self.assertEqual(host['routes'], [(net4('192.168.0.0/24'), 'wlp2s0')])
+        self.assertEqual(notes, ['ip -j addr show failed: denied'])
+        mac = FakeRun({('netstat',): (0, NETSTAT, ''), ('ifconfig',): (0, IFCONFIG, ''), ('scutil',): (0, SCUTIL, '')})
+        with mock.patch.object(dn, 'run', mac), mock.patch.object(dn.sys, 'platform', 'darwin'):
+            host = dn.host_networks([])
+        self.assertEqual(host['dns'], [addr4('192.168.0.1')])
+
+
+class RuleTest(Base):
+    """machine_items and conflicts_of (BR-3)."""
+
+    def test_machine_items(self):
+        """Docker's devices left out; an address inside its route not repeated; duplicates once."""
+        host = home_host()
+        host['routes'] += [
+            (net4('10.213.1.0/24'), 'br-0123456789ab'),
+            (net4('10.30.0.0/16'), ''),
+            (net4('10.5.0.0/16'), 'mybr'),
+        ]
+        host['addresses'] += [(addr4('172.17.0.1'), 'docker0'), (addr4('10.99.0.1'), ''), (addr4('10.98.0.1'), 'tun0')]
+        host['dns'].append(addr4('192.168.0.1'))
+        texts = [text for _net, text in dn.machine_items(host, {'mybr'})]
+        self.assertEqual(
+            texts,
+            [
+                'your router 192.168.0.1',
+                'your DNS server 192.168.0.1',
+                'the network 192.168.0.0/24 of wlp2s0',
+                'the network 10.30.0.0/16',
+                'your address 10.99.0.1',
+                'your address 10.98.0.1 on tun0',
+            ],
+        )
+
+    def test_conflicts(self):
+        """Pools unset, a pool at home, a pool over a host network, a network over the router."""
+        networks = [
+            dn.network_entry(raw_network('agent_1120-acme_edge', '192.168.0.0/20', 'agent_1120-acme')),
+            dn.network_entry(raw_network('billing_default', '192.168.0.128/25', 'billing', net_id='f' * 64)),
+            dn.network_entry(raw_network('plain', '192.168.0.0/26', net_id='e' * 64)),
+            dn.network_entry(raw_network('fine', '172.20.0.0/16', net_id='d' * 64)),
+        ]
+        host = home_host()
+        host['routes'].append((net4('10.20.0.0/16'), 'tun0'))
+        found = dn.conflicts_of([], networks, host)
+        self.assertEqual([item['kind'] for item in found], ['pools-unset', 'network', 'network', 'network'])
+        self.assertEqual(
+            found[1]['text'],
+            'the Docker network agent_1120-acme_edge (192.168.0.0/20, task copy agent_1120-acme) overlaps your router '
+            '192.168.0.1, your DNS server 192.168.0.1 and the network 192.168.0.0/24 of wlp2s0',
+        )
+        self.assertIn(
+            '(192.168.0.128/25, compose project billing) overlaps the network 192.168.0.0/24', found[2]['text']
+        )
+        self.assertIn('plain (192.168.0.0/26) overlaps', found[3]['text'])
+        pools = [(net4('192.168.0.0/16'), 24), (net4('10.0.0.0/8'), 24), (net4('10.213.0.0/16'), 24)]
+        found = dn.conflicts_of(pools, [], host)
+        self.assertEqual([item['kind'] for item in found], ['pool-home', 'pool'])
+        self.assertEqual(
+            found[1]['text'], "Docker's address pool 10.0.0.0/8 (size 24) overlaps the network 10.20.0.0/16 of tun0"
+        )
+
+    def test_check_state_and_cmd_check(self):
+        """No engine: ok; conflicts: lines, JSON, nothing with --quiet; no conflict: one ok line."""
+        with mock.patch.object(dn, 'docker_info', return_value=None):
+            state = dn.check_state()
+            self.assertFalse(state['docker'])
+            code, out, _ = self.capture(dn.cmd_check, 'lines')
+        self.assertEqual((code, out), (0, 'ok: no Docker engine answers; nothing to check\n'))
+
+        def probe(notes):
+            """A machine on the home network, with a note."""
+            notes.append('a probe failed')
+            return home_host()
+
+        nets = [dn.network_entry(raw_network('agent_1120-acme_edge', '192.168.0.0/20', 'agent_1120-acme'))]
+        with (
+            mock.patch.object(dn, 'docker_info', return_value=info(None)),
+            mock.patch.object(dn, 'docker_networks', return_value=nets),
+            mock.patch.object(dn, 'host_networks', side_effect=probe),
+            mock.patch.object(dn, 'engine_kind', return_value=('system', '')),
+        ):
+            code, out, err = self.capture(dn.cmd_check, 'lines')
+            self.assertEqual(code, 1)
+            self.assertIn("conflict: Docker's address pools are not set", out)
+            self.assertIn('conflict: the Docker network agent_1120-acme_edge', out)
+            self.assertIn('note: a probe failed', err)
+            code, out, _ = self.capture(dn.cmd_check, 'json')
+            self.assertEqual((code, len(json.loads(out)['conflicts'])), (1, 2))
+            self.assertEqual(self.capture(dn.cmd_check, 'quiet')[:2], (1, ''))
+        safe = info([{'Base': '10.213.0.0/16', 'Size': 24}])
+        with (
+            mock.patch.object(dn, 'docker_info', return_value=safe),
+            mock.patch.object(dn, 'docker_networks', return_value=[]),
+            mock.patch.object(dn, 'host_networks', return_value=home_host()),
+            mock.patch.object(dn, 'engine_kind', return_value=('system', '')),
+        ):
+            code, out, _ = self.capture(dn.cmd_check, 'lines')
+        self.assertEqual(code, 0)
+        self.assertIn("ok: Docker's address pools 10.213.0.0/16 (size 24) and its 0 networks collide with no", out)
+
+
+class SetupPartsTest(Base):
+    """The pool choice, the targets, the restart, the files."""
+
+    def test_safe_and_choice(self):
+        """A safe pool; the first free candidate; none left."""
+        items = dn.machine_items(home_host(), set())
+        self.assertFalse(dn.safe_pools([], items))
+        self.assertFalse(dn.safe_pools([(net4('192.168.0.0/16'), 24)], items))
+        self.assertTrue(dn.safe_pools([(net4('10.200.0.0/16'), 24)], items))
+        taken = [dn.network_entry(raw_network('x', '10.213.4.0/24'))]
+        self.assertEqual(dn.choose_pool(items, taken), net4('10.217.0.0/16'))
+        everything = [(net4('10.0.0.0/8'), 'every')]
+        self.assertIsNone(dn.choose_pool(everything, []))
+
+    def test_config_target(self):
+        """Each engine's file, and the overrides."""
+        home = os.path.expanduser('~')
+        self.assertEqual(dn.config_target('system', ''), '/etc/docker/daemon.json')
+        self.assertEqual(dn.config_target('desktop', ''), os.path.join(home, '.docker', 'daemon.json'))
+        os.environ['XDG_CONFIG_HOME'] = '/cfg'
+        self.assertEqual(dn.config_target('rootless', ''), '/cfg/docker/daemon.json')
+        self.assertEqual(dn.config_target('colima', 'work'), os.path.join(home, '.colima', 'work', 'colima.yaml'))
+        os.environ['COLIMA_HOME'] = '/colima'
+        self.assertEqual(dn.config_target('colima', ''), '/colima/default/colima.yaml')
+        os.environ.update(AIWP_NET_COLIMA_DIR='/t/colima', AIWP_NET_DAEMON_JSON='/t/daemon.json')
+        self.assertEqual(dn.config_target('colima', ''), '/t/colima/default/colima.yaml')
+        self.assertEqual(dn.config_target('system', ''), '/t/daemon.json')
+
+    def test_restart_command(self):
+        """Desktop none; the override; rootless, Colima; systemd or service."""
+        self.assertIsNone(dn.restart_command('desktop', ''))
+        self.assertEqual(dn.restart_command('rootless', ''), ['systemctl', '--user', 'restart', 'docker'])
+        self.assertEqual(dn.restart_command('colima', ''), ['colima', 'restart', 'default'])
+        with mock.patch.object(dn, 'SYSTEMD_DIR', self.tmp), mock.patch.object(dn.shutil, 'which', return_value='/x'):
+            self.assertEqual(dn.restart_command('system', ''), ['systemctl', 'restart', 'docker'])
+        with mock.patch.object(dn, 'SYSTEMD_DIR', os.path.join(self.tmp, 'none')):
+            self.assertEqual(dn.restart_command('system', ''), ['service', 'docker', 'restart'])
+        os.environ['AIWP_NET_RESTART'] = '/t/restart --now'
+        self.assertEqual(dn.restart_command('system', ''), ['/t/restart', '--now'])
+        self.assertFalse(dn.restart_needs_root('system'))
+        os.environ.pop('AIWP_NET_RESTART')
+        with mock.patch.object(dn.os, 'geteuid', return_value=1000):
+            self.assertTrue(dn.restart_needs_root('system'))
+            self.assertFalse(dn.restart_needs_root('rootless'))
+
+    def test_daemon_content(self):
+        """A new file; other keys kept; an empty file; invalid JSON, a non-object, an unreadable path refused."""
+        path = os.path.join(self.tmp, 'daemon.json')
+        base = net4('10.213.0.0/16')
+        self.assertEqual(json.loads(dn.daemon_content(path, base)), {dn.POOLS_KEY: dn.pools_value(base)})
+        Path(path).write_text('{"runtimes": {"nvidia": {}}}', encoding='utf-8')
+        self.assertIn('runtimes', json.loads(dn.daemon_content(path, base)))
+        Path(path).write_text('  \n', encoding='utf-8')
+        self.assertEqual(list(json.loads(dn.daemon_content(path, base))), [dn.POOLS_KEY])
+        for text, message in (('{bad', 'not valid JSON'), ('[1]', 'not a JSON object')):
+            Path(path).write_text(text, encoding='utf-8')
+            with self.assertRaisesRegex(dn.Refused, message):
+                dn.daemon_content(path, base)
+        with self.assertRaisesRegex(dn.Refused, 'cannot read'):
+            dn.daemon_content(self.tmp, base)
+
+    def test_colima_content(self):
+        """docker: {} merged; a flow map kept; no key appended; a block, a list, bad JSON and no file refused."""
+        path = os.path.join(self.tmp, 'colima.yaml')
+        base = net4('10.213.0.0/16')
+        pools = json.dumps(dn.pools_value(base))
+        with self.assertRaisesRegex(dn.Refused, 'start Colima once'):
+            dn.colima_content(path, base)
+        Path(path).write_text('cpu: 2\ndocker: {}  # daemon\nvmType: vz\n', encoding='utf-8')
+        self.assertEqual(
+            dn.colima_content(path, base), f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}\nvmType: vz\n'
+        )
+        Path(path).write_text('docker: {"debug": true}\n', encoding='utf-8')
+        self.assertIn('"debug": true, "default-address-pools"', dn.colima_content(path, base))
+        Path(path).write_text('docker:\n# none\ncpu: 2\n', encoding='utf-8')
+        self.assertTrue(dn.colima_content(path, base).startswith('docker: {"default-address-pools"'))
+        Path(path).write_text('docker:\n', encoding='utf-8')
+        self.assertTrue(dn.colima_content(path, base).startswith('docker: {'))
+        Path(path).write_text('cpu: 2\n', encoding='utf-8')
+        self.assertEqual(dn.colima_content(path, base), f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}\n')
+        for text, message in (
+            ('docker:\n  insecure-registries: []\n', 'a block'),
+            ('docker: [1]\n', 'not a mapping'),
+            ('docker: {bad: yes}\n', 'not in a form'),
+        ):
+            Path(path).write_text(text, encoding='utf-8')
+            with self.assertRaisesRegex(dn.Refused, message):
+                dn.colima_content(path, base)
+
+    def test_files(self):
+        """writable; write_file keeps the mode and cleans up after a failure; sudo_write through sudo."""
+        nested = os.path.join(self.tmp, 'a', 'b', 'daemon.json')
+        self.assertTrue(dn.writable(nested))
+        dn.write_file(nested, '{}\n')
+        os.chmod(nested, 0o600)
+        dn.write_file(nested, '{"a": 1}\n')
+        self.assertEqual((stat.S_IMODE(os.stat(nested).st_mode), Path(nested).read_text()), (0o600, '{"a": 1}\n'))
+        with mock.patch.object(dn.os, 'replace', side_effect=OSError('full')):
+            with self.assertRaises(OSError):
+                dn.write_file(nested, '{}\n')
+        self.assertEqual(sorted(os.listdir(os.path.dirname(nested))), ['daemon.json'])
+        os.chmod(nested, 0o444)
+        self.assertEqual(dn.writable(nested), os.geteuid() == 0)
+        locked = os.path.join(self.tmp, 'locked')
+        os.mkdir(locked, 0o555)
+        self.assertEqual(dn.writable(os.path.join(locked, 'x', 'daemon.json')), os.geteuid() == 0)
+        calls = []
+
+        def fake_live(args):
+            """Records the sudo calls; cp copies."""
+            calls.append(args)
+            if args[1] == 'cp':
+                Path(args[3]).write_text(Path(args[2]).read_text())
+            return 0
+
+        target = os.path.join(self.tmp, 'root.json')
+        with mock.patch.object(dn, 'run_live', side_effect=fake_live):
+            dn.sudo_write(target, '{"b": 2}\n')
+        self.assertEqual([call[:2] for call in calls], [['sudo', 'mkdir'], ['sudo', 'cp']])
+        self.assertEqual(Path(target).read_text(), '{"b": 2}\n')
+        self.assertFalse(os.path.exists(calls[1][2]))
+        with mock.patch.object(dn, 'run_live', return_value=1):
+            with self.assertRaisesRegex(dn.Refused, 'sudo could not write'):
+                dn.sudo_write(target, '{}\n')
+
+    def test_terminal(self):
+        """The session flag; the terminal and its answer."""
+        self.assertFalse(dn.in_session())
+        os.environ['CLAUDECODE'] = '1'
+        self.assertTrue(dn.in_session())
+        with mock.patch.object(dn, 'TTY', os.path.join(self.tmp, 'none', 'tty')):
+            self.assertFalse(dn.has_tty())
+            self.assertFalse(dn.ask('Restart? '))
+        fake_tty = os.path.join(self.tmp, 'tty')
+        Path(fake_tty).write_text('', encoding='utf-8')
+        with mock.patch.object(dn, 'TTY', fake_tty):
+            self.assertTrue(dn.has_tty())
+        for typed, expected in (('y\n', True), ('YES\n', True), ('\n', False), ('n\n', False)):
+            with mock.patch('builtins.open', mock.mock_open(read_data=typed)):
+                self.assertEqual(dn.ask('Restart? '), expected)
+
+    def test_wait_for_pools(self):
+        """True once the engine answers with the pool; False after the wait."""
+        base = net4('10.213.0.0/16')
+        answers = [None, info([{'Base': '10.213.0.0/16', 'Size': 24}])]
+        with mock.patch.object(dn, 'docker_info', side_effect=answers), mock.patch.object(dn.time, 'sleep'):
+            self.assertTrue(dn.wait_for_pools(base))
+        with mock.patch.object(dn, 'docker_info', return_value=info(None)), mock.patch.object(dn, 'RESTART_WAIT', 0):
+            self.assertFalse(dn.wait_for_pools(base))
+
+
+class SetupTest(Base):
+    """apply_pool and cmd_setup."""
+
+    def setUp(self):
+        """A writable daemon.json and a restart command of the test."""
+        super().setUp()
+        self.daemon = os.path.join(self.tmp, 'daemon.json')
+        os.environ.update(AIWP_NET_DAEMON_JSON=self.daemon, AIWP_NET_RESTART='/t/restart')
+        self.base = net4('10.213.0.0/16')
+
+    def apply(self, kind='system', yes=True, **patches):
+        """Runs apply_pool with the patches given (has_tty, ask, run_live, wait_for_pools); returns (code, out, err)."""
+        defaults = {'has_tty': True, 'ask': True, 'run_live': 0, 'wait_for_pools': True}
+        defaults.update(patches)
+        with contextlib.ExitStack() as stack:
+            for name, value in defaults.items():
+                stack.enter_context(mock.patch.object(dn, name, return_value=value))
+            return self.capture(dn.apply_pool, kind, 'default', self.base, yes)
+
+    def test_message_d(self):
+        """A root-owned file inside a session, or with no terminal: nothing runs, exit 3."""
+        Path(self.daemon).write_text('{}', encoding='utf-8')
+        with mock.patch.object(dn, 'writable', return_value=False):
+            os.environ['CLAUDECODE'] = '1'
+            code, out, _ = self.apply()
+            self.assertEqual(code, 3)
+            self.assertIn('needs your administrator password', out)
+            os.environ.pop('CLAUDECODE')
+            self.assertEqual(self.apply(has_tty=False)[0], 3)
+        self.assertEqual(Path(self.daemon).read_text(), '{}')
+
+    def test_question(self):
+        """No terminal and no --yes, or a no at the question: nothing changes."""
+        code, out, _ = self.apply(yes=False, has_tty=False)
+        self.assertEqual(code, 1)
+        self.assertIn('no terminal to ask', out)
+        code, out, _ = self.apply(yes=False, ask=False)
+        self.assertEqual(code, 1)
+        self.assertIn('nothing changed', out)
+        self.assertFalse(os.path.exists(self.daemon))
+        code, out, _ = self.apply(yes=False)
+        self.assertEqual(code, 0)
+        self.assertIn('set: ', out)
+
+    def test_restart_outcomes(self):
+        """A restart that fails, pools that never show, Docker Desktop with no restart, a write through sudo."""
+        code, _, err = self.apply(run_live=1)
+        self.assertEqual(code, 1)
+        self.assertIn('Docker did not restart', err)
+        code, _, err = self.apply(wait_for_pools=False)
+        self.assertEqual(code, 1)
+        self.assertIn('does not answer with the pool', err)
+        code, out, _ = self.apply(kind='desktop')
+        self.assertEqual(code, 0)
+        self.assertIn('restart Docker Desktop', out)
+        with mock.patch.object(dn, 'writable', return_value=False), mock.patch.object(dn, 'sudo_write') as write:
+            code, out, _ = self.apply()
+        self.assertEqual(code, 0)
+        self.assertIn('sudo asks for the administrator password', out)
+        write.assert_called_once()
+        os.environ.pop('AIWP_NET_RESTART')
+        with (
+            mock.patch.object(dn.os, 'geteuid', return_value=1000),
+            mock.patch.object(dn, 'restart_command', return_value=['systemctl', 'restart', 'docker']),
+            mock.patch.object(dn, 'run_live', return_value=0) as live,
+            mock.patch.object(dn, 'wait_for_pools', return_value=True),
+            mock.patch.object(dn, 'has_tty', return_value=True),
+        ):
+            code, _, _ = self.capture(dn.apply_pool, 'system', '', self.base, True)
+        self.assertEqual(code, 0)
+        live.assert_called_once_with(['sudo', 'systemctl', 'restart', 'docker'])
+
+    def test_cmd_setup(self):
+        """No engine; a safe pool kept; no candidate; a refused file; a pool set."""
+        with mock.patch.object(dn, 'docker_info', return_value=None):
+            self.assertEqual(self.capture(dn.cmd_setup, True)[0], 1)
+
+        def setup_with(pools, host, apply=None):
+            """Runs cmd_setup with an engine of these pools and a machine of these networks."""
+
+            def probe(notes):
+                """The machine, with a note."""
+                notes.append('a probe failed')
+                return host
+
+            with (
+                mock.patch.object(dn, 'docker_info', return_value=info(pools)),
+                mock.patch.object(dn, 'docker_networks', return_value=[]),
+                mock.patch.object(dn, 'host_networks', side_effect=probe),
+                mock.patch.object(dn, 'engine_kind', return_value=('system', '')),
+                mock.patch.object(dn, 'apply_pool', side_effect=apply or (lambda *args: 0)),
+            ):
+                return self.capture(dn.cmd_setup, True)
+
+        code, out, err = setup_with([{'Base': '10.200.0.0/16', 'Size': 24}], home_host())
+        self.assertEqual(code, 0)
+        self.assertIn('kept: ', out)
+        self.assertIn('note: a probe failed', err)
+        everything = home_host()
+        everything['routes'].append((net4('10.0.0.0/8'), 'tun0'))
+        code, _, err = setup_with(None, everything)
+        self.assertEqual(code, 1)
+        self.assertIn('every candidate pool', err)
+
+        def refuse(*args):
+            """A configuration that cannot be edited."""
+            raise dn.Refused('bad file')
+
+        code, _, err = setup_with(None, home_host(), refuse)
+        self.assertEqual(code, 1)
+        self.assertIn('error: bad file', err)
+        code, out, _ = setup_with(None, home_host())
+        self.assertEqual(code, 0)
+        self.assertIn('setting 10.213.0.0/16 in /24 blocks (system engine)', out)
+
+
+class MainTest(Base):
+    """The command line."""
+
+    def test_main(self):
+        """Help, usage errors, and each subcommand with its options."""
+        code, out, _ = self.capture(dn.main, ['--help'])
+        self.assertEqual(code, 0)
+        self.assertIn('Usage: python3 -I docker-network.py check', out)
+        for argv in ([], ['bogus'], ['check', '--x'], ['check', '--json', '--quiet'], ['setup', '--force']):
+            self.assertEqual(self.capture(dn.main, argv)[0], 2, argv)
+        os.environ['AIWP_NET_ENGINE'] = 'podman'
+        self.assertEqual(self.capture(dn.main, ['check'])[0], 2)
+        os.environ.pop('AIWP_NET_ENGINE')
+        with mock.patch.object(dn, 'cmd_check', return_value=1) as check:
+            self.assertEqual(dn.main(['check', '--json']), 1)
+            dn.main(['check', '--quiet'])
+            dn.main(['check'])
+        self.assertEqual([call.args[0] for call in check.call_args_list], ['json', 'quiet', 'lines'])
+        with mock.patch.object(dn, 'cmd_setup', return_value=0) as setup:
+            dn.main(['setup', '--yes'])
+            dn.main(['setup'])
+        self.assertEqual([call.args[0] for call in setup.call_args_list], [True, False])
+
+
+if __name__ == '__main__':
+    unittest.main()
