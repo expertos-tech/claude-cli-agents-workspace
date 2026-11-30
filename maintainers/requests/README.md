@@ -32,6 +32,8 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
 Nothing runs now: `request-in-progress`, `assisted-mode` and `draft-prompt` are in qa. A running request has the Status `doing`.
 
 0. **Round 0, before the first installation and the first release** (`/caw-merge --main`):
+   0. `docker-network-guard` first, alone: a task copy's network cut the machine's network; it changes the
+      installer, the start hooks, `agent-copy.py` and `guard-bash`, which nothing below touches.
    1. Two sessions at once, on disjoint paths: `session-names` (`draft-prompt`, which changed the same files, is in
       qa); and the three findings of `/caw-merge` left in one session, all in `.claude/skills/caw-merge/SKILL.md`:
       `release-main-sha-check` first (without it the first `--main` runs with a known defect), then
@@ -54,6 +56,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
+| 0 | `docker-network-guard.md` | pending | First of round 0: the installer sets Docker to an uncommon range, the session start checks for a conflict with the machine's network, a hard block on publishing to Docker while one lasts, a playground without Docker; design: `plans/docker-network-guard.md` |
 | 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `import-workspace-code-folders.md` | pending | After `import-workspace`; may run now, in parallel with round 0: every code folder found by extension, POC, tool or project in rounds of checkboxes, a local repository with its history; source: its warning W-1; design: `plans/import-workspace-code-folders.md` |
