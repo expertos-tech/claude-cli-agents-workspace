@@ -154,6 +154,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   and `/rename` left to Claude Code; checked against the Claude Code hooks documentation.
 - The request `custom-skeleton-requests-folder`, from a test installation: a new custom layer (`aiwp new`, an empty
   remote too) starts with its `requests/` folder, kept by a `.gitkeep`, and its README names `doing/`.
+- The plan and request `docker-network-guard`, first of round 0: a task copy's Docker network took the address of
+  the home router (Docker's default pools include `192.168.0.0/16`, and its overlap check runs only when a network is
+  created) and cut the machine's network. The installer requires Docker and sets an uncommon address range, every
+  session starts by checking for a conflict (a box in the terminal even with no network), a hard block on publishing
+  to Docker while one lasts, the fix through `aiwp network --fix`, and a temporary playground with portable versions
+  in place of a blocked publication.
 
 ### Changed
 
