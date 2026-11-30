@@ -8,7 +8,11 @@ In an installed workspace it refuses chmod, chown, chgrp, git init and git clone
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
 running scripts/session-title.py. It asks before deleting, moving or emptying Grafana's data (tools/observability/
-.data). Before aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
+.data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard): a command that changes
+an interface, a route, the firewall, DNS, the network service or Docker's network configuration (or writes its files),
+and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
+while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
+aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
 permission decision. What it cannot read, it asks about. A line it would ask about that holds other
 top-level commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a
 leading cd or assignment travels with it.
@@ -84,7 +88,19 @@ GUARDED = {
     'git', 'rm', 'docker-compose', 'terraform', 'tofu', 'aiwp-cmds.sh', 'aiwp-gate.sh', 'aiwp', 'aiwp.sh',
     'dropdb', 'mysqladmin', 'dotnet', 'prisma', 'rails', 'rake', 'chmod', 'chown', 'chgrp',
 } | SQL_CLIENTS | DOCKERS  # fmt: skip
-GUARDED_WORD = re.compile(r'(?<![\w.-])(' + '|'.join(re.escape(word) for word in sorted(GUARDED)) + r')(?![\w-])')
+# The programs that may change the machine's network (BR-8 of docker-network-guard, NETWORK_JUDGES below): a launcher
+# may run them (nsenter -t 1 -n ip ..., <script> -- ip ...), and a line it cannot read that names one asks, but for the
+# ones that are common words.
+NETWORK_PROGRAMS = {
+    'ip', 'ifconfig', 'route', 'nmcli', 'nft', 'ufw', 'firewall-cmd', 'firewall-offline-cmd', 'pfctl', 'resolvectl',
+    'systemd-resolve', 'networksetup', 'systemctl', 'service', 'rc-service', 'invoke-rc.d', 'wg-quick', 'wg', 'dockerd',
+    'sysctl', 'colima', 'iptables', 'ip6tables', 'iptables-restore', 'ip6tables-restore',
+}  # fmt: skip
+GUARDED_WORD = re.compile(
+    r'(?<![\w.-])('
+    + '|'.join(re.escape(word) for word in sorted(GUARDED | (NETWORK_PROGRAMS - {'ip', 'route', 'service', 'wg'})))
+    + r')(?![\w-])'
+)
 HELP_OPTIONS = {'--help', '-help', '--version'}
 GIT_VALUE_OPTIONS = {
     '-C', '-c', '--git-dir', '--work-tree', '--namespace', '--exec-path', '--config-env', '--super-prefix',
@@ -1600,7 +1616,8 @@ def launched(argv):
     starts = []
     if is_launcher(argv):
         first = 2 if name in SHELLS else 1
-        starts = [k for k in range(first, len(argv)) if os.path.basename(argv[k]) in GUARDED | SHELLS]
+        runnable = GUARDED | SHELLS | NETWORK_PROGRAMS
+        starts = [k for k in range(first, len(argv)) if os.path.basename(argv[k]) in runnable]
         if name == 'su':
             given = [argv[k + 1] for k in range(1, len(argv) - 1) if argv[k] in ('-c', '--command')]
             if given:
@@ -1610,7 +1627,7 @@ def launched(argv):
     elif name not in GUARDED | {'echo', 'printf'} and '--' in argv[1:-1] and not aiwp_run(argv, ''):
         index = argv.index('--', 1) + 1
         rest = strip_wrappers(argv[index:])[0]
-        starts = [index] if rest and os.path.basename(rest[0]) in GUARDED | SHELLS else []
+        starts = [index] if rest and os.path.basename(rest[0]) in GUARDED | SHELLS | NETWORK_PROGRAMS else []
     for index in starts[:MAX_CANDIDATES]:
         yield 'argv', argv[index:]
 
@@ -2925,6 +2942,552 @@ class DockerGroups:
         return [line.strip() for line in (done.stdout or '').splitlines() if line.strip()]
 
 
+# BR-8 of the request docker-network-guard: the two hard rules on this machine's network (rules/security.md "Hard
+# rules"). The check of Docker's networks, next to this script (the same release), and the time it gets: its own limit,
+# and the room python takes to start around it. It runs only for a line that creates a Docker network.
+NETWORK_SCRIPT = 'docker-network.py'
+NETWORK_CHECK_SECONDS = 20
+NETWORK_CHECK_ROOM = 10
+NETWORK_WHY = (
+    "Without the machine's network the session loses the AI service and can repair nothing (rules/security.md, hard "
+    "rule). Docker's network configuration changes only through the fix: python3 -I scripts/docker-network.py fix, "
+    'or aiwp network --fix in a terminal; any other change to the network of the machine, the person makes in a '
+    'terminal outside this session.'
+)
+NETWORK_WAY_OUT = (
+    'Nothing is published to Docker while the check fails (rules/security.md, hard rule). Show box C (python3 -I '
+    'scripts/docker-network.py check --box C) and let the person choose; the fix: python3 -I scripts/docker-network.py '
+    'fix, or aiwp network --fix in a terminal; then publish again.'
+)
+# docker <words> that create a Docker network, and the docker compose subcommands that do (watch runs up).
+DOCKER_CREATORS = {
+    ('network', 'create'), ('stack', 'deploy'), ('stack', 'up'), ('swarm', 'init'), ('swarm', 'join'),
+}  # fmt: skip
+COMPOSE_CREATORS = {'up', 'create', 'run', 'watch'}
+# The compose files of the workspace's own containers (validations, the gate, gitleaks, the Sonar scanner), whose
+# docker compose run is no publication (D-12): the check never stops them.
+WORKSPACE_COMPOSE = (os.path.join('docker', 'compose.yaml'), os.path.join('docker', 'sonar', 'compose.yaml'))
+# Launchers whose command still runs on this machine: its network and Docker are this machine's (chroot: not its files).
+SAME_MACHINE = {'su', 'nsenter', 'chroot'}
+SAME_FILES = {'su', 'nsenter'}
+# The services of the machine's network and of Docker: systemctl and service may not start, stop or change them.
+NETWORK_UNITS = {
+    'docker', 'containerd', 'NetworkManager', 'systemd-networkd', 'systemd-resolved', 'networking', 'network',
+    'firewalld', 'ufw', 'nftables', 'iptables', 'ip6tables', 'netfilter-persistent', 'dnsmasq', 'wpa_supplicant', 'iwd',
+    'resolvconf',
+}  # fmt: skip
+SERVICE_VERBS = {
+    'start', 'stop', 'restart', 'reload', 'try-restart', 'reload-or-restart', 'try-reload-or-restart', 'condrestart',
+    'force-reload', 'enable', 'disable', 'reenable', 'mask', 'unmask', 'kill', 'preset', 'revert', 'edit',
+    'set-property', 'freeze', 'thaw', 'clean', 'link',
+}  # fmt: skip
+SYSTEMCTL_VALUES = {
+    '-H', '--host', '-M', '--machine', '-t', '--type', '-p', '--property', '-s', '--signal', '-o', '--output', '-n',
+    '--lines', '--state', '--root', '--what', '--kill-whom', '--kill-value', '--job-mode', '--preset-mode',
+    '--timestamp', '--message', '--image', '--image-policy', '--drop-in', '--when',
+}  # fmt: skip
+# ip: its options that take a value (and their shortest spellings), the actions that only read, and the objects that
+# only read.
+IP_VALUE_OPTIONS = ('-netns', '-family', '-loops', '-rcvbuf')
+IP_READS = ('show', 'list', 'lst', 'get', 'help', 'save', 'showdump', 'exec', 'identify', 'pids', 'monitor')
+NMCLI_OBJECTS = ('general', 'networking', 'radio', 'connection', 'device', 'agent', 'monitor', 'help')
+# nmcli: the actions of each object, in the order nmcli matches an abbreviation; the ones that only read.
+NMCLI_ACTIONS = {
+    'general': ('status', 'hostname', 'permissions', 'logging', 'reload', 'help'),
+    'networking': ('on', 'off', 'connectivity', 'help'),
+    'radio': ('all', 'wifi', 'wwan', 'help'),
+    'connection': (
+        'show', 'up', 'down', 'add', 'modify', 'clone', 'edit', 'delete', 'monitor', 'reload', 'load', 'import',
+        'export', 'migrate', 'help',
+    ),
+    'device': (
+        'status', 'show', 'set', 'connect', 'reapply', 'modify', 'disconnect', 'delete', 'monitor', 'wifi', 'lldp',
+        'up', 'down', 'checkpoint', 'help',
+    ),
+}  # fmt: skip
+NMCLI_READS = {'status', 'permissions', 'help', 'connectivity', 'show', 'monitor', 'export', 'lldp'}
+NMCLI_VALUES = {
+    '-f', '--fields', '-g', '--get-values', '-m', '--mode', '-c', '--colors', '-e', '--escape', '-w', '--wait',
+}  # fmt: skip
+IPTABLES = re.compile(r'^(ip6?tables|arptables|ebtables)(-legacy|-nft)?$')
+TABLES_RESTORE = re.compile(r'^(ip6?tables|arptables|ebtables)(-legacy|-nft)?-(restore|apply)$')
+IPTABLES_WRITES = {
+    '-A', '-D', '-I', '-R', '-F', '-Z', '-N', '-X', '-P', '-E', '--append', '--delete', '--insert', '--replace',
+    '--flush', '--zero', '--new-chain', '--new', '--delete-chain', '--policy', '--rename-chain', '--atomic-commit',
+    '--init-table',
+}  # fmt: skip
+IPTABLES_VALUES = {
+    '-t', '--table', '-j', '--jump', '-g', '--goto', '-p', '--protocol', '-s', '--source', '-d', '--destination', '-i',
+    '--in-interface', '-o', '--out-interface', '-m', '--match', '-w', '--wait', '-W', '--wait-interval', '-c',
+    '--set-counters', '--modprobe',
+}  # fmt: skip
+FIREWALLD_WRITES = (
+    '--add-', '--remove-', '--set-', '--new-', '--delete-', '--change-', '--reload', '--complete-reload',
+    '--runtime-to-permanent', '--panic-on', '--panic-off', '--lockdown-on', '--lockdown-off', '--reset-to-defaults',
+    '--load-', '--passthrough',
+)  # fmt: skip
+PFCTL_VALUES = {'-a', '-D', '-f', '-F', '-i', '-k', '-K', '-L', '-o', '-p', '-s', '-t', '-T', '-x'}
+RESOLVE_SETTERS = {'dns', 'domain', 'default-route', 'llmnr', 'mdns', 'dnssec', 'dnsovertls', 'nta'}
+RESOLVE_VALUES = {'-i', '--interface', '-p', '--protocol', '-t', '--type', '-c', '--class'}
+NETWORKSETUP_WRITES = (
+    '-set', '-create', '-delete', '-add', '-remove', '-ordernetworkservices', '-switchtolocation',
+    '-renamenetworkservice', '-duplicatenetworkservice',
+)  # fmt: skip
+DOCKERD_NETWORK = {
+    '--bip', '--default-address-pool', '--fixed-cidr', '--fixed-cidr-v6', '--bridge', '-b', '--iptables',
+    '--ip6tables', '--ip-forward', '--ip-masq', '--ip', '--ipv6', '--dns', '--dns-opt', '--dns-search', '--mtu',
+    '--default-gateway', '--default-gateway-v6', '--userland-proxy', '--config-file',
+}  # fmt: skip
+# The files and folders of the machine's network configuration and of Docker's (those of the home folder are added
+# when judged, from HOME): no command writes, empties, deletes or moves them.
+NETWORK_SYSTEM_PATHS = (
+    '/etc/docker', '/etc/resolv.conf', '/etc/netplan', '/etc/NetworkManager', '/etc/systemd/network',
+    '/etc/systemd/resolved.conf', '/etc/systemd/resolved.conf.d', '/etc/network', '/etc/resolvconf',
+    '/run/systemd/resolve', '/proc/sys/net', '/etc/iptables', '/etc/nftables.conf', '/etc/ufw', '/etc/firewalld',
+    '/etc/sysconfig/network-scripts', '/etc/dnsmasq.conf', '/etc/dnsmasq.d', '/etc/wpa_supplicant', '/etc/pf.conf',
+    '/etc/pf.anchors',
+)  # fmt: skip
+COLIMA_FILE = 'colima.yaml'
+# Editors: the files they open are written.
+EDITORS = {
+    'vi', 'vim', 'nvim', 'nano', 'pico', 'emacs', 'emacsclient', 'ed', 'ex', 'micro', 'joe', 'jed', 'mcedit', 'kak',
+    'hx', 'helix', 'sudoedit', 'gedit', 'kate', 'mousepad', 'code', 'subl', 'xed', 'pluma', 'gnome-text-editor',
+}  # fmt: skip
+# Interpreter code that names one of those files, and what in it writes.
+NETWORK_MARK = re.compile(
+    r'(^|/)etc/(docker|resolv\.conf|netplan|NetworkManager|systemd/network|systemd/resolved\.conf|network|resolvconf'
+    r'|iptables|nftables\.conf|ufw|firewalld|dnsmasq|wpa_supplicant|pf\.conf|pf\.anchors)(/|$|\.d)'
+    r'|\.docker/daemon\.json$|(^|/)docker/daemon\.json$|\.colima/.*colima\.yaml$|(^|/)proc/sys/net(/|$)'
+)
+WRITE_HINT = re.compile(
+    r'\b(write\w*|dump|unlink|remove|rename|replace|truncate|rmtree|copy\w*|move|symlink|append\w*|mkdir|rm)\b'
+    r'|[\'"][wax]b?\+?[\'"]|>'
+)
+
+
+def read_options(args, values=frozenset()):
+    """Returns (the options of a command line as {name: [values]}, its operands): --name=value, and --name value or
+    -x value for the options in values; grouped short options (-nvL), where a letter in values takes the rest of the
+    group or the next word; -- ends the options."""
+    options, operands, i = {}, [], 0
+    while i < len(args):
+        word = args[i]
+        i += 1
+        if word == '--':
+            operands.extend(args[i:])
+            break
+        if word.startswith('--'):
+            name, attached, value = word.partition('=')
+            if not attached and name in values:
+                value, i = (args[i] if i < len(args) else ''), i + 1
+            options.setdefault(name, []).append(value)
+        elif word.startswith('-') and len(word) > 1:
+            for k in range(1, len(word)):
+                name = '-' + word[k]
+                if name in values:
+                    value = word[k + 1 :]
+                    if not value:
+                        value, i = (args[i] if i < len(args) else ''), i + 1
+                    options.setdefault(name, []).append(value)
+                    break
+                options.setdefault(name, []).append('')
+        else:
+            operands.append(word)
+    return options, operands
+
+
+def first_match(word, choices):
+    """Returns the first of the choices that starts with word (the way ip and nmcli read an abbreviation), or None."""
+    return next((choice for choice in choices if choice.startswith(word)), None) if word else None
+
+
+def ip_change(args):
+    """True when an ip command line changes an interface, an address, a route, a rule, a neighbour or another object
+    (add, del, change, replace, set, flush...); 'ask' for -batch, whose commands come from a file. Reads (no action,
+    show, list, get, monitor) and ip netns exec are not changes."""
+    i = 0
+    while i < len(args) and args[i].startswith('-') and len(args[i]) > 1:
+        option, attached, _ = args[i].partition('=')
+        if option == '-b' or (len(option) > 2 and '-batch'.startswith(option)):
+            return 'ask'
+        takes = option in ('-n', '-f', '-l', '-rc') or any(
+            len(option) > 3 and full.startswith(option) for full in IP_VALUE_OPTIONS
+        )
+        i += 2 if takes and not attached else 1
+    words = args[i:]
+    if len(words) < 2 or (len(words[0]) > 1 and 'monitor'.startswith(words[0])) or 'help'.startswith(words[0]):
+        return False
+    obj, action = words[0], words[1]
+    if 'link'.startswith(obj) and 'set'.startswith(action):
+        return True  # ip link s is ip link set
+    return first_match(action, IP_READS) is None
+
+
+def ifconfig_change(args):
+    """True when an ifconfig command line changes an interface: anything after the interface name but an address
+    family that only filters what it prints (ifconfig en0 inet)."""
+    i = 0
+    while i < len(args) and args[i].startswith('-'):
+        i += 1
+    rest = args[i:]
+    return len(rest) > 2 or (len(rest) == 2 and rest[1] not in ('inet', 'inet6', 'link', 'ether'))
+
+
+def route_change(args):
+    """True for route add, del, delete, change, replace or flush (net-tools and BSD); route -n and route get read."""
+    words = plain_words(drop_values(args, {'-A', '-T'}))
+    return bool(words) and words[0] in ('add', 'del', 'delete', 'change', 'replace', 'flush')
+
+
+def nmcli_change(args):
+    """True when an nmcli command line changes NetworkManager: a connection up, down, added, modified or deleted, a
+    device set or disconnected, networking or a radio on or off, the hostname or the logging set, a reload. An object
+    alone, status, show, monitor, connectivity and device wifi list only read."""
+    words = read_options(args, NMCLI_VALUES)[1]
+    obj = first_match(words[0], NMCLI_OBJECTS) if words else None
+    if obj in (None, 'agent', 'monitor', 'help') or len(words) < 2:
+        return False
+    action, more = first_match(words[1], NMCLI_ACTIONS[obj]), words[2:]
+    if obj == 'radio' or (obj == 'general' and action in ('hostname', 'logging')):
+        return bool(more)
+    if obj == 'device' and action == 'wifi':
+        wifi = first_match(more[0], ('list', 'connect', 'hotspot', 'rescan')) if more else 'list'
+        return wifi in ('connect', 'hotspot')
+    return action is not None and action not in NMCLI_READS
+
+
+def iptables_change(args):
+    """True when an iptables-like command line (ip6tables, arptables, ebtables, -legacy, -nft) changes a rule, a
+    chain or a policy (-A, -D, -I, -R, -F, -Z, -N, -X, -P, -E); -L, -S and -C read."""
+    return bool(IPTABLES_WRITES & set(read_options(args, IPTABLES_VALUES)[0]))
+
+
+def restore_change(args):
+    """True for iptables-restore (and the other tables' restore or apply) unless it only tests (-t, --test)."""
+    return not ({'-t', '--test'} & set(read_options(args)[0]))
+
+
+def nft_change(args):
+    """True when an nft command line changes the ruleset: a command other than list, describe, monitor or help, a file
+    (-f) or interactive input (-i); -c only checks."""
+    options, words = read_options(args, {'-I', '--includepath', '-D', '--define', '-f', '--file'})
+    if {'-c', '--check'} & set(options):
+        return False
+    if {'-f', '--file', '-i', '--interactive'} & set(options):
+        return True
+    tokens = ' '.join(words).split()
+    return bool(tokens) and tokens[0] not in ('list', 'describe', 'monitor', 'help')
+
+
+def ufw_change(args):
+    """True when a ufw command line changes the firewall; status, show, version, app list or info and --dry-run read."""
+    options, words = read_options(args)
+    if '--dry-run' in options or not words or words[0] in ('status', 'show', 'version', 'help'):
+        return False
+    return not (words[0] == 'app' and words[1:2] in (['list'], ['info']))
+
+
+def firewalld_change(args):
+    """True when firewall-cmd (or firewall-offline-cmd) adds, removes, sets, reloads or otherwise changes the
+    firewall; --state, --get-*, --list-*, --query-* and --info-* read."""
+    return any(arg.partition('=')[0].startswith(FIREWALLD_WRITES) for arg in args)
+
+
+def pfctl_change(args):
+    """True when pfctl enables, disables, loads, flushes or changes pf (-e, -d, -f, -F, -k, -K, -z, -x, -L, -T add...);
+    -s and -T show read, -n only parses."""
+    options = read_options(args, PFCTL_VALUES)[0]
+    if '-n' in options:
+        return False
+    if {'-e', '-d', '-f', '-F', '-k', '-K', '-z', '-x', '-L'} & set(options):
+        return True
+    return any(value and first_match(value, ('show', 'test')) is None for value in options.get('-T', []))
+
+
+def resolve_change(args):
+    """True when resolvectl or systemd-resolve sets DNS: dns, domain, default-route, llmnr, mdns, dnssec, dnsovertls
+    or nta with a value after the interface, revert, or --set-* and --revert; status, query and the setters with no
+    value read."""
+    options, words = read_options(args, RESOLVE_VALUES)
+    if any(name.startswith('--set-') or name == '--revert' for name in options):
+        return True
+    return bool(words) and (words[0] == 'revert' or (words[0] in RESOLVE_SETTERS and len(words) > 2))
+
+
+def networksetup_change(args):
+    """True when networksetup (macOS) sets, creates, deletes, adds, removes, orders or renames network settings."""
+    return any(arg.lower().startswith(NETWORKSETUP_WRITES) for arg in args)
+
+
+def unit_matches(word):
+    """True when a systemd unit word names a service of the machine's network or of Docker (docker.socket,
+    wpa_supplicant@wlan0, a pattern such as docker*)."""
+    base = re.sub(r'\.(service|socket|target|path|timer)$', '', word).split('@')[0]
+    if any(char in base for char in GLOB_ONLY):
+        return any(fnmatch.fnmatchcase(unit, base) for unit in NETWORK_UNITS)
+    return base in NETWORK_UNITS
+
+
+def systemctl_change(args):
+    """True when systemctl starts, stops, restarts, reloads, enables, disables, masks or kills a network or Docker
+    service (--user too: a rootless Docker)."""
+    words = read_options(args, SYSTEMCTL_VALUES)[1]
+    return bool(words) and words[0] in SERVICE_VERBS and any(unit_matches(word) for word in words[1:])
+
+
+def service_change(args):
+    """True for service, rc-service or invoke-rc.d <unit> <action> (and /etc/init.d/<unit> <action>) that starts,
+    stops, restarts or reloads a network or Docker service."""
+    words = plain_words(args)
+    return len(words) >= 2 and unit_matches(words[0]) and words[1] in SERVICE_VERBS
+
+
+def sysctl_change(args):
+    """True when sysctl writes a net.* setting (-w, or key=value); 'ask' for -p, --load and --system, which load
+    settings from files it does not read."""
+    options, words = read_options(args)
+    if {'-p', '--load', '--system'} & set(options):
+        return 'ask'
+    return any('=' in word and word.partition('=')[0].replace('/', '.').startswith('net.') for word in words)
+
+
+def colima_change(args):
+    """True when colima starts, stops, restarts or deletes the Docker engine of macOS (its restart is the fix's)."""
+    words = read_options(args, {'-p', '--profile'})[1]
+    return bool(words) and words[0] in ('start', 'stop', 'restart', 'delete')
+
+
+# Each program that may change the machine's network: (the function that judges its arguments, what it changes).
+NETWORK_JUDGES = {
+    'ip': (ip_change, 'interfaces, addresses, routes or rules'),
+    'ifconfig': (ifconfig_change, 'an interface'),
+    'route': (route_change, 'the routes'),
+    'nmcli': (nmcli_change, 'NetworkManager'),
+    'nft': (nft_change, 'the firewall'),
+    'ufw': (ufw_change, 'the firewall'),
+    'firewall-cmd': (firewalld_change, 'the firewall'),
+    'firewall-offline-cmd': (firewalld_change, 'the firewall'),
+    'pfctl': (pfctl_change, 'the firewall'),
+    'resolvectl': (resolve_change, 'DNS'),
+    'systemd-resolve': (resolve_change, 'DNS'),
+    'networksetup': (networksetup_change, 'the network settings'),
+    'systemctl': (systemctl_change, 'the network service or Docker'),
+    'service': (service_change, 'the network service or Docker'),
+    'rc-service': (service_change, 'the network service or Docker'),
+    'invoke-rc.d': (service_change, 'the network service or Docker'),
+    'wg-quick': (lambda args: plain_words(args)[:1] in (['up'], ['down'], ['save']), 'a VPN interface'),
+    'wg': (lambda args: plain_words(args)[:1] in (['set'], ['setconf'], ['addconf'], ['syncconf']), 'a VPN interface'),
+    'dockerd': (
+        lambda args: any(arg.partition('=')[0] in DOCKERD_NETWORK for arg in args),
+        "Docker's network configuration",
+    ),
+    'sysctl': (sysctl_change, "the kernel's network settings"),
+    'colima': (colima_change, 'the Docker engine'),
+}
+
+
+def machine_change(argv):
+    """Returns ('deny' | 'ask', what it changes) for a command that changes this machine's network (BR-8): an
+    interface, a route, the firewall, DNS, the network service, Docker's network configuration; None for a read
+    (ip route show, nmcli general status, iptables -L, resolvectl status...) and for --help."""
+    name, args = os.path.basename(argv[0]), argv[1:]
+    if HELP_OPTIONS & set(args):
+        return None
+    if os.path.basename(os.path.dirname(argv[0])) in ('init.d', 'rc.d'):
+        judge = (lambda rest: service_change([name] + rest), 'the network service or Docker')
+    elif IPTABLES.match(name):
+        judge = (iptables_change, 'the firewall')
+    elif TABLES_RESTORE.match(name):
+        judge = (restore_change, 'the firewall')
+    else:
+        judge = NETWORK_JUDGES.get(name)
+    found = judge[0](args) if judge else False
+    if not found:
+        return None
+    return ('ask' if found == 'ask' else 'deny'), judge[1]
+
+
+def network_places():
+    """Returns [(the path as shown, its real forms)] of the network configuration no command may write: the system
+    paths, ~/.docker/daemon.json and ~/.config/docker/daemon.json (and under XDG_CONFIG_HOME), read from HOME now."""
+    home = os.path.expanduser('~')
+    config = os.environ.get('XDG_CONFIG_HOME') or os.path.join(home, '.config')
+    shown = list(NETWORK_SYSTEM_PATHS) + ['~/.docker/daemon.json', '~/.config/docker/daemon.json']
+    paths = list(NETWORK_SYSTEM_PATHS) + [
+        os.path.join(home, '.docker', 'daemon.json'), os.path.join(config, 'docker', 'daemon.json'),
+    ]  # fmt: skip
+    return [(name, {os.path.normpath(path), os.path.realpath(path)}) for name, path in zip(shown, paths)]
+
+
+def colima_hit(place, mode, sources):
+    """True when a (real path, wildcard segment) place reaches a colima.yaml of the Colima folder (COLIMA_HOME, else
+    ~/.colima): it writes one, a wildcard there may match one, a profile or the folder is removed, or one is put in."""
+    folder = os.path.realpath(os.environ.get('COLIMA_HOME') or os.path.join(os.path.expanduser('~'), '.colima'))
+    real, pattern = place
+    if real == folder or strictly_under(real, folder):
+        named = os.path.basename(real) == COLIMA_FILE or pattern is not None
+        put = mode == 'into' and COLIMA_FILE in {os.path.basename(source.rstrip('/')) for source in sources}
+        return named or put or mode == 'remove'
+    return reaches_path(place, folder, mode, sources) and mode != 'write'
+
+
+def network_path(entry, root):
+    """Returns the network configuration path one command writes, empties, deletes, moves or opens in an editor (by
+    its paths, a redirection, tee, cp, mv, sed -i, the files xargs hands it; ~ and $HOME read), or that interpreter
+    code names with a write; None otherwise."""
+    argv = entry['argv']
+    name = os.path.basename(argv[0])
+    found = touches(argv, entry['redirects'])
+    if name in EDITORS:
+        found += [('write', word, ()) for word in plain_words(argv[1:])]
+    if entry['wrappers'] & {'xargs', 'parallel'} and (found or name in DELETERS | PLACERS | EDITORS | {'rm'}):
+        found += [('remove', word, ()) for word in fed_words(entry)]
+    places = network_places()
+    for mode, word, sources in found:
+        place = word_place(word, entry['folder'], root, entry.get('vars'))
+        if not place:
+            continue
+        for shown, forms in places:
+            if any(reaches_path(place, form, mode, sources) for form in forms):
+                return shown
+        if colima_hit(place, mode, sources):
+            return '~/.colima/<profile>/' + COLIMA_FILE
+    code = code_tokens(argv)
+    if any(NETWORK_MARK.search(token) for token in code) and WRITE_HINT.search(' '.join(argv[1:])):
+        return 'a network configuration file its code names'
+    return None
+
+
+def compose_line(args):
+    """Returns (the files -f or --file names, the subcommand) of the words that follow docker compose."""
+    files, i = [], 0
+    while i < len(args) and args[i].startswith('-') and len(args[i]) > 1:
+        word = args[i]
+        name = word.partition('=')[0] if word.startswith('--') else word[:2]
+        if name in COMPOSE_VALUE_OPTIONS:
+            option, value, used = option_value(args, i)
+            if option in ('-f', '--file'):
+                files.append(value)
+            i += used
+        else:
+            i += 1
+    return files, args[i] if i < len(args) else ''
+
+
+def own_containers(files, folder, root, variables):
+    """True when a docker compose run starts a container of the workspace's own (docker/compose.yaml or docker/sonar/
+    compose.yaml of the root or of this release): every -f names one of them, or with no -f it runs in their folder."""
+    bases = {os.path.realpath(root), os.path.dirname(HERE)}
+    allowed = {os.path.realpath(os.path.join(base, path)) for base in bases for path in WORKSPACE_COMPOSE}
+    if not files:
+        return folder is not None and os.path.realpath(os.path.join(folder, 'compose.yaml')) in allowed
+    places = [word_place(name, folder, root, variables) for name in files]
+    return all(place and place[1] is None and place[0] in allowed for place in places)
+
+
+def docker_creation(entry, root):
+    """Returns what a docker command creates a Docker network with (docker network create, docker compose up, create,
+    run or watch, docker-compose up, docker stack deploy, docker swarm init or join), or None: for another command,
+    --help, and a docker compose run of the workspace's own containers (the validations, the gate, gitleaks, the
+    Sonar scanner)."""
+    argv = entry['argv']
+    name, args = os.path.basename(argv[0]), argv[1:]
+    if name not in ('docker', 'docker-compose') or HELP_OPTIONS & set(args):
+        return None
+    if name == 'docker':
+        i = 0
+        while i < len(args) and args[i].startswith('-'):
+            i += 2 if args[i] in DOCKER_VALUE_OPTIONS else 1
+        if args[i : i + 1] != ['compose']:
+            words = tuple(docker_words(args)[:2])
+            return 'docker ' + ' '.join(words) if words in DOCKER_CREATORS else None
+        args = args[i + 1 :]
+    files, sub = compose_line(args)
+    if sub not in COMPOSE_CREATORS:
+        return None
+    if sub == 'run' and own_containers(files, entry['folder'], root, entry.get('vars')):
+        return None
+    return ('docker-compose ' if name == 'docker-compose' else 'docker compose ') + sub
+
+
+class NetworkCheck:
+    """The check of Docker's networks against the machine's (scripts/docker-network.py check --json, next to this
+    script), run at most once per line and only for a line that creates a Docker network. GUARD_BASH_NETWORK_CHECK
+    (tests only) is the command that prints its JSON instead."""
+
+    def __init__(self, run):
+        self.run, self.found = run, None
+
+    def state(self):
+        """Returns ('conflicts', their texts), ('clear', []) when nothing collides or no Docker engine answers, or
+        ('unknown', []) when the check gave no answer in time or one it cannot read."""
+        if self.found is None:
+            self.found = self.read()
+        return self.found
+
+    def read(self):
+        """Runs the check and reads its JSON."""
+        given = os.environ.get('GUARD_BASH_NETWORK_CHECK')
+        script = os.path.join(HERE, NETWORK_SCRIPT)
+        command = shlex.split(given) if given else [
+            sys.executable or 'python3', '-I', '-B', script, 'check', '--json', '--limit', str(NETWORK_CHECK_SECONDS),
+        ]  # fmt: skip
+        try:
+            done = self.run(
+                command, capture_output=True, text=True, check=False, timeout=NETWORK_CHECK_SECONDS + NETWORK_CHECK_ROOM
+            )
+            state = json.loads(done.stdout or '') if done.returncode in (0, 1) else None
+        except (OSError, subprocess.SubprocessError, ValueError):
+            state = None
+        if not isinstance(state, dict):
+            return 'unknown', []
+        if state.get('docker') is False:
+            return 'clear', []
+        conflicts = state.get('conflicts')
+        if not isinstance(conflicts, list):
+            return 'unknown', []
+        texts = [str(item.get('text') if isinstance(item, dict) else item) for item in conflicts]
+        return ('conflicts', texts) if texts else ('clear', [])
+
+
+def network_verdict(entry, root, check):
+    """Returns ('deny' | 'ask', reason) for one command under the two hard rules of the machine's network (BR-8): it
+    changes the network of this machine or writes its configuration (deny; sysctl -p and ip -batch ask), or it creates
+    a Docker network while the check reports a conflict (deny) or gives no answer in time (ask). A command that runs
+    on another machine or in a container is not judged; nor is a Docker engine that does not answer (the command then
+    fails on its own). aiwp network --fix and scripts/docker-network.py are never judged here: they guard
+    themselves."""
+    argv, launcher = entry['argv'], entry['remote']
+    away = os.path.basename(launcher['argv'][0]) if isinstance(launcher, dict) else ''
+    if launcher and away not in SAME_MACHINE:
+        return None
+    shown = shlex.join(argv)
+    shown = shown if len(shown) <= 100 else shown[:97] + '...'
+    change = machine_change(argv)
+    if change and change[0] == 'ask':
+        return 'ask', shown + ' may change the network of this machine (' + change[1] + ') with settings I do not see'
+    if change:
+        return 'deny', 'Refused: ' + shown + ' changes the network of this machine (' + change[1] + '). ' + NETWORK_WHY
+    path = None if launcher and away not in SAME_FILES else network_path(entry, root)
+    if path:
+        what = 'writes ' + path + ', part of the network configuration of this machine'
+        return 'deny', 'Refused: ' + shown + ' ' + what + '. ' + NETWORK_WHY
+    creates = docker_creation(entry, root)
+    if not creates:
+        return None
+    kind, texts = check.state()
+    if kind == 'conflicts':
+        more = ' (and ' + str(len(texts) - 1) + ' more)' if len(texts) > 1 else ''
+        collides = " creates a Docker network while Docker's networks collide with this machine's: "
+        return 'deny', 'Refused: ' + creates + collides + texts[0].rstrip('.') + more + '. ' + NETWORK_WAY_OUT
+    if kind == 'unknown':
+        return 'ask', (
+            creates + " creates a Docker network, and the check of Docker's networks (scripts/docker-network.py "
+            'check) gave no answer in time; confirm only if nothing collides with the network of this machine'
+        )
+    return None
+
+
 OWN_GROUP = "; Docker only in the task's own group"
 # What docker compose exec runs in a container of the task's own group with no question: the database tools that ask
 # on the host.
@@ -2976,7 +3539,10 @@ def decide(data, root, run=subprocess.run):
     or in the core, Terraform that changes the cloud, git push --no-verify, a commit with a local secret file or a
     secret, chmod, chown, chgrp, git init or git clone in the read-only core of an installed workspace, aiwp update,
     rollback and repair; a line that gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID
-    changed, .history/merge-orders/ written, scripts/session-title.py run). Asks: deleting a database (but in the
+    changed, .history/merge-orders/ written, scripts/session-title.py run); a change to this machine's network or to
+    its configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
+    (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in
+    time). Asks: deleting a database (but in the
     task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh release, hotfix, hotfix-tag,
     hotfix-down, apply --apply and close --discard; a line that would ask and holds other top-level commands too is
     denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
@@ -3000,9 +3566,12 @@ def decide(data, root, run=subprocess.run):
     asks, asked, staging, created, warnings = [], set(), [], [], []
     core = CoreGuard(root, cwd, run, entries)
     docker = DockerGroups(root, run)
+    check = NetworkCheck(run)
     for entry in entries:
         verdict = None
         guarded = None if 'reason' in entry else protection_verdict(entry, root, len(entries) == 1)
+        plain = 'reason' not in entry and os.path.basename(entry['argv'][0]) != 'git'
+        network = network_verdict(entry, root, check) if plain else None
         if 'reason' in entry:
             verdict = ('ask', entry['reason']) if GUARDED_WORD.search(command) else None
         elif os.path.basename(entry['argv'][0]) == 'git':
@@ -3036,7 +3605,7 @@ def decide(data, root, run=subprocess.run):
             )
             if verdict and verdict[0] == 'ask' and in_own_group(entry, docker):
                 verdict = None  # BR-8: the task's own group is free, volumes and data included
-        found = [item for item in (guarded, verdict) if item]
+        found = [item for item in (guarded, network, verdict) if item]
         refusal = next((item for item in found if item[0] == 'deny'), None)
         if refusal:
             emit(*refusal)

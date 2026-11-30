@@ -21,6 +21,8 @@ A hard refusal (a `deny`, a refusal of a hook or of the gate, a BLOCKER that sto
 | A merge into a base without the human's order (`/merge` typed by the human) | What enters a base, and from there production, is the human's decision |
 | Deleting a database or Grafana's data (`tools/observability/.data`) without the human's confirmation | Data that is not code has no copy to come back to |
 | A change that does something nobody asked for and that cannot be undone (data deleted, a remote changed) | A mistake nobody can repair after it happens |
+| Publishing to Docker or creating a Docker network (a task copy, the final stack, the tools, `docker compose up`, `docker network create`) while `scripts/docker-network.py check` reports a conflict; the workspace's own containers (validations, the gate, gitleaks, the Sonar scanner) run as always | A Docker network on an address of the machine's network (its router, its DNS server, its subnet) cuts the machine off, the AI service included |
+| The agent changing the machine's network: interfaces, routes, firewall, DNS, the network service, and Docker's network configuration outside the fix (`aiwp network --fix`, `scripts/docker-network.py fix`); the human makes any other such change in a terminal | Without the machine's network the session loses the AI service and can repair nothing |
 
 ## Warnings
 

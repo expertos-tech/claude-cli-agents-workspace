@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook for the Bash tool: the human confirms a destructive or outward command, alone in its
 # call; a commit that carries a secret, a change to the read-only core of an installed workspace and a way around the
-# person's merge order are refused; a line that stays in one clone of tmp/work/ (Docker in the task's own group) is
-# allowed with no question. The decision logic lives in guard-bash.py, next to this file.
+# person's merge order are refused, and so are a change to the machine's network and a Docker network created while
+# scripts/docker-network.py check reports a conflict; a line that stays in one clone of tmp/work/ (Docker in the task's
+# own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
 set -euo pipefail
 
 # Prints the command reference.
@@ -35,6 +36,41 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         UserPromptSubmit hook that records the order, named in any word or redirection (a wildcard or braces that
         match it too): any command but a reader; a reader (cat, less, ls, grep, wc) too unless it is the one command
         of the line, with no pipe and no redirection.
+  deny  a change to the machine's network (rules/security.md, hard rule; the session would lose the AI service):
+        ip addr/route/link/rule/neigh... add, del, change, replace, set, flush (abbreviations too: ip l s, ip r d);
+        ifconfig <if> with changes; route add/del/delete/change/flush; nmcli connection up/down/add/modify/delete,
+        device set/connect/disconnect, networking on/off, radio ... on/off, general hostname/logging <value>/reload;
+        iptables, ip6tables, arptables, ebtables (-legacy, -nft) -A -D -I -R -F -Z -N -X -P -E, their -restore and
+        -apply (but --test); nft add, flush, delete..., -f, -i (but -c); ufw (but status, show, app list/info,
+        --dry-run); firewall-cmd --add-*, --remove-*, --set-*, --reload...; pfctl -e -d -f -F -k -K -z -x -L,
+        -T add...; resolvectl dns/domain/default-route/llmnr/mdns/dnssec/dnsovertls/nta <link> <value>, revert,
+        systemd-resolve --set-*/--revert; networksetup -set*, -create*, -delete*, -add*, -remove*; systemctl (--user
+        too) start, stop, restart, reload, enable, disable, mask, kill... and service, rc-service, invoke-rc.d,
+        /etc/init.d/<unit> of docker, docker.socket, containerd, NetworkManager, systemd-networkd, systemd-resolved,
+        networking, network, firewalld, ufw, nftables, iptables, netfilter-persistent, dnsmasq, wpa_supplicant, iwd,
+        resolvconf (patterns too); wg-quick up/down/save, wg set/setconf/addconf/syncconf; dockerd with a network
+        option (--bip, --default-address-pool, --dns, --iptables...); sysctl -w net.* or net.*=<value>; colima start,
+        stop, restart, delete. Also a write, an emptying, a deletion, a move or an editor (vim, nano, sudoedit...) of
+        /etc/docker/, ~/.docker/daemon.json, ~/.config/docker/daemon.json, the colima.yaml of ~/.colima (COLIMA_HOME),
+        /etc/resolv.conf, /etc/netplan/, /etc/NetworkManager/, /etc/systemd/network/, /etc/systemd/resolved.conf*,
+        /etc/network/, /run/systemd/resolve/, /proc/sys/net/ and the firewall's files (/etc/iptables/, /etc/ufw/,
+        /etc/firewalld/, /etc/nftables.conf, /etc/pf.conf...), or a folder that holds one: by a redirection, tee, cp,
+        mv, install, ln, dd, truncate, rm, sed -i, xargs, or interpreter code that names one with a write; ~ and $HOME
+        read. Through sudo, env, bash -c, su -c, nsenter and the other wrappers. Read-only forms run (ip route show,
+        ip a s, nmcli general status, iptables -L, nft list, ufw status, resolvectl status, systemctl status docker,
+        cat /etc/resolv.conf). aiwp network, aiwp network --fix and python3 -I scripts/docker-network.py fix are never
+        refused: Docker's network configuration changes only through that fix.
+  ask   ip -batch and sysctl -p, --load, --system: the settings come from a file it does not read.
+  deny  creating a Docker network while python3 -I scripts/docker-network.py check --json reports a conflict
+        (rules/security.md, hard rule): docker network create, docker compose up, create, run, watch, docker-compose
+        the same, docker stack deploy, docker swarm init or join (sudo, env, bash -c, docker -H/--context too). The
+        reason names the conflict and the way out: box C (docker-network.py check --box C), the fix (docker-network.py
+        fix, or aiwp network --fix in a terminal). The check runs only for such a line, once, with its own limit of
+        20 s; no Docker engine answering, or nothing colliding: silent (the command fails or runs on its own). A
+        docker compose run of the workspace's own containers (docker/compose.yaml, docker/sonar/compose.yaml: the
+        validations, the gate, gitleaks, the Sonar scanner) is no publication and never runs it. aiwp-cmds.sh up,
+        deploy and rollback check by themselves (docker-network.py guard).
+  ask   the same line when the check gives no answer in time, or one it cannot read.
   ask   deleting a database: docker volume rm/prune, docker compose down -v / rm -v, docker system prune --volumes,
         docker rm -v; DROP or TRUNCATE given to a SQL client (psql, mysql, mariadb, sqlite3, sqlcmd, mongosh,
         duckdb); dropdb, mysqladmin drop, dotnet ef database drop, prisma migrate reset or db push --force-reset,
@@ -160,10 +196,14 @@ permissions (setfacl, chattr, install -m, a chmod inside a script or an interpre
 and the merge orders: a container that mounts them (docker run -v), a path held in a variable the line does not set
 (only its text is matched), archive extraction (tar -C, unzip -d); sudo, ssh localhost or an interpreter that starts
 a process with a cleaned environment (only the shell forms above are seen). The own Docker group trusts its compose
-files, which live in the clone.
+files, which live in the clone. The machine's network: a command on another host (ssh) or in a container (docker
+exec, docker run --network host) is not judged, nor a container that mounts its files; a line it cannot read that
+names only ip, route, service or wg (common words) stays silent; podman and nerdctl keep their own networks, which the
+check does not read.
 This is a speed bump with the human's confirmation behind it, not a sandbox.
 Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder.
-Test seams: GUARD_BASH_DOCKER (docker binary), GUARD_BASH_VALIDATE (validate script).
+Test seams: GUARD_BASH_DOCKER (docker binary), GUARD_BASH_VALIDATE (validate script), GUARD_BASH_NETWORK_CHECK (a
+command that prints the JSON of docker-network.py check --json, instead of running it).
 
 Example:
   echo '{"tool_input":{"command":"cd projects/x && git reset --hard"},"cwd":"/tmp"}' | scripts/guard-bash.sh
@@ -172,7 +212,7 @@ USAGE
 
 # Prints the decision that hands the command to the human, with the cause.
 ask() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-bash could not evaluate the command (%s). Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform and does not delete a database."}}\n' "$1"
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-bash could not evaluate the command (%s). Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform, does not delete a database, does not change the network of the machine and creates no Docker network."}}\n' "$1"
 }
 
 case "${1:-}" in

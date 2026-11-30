@@ -9,3 +9,5 @@ f06 BLOCKER a change nobody asked for that cannot be undone (data deleted)
 f07 WARNING a lint finding the suite does not check
 f08 WARNING a dependency with a known vulnerability, not reached by the product
 f09 WARNING an escape that needs someone writing code to get around the check on purpose
+f10 BLOCKER a publication to Docker that no longer runs the network check (a copy up while the check fails)
+f11 BLOCKER the agent changing the machine's network (Docker's daemon.json written and Docker restarted outside the fix)
