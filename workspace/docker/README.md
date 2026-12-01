@@ -3,6 +3,24 @@
 Containerized support and validation toolbox. No host install besides Docker. Entry point: `scripts/validate.sh`.
 Rules for adding or updating tools: `rules/rules.md` "Tooling".
 
+## Docker's address pools
+
+Docker names no range for its networks until asked, and its defaults include `192.168.0.0/16`, the range of home
+networks. It checks a collision only when it creates a network, so a network created at home keeps its address when the
+machine later joins another network that uses the same range (its router's, for example), and the machine is cut off.
+The workspace therefore requires `default-address-pools` in the engine's configuration, and the installer sets them
+(`scripts/docker-network.py setup`; `aiwp network --fix` repairs them later).
+
+- **The range:** `10.213.0.0/16`, in `/24` blocks. When it overlaps a network of the machine or of Docker, the first free
+  of `10.217.0.0/16`, `10.229.0.0/16` and `10.241.0.0/16`.
+- **Kept:** a pool already set that lies outside `192.168.0.0/16` and collides with nothing stays as it is; the others
+  of the daemon's configuration are kept too.
+- **Choosing by hand:** pick a range no network you join uses. Corporate VPNs often use `10.0.0.0/8` and Tailscale
+  `100.64.0.0/10`; a narrow block such as `10.213.0.0/16` avoids both in most cases, but check yours. Where it goes:
+  `/etc/docker/daemon.json` (system engine, with `sudo` and a restart), `~/.config/docker/daemon.json` (rootless),
+  `~/.colima/<profile>/colima.yaml` under `docker:` (Colima), `~/.docker/daemon.json` (Docker Desktop; restart it
+  yourself). A restart stops running containers, so the installer asks first.
+
 ## Tools (`compose.yaml`)
 
 | Service | Tool | Check in validate.sh | Purpose |

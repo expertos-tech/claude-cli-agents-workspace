@@ -32,10 +32,18 @@ less install.sh
 bash install.sh
 ```
 
-The installer checks the prerequisites and says what is missing, without installing anything on its own. It clones
-the repository into your local data folder at the newest release tag, puts the `aiwp` command in `~/.local/bin`, and
-then creates your workspace with `aiwp new` and adds it to the registry of workspaces. It needs no administrator
-rights and no `sudo`.
+The installer checks the prerequisites and says what is missing. It clones the repository into your local data folder
+at the newest release tag, puts the `aiwp` command in `~/.local/bin`, and then creates your workspace with `aiwp new`
+and adds it to the registry of workspaces.
+
+The workspace needs a Docker engine. With none answering, on a terminal the installer offers `1) Install Docker` (the
+default) or `2) Go on without Docker`; with no terminal it only warns. It installs Colima, `docker` and
+`docker-compose` with Homebrew on macOS, and Docker CE with the official script of get.docker.com on Linux and WSL,
+which runs with `sudo` and asks for your administrator password. Without Docker the install finishes, and a feature
+that needs Docker says so when used. With an engine answering, it sets Docker's address pools to a range that does not
+collide with your network (`10.213.0.0/16` in `/24` blocks, or the next free one) and asks before restarting Docker,
+because running containers stop. `sudo` runs only for Docker. Why: [Docker and the machine's
+network](../workspace/docs/usage.md#docker-and-the-machines-network).
 
 It asks where the workspace goes, on the terminal (it works under `curl | bash`), by the folder it runs in:
 
