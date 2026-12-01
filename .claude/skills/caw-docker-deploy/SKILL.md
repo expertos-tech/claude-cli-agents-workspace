@@ -29,6 +29,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
+- First, before anything else: `python3 -I workspace/scripts/docker-network.py guard --point caw-docker-deploy`.
+  Exit 3: show box C as printed and ask 1 or 2. 1: `python3 -I workspace/scripts/docker-network.py fix`, asking the
+  owner before a restart of Docker, then with `--yes`; its exit 3 shows message D as printed and waits for the owner;
+  then the guard again. 2: nothing is published now.
 - The tools to update: the ones `run-tools.sh status` shows `up`; the owner may name others.
 - `run-tools.sh up` tags the replaced images for rollback and never removes a volume; never run `docker compose` on
   the tools by hand and never delete a volume here.

@@ -790,6 +790,22 @@ test_rollback_points_the_final_stack_back_and_never_builds() {
 # Real Docker, only names this test generates (aiwpt<random>, agent_<MMDD>-t<random>): the final stack of a project
 # and a task's copy of the same compose file side by side, then the copy destroyed. Skipped when Docker is not
 # reachable or the base image is not on this machine (a test never downloads one).
+# The Docker network check before a test that creates a real Docker network (scripts/docker-network.py guard --point
+# test), with the AIWP_NET_* and FAKE_DOCKER_* of the suite's start: the tests change them for their fakes. Blocked:
+# box C printed, a SKIP line, and the suite fails, so a skipped real-network test never reads as a pass.
+NET_ENV_AT_START="$(declare -px | grep -E '^declare -x (AIWP_NET_|FAKE_DOCKER_)' || true)"
+real_network_guard() { # the test's name
+  local rc=0
+  (
+    unset "${!AIWP_NET_@}" "${!FAKE_DOCKER_@}"
+    eval "$NET_ENV_AT_START"
+    python3 -I "$SCRIPT_DIR/docker-network.py" guard --point test
+  ) || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  echo "SKIP $1: Docker network check fails (box C above)"
+  FAILED=$((FAILED + 1))
+  return 1
+}
 REAL_FINAL=""
 REAL_GROUP=""
 real_cleanup() {
@@ -809,6 +825,7 @@ test_real_docker_copy_beside_the_final_stack() {
     echo "SKIP $CURRENT: Docker not reachable or $image not on this machine"
     return 0
   fi
+  real_network_guard "$CURRENT" || return 0
   fixture
   rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   w2="$(date +%Y-%m-%d)-t$rnd"

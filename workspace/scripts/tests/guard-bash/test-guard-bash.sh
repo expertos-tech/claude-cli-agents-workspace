@@ -47,8 +47,8 @@
 #      compose up of the own group -> left to the permission mode
 #      .............................................. test_docker_group, test_protected_folders
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
-#      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask
-#                                                                              test_real_docker
+#      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;
+#      the Docker network check first (guard --point test): blocked -> skipped and the suite fails .. test_real_docker
 #  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, gate --untested -> a WARNING (systemMessage) with no
 #      permission decision, no "Run it alone" beside other commands; release, close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
@@ -417,6 +417,22 @@ json.dump({"answers": True, "context": "default", "networks": [net], "info": {"S
   unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE
 }
 
+# The Docker network check before a test that creates a real Docker network (scripts/docker-network.py guard --point
+# test), with the AIWP_NET_* and FAKE_DOCKER_* of the suite's start: the tests change them for their fakes. Blocked:
+# box C printed, a SKIP line, and the suite fails, so a skipped real-network test never reads as a pass.
+NET_ENV_AT_START="$(declare -px | grep -E '^declare -x (AIWP_NET_|FAKE_DOCKER_)' || true)"
+real_network_guard() { # the test's name
+  local rc=0
+  (
+    unset "${!AIWP_NET_@}" "${!FAKE_DOCKER_@}"
+    eval "$NET_ENV_AT_START"
+    python3 -I "$SCRIPTS/docker-network.py" guard --point test
+  ) || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  echo "SKIP $1: Docker network check fails (box C above)"
+  FAILED=$((FAILED + 1))
+  return 1
+}
 test_real_docker() {
   local root clone id own other
   if ! docker info >/dev/null 2>&1; then
@@ -440,6 +456,7 @@ test_real_docker() {
     echo "skip test_real_docker exec: no local alpine:3.20 image"
     return 0
   fi
+  real_network_guard test_real_docker || return 0
   local group="agent_1118-$id" box="guard-bash-test-$id"
   docker network create --internal --label "com.docker.compose.project=$group" \
     -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated \

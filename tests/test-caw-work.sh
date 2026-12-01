@@ -1541,6 +1541,22 @@ test_status_and_close_with_copy_groups() {
 # Real Docker, only names this test generates (the tool acme-t<random> and its agent_ group): a tool of the clone
 # published as a copy, its configuration bound from the installed workspace, then destroyed by close. Skipped when
 # Docker is not reachable or the base image is not on this machine (a test never downloads one).
+# The Docker network check before a test that creates a real Docker network (scripts/docker-network.py guard --point
+# test), with the AIWP_NET_* and FAKE_DOCKER_* of the suite's start: the tests change them for their fakes. Blocked:
+# box C printed, a SKIP line, and the suite fails, so a skipped real-network test never reads as a pass.
+NET_ENV_AT_START="$(declare -px | grep -E '^declare -x (AIWP_NET_|FAKE_DOCKER_)' || true)"
+real_network_guard() { # the test's name
+  local rc=0
+  (
+    unset "${!AIWP_NET_@}" "${!FAKE_DOCKER_@}"
+    eval "$NET_ENV_AT_START"
+    PATH="$REAL_PATH" python3 -I "$HERE/../workspace/scripts/docker-network.py" guard --point test
+  ) || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  echo "SKIP $1: Docker network check fails (box C above)"
+  FAILED=$((FAILED + 1))
+  return 1
+}
 REAL_GROUP=""
 real_cleanup() {
   [ -n "$REAL_GROUP" ] || return 0
@@ -1554,6 +1570,7 @@ test_real_docker_publish_of_a_tool() {
     echo "SKIP $CURRENT: Docker not reachable or $image not on this machine"
     return 0
   fi
+  real_network_guard "$CURRENT" || return 0
   fixture
   run open "$B"
   rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
