@@ -2543,6 +2543,12 @@ MACHINE_CHANGES = (
     'sudo dockerd --default-address-pool base=10.1.0.0/16,size=24', 'sysctl -w net.ipv4.ip_forward=1',
     'sysctl net.ipv4.ip_forward=0', 'sudo sysctl -w net/ipv4/conf/all/forwarding=1', 'colima restart', 'colima stop',
     'colima -p dev start --network-address', 'bash scripts/heavy-run.sh -- ip route add 10.0.0.0/8 dev eth0',
+    'colima delete', 'colima stop -p dev', 'sudo colima restart', 'colima start --edit', 'colima start -e',
+    'colima start -fe', 'colima start --network-address=true', 'colima start --network-mode bridged',
+    'colima start --dns 1.1.1.1', 'colima start --dns-host x.test=10.0.0.5', 'colima start --kubernetes',
+    'colima start -k', 'colima start --cpus 4', 'colima start --save-config=false --dns 1.1.1.1',
+    'colima start dev other', 'env HOME=/x colima start --network-address', 'bash -c "colima start --edit"',
+    'nohup colima start --dns 1.1.1.1', 'colima --profile dev start --edit',
 )  # fmt: skip
 # The read-only forms, and what may change Docker's network on purpose: aiwp network --fix, the module, the scripts.
 NETWORK_READS = (
@@ -2561,7 +2567,11 @@ NETWORK_READS = (
     'networksetup -listallnetworkservices', 'systemctl status docker', 'systemctl is-active docker',
     'systemctl restart nginx', 'systemctl list-units', 'systemctl', 'service docker status', 'service --status-all',
     'wg show', 'wg-quick strip wg0', 'sysctl net.ipv4.ip_forward', 'sysctl -a', 'sysctl -w vm.swappiness=10',
-    'colima status', 'colima list', 'colima', 'dockerd --debug', 'docker network ls', 'docker network inspect bridge',
+    'colima status', 'colima list', 'colima', 'colima version', 'colima status -p dev', 'colima start',
+    'colima start dev', 'colima start -p dev', 'colima start --profile=dev', 'colima -p dev start', 'colima start -f',
+    'colima start --foreground --verbose', 'colima --very-verbose start dev', 'sudo colima start',
+    'bash -c "colima start"', 'env HOME=/x colima start -p dev', 'colima start --edit --help', 'dockerd --debug',
+    'docker network ls', 'docker network inspect bridge',
     'cat /etc/resolv.conf', 'sudo cat /etc/docker/daemon.json', 'grep x /etc/netplan/01.yaml', 'ls /etc/NetworkManager',
     'systemctl restart docker --help', 'aiwp network', 'aiwp network --fix', 'python3 -I scripts/docker-network.py fix',
     'python3 -I scripts/docker-network.py fix --yes', 'python3 -I scripts/docker-network.py check --box C',

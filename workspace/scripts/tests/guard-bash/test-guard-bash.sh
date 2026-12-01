@@ -53,8 +53,9 @@
 #      permission decision, no "Run it alone" beside other commands; release, close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
 #  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS, the
-#      network service or Docker's network configuration (wrapped too: sudo, bash -c, tee, sed -i, ~) -> deny; the
-#      read-only forms, aiwp network --fix and scripts/docker-network.py fix -> silent ........ test_network_rules
+#      network service or Docker's network configuration (wrapped too: sudo, bash -c, tee, sed -i, ~; colima restart,
+#      colima start with a network option or --edit) -> deny; the read-only forms, colima start alone or with a
+#      profile, aiwp network --fix and scripts/docker-network.py fix -> silent .................. test_network_rules
 #  D36 a Docker network created (docker compose up, docker network create, sudo...) while the check reports a conflict
 #      -> deny naming it and the fix; no conflict -> silent; the check gives no answer -> ask; the workspace's own
 #      containers never run it; end to end with the real check and a fake docker .............. test_network_rules
@@ -356,7 +357,9 @@ test_network_rules() {
   chmod 755 "$conflict" "$clear" "$mute"
   for command in 'sudo ip route add default via 10.0.0.1' 'bash -c "systemctl restart docker"' \
     'iptables -A INPUT -j DROP' 'nmcli con mod home ipv4.dns 1.1.1.1' 'resolvectl dns eth0 1.1.1.1' \
-    'sudo ifconfig eth0 down' 'env LANG=C ufw enable' 'sudo service networking restart' 'wg-quick up wg0'; do
+    'sudo ifconfig eth0 down' 'env LANG=C ufw enable' 'sudo service networking restart' 'wg-quick up wg0' \
+    'colima restart' 'colima start --network-address' 'bash -c "colima start --edit"' \
+    'colima -p dev start --dns 1.1.1.1'; do
     hook_net "$command" "$clear"
     rc_is 0
     has "$command is refused" '"permissionDecision": "deny"'
@@ -364,7 +367,7 @@ test_network_rules() {
     has "$command: the reason gives the fix" "aiwp network --fix"
   done
   # shellcheck disable=SC2016  # $HOME is literal text of the command the hook judges
-  for command in 'echo nameserver 1.1.1.1 | sudo tee /etc/resolv.conf''sudo sed -i s/a/b/ ~/.docker/daemon.json' \
+  for command in 'echo nameserver 1.1.1.1 | sudo tee /etc/resolv.conf' 'sudo sed -i s/a/b/ ~/.docker/daemon.json' \
     'echo {} > $HOME/.config/docker/daemon.json' 'sudo cp daemon.json /etc/docker/'; do
     hook_net "$command" "$clear"
     has "$command is refused" '"permissionDecision": "deny"'
@@ -372,7 +375,8 @@ test_network_rules() {
   done
   for command in 'ip route show' 'nmcli general status' 'iptables -L' 'resolvectl status' 'cat /etc/resolv.conf' \
     'aiwp network' 'aiwp network --fix' 'python3 -I scripts/docker-network.py fix' \
-    'python3 -I scripts/docker-network.py check --box C' 'systemctl status docker'; do
+    'python3 -I scripts/docker-network.py check --box C' 'systemctl status docker' 'colima status' 'colima start' \
+    'colima start -p dev' 'sudo colima start dev --foreground'; do
     hook_net "$command" "$conflict"
     silent "$command prints nothing"
   done

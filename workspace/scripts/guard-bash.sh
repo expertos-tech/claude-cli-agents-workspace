@@ -49,17 +49,21 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         /etc/init.d/<unit> of docker, docker.socket, containerd, NetworkManager, systemd-networkd, systemd-resolved,
         networking, network, firewalld, ufw, nftables, iptables, netfilter-persistent, dnsmasq, wpa_supplicant, iwd,
         resolvconf (patterns too); wg-quick up/down/save, wg set/setconf/addconf/syncconf; dockerd with a network
-        option (--bip, --default-address-pool, --dns, --iptables...); sysctl -w net.* or net.*=<value>; colima start,
-        stop, restart, delete. Also a write, an emptying, a deletion, a move or an editor (vim, nano, sudoedit...) of
-        /etc/docker/, ~/.docker/daemon.json, ~/.config/docker/daemon.json, the colima.yaml of ~/.colima (COLIMA_HOME),
-        /etc/resolv.conf, /etc/netplan/, /etc/NetworkManager/, /etc/systemd/network/, /etc/systemd/resolved.conf*,
+        option (--bip, --default-address-pool, --dns, --iptables...); sysctl -w net.* or net.*=<value>; colima stop,
+        restart, delete, and colima start with any option but -p/--profile, -f/--foreground, --verbose and
+        --very-verbose (--network-address, --network-*, --dns, --dns-host, --edit, --kubernetes, --cpus...: colima
+        saves them into colima.yaml), or with more than one profile word. Also a write, an emptying, a deletion, a
+        move or an editor (vim, nano, sudoedit...) of /etc/docker/, ~/.docker/daemon.json,
+        ~/.config/docker/daemon.json, the colima.yaml of ~/.colima (COLIMA_HOME), /etc/resolv.conf, /etc/netplan/, /etc/NetworkManager/, /etc/systemd/network/, /etc/systemd/resolved.conf*,
         /etc/network/, /run/systemd/resolve/, /proc/sys/net/ and the firewall's files (/etc/iptables/, /etc/ufw/,
         /etc/firewalld/, /etc/nftables.conf, /etc/pf.conf...), or a folder that holds one: by a redirection, tee, cp,
         mv, install, ln, dd, truncate, rm, sed -i, xargs, or interpreter code that names one with a write; ~ and $HOME
         read. Through sudo, env, bash -c, su -c, nsenter and the other wrappers. Read-only forms run (ip route show,
         ip a s, nmcli general status, iptables -L, nft list, ufw status, resolvectl status, systemctl status docker,
-        cat /etc/resolv.conf). aiwp network, aiwp network --fix and python3 -I scripts/docker-network.py fix are never
-        refused: Docker's network configuration changes only through that fix.
+        cat /etc/resolv.conf, colima status, colima list), and colima start alone or with a profile (-p dev, dev):
+        it starts a stopped Colima with the configuration it has. aiwp network, aiwp network --fix and python3 -I
+        scripts/docker-network.py fix are never refused: Docker's network configuration changes only through that
+        fix.
   ask   ip -batch and sysctl -p, --load, --system: the settings come from a file it does not read.
   deny  creating a Docker network while python3 -I scripts/docker-network.py check --json reports a conflict
         (rules/security.md, hard rule): docker network create, docker compose up, create, run, watch, docker-compose

@@ -3251,10 +3251,21 @@ def sysctl_change(args):
     return any('=' in word and word.partition('=')[0].replace('/', '.').startswith('net.') for word in words)
 
 
+# The options of colima start that change nothing of its configuration: the profile, the foreground and the log
+# level. Any other option (--network-address, --network-*, --dns, --dns-host, --edit, --kubernetes, --cpus...) is
+# saved into colima.yaml (--save-config is on by default) or edits it, so it is a change to Docker's configuration.
+COLIMA_START_OPTIONS = {'-p', '--profile', '-f', '--foreground', '--verbose', '--very-verbose'}
+
+
 def colima_change(args):
-    """True when colima starts, stops, restarts or deletes the Docker engine of macOS (its restart is the fix's)."""
-    words = read_options(args, {'-p', '--profile'})[1]
-    return bool(words) and words[0] in ('start', 'stop', 'restart', 'delete')
+    """True when colima stops, restarts or deletes the Docker engine of macOS (its restart is the fix's), or starts it
+    with an option other than the profile, the foreground and the log level (COLIMA_START_OPTIONS), or with more than
+    one profile word: colima start alone, with -p <profile> or a profile word, starts a stopped engine with the
+    configuration it has. status, list, version and the other reads are not changes."""
+    options, words = read_options(args, {'-p', '--profile'})
+    if not words or words[0] in ('stop', 'restart', 'delete'):
+        return bool(words)
+    return words[0] == 'start' and (len(words) > 2 or not set(options) <= COLIMA_START_OPTIONS)
 
 
 # Each program that may change the machine's network: (the function that judges its arguments, what it changes).
