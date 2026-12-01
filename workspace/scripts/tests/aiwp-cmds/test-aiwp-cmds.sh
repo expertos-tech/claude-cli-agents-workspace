@@ -1585,6 +1585,8 @@ test_usage() {
   has "down <work>/<clone>"
   has "deploy <repo> [developer|main] [-- <docker compose options>...]"
   has "rollback <repo> [-- <docker compose options>...]"
+  has "playground <work>/<clone> | <repo> [-- <docker compose options>...]"
+  has "playground --stop <target> | --destroy <target> | --status [<target>]"
   has "^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$"
   run
   rc_is 2

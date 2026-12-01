@@ -27,7 +27,8 @@ lives in its own `agent_<MMDD>-<slug>` group and never touches it.
    `python3 -I scripts/docker-network.py fix`; when it stops because Docker must restart, say that its running
    containers stop, ask, and on yes run it with `--yes`; exit 3: show the message it prints (the command for a
    terminal outside Claude Code) and wait until the person says it ran; then step 2 again. 2: for `deploy`, run
-   without Docker (`bash scripts/aiwp-cmds.sh playground <work>/<clone>`, from a clone of the branch); for
+   without Docker (`bash scripts/aiwp-cmds.sh playground <repo>`: the stack from `projects/<repo>` as it is checked
+   out, in `tmp/playground/final/<repo>/`; `--destroy <repo>` removes it once Docker publishes again); for
    `rollback`, nothing is published now. The reply never claims a stack that is not running.
 5. Reply: the branch and sha now running, each service with its address (`docker compose ps` of the stack, ports), the
    rollback tags written, and the rollback command.

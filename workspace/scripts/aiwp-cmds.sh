@@ -57,15 +57,18 @@ Commands:
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,
         files changed not committed; then one "copy:" line per Docker group of the clone (its agent_ group, by the
         compose folder label or its override file): state, host ports and networks=<service>:edge|internal. Docker
-        not reachable: one line "Docker: not reachable", same exit code. Without <work>, last: one
-        "stale: custom/requests/doing/<name>" line per file of custom/requests/doing/ that no work of tmp/work/ records.
+        not reachable: one line "Docker: not reachable", same exit code. Then, when the clone has a playground (below),
+        "playground: <work>/<clone> running|partial|stopped ports=<service>:<port>,...". Without <work>, last: the
+        playgrounds of final stacks, then one "stale: custom/requests/doing/<name>" line per file of
+        custom/requests/doing/ that no work of tmp/work/ records.
   push <work>/<clone>
         Pushes the branch now (what a failed automatic push left behind), with the pre-push checks.
   close <work> [--discard [--start-over]]
         Deletes tmp/work/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in
         the base of its source repo. Otherwise lists what would be lost and exits 1; --discard deletes anyway (the
         remote branches stay). Before the folder goes, the Docker copy groups of every clone of the work are
-        destroyed (below); a refused close destroys nothing.
+        destroyed (below), and its playgrounds are stopped and deleted (tmp/playground/<work>/); a refused close
+        destroys nothing.
         The request the work records (open --request): with --discard it moves back from custom/requests/doing/ to
         custom/requests/, committed by path in custom/ ("chore(requests): put back <name>") and pushed like open's.
         --start-over (with --discard: start the request again): the work branch of each clone is first deleted on its
@@ -140,6 +143,23 @@ Commands:
   rollback <repo> [-- <docker compose options>...]
         Points each image of the final stack back to its rollback-latest tag and runs docker compose up -d --no-build.
         Volumes are never touched. A clone is refused: a copy has no rollback tags (run up again).
+  playground <work>/<clone> | <repo> [-- <docker compose options>...]
+        Runs the project without Docker (box C, option 2, while the Docker network check fails), with
+        scripts/playground.py: the app directly on this machine, on a free port of 127.0.0.1, in a temporary folder:
+        tmp/playground/<work>/<clone>/ for a task's copy (from the clone), tmp/playground/final/<clone name>/ for the
+        final stack of projects/<repo> (from projects/<repo> as it is checked out, never changed: the build context is
+        copied into the folder). Its runtimes (Node.js, Python, Go, the Temurin JDK, Maven) and services (PostgreSQL;
+        MariaDB on Linux; MongoDB on Ubuntu, Debian and macOS) are portable versions downloaded into that folder from
+        their official sources over https and verified against their published checksums; dependencies are installed
+        there too; nothing is installed on the machine. It starts what it can and names each service with no portable
+        version, left out (mysql, redis...). The app loses Docker's isolation: it sees the machine's network.
+        Prints "started: <service> <runtime> <address>", "left out: ...", "failed: ..." (python3 -I
+        scripts/playground.py --help). Exit 0, or 1 when a service failed (the rest keeps running). Running it again
+        restarts it.
+  playground --stop <target> | --destroy <target> | --status [<target>]
+        --stop stops its processes (the folder and its logs stay); --destroy stops it and deletes the folder (close
+        and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
+        ports=<service>:<port>,...", with each address and what was left out for one target.
   gate, release, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/: scripts/aiwp-gate.sh --help.
 
@@ -156,7 +176,8 @@ Internal: _autopush <clone>, _prepush <clone> <remote> (refs on stdin), _scan-ra
 gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a hotfix
 waiting to be merged into developer included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
 of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
-<work>[/<clone>] (destroys the copy groups of a work or of one clone; the gate runs it after a merge).
+<work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
+merge).
 
 Docker copy groups: a group is destroyed (containers, networks, volumes, then the images it built) only by its label
 com.docker.compose.project=<name> and only when the name matches ^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$; any other name
@@ -838,10 +859,13 @@ cmd_status() {
       found=1
       clone_status "${clone%/}"
       copies_status "${clone%/}"
+      playground_status "$root/tmp/playground/${work##*/}/$(basename "$clone")" "  "
     done
   done
   [ "$found" -eq 1 ] || echo "no clone under tmp/work/${1:-}"
-  [ $# -ge 1 ] || stale_requests
+  [ $# -ge 1 ] && return 0
+  for clone in "$root/tmp/playground/final"/*/; do playground_status "${clone%/}" ""; done
+  stale_requests
 }
 
 # Destroys the copy groups of the clones given (their override files' groups and the agent_ projects whose compose
@@ -857,6 +881,92 @@ destroy_copies() {
   [ "${#args[@]}" -gt 0 ] || return 0
   command -v docker >/dev/null 2>&1 || { echo "Docker: not reachable: no copy destroyed"; return 1; }
   agent_copy destroy "${args[@]}" 2>&1
+}
+
+# Runs scripts/playground.py, the playground of a project run without Docker.
+playground() {
+  python3 -I "$root/scripts/playground.py" "$@"
+}
+
+# Stops and deletes the playgrounds of a work (every clone) or of one clone: tmp/playground/<work>[/<clone>]/. Returns
+# non-zero when one could not be stopped or deleted.
+destroy_playgrounds() {
+  local work="$1" clone="${2:-}" folder rc=0
+  [ -d "$root/tmp/playground/$work" ] || return 0
+  for folder in "$root/tmp/playground/$work"/*/; do
+    folder="${folder%/}"
+    [ -d "$folder" ] || continue
+    [ -z "$clone" ] || [ "${folder##*/}" = "$clone" ] || continue
+    playground stop --root "$root" --folder "$folder" --delete || rc=1
+  done
+  [ -n "$clone" ] || rmdir "$root/tmp/playground/$work" 2>/dev/null || true
+  return "$rc"
+}
+
+# Prints the "playground:" line of a playground folder, after the indent $2, when the folder has one.
+playground_status() {
+  local folder="$1" indent="$2" line
+  [ -f "$folder/playground.json" ] || return 0
+  line="$(playground status --root "$root" --folder "$folder" 2>/dev/null)" || line="playground: ${folder#"$root"/}: its state cannot be read"
+  printf '%s%s\n' "$indent" "$line"
+}
+
+# Prints the playground folder of a target: tmp/playground/<work>/<clone> for a clone (its folder need not exist), else
+# tmp/playground/final/<clone name> for a repo of projects/ (billing/billing-api -> final/billing--billing-api).
+playground_folder() {
+  local given="${1%/}" work clone
+  if is_clone_arg "$given"; then
+    case "$given" in /*) given="${given#"$work_root"/}" ;; *) given="${given#tmp/work/}" ;; esac
+    work="${given%%/*}"
+    clone="${given#*/}"
+    [[ "$clone" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || die 2 "not a clone of tmp/work/<work>/: $1"
+    echo "$root/tmp/playground/$work/$clone"
+    return 0
+  fi
+  case "$given" in /* | *..* | '' | custom | -*) die 2 "the playground runs <work>/<clone> or a repo of projects/: $1" ;; esac
+  given="${given#./}"
+  echo "$root/tmp/playground/final/${given//\//--}"
+}
+
+# playground: the project run without Docker (box C, option 2): scripts/playground.py in tmp/playground/.
+cmd_playground() {
+  local usage="usage: playground <work>/<clone> | <repo> [-- <docker compose options>...] | --stop <target> | --destroy <target> | --status [<target>]"
+  local target source folder
+  command -v python3 >/dev/null 2>&1 || die 1 "python3 not found"
+  case "${1:-}" in
+    --stop | --destroy)
+      [ $# -eq 2 ] || die 2 "$usage"
+      folder="$(playground_folder "$2")"
+      if [ "$1" = --stop ]; then
+        playground stop --root "$root" --folder "$folder"
+      else
+        playground stop --root "$root" --folder "$folder" --delete
+      fi
+      ;;
+    --status)
+      [ $# -le 2 ] || die 2 "$usage"
+      if [ $# -eq 2 ]; then
+        playground status --root "$root" --folder "$(playground_folder "$2")" --detail
+      else
+        playground status --root "$root"
+      fi
+      ;;
+    '' | -*) die 2 "$usage" ;;
+    *)
+      target="${1%/}"
+      shift
+      [ $# -eq 0 ] || [ "$1" = "--" ] || die 2 "$usage"
+      [ $# -eq 0 ] || shift
+      if is_clone_arg "$target"; then
+        source="$(clone_path "$target")"
+      else
+        source="$(final_folder "$target")"
+      fi
+      folder="$(playground_folder "$target")"
+      exec python3 -I "$root/scripts/playground.py" start --root "$root" --source "$source" --folder "$folder" \
+        --target "$target" -- "$@"
+      ;;
+  esac
 }
 
 # Deletes the work branch of a clone on its remote (close --start-over), with the lease of the sha this clone pushed
@@ -948,6 +1058,7 @@ cmd_close() {
     [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of tmp/work/$work stays (above); the folder is kept"
   fi
   [ "${#clones[@]}" -eq 0 ] || destroy_copies "${clones[@]}" || echo "attention: a copy group of tmp/work/$work was not destroyed (above); the folder goes anyway"
+  destroy_playgrounds "$work" || echo "attention: a playground of tmp/playground/$work was not destroyed (above); the folder goes anyway"
   rm -rf "${work_root:?}/$work"
   echo "closed: tmp/work/$work"
   if [ -z "$rel" ]; then
@@ -1266,17 +1377,23 @@ case "$command" in
   down) cmd_down "$@" ;;
   deploy) cmd_deploy "$@" ;;
   rollback) cmd_rollback "$@" ;;
+  playground) cmd_playground "$@" ;;
   _destroy-copies)
-    # The copy groups of a work (every clone) or of one clone: close and the gate's merge.
+    # The copy groups and the playgrounds of a work (every clone) or of one clone: close and the gate's merge.
     [ $# -eq 1 ] || die 2 "usage: _destroy-copies <work>[/<clone>]"
+    rc=0
     if [[ "$1" == */* ]]; then
-      destroy_copies "$(clone_path "$1")"
+      target="$(clone_path "$1")"
+      destroy_playgrounds "$(basename "$(dirname "$target")")" "${target##*/}" || rc=1
+      destroy_copies "$target" || rc=1
     else
       [[ "$1" =~ $work_re ]] && [ -d "$work_root/$1" ] || die 1 "not found: tmp/work/$1"
+      destroy_playgrounds "$1" || rc=1
       targets=()
       for entry in "$work_root/$1"/*/; do [ -d "$entry.git" ] && targets+=("${entry%/}"); done
-      [ "${#targets[@]}" -eq 0 ] || destroy_copies "${targets[@]}"
+      [ "${#targets[@]}" -eq 0 ] || destroy_copies "${targets[@]}" || rc=1
     fi
+    exit "$rc"
     ;;
   gate | release | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
   _autopush)

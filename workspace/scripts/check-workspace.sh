@@ -27,6 +27,7 @@ tests/sync-env/test-sync-env.sh
 tests/run-tools/test-run-tools.sh
 tests/workspace-import/test-workspace-import.sh
 tests/docker-network/test-docker-network.sh
+tests/playground/test-playground.sh
 "
 
 # Locales every document of the product repository is translated to (check_i18n).
@@ -533,6 +534,7 @@ suite_inputs() {
     tests/sync-env/test-sync-env.sh) echo "sync-env.sh lib/env.sh tests/sync-env" ;;
     tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py docker-network.py tests/docker-network/fake-docker.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
     tests/docker-network/test-docker-network.sh) echo "docker-network.py sonar.sh lib/env.sh tests/docker-network tests/test_docker_network.py" ;;
+    tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }
