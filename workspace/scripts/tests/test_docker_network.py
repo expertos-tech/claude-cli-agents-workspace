@@ -861,7 +861,8 @@ class SetupPartsTest(Base):
             dn.colima_content(path, base)
         Path(path).write_text('cpu: 2\ndocker: {}  # daemon\nvmType: vz\n', encoding='utf-8')
         self.assertEqual(
-            dn.colima_content(path, base), f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}\nvmType: vz\n'
+            dn.colima_content(path, base),
+            f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}  # daemon\nvmType: vz\n',
         )
         Path(path).write_text('docker: {"debug": true}\n', encoding='utf-8')
         self.assertIn('"debug": true, "default-address-pools"', dn.colima_content(path, base))
@@ -871,14 +872,99 @@ class SetupPartsTest(Base):
         self.assertTrue(dn.colima_content(path, base).startswith('docker: {'))
         Path(path).write_text('cpu: 2\n', encoding='utf-8')
         self.assertEqual(dn.colima_content(path, base), f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}\n')
+        Path(path).write_text('cpu: 2', encoding='utf-8')
+        self.assertEqual(dn.colima_content(path, base), f'cpu: 2\ndocker: {{"default-address-pools": {pools}}}\n')
+        Path(path).write_text('', encoding='utf-8')
+        self.assertEqual(dn.colima_content(path, base), f'docker: {{"default-address-pools": {pools}}}\n')
         for text, message in (
-            ('docker:\n  insecure-registries: []\n', 'a block'),
             ('docker: [1]\n', 'not a mapping'),
             ('docker: {bad: yes}\n', 'not in a form'),
+            ('docker: &d {}\n', 'not in a form'),
+            ('docker:\n- a\n', 'is a list'),
+            ('docker: {}\ndocker: {}\n', 'the docker: key twice'),
         ):
             Path(path).write_text(text, encoding='utf-8')
             with self.assertRaisesRegex(dn.Refused, message):
                 dn.colima_content(path, base)
+
+    def test_colima_nested_block(self):
+        """A nested docker: block: the sub-key added at its indentation, or replaced (a block list, a flow value), every
+        other line, comment and key kept byte for byte; the result reads back with the new pools."""
+        path = os.path.join(self.tmp, 'colima.yaml')
+        base = net4('10.213.0.0/16')
+        line = 'default-address-pools: ' + json.dumps(dn.pools_value(base))
+        head = '# Colima\ncpu: 2\n'
+        tail = '# Kubernetes\nkubernetes:\n  enabled: false\n'
+        cases = (
+            (
+                'docker:\n  features:\n    buildkit: true\n  # mirrors\n  registry-mirrors: ["https://m.example.com"]\n',
+                f'docker:\n  {line}\n  features:\n    buildkit: true\n  # mirrors\n'
+                '  registry-mirrors: ["https://m.example.com"]\n',
+            ),
+            (
+                'docker:  # daemon.json\n    debug: true\n    default-address-pools:\n      # old\n'
+                '      - base: 10.1.0.0/16\n        size: 24\n    # after\n    log-level: warn\n',
+                f'docker:  # daemon.json\n    debug: true\n    {line}\n    # after\n    log-level: warn\n',
+            ),
+            (
+                'docker:\n  default-address-pools: [{base: 10.1.0.0/16, size: 24}]  # old\n  debug: true\n',
+                f'docker:\n  {line}\n  debug: true\n',
+            ),
+            (
+                'docker:\n  "default-address-pools": [\n      {"base": "10.1.0.0/16", "size": 24}]\n  debug: true\n',
+                f'docker:\n  {line}\n  debug: true\n',
+            ),
+        )
+        for before, after in cases:
+            Path(path).write_text(head + before + tail, encoding='utf-8')
+            written = dn.colima_content(path, base)
+            self.assertEqual(written, head + after + tail, before)
+            self.assertEqual(dn.colima_pools(written), dn.pools_value(base), before)
+        Path(path).write_text('docker:\n  debug: true\n  default-address-pools: []', encoding='utf-8')
+        self.assertEqual(dn.colima_content(path, base), f'docker:\n  debug: true\n  {line}\n')
+        Path(path).write_bytes(b'cpu: 2\r\ndocker:\r\n  debug: true\r\n')
+        self.assertEqual(dn.colima_content(path, base), f'cpu: 2\r\ndocker:\r\n  {line}\r\n  debug: true\r\n')
+
+    def test_colima_unreadable_shapes(self):
+        """What an edit by indentation cannot read safely is refused with the line to set by hand."""
+        path = os.path.join(self.tmp, 'colima.yaml')
+        base = net4('10.213.0.0/16')
+        for text, message in (
+            ('docker:\n\tdebug: true\n', 'with a tab'),
+            ('cpu: 2\n---\ndocker: {}\n', 'more than one document'),
+            ('docker: {}\n...\n', 'more than one document'),
+            ('--- !x\ndocker: {}\n', 'more than one document'),
+            ('docker:\n  <<: *base\n', 'an anchor, an alias'),
+            ('docker:\n  features: &f\n    buildkit: true\n', 'an anchor, an alias'),
+            ('docker:\n  hosts: !!seq []\n', 'an anchor, an alias'),
+            ('docker:\n    debug: true\n  features: {}\n', 'not indented evenly'),
+            ('docker:\n  - debug\n', 'not a mapping of keys'),
+            ('docker:\n  default-address-pools: []\n  default-address-pools: []\n', 'twice'),
+            ('docker:\n  default-address-pools: [\n    {"base": "10.1.0.0/16"}\n  ]\n', 'not a mapping of keys'),
+            ('docker:\n  default-address-pools: [\n    {"base": "10.1.0.0/16"}\n  debug: true\n', 'does not close'),
+            ('docker:\n  default-address-pools: "a\n    b"\n', 'quoted text'),
+        ):
+            Path(path).write_text(text, encoding='utf-8')
+            with self.assertRaisesRegex(dn.Refused, message) as caught:
+                dn.colima_content(path, base)
+            self.assertIn('set it by hand under docker:', str(caught.exception), text)
+        self.assertEqual(Path(path).read_text(encoding='utf-8'), text)
+        with mock.patch.object(dn, 'colima_pools', return_value=None):
+            Path(path).write_text('docker: {}\n', encoding='utf-8')
+            with self.assertRaisesRegex(dn.Refused, 'does not read back'):
+                dn.colima_content(path, base)
+
+    def test_colima_pools(self):
+        """The pools read back by indentation: a flow map, a nested block; None when it cannot tell."""
+        pools = [{'base': '10.213.0.0/16', 'size': 24}]
+        value = json.dumps(pools)
+        self.assertEqual(dn.colima_pools(f'docker: {{"default-address-pools": {value}}}\n'), pools)
+        self.assertEqual(dn.colima_pools(f'docker:\n  debug: true\n  default-address-pools: {value}  # x\n'), pools)
+        for text in (
+            'cpu: 2\n', 'docker: [1]\n', 'docker: {bad}\n', 'docker:\n  debug: true\n', 'docker:\n\tdebug: true\n',
+            'docker:\n  default-address-pools:\n    - base: 10.213.0.0/16\n',
+        ):  # fmt: skip
+            self.assertIsNone(dn.colima_pools(text), text)
 
     def test_files(self):
         """writable; write_file keeps the mode and cleans up after a failure; sudo_write through sudo."""
@@ -1013,6 +1099,32 @@ class SetupTest(Base):
             code, _, _ = self.capture(dn.apply_pool, 'system', '', self.base, True)
         self.assertEqual(code, 0)
         live.assert_called_once_with(['sudo', 'systemctl', 'restart', 'docker'])
+
+    def test_colima_read_back(self):
+        """Colima: a nested docker: block written and read back before the restart; a file that does not read back
+        with the new pools stops before the restart."""
+        colima = os.path.join(self.tmp, 'colima')
+        target = os.path.join(colima, 'default', 'colima.yaml')
+        os.makedirs(os.path.dirname(target))
+        os.environ['AIWP_NET_COLIMA_DIR'] = colima
+        Path(target).write_text('cpu: 2\ndocker:\n  debug: true\n', encoding='utf-8')
+        code, out, _ = self.apply(kind='colima')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(dn.colima_pools(Path(target).read_text(encoding='utf-8')), dn.pools_value(self.base))
+        Path(target).write_text('cpu: 2\ndocker: {}\n', encoding='utf-8')
+        real_write = dn.write_file
+        with (
+            mock.patch.object(dn, 'write_file', side_effect=lambda path, _: real_write(path, 'docker: {}\n')),
+            mock.patch.object(dn, 'run_live', return_value=0) as live,
+            mock.patch.object(dn, 'has_tty', return_value=True),
+        ):
+            code, _, err = self.capture(dn.apply_pool, 'colima', 'default', self.base, True)
+        self.assertEqual(code, 1)
+        self.assertIn('does not read back with the pool 10.213.0.0/16; Colima was not restarted', err)
+        live.assert_not_called()
+        os.chmod(target, 0o000)
+        self.assertEqual(self.capture(dn.colima_written, target, self.base)[0], False)
+        os.chmod(target, 0o644)
 
     def test_cmd_setup(self):
         """No engine; a safe pool kept; no candidate; a refused file; a pool set."""

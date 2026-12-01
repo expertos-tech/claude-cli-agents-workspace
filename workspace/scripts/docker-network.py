@@ -40,7 +40,12 @@ setup   The pools of the installer: a pool already set that lies outside 192.168
           the system engine  /etc/docker/daemon.json, then systemctl restart docker (service docker restart without
                              systemd); both through sudo, which asks for the administrator password on the terminal
           rootless           ~/.config/docker/daemon.json, then systemctl --user restart docker
-          Colima             ~/.colima/<profile>/colima.yaml, key docker:, then colima restart <profile>
+          Colima             ~/.colima/<profile>/colima.yaml, key docker:, then colima restart <profile>; read by
+                             indentation: a value on its line (docker: {} or a JSON map) gets the pools merged,
+                             a nested block gets its default-address-pools replaced or one line added, every other
+                             line kept; a tab, an anchor, an alias, a tag, more than one document or a sub-key it
+                             cannot delimit is refused with the line to set by hand; the pools are read back from
+                             the written file before the restart
           Docker Desktop     ~/.docker/daemon.json; restart Docker Desktop yourself
         Before the restart it asks on the terminal ([y/N]), saying that running containers stop; --yes skips the
         question (a session asks the person in its reply first). When it needs the administrator password inside a
@@ -1160,24 +1165,177 @@ def daemon_content(path, base):
     return json.dumps(data, indent=2) + '\n'
 
 
-def colima_content(path, base):
-    """Returns colima.yaml with the pools in its docker: key (JSON flow, valid YAML), every other line kept."""
+# colima.yaml is read by indentation, with no YAML library: the top-level docker: key, its sub-keys, document markers,
+# and what makes a text unsafe to edit that way (an anchor, an alias, a tag or a merge key).
+DOCKER_KEY = re.compile(r'^(docker|"docker"|\'docker\')\s*:(?=\s|$)')
+POOLS_SUBKEY = re.compile(r'^(default-address-pools|"default-address-pools"|\'default-address-pools\')\s*:(?=\s|$)')
+YAML_SUBKEY = re.compile(r'^[^\s#\-?&*!|>%@`{\[][^#]*?:(\s|$)|^"[^"]*"\s*:(\s|$)|^\'[^\']*\'\s*:(\s|$)')
+YAML_UNSAFE = re.compile(r'(^|[\s\[{,])[&*!][^\s,\]}]|(^|[\s{,])<<\s*:')
+YAML_COMMENT = re.compile(r'(^|\s+)#.*$')
+
+
+class Unreadable(Exception):
+    """colima.yaml holds a shape this module does not edit by indentation; the message says which."""
+
+
+def yaml_lines(text):
+    """Returns the lines of a text, each with its line end (only a newline ends a line, as in YAML)."""
+    return re.findall(r'[^\n]*\n|[^\n]+\Z', text)
+
+
+def bare(line):
+    """Returns a line without its line end."""
+    return line.rstrip('\r\n')
+
+
+def indent_of(line):
+    """Returns the number of spaces a line starts with."""
+    return len(line) - len(line.lstrip(' '))
+
+
+def is_content(line):
+    """True for a line that holds YAML content: not blank and not a comment."""
+    text = bare(line).strip()
+    return bool(text) and not text.startswith('#')
+
+
+def balanced(text):
+    """True when the brackets and braces of a flow value close, quoted strings left out."""
+    depth, quote, i = 0, '', 0
+    while i < len(text):
+        char = text[i]
+        if quote:
+            if char == '\\' and quote == '"':
+                i += 1
+            elif char == quote:
+                quote = ''
+        elif char in '"\'':
+            quote = char
+        elif char in '[{':
+            depth += 1
+        elif char in ']}':
+            depth -= 1
+        i += 1
+    return depth == 0 and not quote
+
+
+def yaml_checks(lines):
+    """Raises Unreadable for what an edit by indentation cannot read safely: a tab in an indentation, or more than one
+    document (a --- after content, or a ... marker)."""
+    seen = False
+    for line in lines:
+        text = bare(line)
+        if '\t' in text[: len(text) - len(text.lstrip(' \t'))]:
+            raise Unreadable('it indents with a tab')
+        if re.match(r'^(---|\.\.\.)(\s|$)', text) and (seen or text.strip() != '---'):
+            raise Unreadable('it holds more than one document')
+        seen = seen or is_content(line)
+
+
+def pools_span(lines, first, last, size):
+    """Returns (start, end) of the default-address-pools sub-key in lines[first:last] at indentation size (its line and
+    the more indented lines after it, trailing comments left out), or None; raises Unreadable for a second one or a
+    value whose end it cannot tell (a quoted string or a flow value that does not close)."""
+    found = [i for i in range(first, last) if indent_of(lines[i]) == size and POOLS_SUBKEY.match(bare(lines[i])[size:])]
+    if len(found) > 1:
+        raise Unreadable('its docker: block holds default-address-pools twice')
+    if not found:
+        return None
+    start = end = found[0]
+    for i in range(start + 1, last):
+        if is_content(lines[i]) and indent_of(lines[i]) <= size:
+            break
+        if is_content(lines[i]):
+            end = i
+    value = YAML_COMMENT.sub('', bare(lines[start])[size:].partition(':')[2]).strip()
+    text = ' '.join(YAML_COMMENT.sub('', bare(line)) for line in lines[start : end + 1]).partition(':')[2]
+    if value[:1] in ('"', "'") and not balanced(value):
+        raise Unreadable('its default-address-pools is a quoted text on several lines')
+    if value[:1] in ('[', '{') and not balanced(text):
+        raise Unreadable('its default-address-pools is a flow value that does not close')
+    return start, end + 1
+
+
+def colima_docker(lines):
+    """Returns where the top-level docker: key of colima.yaml lines is: None when there is none; ('flow', line, value
+    text) for a value on its line (an empty block counts as {}); ('block', line, indentation, pools span or None) for
+    a nested block. Raises Unreadable for a shape it does not edit by indentation."""
+    yaml_checks(lines)
+    headers = [i for i, line in enumerate(lines) if DOCKER_KEY.match(bare(line))]
+    if len(headers) > 1:
+        raise Unreadable('it holds the docker: key twice')
+    if not headers:
+        return None
+    head = headers[0]
+    value = YAML_COMMENT.sub('', bare(lines[head])[DOCKER_KEY.match(bare(lines[head])).end() :]).strip()
+    if value:
+        return 'flow', head, value
+    ends = (i for i in range(head + 1, len(lines)) if is_content(lines[i]) and not indent_of(lines[i]))
+    last = next(ends, len(lines))
+    body = [i for i in range(head + 1, last) if is_content(lines[i])]
+    if not body:
+        if last < len(lines) and bare(lines[last]).startswith('-'):
+            raise Unreadable('its docker: key is a list')
+        return 'flow', head, '{}'
+    size = indent_of(lines[body[0]])
+    for i in body:
+        text = bare(lines[i])
+        if YAML_UNSAFE.search(YAML_COMMENT.sub('', text)):
+            raise Unreadable('its docker: block holds an anchor, an alias, a tag or a merge key')
+        if indent_of(text) < size:
+            raise Unreadable('its docker: block is not indented evenly')
+        if indent_of(text) == size and not YAML_SUBKEY.match(text[size:]):
+            raise Unreadable('its docker: block is not a mapping of keys')
+    return 'block', head, size, pools_span(lines, head + 1, last, size)
+
+
+def colima_pools(text):
+    """Returns the default-address-pools of the docker: key of a colima.yaml text, read by indentation as
+    colima_content writes it (a JSON value on the key's line), or None when it cannot tell."""
+    lines = yaml_lines(text)
     try:
-        with open(path, encoding='utf-8') as handle:
-            lines = handle.read().splitlines()
+        where = colima_docker(lines)
+    except Unreadable:
+        return None
+    if where is None:
+        return None
+    try:
+        if where[0] == 'flow':
+            data = json.loads(where[2])
+            return data.get(POOLS_KEY) if isinstance(data, dict) else None
+        if where[3] is None:
+            return None
+        line = bare(lines[where[3][0]])[where[2] :]
+        return json.loads(YAML_COMMENT.sub('', line.partition(':')[2]).strip())
+    except ValueError:
+        return None
+
+
+def colima_content(path, base):
+    """Returns colima.yaml with the pools under its docker: key, every other line, comment and key kept byte for byte:
+    a value on the key's line (docker: {} or a JSON flow map) is merged; a nested block gets its
+    default-address-pools replaced (with its own indented lines), else one line added at the block's indentation; no
+    key, one docker: line added. Refuses what it cannot read by indentation (a tab, an anchor, an alias, a tag, more
+    than one document, a sub-key it cannot delimit), with the line to set by hand; the result is read back the same
+    way before it is returned."""
+    try:
+        with open(path, encoding='utf-8', newline='') as handle:
+            lines = yaml_lines(handle.read())
     except OSError as error:
         raise Refused(f'cannot read {path} ({error.strerror}): start Colima once (colima start), then again') from error
-    manual = f'set it by hand under docker: in {path}: {POOLS_KEY}: {json.dumps(pools_value(base))}'
-    for index, line in enumerate(lines):
-        found = re.match(r'^docker:\s*(.*?)\s*$', line)
-        if not found:
-            continue
-        value = re.sub(r'\s+#.*$', '', found.group(1))
-        if not value:
-            block = [item for item in lines[index + 1 :] if item.strip() and not item.lstrip().startswith('#')]
-            if block and block[0][:1].isspace():
-                raise Refused(f'the docker: key of {path} is a block this script does not edit; {manual}')
-            value = '{}'
+    pools = json.dumps(pools_value(base))
+    manual = f'set it by hand under docker: in {path}: {POOLS_KEY}: {pools}'
+    newline = next((line[len(bare(line)) :] for line in lines if line != bare(line)), '\n')
+    try:
+        where = colima_docker(lines)
+    except Unreadable as error:
+        raise Refused(f'{path} is not in a form this script edits ({error}); {manual}') from error
+    if where is None:
+        if lines and lines[-1] == bare(lines[-1]):
+            lines[-1] += newline
+        lines.append('docker: ' + json.dumps({POOLS_KEY: pools_value(base)}) + newline)
+    elif where[0] == 'flow':
+        head, value = where[1], where[2]
         try:
             data = json.loads(value)
         except ValueError as error:
@@ -1185,9 +1343,22 @@ def colima_content(path, base):
         if not isinstance(data, dict):
             raise Refused(f'the docker: key of {path} is not a mapping; {manual}')
         data[POOLS_KEY] = pools_value(base)
-        lines[index] = 'docker: ' + json.dumps(data)
-        return '\n'.join(lines) + '\n'
-    return '\n'.join(lines + ['docker: ' + json.dumps({POOLS_KEY: pools_value(base)})]) + '\n'
+        text = bare(lines[head])
+        key = DOCKER_KEY.match(text).group(0)
+        comment = YAML_COMMENT.search(text[len(key) :])
+        tail = comment.group(0) if comment else ''
+        lines[head] = key + ' ' + json.dumps(data) + tail + lines[head][len(text) :]
+    else:
+        head, size, span = where[1], where[2], where[3]
+        line = ' ' * size + f'{POOLS_KEY}: {pools}' + newline
+        if span is None:
+            lines.insert(head + 1, line)
+        else:
+            lines[span[0] : span[1]] = [line]
+    content = ''.join(lines)
+    if colima_pools(content) != pools_value(base):
+        raise Refused(f'{path} does not read back with the new pools; {manual}')
+    return content
 
 
 def writable(path):
@@ -1309,11 +1480,27 @@ def confirm_restart(plan, yes):
     return True
 
 
+def colima_written(path, base):
+    """Reads the pools back from the colima.yaml just written, by indentation; True when they are the new ones, else
+    an error printed (nothing restarts)."""
+    try:
+        with open(path, encoding='utf-8', newline='') as handle:
+            found = colima_pools(handle.read())
+    except OSError:
+        found = None
+    if found == pools_value(base):
+        return True
+    print(f'error: {path} does not read back with the pool {base}; Colima was not restarted', file=sys.stderr)
+    return False
+
+
 def write_pool(plan):
     """Writes the pool of a plan (directly or through sudo) and restarts the engine; returns the exit code."""
     target, base, restart, kind = plan['target'], plan['base'], plan['restart'], plan['kind']
     if plan['direct']:
         write_file(target, plan['content'])
+        if kind == 'colima' and not colima_written(target, base):
+            return 1
     else:
         print(f'sudo asks for the administrator password to write {target}')
         sudo_write(target, plan['content'])

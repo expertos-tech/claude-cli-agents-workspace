@@ -37,16 +37,20 @@ def save(state):
 
 
 def configured_pools():
-    """Returns the pools the fake restart reads: from the daemon.json of the test, else from its colima.yaml."""
+    """Returns the pools the fake restart reads: from the daemon.json of the test, else from its colima.yaml (a
+    docker: line in JSON, or the default-address-pools line of a nested docker: block)."""
     daemon = os.environ.get('AIWP_NET_DAEMON_JSON', '')
     if daemon and os.path.exists(daemon):
         with open(daemon, encoding='utf-8') as handle:
             return json.load(handle).get('default-address-pools')
     colima = os.path.join(os.environ.get('AIWP_NET_COLIMA_DIR', ''), 'default', 'colima.yaml')
     with open(colima, encoding='utf-8') as handle:
-        for line in handle:
-            if line.startswith('docker:'):
+        for full in handle:
+            line = full.split(' #')[0]
+            if line.startswith('docker:') and line[len('docker:') :].strip():
                 return json.loads(line[len('docker:') :]).get('default-address-pools')
+            if line.startswith(' ') and line.lstrip().startswith('default-address-pools:'):
+                return json.loads(line.partition(':')[2])
     return None
 
 

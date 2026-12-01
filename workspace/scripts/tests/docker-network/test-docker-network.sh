@@ -605,6 +605,53 @@ test_setup_writes_colima_config() {
   not_called sudo
 }
 
+test_setup_writes_a_nested_colima_block() {
+  fixture
+  export AIWP_NET_ENGINE=colima
+  unset AIWP_NET_DAEMON_JSON
+  local yaml="$T/colima/default/colima.yaml"
+  printf '# Colima\ncpu: 2\ndocker:  # daemon.json\n  features:\n    buildkit: true\n  # mirrors\n  registry-mirrors: []\nvmType: vz\n' >"$yaml"
+  cp "$yaml" "$T/before.yaml"
+  run_mod setup --yes
+  rc_is 0
+  has "written: $yaml"
+  diff <(grep -v '^  default-address-pools: ' "$yaml") "$T/before.yaml" >/dev/null; check "every other line kept" $?
+  [ "$(sed -n 4p "$yaml")" = '  default-address-pools: [{"base": "10.213.0.0/16", "size": 24}]' ]
+  check "the pools added at the block's indentation" $?
+  called restart
+  # The pools already there as a block list: replaced, with their own lines.
+  printf 'docker:\n  default-address-pools:\n    - base: 192.168.0.0/16\n      size: 24\n  debug: true\n' >"$yaml"
+  : >"$T/calls"
+  engine 'null' '[]'
+  run_mod setup --yes
+  rc_is 0
+  [ "$(cat "$yaml")" = "$(printf 'docker:\n  default-address-pools: [{"base": "10.213.0.0/16", "size": 24}]\n  debug: true')" ]
+  check "the old block list replaced" $?
+  called restart
+}
+
+test_setup_and_fix_refuse_a_colima_yaml_they_cannot_read() {
+  fixture
+  export AIWP_NET_ENGINE=colima
+  unset AIWP_NET_DAEMON_JSON
+  local yaml="$T/colima/default/colima.yaml"
+  printf 'docker:\n  features: &f\n    buildkit: true\n' >"$yaml"
+  cp "$yaml" "$T/before.yaml"
+  run_mod setup --yes
+  rc_is 1
+  has "an anchor, an alias, a tag or a merge key"
+  has "set it by hand under docker: in $yaml: default-address-pools: [{\"base\": \"10.213.0.0/16\", \"size\": 24}]"
+  cmp -s "$yaml" "$T/before.yaml"; check "left as it was" $?
+  not_called restart
+  printf 'docker:\n\tdebug: true\n' >"$yaml"
+  incident 'null'
+  run_mod fix --yes
+  rc_is 1
+  has "it indents with a tab"
+  has "nothing changed"
+  not_called restart
+}
+
 test_setup_refuses_a_broken_daemon_json() {
   fixture
   mkdir -p "$T/etc"
