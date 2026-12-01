@@ -186,12 +186,23 @@ class TestStart(Base):
         self.assertEqual(
             (self.folder('tool') / 'build' / 'tool' / 'app.package').read_text().strip(), 'built ./cmd/app'
         )
+        # The real go build wrote its telemetry to ~/.config/go: its configuration folder is the playground's, the
+        # person's go env file still read; the app itself runs with the caller's.
+        built = (self.folder('tool') / 'build' / 'tool' / 'app.env').read_text().splitlines()
+        self.assertIn(f'XDG_CONFIG_HOME={self.folder("tool") / "config"}', built)
+        self.assertIn(f'GOENV={Path.home() / ".config" / "go" / "env"}', built)
+        self.assertNotEqual(body['env'].get('XDG_CONFIG_HOME'), str(self.folder('tool') / 'config'))
         code, out = self.start('svc')
         self.assertEqual(code, 0, out)
         self.assertIn('download: maven 3.9.9', out)
+        # Adoptium's release name, as Java reports it (its semver made the label 21.0.5_100000011.0.LTS).
+        self.assertIn('started: svc java 21.0.5.1_11 http://127.0.0.1:', out)
         body = json.loads(get(self.port('svc', 'svc')))
         self.assertEqual(body['argv'][1:], ['-jar', str(self.folder('svc') / 'app' / 'svc' / 'target' / 'app-1.0.jar')])
         self.assertEqual(body['env']['SERVER_ADDRESS'], '127.0.0.1')
+        # The real Spring Boot app wrote Tomcat's work folder to /tmp: java.io.tmpdir is the playground's.
+        options = body['env']['JAVA_TOOL_OPTIONS']
+        self.assertEqual(options, f'-Djava.io.tmpdir={self.folder("svc") / "tmp"} -XX:-UsePerfData')
         code, out = self.start('static')
         self.assertEqual(code, 0, out)
         self.assertIn('<h1>static</h1>', get(self.port('static', 'web')))
@@ -267,12 +278,31 @@ class TestStart(Base):
         code, out = run_main(['status', '--root', str(self.root), '--folder', str(self.folder('shop'))], self.env)
         self.assertIn('playground: w/shop partial ports=web:', out)
 
-    def test_an_app_on_every_interface_is_named(self):
-        """An app that binds every interface itself: an attention: line."""
+    def test_an_app_on_every_interface_is_refused_and_stopped(self):
+        """An app that binds 0.0.0.0 itself: refused, killed at once, named with how to bind 127.0.0.1; exit 1."""
         self.env['FAKE_WIDE'] = '1'
         code, out = self.start('bare')
+        self.assertEqual(code, 1, out)
+        port = self.port('bare', 'app')
+        self.assertIn(f'failed: app: refused: it listens on 0.0.0.0:{port}, beyond this machine', out)
+        self.assertIn('stopped at once. Make it bind 127.0.0.1: read the HOST variable the playground sets', out)
+        self.assertNotIn('started: app', out)
+        self.assertFalse(pg.port_answers(port))
+        self.assertEqual(self.state('bare')['services'][0]['pid'], 0)
+        code, out = run_main(['status', '--root', str(self.root), '--folder', str(self.folder('bare'))], self.env)
+        self.assertIn('playground: w/bare stopped ports=-', out)
+
+    def test_an_app_on_127_0_0_1_is_kept(self):
+        """An app that binds 127.0.0.1 passes the check and keeps running; its bind variables are all 127.0.0.1."""
+        code, out = self.start('api')
         self.assertEqual(code, 0, out)
-        self.assertIn('attention: app listens on every interface', out)
+        self.assertNotIn('refused', out)
+        env = json.loads(get(self.port('api', 'api')))['env']
+        port = str(self.port('api', 'api'))
+        for name in ('HOST', 'BIND', 'BIND_ADDRESS', 'SERVER_HOST', 'FLASK_RUN_HOST', 'UVICORN_HOST'):
+            self.assertEqual(env[name], '127.0.0.1', name)
+        self.assertEqual((env['UVICORN_PORT'], env['GUNICORN_CMD_ARGS']), (port, f'--bind 127.0.0.1:{port}'))
+        self.assertNotIn('HOSTNAME', {key for key, value in env.items() if value == '127.0.0.1'})
 
     def test_a_port_that_never_answers_and_a_missing_command(self):
         """An app that runs but never answers fails after the wait; an app with no start command fails."""
@@ -461,10 +491,16 @@ class TestSources(unittest.TestCase):
             pg.go_artifact(self.fetcher, '', ('linux', 'x64'))
 
     def test_java_maven_postgres(self):
-        """Temurin with no asset, Maven with no release, PostgreSQL of a major missing or with none."""
+        """Temurin with no asset or no release name, Maven with no release, PostgreSQL of a major missing or none."""
         self.put(pg.ADOPTIUM.format(feature='17', arch='aarch64', os='mac'), '[]')
         with self.assertRaisesRegex(pg.PlaygroundError, 'no Temurin JDK 17'):
             pg.java_artifact(self.fetcher, '17', ('darwin', 'arm64'))
+        package = {'binary': {'package': {'link': 'https://example.com/j.tar.gz', 'checksum': 'ee'}}}
+        self.put(
+            pg.ADOPTIUM.format(feature='11', arch='x64', os='linux'),
+            json.dumps([{**package, 'version': {'semver': '11.0.9+1'}}]),
+        )
+        self.assertEqual(pg.java_artifact(self.fetcher, '11', ('linux', 'x64')).version, '11.0.9_1')
         self.put(pg.MAVEN_BASE + 'maven-metadata.xml', '<version>2.0.0</version>')
         with self.assertRaisesRegex(pg.PlaygroundError, 'no Maven 3 release'):
             pg.maven_artifact(self.fetcher)
@@ -772,16 +808,198 @@ class TestProcesses(unittest.TestCase):
         ):
             self.assertEqual(pg.stop(folder), [])
 
-    def test_listening_and_folders(self):
-        """/proc/net read for a socket on every interface; read-only trees removed; folder checks."""
+    def test_listeners_on_linux(self):
+        """/proc/net/tcp and tcp6 matched to the sockets of /proc/<pid>/fd: loopback kept, the rest wide."""
         folder = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, folder)
+        fd = folder / 'proc' / '42' / 'fd'
+        fd.mkdir(parents=True)
+        for number, target in enumerate(('socket:[101]', 'socket:[102]', 'socket:[103]', 'socket:[104]', '/dev/null')):
+            os.symlink(target, fd / str(number))
+        (fd / '9').mkdir()  # an entry readlink refuses, as a descriptor closed since the listing: the rest still read
+        (folder / 'proc' / '43').mkdir()
+        head = '  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n'
+        row = '   {}: {}:{} 00000000:0000 {} 00000000:00000000 00:00000000 00000000  1000        0 {} 1\n'
         tcp = fixtures.write(
             folder / 'tcp',
-            'head\n0: 0100007F:1F90 00000000:0000 0A\n1: 00000000:1F91 x 0A\nbad\n2: 00000000:1F92 x 01\n',
+            head
+            + row.format(0, '0100007F', '1F90', '0A', '101')
+            + row.format(1, '00000000', '1F91', '0A', '102')
+            + row.format(2, '00000000', '1F92', '01', '103')
+            + row.format(3, '00000000', '1F93', '0A', '999')
+            + 'short line\n',
         )
-        with mock.patch.object(pg, 'PROC_NET', (str(tcp), str(folder / 'none'))):
-            self.assertEqual([pg.listens_wide(port) for port in (8080, 8081, 8082)], [False, True, False])
+        ipv6 = {'::1': '00000000000000000000000001000000', '::ffff:127.0.0.1': '0000000000000000FFFF00000100007F'}
+        tcp6 = fixtures.write(
+            folder / 'tcp6',
+            head
+            + row.format(0, ipv6['::1'], '0050', '0A', '103')
+            + row.format(1, ipv6['::ffff:127.0.0.1'], '0051', '0A', '104')
+            + row.format(2, '0' * 32, '0052', '0A', '101'),
+        )
+        with (
+            mock.patch.object(pg, 'PROC', folder / 'proc'),
+            mock.patch.object(pg, 'PROC_NET', (str(tcp), str(tcp6), str(folder / 'none'))),
+        ):
+            found = pg.listeners([42, 43])
+            self.assertIn((pg.ipaddress.ip_address('127.0.0.1'), 8080), found)
+            self.assertIn((pg.ipaddress.ip_address('::1'), 80), found)
+            self.assertEqual(pg.wide_listeners([42, 43]), ['0.0.0.0:8081', '[::]:82'])
+            self.assertEqual(pg.listeners([]), [])
+        self.assertEqual(str(pg.proc_address('0100007F')), '127.0.0.1')
+        # The real /proc: a socket of this process on 127.0.0.1 is seen, and it is loopback.
+        with socket.socket() as server:
+            server.bind(('127.0.0.1', 0))
+            server.listen()
+            port = server.getsockname()[1]
+            self.assertIn((pg.ipaddress.ip_address('127.0.0.1'), port), pg.listeners([os.getpid()]))
+            self.assertNotIn(port, [int(item.rsplit(':', 1)[1]) for item in pg.wide_listeners([os.getpid()])])
+        self.assertIn(os.getpid(), pg.session_pids(os.getsid(0)))
+
+    def test_listeners_on_macos(self):
+        """No /proc: lsof names the sockets, ps the process group; lsof missing is an error, never a pass."""
+        lsof = 'p42\nf5\nn*:3000\nf6\nn127.0.0.1:5432\nn[::1]:80\nn[fe80::1%en0]:81\nnbroken\n'
+        with (
+            mock.patch.object(pg, 'PROC', Path('/nonexistent-proc')),
+            mock.patch.object(pg.subprocess, 'run', return_value=mock.Mock(stdout=lsof)) as run,
+        ):
+            self.assertEqual(pg.wide_listeners([42, 43]), ['*:3000', '[fe80::1]:81'])
+            self.assertIn('42,43', run.call_args[0][0])
+        ps = '  42  42\n  43  42\n  44  7\n bad\n'
+        with (
+            mock.patch.object(pg, 'PROC', Path('/nonexistent-proc')),
+            mock.patch.object(pg.subprocess, 'run', return_value=mock.Mock(stdout=ps)),
+        ):
+            self.assertEqual(pg.session_pids(42), [42, 43])
+        with (
+            mock.patch.object(pg, 'PROC', Path('/nonexistent-proc')),
+            mock.patch.object(pg.subprocess, 'run', side_effect=OSError('no lsof')),
+        ):
+            self.assertEqual(pg.session_pids(42), [42])
+            with self.assertRaisesRegex(pg.PlaygroundError, 'cannot be seen'):
+                pg.wide_listeners([42])
+
+    def test_check_loopback_and_recheck(self):
+        """A unit that cannot be checked is killed; the final pass kills a unit and a stray process gone wide."""
+        root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, root)
+        server = fixtures.write(root / 'fake-server.py', fixtures.FAKE_SERVER)
+
+        def serve(wide):
+            """A fake server in its own session, on a free port; returns (process, port)."""
+            port = pg.free_port()
+            env = {**os.environ, 'PORT': str(port), **({'FAKE_WIDE': '1'} if wide else {})}
+            process = subprocess.Popen(
+                [pg.sys.executable, '-I', str(server)], env=env, stdout=subprocess.DEVNULL, start_new_session=True
+            )
+            self.addCleanup(process.wait)
+            self.addCleanup(lambda: process.poll() is None and process.kill())
+            deadline = time.monotonic() + 10
+            while not pg.port_answers(port) and time.monotonic() < deadline:
+                time.sleep(0.1)
+            return process, port
+
+        process, _ = serve(False)
+        unit = pg.Unit('db', 'postgres', {})
+        unit.pid = process.pid
+        with mock.patch.object(pg, 'wide_listeners', side_effect=pg.PlaygroundError('lsof: gone')):
+            with self.assertRaisesRegex(pg.WideListener, 'lsof: gone; stopped at once'):
+                pg.check_loopback(unit)
+        self.assertEqual(process.wait(5), -signal.SIGKILL)
+        pg.check_loopback(pg.Unit('none', 'node', {}))
+        kept, kept_port = serve(False)
+        wide, wide_port = serve(True)
+        stray, stray_port = serve(True)
+        units = []
+        for name, child in (('kept', kept), ('wide', wide)):
+            units.append(pg.Unit(name, 'node', {}))
+            units[-1].pid = child.pid
+        state = {}
+        out = io.StringIO()
+        with (
+            contextlib.redirect_stdout(out),
+            mock.patch.object(pg, 'processes_inside', return_value=[kept.pid, stray.pid]),
+        ):
+            failed = pg.recheck(root, units, state)
+        self.assertEqual(failed, ['wide', f'process {stray.pid}'])
+        self.assertIn(f'failed: wide: refused: it listens on 0.0.0.0:{wide_port}', out.getvalue())
+        self.assertIn(f'failed: process {stray.pid} of the playground: refused: it listens on 0.0.0.0:', out.getvalue())
+        self.assertEqual((wide.wait(5), stray.wait(5)), (-signal.SIGKILL, -signal.SIGKILL))
+        self.assertTrue(pg.port_answers(kept_port))
+        self.assertFalse(pg.port_answers(wide_port) or pg.port_answers(stray_port))
+        self.assertEqual([entry['pid'] for entry in state['services']], [0])
+        with (
+            contextlib.redirect_stdout(io.StringIO()) as said,
+            mock.patch.object(pg, 'processes_inside', return_value=[kept.pid + 100000]),
+            mock.patch.object(pg, 'wide_listeners', side_effect=[[], pg.PlaygroundError('x')]),
+            mock.patch.object(pg, 'kill_now') as kill,
+        ):
+            self.assertEqual(pg.recheck(root, units[:1], {}), [f'process {kept.pid + 100000}'])
+        kill.assert_called_once_with(kept.pid + 100000)
+        self.assertIn('an address it cannot see', said.getvalue())
+
+    def test_bind_variables_and_arguments(self):
+        """HOST and PORT always; the runtime's own unless declared; wildcards to 127.0.0.1; http.server --bind."""
+        env = pg.bind_env(
+            'node',
+            {'BIND': 'unix:/x', 'HOSTNAME': '0.0.0.0'},
+            {'BIND': 'unix:/x', 'HOSTNAME': '0.0.0.0', 'HOST': 'example.com', 'LISTEN': '[::]:80', 'A': 'db:0.0.0.0'},
+            4000,
+        )
+        self.assertEqual(
+            (env['HOST'], env['PORT'], env['BIND'], env['HOSTNAME']), ('127.0.0.1', '4000', 'unix:/x', '127.0.0.1')
+        )
+        self.assertEqual(
+            (env['LISTEN'], env['A'], env['NITRO_PORT'], env['SERVER_HOST']),
+            ('127.0.0.1:80', 'db:0.0.0.0', '4000', '127.0.0.1'),
+        )
+        self.assertNotIn('UVICORN_HOST', env)
+        env = pg.bind_env('python', {'GUNICORN_CMD_ARGS': '--workers 2'}, {'GUNICORN_CMD_ARGS': '--workers 2'}, 9)
+        self.assertEqual((env['GUNICORN_CMD_ARGS'], env['FLASK_RUN_PORT']), ('--workers 2', '9'))
+        env = pg.bind_env('java', {'SERVER_PORT': '7'}, {'SERVER_PORT': '7', 'HOSTNAME': 'my-laptop'}, 9)
+        self.assertEqual(
+            (env['SERVER_PORT'], env['QUARKUS_HTTP_HOST'], env['HOSTNAME']), ('7', '127.0.0.1', 'my-laptop')
+        )
+        self.assertEqual(
+            pg.bind_arguments(['python', '-m', 'http.server', '8000']),
+            ['python', '-m', 'http.server', '--bind', '127.0.0.1', '8000'],
+        )
+        for words in (['python', '-m', 'http.server', '-b', '::1'], ['python', 'app.py'], ['python', '-m']):
+            self.assertEqual(pg.bind_arguments(words), words)
+
+    def test_files_of_the_toolchains_stay_in_the_folder(self):
+        """Go's configuration folder and the JVM's temporary folder inside the playground; the person's files read."""
+        home = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, home)
+        folder = home / 'pg folder'
+        env = pg.go_build_env({'HOME': str(home)}, folder, 'linux')
+        self.assertEqual(
+            env,
+            {
+                'GOENV': str(home / '.config' / 'go' / 'env'),
+                'XDG_CONFIG_HOME': str(folder / 'config'),
+                'NETRC': str(home / '.netrc'),
+            },
+        )
+        fixtures.write(home / 'xdg' / 'git' / 'config', '[user]\n')
+        env = pg.go_build_env({'HOME': str(home), 'XDG_CONFIG_HOME': str(home / 'xdg'), 'NETRC': '/n'}, folder, 'linux')
+        self.assertEqual((env['GOENV'], env['NETRC']), (str(home / 'xdg' / 'go' / 'env'), '/n'))
+        self.assertEqual(env['GIT_CONFIG_GLOBAL'], str(home / 'xdg' / 'git' / 'config'))
+        fixtures.write(home / '.gitconfig', '[user]\n')
+        env = pg.go_build_env({'HOME': str(home), 'GOENV': 'off'}, folder, 'darwin')
+        self.assertEqual((env['GOENV'], env['HOME']), ('off', str(folder / 'home')))
+        self.assertEqual(env['GIT_CONFIG_GLOBAL'], str(home / '.gitconfig'))
+        self.assertNotIn(
+            'GIT_CONFIG_GLOBAL', pg.go_build_env({'HOME': str(home), 'GIT_CONFIG_GLOBAL': '/g'}, folder, 'darwin')
+        )
+        self.assertEqual(
+            pg.java_options(folder, ' -Xmx1g '), f'-Xmx1g "-Djava.io.tmpdir={folder / "tmp"}" -XX:-UsePerfData'
+        )
+
+    def test_folders(self):
+        """Read-only trees removed; folder checks."""
+        folder = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, folder)
         tree = folder / 'ro' / 'sub'
         tree.mkdir(parents=True)
         (tree / 'f').write_text('x')

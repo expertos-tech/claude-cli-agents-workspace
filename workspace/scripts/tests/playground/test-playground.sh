@@ -216,6 +216,30 @@ test_a_checksum_mismatch_is_refused() {
   rc_is 0
 }
 
+# Processes that listen on every interface (FAKE_WIDE: the fake servers bind 0.0.0.0) are refused and killed at once,
+# each named with how to bind 127.0.0.1; nothing is left listening.
+test_a_wide_listener_is_refused_and_stopped() {
+  fixture
+  local folder="$R/tmp/playground/$W/shop" web db
+  OUT="$(cd "$R" && FAKE_WIDE=1 bash scripts/aiwp-cmds.sh playground "$W/shop" 2>&1)"
+  RC=$?
+  rc_is 1
+  web="$(port_of "$folder" web)"
+  db="$(port_of "$folder" db)"
+  has "failed: db: refused: it listens on 0.0.0.0:$db, beyond this machine"
+  has "a defect of the playground to report"
+  has "failed: web: refused: it listens on 0.0.0.0:$web, beyond this machine"
+  has "Make it bind 127.0.0.1: read the HOST variable the playground sets (127.0.0.1)"
+  hasnt "started: web"
+  ! curl -fsS "http://127.0.0.1:$web/" >/dev/null 2>&1; check "the app was stopped" $?
+  nothing_runs_in "$folder"; check "nothing left running" $?
+  run playground --status "$W/shop"
+  has "playground: $W/shop stopped ports=-"
+  run playground --destroy "$W/shop"
+  rc_is 0
+  absent "$folder"
+}
+
 test_usage_and_refusals() {
   fixture
   run --help

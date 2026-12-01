@@ -93,6 +93,7 @@ GO = sh(
     'out=""; while [ $# -gt 0 ]; do [ "$1" = -o ] && out="$2"; last="$1"; shift; done\n'
     f'cp "$(dirname "$0")/fake-server.py" "$(dirname "$out")/" && printf \'#!/bin/sh\\n{serve()}\' > "$out"\n'
     'chmod 755 "$out"; echo "built $last" > "$out.package"\n'
+    'printf "XDG_CONFIG_HOME=%s\\nGOENV=%s\\n" "$XDG_CONFIG_HOME" "$GOENV" > "$out.env"\n'
 )
 MVN = sh('mkdir -p target && echo jar > target/app-1.0.jar && echo jar > target/app-1.0-sources.jar\n')
 MVNW = sh('mkdir -p target && echo jar > target/svc.jar\n')
@@ -184,7 +185,8 @@ def build_mirror(mirror):
     asset = [
         {
             'binary': {'package': {'link': link, 'checksum': sha(jdk), 'name': 'OpenJDK21U-jdk_x64_linux.tar.gz'}},
-            'version': {'semver': '21.0.5+11'},
+            'release_name': 'jdk-21.0.5.1+11',
+            'version': {'semver': '21.0.5+100000011.0.LTS'},
         }
     ]
     write(

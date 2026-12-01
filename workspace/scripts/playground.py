@@ -5,8 +5,9 @@ port of 127.0.0.1, from a temporary folder tmp/playground/<work>/<clone>/ (a tas
 (the final stack, from projects/<repo> as it is checked out). Its runtimes and services (a database, for example) are
 portable versions downloaded into that folder from their official sources over https, each verified against its
 published checksum (a mismatch is refused and nothing of the file is kept); its dependencies are installed there too
-(npm, pip, Go, Maven and Gradle caches, TMPDIR and XDG_CACHE_HOME all point inside the folder). Nothing is installed
-on the machine. The app loses Docker's isolation: it sees the machine's network.
+(npm, pip, Go, Maven and Gradle caches, TMPDIR, XDG_CACHE_HOME, the JVM's java.io.tmpdir and the Go toolchain's
+configuration folder all point inside the folder; the JVM writes no hsperfdata file). Nothing is installed on the
+machine. The app loses Docker's isolation: it sees the machine's network.
 
 Usage: python3 -I playground.py start --root <workspace> --source <folder> --folder <playground> --target <label>
                                       [-- <docker compose options>...]
@@ -37,14 +38,22 @@ start   Reads the services of the project: docker compose config --format json i
           anything else     left out and named (mysql, redis, rabbitmq...: no official portable build to verify).
         Versions follow the image tags (node:20 -> the newest Node.js 20; postgres:16 -> PostgreSQL 16), else the
         current default. The environment of each app is compose's (env files included) with the host name of each
-        service started rewritten to 127.0.0.1 and its port to the playground's (DATABASE_URL, DB_HOST, DB_PORT...),
-        plus PORT and HOST. Services start first, then the apps in the order of depends_on; each is waited for on its
-        port. Each process runs in its own process group, its log in <playground>/logs/, its pid in
-        <playground>/playground.json. Everything the playground starts binds 127.0.0.1; an app that binds every
-        interface itself is named with an attention: line. Running again restarts it; downloads already verified
-        are kept. Prints "started: <service> <runtime> <address>", "left out: <service> (<image>): <why>",
-        "failed: <service>: <why>". Exit 0 when every service started or was left out by design, 1 when one failed
-        (the others keep running; stop them with stop).
+        service started rewritten to 127.0.0.1 and its port to the playground's (DATABASE_URL, DB_HOST, DB_PORT...).
+        Each app is told to listen on 127.0.0.1: PORT and HOST always; BIND, BIND_ADDRESS, BIND_HOST,
+        LISTEN_ADDRESS, SERVER_HOST, APP_HOST and its runtime's own (Node.js HOSTNAME, NITRO_HOST, NITRO_PORT; Python
+        FLASK_RUN_HOST, FLASK_RUN_PORT, UVICORN_HOST, UVICORN_PORT, GUNICORN_CMD_ARGS=--bind; Java SERVER_ADDRESS,
+        SERVER_PORT, QUARKUS_HTTP_HOST, QUARKUS_HTTP_PORT, MICRONAUT_SERVER_HOST, MICRONAUT_SERVER_PORT) unless
+        the app's environment sets them; any variable holding 0.0.0.0 or :: (with or without a port) and any
+        0.0.0.0 or :: of the start command get 127.0.0.1; python -m http.server gets --bind 127.0.0.1. Services
+        start first, then the apps in the order of depends_on; each is waited for on its port. Then the TCP sockets
+        each process of the playground listens on are checked (Linux /proc/net/tcp and tcp6 matched to the
+        processes' sockets; macOS lsof): a socket on anything but 127.0.0.0/8 or ::1 stops that service at once
+        (SIGKILL) and fails it, naming the address and how to make it bind 127.0.0.1; the check runs again once
+        everything started. Each process runs in its own process group, its log in <playground>/logs/, its pid in
+        <playground>/playground.json. Running again restarts it; downloads already verified are kept. Prints
+        "started: <service> <runtime> <address>", "left out: <service> (<image>): <why>", "failed: <service>:
+        <why>". Exit 0 when every service started or was left out by design, 1 when one failed (the others keep
+        running; stop them with stop).
 stop    Stops every process of the playground: SIGTERM to each process group, SIGKILL after 15 s, then any process
         still running from inside the folder. The folder stays (its logs); --delete removes it (close and the
         gate's merge do this through aiwp-cmds.sh).
@@ -61,6 +70,7 @@ Exit: 0 ok; 1 failed or refused; 2 usage error.
 """
 
 import hashlib
+import ipaddress
 import json
 import os
 import platform
@@ -163,6 +173,21 @@ RUNTIME_COMMANDS = {
     'java': {'java'},
 }
 SHELL_OPERATORS = ('&&', '||', ';', '|', '>', '<', '$')
+# The variables frameworks read for the address to listen on. Every app gets 127.0.0.1 in HOST, and in each other one
+# its environment does not set; a variable holding an address of every interface (0.0.0.0, ::) gets 127.0.0.1 instead.
+BIND_VARIABLES = ('BIND', 'BIND_ADDRESS', 'BIND_HOST', 'LISTEN_ADDRESS', 'SERVER_HOST', 'APP_HOST')
+RUNTIME_BIND_VARIABLES = {
+    'node': ('HOSTNAME', 'NITRO_HOST'),
+    'python': ('FLASK_RUN_HOST', 'UVICORN_HOST'),
+    'java': ('SERVER_ADDRESS', 'QUARKUS_HTTP_HOST', 'MICRONAUT_SERVER_HOST'),
+}
+# The variables of the port they read with them, set to the playground's port when the environment does not set them.
+RUNTIME_PORT_VARIABLES = {
+    'node': ('NITRO_PORT',),
+    'python': ('FLASK_RUN_PORT', 'UVICORN_PORT'),
+    'java': ('SERVER_PORT', 'QUARKUS_HTTP_PORT', 'MICRONAUT_SERVER_PORT'),
+}
+WILDCARD_ADDRESS = re.compile(r'(0\.0\.0\.0|::|\[::\])(:\d+)?')
 # The processes started by this run, kept referenced while it lasts (they outlive it, in their own sessions).
 LAUNCHED = []
 
@@ -230,21 +255,99 @@ def port_answers(port):
         return False
 
 
-def listens_wide(port):
-    """Tells whether a socket listens on <port> of every interface (0.0.0.0 or ::), from /proc/net (Linux)."""
-    for name in PROC_NET:
-        try:
-            lines = Path(name).read_text(encoding='ascii').splitlines()[1:]
-        except OSError:
-            continue
-        for line in lines:
-            parts = line.split()
-            if len(parts) < 4 or parts[3] != '0A':
+def proc_address(text):
+    """Returns the address of a /proc/net/tcp{,6} field (hex, each 32-bit word in host order, little-endian here)."""
+    raw = bytes.fromhex(text)
+    return ipaddress.ip_address(b''.join(raw[index : index + 4][::-1] for index in range(0, len(raw), 4)))
+
+
+def loopback(address):
+    """Tells whether an address (an ipaddress object, or '*' for every interface) is of this machine only."""
+    if address == '*':
+        return False
+    mapped = getattr(address, 'ipv4_mapped', None)
+    return (mapped or address).is_loopback
+
+
+def session_pids(leader):
+    """Returns the pids of the processes a playground process started: its session (Linux) or its process group (no
+    /proc: ps), the leader included while it runs."""
+    found = []
+    if PROC.is_dir():
+        for entry in PROC.iterdir():
+            if not entry.name.isdigit():
                 continue
-            address, _, hex_port = parts[1].partition(':')
-            if int(hex_port, 16) == port and set(address) == {'0'}:
-                return True
-    return False
+            try:
+                fields = (entry / 'stat').read_text(encoding='ascii').rsplit(')', 1)[1].split()
+            except (OSError, IndexError):
+                continue
+            if int(fields[3]) == leader:
+                found.append(int(entry.name))
+        return found
+    try:
+        out = subprocess.run(['ps', '-A', '-o', 'pid=,pgid='], capture_output=True, text=True, check=False).stdout
+    except OSError:
+        return [leader]
+    for line in out.splitlines():
+        words = line.split()
+        if len(words) == 2 and words[1] == str(leader) and words[0].isdigit():
+            found.append(int(words[0]))
+    return found
+
+
+def listeners(pids):
+    """Returns (address, port) of each TCP socket the processes <pids> listen on: /proc/net/tcp{,6} matched to the
+    sockets of /proc/<pid>/fd (Linux), else lsof (macOS). Raises PlaygroundError when they cannot be seen."""
+    if not pids:
+        return []
+    if PROC.is_dir():
+        inodes = set()
+        for pid in pids:
+            try:
+                fds = list((PROC / str(pid) / 'fd').iterdir())
+            except OSError:
+                continue
+            for fd in fds:
+                try:
+                    link = os.readlink(fd)
+                except OSError:
+                    continue  # closed since the listing: no socket of it listens now
+                if link.startswith('socket:['):
+                    inodes.add(link[len('socket:[') : -1])
+        found = []
+        for name in PROC_NET:
+            try:
+                lines = Path(name).read_text(encoding='ascii').splitlines()[1:]
+            except OSError:
+                continue
+            for line in lines:
+                parts = line.split()
+                if len(parts) > 9 and parts[3] == '0A' and parts[9] in inodes:
+                    address, _, port = parts[1].partition(':')
+                    found.append((proc_address(address), int(port, 16)))
+        return found
+    command = ['lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-a', '-p', ','.join(map(str, pids)), '-Fn']
+    try:
+        out = subprocess.run(command, capture_output=True, text=True, timeout=COMPOSE_TIMEOUT, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise PlaygroundError(f'the addresses it listens on cannot be seen (lsof: {error})') from error
+    found = []
+    for line in out.stdout.splitlines():
+        host, _, port = line[1:].rpartition(':')
+        if line.startswith('n') and port.isdigit():
+            host = host.strip('[]')
+            found.append(('*' if host == '*' else ipaddress.ip_address(host.split('%')[0]), int(port)))
+    return found
+
+
+def wide_listeners(pids):
+    """Returns '<address>:<port>' of each socket of <pids> that listens beyond this machine (not 127.0.0.0/8, ::1)."""
+    wide = []
+    for address, port in listeners(pids):
+        if not loopback(address):
+            shown = '*' if address == '*' else f'[{address}]' if address.version == 6 else str(address)
+            wide.append(f'{shown}:{port}')
+    return sorted(set(wide))
 
 
 # --- processes
@@ -500,6 +603,10 @@ def java_artifact(fetcher, hint, plat):
         link, checksum, version = package['link'], package['checksum'], data[0]['version']['semver']
     except (IndexError, KeyError, TypeError) as error:
         raise PlaygroundError(f'no Temurin JDK {feature} for this machine') from error
+    # The release name (jdk-21.0.13.1+2) is the version Java reports; semver turns a fourth number into the build.
+    release = str(data[0].get('release_name') or '')
+    if release.startswith('jdk-'):
+        version = release[len('jdk-') :]
     return Artifact('temurin', re.sub(r'[^A-Za-z0-9.]', '_', version), link, 'sha256', checksum)
 
 
@@ -1125,7 +1232,39 @@ def mapped_command(unit, accepted):
         words = parts
     if not words or os.path.basename(words[0]) not in accepted:
         return []
-    return [rewrite_word(word, unit.cport, unit.port, workdir) for word in words]
+    return bind_arguments([rewrite_word(word, unit.cport, unit.port, workdir) for word in words])
+
+
+def bind_arguments(words):
+    """Returns a command with --bind 127.0.0.1 added to python -m http.server, which listens on every interface
+    unless told otherwise (other commands keep their own default, 127.0.0.1, or read the variables of bind_env)."""
+    for index in range(len(words) - 1):
+        if words[index] == '-m' and words[index + 1] == 'http.server':
+            if not any(word in ('-b', '--bind') or word.startswith('--bind=') for word in words):
+                return [*words[: index + 2], '--bind', LOOPBACK, *words[index + 2 :]]
+    return words
+
+
+def bind_env(kind, declared, env, port):
+    """Returns <env> with the variables that make an app of <kind> listen on 127.0.0.1:<port>: HOST and PORT always;
+    the other bind and port variables of the runtime when the app's own environment (<declared>: compose's and the
+    Dockerfile's) does not set them; then every variable holding an address of every interface (0.0.0.0, ::, with or
+    without a port) rewritten to 127.0.0.1."""
+    env = dict(env)
+    for name in BIND_VARIABLES + RUNTIME_BIND_VARIABLES.get(kind, ()):
+        if not declared.get(name):
+            env[name] = LOOPBACK
+    for name in RUNTIME_PORT_VARIABLES.get(kind, ()):
+        if not declared.get(name):
+            env[name] = str(port)
+    if kind == 'python' and not declared.get('GUNICORN_CMD_ARGS'):
+        env['GUNICORN_CMD_ARGS'] = f'--bind {LOOPBACK}:{port}'
+    env.update({'PORT': str(port), 'HOST': LOOPBACK})
+    for name, value in env.items():
+        match = WILDCARD_ADDRESS.fullmatch(value.strip())
+        if match:
+            env[name] = LOOPBACK + (match.group(2) or '')
+    return env
 
 
 # --- running
@@ -1347,7 +1486,8 @@ def prepare_go(ctx, unit, app_dir):
     env = ctx.base_env(unit, [home / 'bin'])
     binary = ctx.folder / 'build' / unit.name / 'app'
     binary.parent.mkdir(parents=True, exist_ok=True)
-    ctx.step(unit, 'go build', [home / 'bin' / 'go', 'build', '-o', binary, go_package(unit)], app_dir, env)
+    build_env = {**env, **go_build_env(ctx.environ, ctx.folder, ctx.plat[0])}
+    ctx.step(unit, 'go build', [home / 'bin' / 'go', 'build', '-o', binary, go_package(unit)], app_dir, build_env)
     workdir = unit.app.final.workdir if unit.app.final else '/'
     words = declared_command(unit)
     if words and words[0] in ('/bin/sh', 'sh'):
@@ -1370,6 +1510,34 @@ def find_jar(app_dir):
     return max(jars, key=lambda jar: jar.stat().st_mtime)
 
 
+def java_options(folder, declared):
+    """Returns JAVA_TOOL_OPTIONS for every JVM of the playground (the build and the app): the app's own options, then
+    java.io.tmpdir inside the folder (the JVM ignores TMPDIR: Tomcat's work folder went to /tmp) and no hsperfdata
+    file (always /tmp/hsperfdata_<user>), last so they win."""
+    tmpdir = f'-Djava.io.tmpdir={folder / "tmp"}'
+    if any(character.isspace() for character in tmpdir):
+        tmpdir = f'"{tmpdir}"'
+    return ' '.join(part for part in (declared.strip(), tmpdir, '-XX:-UsePerfData') if part)
+
+
+def go_build_env(environ, folder, system):
+    """Returns the variables of a go build that keep the Go toolchain's own files (its telemetry counters, written to
+    the user's configuration folder) inside <folder>, while it still reads the person's go env file, .netrc and git
+    configuration (private modules): XDG_CONFIG_HOME (Linux) or HOME (macOS) inside the folder, the others pinned to
+    where they were."""
+    home = Path(environ.get('HOME') or Path.home())
+    xdg = Path(environ.get('XDG_CONFIG_HOME') or home / '.config')
+    user_config = home / 'Library' / 'Application Support' if system == 'darwin' else xdg
+    env = {'GOENV': environ.get('GOENV') or str(user_config / 'go' / 'env'), 'XDG_CONFIG_HOME': str(folder / 'config')}
+    env['NETRC'] = environ.get('NETRC') or str(home / '.netrc')
+    gitconfig = next((path for path in (home / '.gitconfig', xdg / 'git' / 'config') if path.is_file()), None)
+    if gitconfig and not environ.get('GIT_CONFIG_GLOBAL'):
+        env['GIT_CONFIG_GLOBAL'] = str(gitconfig)
+    if system == 'darwin':
+        env['HOME'] = str(folder / 'home')
+    return env
+
+
 def prepare_java(ctx, unit, app_dir):
     """Returns (argv, environment) of a Java app: the Temurin JDK, the project's mvnw or gradlew (else portable
     Maven), then java -jar."""
@@ -1390,6 +1558,7 @@ def prepare_java(ctx, unit, app_dir):
     else:
         raise Unavailable('a Gradle build with no wrapper (gradlew): no portable Gradle in the playground')
     env.update({'JAVA_HOME': str(java_home), 'SERVER_PORT': str(unit.port), 'SERVER_ADDRESS': LOOPBACK})
+    env['JAVA_TOOL_OPTIONS'] = java_options(ctx.folder, unit.env.get('JAVA_TOOL_OPTIONS', ''))
     ctx.step(unit, 'build', argv, app_dir, env)
     jar = find_jar(app_dir)
     words = mapped_command(unit, RUNTIME_COMMANDS['java'])
@@ -1539,19 +1708,53 @@ def start_unit(ctx, unit, state):
         cwd = copy_context(ctx, unit, unit.static_source or unit.context)
         prepare = {'node': prepare_node, 'python': prepare_python, 'go': prepare_go, 'java': prepare_java}
         argv, env = prepare.get(unit.kind, prepare_static)(ctx, unit, cwd)
-        env.update({'PORT': str(unit.port), 'HOST': LOOPBACK})
+        env = bind_env(unit.kind, unit.env, env, unit.port)
     ctx.launch(unit, argv, cwd, env, state)
     if after:
         after()
-    if unit.kind in SERVICE_PORTS:
-        unit.url = f'{LOOPBACK}:{unit.port}'
-    else:
-        unit.url = f'http://{LOOPBACK}:{unit.port}'
-        if listens_wide(unit.port):
-            say(
-                f'attention: {unit.name} listens on every interface (port {unit.port}): other machines of your '
-                'network can reach it; the app chooses that address, not the playground'
-            )
+    check_loopback(unit)
+    unit.url = f'{LOOPBACK}:{unit.port}' if unit.kind in SERVICE_PORTS else f'http://{LOOPBACK}:{unit.port}'
+
+
+class WideListener(PlaygroundError):
+    """A process of the playground that listens beyond this machine: it was stopped at once."""
+
+
+def check_loopback(unit):
+    """Refuses a unit whose processes listen on anything but 127.0.0.0/8 or ::1: kills its process group and session
+    at once (SIGKILL) and raises WideListener, naming the address and how to make the app bind 127.0.0.1."""
+    if not unit.pid:
+        return
+    try:
+        wide = wide_listeners(session_pids(unit.pid))
+    except PlaygroundError as error:
+        kill_now(unit.pid)
+        raise WideListener(f'{error}; stopped at once, so nothing is left listening unchecked') from error
+    if not wide:
+        return
+    kill_now(unit.pid)
+    how = (
+        'the playground gives it that address itself, so this is a defect of the playground to report'
+        if unit.kind in SERVICE_PORTS
+        else 'read the HOST variable the playground sets (127.0.0.1), or give its start command --host 127.0.0.1 '
+        "(or its framework's bind option), then run the playground again"
+    )
+    raise WideListener(
+        f'refused: it listens on {", ".join(wide)}, beyond this machine (other machines of your network could reach '
+        f'it); stopped at once. Make it bind 127.0.0.1: {how}'
+    )
+
+
+def kill_now(leader):
+    """Kills <leader>, its process group and every process of its session at once (SIGKILL), and reaps it."""
+    pids = {leader, *session_pids(leader)}
+    signal_group(leader, signal.SIGKILL)
+    for pid in sorted(pids):
+        try:
+            os.kill(pid, signal.SIGKILL)
+        except OSError:
+            pass
+    reap(leader)
 
 
 # --- state
@@ -1645,12 +1848,42 @@ def cmd_start(root, source, folder, target, compose_args, environ):
         record(state, unit)
         write_state(folder, state)
         say(f'started: {unit.name} {unit.version} {unit.url}')
+    failed += recheck(folder, [unit for unit in units if unit.pid and unit.name not in failed], state)
     write_state(folder, state)
     if not units:
         say('nothing to start: every service was left out')
     say(f'logs: {ctx.rel(folder / "logs")}')
     say("note: the app runs on this machine without Docker's isolation and sees its network")
     return EXIT_FAILED if failed else EXIT_OK
+
+
+def recheck(folder, started, state):
+    """Checks again, once everything started, that no process of the playground listens beyond this machine (a socket
+    opened after the port answered): each unit's session, then any process left from the folder in no session of
+    them. Each one found is killed at once and named; returns the names of the units that failed."""
+    failed = []
+    for unit in started:
+        try:
+            check_loopback(unit)
+        except WideListener as error:
+            failed.append(unit.name)
+            say(f'failed: {unit.name}: {error}')
+            unit.pid = 0
+            record(state, unit)
+    sessions = {unit.pid for unit in started if unit.pid}
+    known = {pid for leader in sessions for pid in session_pids(leader)}
+    for pid in processes_inside(folder, set()):
+        if pid in known:
+            continue
+        try:
+            wide = wide_listeners([pid])
+        except PlaygroundError:
+            wide = ['an address it cannot see']
+        if wide:
+            kill_now(pid)
+            say(f'failed: process {pid} of the playground: refused: it listens on {", ".join(wide)}; stopped at once')
+            failed.append(f'process {pid}')
+    return failed
 
 
 def stop_entry(entry):
