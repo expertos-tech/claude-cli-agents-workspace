@@ -129,6 +129,7 @@ The subagents of each step run with the step's effort, passed in the call.
 4. The playground without Docker (BR-7), effort high: `scripts/playground.py`, `aiwp-cmds.sh playground`, destroyed
    by `close` and `_destroy-copies` (53c20ec).
 5. Docs, the test installation, `/caw-docker-deploy`, the repository's tests, effort medium (0f4743b, 82a8b58).
+
 - The fixes of the stage's warnings board: 7acc07e (W-1, W-2), 14a729f (W-3), afee3c3 (W-4). Changelogs: c77d586.
 
 ### Decisions taken while running
