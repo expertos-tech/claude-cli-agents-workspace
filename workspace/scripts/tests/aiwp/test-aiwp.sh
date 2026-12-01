@@ -1344,7 +1344,24 @@ test_network_command() {
   has "unknown option for network: --bogus"
   run_aiwp_in "$WS" network --help
   rc_is 0
-  has "aiwp network [--fix]"
+  has "aiwp network [--fix [--yes]]"
+  has "aiwp network --fix --yes"
+  # --yes only with --fix.
+  run_aiwp_in "$WS" network --yes
+  rc_is 2
+  has "--yes goes only with --fix"
+  [ ! -e "$AIWP_NET_DAEMON_JSON" ]; check "--yes alone writes nothing" $?
+  # --fix --yes reaches the fix: the pools unset move with no question, Docker restarts, the check passes.
+  docker_state 'null'
+  run_aiwp_in "$WS" network --fix --yes
+  rc_is 0
+  has "set: Docker's address pools are 10.213.0.0/16 in /24 blocks"
+  hasnt "Restart Docker?"
+  grep -q '"10.213.0.0/16"' "$AIWP_NET_DAEMON_JSON"; check "--fix --yes wrote the pools" $?
+  grep -q '^restart$' "$T/calls"; check "--fix --yes restarted Docker" $?
+  run_aiwp_in "$WS" network --yes --fix
+  rc_is 0
+  has "ok: Docker's address pools 10.213.0.0/16 (size 24)"
   # Neither the workspace nor the data folder has the module: said, exit 1.
   chmod -R u+w "$WS/scripts" "$DATA/workspace/scripts"
   rm -f "$WS/scripts/docker-network.py" "$DATA/workspace/scripts/docker-network.py"

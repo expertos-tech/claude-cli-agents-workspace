@@ -194,6 +194,30 @@ test_pool_in_home_range_is_a_conflict() {
   has "conflict: Docker's address pool 192.168.128.0/17 (size 24) lies in 192.168.0.0/16, the range of home networks"
 }
 
+test_pool_in_192_168_255_is_the_one_exception() {
+  fixture
+  engine '[{"Base": "192.168.255.0/24", "Size": 28}]' '[]'
+  run_mod check
+  rc_is 0
+  has "ok: Docker's address pools 192.168.255.0/24 (size 28)"
+  run_mod setup
+  rc_is 0
+  has "kept: Docker's address pools 192.168.255.0/24 (size 28) collide with no network of this machine"
+  absent "$AIWP_NET_DAEMON_JSON"
+  # It still collides with a network of the machine it overlaps.
+  host '[{"dst": "192.168.255.0/24", "dev": "eth1"}]' '[]'
+  run_mod check
+  rc_is 1
+  has "conflict: Docker's address pool 192.168.255.0/24 (size 28) overlaps the network 192.168.255.0/24 of eth1"
+  # Anywhere else in 192.168.0.0/16, a conflict as before.
+  fixture
+  engine '[{"Base": "192.168.0.0/20", "Size": 24}]' '[]'
+  host '[]' '[]' 10.0.0.1 10.0.0.1
+  run_mod check
+  rc_is 1
+  has "conflict: Docker's address pool 192.168.0.0/20 (size 24) lies in 192.168.0.0/16, the range of home networks"
+}
+
 test_pool_overlapping_a_host_network_is_a_conflict() {
   fixture
   engine '[{"Base": "10.0.0.0/8", "Size": 24}]' '[]'
@@ -530,11 +554,28 @@ test_setup_skips_a_colliding_candidate() {
   check "10.213 collides with the machine, 10.217 with a Docker network: 10.229" $?
   # Every candidate taken: refused, nothing written.
   rm -f "$AIWP_NET_DAEMON_JSON"
-  host '[{"dst": "10.0.0.0/8", "dev": "tun0"}]' '[]'
+  host '[{"dst": "10.0.0.0/8", "dev": "tun0"}, {"dst": "192.168.255.0/24", "dev": "eth1"}]' '[]'
   run_mod setup --yes
   rc_is 1
   has "every candidate pool"
   absent "$AIWP_NET_DAEMON_JSON"
+}
+
+test_setup_falls_back_to_192_168_255_when_every_10_collides() {
+  fixture
+  # A VPN routes the whole of 10.0.0.0/8 on its link: every 10.x candidate collides.
+  host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}, {"dst": "10.0.0.0/8", "dev": "tun0"}]' \
+    '[{"address": "192.168.0.112/24", "dev": "wlp2s0"}, {"address": "10.8.0.5/8", "dev": "tun0"}]'
+  run_mod setup --yes
+  rc_is 0
+  has "setting 192.168.255.0/24 in /28 blocks (system engine)"
+  has "written: $AIWP_NET_DAEMON_JSON (default-address-pools 192.168.255.0/24, size 28; every other key kept)"
+  has "set: Docker's address pools are 192.168.255.0/24 in /28 blocks"
+  [ "$(pools_of "$AIWP_NET_DAEMON_JSON")" = '[{"base": "192.168.255.0/24", "size": 28}]' ]
+  check "192.168.255.0/24 in /28 blocks written" $?
+  run_mod check
+  rc_is 0
+  has "ok: Docker's address pools 192.168.255.0/24 (size 28)"
 }
 
 test_setup_in_a_session_with_a_root_target_prints_message_d() {
@@ -783,6 +824,8 @@ test_fix_asks_before_the_restart() {
   run_mod fix
   rc_is 1
   has "no terminal to ask before restarting Docker; nothing changed"
+  has "or aiwp network --fix --yes once the person agreed"
+  has "python3 -I scripts/docker-network.py fix --yes"
   has_network agent_1120-acme_edge; check "no terminal: the network stays" $?
   in_pty "Restart Docker? [y/N]" n fix
   rc_is 1
@@ -810,7 +853,8 @@ test_fix_with_a_broken_daemon_json_changes_nothing() {
   has_network agent_1120-acme_edge; check "the network stays" $?
   # Every candidate taken: the copies still go, and the pools are named as the conflict left.
   rm -f "$AIWP_NET_DAEMON_JSON"
-  host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}, {"dst": "10.0.0.0/8", "dev": "tun0"}]' '[]'
+  host '[{"dst": "192.168.0.0/24", "dev": "wlp2s0"}, {"dst": "10.0.0.0/8", "dev": "tun0"},
+        {"dst": "192.168.255.0/24", "dev": "eth1"}]' '[]'
   run_mod fix --yes
   rc_is 1
   has "every candidate pool"

@@ -52,10 +52,11 @@
 #  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, gate --untested -> a WARNING (systemMessage) with no
 #      permission decision, no "Run it alone" beside other commands; release, close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
-#  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS, the
-#      network service or Docker's network configuration (wrapped too: sudo, bash -c, tee, sed -i, ~; colima restart,
-#      colima start with a network option or --edit) -> deny; the read-only forms, colima start alone or with a
-#      profile, aiwp network --fix and scripts/docker-network.py fix -> silent .................. test_network_rules
+#  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS or
+#      the network service, or a write of Docker's network configuration files (wrapped too: sudo, bash -c, tee,
+#      sed -i, ~) -> deny, under a conflict too; the read-only forms, the Docker engine's own commands (systemctl and
+#      service of docker and containerd, every colima subcommand and option, dockerd), aiwp network --fix and
+#      scripts/docker-network.py fix -> silent, under a conflict too ................................ test_network_rules
 #  D36 a Docker network created (docker compose up, docker network create, sudo...) while the check reports a conflict
 #      -> deny naming it and the fix; no conflict -> silent; the check gives no answer -> ask; the workspace's own
 #      containers never run it; end to end with the real check and a fake docker .............. test_network_rules
@@ -355,12 +356,11 @@ test_network_rules() {
   printf '#!/usr/bin/env bash\necho %q\n' '{"docker": true, "conflicts": []}' >"$clear"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$mute"
   chmod 755 "$conflict" "$clear" "$mute"
-  for command in 'sudo ip route add default via 10.0.0.1' 'bash -c "systemctl restart docker"' \
+  for command in 'sudo ip route add default via 10.0.0.1' 'bash -c "systemctl restart NetworkManager"' \
     'iptables -A INPUT -j DROP' 'nmcli con mod home ipv4.dns 1.1.1.1' 'resolvectl dns eth0 1.1.1.1' \
     'sudo ifconfig eth0 down' 'env LANG=C ufw enable' 'sudo service networking restart' 'wg-quick up wg0' \
-    'colima restart' 'colima start --network-address' 'bash -c "colima start --edit"' \
-    'colima -p dev start --dns 1.1.1.1'; do
-    hook_net "$command" "$clear"
+    'systemctl restart NetworkManager' 'ip route add 10.9.0.0/16 dev eth0'; do
+    hook_net "$command" "$conflict"
     rc_is 0
     has "$command is refused" '"permissionDecision": "deny"'
     has "$command: the reason names the machine's network" "changes the network of this machine"
@@ -368,15 +368,18 @@ test_network_rules() {
   done
   # shellcheck disable=SC2016  # $HOME is literal text of the command the hook judges
   for command in 'echo nameserver 1.1.1.1 | sudo tee /etc/resolv.conf' 'sudo sed -i s/a/b/ ~/.docker/daemon.json' \
-    'echo {} > $HOME/.config/docker/daemon.json' 'sudo cp daemon.json /etc/docker/'; do
-    hook_net "$command" "$clear"
+    'echo {} > $HOME/.config/docker/daemon.json' 'sudo cp daemon.json /etc/docker/' \
+    'echo {} | tee /etc/docker/daemon.json'; do
+    hook_net "$command" "$conflict"
     has "$command is refused" '"permissionDecision": "deny"'
     has "$command: the reason names the configuration" "part of the network configuration"
   done
   for command in 'ip route show' 'nmcli general status' 'iptables -L' 'resolvectl status' 'cat /etc/resolv.conf' \
     'aiwp network' 'aiwp network --fix' 'python3 -I scripts/docker-network.py fix' \
     'python3 -I scripts/docker-network.py check --box C' 'systemctl status docker' 'colima status' 'colima start' \
-    'colima start -p dev' 'sudo colima start dev --foreground'; do
+    'colima start -p dev' 'sudo colima start dev --foreground' 'systemctl restart docker' \
+    'systemctl --user start docker' 'service docker start' 'sudo systemctl stop containerd' 'colima stop' \
+    'colima start --network-address' 'bash -c "colima start --edit"' 'dockerd --bip 10.1.0.1/24'; do
     hook_net "$command" "$conflict"
     silent "$command prints nothing"
   done

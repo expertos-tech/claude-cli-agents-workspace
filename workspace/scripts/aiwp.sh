@@ -57,7 +57,7 @@ Usage: aiwp [-- <claude arguments>]
        aiwp update [<folder> | --all] [--force]
        aiwp rollback | repair
        aiwp check [--quiet]
-       aiwp network [--fix]
+       aiwp network [--fix [--yes]]
        aiwp version | --help
 
 Works with the installation in the data folder (Linux and WSL: ${XDG_DATA_HOME:-~/.local/share}/
@@ -123,6 +123,9 @@ folder above with .aiwp/manifest.json).
                 another project's with the command to remove it, and moves Docker's address pools to a safe range,
                 asking before the restart; inside a Claude Code session, when it needs the administrator password,
                 it runs nothing, prints the command for a terminal outside Claude Code and exits 3.
+                --fix --yes: the same, with no question before the restart (with no terminal, the only way it
+                restarts Docker), once the person agreed that running containers stop. --yes without --fix: usage
+                error.
   version       Print the installed and the workspace versions.
 
 Inside a Claude Code session (the Bash tool, a hook) aiwp refuses update, rollback, repair, forget, the opening and a
@@ -150,6 +153,7 @@ Examples:
   aiwp update ~/my-workspace
   aiwp network
   aiwp network --fix
+  aiwp network --fix --yes
 USAGE
 }
 
@@ -1946,21 +1950,25 @@ network_box() {
   return 0
 }
 
-# aiwp network [--fix]: the Docker network check with its box, or its fix. Allowed inside a session.
+# aiwp network [--fix [--yes]]: the Docker network check with its box, or its fix (--yes: no question before the
+# restart). Allowed inside a session.
 cmd_network() {
-  local fix=0 module rc=0
+  local fix=0 yes=0 module rc=0
   local -a args
   while [ $# -gt 0 ]; do
     case "$1" in
       --fix) fix=1 ;;
+      --yes) yes=1 ;;
       --help | -h) usage; return 0 ;;
       *) die_usage "unknown option for network: $1" ;;
     esac
     shift
   done
+  [ "$yes" -eq 0 ] || [ "$fix" -eq 1 ] || die_usage "network: --yes goes only with --fix (aiwp network --fix --yes)"
   WS="$(find_workspace)" || WS=""
   module="$(network_module)" || die "no scripts/docker-network.py in this workspace or the data folder; install with: $AIWP_INSTALL_LINE"
   if [ "$fix" -eq 1 ]; then args=(fix); else args=(check --box A); fi
+  if [ "$yes" -eq 1 ]; then args+=(--yes); fi
   if [ -n "$WS" ]; then
     CLAUDE_PROJECT_DIR="$WS" python3 -I -B "$module" "${args[@]}" || rc=$?
   else

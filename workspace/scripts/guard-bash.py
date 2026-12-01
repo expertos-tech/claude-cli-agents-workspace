@@ -9,7 +9,8 @@ denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...)
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
 running scripts/session-title.py. It asks before deleting, moving or emptying Grafana's data (tools/observability/
 .data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard): a command that changes
-an interface, a route, the firewall, DNS, the network service or Docker's network configuration (or writes its files),
+an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's network configuration
+(the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and dockerd, are free),
 and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
 while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
 aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
@@ -93,8 +94,8 @@ GUARDED = {
 # ones that are common words.
 NETWORK_PROGRAMS = {
     'ip', 'ifconfig', 'route', 'nmcli', 'nft', 'ufw', 'firewall-cmd', 'firewall-offline-cmd', 'pfctl', 'resolvectl',
-    'systemd-resolve', 'networksetup', 'systemctl', 'service', 'rc-service', 'invoke-rc.d', 'wg-quick', 'wg', 'dockerd',
-    'sysctl', 'colima', 'iptables', 'ip6tables', 'iptables-restore', 'ip6tables-restore',
+    'systemd-resolve', 'networksetup', 'systemctl', 'service', 'rc-service', 'invoke-rc.d', 'wg-quick', 'wg', 'sysctl',
+    'iptables', 'ip6tables', 'iptables-restore', 'ip6tables-restore',
 }  # fmt: skip
 GUARDED_WORD = re.compile(
     r'(?<![\w.-])('
@@ -2970,9 +2971,11 @@ WORKSPACE_COMPOSE = (os.path.join('docker', 'compose.yaml'), os.path.join('docke
 # Launchers whose command still runs on this machine: its network and Docker are this machine's (chroot: not its files).
 SAME_MACHINE = {'su', 'nsenter', 'chroot'}
 SAME_FILES = {'su', 'nsenter'}
-# The services of the machine's network and of Docker: systemctl and service may not start, stop or change them.
+# The services of the machine's network: systemctl and service may not start, stop or change them. The Docker engine's
+# services (docker, docker.socket, containerd), dockerd and colima are free: what guards the machine there is the
+# check before a publication and the files of Docker's network configuration, which only the fix writes.
 NETWORK_UNITS = {
-    'docker', 'containerd', 'NetworkManager', 'systemd-networkd', 'systemd-resolved', 'networking', 'network',
+    'NetworkManager', 'systemd-networkd', 'systemd-resolved', 'networking', 'network',
     'firewalld', 'ufw', 'nftables', 'iptables', 'ip6tables', 'netfilter-persistent', 'dnsmasq', 'wpa_supplicant', 'iwd',
     'resolvconf',
 }  # fmt: skip
@@ -3033,11 +3036,6 @@ NETWORKSETUP_WRITES = (
     '-set', '-create', '-delete', '-add', '-remove', '-ordernetworkservices', '-switchtolocation',
     '-renamenetworkservice', '-duplicatenetworkservice',
 )  # fmt: skip
-DOCKERD_NETWORK = {
-    '--bip', '--default-address-pool', '--fixed-cidr', '--fixed-cidr-v6', '--bridge', '-b', '--iptables',
-    '--ip6tables', '--ip-forward', '--ip-masq', '--ip', '--ipv6', '--dns', '--dns-opt', '--dns-search', '--mtu',
-    '--default-gateway', '--default-gateway-v6', '--userland-proxy', '--config-file',
-}  # fmt: skip
 # The files and folders of the machine's network configuration and of Docker's (those of the home folder are added
 # when judged, from HOME): no command writes, empties, deletes or moves them.
 NETWORK_SYSTEM_PATHS = (
@@ -3220,8 +3218,8 @@ def networksetup_change(args):
 
 
 def unit_matches(word):
-    """True when a systemd unit word names a service of the machine's network or of Docker (docker.socket,
-    wpa_supplicant@wlan0, a pattern such as docker*)."""
+    """True when a systemd unit word names a service of the machine's network (NetworkManager.service,
+    wpa_supplicant@wlan0, a pattern such as network*)."""
     base = re.sub(r'\.(service|socket|target|path|timer)$', '', word).split('@')[0]
     if any(char in base for char in GLOB_ONLY):
         return any(fnmatch.fnmatchcase(unit, base) for unit in NETWORK_UNITS)
@@ -3229,15 +3227,15 @@ def unit_matches(word):
 
 
 def systemctl_change(args):
-    """True when systemctl starts, stops, restarts, reloads, enables, disables, masks or kills a network or Docker
-    service (--user too: a rootless Docker)."""
+    """True when systemctl (--user too) starts, stops, restarts, reloads, enables, disables, masks or kills a service
+    of the machine's network; the Docker engine's are not judged."""
     words = read_options(args, SYSTEMCTL_VALUES)[1]
     return bool(words) and words[0] in SERVICE_VERBS and any(unit_matches(word) for word in words[1:])
 
 
 def service_change(args):
     """True for service, rc-service or invoke-rc.d <unit> <action> (and /etc/init.d/<unit> <action>) that starts,
-    stops, restarts or reloads a network or Docker service."""
+    stops, restarts or reloads a service of the machine's network."""
     words = plain_words(args)
     return len(words) >= 2 and unit_matches(words[0]) and words[1] in SERVICE_VERBS
 
@@ -3249,23 +3247,6 @@ def sysctl_change(args):
     if {'-p', '--load', '--system'} & set(options):
         return 'ask'
     return any('=' in word and word.partition('=')[0].replace('/', '.').startswith('net.') for word in words)
-
-
-# The options of colima start that change nothing of its configuration: the profile, the foreground and the log
-# level. Any other option (--network-address, --network-*, --dns, --dns-host, --edit, --kubernetes, --cpus...) is
-# saved into colima.yaml (--save-config is on by default) or edits it, so it is a change to Docker's configuration.
-COLIMA_START_OPTIONS = {'-p', '--profile', '-f', '--foreground', '--verbose', '--very-verbose'}
-
-
-def colima_change(args):
-    """True when colima stops, restarts or deletes the Docker engine of macOS (its restart is the fix's), or starts it
-    with an option other than the profile, the foreground and the log level (COLIMA_START_OPTIONS), or with more than
-    one profile word: colima start alone, with -p <profile> or a profile word, starts a stopped engine with the
-    configuration it has. status, list, version and the other reads are not changes."""
-    options, words = read_options(args, {'-p', '--profile'})
-    if not words or words[0] in ('stop', 'restart', 'delete'):
-        return bool(words)
-    return words[0] == 'start' and (len(words) > 2 or not set(options) <= COLIMA_START_OPTIONS)
 
 
 # Each program that may change the machine's network: (the function that judges its arguments, what it changes).
@@ -3282,30 +3263,25 @@ NETWORK_JUDGES = {
     'resolvectl': (resolve_change, 'DNS'),
     'systemd-resolve': (resolve_change, 'DNS'),
     'networksetup': (networksetup_change, 'the network settings'),
-    'systemctl': (systemctl_change, 'the network service or Docker'),
-    'service': (service_change, 'the network service or Docker'),
-    'rc-service': (service_change, 'the network service or Docker'),
-    'invoke-rc.d': (service_change, 'the network service or Docker'),
+    'systemctl': (systemctl_change, 'the network service'),
+    'service': (service_change, 'the network service'),
+    'rc-service': (service_change, 'the network service'),
+    'invoke-rc.d': (service_change, 'the network service'),
     'wg-quick': (lambda args: plain_words(args)[:1] in (['up'], ['down'], ['save']), 'a VPN interface'),
     'wg': (lambda args: plain_words(args)[:1] in (['set'], ['setconf'], ['addconf'], ['syncconf']), 'a VPN interface'),
-    'dockerd': (
-        lambda args: any(arg.partition('=')[0] in DOCKERD_NETWORK for arg in args),
-        "Docker's network configuration",
-    ),
     'sysctl': (sysctl_change, "the kernel's network settings"),
-    'colima': (colima_change, 'the Docker engine'),
 }
 
 
 def machine_change(argv):
     """Returns ('deny' | 'ask', what it changes) for a command that changes this machine's network (BR-8): an
-    interface, a route, the firewall, DNS, the network service, Docker's network configuration; None for a read
+    interface, a route, the firewall, DNS, the network service; None for a read
     (ip route show, nmcli general status, iptables -L, resolvectl status...) and for --help."""
     name, args = os.path.basename(argv[0]), argv[1:]
     if HELP_OPTIONS & set(args):
         return None
     if os.path.basename(os.path.dirname(argv[0])) in ('init.d', 'rc.d'):
-        judge = (lambda rest: service_change([name] + rest), 'the network service or Docker')
+        judge = (lambda rest: service_change([name] + rest), 'the network service')
     elif IPTABLES.match(name):
         judge = (iptables_change, 'the firewall')
     elif TABLES_RESTORE.match(name):

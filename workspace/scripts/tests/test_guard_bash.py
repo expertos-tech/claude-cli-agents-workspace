@@ -2533,22 +2533,26 @@ MACHINE_CHANGES = (
     'resolvectl revert eth0', 'systemd-resolve --set-dns=1.1.1.1 --interface=eth0',
     'networksetup -setdnsservers Wi-Fi 1.1.1.1', 'networksetup -setv6off Wi-Fi',
     'networksetup -createnetworkservice x en0',
-    'systemctl restart docker', 'sudo systemctl stop docker.socket', 'systemctl --user restart docker',
-    'systemctl disable --now NetworkManager', 'systemctl restart systemd-resolved.service',
-    'systemctl reload firewalld',
-    'systemctl mask containerd', 'systemctl restart wpa_supplicant@wlan0', "systemctl restart 'docker*'",
-    'systemctl -H box start iwd', 'service docker restart', 'service networking stop', '/etc/init.d/docker restart',
-    'rc-service docker restart', 'invoke-rc.d dnsmasq stop', 'wg-quick up wg0', 'wg-quick down wg0',
-    'wg set wg0 peer x allowed-ips 0.0.0.0/0', 'dockerd --bip 10.1.0.1/24',
-    'sudo dockerd --default-address-pool base=10.1.0.0/16,size=24', 'sysctl -w net.ipv4.ip_forward=1',
-    'sysctl net.ipv4.ip_forward=0', 'sudo sysctl -w net/ipv4/conf/all/forwarding=1', 'colima restart', 'colima stop',
-    'colima -p dev start --network-address', 'bash scripts/heavy-run.sh -- ip route add 10.0.0.0/8 dev eth0',
-    'colima delete', 'colima stop -p dev', 'sudo colima restart', 'colima start --edit', 'colima start -e',
-    'colima start -fe', 'colima start --network-address=true', 'colima start --network-mode bridged',
-    'colima start --dns 1.1.1.1', 'colima start --dns-host x.test=10.0.0.5', 'colima start --kubernetes',
-    'colima start -k', 'colima start --cpus 4', 'colima start --save-config=false --dns 1.1.1.1',
-    'colima start dev other', 'env HOME=/x colima start --network-address', 'bash -c "colima start --edit"',
-    'nohup colima start --dns 1.1.1.1', 'colima --profile dev start --edit',
+    'systemctl restart NetworkManager', 'systemctl disable --now NetworkManager',
+    'systemctl restart systemd-resolved.service', 'systemctl reload firewalld', 'systemctl --user restart dnsmasq',
+    'systemctl restart wpa_supplicant@wlan0', "systemctl restart 'network*'", 'systemctl -H box start iwd',
+    'service networking stop', '/etc/init.d/networking restart', 'rc-service dnsmasq restart',
+    'invoke-rc.d dnsmasq stop', 'sudo systemctl stop ufw', 'wg-quick up wg0', 'wg-quick down wg0',
+    'wg set wg0 peer x allowed-ips 0.0.0.0/0', 'sysctl -w net.ipv4.ip_forward=1', 'sysctl net.ipv4.ip_forward=0',
+    'sudo sysctl -w net/ipv4/conf/all/forwarding=1', 'bash scripts/heavy-run.sh -- ip route add 10.0.0.0/8 dev eth0',
+)  # fmt: skip
+# The commands of the Docker engine itself (W-2 of the merge of docker-network-guard): its services, Colima and
+# dockerd run, whatever the verb or the option; the network guard is about the machine's network, not about them.
+DOCKER_ENGINE = (
+    'systemctl restart docker', 'systemctl --user start docker', 'systemctl --user restart docker',
+    'sudo systemctl stop docker.socket', 'sudo systemctl stop containerd', 'systemctl mask containerd',
+    "systemctl restart 'docker*'", 'service docker start', 'service docker restart', '/etc/init.d/docker restart',
+    'rc-service docker restart', 'invoke-rc.d containerd stop', 'bash -c "systemctl restart docker"',
+    'colima stop', 'colima restart', 'sudo colima restart', 'colima delete', 'colima stop -p dev',
+    'colima start --network-address', 'colima -p dev start --network-address', 'colima start --edit',
+    'colima start --dns 1.1.1.1', 'colima start --kubernetes', 'colima start dev other',
+    'bash -c "colima start --edit"', 'nohup colima start --dns 1.1.1.1', 'dockerd --bip 10.1.0.1/24',
+    'sudo dockerd --default-address-pool base=10.1.0.0/16,size=24', 'dockerd --dns 1.1.1.1 --iptables=false',
 )  # fmt: skip
 # The read-only forms, and what may change Docker's network on purpose: aiwp network --fix, the module, the scripts.
 NETWORK_READS = (
@@ -2641,6 +2645,27 @@ class NetworkTests(unittest.TestCase):
         for command in NETWORK_READS:
             result, _ = self.judged(command)
             self.assertIsNone(result, command)
+
+    def test_the_docker_engine_commands_are_not_refused(self):
+        for command in DOCKER_ENGINE:
+            result, run = self.judged(command, CONFLICTS)
+            self.assertIsNone(result, command)
+            self.assertEqual(run.network_calls, [], command)
+        self.assertFalse({'docker', 'containerd'} & guard.NETWORK_UNITS)
+        self.assertFalse({'colima', 'dockerd'} & (set(guard.NETWORK_JUDGES) | guard.NETWORK_PROGRAMS))
+
+    def test_under_a_conflict_the_machine_network_and_the_publications_stay_denied(self):
+        for command in ('systemctl restart NetworkManager', 'ip route add 10.9.0.0/16 dev eth0'):
+            result, _ = self.judged(command, CONFLICTS)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('changes the network of this machine', result['permissionDecisionReason'], command)
+        result, _ = self.judged('echo {} | sudo tee /etc/docker/daemon.json', CONFLICTS)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('part of the network configuration', result['permissionDecisionReason'])
+        result, run = self.judged('docker network create x', CONFLICTS)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('creates a Docker network while', result['permissionDecisionReason'])
+        self.assertEqual(len(run.network_calls), 1)
 
     def test_settings_it_cannot_see_ask(self):
         for command in ('ip -batch cmds.txt', 'ip -b -', 'sysctl -p', 'sudo sysctl --system', 'sysctl -p /x.conf'):

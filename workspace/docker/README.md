@@ -12,9 +12,13 @@ The workspace therefore requires `default-address-pools` in the engine's configu
 (`scripts/docker-network.py setup`; `aiwp network --fix` repairs them later).
 
 - **The range:** `10.213.0.0/16`, in `/24` blocks. When it overlaps a network of the machine or of Docker, the first free
-  of `10.217.0.0/16`, `10.229.0.0/16` and `10.241.0.0/16`.
-- **Kept:** a pool already set that lies outside `192.168.0.0/16` and collides with nothing stays as it is; the others
-  of the daemon's configuration are kept too.
+  of `10.217.0.0/16`, `10.229.0.0/16` and `10.241.0.0/16`, then, when every `10.x` collides (a VPN that routes the
+  whole of `10.0.0.0/8`), `192.168.255.0/24` in `/28` blocks (16 networks of 14 hosts): a private range home routers
+  rarely use.
+- **The rule:** a pool in `192.168.0.0/16` is a conflict, except one inside `192.168.255.0/24`; any pool still conflicts
+  with a network, address, router or DNS server of the machine, or a Docker network, it overlaps.
+- **Kept:** a pool already set that lies outside `192.168.0.0/16` (or inside `192.168.255.0/24`) and collides with
+  nothing stays as it is; the others of the daemon's configuration are kept too.
 - **Choosing by hand:** pick a range no network you join uses. Corporate VPNs often use `10.0.0.0/8` and Tailscale
   `100.64.0.0/10`; a narrow block such as `10.213.0.0/16` avoids both in most cases, but check yours. Where it goes:
   `/etc/docker/daemon.json` (system engine, with `sudo` and a restart), `~/.config/docker/daemon.json` (rootless),

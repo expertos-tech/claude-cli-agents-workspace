@@ -286,10 +286,11 @@ Installs or updates Claude CLI Agents Workspace for the current user, then creat
        macOS          Colima, docker and docker-compose with Homebrew, then colima start (no Homebrew: it says how
                       to get it)
      Without Docker the install finishes, and a feature that needs Docker says so when used. With an engine answering
-     it runs setup of scripts/docker-network.py: a pool already set outside 192.168.0.0/16 that collides with no
-     network of the machine is kept; otherwise Docker's default address pools become 10.213.0.0/16 in /24 blocks (or
-     the next free of a short list), and it asks before restarting Docker, since running containers stop. The system
-     engine's /etc/docker/daemon.json and its restart go through sudo.
+     it runs setup of scripts/docker-network.py: a pool already set outside 192.168.0.0/16 (or inside
+     192.168.255.0/24) that collides with no network of the machine is kept; otherwise Docker's default address pools
+     become 10.213.0.0/16 in /24 blocks (or the next free of a short list, the last 192.168.255.0/24 in /28 blocks),
+     and it asks before restarting Docker, since running containers stop. The system engine's /etc/docker/daemon.json
+     and its restart go through sudo.
   4. creates the workspace with aiwp new <folder> (which also asks, on the terminal, for the custom layer's repository
      and the preferred language of communication with Claude) and adds it to the registry of workspaces. The
      folder: the argument, else AIWP_WORKSPACE, else a question on the terminal (/dev/tty, which works under

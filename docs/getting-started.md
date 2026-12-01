@@ -41,7 +41,8 @@ default) or `2) Go on without Docker`; with no terminal it only warns. It instal
 `docker-compose` with Homebrew on macOS, and Docker CE with the official script of get.docker.com on Linux and WSL,
 which runs with `sudo` and asks for your administrator password. Without Docker the install finishes, and a feature
 that needs Docker says so when used. With an engine answering, it sets Docker's address pools to a range that does not
-collide with your network (`10.213.0.0/16` in `/24` blocks, or the next free one) and asks before restarting Docker,
+collide with your network (`10.213.0.0/16` in `/24` blocks, or the next free one; the last, `192.168.255.0/24` in
+`/28` blocks, for a VPN that takes the whole of `10.0.0.0/8`) and asks before restarting Docker,
 because running containers stop. `sudo` runs only for Docker. Why: [Docker and the machine's
 network](../workspace/docs/usage.md#docker-and-the-machines-network).
 

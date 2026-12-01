@@ -15,9 +15,10 @@ check   Reads the engine (docker info, docker network ls/inspect, a 5-second lim
         machine (Linux and WSL: ip -j route, ip -j addr, /etc/resolv.conf or resolvectl dns; macOS: netstat -rn,
         ifconfig, scutil --dns), leaving out loopback, link-local, multicast and Docker's own bridges and veths.
         A conflict: the pools are not set (Docker then takes its defaults, which include 192.168.0.0/16); a pool lies
-        in 192.168.0.0/16; a pool or a Docker network overlaps a network of this machine, one of its addresses, its
-        router or a DNS server. Prints one line per conflict, "conflict: <what>", naming the network, its subnet, its
-        compose project (a task copy's when it starts with agent_) and what it collides with; or one "ok:" line.
+        in 192.168.0.0/16 (a pool inside 192.168.255.0/24 is the one exception); a pool or a Docker network overlaps
+        a network of this machine, one of its addresses, its router or a DNS server. Prints one line per conflict,
+        "conflict: <what>", naming the network, its subnet, its compose project (a task copy's when it starts with
+        agent_) and what it collides with; or one "ok:" line.
         --json prints {"docker", "engine", "pools", "target", "networks", "conflicts", "notes"} instead (target: the
         range the fix would move the pools to, null when they are safe); --quiet prints nothing.
         --box A prints, on a conflict, box A in the person's language: "DOCKER NETWORK CONFLICT", what collides,
@@ -33,10 +34,11 @@ session-start  The SessionStart hook (matcher startup|resume|clear): on a confli
         first when Docker restarts), message D when it needs the administrator password, then the check again;
         2 shows message B; nothing is published to Docker while the conflict lasts. No engine answering, no
         conflict, any error, or past the limit (default 10 s): nothing printed. Always exit 0, but 2 on usage.
-setup   The pools of the installer: a pool already set that lies outside 192.168.0.0/16 and collides with nothing is
-        kept; otherwise the first of 10.213.0.0/16, 10.217.0.0/16, 10.229.0.0/16, 10.241.0.0/16 that overlaps no
-        network of this machine and no Docker network is set, in /24 blocks, merged into the engine's configuration
-        with every other key kept:
+setup   The pools of the installer: a pool already set that lies outside 192.168.0.0/16 (or inside 192.168.255.0/24)
+        and collides with nothing is kept; otherwise the first of 10.213.0.0/16, 10.217.0.0/16, 10.229.0.0/16,
+        10.241.0.0/16 (in /24 blocks) and, last, 192.168.255.0/24 (in /28 blocks: 16 networks of 14 hosts, for a VPN
+        that routes all of 10.0.0.0/8) that overlaps no network of this machine and no Docker network is set, merged
+        into the engine's configuration with every other key kept:
           the system engine  /etc/docker/daemon.json, then systemctl restart docker (service docker restart without
                              systemd); both through sudo, which asks for the administrator password on the terminal
           rootless           ~/.config/docker/daemon.json, then systemctl --user restart docker
@@ -51,13 +53,14 @@ setup   The pools of the installer: a pool already set that lies outside 192.168
         question (a session asks the person in its reply first). When it needs the administrator password inside a
         Claude Code session (CLAUDECODE=1) or with no terminal, it runs nothing, prints what to run in a terminal
         outside Claude Code, and exits 3.
-fix     The fix of the conflicts (aiwp network --fix; a session runs it after box A or box C, with --yes once the
-        person agreed to the restart). A conflicting network of a task copy (compose project agent_<MMDD>-<slug>)
-        goes with its group: docker compose -p <group> down (containers and networks; volumes and images kept), then
-        docker network rm of what is left of it. A conflicting network of another project is never touched: it is
-        named with the command to remove it, once its containers stop. Pools not set, in 192.168.0.0/16 or colliding
-        move as setup moves them (the same files and restart). Before the restart it asks on the terminal, unless
-        --yes; with no terminal and no --yes, nothing changes. When the pools need the administrator password inside
+fix     The fix of the conflicts (aiwp network --fix, or aiwp network --fix --yes; a session runs it after box A or
+        box C, with --yes once the person agreed to the restart). A conflicting network of a task copy (compose
+        project agent_<MMDD>-<slug>) goes with its group: docker compose -p <group> down (containers and networks;
+        volumes and images kept), then docker network rm of what is left of it. A conflicting network of another
+        project is never touched: it is named with the command to remove it, once its containers stop. Pools not set,
+        in 192.168.0.0/16 (outside 192.168.255.0/24) or colliding move as setup moves them (the same files and
+        restart). Before the restart it asks on the terminal, unless --yes; with no terminal and no --yes, nothing
+        changes. When the pools need the administrator password inside
         a Claude Code session or with no terminal, nothing runs at all: message D, exit 3. Then the check runs again;
         exit 0 only when it passes. Run again, it changes nothing more.
 guard   The check before a publication to Docker (aiwp-cmds.sh up, deploy and rollback, run-tools.sh up, sonar.sh up):
@@ -112,9 +115,21 @@ import tempfile
 import textwrap
 import time
 
-CANDIDATES = ('10.213.0.0/16', '10.217.0.0/16', '10.229.0.0/16', '10.241.0.0/16')
+# The pools the setup and the fix choose from, in order, each (base, the size of the networks Docker takes from it).
+# 192.168.255.0/24 is the last resort, for a machine whose VPN routes the whole of 10.0.0.0/8: a /24 holds 16 networks
+# of /28 (14 hosts each).
+CANDIDATES = (
+    ('10.213.0.0/16', 24),
+    ('10.217.0.0/16', 24),
+    ('10.229.0.0/16', 24),
+    ('10.241.0.0/16', 24),
+    ('192.168.255.0/24', 28),
+)
 POOL_SIZE = 24
 HOME_RANGE = ipaddress.ip_network('192.168.0.0/16')
+# The one part of HOME_RANGE a pool may lie in: home routers rarely use it. A pool there still conflicts with any
+# network of the machine or Docker network it overlaps, like any other pool.
+SPARE_RANGE = ipaddress.ip_network('192.168.255.0/24')
 COPY_PREFIX = 'agent_'
 PROJECT_LABEL = 'com.docker.compose.project'
 BRIDGE_OPTION = 'com.docker.network.bridge.name'
@@ -575,6 +590,16 @@ def network_label(net, subnet):
     return f'{net["name"]} ({subnet}{owner})'
 
 
+def in_home(base):
+    """Returns True when a pool overlaps 192.168.0.0/16, the range of home networks, outside 192.168.255.0/24."""
+    return base.overlaps(HOME_RANGE) and not base.subnet_of(SPARE_RANGE)
+
+
+def candidates_text():
+    """Returns the candidate pools as '10.213.0.0/16, ... and 192.168.255.0/24 (size 28)', for the messages."""
+    return join([base if size == POOL_SIZE else f'{base} (size {size})' for base, size in CANDIDATES])
+
+
 def conflicts_of(pools, networks, host):
     """Returns the conflicts of the rule (BR-3), each a dict with its kind, subject, subnet and its line of text."""
     items = machine_items(host, own_devices(networks))
@@ -583,7 +608,7 @@ def conflicts_of(pools, networks, host):
         text = "Docker's address pools are not set, so Docker takes its defaults, which include 192.168.0.0/16"
         found.append({'kind': 'pools-unset', 'subject': '', 'subnet': '', 'collides': [], 'text': text})
     for base, size in pools:
-        if base.overlaps(HOME_RANGE):
+        if in_home(base):
             text = f"Docker's address pool {base} (size {size}) lies in {HOME_RANGE}, the range of home networks"
             found.append({'kind': 'pool-home', 'subject': str(base), 'subnet': str(base), 'collides': [], 'text': text})
             continue
@@ -941,7 +966,7 @@ def say_fix(state, words):
         actions.append(words['fix_copies'])
     moves = any(item['kind'] != 'network' for item in conflicts)
     if moves:
-        actions.append(words['fix_pool'].format(target=state.get('target') or CANDIDATES[0]))
+        actions.append(words['fix_pool'].format(target=state.get('target') or CANDIDATES[0][0]))
     sentences = []
     if actions:
         sentences.append(words['and'].join(actions) + '.')
@@ -1088,14 +1113,15 @@ def cmd_session_start(limit):
 
 
 def safe_pools(pools, items):
-    """Returns True when pools are set, lie outside 192.168.0.0/16 and overlap no network of the machine."""
-    return bool(pools) and all(not base.overlaps(HOME_RANGE) and not collisions(base, items) for base, _ in pools)
+    """Returns True when pools are set, lie outside 192.168.0.0/16 (192.168.255.0/24 allowed) and overlap no network
+    of the machine."""
+    return bool(pools) and all(not in_home(base) and not collisions(base, items) for base, _ in pools)
 
 
 def choose_pool(items, networks):
     """Returns the first candidate that overlaps no network of the machine and no Docker network, or None."""
     taken = [subnet for net in networks for subnet in net['subnets']]
-    for candidate in CANDIDATES:
+    for candidate, _size in CANDIDATES:
         base = ipaddress.ip_network(candidate)
         if not collisions(base, items) and not any(base.overlaps(subnet) for subnet in taken):
             return base
@@ -1140,9 +1166,14 @@ def restart_needs_root(kind):
     return kind == 'system' and not os.environ.get('AIWP_NET_RESTART') and os.geteuid() != 0
 
 
+def pool_size(base):
+    """Returns the size of the networks Docker takes from a base: its candidate's, else 24."""
+    return dict(CANDIDATES).get(str(base), POOL_SIZE)
+
+
 def pools_value(base):
-    """Returns the pools setting of Docker for a base: [{"base": ..., "size": 24}]."""
-    return [{'base': str(base), 'size': POOL_SIZE}]
+    """Returns the pools setting of Docker for a base: [{"base": ..., "size": 24}] (28 for 192.168.255.0/24)."""
+    return [{'base': str(base), 'size': pool_size(base)}]
 
 
 def daemon_content(path, base):
@@ -1463,14 +1494,21 @@ def password_blocked(plan):
     return plan['root'] and (in_session() or not has_tty())
 
 
-def confirm_restart(plan, yes):
-    """Asks on the terminal before Docker restarts (not with --yes or with no restart); returns True to go on."""
+def confirm_restart(plan, yes, fix=False):
+    """Asks on the terminal before Docker restarts (not with --yes or with no restart); returns True to go on. With no
+    terminal it says how to run it again: for the fix (fix=True), with the commands that take --yes."""
     if plan['restart'] is None or yes:
         return True
     if not has_tty():
+        again = 'Run it in a terminal, or with --yes once the person agreed'
+        if fix:
+            again = (
+                f'Run {FIX_COMMAND} in a terminal, or {FIX_COMMAND} --yes once the person agreed (in a Claude Code '
+                'session: python3 -I scripts/docker-network.py fix --yes)'
+            )
         print(
-            'error: no terminal to ask before restarting Docker; nothing changed. Run it in a terminal, or with --yes '
-            'once the person agreed: Docker restarts and its running containers stop.'
+            f'error: no terminal to ask before restarting Docker; nothing changed. {again}: Docker restarts and its '
+            'running containers stop.'
         )
         return False
     question = f'Docker restarts now to use {plan["base"]}: its running containers stop. Restart Docker? [y/N] '
@@ -1504,7 +1542,7 @@ def write_pool(plan):
     else:
         print(f'sudo asks for the administrator password to write {target}')
         sudo_write(target, plan['content'])
-    print(f'written: {target} ({POOLS_KEY} {base}, size {POOL_SIZE}; every other key kept)')
+    print(f'written: {target} ({POOLS_KEY} {base}, size {pool_size(base)}; every other key kept)')
     if restart is None:
         print('restart Docker Desktop (its menu: Restart) for the new address pools to apply')
         return 0
@@ -1515,7 +1553,7 @@ def write_pool(plan):
     if not wait_for_pools(base):
         print(f'error: Docker does not answer with the pool {base} {RESTART_WAIT} s after the restart', file=sys.stderr)
         return 1
-    print(f"set: Docker's address pools are {base} in /{POOL_SIZE} blocks")
+    print(f"set: Docker's address pools are {base} in /{pool_size(base)} blocks")
     return 0
 
 
@@ -1547,10 +1585,10 @@ def cmd_setup(yes):
         return 0
     base = choose_pool(items, networks)
     if base is None:
-        print(f'error: every candidate pool ({", ".join(CANDIDATES)}) collides with a network here', file=sys.stderr)
+        print(f'error: every candidate pool ({candidates_text()}) collides with a network here', file=sys.stderr)
         return 1
     kind, profile = engine_kind(info)
-    print(f"Docker's address pools: {pools_text(pools)}; setting {base} in /{POOL_SIZE} blocks ({kind} engine)")
+    print(f"Docker's address pools: {pools_text(pools)}; setting {base} in /{pool_size(base)} blocks ({kind} engine)")
     try:
         return apply_pool(kind, profile, base, yes)
     except (Refused, OSError) as error:
@@ -1632,7 +1670,7 @@ def fix_plan(info, state):
     if not restarts(state):
         return None, None
     if not state['target']:
-        print(f'error: every candidate pool ({", ".join(CANDIDATES)}) collides with a network here')
+        print(f'error: every candidate pool ({candidates_text()}) collides with a network here')
         return None, None
     kind, profile = engine_kind(info)
     try:
@@ -1662,7 +1700,7 @@ def cmd_fix(yes):
     plan, stop = fix_plan(info, state)
     if stop is not None:
         return stop
-    if plan is not None and not confirm_restart(plan, yes):
+    if plan is not None and not confirm_restart(plan, yes, fix=True):
         return 1
     copies, others = split_networks(state['conflicts'])
     for group, nets in sorted(copies.items()):

@@ -451,10 +451,18 @@ class RuleTest(Base):
         )
         self.assertIn('plain (192.168.0.0/26) overlaps', found[3]['text'])
         pools = [(net4('192.168.0.0/16'), 24), (net4('10.0.0.0/8'), 24), (net4('10.213.0.0/16'), 24)]
+        pools.append((net4('192.168.255.0/24'), 28))
         found = dn.conflicts_of(pools, [], host)
         self.assertEqual([item['kind'] for item in found], ['pool-home', 'pool'])
         self.assertEqual(
             found[1]['text'], "Docker's address pool 10.0.0.0/8 (size 24) overlaps the network 10.20.0.0/16 of tun0"
+        )
+        host['routes'].append((net4('192.168.255.0/24'), 'eth1'))
+        found = dn.conflicts_of([(net4('192.168.255.0/24'), 28), (net4('192.168.0.0/20'), 24)], [], host)
+        self.assertEqual([item['kind'] for item in found], ['pool', 'pool-home'])
+        self.assertEqual(
+            found[0]['text'],
+            "Docker's address pool 192.168.255.0/24 (size 28) overlaps the network 192.168.255.0/24 of eth1",
         )
 
     def test_check_state_and_cmd_check(self):
@@ -802,8 +810,21 @@ class SetupPartsTest(Base):
         self.assertTrue(dn.safe_pools([(net4('10.200.0.0/16'), 24)], items))
         taken = [dn.network_entry(raw_network('x', '10.213.4.0/24'))]
         self.assertEqual(dn.choose_pool(items, taken), net4('10.217.0.0/16'))
-        everything = [(net4('10.0.0.0/8'), 'every')]
+        vpn = [(net4('10.0.0.0/8'), 'every')]
+        self.assertEqual(dn.choose_pool(vpn, []), net4('192.168.255.0/24'))
+        self.assertEqual(dn.pools_value(net4('192.168.255.0/24')), [{'base': '192.168.255.0/24', 'size': 28}])
+        self.assertEqual(dn.pools_value(net4('10.217.0.0/16')), [{'base': '10.217.0.0/16', 'size': 24}])
+        everything = [*vpn, (net4('192.168.255.0/24'), 'the network 192.168.255.0/24')]
         self.assertIsNone(dn.choose_pool(everything, []))
+        self.assertTrue(dn.safe_pools([(net4('192.168.255.0/24'), 28)], items))
+        self.assertTrue(dn.safe_pools([(net4('192.168.255.128/25'), 28)], items))
+        self.assertFalse(dn.safe_pools([(net4('192.168.255.0/24'), 28)], everything))
+        self.assertFalse(dn.safe_pools([(net4('192.168.0.0/20'), 24)], items))
+        self.assertFalse(dn.safe_pools([(net4('192.168.254.0/23'), 24)], items))
+        self.assertEqual(
+            dn.candidates_text(),
+            '10.213.0.0/16, 10.217.0.0/16, 10.229.0.0/16, 10.241.0.0/16 and 192.168.255.0/24 (size 28)',
+        )
 
     def test_config_target(self):
         """Each engine's file, and the overrides."""
@@ -1064,6 +1085,16 @@ class SetupTest(Base):
         code, out, _ = self.apply(yes=False, has_tty=False)
         self.assertEqual(code, 1)
         self.assertIn('no terminal to ask', out)
+        self.assertIn('Run it in a terminal, or with --yes once the person agreed', out)
+        plan = {'restart': ['/t/restart'], 'base': self.base}
+        with mock.patch.object(dn, 'has_tty', return_value=False):
+            done, out, _ = self.capture(dn.confirm_restart, plan, False, True)
+        self.assertFalse(done)
+        self.assertIn(
+            'Run aiwp network --fix in a terminal, or aiwp network --fix --yes once the person agreed (in a Claude '
+            'Code session: python3 -I scripts/docker-network.py fix --yes)',
+            out,
+        )
         code, out, _ = self.apply(yes=False, ask=False)
         self.assertEqual(code, 1)
         self.assertIn('nothing changed', out)
@@ -1152,11 +1183,19 @@ class SetupTest(Base):
         self.assertEqual(code, 0)
         self.assertIn('kept: ', out)
         self.assertIn('note: a probe failed', err)
+        vpn = home_host()
+        vpn['routes'].append((net4('10.0.0.0/8'), 'tun0'))
+        code, out, _ = setup_with(None, vpn)
+        self.assertEqual(code, 0)
+        self.assertIn('setting 192.168.255.0/24 in /28 blocks (system engine)', out)
+        code, out, _ = setup_with([{'Base': '192.168.255.0/24', 'Size': 28}], vpn)
+        self.assertEqual(code, 0)
+        self.assertIn("kept: Docker's address pools 192.168.255.0/24 (size 28)", out)
         everything = home_host()
-        everything['routes'].append((net4('10.0.0.0/8'), 'tun0'))
+        everything['routes'].extend([(net4('10.0.0.0/8'), 'tun0'), (net4('192.168.255.0/24'), 'eth1')])
         code, _, err = setup_with(None, everything)
         self.assertEqual(code, 1)
-        self.assertIn('every candidate pool', err)
+        self.assertIn('every candidate pool (10.213.0.0/16, ', err)
 
         def refuse(*args):
             """A configuration that cannot be edited."""
@@ -1335,7 +1374,7 @@ class FixTest(Base):
         state = copy_state(EDGE, BILLING, pools=[])
         code, out, _, mocks = self.fix([state, SAFE], plan=({'base': 'x'}, None), yes=True)
         self.assertEqual(code, 0)
-        mocks['confirm'].assert_called_once_with({'base': 'x'}, True)
+        mocks['confirm'].assert_called_once_with({'base': 'x'}, True, fix=True)
         self.assertEqual(mocks['remove'].call_args.args[0], 'agent_1120-acme')
         self.assertIn('kept: the Docker network billing_default', out)
         mocks['write'].assert_called_once_with({'base': 'x'})
