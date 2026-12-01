@@ -300,3 +300,11 @@ Exibidos no idioma da pessoa; aqui em português.
   configura a faixa e pergunta antes de reiniciar.
 - D-14 Alerta de início: o quadro A aparece no terminal mesmo sem acesso ao serviço de IA, e a primeira resposta
   pergunta 1 ou 2.
+- D-15 Faixa fora de 10.0.0.0/8 (aviso W-1 da revisão do merge, 2026-12-01): `192.168.255.0/24`, faixa privada que
+  roteadores domésticos raramente usam, entra como última candidata, em redes /28, só quando todas as 10.x colidem
+  (uma VPN com rota 10.0.0.0/8, por exemplo). Uma faixa dentro dela não é conflito só por estar em
+  192.168.0.0/16; continua conflito se colidir com uma rede, endereço, gateway ou DNS da máquina.
+- D-16 Comandos do Docker (aviso W-2 da revisão do merge, 2026-12-01): o `guard-bash` não nega comandos que
+  controlam o motor do Docker (`systemctl` e `service` de docker e containerd, `colima`, `dockerd`). A checagem é
+  sobre a rede, não sobre os comandos: continuam negados a publicação sob conflito, o `rm` fora do grupo da tarefa,
+  a escrita nos arquivos de configuração de rede do Docker e as mudanças na rede da máquina.
