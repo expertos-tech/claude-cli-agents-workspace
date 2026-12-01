@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Tests of the playground (scripts/playground.py through scripts/aiwp-cmds.sh playground), end to end in a throwaway
 # workspace: the official sources are a mirror on disk with fake runtimes and their real checksums (fixtures.py,
-# through AIWP_PLAYGROUND_MIRROR), docker compose config a fake docker (AIWP_PLAYGROUND_DOCKER), and the docker of PATH
+# through AIWP_PLAYGROUND_MIRROR), signed with a throwaway key by the real gpg (its fingerprint pinned through
+# AIWP_PLAYGROUND_FINGERPRINTS; with no gpg on this machine, a stand-in), docker compose config a fake docker
+# (AIWP_PLAYGROUND_DOCKER), and the docker of PATH
 # a stub that answers nothing, so close and the gate's _destroy-copies never reach the real Docker. Nothing is
 # downloaded; the processes started are fake servers on 127.0.0.1, stopped by the tests.
 # Run: bash scripts/tests/playground/test-playground.sh [--only <test_name>]
@@ -46,8 +48,17 @@ rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
 absent() { [ ! -e "$1" ]; check "absent: $1" $?; }
 present() { [ -e "$1" ]; check "present: $1" $?; }
 
-# The fixtures once: the mirror, the fake docker of compose config, the projects.
-"$PY3" -I "$HERE/fixtures.py" "$BASE/fx" || { echo "error: the fixtures could not be built" >&2; exit 1; }
+# The fixtures once: the mirror signed by a throwaway key, the fake docker of compose config, the projects.
+"$PY3" -I "$HERE/fixtures.py" "$BASE/fx" --real-gpg || { echo "error: the fixtures could not be built" >&2; exit 1; }
+REAL_GPG=yes
+if ! command -v gpg >/dev/null 2>&1; then
+  REAL_GPG=""
+  echo "note: no gpg on this machine: the signatures are checked by a stand-in"
+  export PATH="$BASE/fx/fake-gpg:$PATH"
+fi
+PINNED="$(sed -n 1p "$BASE/fx/fingerprints")"
+OTHER="$(sed -n 2p "$BASE/fx/fingerprints")"
+export AIWP_PLAYGROUND_FINGERPRINTS="$PINNED"
 mkdir -p "$BASE/stub"
 printf '#!/bin/sh\nexit 0\n' >"$BASE/stub/docker"
 chmod 755 "$BASE/stub/docker"
@@ -212,6 +223,70 @@ test_a_checksum_mismatch_is_refused() {
   has "started: web"
   [ -z "$(ls -A "$R/tmp/playground/$W/shop/downloads")" ]; check "nothing of the download kept" $?
   absent "$R/tmp/playground/$W/shop/runtimes/postgres-16.10.0"
+  run playground --destroy "$W/shop"
+  rc_is 0
+}
+
+# Node.js takes its checksum from SHASUMS256.txt only once its signature by a pinned key is verified; the PostgreSQL
+# binaries, which publish no signature OpenPGP can verify, keep the checksum and say so. No keyring is left behind.
+test_signatures_are_verified_and_a_checksum_only_source_is_named() {
+  fixture
+  local folder="$R/tmp/playground/$W/shop"
+  run playground "$W/shop"
+  rc_is 0
+  has "verified: node 20.18.0 (sha256 of the checksum file signed by the key $PINNED)"
+  has "checksum only: embedded-postgres-binaries publishes no signature OpenPGP can verify"
+  has "verified: postgres 16.10.0 (sha256 of the published checksum)"
+  [ -z "$(find "$folder" -maxdepth 1 -name '.gnupg-*')" ]; check "no throwaway keyring left" $?
+  run playground --destroy "$W/shop"
+  rc_is 0
+}
+
+# A copy of the mirror where $1 (a path in it) is replaced by the file $2, or removed when $2 is empty; then the
+# playground of the shop runs against it.
+run_on_mirror() {
+  local mirror="$BASE/mirror.$CURRENT"
+  rm -rf "$mirror"
+  cp -R "$BASE/fx/mirror" "$mirror"
+  if [ -n "$2" ]; then cp "$2" "$mirror/$1"; else rm -f "$mirror/$1"; fi
+  OUT="$(cd "$R" && AIWP_PLAYGROUND_MIRROR="file://$mirror" bash scripts/aiwp-cmds.sh playground "$W/shop" 2>&1)"
+  RC=$?
+}
+
+# A signature by a key that is not pinned, a checksum file changed after it was signed, a signature missing, and the
+# fingerprints override without a mirror (refused before anything is read): each refused, named, and Node.js never
+# downloaded.
+test_a_bad_or_missing_signature_is_refused() {
+  fixture
+  local sums="nodejs.org/dist/v20.18.0/SHASUMS256.txt" other="$BASE/other.$CURRENT.sig" changed="$BASE/sums.$CURRENT"
+  rm -f "$other"
+  if [ -n "$REAL_GPG" ]; then
+    GNUPGHOME="$BASE/fx/signer-gnupg" gpg --batch --pinentry-mode loopback --local-user "$OTHER" --detach-sign \
+      -o "$other" "$BASE/fx/mirror/$sums" 2>/dev/null
+    GNUPGHOME="$BASE/fx/signer-gnupg" gpgconf --kill all
+  else
+    printf 'FAKESIG %s %s\n' "$OTHER" "$("$PY3" -I -c 'import hashlib, sys
+print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$BASE/fx/mirror/$sums")" >"$other"
+  fi
+  run_on_mirror "$sums.sig" "$other"
+  rc_is 1
+  has "failed: web: refused: node-v20.18.0-linux-x64.tar.gz: SHASUMS256.txt: signed by the key $OTHER, not a key of nodejs.org pinned in the playground"
+  has "started: db postgres"
+  hasnt "download: node"
+  cat "$BASE/fx/mirror/$sums" >"$changed"
+  printf '%064d  node-v20.18.0-linux-arm64.tar.gz\n' 0 >>"$changed"
+  run_on_mirror "$sums" "$changed"
+  rc_is 1
+  has "failed: web: refused: node-v20.18.0-linux-x64.tar.gz: SHASUMS256.txt: its signature does not match it"
+  run_on_mirror "$sums.sig" ""
+  rc_is 1
+  has "failed: web: refused: node-v20.18.0-linux-x64.tar.gz: SHASUMS256.txt: its signature cannot be read"
+  [ -z "$(find "$R/tmp/playground/$W/shop" -maxdepth 1 -name '.gnupg-*')" ]; check "no throwaway keyring left" $?
+  OUT="$(cd "$R" && AIWP_PLAYGROUND_MIRROR="" bash scripts/aiwp-cmds.sh playground "$W/shop" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "error: refused: AIWP_PLAYGROUND_FINGERPRINTS is for tests only, with AIWP_PLAYGROUND_MIRROR"
+  hasnt "playground: tmp/playground"
   run playground --destroy "$W/shop"
   rc_is 0
 }

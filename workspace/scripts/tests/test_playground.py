@@ -1,8 +1,10 @@
 """Unit tests of scripts/playground.py, in-process so the coverage gate measures them.
 
 Nothing is downloaded: the official sources are read from a mirror on disk (tests/playground/fixtures.py) holding
-fake runtimes with their real checksums, and docker compose config is a fake docker. The processes the playground
-starts are fake servers on 127.0.0.1, stopped by each test. Invented data only (shop, example.com).
+fake runtimes with their real checksums and signatures, and docker compose config is a fake docker. The signatures are
+checked by a stand-in for gpg (the coverage container has no gpg), and by the real gpg with throwaway keys in
+TestRealSignatures where it is installed. The processes the playground starts are fake servers on 127.0.0.1, stopped
+by each test. Invented data only (shop, example.com).
 """
 
 import contextlib
@@ -66,7 +68,8 @@ class Base(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp(prefix='playground-ws-')).resolve()
         self.fx = Path(self.shared)
         self.env = {
-            'PATH': os.environ.get('PATH', os.defpath),
+            'PATH': os.pathsep.join([str(self.fx / 'fake-gpg'), os.environ.get('PATH', os.defpath)]),
+            pg.FINGERPRINTS_VARIABLE: fixtures.FAKE_PINNED,
             pg.MIRROR_VARIABLE: (self.fx / 'mirror').as_uri(),
             pg.DOCKER_VARIABLE: str(self.fx / 'bin' / 'docker'),
             pg.PLATFORM_VARIABLE: 'linux-x64',
@@ -384,7 +387,13 @@ class TestSources(unittest.TestCase):
         """A mirror of its own for each test."""
         self.mirror = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, self.mirror)
-        self.fetcher = pg.Fetcher({pg.MIRROR_VARIABLE: self.mirror.as_uri()})
+        self.signer = fixtures.FakeSigner(self.mirror)
+        self.environ = {
+            'PATH': os.pathsep.join([str(self.signer.bin), os.environ.get('PATH', os.defpath)]),
+            pg.FINGERPRINTS_VARIABLE: fixtures.FAKE_PINNED,
+            pg.MIRROR_VARIABLE: self.mirror.as_uri(),
+        }
+        self.fetcher = pg.Fetcher(self.environ, self.mirror / 'work')
 
     def put(self, url, data):
         """Writes the mirror's file of an https URL."""
@@ -434,10 +443,14 @@ class TestSources(unittest.TestCase):
         """The newest of a major, the newest LTS, a major with no release."""
         index = [{'version': 'v21.0.0'}, {'version': 'v20.2.0', 'lts': 'Iron'}, 'x', {'version': 'v20.1.0'}]
         self.put(pg.NODE_INDEX, json.dumps(index))
+        fixtures.build_keys(self.mirror, self.signer)
         for version in ('v21.0.0', 'v20.2.0'):
-            self.put(f'{pg.NODE_DIST}{version}/SHASUMS256.txt', f'ab  node-{version}-darwin-arm64.tar.gz\n')
+            sums = f'ab  node-{version}-darwin-arm64.tar.gz\n'.encode()
+            self.put(f'{pg.NODE_DIST}{version}/SHASUMS256.txt', sums)
+            self.put(f'{pg.NODE_DIST}{version}/SHASUMS256.txt.sig', self.signer.sign(sums))
         artifact = pg.node_artifact(self.fetcher, '21', ('darwin', 'arm64'))
         self.assertEqual((artifact.version, artifact.checksum), ('21.0.0', 'ab'))
+        self.assertEqual((artifact.mode(), artifact.signed_by), ('signed-checksums', fixtures.FAKE_PINNED))
         self.assertEqual(pg.node_artifact(self.fetcher, '', ('darwin', 'arm64')).version, '20.2.0')
         with self.assertRaisesRegex(pg.PlaygroundError, 'no Node.js 18 release'):
             pg.node_artifact(self.fetcher, '18', ('darwin', 'arm64'))
@@ -570,6 +583,231 @@ class TestSources(unittest.TestCase):
         artifact = pg.Artifact('x', '1', 'https://example.com/x.tar.gz', 'sha256', fixtures.sha(data), inner='.txz')
         with self.assertRaisesRegex(pg.PlaygroundError, 'holds no .txz archive'):
             self.quiet(pg.install, self.fetcher, self.mirror / 'pg', artifact)
+
+
+class SignatureCases:
+    """The signature cases, run with the stand-in for gpg (TestSignatures) and with the real one (TestRealSignatures):
+    <signer> signs, <environ> finds its gpg."""
+
+    def make_signer(self, folder):
+        """Returns the signer of the cases."""
+        raise NotImplementedError
+
+    def setUp(self):
+        """A mirror with the keys of every signed source, signed by the pinned key and by another."""
+        self.mirror = Path(tempfile.mkdtemp(prefix='playground-sig-')).resolve()
+        self.addCleanup(shutil.rmtree, self.mirror, True)
+        self.signer = self.make_signer(self.mirror)
+        self.addCleanup(self.signer.close)
+        fixtures.build_keys(self.mirror, self.signer)
+        self.environ = {
+            'PATH': self.path(),
+            pg.FINGERPRINTS_VARIABLE: self.signer.pinned,
+            pg.MIRROR_VARIABLE: self.mirror.as_uri(),
+        }
+        self.work = self.mirror / 'playground'
+        self.fetcher = pg.Fetcher(self.environ, self.work)
+        self.data = fixtures.tar_bytes('top', {'bin/tool': ('echo tool', True)})
+
+    def path(self):
+        """Returns the PATH where gpg is found."""
+        return os.environ.get('PATH', os.defpath)
+
+    def put(self, url, data):
+        """Writes the mirror's file of an https URL."""
+        fixtures.write(self.mirror / self.fetcher.locate(url)[len(self.mirror.as_uri()) + 1 :], data)
+
+    def artifact(self, signature=b'', url='https://go.dev/dl/tool.tar.gz'):
+        """Puts a signed artifact on the mirror (its signature <signature>, none when None); returns it."""
+        self.put(url, self.data)
+        if signature is not None:
+            self.put(url + '.asc', signature or self.signer.sign(self.data))
+        return pg.Artifact(
+            'tool', '1', url, 'sha256', fixtures.sha(self.data), signer=pg.GO_SIGNER, signature=url + '.asc'
+        )
+
+    def install(self, artifact, fetcher=None):
+        """Runs install into the work folder; returns (home, what it said)."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            return pg.install(fetcher or self.fetcher, self.work, artifact), out.getvalue()
+
+    def assert_nothing_kept(self):
+        """Nothing of a refused download, and no throwaway keyring, is left."""
+        self.assertFalse(any((self.work / 'downloads').iterdir()) if (self.work / 'downloads').exists() else False)
+        self.assertFalse((self.work / 'runtimes').exists() and any((self.work / 'runtimes').iterdir()))
+        self.assertEqual(list(self.work.glob('.gnupg-*')), [])
+
+    def test_a_good_signature_passes(self):
+        """A file signed by the pinned key is verified and unpacked; the line names the key."""
+        home, said = self.install(self.artifact())
+        self.assertTrue((home / 'bin' / 'tool').is_file())
+        self.assertIn(
+            'verified: tool 1 (sha256 of the published checksum and the signature of the go.dev key '
+            f'{self.signer.pinned})',
+            said,
+        )
+        self.assertEqual(list(self.work.glob('.gnupg-*')), [])
+        _, said = self.install(self.artifact())
+        self.assertEqual(said, '', 'a home verified the same way is reused')
+
+    def test_a_signature_by_a_key_not_pinned_fails(self):
+        """The other key is read with the pinned one, and ignored: its signature is refused."""
+        with self.assertRaisesRegex(
+            pg.PlaygroundError, f'signed by the key {self.signer.other}, not a key of go.dev pinned'
+        ):
+            self.install(self.artifact(self.signer.sign(self.data, self.signer.other)))
+        self.assert_nothing_kept()
+
+    def test_a_tampered_file_fails(self):
+        """A file whose checksum matches but that is not what was signed: refused, nothing kept."""
+        with self.assertRaisesRegex(
+            pg.PlaygroundError, 'tool.tar.gz: its signature does not match it.*nothing of it was kept'
+        ):
+            self.install(self.artifact(self.signer.sign(self.data + b'x')))
+        self.assert_nothing_kept()
+
+    def test_a_missing_signature_fails(self):
+        """A signed source with no signature for the file: refused before the download."""
+        with self.assertRaisesRegex(pg.PlaygroundError, 'tool.tar.gz: its signature cannot be read'):
+            self.install(self.artifact(None))
+        self.assert_nothing_kept()
+        artifact = self.artifact()
+        artifact.signature = ''
+        with self.assertRaisesRegex(pg.PlaygroundError, 'go.dev signs its downloads but published no signature'):
+            self.install(artifact)
+
+    def test_the_node_checksum_file_is_verified_with_its_key_alone(self):
+        """Node.js: the issuer's key is read alone when pinned; a subkey or another issuer reads every pinned key."""
+        sums = b'ab  node-v20.1.0-linux-x64.tar.gz\n'
+        signer = pg.Signer('nodejs.org', (), 'https://example.com/keys/{fingerprint}.asc')
+        self.assertEqual(signer.key_urls({'A' * 40}, 'A' * 40), [f'https://example.com/keys/{"A" * 40}.asc'])
+        self.assertEqual(len(signer.key_urls({'A' * 40, 'C' * 40}, 'B' * 40)), 2)
+        fingerprint = self.fetcher.verify(pg.NODE_SIGNER, self.signer.sign(sums, armor=False), sums, 'sums')
+        self.assertEqual(fingerprint, self.signer.pinned)
+        with self.assertRaisesRegex(pg.PlaygroundError, f'signed by the key {self.signer.other}'):
+            self.fetcher.verify(pg.NODE_SIGNER, self.signer.sign(sums, self.signer.other), sums, 'sums')
+
+
+class TestSignatures(SignatureCases, unittest.TestCase):
+    """The signature checks with the stand-in for gpg, and what only it can show."""
+
+    def make_signer(self, folder):
+        """The stand-in."""
+        return fixtures.FakeSigner(folder)
+
+    def path(self):
+        """The stand-in first."""
+        return os.pathsep.join([str(self.mirror / 'fake-gpg'), os.environ.get('PATH', os.defpath)])
+
+    def test_gpg_absent_fails_with_how_to_install_it(self):
+        """No gpg in PATH: a signed source is refused before anything is read, never taken unchecked."""
+        empty = self.mirror / 'empty'
+        empty.mkdir()
+        fetcher = pg.Fetcher({**self.environ, 'PATH': str(empty)}, self.work)
+        message = 'tool.tar.gz: go.dev signs it and gpg is not installed to check the signature; install gnupg'
+        with self.assertRaisesRegex(pg.PlaygroundError, message + r' \(sudo apt install gnupg, brew install gnupg\)'):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                pg.install(fetcher, self.work, self.artifact())
+        self.assertNotIn('download:', out.getvalue())
+        self.assert_nothing_kept()
+        self.put(pg.NODE_INDEX, json.dumps([{'version': 'v20.1.0', 'lts': 'Iron'}]))
+        with self.assertRaisesRegex(pg.PlaygroundError, 'SHASUMS256.txt: nodejs.org signs it and gpg is not installed'):
+            pg.node_artifact(fetcher, '20', ('linux', 'x64'))
+
+    def test_a_checksum_only_source_passes_with_its_line(self):
+        """No signer: the sha256 alone, said in a line naming why."""
+        url = 'https://example.com/plain.tar.gz'
+        self.put(url, self.data)
+        artifact = pg.Artifact('plain', '1', url, 'sha256', fixtures.sha(self.data), unsigned=pg.PBS_UNSIGNED)
+        home, said = self.install(artifact)
+        self.assertIn('checksum only: python-build-standalone publishes no signature', said)
+        self.assertIn('verified: plain 1 (sha256 of the published checksum)', said)
+        self.assertEqual((home / pg.VERIFIED_MARKER).read_text().split()[2], 'checksum-only')
+        self.assertIn(
+            'checksum only: example.com publishes no signature',
+            self.install(pg.Artifact('x', '1', url, 'sha256', fixtures.sha(self.data)))[1],
+        )
+
+    def test_an_old_marker_is_downloaded_again(self):
+        """A home verified before signatures were checked is not reused for a signed source."""
+        home, _ = self.install(self.artifact())
+        (home / pg.VERIFIED_MARKER).write_text(f'sha256 {fixtures.sha(self.data)}\n')
+        _, said = self.install(self.artifact())
+        self.assertIn('download: tool 1', said)
+        (home / pg.VERIFIED_MARKER).unlink()
+        self.assertFalse(pg.verified_as(home, self.artifact()))
+
+    def test_revoked_unreadable_and_garbled(self):
+        """A revoked key, keys that cannot be read, a signature that is none, gpg that cannot run."""
+        fixtures.write(
+            self.mirror / 'dl.google.com/linux/linux_signing_key.pub', f'FAKEKEY {self.signer.pinned} revoked\n'
+        )
+        with self.assertRaisesRegex(pg.PlaygroundError, 'the go.dev key that signed it is revoked'):
+            self.fetcher.verify(pg.GO_SIGNER, self.signer.sign(b'x'), b'x', 'x')
+        (self.mirror / 'dl.google.com/linux/linux_signing_key.pub').unlink()
+        with self.assertRaisesRegex(pg.PlaygroundError, 'x: the keys of go.dev cannot be read'):
+            self.fetcher.verify(pg.GO_SIGNER, self.signer.sign(b'x'), b'x', 'x')
+        with self.assertRaisesRegex(pg.PlaygroundError, 'x: no valid signature in what MongoDB publishes'):
+            self.fetcher.verify(pg.MONGODB_SIGNER, b'not a signature', b'x', 'x')
+        with mock.patch.object(pg.subprocess, 'run', side_effect=OSError('broken')):
+            with self.assertRaisesRegex(pg.PlaygroundError, 'gpg could not run: broken'):
+                self.fetcher.verify(pg.MONGODB_SIGNER, b'x', b'x', 'x')
+        self.assertEqual(pg.signature_issuer([['[GNUPG:]', 'ERRSIG', 'K', '1', '8', '00', '0', '9', '-']]), '')
+        status = [['[GNUPG:]', 'ERRSIG', 'K']]
+        with self.assertRaisesRegex(pg.PlaygroundError, 'signed by the key K, not a key of'):
+            pg.judge_signature(status, frozenset(), pg.GO_SIGNER, 'x')
+        status = [['[GNUPG:]', 'VALIDSIG', 'A' * 40]]
+        self.assertEqual(pg.judge_signature(status, frozenset({'A' * 40}), pg.GO_SIGNER, 'x'), 'A' * 40)
+
+    def test_the_fingerprints_override(self):
+        """Tests only: with a mirror, full fingerprints; without one, or anything else, refused."""
+        self.assertEqual(self.fetcher.pinned(pg.GO_SIGNER), frozenset({fixtures.FAKE_PINNED}))
+        self.assertEqual(pg.Fetcher({'PATH': ''}).pinned(pg.GO_SIGNER), pg.GO_SIGNER.fingerprints)
+        with self.assertRaisesRegex(pg.PlaygroundError, 'is for tests only, with AIWP_PLAYGROUND_MIRROR'):
+            pg.Fetcher({pg.FINGERPRINTS_VARIABLE: 'A' * 40}).pinned(pg.GO_SIGNER)
+        with self.assertRaisesRegex(pg.PlaygroundError, 'holds something other than full fingerprints'):
+            pg.Fetcher({**self.environ, pg.FINGERPRINTS_VARIABLE: 'ABCD'}).pinned(pg.GO_SIGNER)
+        root = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, root, True)
+        folder = root / 'tmp' / 'playground' / 'w' / 'x'
+        argv = ['start', '--root', str(root), '--source', str(root), '--folder', str(folder), '--target', 'w/x']
+        code, out = run_main(argv, {pg.FINGERPRINTS_VARIABLE: 'A' * 40, pg.PLATFORM_VARIABLE: 'linux-x64'})
+        self.assertEqual(code, 1)
+        self.assertIn('error: refused: AIWP_PLAYGROUND_FINGERPRINTS is for tests only', out)
+        self.assertFalse(folder.exists())
+
+    def test_every_source_says_how_it_is_trusted(self):
+        """The resolvers of the fixtures' mirror: signed sources carry their signer and signature address."""
+        fx = Path(tempfile.mkdtemp()).resolve()
+        self.addCleanup(shutil.rmtree, fx, True)
+        fixtures.build_mirror(fx, self.signer)
+        fetcher = pg.Fetcher({**self.environ, pg.MIRROR_VARIABLE: fx.as_uri()}, self.work)
+        plat = ('linux', 'x64')
+        go = pg.go_artifact(fetcher, '1.22', plat)
+        self.assertEqual((go.signer, go.signature), (pg.GO_SIGNER, go.url + '.asc'))
+        java = pg.java_artifact(fetcher, '21', plat)
+        self.assertEqual((java.signer, java.signature), (pg.TEMURIN_SIGNER, java.url + '.sig'))
+        self.assertEqual(pg.maven_artifact(fetcher).signer, pg.MAVEN_SIGNER)
+        maria = pg.mariadb_artifact(fetcher, '11.4', plat)
+        self.assertTrue(maria.signature.startswith('https://downloads.mariadb.org/'))
+        release = fixtures.write(fx / 'os-release', 'ID=ubuntu\nVERSION_ID="24.04"\n')
+        mongo = pg.mongodb_artifact(fetcher, '8', plat, {pg.OS_RELEASE_VARIABLE: str(release)})
+        self.assertEqual(mongo.signer, pg.MONGODB_SIGNER)
+        self.assertEqual(pg.python_artifact(fetcher, '3.12', plat).unsigned, pg.PBS_UNSIGNED)
+        self.assertEqual(pg.postgres_artifact(fetcher, '16', plat).unsigned, pg.ZONKY_UNSIGNED)
+        for artifact in (go, java, maria, mongo):
+            self.assertIn('the signature of the', self.install(artifact, fetcher)[1])
+
+
+@unittest.skipUnless(shutil.which('gpg'), 'gpg is not installed: the stand-in cases of TestSignatures still run')
+class TestRealSignatures(SignatureCases, unittest.TestCase):
+    """The signature checks with the real gpg and two throwaway keys made for the test."""
+
+    def make_signer(self, folder):
+        """Two real keys."""
+        return fixtures.RealSigner(folder)
 
 
 class TestProject(unittest.TestCase):

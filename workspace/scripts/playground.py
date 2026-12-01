@@ -4,10 +4,22 @@ While Docker cannot publish (the network check fails), the project's app runs di
 port of 127.0.0.1, from a temporary folder tmp/playground/<work>/<clone>/ (a task copy) or tmp/playground/final/<repo>/
 (the final stack, from projects/<repo> as it is checked out). Its runtimes and services (a database, for example) are
 portable versions downloaded into that folder from their official sources over https, each verified against its
-published checksum (a mismatch is refused and nothing of the file is kept); its dependencies are installed there too
+published checksum and, where its source signs it, against its OpenPGP signature before anything of it is unpacked or
+run (a mismatch, a bad or missing signature is refused and nothing of the file is kept); its dependencies are installed
+there too
 (npm, pip, Go, Maven and Gradle caches, TMPDIR, XDG_CACHE_HOME, the JVM's java.io.tmpdir and the Go toolchain's
 configuration folder all point inside the folder; the JVM writes no hsperfdata file). Nothing is installed on the
 machine. The app loses Docker's isolation: it sees the machine's network.
+
+Signatures: the trust anchor is the fingerprints of each source's signing keys, pinned in this file; the keys are read
+at run time from the source's own address into a throwaway keyring (<playground>/.gnupg-*, removed after; never
+~/.gnupg) and gpg --verify must report a valid signature by a pinned key (a key read there that is not pinned signs
+nothing). Signed: Node.js (SHASUMS256.txt.sig, the checksum file its sha256 then comes from), Go (<file>.asc),
+the Temurin JDK (<file>.sig), Maven (<file>.asc), MariaDB (its signature of the REST API), MongoDB (<file>.sig).
+Checksum only, said in a line "checksum only: ...": python-build-standalone (it publishes no signature) and the
+PostgreSQL binaries of io.zonky.test.postgres (their .asc is made with a subkey bound for encryption only and expired,
+which OpenPGP cannot accept as a signature). A signed source needs gpg (gnupg): without it that runtime or service
+fails with how to install it, never with the signature skipped.
 
 Usage: python3 -I playground.py start --root <workspace> --source <folder> --folder <playground> --target <label>
                                       [-- <docker compose options>...]
@@ -65,7 +77,9 @@ Environment, tests only: AIWP_PLAYGROUND_MIRROR (a base URL; https://<host>/<pat
 <mirror>/<host>/<path>, a path ending in / as .../index, a query as __<query with each other character as _>),
 AIWP_PLAYGROUND_DOCKER (the docker executable; "none": no docker),
 AIWP_PLAYGROUND_PLATFORM (<linux|darwin>-<x64|arm64>),
-AIWP_PLAYGROUND_OS_RELEASE (the os-release file), AIWP_PLAYGROUND_WAIT (seconds to wait for a port, default 120).
+AIWP_PLAYGROUND_OS_RELEASE (the os-release file), AIWP_PLAYGROUND_WAIT (seconds to wait for a port, default 120),
+AIWP_PLAYGROUND_FINGERPRINTS (comma-separated fingerprints of throwaway keys that replace the pinned ones of every
+signed source; honored only with AIWP_PLAYGROUND_MIRROR, refused without it).
 Exit: 0 ok; 1 failed or refused; 2 usage error.
 """
 
@@ -83,6 +97,7 @@ import stat
 import subprocess
 import sys
 import tarfile
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -99,6 +114,7 @@ DOCKER_VARIABLE = 'AIWP_PLAYGROUND_DOCKER'
 PLATFORM_VARIABLE = 'AIWP_PLAYGROUND_PLATFORM'
 OS_RELEASE_VARIABLE = 'AIWP_PLAYGROUND_OS_RELEASE'
 WAIT_VARIABLE = 'AIWP_PLAYGROUND_WAIT'
+FINGERPRINTS_VARIABLE = 'AIWP_PLAYGROUND_FINGERPRINTS'
 DEFAULT_WAIT = 120
 STOP_GRACE = 15
 READ_TIMEOUT = 60
@@ -123,6 +139,90 @@ ZONKY_BASE = 'https://repo1.maven.org/maven2/io/zonky/test/postgres/embedded-pos
 MARIADB_API = 'https://downloads.mariadb.org/rest-api/mariadb/{}/latest/'
 MONGODB_DL = 'https://fastdl.mongodb.org/'
 MONGODB_VERSION = '8.0.38'
+GPG_INSTALL = 'install gnupg (sudo apt install gnupg, brew install gnupg) and run again'
+
+
+class Signer:
+    """A source that signs what it publishes: the fingerprints of its keys, pinned here (the trust anchor), and where
+    its public keys are read at run time (one address, or one per key with {fingerprint} in it)."""
+
+    def __init__(self, source, fingerprints, keys):
+        """Keeps the fields; the fingerprints are full, upper-case, of primary keys."""
+        self.source, self.fingerprints, self.keys = source, frozenset(fingerprints), keys
+
+    def key_urls(self, pinned, issuer):
+        """Returns the addresses of the keys to read: the one address, or, per key, the key of the issuer of the
+        signature when it is pinned, else every pinned key (a signature made by a subkey names the subkey)."""
+        if '{fingerprint}' not in self.keys:
+            return [self.keys]
+        chosen = [issuer] if issuer in pinned else sorted(pinned)
+        return [self.keys.format(fingerprint=fingerprint) for fingerprint in chosen]
+
+
+# The signing keys of each signed source. Every fingerprint below was checked against a real signature of its source
+# (gpg --verify: VALIDSIG with that primary key). Node.js: the release keys of https://github.com/nodejs/release-keys
+# (README.md, active and retired) that signed a release; 655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD, listed there as
+# active, is left out until a release signed by it is seen.
+NODE_SIGNER = Signer(
+    'nodejs.org',
+    (
+        '5BE8A3F6C8A5C01D106C0AD820B1A390B168D356',
+        'DD792F5973C6DE52C432CBDAC77ABFA00DDBF2B7',
+        'CC68F5A3106FF448322E48ED27F5E38D5B0A215F',
+        '890C08DB8579162FEE0DF9DB8BEAB4DFCF555EF4',
+        'C82FA3AE1CBEDC6BE46B9360C43CEC45C17AB93C',
+        '108F52B48DB57BB0CC439B2997B01419BD92F80A',
+        'A363A499291CBBC940DD62E41F10027AF002F8B0',
+        'C0D6248439F1D5604AAFFB4021D900FFDB233756',
+        '8FCCA13FEF1D0C2E91008E09770F7A9A5AE15600',
+        'B9E2F5981AA6E0CD28160D9FF13993A75599653C',
+        'A48C2BEE680E841632CD4E44F07496B3EB3C1762',
+        'C4F0DFFF4E8C1A8236409D08E73BC641CC11F4C8',
+        '4ED778F539E3634C779C87C6D7062848A1AB005C',
+        'B9AE9905FFD7803F25714661B63B535A4C206CA9',
+    ),
+    'https://raw.githubusercontent.com/nodejs/release-keys/main/keys/{fingerprint}.asc',
+)
+# Go: go.dev/dl/<file>.asc is signed by Google's Linux package signing key, listed on
+# https://www.google.com/linuxrepositories/ (EB4C 1BFD 4F04 2F6D DDCC EC91 7721 F63B D38B 4796).
+GO_SIGNER = Signer(
+    'go.dev', ('EB4C1BFD4F042F6DDDCCEC917721F63BD38B4796',), 'https://dl.google.com/linux/linux_signing_key.pub'
+)
+# Temurin: the Adoptium key of https://adoptium.net/news/2022/07/gpg-signed-releases/, read from the Ubuntu key server
+# that page names.
+TEMURIN_SIGNER = Signer(
+    'Adoptium',
+    ('3B04D753C9050D9A5D343F39843C48A565F8F04B',),
+    'https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x3B04D753C9050D9A5D343F39843C48A565F8F04B',
+)
+# Maven: the release managers of Maven 3.9 and 3.10 in https://downloads.apache.org/maven/KEYS.
+MAVEN_SIGNER = Signer(
+    'Apache Maven',
+    (
+        '88BE34F94BDB2B5357044E2E3A387D43964143E3',
+        '84789D24DF77A32433CE1F079EB80E92EB2135B1',
+        '29BEA2A645F2D6CED7FB12E02B172E3E156466E8',
+    ),
+    'https://downloads.apache.org/maven/KEYS',
+)
+# MariaDB: the MariaDB Signing Key of https://mariadb.com/kb/en/gpg/.
+MARIADB_SIGNER = Signer(
+    'MariaDB',
+    ('177F4010FE56CA3336300305F1656F24C74CD1D8',),
+    'https://mariadb.org/mariadb_release_signing_key.pgp',
+)
+# MongoDB: the release key of its series, https://www.mongodb.com/docs/v8.0/tutorial/verify-mongodb-packages/.
+MONGODB_SIGNER = Signer(
+    'MongoDB',
+    ('4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05',),
+    f'https://pgp.mongodb.com/server-{MONGODB_VERSION.rsplit(".", 1)[0]}.asc',
+)
+# The sources the playground can verify only by their checksum, and why.
+PBS_UNSIGNED = 'python-build-standalone publishes no signature'
+ZONKY_UNSIGNED = (
+    'embedded-postgres-binaries publishes no signature OpenPGP can verify (its .asc files are made with a subkey bound '
+    'for encryption only, expired since 2020)'
+)
 
 DEFAULT_PYTHON = '3.12'
 DEFAULT_JAVA = '21'
@@ -423,9 +523,13 @@ def processes_inside(folder, sessions):
 class Fetcher:
     """Reads the official sources over https, or a test mirror (AIWP_PLAYGROUND_MIRROR)."""
 
-    def __init__(self, environ):
-        """Keeps the mirror of the environment, if any."""
+    def __init__(self, environ, workdir=None):
+        """Keeps the mirror of the environment, if any, its PATH (where gpg is looked for), the fingerprints that
+        replace the pinned ones in tests, and the folder of the throwaway keyrings (<workdir>: the playground's)."""
         self.mirror = environ.get(MIRROR_VARIABLE, '').rstrip('/')
+        self.path = environ.get('PATH') or os.defpath
+        self.override = environ.get(FINGERPRINTS_VARIABLE, '')
+        self.workdir = workdir
 
     def locate(self, url):
         """Returns where an https URL is read from: itself, or its file on the mirror. Refuses any other scheme."""
@@ -462,6 +566,14 @@ class Fetcher:
             except (OSError, UnicodeDecodeError) as error:
                 raise PlaygroundError(f'download failed: {url}: {error}') from error
 
+    def data(self, url):
+        """Returns the bytes at a URL."""
+        with self.open(url) as response:
+            try:
+                return response.read()
+            except OSError as error:
+                raise PlaygroundError(f'download failed: {url}: {error}') from error
+
     def json(self, url):
         """Returns the JSON at a URL."""
         try:
@@ -487,14 +599,136 @@ class Fetcher:
                 'nothing of it was kept'
             )
 
+    def pinned(self, signer):
+        """Returns the fingerprints a signature of <signer> must come from: its pinned ones, or in tests those of
+        AIWP_PLAYGROUND_FINGERPRINTS (only with a mirror)."""
+        if not self.override:
+            return signer.fingerprints
+        if not self.mirror:
+            raise PlaygroundError(f'refused: {FINGERPRINTS_VARIABLE} is for tests only, with {MIRROR_VARIABLE}')
+        given = {part.strip().upper() for part in self.override.split(',') if part.strip()}
+        if not given or not all(re.fullmatch(r'[0-9A-F]{40}', part) for part in given):
+            raise PlaygroundError(f'refused: {FINGERPRINTS_VARIABLE} holds something other than full fingerprints')
+        return frozenset(given)
+
+    def gpg(self, signer, label):
+        """Returns the gpg executable, or raises PlaygroundError: a signed source is never taken unchecked."""
+        found = shutil.which('gpg', path=self.path)
+        if not found:
+            raise PlaygroundError(
+                f'refused: {label}: {signer.source} signs it and gpg is not installed to check the signature; '
+                + GPG_INSTALL
+            )
+        return found
+
+    def signature(self, url, signer, label):
+        """Returns the signature at <url>, or raises PlaygroundError: a signed source with no signature is refused."""
+        if not url:
+            raise PlaygroundError(f'refused: {label}: {signer.source} signs its downloads but published no signature')
+        try:
+            return self.data(url)
+        except PlaygroundError as error:
+            raise PlaygroundError(f'refused: {label}: its signature cannot be read ({error})') from error
+
+    def run_gpg(self, gpg, home, *args):
+        """Runs gpg on the throwaway keyring <home> (no agent, no terminal); returns its status lines, split."""
+        env = {'PATH': self.path, 'GNUPGHOME': str(home), 'LC_ALL': 'C'}
+        command = [gpg, '--batch', '--no-tty', '--no-autostart', '--status-fd', '1', *map(str, args)]
+        try:
+            # A user ID of a key file may be in any encoding (Latin-1 in Apache's KEYS): never fatal.
+            out = subprocess.run(
+                command, capture_output=True, text=True, errors='replace', env=env, timeout=READ_TIMEOUT, check=False
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise PlaygroundError(f'gpg could not run: {error}') from error
+        return [line.split() for line in out.stdout.splitlines() if line.startswith('[GNUPG:] ')]
+
+    def verify(self, signer, signature, data, label):
+        """Checks a detached OpenPGP <signature> (bytes) of <data> (a file, or bytes) with the keys of <signer>, read
+        into a throwaway keyring inside the playground folder and removed after. Returns the fingerprint of the
+        primary key that signed it; raises PlaygroundError naming <label> and why."""
+        gpg = self.gpg(signer, label)
+        pinned = self.pinned(signer)
+        parent = Path(self.workdir or tempfile.gettempdir())
+        parent.mkdir(parents=True, exist_ok=True)
+        home = Path(tempfile.mkdtemp(prefix='.gnupg-', dir=parent))
+        try:
+            # An empty common.conf: the keyring is a file of this folder, never a keyboxd daemon.
+            (home / 'common.conf').write_text('', encoding='utf-8')
+            sig = home / 'signature'
+            sig.write_bytes(signature)
+            if isinstance(data, bytes):
+                (home / 'data').write_bytes(data)
+                data = home / 'data'
+            issuer = ''
+            if '{fingerprint}' in signer.keys:
+                issuer = signature_issuer(self.run_gpg(gpg, home, '--verify', sig, data))
+            for url in signer.key_urls(pinned, issuer):
+                try:
+                    (home / 'keys').write_bytes(self.data(url))
+                except PlaygroundError as error:
+                    raise PlaygroundError(
+                        f'refused: {label}: the keys of {signer.source} cannot be read ({error})'
+                    ) from error
+                self.run_gpg(gpg, home, '--import', home / 'keys')
+            status = self.run_gpg(gpg, home, '--verify', sig, data)
+        finally:
+            remove(home)
+        return judge_signature(status, pinned, signer, label)
+
+
+def signature_issuer(status):
+    """Returns the fingerprint of the key that made a signature, from gpg's ERRSIG with no key yet ('' if none)."""
+    for fields in status:
+        if fields[1] == 'ERRSIG' and len(fields) > 8 and re.fullmatch(r'[0-9A-F]{40}', fields[8]):
+            return fields[8]
+    return ''
+
+
+def judge_signature(status, pinned, signer, label):
+    """Returns the primary fingerprint of a valid signature by a pinned key in gpg's status lines, else raises
+    PlaygroundError: a signature that does not match, by a revoked key, by a key not pinned, or none."""
+    kinds = {fields[1] for fields in status}
+    if 'BADSIG' in kinds:
+        raise PlaygroundError(
+            f'refused: {label}: its signature does not match it (the file was changed, or the signature is not its own)'
+        )
+    signers = []
+    for fields in status:
+        if fields[1] == 'VALIDSIG' and len(fields) > 2:
+            primary = fields[11] if len(fields) > 11 else fields[2]
+            signers.append(primary)
+            if {fields[2], primary} & pinned:
+                if 'REVKEYSIG' in kinds:
+                    raise PlaygroundError(f'refused: {label}: the {signer.source} key that signed it is revoked')
+                return primary
+        elif fields[1] == 'ERRSIG' and len(fields) > 2:
+            signers.append(fields[8] if len(fields) > 8 and fields[8] != '-' else fields[2])
+    if signers:
+        raise PlaygroundError(
+            f'refused: {label}: signed by the key {signers[0]}, not a key of {signer.source} pinned in the playground'
+        )
+    raise PlaygroundError(f'refused: {label}: no valid signature in what {signer.source} publishes as its signature')
+
 
 class Artifact:
-    """A portable runtime or service: where it comes from and the checksum it must match."""
+    """A portable runtime or service: where it comes from, the checksum it must match and how that is trusted: the
+    signature of <signer> at <signature> (the file), <signed_by> (the fingerprint of the key that signed the checksum
+    file, checked already), or neither (checksum only, <unsigned> saying why)."""
 
-    def __init__(self, name, version, url, algorithm, checksum, inner=''):
-        """Keeps the fields; <inner> is the suffix of an archive inside the download to unpack instead (.txz)."""
+    def __init__(self, name, version, url, algorithm, checksum, inner='', *, signer=None, signature='', **trust):
+        """Keeps the fields; <inner> is the suffix of an archive inside the download to unpack instead (.txz);
+        <trust>: signed_by or unsigned."""
         self.name, self.version, self.url = name, version, url
         self.algorithm, self.checksum, self.inner = algorithm, checksum, inner
+        self.signer, self.signature = signer, signature
+        self.signed_by, self.unsigned = trust.get('signed_by', ''), trust.get('unsigned', '')
+
+    def mode(self):
+        """Returns how the download is trusted: signature, signed-checksums or checksum-only."""
+        if self.signer:
+            return 'signature'
+        return 'signed-checksums' if self.signed_by else 'checksum-only'
 
 
 def checksum_in(text, filename):
@@ -535,8 +769,15 @@ def node_artifact(fetcher, hint, plat):
         raise PlaygroundError(f'no Node.js {hint or "LTS"} release in {NODE_INDEX}')
     version = chosen['version']
     filename = f'node-{version}-{plat[0]}-{plat[1]}.tar.gz'
-    sums = fetcher.text(f'{NODE_DIST}{version}/SHASUMS256.txt')
-    return Artifact('node', version[1:], f'{NODE_DIST}{version}/{filename}', 'sha256', checksum_in(sums, filename))
+    # The checksum comes from SHASUMS256.txt only once its signature by a pinned release key is verified.
+    sums_url = f'{NODE_DIST}{version}/SHASUMS256.txt'
+    label = f'{filename}: SHASUMS256.txt'
+    fetcher.gpg(NODE_SIGNER, label)
+    sums = fetcher.data(sums_url)
+    signed_by = fetcher.verify(NODE_SIGNER, fetcher.signature(sums_url + '.sig', NODE_SIGNER, label), sums, label)
+    checksum = checksum_in(sums.decode('utf-8', 'replace'), filename)
+    url = f'{NODE_DIST}{version}/{filename}'
+    return Artifact('node', version[1:], url, 'sha256', checksum, signed_by=signed_by)
 
 
 def python_artifact(fetcher, hint, plat):
@@ -567,7 +808,8 @@ def python_artifact(fetcher, hint, plat):
         want = newest
     patch, filename, checksum = found[want]
     version = f'{want[0]}.{want[1]}.{patch}'
-    return Artifact('python', version, f'{prefix}/{urllib.parse.quote(filename)}', 'sha256', checksum)
+    url = f'{prefix}/{urllib.parse.quote(filename)}'
+    return Artifact('python', version, url, 'sha256', checksum, unsigned=PBS_UNSIGNED)
 
 
 def go_artifact(fetcher, hint, plat):
@@ -590,7 +832,10 @@ def go_artifact(fetcher, hint, plat):
     ]
     if not files:
         raise PlaygroundError(f'no Go {chosen["version"]} archive for this machine')
-    return Artifact('go', chosen['version'][2:], GO_DL + files[0]['filename'], 'sha256', files[0]['sha256'])
+    url = GO_DL + files[0]['filename']
+    return Artifact(
+        'go', chosen['version'][2:], url, 'sha256', files[0]['sha256'], signer=GO_SIGNER, signature=url + '.asc'
+    )
 
 
 def java_artifact(fetcher, hint, plat):
@@ -601,13 +846,15 @@ def java_artifact(fetcher, hint, plat):
     try:
         package = data[0]['binary']['package']
         link, checksum, version = package['link'], package['checksum'], data[0]['version']['semver']
-    except (IndexError, KeyError, TypeError) as error:
+        signature = str(package.get('signature_link') or '')
+    except (AttributeError, IndexError, KeyError, TypeError) as error:
         raise PlaygroundError(f'no Temurin JDK {feature} for this machine') from error
     # The release name (jdk-21.0.13.1+2) is the version Java reports; semver turns a fourth number into the build.
     release = str(data[0].get('release_name') or '')
     if release.startswith('jdk-'):
         version = release[len('jdk-') :]
-    return Artifact('temurin', re.sub(r'[^A-Za-z0-9.]', '_', version), link, 'sha256', checksum)
+    version = re.sub(r'[^A-Za-z0-9.]', '_', version)
+    return Artifact('temurin', version, link, 'sha256', checksum, signer=TEMURIN_SIGNER, signature=signature)
 
 
 def maven_artifact(fetcher):
@@ -617,7 +864,8 @@ def maven_artifact(fetcher):
         raise PlaygroundError('no Maven 3 release on Maven Central')
     version = max(versions, key=version_key)
     url = f'{MAVEN_BASE}{version}/apache-maven-{version}-bin.tar.gz'
-    return Artifact('maven', version, url, 'sha512', first_word(fetcher.text(url + '.sha512')))
+    checksum = first_word(fetcher.text(url + '.sha512'))
+    return Artifact('maven', version, url, 'sha512', checksum, signer=MAVEN_SIGNER, signature=url + '.asc')
 
 
 def postgres_artifact(fetcher, hint, plat):
@@ -637,7 +885,8 @@ def postgres_artifact(fetcher, hint, plat):
         else:
             say(f'note: PostgreSQL {hint} has no portable build: PostgreSQL {chosen}')
     url = f'{base}{chosen}/embedded-postgres-binaries-{name}-{chosen}.jar'
-    return Artifact('postgres', chosen, url, 'sha256', first_word(fetcher.text(url + '.sha256')), inner='.txz')
+    checksum = first_word(fetcher.text(url + '.sha256'))
+    return Artifact('postgres', chosen, url, 'sha256', checksum, inner='.txz', unsigned=ZONKY_UNSIGNED)
 
 
 def mariadb_artifact(fetcher, hint, plat):
@@ -662,7 +911,12 @@ def mariadb_artifact(fetcher, hint, plat):
     if not location.netloc.endswith(('mariadb.org', 'mariadb.com')):
         raise PlaygroundError(f'MariaDB {version}: a download address outside mariadb.org')
     url = urllib.parse.urlunparse(location._replace(scheme='https'))
-    return Artifact('mariadb', version, url, 'sha256', str(item.get('checksum', {}).get('sha256sum', '')))
+    signed = urllib.parse.urlparse(str(item.get('signature_url', '')))
+    signature = ''
+    if signed.netloc.endswith(('mariadb.org', 'mariadb.com')):
+        signature = urllib.parse.urlunparse(signed._replace(scheme='https'))
+    checksum = str(item.get('checksum', {}).get('sha256sum', ''))
+    return Artifact('mariadb', version, url, 'sha256', checksum, signer=MARIADB_SIGNER, signature=signature)
 
 
 def mongodb_target(environ):
@@ -687,7 +941,8 @@ def mongodb_artifact(fetcher, hint, plat, environ):
         if not target:
             raise Unavailable('MongoDB has no portable build the playground knows for this Linux')
         url = f'{MONGODB_DL}linux/mongodb-linux-{LONG_ARCH[plat[1]]}-{target}-{MONGODB_VERSION}.tgz'
-    return Artifact('mongodb', MONGODB_VERSION, url, 'sha256', first_word(fetcher.text(url + '.sha256')))
+    checksum = first_word(fetcher.text(url + '.sha256'))
+    return Artifact('mongodb', MONGODB_VERSION, url, 'sha256', checksum, signer=MONGODB_SIGNER, signature=url + '.sig')
 
 
 def check_member(name, dest):
@@ -731,13 +986,31 @@ def install(fetcher, folder, artifact):
     verified is reused). Returns the home."""
     runtimes = folder / 'runtimes'
     home = runtimes / f'{artifact.name}-{artifact.version}'
-    if (home / VERIFIED_MARKER).is_file():
+    if verified_as(home, artifact):
         return home
     remove(home)
     filename = urllib.parse.unquote(urllib.parse.urlparse(artifact.url).path.rsplit('/', 1)[-1])
     archive = folder / 'downloads' / filename
+    signature, how = b'', 'the published checksum'
+    if artifact.signer:
+        # gpg and the signature first: nothing is downloaded that could not be verified.
+        fetcher.gpg(artifact.signer, filename)
+        signature = fetcher.signature(artifact.signature, artifact.signer, filename)
+    elif artifact.signed_by:
+        how = f'the checksum file signed by the key {artifact.signed_by}'
+    else:
+        host = urllib.parse.urlparse(artifact.url).netloc
+        say(f'checksum only: {artifact.unsigned or host + " publishes no signature"}')
     say(f'download: {artifact.name} {artifact.version} ({artifact.url})')
     fetcher.file(artifact.url, archive, artifact.algorithm, artifact.checksum)
+    signed_by = artifact.signed_by
+    if artifact.signer:
+        try:
+            signed_by = fetcher.verify(artifact.signer, signature, archive, filename)
+        except PlaygroundError as error:
+            archive.unlink(missing_ok=True)
+            raise PlaygroundError(f'{error}; nothing of it was kept') from error
+        how += f' and the signature of the {artifact.signer.source} key {signed_by}'
     staging = runtimes / (home.name + '.partial')
     remove(staging)
     extract(archive, staging)
@@ -753,9 +1026,20 @@ def install(fetcher, folder, artifact):
         staging = unpacked
     only_child(staging).rename(home)
     remove(staging)
-    (home / VERIFIED_MARKER).write_text(f'{artifact.algorithm} {artifact.checksum}\n', encoding='utf-8')
-    say(f'verified: {artifact.name} {artifact.version} ({artifact.algorithm} of the published checksum)')
+    marker = f'{artifact.algorithm} {artifact.checksum} {artifact.mode()} {signed_by or "-"}\n'
+    (home / VERIFIED_MARKER).write_text(marker, encoding='utf-8')
+    say(f'verified: {artifact.name} {artifact.version} ({artifact.algorithm} of {how})')
     return home
+
+
+def verified_as(home, artifact):
+    """Tells whether <home> was unpacked from this artifact, verified the way it must be now (an older marker with no
+    signature is downloaded again)."""
+    try:
+        words = (home / VERIFIED_MARKER).read_text(encoding='utf-8').split()
+    except OSError:
+        return False
+    return words[:3] == [artifact.algorithm, artifact.checksum, artifact.mode()]
 
 
 def remove(path):
@@ -1276,7 +1560,7 @@ class Context:
     def __init__(self, root, folder, environ, plat):
         """Keeps the fields and prepares the folders every process writes in."""
         self.root, self.folder, self.environ, self.plat = root, folder, environ, plat
-        self.fetcher = Fetcher(environ)
+        self.fetcher = Fetcher(environ, folder)
         self.wait = DEFAULT_WAIT
         if environ.get(WAIT_VARIABLE, '').isdigit():
             self.wait = int(environ[WAIT_VARIABLE])
@@ -1800,6 +2084,8 @@ def cmd_start(root, source, folder, target, compose_args, environ):
         return EXIT_FAILED
     try:
         plat = machine_platform(environ)
+        if environ.get(FINGERPRINTS_VARIABLE):
+            Fetcher(environ).pinned(NODE_SIGNER)
     except PlaygroundError as error:
         say(f'error: {error}')
         return EXIT_FAILED

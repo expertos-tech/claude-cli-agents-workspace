@@ -1,9 +1,18 @@
 """Fixtures of the playground tests: a mirror of the official sources with fake runtimes, and fixture projects.
 
-python3 -I fixtures.py <folder> writes, under <folder>:
+python3 -I fixtures.py <folder> [--real-gpg] writes, under <folder>:
   mirror/      the files the playground reads (AIWP_PLAYGROUND_MIRROR=file://<folder>/mirror): the indexes of
                nodejs.org, python-build-standalone, go.dev, Adoptium, Maven Central (Maven, the PostgreSQL binaries),
                downloads.mariadb.org and fastdl.mongodb.org, with archives of fake runtimes and their real checksums;
+               the signatures the signed sources publish (Node.js SHASUMS256.txt.sig, Go .asc, Temurin .sig, Maven
+               .asc, MariaDB's signature, MongoDB .sig) and their keys at the sources' key addresses, the pinned
+               key's and another one's;
+  fingerprints the fingerprint of the key that signs (AIWP_PLAYGROUND_FINGERPRINTS), then of the other key, which
+               is never pinned;
+  fake-gpg/gpg a stand-in for gpg (no OpenPGP: a signature names its key and the sha256 of what it signs), put
+               first in PATH where gpg is missing (the coverage container) or by the tests that want it.
+With --real-gpg the signatures are real: two throwaway ed25519 keys made by gpg --quick-gen-key with no passphrase in
+<folder>/signer-gnupg (its agent stopped after), and the playground checks them with the real gpg.
   bin/docker   a fake docker: "compose ... config --format json" prints compose.json of the current folder, or fails
                with no compose file (AIWP_PLAYGROUND_DOCKER=<folder>/bin/docker);
   os-release   an Ubuntu 24.04 (AIWP_PLAYGROUND_OS_RELEASE);
@@ -19,6 +28,8 @@ import hashlib
 import io
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tarfile
 import zipfile
@@ -134,13 +145,146 @@ def runtime(*names):
     return files
 
 
-def build_mirror(mirror):
-    """Writes the mirror of the official sources with fake runtimes; returns {name: archive path}."""
+# The stand-in for gpg: --import keeps the "FAKEKEY <primary> [<subkey>] [revoked]" lines of a key file in
+# $GNUPGHOME/fake-keys; --verify <signature> <data> answers in gpg's status lines for a "FAKESIG <key> <sha256>".
+FAKE_GPG = r"""import hashlib, os, sys
+home = os.environ['GNUPGHOME']
+store = os.path.join(home, 'fake-keys')
+argv = sys.argv[1:]
+args = argv[min(argv.index(op) for op in ('--import', '--verify') if op in argv) :]
+if args[0] == '--import':
+    # A user ID that is not UTF-8, as gpg prints those of Apache's KEYS (a regression: it broke the decoding).
+    sys.stderr.buffer.write(b'gpg: key 0000: "Ren\xe9 <rene@example.com>" imported\n')
+    lines = [line for line in open(args[1], errors='replace').read().splitlines() if line.startswith('FAKEKEY ')]
+    with open(store, 'a') as out:
+        out.write(''.join(line + '\n' for line in lines))
+    print('[GNUPG:] IMPORT_RES %d' % len(lines))
+    sys.exit(0 if lines else 2)
+words = open(args[1], errors='replace').read().split()
+if len(words) != 3 or words[0] != 'FAKESIG':
+    print('[GNUPG:] NODATA 1')
+    sys.exit(2)
+key, digest = words[1], words[2]
+keys = [line.split()[1:] for line in open(store).read().splitlines()] if os.path.exists(store) else []
+found = next((entry for entry in keys if key in entry[:2]), None)
+if found is None:
+    print('[GNUPG:] ERRSIG %s 22 8 00 0 9 %s' % (key[-16:], key))
+    print('[GNUPG:] NO_PUBKEY %s' % key[-16:])
+    sys.exit(2)
+if hashlib.sha256(open(args[2], 'rb').read()).hexdigest() != digest:
+    print('[GNUPG:] BADSIG %s fake' % key[-16:])
+    sys.exit(1)
+print('[GNUPG:] %s %s fake' % ('REVKEYSIG' if 'revoked' in found else 'GOODSIG', key[-16:]))
+print('[GNUPG:] VALIDSIG %s 2026-01-01 0 0 4 0 22 8 00 %s' % (key, found[0]))
+"""
+FAKE_PINNED = 'A' * 40
+FAKE_OTHER = 'B' * 40
+
+
+class FakeSigner:
+    """Signs with the stand-in for gpg: the pinned key FAKE_PINNED and another, FAKE_OTHER."""
+
+    def __init__(self, folder):
+        """Writes the stand-in gpg under <folder>/fake-gpg/."""
+        self.pinned, self.other = FAKE_PINNED, FAKE_OTHER
+        self.bin = folder / 'fake-gpg'
+        write(self.bin / 'fake-gpg.py', FAKE_GPG)
+        write(self.bin / 'gpg', sh(f'exec {PY} -I "$(dirname "$0")/fake-gpg.py" "$@"\n')).chmod(0o755)
+
+    def sign(self, data, key=None, armor=True):
+        """Returns a signature of <data> by <key> (the pinned one by default)."""
+        return f'FAKESIG {key or self.pinned} {sha(data)}\n'.encode()
+
+    def public(self, *keys):
+        """Returns the key file of <keys> (both keys by default)."""
+        return ''.join(f'FAKEKEY {key}\n' for key in keys or (self.pinned, self.other)).encode()
+
+    def close(self):
+        """Nothing to stop."""
+
+
+class RealSigner:
+    """Signs with the real gpg: two throwaway ed25519 keys with no passphrase in <folder>/signer-gnupg."""
+
+    def __init__(self, folder):
+        """Makes the two keys; the stand-in gpg is written too, for the tests that want it."""
+        self.fake = FakeSigner(folder)
+        self.bin = self.fake.bin
+        self.home = folder / 'signer-gnupg'
+        self.home.mkdir(parents=True, exist_ok=True)
+        self.home.chmod(0o700)
+        keys = []
+        for name in ('pinned', 'other'):
+            self.gpg(
+                '--passphrase',
+                '',
+                '--quick-gen-key',
+                f'Playground {name} <{name}@example.com>',
+                'ed25519',
+                'sign',
+                'never',
+            )
+            listing = self.gpg('--with-colons', '--list-keys', f'{name}@example.com').stdout
+            keys.append(next(line.split(':')[9] for line in listing.splitlines() if line.startswith('fpr:')))
+        self.pinned, self.other = keys
+
+    def gpg(self, *args, data=None):
+        """Runs gpg on the signer's keyring; returns the completed process (output in bytes when <data> is given)."""
+        env = {**os.environ, 'GNUPGHOME': str(self.home)}
+        command = ['gpg', '--batch', '--yes', '--pinentry-mode', 'loopback', *args]
+        return subprocess.run(command, input=data, capture_output=True, text=data is None, env=env, check=True)
+
+    def sign(self, data, key=None, armor=True):
+        """Returns a detached signature of <data> by <key> (the pinned one by default), armored or binary."""
+        return self.gpg(
+            '--local-user', key or self.pinned, '--detach-sign', *(['--armor'] if armor else []), '-o', '-', data=data
+        ).stdout
+
+    def public(self, *keys):
+        """Returns the armored public keys of <keys> (both keys by default)."""
+        return self.gpg('--armor', '--export', *(keys or (self.pinned, self.other)), data=b'').stdout
+
+    def close(self):
+        """Stops the agent of the signer's keyring."""
+        subprocess.run(['gpgconf', '--kill', 'all'], env={**os.environ, 'GNUPGHOME': str(self.home)}, check=False)
+
+
+def signer_of(folder, real):
+    """Returns the signer of the fixtures: real gpg when asked and installed, else the stand-in."""
+    if real and shutil.which('gpg'):
+        return RealSigner(Path(folder))
+    return FakeSigner(Path(folder))
+
+
+KEY_ADDRESSES = (
+    'dl.google.com/linux/linux_signing_key.pub',
+    'keyserver.ubuntu.com/pks/lookup__op_get_search_0x3B04D753C9050D9A5D343F39843C48A565F8F04B',
+    'downloads.apache.org/maven/KEYS',
+    'mariadb.org/mariadb_release_signing_key.pgp',
+    'pgp.mongodb.com/server-8.0.asc',
+)
+NODE_KEYS = 'raw.githubusercontent.com/nodejs/release-keys/main/keys/{}.asc'
+
+
+def build_keys(mirror, signer):
+    """Writes both keys at the key address of each signed source, and each key at its own for Node.js."""
+    for address in KEY_ADDRESSES:
+        write(mirror / address, signer.public())
+    for key in (signer.pinned, signer.other):
+        write(mirror / NODE_KEYS.format(key), signer.public(key))
+
+
+def build_mirror(mirror, signer):
+    """Writes the mirror of the official sources with fake runtimes, signed by <signer>; returns {name: archive
+    path}."""
     archives = {}
+    build_keys(mirror, signer)
 
     node = tar_bytes('node-v20.18.0-linux-x64', runtime(('bin/node', NODE), ('bin/npm', NPM)))
     archives['node'] = write(mirror / 'nodejs.org/dist/v20.18.0/node-v20.18.0-linux-x64.tar.gz', node)
-    write(mirror / 'nodejs.org/dist/v20.18.0/SHASUMS256.txt', f'{sha(node)}  node-v20.18.0-linux-x64.tar.gz\n')
+    sums = f'{sha(node)}  node-v20.18.0-linux-x64.tar.gz\n'.encode()
+    write(mirror / 'nodejs.org/dist/v20.18.0/SHASUMS256.txt', sums)
+    write(mirror / 'nodejs.org/dist/v20.18.0/SHASUMS256.txt.sig', signer.sign(sums, armor=False))
     index = [
         {'version': 'v23.0.0-rc.1', 'lts': False},
         {'version': 'v22.1.0', 'lts': False},
@@ -164,6 +308,7 @@ def build_mirror(mirror):
 
     go = tar_bytes('go', runtime(('bin/go', GO)))
     archives['go'] = write(mirror / 'go.dev/dl/go1.22.5.linux-amd64.tar.gz', go)
+    write(mirror / 'go.dev/dl/go1.22.5.linux-amd64.tar.gz.asc', signer.sign(go))
     files = [
         {
             'filename': 'go1.22.5.linux-amd64.tar.gz',
@@ -182,9 +327,16 @@ def build_mirror(mirror):
     jdk = tar_bytes('jdk-21.0.5+11', runtime(('bin/java', sh(serve()))))
     link = 'https://github.com/adoptium/temurin21-binaries/releases/download/jdk-21.0.5/OpenJDK21U-jdk_x64_linux.tar.gz'
     archives['java'] = write(mirror / link[len('https://') :], jdk)
+    write(mirror / (link[len('https://') :] + '.sig'), signer.sign(jdk, armor=False))
+    package = {
+        'link': link,
+        'checksum': sha(jdk),
+        'name': 'OpenJDK21U-jdk_x64_linux.tar.gz',
+        'signature_link': link + '.sig',
+    }
     asset = [
         {
-            'binary': {'package': {'link': link, 'checksum': sha(jdk), 'name': 'OpenJDK21U-jdk_x64_linux.tar.gz'}},
+            'binary': {'package': package},
             'release_name': 'jdk-21.0.5.1+11',
             'version': {'semver': '21.0.5+100000011.0.LTS'},
         }
@@ -203,6 +355,7 @@ def build_mirror(mirror):
     maven = tar_bytes('apache-maven-3.9.9', {'bin/mvn': (MVN, True)})
     archives['maven'] = write(maven_base / '3.9.9/apache-maven-3.9.9-bin.tar.gz', maven)
     write(maven_base / '3.9.9/apache-maven-3.9.9-bin.tar.gz.sha512', sha(maven, 'sha512') + '\n')
+    write(maven_base / '3.9.9/apache-maven-3.9.9-bin.tar.gz.asc', signer.sign(maven))
 
     zonky = mirror / 'repo1.maven.org/maven2/io/zonky/test/postgres/embedded-postgres-binaries-linux-amd64'
     write(
@@ -231,6 +384,9 @@ def build_mirror(mirror):
     )
     path = 'downloads.mariadb.org/rest-api/mariadb/11.4.4/mariadb-11.4.4-linux-systemd-x86_64.tar.gz'
     archives['mariadb'] = write(mirror / path, mariadb)
+    # The real address is <file>/signature/; a file of the mirror cannot also be a folder.
+    signature = 'downloads.mariadb.org/rest-api/mariadb/11.4.4/signature/mariadb-11.4.4-linux-systemd-x86_64.asc'
+    write(mirror / signature, signer.sign(mariadb))
     api = {
         'releases': {
             '11.4.4': {
@@ -244,6 +400,7 @@ def build_mirror(mirror):
                         'file_name': 'mariadb-11.4.4-linux-systemd-x86_64.tar.gz',
                         'file_download_url': 'http://' + path,
                         'checksum': {'sha256sum': sha(mariadb)},
+                        'signature_url': 'http://' + signature,
                     },
                     {'file_name': 'mariadb-11.4.4.tar.gz', 'file_download_url': 'http://downloads.mariadb.org/y'},
                 ]
@@ -255,6 +412,7 @@ def build_mirror(mirror):
     mongo = tar_bytes('mongodb-linux-x86_64-ubuntu2404-8.0.38', runtime(('bin/mongod', sh(serve()))))
     path = 'fastdl.mongodb.org/linux/mongodb-linux-x86_64-ubuntu2404-8.0.38.tgz'
     archives['mongodb'] = write(mirror / path, mongo)
+    write(mirror / (path + '.sig'), signer.sign(mongo))
     write(mirror / (path + '.sha256'), f'{sha(mongo)}  mongodb-linux-x86_64-ubuntu2404-8.0.38.tgz\n')
     return archives
 
@@ -399,10 +557,17 @@ exec cat compose.json
 """
 
 
-def build(folder):
-    """Writes the mirror, the fake docker, the os-release and the projects under <folder>."""
+def build(folder, real_gpg=False):
+    """Writes the mirror, the fake docker, the os-release and the projects under <folder>; returns {name: archive
+    path}, the signer's fingerprints under 'fingerprints'."""
     folder = Path(folder)
-    archives = build_mirror(folder / 'mirror')
+    signer = signer_of(folder, real_gpg)
+    try:
+        archives = build_mirror(folder / 'mirror', signer)
+    finally:
+        signer.close()
+    archives['fingerprints'] = (signer.pinned, signer.other)
+    write(folder / 'fingerprints', f'{signer.pinned}\n{signer.other}\n')
     write(folder / 'bin/docker', DOCKER).chmod(0o755)
     write(folder / 'os-release', 'NAME="Ubuntu"\nID=ubuntu\nVERSION_ID="24.04"\n')
     build_projects(folder / 'projects')
@@ -410,4 +575,4 @@ def build(folder):
 
 
 if __name__ == '__main__':
-    build(sys.argv[1])
+    build(sys.argv[1], '--real-gpg' in sys.argv[2:])
