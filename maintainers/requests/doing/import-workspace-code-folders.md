@@ -142,3 +142,27 @@ folder skipped to keep the run short (they were proven by AC-10), and the rest a
 - The secret scan of the files left out 13 of the project's 235 files, its README and compose file among them, 4 of
   the POC's 35 and 1 of the tool's 9: the core's patterns match variable references such as `AccountKey=${VAR}` and
   `password: value` keys in code (a warning of the stage).
+
+## Owner decisions — 2026-12-02, warnings board of stage 4
+
+The owner answered `fix` to W-1..W-5 and set a security exception for the import, which wins over BR-7, BR-8, BR-11,
+AC-6 and AC-7 where they differ: **the import loses nothing; what it must never do is show a secret on the screen or
+in the prompt.** A source that is a git repository comes the git way, like a fresh clone (its ignored files stay out);
+a local working folder with no repository of its own is copied as-is, deterministically, by the script; adapting what
+came to this workspace is the work that follows (`/normalize-projects`).
+
+- BR-8a: a candidate with no repository of its own is copied whole, as-is (every file, `.env`, keys, ignored files and
+  build or data folders included; modes, links and times kept), into its destination. Only the selection of BR-8 is
+  committed, judged by gitleaks (`--redact`) instead of the core's text patterns, and with no file left out for a word
+  in its name; a file gitleaks flags, a `.env`, a key or credential file, an ignored file and a build or data folder
+  stay in the working tree, uncommitted, listed by path in the destination repository's `.git/info/exclude`: local
+  configuration, not a leak (`rules/security.md` "Secrets"). The plan names them by path and kind before apply.
+- BR-8b: no value of a file is ever printed: not by the script (stdout, state, plan, requests), not in the prompt; the
+  model never opens a `.env`, a key or a credential file. The script reads them only to copy their bytes.
+- BR-8c: a history with gitleaks findings is never dropped. Into `projects/<name>` (a local repository with no remote)
+  it comes whole, and the findings (file, commit, rule; never the value) are written in the project's pending-work
+  request for `/normalize-projects`: the clone's pre-push refuses them until they are handled. Into `custom/`, whose
+  push has no history scan, it stays on a local ref `refs/imports/<kind>/<name>` that no branch push carries, and
+  `main` of `custom/` gets the files in the import's commit.
+- W-4: a destination name can be changed in the final adjustments; a clash is named in the plan.
+- W-5: the end-to-end suite of the import back under its time budget.
