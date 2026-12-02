@@ -383,14 +383,20 @@ test_scan_reads_the_older_workspace_and_asks_only_judgement() {
   has "$OLD/tools/acme-cli"
   hasnt '"id": "P-'
   hasnt '"id": "B-'
-  # The backlog questions come once every repository is settled.
+  # The backlog questions come once every repository is settled and the rounds are closed, and accept the candidates
+  # taken by the name of their destination (BR-9).
   imp answer R-1 data
+  rc_is 0
+  imp questions
+  rc_is 0
+  hasnt "B-1"
+  imp answer C-1 project
   rc_is 0
   imp questions
   rc_is 0
   has "B-1"
   has "Export invoices as CSV"
-  has "allowed: acme, acme/billing-web, billing-api, reports, workspace"
+  has "allowed: acme, acme-cli, acme/billing-web, billing-api, reports, workspace"
   has "B-2"
   hasnt "Done long ago"
   imp scan "$OLD"
@@ -690,12 +696,12 @@ test_worktree_trees_scratch_orphans_and_a_backlog_repository() {
   hasnt "charts"
   imp answer R-1 backlog
   rc_is 0
+  imp answer C-1 tool
   imp questions --json
   has '"id": "B-3"'
   has "Idea: monthly report as PDF"
   hasnt "Shipped"
   hasnt "$OLD/notes/README.md"
-  imp answer C-1 tool
   imp answer B-1 workspace
   imp answer B-2 workspace
   imp answer B-3 reports
@@ -913,6 +919,7 @@ test_backlog_items_in_scratch_are_counted_never_asked() {
   imp scan "$OLD"
   rc_is 0
   imp answer R-1 data
+  imp answer C-1 project
   imp questions --json
   rc_is 0
   has '"id": "B-2"'
@@ -936,7 +943,10 @@ test_a_data_repository_gives_no_backlog_item() {
   hasnt '"id": "B-'
   imp answer R-1 data
   rc_is 0
+  imp answer C-1 project
+  rc_is 0
   imp questions --json
+  has '"id": "B-2"'
   hasnt "notes/backlog/copy.md"
   hasnt '"id": "B-3"'
   imp answer R-1 backlog
@@ -952,6 +962,7 @@ test_an_item_answered_workspace_is_dropped_as_about_the_older_workspace() {
   local plan
   imp scan "$OLD"
   imp answer R-1 data
+  imp answer C-1 project
   imp questions
   has 'about the older workspace itself'
   has 'its tools'
@@ -1111,6 +1122,52 @@ test_ac5_a_project_the_older_repository_tracks_comes_with_its_history() {
   file_has "$plan" "\`$OLD/services/ledger-sync\` to \`projects/ledger-sync\`: 2 commit(s) split from the older workspace's repository; its files are that history: no commit more"
   ! ls -d "$W"/tmp/import-* >/dev/null 2>&1; check "the temporary clones removed" $?
   eq "custom clean" "" "$(git -C "$W/custom" status --porcelain)"
+}
+
+# AC-8 (BR-9): the backlog comes after the rounds and accepts every candidate taken, by the name of its destination;
+# an item about one is an idea request whose Project line names it.
+test_ac8_backlog_items_about_the_candidates_taken_are_idea_requests() {
+  workspace
+  older
+  tracked_folders
+  poc_and_tool
+  local item req
+  printf '# Worker retries\n\nRetry a failed charge.\n' >"$OLD/backlog/worker-retries.md"
+  printf '# Probe the API\n' >"$OLD/backlog/probe-api.md"
+  printf '# Tool flags\n' >"$OLD/backlog/tool-flags.md"
+  imp scan "$OLD"
+  rc_is 0
+  imp answer R-1 data
+  imp answer --kind poc "$(qid C lab/acme-poc)"
+  rc_is 0
+  imp questions --json
+  hasnt '"id": "B-'
+  imp answer --kind tool "$(qid C lab/billing-tool)"
+  imp answer --kind project "$(qid C services/billing-worker)"
+  rc_is 0
+  imp questions
+  rc_is 0
+  has "allowed: acme, acme-poc, acme/billing-web, billing-api, billing-tool, billing-worker, reports, workspace"
+  for item in "worker-retries billing-worker" "probe-api acme-poc" "tool-flags billing-tool"; do
+    imp answer "$(qid B "backlog/${item% *}.md")" "${item#* }"
+    rc_is 0
+  done
+  imp answer "$(qid B backlog/2026-11-09-export-invoices.md)" billing-api
+  imp answer "$(qid B backlog/session-queue.md)" workspace
+  imp plan
+  rc_is 0
+  accounted
+  file_has "$W/custom/migrations/import-$TODAY.md" "| \`$OLD/backlog/worker-retries.md\` | billing-worker | Worker retries |"
+  imp apply --yes
+  rc_is 0
+  for item in "worker-retries billing-worker" "probe-the-api acme-poc" "tool-flags billing-tool"; do
+    req="$W/custom/requests/$TODAY-${item% *}.md"
+    file_has "$req" "**Project:** ${item#* }"
+    file_has "$req" "**State:** idea"
+  done
+  file_has "$W/custom/requests/$TODAY-worker-retries.md" "Retry a failed charge."
+  git -C "$W/custom" ls-files --error-unmatch "requests/$TODAY-probe-the-api.md" >/dev/null 2>&1
+  check "the request committed in custom/" $?
 }
 
 test_ac5_a_missing_object_gives_one_commit_and_the_plan_says_why() {

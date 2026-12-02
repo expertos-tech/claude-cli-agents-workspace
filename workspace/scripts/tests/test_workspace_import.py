@@ -649,6 +649,68 @@ class RoundsTest(Base):
         code, out = self.main('answer', '--kind', 'poc', self.c['delta'])
         self.assertIn('apply has started', out)
 
+    def test_ac8_the_backlog_comes_after_the_rounds_and_names_the_candidates_taken(self):
+        """BR-9: the backlog items are asked once the rounds are closed and accept every candidate taken, by the name
+        of its destination; an item about one is an idea request whose **Project:** names it; workspace is dropped;
+        one about a candidate an adjustment leaves behind is refused at plan."""
+        self.write(self.old, 'backlog/api.md', '# Echo api\n\nPaginate.\n')
+        self.write(self.old, 'backlog/spike.md', '# Alpha spike\n')
+        self.write(self.old, 'backlog/cli.md', '# Charlie flags\n')
+        self.write(self.old, 'backlog/process.md', '# Review process\n')
+        os.makedirs(os.path.join(self.root, 'custom/pocs/alpha'))
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        self.c = {os.path.basename(path): qid for path, qid in self.ids('C').items()}
+        self.answer('D-1', 'leave')
+        self.answer('--kind', 'poc', self.c['alpha'])
+        self.assertEqual([q for q in self.questions() if q.startswith('B-')], [])
+        self.answer('--kind', 'tool', self.c['charlie'])
+        self.assertEqual([q for q in self.questions() if q.startswith('B-')], [])
+        self.answer('--kind', 'project', self.c['echo'])
+        questions = self.questions()
+        self.assertEqual(sorted(questions), ['B-1', 'B-2', 'B-3', 'B-4'])
+        self.assertEqual(questions['B-1']['allowed'], ['alpha-2', 'charlie', 'echo', 'workspace'])
+        self.assertEqual(questions['B-1']['evidence']['projects'], ['alpha-2', 'charlie', 'echo'])
+        b = {os.path.basename(q['evidence']['file']): qid for qid, q in questions.items()}
+        code, out = self.main('answer', b['api.md'], 'foxtrot')
+        self.assertIn('foxtrot is not an answer', out)
+        for name, value in (('api.md', 'echo'), ('spike.md', 'alpha-2'), ('cli.md', 'charlie')):
+            self.answer(b[name], value)
+        self.answer(b['process.md'], 'workspace')
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        self.assertIn(f'| `{self.old}/backlog/api.md` | echo | Echo api |', plan)
+        self.assertIn(f'| `{self.old}/backlog/spike.md` | alpha-2 | Alpha spike |', plan)
+        self.assertIn(f'`{self.old}/backlog/process.md`: Review process (about the older workspace itself', plan)
+        self.assert_accounted()
+        self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 0, out)
+        requests, day = Path(self.root, wi.REQUESTS), wi.today()
+        for slug, project in (('echo-api', 'echo'), ('alpha-spike', 'alpha-2'), ('charlie-flags', 'charlie')):
+            text = (requests / f'{day}-{slug}.md').read_text()
+            self.assertIn(f'**Project:** {project}\n', text)
+            self.assertIn('**State:** idea', text)
+        self.assertIn('Paginate.', (requests / f'{day}-echo-api.md').read_text())
+        self.assertFalse((requests / f'{day}-review-process.md').exists())
+
+    def test_a_backlog_item_about_a_candidate_left_behind_since_is_refused_at_plan(self):
+        """An adjustment that leaves behind the candidate an item names: plan refuses it, naming the item."""
+        self.write(self.old, 'backlog/api.md', '# Echo api\n')
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        self.c = {os.path.basename(path): qid for path, qid in self.ids('C').items()}
+        self.answer('D-1', 'leave')
+        self.answer('--kind', 'poc')
+        self.answer('--kind', 'tool')
+        self.answer('--kind', 'project', self.c['echo'])
+        self.answer('B-1', 'echo')
+        self.answer(self.c['echo'], 'leave')
+        code, out = self.main('plan')
+        self.assertEqual(code, 1)
+        self.assertIn('B-1: echo is no project of this import: answer it again', out)
+
     def test_usage_of_answer(self):
         """answer takes an id and a value, or --kind and ids; --title is not for a round."""
         with contextlib.redirect_stderr(io.StringIO()):
@@ -1038,17 +1100,25 @@ class ScanTest(Fixture):
         self.assertEqual(self.questions()['R-1']['evidence']['readme_heading'], 'Prompts and notes')
 
     def test_questions_in_text_and_the_backlog_after_the_repositories(self):
-        """The backlog is asked once every repository is settled; the text form lists evidence and answers."""
+        """The backlog is asked once every repository is settled and the rounds are closed; it accepts the candidates
+        taken by their destination name; the text form lists evidence and answers."""
         self.scan()
         code, out = self.main('questions')
         self.assertIn('R-1  Is this repository a project', out)
         self.assertIn('allowed: project, data', out)
         self.answer('R-1', 'data')
+        self.assertEqual(sorted(self.questions()), ['C-1'])
+        for kind in ('poc', 'tool'):
+            code, out = self.main('answer', '--kind', kind)
+            self.assertEqual(code, 0, out)
+            self.assertEqual(sorted(self.questions()), ['C-1'])
+        code, out = self.main('answer', '--kind', 'project', 'C-1')
+        self.assertEqual(code, 0, out)
         questions = self.questions()
-        self.assertEqual(sorted(questions), ['B-1', 'B-2', 'B-3', 'B-4', 'C-1'])
-        self.assertEqual(questions['B-1']['allowed'], ['billing-api', 'billing-api/nested', 'workspace'])
+        self.assertEqual(sorted(questions), ['B-1', 'B-2', 'B-3', 'B-4'])
+        self.assertEqual(questions['B-1']['allowed'], ['acme-cli', 'billing-api', 'billing-api/nested', 'workspace'])
         for qid in sorted(questions):
-            self.answer(qid, 'tool' if qid == 'C-1' else 'workspace')
+            self.answer(qid, 'workspace')
         code, out = self.main('questions')
         self.assertIn('no open question', out)
 
@@ -1083,6 +1153,7 @@ class AnswerTest(Fixture):
             self.assertEqual(code, 1, out)
             self.assertIn(why, out)
         self.answer('R-1', 'data')
+        self.answer('C-1', 'leave')
         code, out = self.main('answer', 'B-1', 'billing-api', '--title', 'x' * 121)
         self.assertIn('one line of 1 to 120', out)
 
@@ -1108,6 +1179,8 @@ class AnswerTest(Fixture):
         code, out = self.main('answer', 'P-2', 'elsewhere/odd')
         self.assertIn('not inside knowledge/notes', out)
         self.answer('P-2', 'knowledge/notes/odd')
+        self.assertNotIn('B-1', self.questions())
+        self.answer('C-1', 'leave')
         self.assertIn('knowledge/notes/inner', self.questions()['B-1']['allowed'])
         self.answer('P-1', 'skip')
         questions = self.questions()

@@ -36,11 +36,14 @@ it runs. The script does every step that is a fact and keeps the state in custom
        inside a repository or a worktree (valid or orphan), in an instruction folder or the older workspace's
        scripts/, nor for scratch of the older workspace (inside a dot folder, or a folder its own repository
        ignores, outside the projects folder): counted only
-  B-n  a backlog item: the project it is about, or "workspace" (about the older workspace itself, its process or its
-       tools, not a project of this import: dropped). Asked for markdown in a backlog folder (backlog/, ideas/,
-       todo/, requests/) of the older workspace's own tree, and for the markdown of a repository answered backlog;
-       never for one of another repository (a data repository's backlog folder included) nor for scratch of the
-       older workspace (a dot folder, or a folder its own repository ignores): those are counted in the plan
+  B-n  a backlog item, asked once the rounds are closed: the project, POC or tool it is about (a project brought,
+       or a candidate taken, by the name of its destination: projects/<name>, custom/pocs/<name>,
+       custom/tools/<name>), its request an idea whose **Project:** line names it; or "workspace" (about the older
+       workspace itself, its process or its tools, not one of this import: dropped). Asked for markdown in a backlog
+       folder (backlog/, ideas/, todo/, requests/) of the older workspace's own tree, and for the markdown of a
+       repository answered backlog; never for one of another repository (a data repository's backlog folder
+       included) nor for scratch of the older workspace (a dot folder, or a folder its own repository ignores):
+       those are counted in the plan
 What a candidate taken brings. Its files: those the older workspace's repository tracks in the folder plus those
 it neither tracks nor ignores (a repository candidate: its own repository's), every file when there is no such
 repository or it ignores the whole folder; never a .env or .env.* (but .env.example), a key, a certificate or a
@@ -1297,8 +1300,12 @@ def resolve(state, root):
         needs.append(('D', item['path'], d_evidence(state, item), ['candidate', 'leave']))
     for item in candidates(state):
         needs.append(('C', item['path'], c_evidence(state, item), list(C_ANSWERS)))
-    if all(r is not None for r in role.values()) and all(k != 'P' or answer_of(state, k, s) for k, s, _, _ in needs):
-        projects = sorted(set(dest.values()) | set(names.values()) | set(workspace_projects(root)))
+    # The backlog comes after the rounds: every document judged, every candidate classified, every repository settled.
+    settled = all(k not in 'PCD' or answer_of(state, k, s) for k, s, _, _ in needs)
+    if all(r is not None for r in role.values()) and settled:
+        taken = taken_candidates(root, state, set(dest.values()))
+        projects = set(dest.values()) | set(names.values()) | set(workspace_projects(root))
+        projects = sorted(projects | set(home_names(taken).values()))
         items = list(state['backlog'])
         for repo in state['repos']:
             if role[repo['path']] == 'backlog':
@@ -1489,9 +1496,9 @@ ASK = {
     '<its kind> <id>... (none: answer --kind <its kind> alone); the selected leave the next rounds, and what no round '
     'takes is left behind (a repository: then asked as data or backlog, R-n). An adjustment: answer <id> '
     '<poc|tool|project|leave>.',
-    'B': 'Which project is this item about? One of projects, or "workspace": about the older workspace itself, its '
-    'process or its tools, not a project of this import; dropped. A title for its request with --title (default: '
-    'its heading).',
+    'B': 'Which project, POC or tool is this item about? One of projects (the projects brought and the candidates '
+    'taken, by the name of their destination), or "workspace": about the older workspace itself, its process or its '
+    'tools, not one of this import; dropped. A title for its request with --title (default: its heading).',
 }
 
 
@@ -1831,7 +1838,8 @@ def plan_model(root, state):
         sources = pending_sources(state, repos, role, path)
         if sources:
             model['pending'][dest[path]] = sources
-    allowed = set(dest.values()) | set(workspace_projects(root))
+    model['taken'] = taken_candidates(root, state, set(dest.values()))
+    allowed = set(dest.values()) | set(workspace_projects(root)) | set(home_names(model['taken']).values())
     model['backlog'], model['dropped'] = [], []
     for question in [q for q in state['questions'] if q['kind'] == 'B' and q['status'] == 'answered']:
         if question['answer'] == 'workspace':
@@ -1843,7 +1851,6 @@ def plan_model(root, state):
         else:
             raise Refused(f'{question["id"]}: {question["answer"]} is no project of this import: answer it again')
     model['role'], model['dest'], model['names'] = role, dest, names
-    model['taken'] = taken_candidates(root, state, set(dest.values()))
     items = {item['path']: item for item in candidates(state)}
     model['history'], model['selection'] = {}, {}
     for path, (kind, where) in model['taken'].items():
@@ -1877,6 +1884,12 @@ def taken_candidates(root, state, projects):
         used.add(where)
         found[item['path']] = (kind, where)
     return found
+
+
+def home_names(taken):
+    """{path: name} of the candidates taken: their destination under projects/, custom/pocs/ or custom/tools/, the
+    name a backlog item about one answers and its request's **Project:** line holds."""
+    return {path: where[len(HOMES[kind]) + 1 :] for path, (kind, where) in taken.items()}
 
 
 # The files of a candidate taken, and how its history comes (read only: names, git listings, no file opened).

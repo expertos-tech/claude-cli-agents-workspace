@@ -51,7 +51,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    the selected leave the next rounds, and after the projects round what none took is left behind. A candidate's
    evidence never decides its kind for the person. Then `questions --json` again and answer what the rounds opened,
    as in step 2: a repository taken by no round is an R-n, `data` or `backlog`; a repository taken as a project
-   gets its destination (P-n); the backlog items come last.
+   gets its destination (P-n); the backlog items (B-n) come last, once the rounds are closed: each is about one of
+   the projects brought or the candidates taken, POCs and tools included, by the name of its destination (its
+   `allowed`), or `workspace`; its `idea` request's `**Project:**` line names it.
 4. **The plan.** `plan`; it writes `custom/migrations/import-<yyyy-mm-dd>.md`.
 5. **The person decides.** Show, from the plan:
    - **Projects:** each with where it goes, its size (files and `.git`) and `import` or `skip`. Large ones first in
@@ -76,7 +78,8 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    old-scripts", "skip reports", "B-3 is about billing-web"), or the confirmation. Turn each adjustment into its
    commands (`answer --kind tool <C-n>`, `answer <C-n> leave`, `answer <D-n> candidate`, `skip <project>`, `include
    <project>`, `answer <id> <value>`; a D-n answered candidate opens a C-n: ask its kind), run `plan` again, show the
-   rows that changed and ask again, until the person confirms. A refusal ends here: nothing is written but the state
+   rows that changed and ask again (a candidate a backlog item names, then left behind: `plan` refuses that item,
+   answer it again), until the person confirms. A refusal ends here: nothing is written but the state
    and the plan.
 6. **Apply.** `apply --yes`. A step that fails stops there with its reason: tell the person, fix what it names when it
    is in this workspace (a destination taken: a `skip` or another path, then `plan`), and run `apply --yes` again: it
