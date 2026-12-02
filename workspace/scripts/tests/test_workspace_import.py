@@ -975,6 +975,10 @@ class BringTest(Base):
         self.assertEqual(wi.history_plan(state, {'path': 'a', 'repo': True, 'damage': True}, 'tool')['how'], 'files')
         self.assertEqual(wi.history_plan(state, {'path': 'a', 'repo': True, 'commits': None}, 'tool')['how'], 'files')
         self.assertEqual(wi.history_plan(state, {'path': 'a', 'tracked': 2, 'commits': 5}, 'tool')['how'], 'files')
+        # The older workspace's HEAD on a missing object (a live snapshot): one commit, said before apply.
+        self.assertIn('points to a missing object',
+                      wi.history_plan(state, {'path': 'a', 'tracked': 2, 'commits': 5}, 'project')['why'])  # fmt: skip
+        self.fake.refs[(self.old, 'HEAD^{commit}')] = SHA
         self.assertEqual(wi.history_plan(state, {'path': 'a', 'tracked': 2, 'commits': 5}, 'project'),
                          {'how': 'split', 'commits': 5, 'why': None})  # fmt: skip
         self.assertIn('does not track it', wi.history_plan(state, {'path': 'a', 'tracked': 0}, 'project')['why'])

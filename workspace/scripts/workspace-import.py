@@ -222,6 +222,7 @@ UNREAD_NOTE = 'Its text was not copied: it could not be read. Read it at its sou
 GIT_SAFE = ('-c', 'core.fsmonitor=false', '-c', 'log.showSignature=false')
 SHA = re.compile(r'[0-9a-f]{40}(?:[0-9a-f]{24})?\Z')
 GLOB_PREFIX = {'branches': 'refs/heads/', 'remotes': 'refs/remotes/'}
+HEAD_MISSING = 'the HEAD of {label} has no commit, or points to a missing object'
 ABOUT_WORKSPACE = 'about the older workspace itself, its process or its tools, not a project of this import'
 MOVED_NOTE = (
     'its worktrees still point there; each is read where it is now. The person may repair those pointers in the '
@@ -2037,6 +2038,9 @@ def history_plan(state, item, kind):
         if files is None:
             why = "whether the older workspace's repository tracks it could not be read"
         return {'how': 'commit', 'commits': None, 'why': why}
+    # A live snapshot may hold a HEAD on a missing object: the split cannot run, and the plan says so before apply.
+    if git(state['source'], 'rev-parse', '-q', '--verify', 'HEAD^{commit}') is None:
+        return {'how': 'commit', 'commits': None, 'why': HEAD_MISSING.format(label="the older workspace's repository")}
     return {'how': 'split', 'commits': commits, 'why': None}
 
 
@@ -2888,7 +2892,7 @@ class Apply:
         refs/heads/import, None), or (None, why) when its objects are not whole or it cannot be fetched. The source is
         only read, with no optional lock and none of its fsmonitor; nothing of it runs."""
         if git(source, 'rev-parse', '-q', '--verify', 'HEAD^{commit}') is None:
-            return None, f'the HEAD of {label} has no commit, or points to a missing object'
+            return None, HEAD_MISSING.format(label=label)
         if git(source, 'rev-list', '--objects', '--quiet', 'HEAD') is None:
             return None, f'{label} misses an object of its history (a missing object)'
         path = os.path.join(work, 'history')

@@ -1188,6 +1188,24 @@ test_ac5_a_missing_object_gives_one_commit_and_the_plan_says_why() {
   file_has "$plan" "\`$OLD/services/billing-worker\` to \`projects/billing-worker\`: one commit \"import from the older workspace\", with no history: the older workspace's repository misses an object of its history (a missing object)"
 }
 
+# AC-12 run: a live snapshot whose own HEAD points to a missing object; the plan says before apply that a project
+# taken comes in one commit, and why, never a split apply cannot make.
+test_ac5_a_head_on_a_missing_object_is_said_in_the_plan_before_apply() {
+  workspace
+  older
+  tracked_folders
+  local plan worker="$W/projects/billing-worker"
+  printf '%s\n' 1111111111111111111111111111111111111111 >"$OLD/.git/refs/heads/main"
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "" "" "$(qid C services/billing-worker)"
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`$OLD/services/billing-worker\` | project | \`projects/billing-worker\` | one commit \"import from the older workspace\": the HEAD of the older workspace's repository has no commit, or points to a missing object |"
+  imp apply --yes
+  rc_is 0
+  eq "one commit" 1 "$(git -C "$worker" rev-list --count main)"
+}
+
 test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
   workspace
   older
