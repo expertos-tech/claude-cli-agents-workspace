@@ -1,0 +1,405 @@
+#!/usr/bin/env bash
+# Scenarios of scripts/qa-copy.py end to end with real git: a throwaway workspace (the script under scripts/), a clone
+# of an invented project (billing-api) with a local bare remote, its hooks and ignored files. The clone must stay as it
+# was (snapshot and verify, and a fingerprint of the files taken outside the script); nothing reaches the remote.
+# Run: bash scripts/tests/qa-copy/test-qa-copy.sh [--only <test_name>]
+# shellcheck disable=SC2319  # check reads the status of the test right before it, on purpose
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS="$(cd "$HERE/../.." && pwd)"
+BASE="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/qa-copy-tests.XXXXXX")" && pwd -P)"
+trap 'chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 LC_ALL=C
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDECODE
+FAILED=0
+COUNT=0
+OUT=""
+RC=0
+CURRENT=""
+W=""
+C=""
+COPY=""
+
+check() { # description, status (0 = ok)
+  if [ "$2" -ne 0 ]; then
+    FAILED=$((FAILED + 1))
+    echo "FAIL $CURRENT: $1 (rc=$RC out=[$OUT])"
+  fi
+}
+has() { case "$OUT" in *"$1"*) check "has [$1]" 0 ;; *) check "missing [$1]" 1 ;; esac; }
+hasnt() { case "$OUT" in *"$1"*) check "unexpected [$1]" 1 ;; *) check "absent [$1]" 0 ;; esac; }
+rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
+eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
+# Compares two fingerprints, printing only the lines that differ.
+same_files() {
+  [ "$2" = "$3" ] && return 0
+  check "$1 changed: $(diff <(echo "$2") <(echo "$3") | grep '^[<>]' | head -5)" 1
+}
+
+# Runs the script from the workspace root.
+qa() {
+  OUT="$(cd "$W" && timeout 50 python3 -I -B scripts/qa-copy.py "$@" 2>&1)"
+  RC=$?
+}
+
+# Writes a file $1 of the clone with the lines given after it.
+put() {
+  local file="$C/$1"
+  shift
+  mkdir -p "$(dirname "$file")"
+  printf '%s\n' "$@" >"$file"
+}
+
+# Every file of a folder with its mode and content hash, links with their target: a fingerprint taken outside the
+# script.
+fingerprint() {
+  (cd "$1" && find . \( -type f -o -type l \) -print | LC_ALL=C sort | while read -r f; do
+    if [ -L "$f" ]; then echo "$f -> $(readlink "$f")"; else echo "$f $(cksum <"$f")"; fi
+  done)
+}
+
+# A throwaway workspace and a clone of billing-api on a work branch: the base on main (pushed), then a commit and an
+# uncommitted change; node_modules/ and target/ ignored, a pre-commit hook that leaves a mark, a link with an absolute
+# target inside the clone.
+fixture() {
+  W="$BASE/$CURRENT/ws"
+  C="$BASE/$CURRENT/billing-api"
+  mkdir -p "$W/scripts" "$W/tmp"
+  cp "$SCRIPTS/qa-copy.py" "$W/scripts/"
+  git init -q --bare "$BASE/$CURRENT/remote.git"
+  git init -q -b main "$C"
+  put .gitignore 'node_modules/' 'target/' 'mutants/'
+  put web/cart.ts 'export const a = 1;' 'export const b = 2;' 'export const c = 3;'
+  put web/old.ts 'export const gone = 1;'
+  put web/cart.test.ts 'test("a", () => {});'
+  put src/main/java/com/acme/billing/Invoice.java 'class Invoice {' '}'
+  put src/main/kotlin/com/acme/billing/Tax.kt 'class Tax'
+  put src/test/java/com/acme/billing/InvoiceTest.java 'class InvoiceTest {}'
+  put app/price.py 'def price():' '    return 1'
+  put app/test_price.py 'def test_price(): pass'
+  put cmd/main.go 'package main'
+  put cmd/main_test.go 'package main'
+  put crate/src/lib.rs 'pub fn f() {}'
+  put crate/tests/it.rs 'fn t() {}'
+  put svc/Ledger.cs 'class Ledger {}'
+  put README.md '# billing-api'
+  git -C "$C" add -A
+  git -C "$C" commit -qm base
+  git -C "$C" remote add origin "$BASE/$CURRENT/remote.git"
+  git -C "$C" push -q origin main
+  git -C "$C" checkout -q -b feat/cart
+  put web/cart.ts 'export const a = 1;' 'export const b = 20;' 'export const c = 3;' 'export const d = 4;' \
+    'export const e = 5;'
+  git -C "$C" rm -q web/old.ts
+  put web/cart.test.ts 'test("a", () => {});' 'test("b", () => {});'
+  put web/__tests__/helper.ts 'export const h = 1;'
+  put src/main/java/com/acme/billing/Invoice.java 'class Invoice {' '  int total;' '}'
+  put src/main/kotlin/com/acme/billing/Tax.kt 'class Tax(val rate: Int)'
+  put src/test/java/com/acme/billing/InvoiceTest.java 'class InvoiceTest { void t() {} }'
+  put app/test_price.py 'def test_price(): assert True'
+  put cmd/main.go 'package main' 'func main() {}'
+  put cmd/main_test.go 'package main' '// more'
+  put crate/src/lib.rs 'pub fn f() {}' 'pub fn g() {}'
+  put svc/Ledger.cs 'class Ledger { int x; }'
+  put README.md '# billing-api' 'More.'
+  git -C "$C" add -A
+  git -C "$C" commit -qm cart
+  put app/price.py 'def price():' '    return 2'
+  mkdir -p "$C/node_modules/left-pad" "$C/target/classes"
+  put node_modules/left-pad/index.js 'module.exports = 1;'
+  put target/classes/Invoice.class 'bytes'
+  ln -s "$C/web/cart.ts" "$C/cart-link.ts"
+  printf '#!/bin/sh\ntouch "%s/hook-ran"\n' "$BASE/$CURRENT" >"$C/.git/hooks/pre-commit"
+  chmod 755 "$C/.git/hooks/pre-commit"
+}
+
+# Makes a copy of the clone and sets COPY (relative to the workspace root).
+make_copy() {
+  qa copy "$C"
+  rc_is 0
+  COPY="${OUT##*copy: }"
+}
+
+test_copy_is_whole_and_leaves_the_clone_unchanged() {
+  fixture
+  local digest before
+  qa snapshot "$C"
+  rc_is 0
+  digest="$OUT"
+  before="$(fingerprint "$C")"
+  make_copy
+  case "$COPY" in tmp/qa/[0-9]*-billing-api) check "copy path" 0 ;; *) check "copy path [$COPY]" 1 ;; esac
+  [ -d "$W/$COPY/.git" ] && [ -f "$W/$COPY/node_modules/left-pad/index.js" ] && [ -f "$W/$COPY/target/classes/Invoice.class" ]
+  check ".git and the ignored files copied" $?
+  [ -L "$W/$COPY/cart-link.ts" ]; check "the link kept as a link" $?
+  eq "the absolute link points into the copy" "$W/$COPY/web/cart.ts" "$(readlink "$W/$COPY/cart-link.ts")"
+  eq "the clone's link untouched" "$C/web/cart.ts" "$(readlink "$C/cart-link.ts")"
+  eq "same status in the copy" "$(git --no-optional-locks -C "$C" status --porcelain)" "$(git -C "$W/$COPY" status --porcelain)"
+  qa verify "$C" "$digest"
+  rc_is 0
+  has "unchanged"
+  same_files "the clone's files" "$before" "$(fingerprint "$C")"
+  eq "the clone keeps its remote" "origin" "$(git -C "$C" remote)"
+}
+
+test_copy_has_no_remote_and_no_hooks() {
+  fixture
+  make_copy
+  local copy="$W/$COPY" remote_before
+  remote_before="$(git -C "$BASE/$CURRENT/remote.git" for-each-ref)"
+  eq "no remote" "" "$(git -C "$copy" remote)"
+  eq "hooks folder" "$copy/.git/qa-no-hooks" "$(git -C "$copy" config core.hooksPath)"
+  eq "hooks folder empty" "" "$(ls -A "$copy/.git/qa-no-hooks")"
+  eq "protocols never" "never" "$(git -C "$copy" config protocol.allow)"
+  git -C "$copy" rev-parse --verify -q origin/main >/dev/null; check "origin/main kept as a base" $?
+  echo change >>"$copy/README.md"
+  git -C "$copy" commit -qam "in the copy"
+  [ ! -e "$BASE/$CURRENT/hook-ran" ]; check "the clone's pre-commit hook did not run" $?
+  ! git -C "$copy" push -q origin HEAD 2>/dev/null; check "push to origin fails" $?
+  ! git -C "$copy" push -q "$BASE/$CURRENT/remote.git" HEAD:refs/heads/leak 2>/dev/null
+  check "push to the remote's path fails" $?
+  eq "the remote unchanged" "$remote_before" "$(git -C "$BASE/$CURRENT/remote.git" for-each-ref)"
+  git -C "$C" commit -q --allow-empty -m "in the clone"
+  [ -e "$BASE/$CURRENT/hook-ran" ]; check "the hook does run in the clone (the fixture is real)" $?
+}
+
+test_copy_isolates_a_submodule() {
+  fixture
+  git init -q -b main "$BASE/$CURRENT/ledger"
+  git -C "$BASE/$CURRENT/ledger" commit -q --allow-empty -m ledger
+  git -C "$C" -c protocol.file.allow=always submodule add -q "$BASE/$CURRENT/ledger" ledger
+  git -C "$C" commit -qm ledger
+  make_copy
+  eq "no remote in the submodule" "" "$(git -C "$W/$COPY/ledger" remote)"
+  eq "its git folder in the copy" "$W/$COPY/.git/modules/ledger" "$(git -C "$W/$COPY/ledger" rev-parse --absolute-git-dir)"
+  eq "its hooks off" "$W/$COPY/.git/qa-no-hooks" "$(git -C "$W/$COPY/ledger" config core.hooksPath)"
+  eq "the clone's submodule keeps its remote" "origin" "$(git -C "$C/ledger" remote)"
+}
+
+test_copy_name_takes_a_suffix() {
+  fixture
+  local now i
+  for i in 0 1 2; do
+    now="$(python3 -I -c 'import datetime, sys; print(f"{datetime.datetime.now() + datetime.timedelta(seconds=int(sys.argv[1])):%Y%m%d-%H%M%S}")' "$i")"
+    mkdir -p "$W/tmp/qa/$now-billing-api"
+  done
+  make_copy
+  case "$COPY" in tmp/qa/*-billing-api-2) check "suffix -2" 0 ;; *) check "suffix -2 [$COPY]" 1 ;; esac
+}
+
+test_copy_refusals() {
+  fixture
+  mkdir -p "$BASE/$CURRENT/plain"
+  qa copy "$BASE/$CURRENT/plain"
+  rc_is 2
+  has "not a git work tree"
+  qa copy "$C/web"
+  rc_is 2
+  has "not the top folder"
+  qa copy "$BASE/$CURRENT/missing"
+  rc_is 2
+  git -C "$C" worktree add -q "$BASE/$CURRENT/linked" main 2>/dev/null
+  qa copy "$BASE/$CURRENT/linked"
+  rc_is 2
+  has ".git is a file"
+  # A clone that holds the workspace: the copy would land inside it.
+  mkdir -p "$C/inner/scripts"
+  cp "$SCRIPTS/qa-copy.py" "$C/inner/scripts/"
+  OUT="$(cd "$C/inner" && python3 -I -B scripts/qa-copy.py copy "$C" 2>&1)"
+  RC=$?
+  rc_is 2
+  has "holds tmp/qa/"
+  [ ! -e "$C/inner/tmp" ]; check "nothing created in the clone" $?
+  [ -z "$(ls -A "$W/tmp/qa" 2>/dev/null)" ]; check "no copy made" $?
+  qa copy
+  rc_is 2
+}
+
+test_scope_per_tool() {
+  fixture
+  make_copy
+  qa scope "$COPY" --base origin/main --tool stryker
+  rc_is 0
+  eq stryker "--mutate web/cart.ts:2-2,web/cart.ts:4-5" "$OUT"
+  qa scope "$COPY" --base origin/main --tool pit
+  rc_is 0
+  eq pit "-DtargetClasses=com.acme.billing.Invoice,com.acme.billing.Tax" "$OUT"
+  qa scope "$COPY" --base origin/main --tool mutmut
+  rc_is 0
+  eq mutmut "app/price.py" "$OUT"
+  local base
+  base="$(git -C "$W/$COPY" merge-base origin/main HEAD)"
+  qa scope "$COPY" --base origin/main --tool stryker-net
+  rc_is 0
+  eq stryker-net "--since:$base" "$OUT"
+  qa scope "$COPY" --base origin/main --tool gremlins
+  rc_is 0
+  eq gremlins "--diff $base" "$OUT"
+  qa scope "$COPY" --base origin/main --tool cargo-mutants
+  rc_is 0
+  eq cargo-mutants "--in-diff .qa-in-diff.patch" "$OUT"
+  grep -q '^+++ b/crate/src/lib.rs$' "$W/$COPY/.qa-in-diff.patch"; check "the patch holds lib.rs" $?
+  ! grep -q -E 'cart|tests/it.rs' "$W/$COPY/.qa-in-diff.patch"; check "the patch holds only the .rs in scope" $?
+  qa scope "$COPY" --base origin/main --tool files
+  rc_is 0
+  eq files "$(printf '%s\n' app/price.py cmd/main.go crate/src/lib.rs src/main/java/com/acme/billing/Invoice.java \
+    src/main/kotlin/com/acme/billing/Tax.kt svc/Ledger.cs web/cart.ts)" "$OUT"
+  hasnt "old.ts"
+  hasnt "test"
+  qa scope "$COPY" --base main --tool mutmut
+  rc_is 0
+  eq "a local branch as base" "app/price.py" "$OUT"
+  [ ! -e "$C/.qa-in-diff.patch" ]; check "nothing written in the clone" $?
+}
+
+test_scope_empty_is_exit_4() {
+  fixture
+  make_copy
+  qa scope "$COPY" --base HEAD --tool stryker
+  rc_is 4
+  eq "prints nothing" "" "$OUT"
+  git -C "$W/$COPY" checkout -q -- app/price.py
+  qa scope "$COPY" --base HEAD --tool files
+  rc_is 4
+  eq "prints nothing" "" "$OUT"
+  git -C "$W/$COPY" checkout -q main
+  printf 'test("c", () => {});\n' >>"$W/$COPY/web/cart.test.ts"
+  qa scope "$COPY" --base main --tool stryker
+  rc_is 4
+  qa scope "$COPY" --base main --tool cargo-mutants
+  rc_is 4
+  [ ! -e "$W/$COPY/.qa-in-diff.patch" ]; check "no patch for an empty scope" $?
+}
+
+test_scope_refusals() {
+  fixture
+  local before
+  before="$(fingerprint "$C")"
+  qa scope "$C" --base origin/main --tool files
+  rc_is 2
+  has "not a copy in tmp/qa/"
+  mkdir -p "$W/tmp/qa"
+  ln -s "$C" "$W/tmp/qa/20260101-000000-link"
+  qa scope tmp/qa/20260101-000000-link --base origin/main --tool files
+  rc_is 2
+  qa scope tmp/qa --base origin/main --tool files
+  rc_is 2
+  make_copy
+  mkdir -p "$W/$COPY/sub"
+  qa scope "$COPY/sub" --base origin/main --tool files
+  rc_is 2
+  qa scope "$COPY" --base nope --tool files
+  rc_is 1
+  has "unknown ref"
+  qa scope "$COPY" --base --upload-pack=x --tool files
+  rc_is 2
+  qa scope "$COPY" --base origin/main --tool nope
+  rc_is 2
+  qa scope "$COPY" --tool files
+  rc_is 2
+  mkdir -p "$W/tmp/qa/20260101-000000-plain"
+  qa scope tmp/qa/20260101-000000-plain --base main --tool files
+  rc_is 1
+  has "not the top of a git work tree"
+  same_files "the clone's files" "$before" "$(fingerprint "$C")"
+}
+
+# Takes a snapshot, runs the change $1 (a shell command run in the clone), then verify must fail naming $2.
+detects() {
+  local digest
+  qa snapshot "$C"
+  digest="$OUT"
+  (cd "$C" && eval "$1") >/dev/null 2>&1
+  qa verify "$C" "$digest"
+  rc_is 1
+  has "changed: $2"
+}
+
+test_verify_detects_each_change() {
+  fixture
+  detects 'echo x >>README.md' README.md
+  detects 'echo x >notes.txt' notes.txt
+  detects 'mkdir .stryker-tmp' .stryker-tmp
+  detects 'mkdir -p mutants/a && touch mutants/a/m' mutants
+  detects 'mkdir -p target/pit-reports' target
+  detects 'echo x >>web/cart.ts && git add web/cart.ts' web/cart.ts
+  detects 'git commit -qm staged' HEAD
+  detects 'git tag v9' refs/tags/v9
+  detects 'echo y >>node_modules/left-pad/index.js && touch node_modules/new-pkg' node_modules
+  qa snapshot "$C"
+  local digest="$OUT"
+  qa verify "$C" "$digest"
+  rc_is 0
+}
+
+test_verify_without_details_and_usage() {
+  fixture
+  qa verify "$C" "$(printf '0%.0s' $(seq 1 64))"
+  rc_is 1
+  has "changed: the clone"
+  qa verify "$C" short
+  rc_is 2
+  qa snapshot "$BASE/$CURRENT"
+  rc_is 2
+  qa snapshot "$C"
+  [ -f "$W/tmp/qa/.snapshots/$OUT.json" ]; check "details kept outside the clone" $?
+}
+
+test_remove() {
+  fixture
+  make_copy
+  qa snapshot "$C"
+  qa remove "$C"
+  rc_is 2
+  [ -d "$C/.git" ]; check "the clone is still there" $?
+  qa remove tmp/qa
+  rc_is 2
+  qa remove tmp/qa/.snapshots
+  rc_is 2
+  [ -d "$W/tmp/qa/.snapshots" ]; check "snapshots kept" $?
+  ln -s "$W/$COPY" "$W/tmp/qa/20260101-000000-link"
+  qa remove tmp/qa/20260101-000000-link
+  rc_is 2
+  qa remove "$W/$COPY/web"
+  rc_is 2
+  [ -d "$W/$COPY/web" ]; check "nothing deleted by a refusal" $?
+  chmod 555 "$W/$COPY/web"
+  qa remove "$COPY"
+  rc_is 0
+  has "removed: $COPY"
+  [ ! -e "$W/$COPY" ]; check "the copy is gone" $?
+  [ -f "$C/web/cart.ts" ]; check "the linked file in the clone is kept" $?
+  qa remove "$COPY"
+  rc_is 2
+}
+
+test_help_and_usage() {
+  fixture
+  qa --help
+  rc_is 0
+  has "copy <clone>"
+  has "scope <copy> --base <ref> --tool <tool>"
+  has "snapshot <clone>"
+  has "verify <clone> <digest>"
+  has "remove <copy>"
+  has "4 empty scope"
+  qa
+  rc_is 2
+  qa nope
+  rc_is 2
+  qa verify "$C"
+  rc_is 2
+}
+
+only=""
+[ "${1:-}" != "--only" ] || only="${2:-}"
+tests="$(declare -F | awk '{print $3}' | grep '^test_')"
+[ -z "$only" ] || tests="$only"
+for t in $tests; do
+  CURRENT="$t"
+  "$t"
+  COUNT=$((COUNT + 1))
+done
+if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi

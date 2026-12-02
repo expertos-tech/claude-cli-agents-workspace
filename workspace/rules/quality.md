@@ -64,6 +64,18 @@ paths:
 - A check that passes on empty results proves nothing: assert behavior with fixtures and confirm it fails when the bug is restored.
 - Intermittent failure: MUST find the cause and keep its logs. NEVER rerun until green.
 
+## QA
+
+The `qa` profile (`rules/agents/qa.md`) tests with no context of the work; when it runs: `rules/review.md` "QA at the merge", and a step of `/request` whose `Profile` column names it. It knows every tool below and uses the ones that serve; none is mandatory every time, and what the project already has comes first. Mutation testing and the reading of tests complement the coverage gate above; they never replace it.
+
+- Mutation testing (Stryker, PIT, mutmut, gremlins, cargo-mutants, through the project's own toolchain): always in a temporary copy of the clone, `python3 -I -B scripts/qa-copy.py copy <clone>` (no remote, no hooks), removed at the end (`remove`); what the tool installs or writes there dies with it. Limited to the difference: `scope <copy> --base <ref> --tool <tool>` gives the argument, native where the tool can (Stryker.NET `--since`, gremlins `--diff`, cargo-mutants `--in-diff`), else a deterministic list from `git diff` (lines for Stryker JS, classes for PIT, modules for mutmut). `snapshot <clone>` before and `verify <clone> <digest>` after: no file of the clone changes; a change found is a BLOCKER of the run, never cleaned in silence.
+- Bruno: the CLI on the workstation, never in Docker, only when the project has a collection. A compatible `bru` already installed is used; none: the install command (`npm install -g @usebruno/cli`) goes to the human for authorization.
+- Sonar: optional, the local stack of `scripts/sonar.sh` (`up` when needed, `scan --path <the copy>`, `down` after); never SonarCloud or another external service with private code. Its absence never stops a request or a release, unless the project requires it. A machine requirement (`sonar.sh check`, exit 4: Linux limits, memory) is never changed by the agent: Sonar stays out with a WARNING carrying the command the human runs in a terminal outside Claude.
+- Screens: Claude in Chrome in an interactive session; with none (headless), the check is the human's ("Verification mode"). No Playwright fallback.
+- Installing a tool: on first use, only for the project's stack, with the human's authorization; never again when a compatible version exists; no QA container left running with no use.
+- A tool in a container blocked by a Docker network conflict (`scripts/docker-network.py guard`, exit 3) is a WARNING; any other Docker failure is a failure of infrastructure ("Tests").
+- The qa returns results and evidence, never a fix. Its findings follow `rules/review.md` "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board.
+
 ## Test seed
 
 - A project with a database SHOULD, strongly recommended, have a test seed: one command that rebuilds the database from nothing with invented data (`rules/security.md` "Test and example data"), named in the README "How to test". Each task's Docker copy (`aiwp-cmds.sh up <work>/<clone>`) then starts with its database rebuilt, and its volumes can be thrown away freely. `/normalize-projects` reports a project without one as a gap.

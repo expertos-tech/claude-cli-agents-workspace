@@ -28,6 +28,8 @@ tests/run-tools/test-run-tools.sh
 tests/workspace-import/test-workspace-import.sh
 tests/docker-network/test-docker-network.sh
 tests/playground/test-playground.sh
+tests/qa-copy/test-qa-copy.sh
+tests/sonar/test-sonar.sh
 "
 
 # Locales every document of the product repository is translated to (check_i18n).
@@ -535,6 +537,8 @@ suite_inputs() {
     tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py docker-network.py tests/docker-network/fake-docker.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
     tests/docker-network/test-docker-network.sh) echo "docker-network.py sonar.sh lib/env.sh tests/docker-network tests/test_docker_network.py" ;;
     tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py" ;;
+    tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;
+    tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }
@@ -568,10 +572,11 @@ suite_state() {
 # Runs each selected suite of SUITES, once per state of its inputs; a suite missing on disk fails.
 # Stops at the first failure and prints how to run it alone, unless --all.
 check_suites() {
-  local suite rc=0 key started elapsed
+  local suite rc=0 key started elapsed missing=""
   for suite in $SUITES; do
     if [ ! -f "$root/scripts/$suite" ]; then
       echo "suite missing: scripts/$suite"
+      missing="$missing scripts/$suite"
       rc=1
       if [ "$all" -eq 0 ]; then return 1; fi
       continue
@@ -598,6 +603,8 @@ check_suites() {
       if [ "$all" -eq 0 ]; then return 1; fi
     fi
   done
+  # Again at the end, so the last 30 lines of the failure still name it however many suites ran after it.
+  for suite in $missing; do echo "suite missing: $suite"; done
   return "$rc"
 }
 

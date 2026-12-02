@@ -931,7 +931,13 @@ test_sonar_up_runs_the_guard_first() {
   cp "$scripts/sonar.sh" "$MODULE" "$ws/scripts/"
   cp "$scripts/lib/env.sh" "$ws/scripts/lib/"
   printf 'SONAR_DB_PASSWORD=x\n' >"$ws/custom/env/docker-sonar.env"
-  : >"$ws/docker/sonar/compose.yaml"
+  printf 'services:\n  sonarqube:\n    ulimits:\n      nofile: 131072\n      nproc: 8192\n' >"$ws/docker/sonar/compose.yaml"
+  # A machine that meets the limits of sonar.sh check, so only the network guard decides here.
+  mkdir -p "$T/proc/sys/vm" "$T/proc/sys/fs"
+  echo 524288 >"$T/proc/sys/vm/max_map_count"
+  echo 131072 >"$T/proc/sys/fs/file-max"
+  printf 'MemAvailable:   8388608 kB\n' >"$T/proc/meminfo"
+  export AIWP_SONAR_PROC="$T/proc"
   incident
   OUT="$(PATH="$T/bin:$PATH" bash "$ws/scripts/sonar.sh" up 2>&1)"
   RC=$?
