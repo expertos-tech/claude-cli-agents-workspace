@@ -1,6 +1,6 @@
 ---
 name: import-workspace
-description: "Bring the work of an older workspace into this one: its git repositories into projects/ (the person chooses which, seeing each one's size), the branches of its worktrees and work clones, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
+description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
 argument-hint: "<path of the older workspace>"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -22,7 +22,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
 
 - Never change the older workspace, and never run anything of it: Claude reads only the files a question cites, with
   the Read, Grep and Glob tools, and none of a folder of documents (D-n): its tree is the evidence.
-- Never open a `.env` or `.env.*` file (`.env.example` is fine), a key, a certificate or a credentials file.
+- Never open a `.env` or `.env.*` file (`.env.example` is fine), a key, a certificate or a credentials file, in the
+  older workspace or in a copy the import made; never print, quote or summarize a value of one, nor of a file the
+  plan names as flagged by gitleaks: name it by its path and kind. The script copies them as files, never shown.
 - Never write into `projects/` or `custom/` by hand, nor run git there for the import: every write is the script's.
 - Never import a rule, skill, agent or hook of the older workspace: the plan lists them; the person brings one later
   with `/rules add`, if they want.
@@ -58,43 +60,48 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
 5. **The person decides.** Show, from the plan:
    - **Projects:** each with where it goes, its size (files and `.git`) and `import` or `skip`. Large ones first in
      the person's eye: say which are the heaviest.
-   - **Pending work:** per project, the branches of worktrees and work clones that come with it, and what stays in the
-     older workspace to compare by hand (changed files, orphan worktrees), as the pending-work requests will say.
-   - **What the copy lacks:** a workspace moved or copied from another machine (its worktree pointers name the old
-     path: the person may repair them with `git worktree repair` in the older workspace; the import never does), and
-     the repositories with missing objects (a ref written while it was copied, a gone `alternates`): what of each
-     cannot be brought.
+   - **Pending work:** each repository is copied whole (every ref, stash, uncommitted, untracked and ignored file);
+     per project, its worktrees and work clones copied to `projects/.imported/<project>/` (from "Copies of worktrees
+     and work clones"), the branches that come into it, the worktrees not copied with why, and the hooks and settings
+     that run a command, disabled in the copies, as the pending-work requests will say.
+   - **What the copy lacks:** a workspace moved or copied from another machine (its worktrees are pointed at the
+     copies, never in the older workspace), and the repositories with missing objects (a ref written while it was
+     copied, a gone `alternates`): they come as they are, named.
    - **Backlog:** each item kept, with its project and title; the items dropped.
    - **Folders with no repository of their own:** each candidate taken, with its kind, where it goes, how its
      history comes (split from the older workspace's repository with its commit count, `git subtree add` of a
-     repository's commits, or one commit or its files alone, with why) and its files with what they leave out by
-     kind (`.env` files, keys, ignored files, build folders: never brought); that a file with a secret is not
-     brought and is named once apply ran; and from "Every folder of the older workspace" those left behind, each
-     with why.
+     repository's commits, a local ref of `custom/` for a history with findings, or one commit or its files alone,
+     with why), the name it got when its own was taken, and its files: copied whole, only the selection committed,
+     what is not committed by path and kind (`.env` files, keys, ignored files, build folders, files gitleaks flags:
+     kept in the copy, listed in its `.git/info/exclude`, never shown); and from "Every folder of the older
+     workspace" those left behind, each with why.
    - **Not imported:** the rules (as a count with their folders), scratch, the projects skipped.
    - Your answers the person may want to change: those taken in doubt (step 2).
 
    Invite the adjustments in the person's own words, as the plan ends ("billing-tools is a tool", "leave
    old-scripts", "skip reports", "B-3 is about billing-web"), or the confirmation. Turn each adjustment into its
-   commands (`answer --kind tool <C-n>`, `answer <C-n> leave`, `answer <D-n> candidate`, `skip <project>`, `include
-   <project>`, `answer <id> <value>`; a D-n answered candidate opens a C-n: ask its kind), run `plan` again, show the
+   commands (`answer --kind tool <C-n>`, `answer <C-n> leave`, `answer <C-n> <kind> --name <name>` for another
+   destination name, `answer <D-n> candidate`, `skip <project>`, `include <project>`, `answer <id> <value>`; a D-n
+   answered candidate opens a C-n: ask its kind), run `plan` again, show the
    rows that changed and ask again (a candidate a backlog item names, then left behind: `plan` refuses that item,
    answer it again), until the person confirms. A refusal ends here: nothing is written but the state
    and the plan.
 6. **Apply.** `apply --yes`. A step that fails stops there with its reason: tell the person, fix what it names when it
    is in this workspace (a destination taken: a `skip` or another path, then `plan`), and run `apply --yes` again: it
-   resumes from that step. A repository or branch that cannot be brought for a missing object does not stop it: the
-   step records it as not brought, with why, and the import goes on. A history with a missing object, a file never
-   brought or a secret in it does not stop it either: the candidate comes with its files alone, and the section
-   "Applied" of the plan says why. The history of a POC or a tool enters `custom/` by `git subtree add`, which needs
+   resumes from that step. A branch that cannot be added for a missing object does not stop it: the step records it
+   as not brought, with why, and the import goes on. A history with a missing object does not stop it either: the
+   candidate comes with one commit of its files, and the section "Applied" of the plan says why; a history with a
+   finding comes whole into a project, or onto a local ref of `custom/` for a POC or a tool. The history of a POC or a tool enters `custom/` by `git subtree add`, which needs
    no uncommitted change to the tracked files of `custom/`: when it fails for that, ask the person to commit or
-   stash them there (never do it yourself), then `apply --yes` again. The secret scans need Docker: when one cannot
-   run, the step stops, saying so.
+   stash them there (never do it yourself), then `apply --yes` again. The secret scans (gitleaks of the toolbox) need Docker:
+   when one cannot run, the step stops, saying so; start Docker, then `apply --yes` again.
 7. **Summary.**
-   1. Brought: each project with where it is and its branch; the branches of worktrees and work clones, each with its
-      project; what could not be brought for a missing object, with why (its pending-work request says it too); each
-      candidate taken, from the section "Applied" of the plan: where it is, how its history came (or why it did
-      not), its files and what they left out, the files with a secret by name (never the secret).
+   1. Brought: each project with where it is and its branch, copied whole; its worktrees and work clones copied under
+      `projects/.imported/`, and the branches added, each with its project; what was disabled in the copies (hooks,
+      settings that run a command), to restore by hand once read; what could not be brought for a missing object,
+      with why (its pending-work request says it too); each candidate taken, from the section "Applied" of the plan:
+      where it is, how its history came (or why it did not), its files committed and what stays uncommitted by kind,
+      the findings by file, commit and rule (never a value).
    2. Requests: the pending-work requests, one per project, and the backlog requests (state `idea`), each with its
       file.
    3. Not imported: the projects skipped, the rules (`/rules add` brings one by hand), the folders left behind with
