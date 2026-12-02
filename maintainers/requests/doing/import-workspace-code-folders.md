@@ -169,8 +169,12 @@ came to this workspace is the work that follows (`/normalize-projects`).
 - BR-8c: a history with gitleaks findings is never dropped. Into `projects/<name>` (a local repository with no remote)
   it comes whole, and the findings (file, commit, rule; never the value) are written in the project's pending-work
   request for `/normalize-projects`: the clone's pre-push refuses them until they are handled. Into `custom/`, whose
-  push has no history scan, it stays on a local ref `refs/imports/<kind>/<name>` that no branch push carries, and
-  `main` of `custom/` gets the files in the import's commit.
+  push has no history scan, it stays on a local ref `refs/imports/<kind>/<name>/HEAD` that no branch push carries, and
+  `main` of `custom/` gets the files in the import's commit. Nothing of a repository taken as a POC or a tool is lost
+  either: every other ref of it (local branches, tags, stash entries, the heads of its worktrees) goes to local refs
+  under `refs/imports/<kind>/<name>/` of `custom/`, which no branch push carries, and its git folder and worktrees,
+  with their uncommitted work, are copied as-is to `projects/.imported/.custom/<pocs|tools>/<name>.git` and beside
+  it; the plan and the summary name them.
 - W-4: a destination name can be changed in the final adjustments; a clash is named in the plan.
 - W-5: the end-to-end suite of the import back under its time budget.
 - BR-8d, the repositories too (the owner, same day: "Repositórios também"): every local project of the older
