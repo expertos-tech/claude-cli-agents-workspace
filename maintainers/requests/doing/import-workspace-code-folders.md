@@ -166,3 +166,15 @@ came to this workspace is the work that follows (`/normalize-projects`).
   `main` of `custom/` gets the files in the import's commit.
 - W-4: a destination name can be changed in the final adjustments; a clash is named in the plan.
 - W-5: the end-to-end suite of the import back under its time budget.
+- BR-8d, the repositories too (the owner, same day: "Repositórios também"): every local project of the older
+  workspace that is a git repository is copied whole, as-is, into its destination (`.git` with every ref and stash,
+  the working tree with its uncommitted, untracked and ignored files, `.env` included), instead of the fetch of
+  `bring`; the git way (a fresh clone, its ignored files left out) is only for a source given as a remote URL. Nothing
+  of the older workspace runs, in the copy either: its git hooks and every setting that runs a command (`core.hooksPath`,
+  `core.fsmonitor`, `filter.*`, `diff.*.textconv`, `merge.*.driver`, `core.sshCommand`, `core.pager`, `core.editor`,
+  `credential.helper`, `!` aliases and the like) are disabled in the copy, reversibly, and each one is named in the
+  project's pending-work request. A worktree is copied whole too, and its pointers repaired in the destination only;
+  an `alternates` is resolved in the destination (its objects repacked there, the source only read); missing objects
+  and broken refs come as they are and are named. The pending-work request then says what came with the copy
+  (uncommitted changes, stashes, worktrees, unpushed branches) to review, instead of "compare by hand in the older
+  workspace". The proofs of `import-workspace` (AC-8, AC-10) and AC-12 here are made again on this path.
