@@ -35,9 +35,10 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
    0. `docker-network-guard` first, alone: a task copy's network cut the machine's network; it changes the
       installer, the start hooks, `agent-copy.py` and `guard-bash`, which nothing below touches.
    1. Each request in its own session, never chained in one: `session-names` (`draft-prompt`, which changed the same
-      files, is in qa) may run at the same time as `release-main-sha-check` (disjoint paths); `release-main-sha-check`
-      before `merge-main-all-projects` (both change "Release" of `/merge` and `/caw-merge`; without the first, the
-      first `--main` runs with a known defect). `release-developer-moved` is in qa.
+      files, is in qa) runs before or after `release-main-sha-check`, never at the same time (both change
+      `workspace/rules/skills/merge/SKILL.md`); `release-main-sha-check` before `merge-main-all-projects` (both
+      change "Release" of `/merge` and `/caw-merge`; without the first, the first `--main` runs with a known defect).
+      `release-developer-moved` is in qa.
    2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    3. The first installation, then `/caw-merge --main`.
@@ -57,6 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | --- | --- | --- | --- |
 | 0 | `docker-network-guard.md` | doing | First of round 0: the installer sets Docker to an uncommon range, the session start checks for a conflict with the machine's network, a hard block on publishing to Docker while one lasts, a playground without Docker; design: `plans/docker-network-guard.md` |
 | 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
+| 0 | `merge-main-all-projects.md` | pending | After `release-main-sha-check` (both change "Release" of `/merge` and `/caw-merge`); source: the owner, 2026-12-01: `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `import-workspace-code-folders.md` | pending | After `import-workspace`; may run now, in parallel with round 0: every code folder found by extension, POC, tool or project in rounds of checkboxes, a local repository with its history; source: its warning W-1; design: `plans/import-workspace-code-folders.md` |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
@@ -65,12 +67,11 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 ### Ready: findings of the reviews
 
-Round 0: the first two, each in its own session, in this order; round 1: `merge-queue`.
+Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 
 | Request | Status | What it fixes |
 | --- | --- | --- |
 | `release-main-sha-check.md` | pending | `main` and the tag only on the sha the checks judged, in the product and the maintenance, the tag after a pull request, the Execution block after fixes, the findings commit of the clone path (incorporates three requests now in `done/`; effort high) |
-| `merge-main-all-projects.md` | pending | `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | `merge-queue.md` | pending | One merge at a time per git repository (developer and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `--sweep`, product and `caw-` (effort high) |
 
 ### Ideas

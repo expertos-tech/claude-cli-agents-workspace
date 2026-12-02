@@ -117,16 +117,19 @@ Stages 2 and 3 run in parallel (disjoint paths); 4 needs both; 5 needs 4.
   are committed before the suite, so the company-terms scan judges them (the review's BLOCKER).
 - **Deviations:** none from the business rules.
 - **Acceptance criteria:**
-  - AC-1, AC-2, AC-4: pending: no run of `/merge` or `/merge --main` in a session (`release-per-project-proof.md`).
+  - AC-1, AC-2, AC-4: pending: no run of `/merge` or `/merge --main` in a session
+    (`release-per-project-proof.md`, incorporated into `merge-main-all-projects`).
   - AC-3: the layout part proven (test-aiwp-gate `test_nested_repos_are_handled_at_their_depth`, guard-bash D22, the
-    test installation with `billing/billing-api`); the release part pending (`release-per-project-proof.md`).
+    test installation with `billing/billing-api`); the release part pending
+    (`release-per-project-proof.md`, incorporated into `merge-main-all-projects`).
   - AC-5: failed in part: old names remain in a decision record and in pending requests (`old-names-leftovers.md`).
   - AC-6: failed in part: a layer whose product skill is missing passes (`caw-layers-missing-target.md`).
   - AC-7: proven (the suite, every changed suite, `tests/test-install.sh` 23 PASS, an independent review: one BLOCKER
     fixed).
 - **Checks:** `tests/check.sh --base origin/developer --i18n-pending`; the suites of every changed script; the test
   installation; two independent reviews (the change, then its fix).
-- **Left:** `release-per-project-proof`, `old-names-leftovers`, `caw-layers-missing-target`, `merge-project-name`,
+- **Left:** `release-per-project-proof` and `merge-project-name` (both incorporated into `merge-main-all-projects`),
+  `old-names-leftovers`, `caw-layers-missing-target`,
   `execution-block-after-fixes`, `work-branch-push-before-scan`, `repo-terms-skip-stops-merge`,
   `clone-path-findings-loop`, `release-main-sha-check`; the push gate of
   `/caw-merge` was added after the second review (its two BLOCKERs);

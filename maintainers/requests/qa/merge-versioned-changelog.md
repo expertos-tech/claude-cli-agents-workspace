@@ -102,7 +102,8 @@ The agents of each stage run with the stage's effort, passed in the call.
   (dc20572); the language rule (be29ad9); the product `/merge` with the versioned CHANGELOG and `--main` (77d3773);
   the maintenance copy and `/release` removed (c4419c0); `## [0.2.0] - Unreleased` (8e01d75).
 - **Decisions taken while running:** the tag is not created on the pull-request path of a protected `main`
-  (`requests/release-tag-after-pull-request.md`); a lightweight tag is refused.
+  (`requests/release-tag-after-pull-request.md`, incorporated into `release-main-sha-check`); a lightweight tag is
+  refused.
 - **Deviations:** none.
 - **Acceptance criteria:**
   - AC-1, AC-2, AC-3: pending: the end-to-end run of `/merge` and `/merge --main` in a test installation with a

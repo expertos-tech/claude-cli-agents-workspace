@@ -85,8 +85,8 @@ The subagents of each step run with the step's effort, passed in the call.
 
 ## Assumed decisions
 
-- Open: a BLOCKER in one selected project. Decided: the whole release stops. Reason: the owner's "não segue" for
-  pending work in one project, and releasing together is mandatory.
+- Open: a BLOCKER in one selected project. Decided: the whole release stops. Reason: the owner's "it does not go
+  on" for pending work in one project, and releasing together is mandatory.
 - Open: the review of several projects. Decided: one final review per project, in parallel, effort `high`. Reason:
   one context per project.
 - Open: acceptance criteria. Decided: AC-1 to AC-8, derived from the BRs and the incorporated proof. Reason: the

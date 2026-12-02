@@ -53,7 +53,8 @@ a change. It works for the projects of an installed workspace (`/merge --hotfix`
     well, then asks "publish to production with the fix?". Yes: the tag and the project's publication (here: the tag
     `vX.Y.(Z+1)` and the GitHub release, which the installers take). No: the tag is not created, and the flow goes on.
 
-  A protected `main`: a pull request, and the known limit of `release-tag-after-pull-request.md`.
+  A protected `main`: a pull request, and the known limit of `release-tag-after-pull-request.md` (incorporated into
+  `release-main-sha-check`).
 - BR-8: Right after the publication (or the answer no, in the second case of BR-7), the flow says it now merges `main`
   into `developer`, and does it. The only option offered is to go on.
 - BR-9: The merge into `developer` (never a rebase or a force push; no other branch is touched: every work branch
@@ -120,7 +121,8 @@ a change. It works for the projects of an installed workspace (`/merge --hotfix`
 
 - Any branch other than `main` and `developer`: work branches get the fix through `/merge`.
 - A visual warning of the blocked repo (a colored band like the Fable alert): the owner will evolve it later.
-- Tagging after a pull request into a protected `main` (`release-tag-after-pull-request.md`).
+- Tagging after a pull request into a protected `main` (`release-tag-after-pull-request.md`, incorporated into
+  `release-main-sha-check`).
 - Releasing what is on `developer` (`/merge --main`).
 
 ## 11. Stages and effort
