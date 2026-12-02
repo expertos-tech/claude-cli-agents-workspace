@@ -29,23 +29,22 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
 
 ### Recommended order
 
-Nothing runs now: `request-in-progress`, `assisted-mode` and `draft-prompt` are in qa. A running request has the Status `doing`.
+`docker-network-guard` runs now (Status `doing`): no list offers it to run. A running request has the Status `doing`.
 
 0. **Round 0, before the first installation and the first release** (`/caw-merge --main`):
    0. `docker-network-guard` first, alone: a task copy's network cut the machine's network; it changes the
       installer, the start hooks, `agent-copy.py` and `guard-bash`, which nothing below touches.
-   1. Two sessions at once, on disjoint paths: `session-names` (`draft-prompt`, which changed the same files, is in
-      qa); and the three findings of `/caw-merge` left in one session, all in `.claude/skills/caw-merge/SKILL.md`:
-      `release-main-sha-check` first (without it the first `--main` runs with a known defect), then
-      `execution-block-after-fixes` and `clone-path-findings-loop` (`release-developer-moved` is in qa).
+   1. Each request in its own session, never chained in one: `session-names` (`draft-prompt`, which changed the same
+      files, is in qa) may run at the same time as `release-main-sha-check` (disjoint paths); `release-main-sha-check`
+      before `merge-main-all-projects` (both change "Release" of `/merge` and `/caw-merge`; without the first, the
+      first `--main` runs with a known defect). `release-developer-moved` is in qa.
    2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    3. The first installation, then `/caw-merge --main`.
 1. **Round 1, the next release:** `import-workspace-code-folders` (the owner needs it to migrate a whole older
    workspace; its paths are disjoint from round 0, so it may also run now, in parallel); `import-from-fork`, the
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
-   `measure.py`); `merge-project-name` and `release-per-project-proof` (both prove or change `/merge`); `merge-queue`
-   (it also changes `/caw-merge`: never with the four findings of round 0).
+   `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0).
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
    `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
 
@@ -66,15 +65,12 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 ### Ready: findings of the reviews
 
-Small adjustments, effort low unless noted. Round 0: the first three, in one session; round 1: the other three.
+Round 0: the first two, each in its own session, in this order; round 1: `merge-queue`.
 
 | Request | Status | What it fixes |
 | --- | --- | --- |
-| `release-main-sha-check.md` | pending | The push of `main` and the tag tied to the sha the suite judged |
-| `execution-block-after-fixes.md` | pending | The Execution block written before the results it records |
-| `clone-path-findings-loop.md` | pending | Requests made of findings loop the clone path of `/caw-merge` |
-| `merge-project-name.md` | pending | `<project>` for a plain folder of repos with no root repo |
-| `release-per-project-proof.md` | pending | Prove AC-1 to AC-4 of `request-lifecycle` in a real run (effort medium) |
+| `release-main-sha-check.md` | pending | `main` and the tag only on the sha the checks judged, in the product and the maintenance, the tag after a pull request, the Execution block after fixes, the findings commit of the clone path (incorporates three requests now in `done/`; effort high) |
+| `merge-main-all-projects.md` | pending | `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | `merge-queue.md` | pending | One merge at a time per git repository (developer and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `--sweep`, product and `caw-` (effort high) |
 
 ### Ideas
@@ -88,7 +84,6 @@ Small adjustments, effort low unless noted. Round 0: the first three, in one ses
 | 2 | `aiwp-remove.md` | pending | Whether to build it |
 | 2 | `onboard.md` | pending | Four decisions; needs `rules`; design: `plans/distribution.md` |
 | — | `qa-validation-on-developer.md` | pending | The owner completes the design of `--qa` |
-| — | `release-tag-after-pull-request.md` | pending | The design of the tag after a pull request into a protected `main` |
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
 | — | `colima-console-test-on-linux.md` | pending | Three decisions; a real Colima next to docker-ce on Linux to test the Colima console |
@@ -135,3 +130,8 @@ Small adjustments, effort low unless noted. Round 0: the first three, in one ses
 | Request | Released in |
 | --- | --- |
 | `done/normalize-projects.md` | v0.1.0; a second test on unseen projects is still worth doing |
+| `done/release-tag-after-pull-request.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
+| `done/execution-block-after-fixes.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
+| `done/clone-path-findings-loop.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
+| `done/merge-project-name.md` | Not released on its own: incorporated into `merge-main-all-projects.md` |
+| `done/release-per-project-proof.md` | Not released on its own: incorporated into `merge-main-all-projects.md` |
