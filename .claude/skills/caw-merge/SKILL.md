@@ -211,7 +211,7 @@ names in `maintainers/requests/`, else the description.
 7. **Into `main`:** `main` here does not publish by itself (the installers take only tags), so: the owner's OK, with no
    BLOCKER open and HEAD still the recorded sha; then `git -C <clone> push origin <sha>:refs/heads/main` (a
    fast-forward; refused: a pull request `fix/<slug>` → `main`, and the tag waits for its merge,
-   `release-tag-after-pull-request`). Say `main` received the fix.
+   `release-main-sha-check`). Say `main` received the fix.
 8. **The publication:** ask "publish to production with the fix?". Yes, asking before each one (each answer covers
    that step only): the tag (`git tag -a vX.Y.Z -m "vX.Y.Z" <sha>`, `git push origin vX.Y.Z`; never moved or deleted),
    then the GitHub release with the `workspace/CHANGELOG.md` section as its notes; then check that a fresh `install.sh`
