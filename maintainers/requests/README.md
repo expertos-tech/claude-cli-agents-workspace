@@ -61,7 +61,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `import-workspace-code-folders.md` | doing | After `import-workspace`; may run now, in parallel with round 0: every code folder found by extension, POC, tool or project in rounds of checkboxes, a local repository with its history; source: its warning W-1; design: `plans/import-workspace-code-folders.md` |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
-| 1 | `profiles.md` | pending | After `merge-queue` (both change `/merge` and `/caw-merge`): one profile per run (developer, architect, qa, reviewer), the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile`, the rename in `aiwp update`; design: `plans/profiles.md` |
+| 1 | `profiles.md` | doing | After `merge-queue` (both change `/merge` and `/caw-merge`): one profile per run (developer, architect, qa, reviewer), the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile`, the rename in `aiwp update`; design: `plans/profiles.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 
