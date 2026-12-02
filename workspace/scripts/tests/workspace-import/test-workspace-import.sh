@@ -652,6 +652,32 @@ test_a_workspace_copied_from_another_folder_counts_each_worktree_once() {
 }
 
 # F-2: a repository outside the projects folder whose origin is the older workspace itself, or one of its worktrees.
+# A workspace copied to another folder while its original stays on the machine: its worktrees, whose pointers name
+# the original, are read and copied where they are in the copy, never in the original.
+test_a_copy_whose_original_stays_is_read_in_the_copy_only() {
+  workspace
+  older
+  local original="$OLD" copy="$BASE/copy.$CURRENT" before plan wt
+  cp -a "$OLD" "$copy"
+  printf 'only in the copy\n' >"$copy/worktrees/billing-api-wt/only-in-copy.txt"
+  OLD="$copy"
+  before="$(fingerprint "$original")"
+  import_to_plan
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "**Moved:** copied here from \`$original\`"
+  ! grep -qF "outside the older workspace" "$plan"; check "no worktree taken for one outside" $?
+  ! grep -qF "| \`$original/worktrees/" "$plan"; check "no worktree of the original in the plan" $?
+  file_has "$plan" "| \`$copy/worktrees/billing-api-wt\` | worktree | \`projects/.imported/billing-api/billing-api-wt\` |"
+  imp apply --yes
+  rc_is 0
+  wt="$W/projects/.imported/billing-api/billing-api-wt"
+  [ -f "$wt/only-in-copy.txt" ]; check "the worktree copied from the copy" $?
+  eq "a worktree of the project's copy" "$W/projects/billing-api/.git" "$(cd "$wt" && git rev-parse --path-format=absolute --git-common-dir)"
+  eq "the detached head brought" "$(git -C "$original/worktrees/billing-api-spike" rev-parse HEAD)" \
+    "$(git -C "$W/projects/billing-api" rev-parse -q --verify refs/heads/import/billing-api-spike)"
+  eq "the original unchanged" "$before" "$(fingerprint "$original")"
+}
+
 test_a_clone_of_the_older_workspace_is_its_own_work_and_scratch_leans_to_data() {
   workspace
   older

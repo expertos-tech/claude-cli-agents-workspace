@@ -898,14 +898,15 @@ def worktree_detached(folder, main, worktree, broken):
 
 def moved_worktree(folder, rel, mains):
     """{main, admin, old, old_root} of a worktree moved with the older workspace (copied from another machine or
-    folder): its .git file names <old root>/<main>/.git/worktrees/<name>, which is gone, and the admin entry
-    <main>/.git/worktrees/<name> of the folder names <old root>/<rel>/.git back. None for any other .git file. mains:
-    the repositories of the folder, longest path first, '.' (the older workspace itself) last."""
+    folder): its .git file names <old root>/<main>/.git/worktrees/<name>, outside the folder (gone, or the original
+    the folder was copied from, still there: never read), and the admin entry <main>/.git/worktrees/<name> of the
+    folder names <old root>/<rel>/.git back. None for any other .git file. mains: the repositories of the folder,
+    longest path first, '.' (the older workspace itself) last."""
     text = read_text(os.path.join(folder, rel, '.git')) or ''
     if rel == '.' or not text.startswith('gitdir:'):
         return None
     gitdir = os.path.normpath(os.path.join(folder, rel, text[len('gitdir:') :].strip()))
-    if os.path.exists(gitdir) or '/.git/worktrees/' not in gitdir:
+    if '/.git/worktrees/' not in gitdir or inside(gitdir, os.path.normpath(folder)):
         return None
     old_main, name = gitdir.rsplit('/.git/worktrees/', 1)
     for main in mains:
