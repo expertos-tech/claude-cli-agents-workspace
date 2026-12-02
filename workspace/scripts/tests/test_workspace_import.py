@@ -11,6 +11,8 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -27,6 +29,8 @@ ACCOUNTED_SPEC.loader.exec_module(accounted)
 
 SHA = 'a' * 40
 OTHER = 'b' * 40
+# The real subprocess.run, for the tests that need real git (the fake replaces it in every other one).
+REAL_RUN = subprocess.run
 
 
 class Facts:
@@ -44,7 +48,12 @@ class Facts:
 
 
 # The git commands that write in a repository of this workspace (a new project, the custom layer): done, with no output.
-WRITES = frozenset({'init', 'symbolic-ref', 'fetch', 'checkout', 'ls-files', 'diff', 'update-ref', 'mktree', 'log'})
+WRITES = frozenset(
+    {
+        'init', 'symbolic-ref', 'fetch', 'checkout', 'ls-files', 'diff', 'update-ref', 'mktree', 'log', 'reset',
+        'worktree', 'repack', 'config',
+    }
+)  # fmt: skip
 
 
 class FakeRun:
@@ -54,16 +63,26 @@ class FakeRun:
         """No folder known: git fails in it."""
         self.facts, self.calls, self.scripts, self.refs = {}, [], {}, {}
         self.toplevel, self.commit_rc, self.add_rc = None, 0, 0
+        # Answers of a git subcommand, by "<subcommand> <first argument>" or "<subcommand>", before any other rule:
+        # (code, output), or a function of the arguments that returns it.
+        self.gits, self.where = {}, None
 
     def git(self, args):
         """(code, output) of a git command line."""
         path = args[args.index('-C') + 1] if '-C' in args else None
         rest = args[args.index('-C') + 2 :] if '-C' in args else args[1:]
-        while rest[0] == '-c':
-            rest = rest[2:]
+        while rest[0] == '-c' or rest[0].startswith('--'):
+            rest = rest[2:] if rest[0] == '-c' else rest[1:]
         sub = rest[0]
+        hook = self.gits.get(' '.join(rest[:2])) or self.gits.get(sub)
+        # The folder of the command, for a hook that answers by folder.
+        self.where = path
+        if hook is not None:
+            return hook[0](rest) if callable(hook[0]) else hook
         if sub == 'rev-parse' and '--show-toplevel' in rest:
             return (0, self.toplevel + '\n') if self.toplevel else (128, '')
+        if sub == 'rev-parse' and '--absolute-git-dir' in rest:
+            return 0, os.path.join(path, '.git') + '\n'
         if sub == 'rev-parse':
             sha = self.refs.get((path, rest[-1]))
             return (0, sha + '\n') if sha else (1, '')
@@ -135,6 +154,8 @@ class Base(unittest.TestCase):
         self.write(self.root, 'tools/observability/package.json', '{}')
         os.makedirs(self.old)
         self.fake = FakeRun()
+        # gitleaks of the toolbox: no finding, unless a test says otherwise.
+        self.fake.scripts['compose --progress'] = (0, '[]')
         patcher = mock.patch.object(wi.subprocess, 'run', self.fake)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -396,7 +417,7 @@ class EmptyTest(Base):
         self.assertEqual(code, 0, out)
         plan = Path(self.root, self.state()['plan']).read_text()
         self.assertIn('## Projects\n\nEach project', plan)
-        self.assertEqual(plan.count('None.'), 5)
+        self.assertEqual(plan.count('None.'), 6)
         self.assert_accounted()
 
 
@@ -795,7 +816,7 @@ class RepoCandidateTest(Base):
         plan = self.plan_text()
         self.assertIn('| `lab/acme-poc/` | brought (project) | a repository, into `projects/acme-poc` |', plan)
         self.assertIn('| `tmp/acme-poc-clone/` | brought (work clone) |', plan)
-        self.assertEqual([s['kind'] for s in self.state()['steps']][0], 'bring')
+        self.assertEqual([s['kind'] for s in self.state()['steps']][0], 'copy')
         self.assert_accounted()
 
     def test_a_destination_the_custom_layer_ignores_is_refused_at_plan(self):
@@ -818,30 +839,34 @@ class SelectionTest(Base):
     """BR-8: the files brought, by names and git listings; what is never brought, never opened."""
 
     def build(self):
-        """A folder with code, a .env, a key, a node_modules, a link, a FIFO and an .env.example."""
+        """A folder with code, a .env, a key, a node_modules, a link, a FIFO, an .env.example and a file whose name
+        holds a word of a secret (code all the same)."""
         for rel in ('deploy.sh', '.env.example', 'lib/util.py', 'node_modules/m/index.js', 'dist/app.js'):
             self.write(self.old, f'ops/deploy/{rel}', 'x')
+        self.write(self.old, 'ops/deploy/reset_password.py', 'def reset(): pass')
         self.write(self.old, 'ops/deploy/.env', 'TOKEN=value')
         self.write(self.old, 'ops/deploy/id_rsa', 'key')
         os.symlink('deploy.sh', os.path.join(self.old, 'ops/deploy/run'))
         os.mkfifo(os.path.join(self.old, 'ops/deploy/pipe'))
         return {'path': 'ops/deploy'}
 
-    def test_with_no_root_repository_every_file_but_the_kinds_never_brought(self):
-        """A walk: .env and key named, build folders counted, a FIFO not a file; .env.example and links come."""
+    def test_with_no_root_repository_every_file_but_the_kinds_never_committed(self):
+        """A walk: .env and key named, build folders named, a FIFO not a file; .env.example, links and a file named
+        like a secret are committed (W-1: a word in a name is no reason)."""
         item = self.build()
         state = {'source': self.old, 'root_repo': False}
         chosen = wi.select_files(state, item)
-        self.assertEqual(chosen['files'], ['.env.example', 'deploy.sh', 'lib/util.py', 'run'])
+        self.assertEqual(chosen['files'], ['.env.example', 'deploy.sh', 'lib/util.py', 'reset_password.py', 'run'])
         self.assertEqual(chosen['why'], 'the older workspace is no git repository')
         left = chosen['left']
         self.assertEqual(left['env'], {'count': 1, 'names': ['.env']})
         self.assertEqual(left['secret-name'], {'count': 1, 'names': ['id_rsa']})
-        self.assertEqual(left['build']['count'], 2)
-        self.assertEqual(left['special']['count'], 1)
+        self.assertEqual(left['build'], {'count': 2, 'names': ['dist/', 'node_modules/']})
+        self.assertEqual(left['special']['names'], ['pipe'])
         self.assertEqual(
             wi.left_text(left), '1 .env file(s) (`.env`); 1 key, certificate or credential file(s) (`id_rsa`); 2 '
-            'build, data or dependency folder(s); 1 not a regular file (a pipe, a socket, a device)'
+            'build, data or dependency folder(s) (`dist/`, `node_modules/`); 1 not a regular file (a pipe, a socket, a '
+            'device) (`pipe`)'
         )  # fmt: skip
 
     def test_with_a_root_repository_what_it_tracks_plus_what_it_neither_tracks_nor_ignores(self):
@@ -858,31 +883,42 @@ class SelectionTest(Base):
         self.assertEqual(chosen['files'], ['deploy.sh', 'lib/util.py'])
         self.assertIsNone(chosen['why'])
         self.assertEqual(chosen['left']['env']['names'], ['.env'])
-        self.assertEqual(chosen['left']['ignored']['count'], 1)
+        self.assertEqual(chosen['left']['ignored'], {'count': 1, 'names': ['debug.log']})
         self.assertEqual(chosen['left']['build']['count'], 2)
         facts.ignored = 'ops\n'
         self.assertEqual(wi.select_files(state, item)['why'], "the older workspace's repository ignores it")
 
-    def test_a_dotenv_and_a_key_are_never_opened_nor_copied(self):
-        """AC-7: no open of a .env or a key, from the selection to the copies of the secret scan."""
+    def test_the_scan_of_the_files_names_what_gitleaks_flags_and_never_copies_a_dotenv(self):
+        """BR-8a, BR-8b: copies of the files of the selection only (never a .env nor a key) are scanned in one run,
+        each finding read for its file and rule only; a file that cannot be read is named; the copies are removed."""
         item = self.build()
-        opened, real_open = [], open
+        state = {'source': self.old, 'root_repo': False}
+        chosen = wi.select_files(state, item)
+        seen = []
 
-        def spy(path, *args, **kwargs):
-            """Records each path opened."""
-            opened.append(str(path))
-            return real_open(path, *args, **kwargs)
+        def gitleaks(argv):
+            """Lists what the toolbox would scan, and flags reset_password.py with a value it never shows."""
+            work = os.path.join(self.root, argv[argv.index('gitleaks') + 2][len('/work/') :])
+            seen.extend(sorted(os.path.relpath(os.path.join(t, f), work) for t, _, fs in os.walk(work) for f in fs))
+            flagged = f'/work/{os.path.relpath(work, self.root)}/0/reset_password.py'
+            found = [{'File': flagged, 'RuleID': 'generic-api-key', 'Commit': '', 'Secret': 'REDACTED'}]
+            return 0, json.dumps(found)
 
-        state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': []}
-        runner = wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
-        work = os.path.join(self.root, 'tmp', 'work')
-        with mock.patch('builtins.open', spy):
-            chosen = wi.select_files(state, item)
-            brought, hits, unread = runner.stage(work, os.path.join(self.old, 'ops/deploy'), chosen['files'])
-        self.assertFalse([p for p in opened if p.endswith(('/.env', '/id_rsa'))], opened)
-        self.assertEqual((brought, hits, unread), (['.env.example', 'deploy.sh', 'lib/util.py', 'run'], [], []))
-        self.assertTrue(os.path.islink(os.path.join(work, 'files/run')))
-        self.assertFalse(os.path.lexists(os.path.join(work, 'files/.env')))
+        self.fake.scripts['compose --progress'] = (gitleaks, None)
+        work = os.path.join(self.root, 'tmp', 'scan')
+        flagged, unread = wi.scan_files(self.root, work, {'ops/deploy': (os.path.join(self.old, 'ops/deploy'),
+                                                                         chosen['files'] + ['gone.txt'])})  # fmt: skip
+        self.assertEqual(flagged, {'ops/deploy': {'reset_password.py': 'generic-api-key'}})
+        self.assertEqual(unread, {'ops/deploy': ['gone.txt']})
+        self.assertEqual(seen, ['0/.env.example', '0/deploy.sh', '0/lib/util.py', '0/reset_password.py', '0/run'])
+        self.assertFalse(os.path.exists(work))
+        docker = next(c for c in self.fake.calls if c[0] == 'docker')
+        self.assertIn('--redact', docker)
+        self.assertIn('/work/docker/config/gitleaks-history.toml', docker)
+        self.fake.scripts['compose --progress'] = (1, 'error: docker is not running')
+        with self.assertRaisesRegex(wi.StepFailed, 'could not run'):
+            wi.scan_files(self.root, work, {'x': (os.path.join(self.old, 'ops/deploy'), ['deploy.sh'])})
+        self.assertEqual(wi.scan_files(self.root, work, {'x': (self.old, [])}), ({}, {}))
 
 
 class BringTest(Base):
@@ -894,51 +930,173 @@ class BringTest(Base):
         state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': []}
         return wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
 
-    def test_a_file_with_a_secret_is_not_brought_and_is_named(self):
-        """The core's patterns, then validate.sh by halves: each file with a secret is found and left out."""
-        names = [f'f{n}.txt' for n in range(5)]
-        for name in names:
-            self.write(self.old, f'src/{name}', 'LEAKED' if name in ('f1.txt', 'f4.txt') else 'clean')
-        self.write(self.old, 'src/key.txt', 'id AKIA' + 'ABCDEFGHIJKLMNOP')
-        calls = []
+    def test_copy_tree_keeps_every_entry_as_it_is(self):
+        """BR-8a: every file, .env and keys included, with its bytes, mode and times; a link as a link; a FIFO made
+        again, never opened; a folder's mode set last; what cannot be read named; a path skipped left out."""
+        source, dest = os.path.join(self.old, 'src'), os.path.join(self.root, 'tmp', 'copy')
+        self.write(source, '.env', 'TOKEN=value')
+        self.write(source, 'node_modules/m/index.js', 'x')
+        self.write(source, 'bin/run.sh', 'echo')
+        os.chmod(os.path.join(source, 'bin/run.sh'), 0o750)
+        os.symlink('bin/run.sh', os.path.join(source, 'run'))
+        os.symlink('/no/such/target', os.path.join(source, 'dangling'))
+        os.mkfifo(os.path.join(source, 'pipe'))
+        self.write(source, 'inner/.git/HEAD', 'ref: refs/heads/main')
+        self.write(source, 'locked.txt', 'x')
+        os.chmod(os.path.join(source, 'locked.txt'), 0)
+        os.utime(os.path.join(source, 'bin/run.sh'), ns=(10**18, 10**18))
+        os.chmod(os.path.join(source, 'bin'), 0o555)
+        try:
+            made = wi.copy_tree(source, dest, skip={'inner'})
+        finally:
+            os.chmod(os.path.join(source, 'bin'), 0o755)
+        self.assertEqual(Path(dest, '.env').read_text(), 'TOKEN=value')
+        self.assertTrue(Path(dest, 'node_modules/m/index.js').is_file())
+        self.assertEqual(os.stat(os.path.join(dest, 'bin/run.sh')).st_mode & 0o777, 0o750)
+        self.assertEqual(os.stat(os.path.join(dest, 'bin/run.sh')).st_mtime_ns, 10**18)
+        self.assertEqual(os.stat(os.path.join(dest, 'bin')).st_mode & 0o777, 0o555)
+        self.assertEqual(os.readlink(os.path.join(dest, 'run')), 'bin/run.sh')
+        self.assertEqual(os.readlink(os.path.join(dest, 'dangling')), '/no/such/target')
+        self.assertTrue(stat.S_ISFIFO(os.lstat(os.path.join(dest, 'pipe')).st_mode))
+        self.assertFalse(os.path.lexists(os.path.join(dest, 'inner')))
+        if not os.access(os.path.join(source, 'locked.txt'), os.R_OK):
+            self.assertEqual(made['unread'], ['locked.txt'])
+            self.assertFalse(os.path.lexists(os.path.join(dest, 'locked.txt')))
+        wi.remove_tree(dest)
+        self.assertFalse(os.path.lexists(dest))
 
-        def validate(argv):
-            """Fails secrets when a listed file holds LEAKED."""
-            listed = Path(argv[argv.index('--files') + 1]).read_text().split()
-            calls.append(listed)
-            return (1, 'FAIL secrets') if any('LEAKED' in Path(self.root, n).read_text() for n in listed) else (0, '')
-
-        self.fake.scripts['scripts/validate.sh --path'] = (validate, None)
-        work = os.path.join(self.root, 'tmp', 'w')
-        brought, hits, unread = self.runner().stage(work, os.path.join(self.old, 'src'), [*names, 'key.txt'])
-        self.assertEqual(hits, ['f1.txt', 'f4.txt', 'key.txt'])
-        self.assertEqual(brought, ['f0.txt', 'f2.txt', 'f3.txt'])
-        self.assertEqual(unread, [])
-        self.assertFalse(os.path.exists(os.path.join(work, 'files/f1.txt')))
-        self.assertEqual(calls[0], [f'tmp/w/files/{n}' for n in names])
-        os.chmod(os.path.join(self.old, 'src/f0.txt'), 0)
-        if not os.access(os.path.join(self.old, 'src/f0.txt'), os.R_OK):
-            self.assertEqual(self.runner().stage(os.path.join(self.root, 'tmp', 'v'), os.path.join(self.old, 'src'),
-                                                 ['f0.txt'])[2], ['f0.txt'])  # fmt: skip
-
-    def test_a_history_with_a_file_never_brought_or_a_secret_does_not_come(self):
-        """A .env ever held: its name, no scan; the scan of its commits failing: a secret; not running: StepFailed."""
+    def test_a_history_names_its_files_never_committed_and_what_gitleaks_finds(self):
+        """BR-8c: a .env or a key a commit ever held, by name with its oldest commit; then gitleaks's findings, file,
+        commit and rule only; StepFailed when the history cannot be read or gitleaks cannot run."""
         runner, repo = self.runner(), os.path.join(self.root, 'tmp', 'h')
         os.makedirs(repo)
         self.fake.facts[repo] = Facts()
-        self.fake.facts[repo].log = 'app.py\0config/.env\0'
-        self.assertIn('its history holds 1 file(s) never brought', runner.history_secret(repo, 'refs/heads/import'))
-        self.assertIn('`config/.env`', runner.history_secret(repo, 'refs/heads/import'))
-        self.fake.facts[repo].log = 'app.py\0'
-        self.fake.refs[(repo, 'refs/heads/import')] = SHA
-        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (0, '')
-        self.assertIsNone(runner.history_secret(repo, 'refs/heads/import'))
-        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (1, 'aiwp: refused: a secret in the commits above')
-        self.assertEqual(runner.history_secret(repo, 'refs/heads/import'), 'a secret in its history (the secret scan '
-                         'of its commits)')  # fmt: skip
-        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (1, 'aiwp: refused: the secret scan did not run')
-        with self.assertRaisesRegex(wi.StepFailed, 'could not run'):
-            runner.history_secret(repo, 'refs/heads/import')
+        self.fake.facts[repo].log = (f'\x01{OTHER}\n\napp.py\0config/.env\0\x01{SHA}\n\nconfig/.env\0certs/server.pem'
+                                     '\0reset_password.py\0')  # fmt: skip
+        self.fake.refs[(repo, 'refs/heads/import')] = OTHER
+        found = [{'File': 'app.py', 'Commit': OTHER, 'RuleID': 'github-pat', 'Secret': 'REDACTED'}]
+        self.fake.scripts['compose --progress'] = (0, json.dumps(found))
+        self.assertEqual(runner.history_findings(repo, 'refs/heads/import'), [
+            {'file': 'certs/server.pem', 'commit': SHA[:12], 'rule': 'a key or credential file'},
+            {'file': 'config/.env', 'commit': SHA[:12], 'rule': 'a .env file'},
+            {'file': 'app.py', 'commit': OTHER[:12], 'rule': 'github-pat'},
+        ])  # fmt: skip
+        docker = next(c for c in self.fake.calls if c[0] == 'docker')
+        self.assertIn(f'--log-opts={OTHER}', docker)
+        self.fake.scripts['compose --progress'] = (125, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'gitleaks.*could not run'):
+            runner.history_findings(repo, 'refs/heads/import')
+
+    def test_exclude_lines_match_one_path_each(self):
+        """Each path anchored at the root, its special characters escaped, written once under a comment."""
+        self.assertEqual(wi.exclude_line('a/b [1]*.txt'), '/a/b \\[1]\\*.txt')
+        self.assertEqual(wi.exclude_line('node_modules/'), '/node_modules/')
+        self.assertEqual(wi.exclude_line('trailing '), '/trailing\\ ')
+        git_dir = os.path.join(self.root, 'tmp', 'g')
+        self.assertEqual(wi.write_exclude(git_dir, 'import', ['.env', 'dist/']), 2)
+        self.assertEqual(wi.write_exclude(git_dir, 'import', ['.env', 'key.pem']), 1)
+        self.assertEqual(Path(git_dir, 'info/exclude').read_text(), '\n# import\n/.env\n/dist/\n\n# import\n/key.pem\n')
+
+    def test_a_copy_of_a_repository_runs_nothing_of_it(self):
+        """BR-8d: in the copy, the hooks are moved aside and every setting that runs a command (a hook path, an
+        fsmonitor, a filter, a textconv, a pager, a credential helper, an alias to a shell) moved to
+        config.disabled-by-import, the rest kept; the worktree entries point inside the workspace; the source keeps
+        all of it."""
+        source = os.path.join(self.old, 'repo')
+        self.write(source, '.git/config', '[core]\n')
+        self.write(source, '.git/hooks/pre-commit', '#!/bin/sh\ntouch marker\n')
+        self.write(source, '.git/hooks/pre-push.sample', '')
+        self.write(source, '.git/worktrees/wt/gitdir', os.path.join(self.old, 'wt/.git') + '\n')
+        self.write(source, '.git/worktrees/wt/config.worktree', '')
+        self.write(source, '.git/worktrees/stray', '')
+        settings = [
+            ('core.hooksPath', '.githooks'),
+            ('core.fsmonitor', 'true'),
+            ('filter.x.clean', 'cat'),
+            ('diff.y.textconv', 'cat'),
+            ('core.pager', 'less'),
+            ('credential.helper', 'store'),
+            ('alias.sh', '!sh -c true'),
+            ('alias.st', 'status'),
+            ('user.name', 'acme'),
+            ('alias.sh', '!true'),
+        ]
+        listing = ''.join(f'{k}\n{v}\0' for k, v in settings)  # fmt: skip
+        configs = {}
+
+        def config(rest):
+            """Lists the settings of the main config file; records each write by file."""
+            path = rest[rest.index('--file') + 1]
+            if '--list' in rest:
+                return (0, listing) if path.endswith('/.git/config') else (0, '')
+            configs.setdefault(os.path.basename(path), []).append(rest[rest.index('--file') + 2 :])
+            return 0, ''
+
+        self.fake.gits['config'] = (config, None)
+        facts = wi.runs_commands(os.path.join(source, '.git'))
+        self.assertEqual(facts['hooks'], ['pre-commit'])
+        self.assertEqual(facts['settings'], ['alias.sh', 'core.fsmonitor', 'core.hooksPath', 'core.pager',
+                                             'credential.helper', 'diff.y.textconv', 'filter.x.clean'])  # fmt: skip
+        dest = os.path.join(self.root, 'projects', 'repo')
+        wi.copy_tree(source, dest)
+        state = {'source': self.old, 'repos': [], 'steps': [], 'work': [], 'moved_from': []}
+        runner = wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+        done = runner.standalone(dest, source, 'projects/repo')
+        self.assertEqual(configs['config.disabled-by-import'][:2], [['--add', 'core.hooksPath', '.githooks'],
+                                                                    ['--add', 'core.fsmonitor', 'true']])  # fmt: skip
+        self.assertEqual(len(configs['config.disabled-by-import']), 8)
+        self.assertIn(['--unset-all', 'alias.sh'], configs['config'])
+        self.assertEqual(len(configs['config']), 7)
+        self.assertIn('core.pager (.git/config)', done['settings'])
+        self.assertEqual(done['hooks'], ['pre-commit'])
+        self.assertTrue(Path(dest, '.git/hooks.disabled-by-import/pre-commit').is_file())
+        self.assertFalse(Path(dest, '.git/hooks').exists())
+        self.assertEqual(done['worktrees'], [{'name': 'wt', 'at': None}])
+        self.assertEqual(
+            Path(dest, '.git/worktrees/wt/gitdir').read_text(), f'{dest}/.git/worktrees/wt/not-copied/.git\n'
+        )
+        self.assertTrue(Path(source, '.git/hooks/pre-commit').is_file())
+        self.assertEqual(Path(source, '.git/worktrees/wt/gitdir').read_text(), os.path.join(self.old, 'wt/.git') + '\n')
+        # No .git folder: nothing to do; a config git cannot read: no setting.
+        self.assertEqual(runner.standalone(self.old, source, 'x')['hooks'], [])
+        self.fake.gits['config'] = (1, '')
+        self.assertEqual(wi.command_settings(os.path.join(source, '.git/config')), [])
+
+    def test_alternates_are_brought_into_a_copy(self):
+        """BR-8d: the folders an alternates file names, read in the source's terms (relative, or under the root the
+        older workspace had), packed into the copy by git repack, else their object files copied; a gone one named;
+        the file moved aside."""
+        dest = os.path.join(self.root, 'projects', 'repo')
+        source_git = os.path.join(self.old, 'repo', '.git')
+        shared = os.path.join(self.old, 'shared.git', 'objects')
+        self.write(shared, 'ab/cdef', 'object')
+        self.write(shared, 'pack/pack-1.pack', 'pack')
+        self.write(shared, 'info/packs', 'P pack-1.pack')
+        self.write(shared, 'multi-pack-index', '')
+        os.makedirs(source_git)
+        alternates = self.write(
+            dest, '.git/objects/info/alternates', '# shared\n../../../shared.git/objects\n/gone/objects\n'
+        )
+        runner = self.runner()
+        repacked = []
+        self.fake.gits['repack'] = (lambda rest: repacked.append(Path(alternates).read_text()) or (0, ''), None)
+        said = runner.own_objects(dest, source_git)
+        self.assertEqual(repacked, [shared + '\n'])
+        self.assertEqual(said, 'the objects of its alternates packed into it; its alternates names /gone/objects, '
+                               'which is gone: those objects are missing')  # fmt: skip
+        self.assertFalse(os.path.exists(alternates))
+        self.assertTrue(os.path.isfile(alternates + '.disabled-by-import'))
+        self.assertIsNone(runner.own_objects(dest, source_git))
+        # git repack cannot run (a missing object): the object files are copied, but derived data.
+        os.rename(alternates + '.disabled-by-import', alternates)
+        self.fake.gits['repack'] = (128, 'fatal: missing object')
+        said = runner.own_objects(dest, source_git)
+        self.assertIn('copied into it (git repack could not run on a missing object)', said)
+        objects = Path(dest, '.git/objects')
+        self.assertEqual((objects / 'ab/cdef').read_text(), 'object')
+        self.assertTrue((objects / 'pack/pack-1.pack').is_file())
+        self.assertFalse((objects / 'multi-pack-index').exists())
+        self.assertFalse((objects / 'info/packs').exists())
 
     def test_the_index_row_as_init_repo_writes_it(self):
         """Made when missing; below the last row of the first table; once per name."""
@@ -953,20 +1111,6 @@ class BringTest(Base):
         runner.index_row('tool', 'billing-tool')
         self.assertIn('| old | tool | x |\n| billing-tool | tool | |\n\nNotes after', Path(
             self.root, 'custom/tools/README.md').read_text())  # fmt: skip
-
-    def test_overlay_keeps_a_build_folder_and_a_file_left_out_and_removes_one_gone(self):
-        """Over a history: a file gone from the source is removed; one in dist/ or left out stays as committed."""
-        dest, staged, source = (os.path.join(self.root, 'tmp', n) for n in ('dest', 'staged', 'source'))
-        for rel in ('a.txt', 'gone.txt', 'dist/app.js', 'secret.txt'):
-            self.write(dest, rel, 'old')
-        self.write(staged, 'a.txt', 'new')
-        self.write(staged, 'b.txt', 'new')
-        self.write(source, 'secret.txt', 'LEAKED')
-        wi.overlay(dest, staged, ['a.txt', 'b.txt'], ['a.txt', 'gone.txt', 'dist/app.js', 'secret.txt'], source)
-        self.assertEqual(Path(dest, 'a.txt').read_text(), 'new')
-        self.assertTrue(Path(dest, 'b.txt').is_file() and Path(dest, 'dist/app.js').is_file())
-        self.assertFalse(Path(dest, 'gone.txt').exists())
-        self.assertEqual(Path(dest, 'secret.txt').read_text(), 'old')
 
     def test_what_the_plan_says_of_each_history(self):
         """The plan's words for each way a history comes, and for what apply did."""
@@ -986,10 +1130,308 @@ class BringTest(Base):
         self.assertIn('no git repository', wi.history_plan({'root_repo': False}, {'path': 'a'}, 'project')['why'])
         line = wi.applied_line(self.old, 'a', {'dest': 'projects/a', 'history': 'commit', 'committed': False,
                                                'why': 'x', 'files': 0, 'left': {}})  # fmt: skip
-        self.assertIn('no commit, no file, with no history: x; 0 file(s) brought', line)
+        self.assertIn('no commit, no file, with no history: x; the folder copied whole; 0 file(s) committed', line)
         line = wi.applied_line(self.old, 'a', {'dest': 'custom/pocs/a', 'history': 'subtree', 'commits': None})
         self.assertIn('commits that could not be counted of its HEAD', line)
-        self.assertNotIn('file(s) brought', line)
+        self.assertNotIn('file(s) committed', line)
+
+
+class ApplyStepsTest(Base):
+    """The steps of apply one by one, with git faked: the history of a candidate, a POC or a tool, a project made
+    over its copy, the copies of worktrees and work clones, the branches."""
+
+    def runner(self, **state):
+        """An Apply on a minimal state, with the candidate of the step given by its path."""
+        state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': [], 'worktrees': [], 'work': [],
+                 'moved_from': [], **state}  # fmt: skip
+        runner = wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+        runner.candidate = lambda item: {'path': item['path'], 'repo': item.get('repo', False)}
+        return runner
+
+    def head(self, source, sha=SHA):
+        """A source whose HEAD git reads."""
+        self.fake.refs[(source, 'HEAD^{commit}')] = sha
+
+    def test_fetch_head_of_a_source(self):
+        """The HEAD of a repository of the older workspace into a temporary one: none when its HEAD or an object of
+        its history is missing, or the fetch fails; read with no lock and no fsmonitor."""
+        runner, work, source = self.runner(), os.path.join(self.root, 'tmp', 'w'), os.path.join(self.old, 'r')
+        os.makedirs(work)
+        self.assertEqual(runner.fetch_head(work, source, 'r'), (None, wi.HEAD_MISSING.format(label='r')))
+        self.head(source)
+        missing = (None, 'r misses an object of its history (a missing object)')
+        self.assertEqual(runner.fetch_head(work, source, 'r'), missing)
+        self.fake.gits['rev-list --objects'] = (0, '')
+        self.fake.gits['fetch'] = (128, '')
+        self.assertEqual(runner.fetch_head(work, source, 'r'), (None, 'the HEAD of r could not be fetched: exit 128'))
+        del self.fake.gits['fetch']
+        self.assertEqual(runner.fetch_head(work, source, 'r'), (os.path.join(work, 'history'), None))
+        fetch = [c for c in self.fake.calls if 'fetch' in c][-1]
+        self.assertIn('--no-optional-locks', fetch)
+        self.assertIn('core.fsmonitor=false', fetch)
+
+    def test_split_of_a_folder(self):
+        """A folder's history split in a temporary clone: none with why when the older workspace's repository cannot
+        be fetched, git subtree is missing or gives nothing; else its commits and findings, whole."""
+        runner = self.runner()
+        runner.root_history = (None, 'no history')
+        self.assertEqual(runner.split('ops/deploy'), (None, None, [], 'no history'))
+        repo = os.path.join(self.root, 'tmp', 'h')
+        runner.root_history = (repo, None)
+        self.fake.gits['subtree'] = (1, "git: 'subtree' is not a git command")
+        self.assertEqual(runner.split('ops/deploy')[3], 'git subtree is not available on this machine')
+        self.fake.gits['subtree'] = (1, 'fatal: no new revisions')
+        why = runner.split('ops/deploy')[3]
+        self.assertEqual(why, 'git subtree split gave no history of it: fatal: no new revisions')
+        self.fake.gits['subtree'] = (0, f'{OTHER}\n')
+        self.fake.gits['rev-list --count'] = (0, '3\n')
+        self.fake.gits['rev-parse --verify'] = (0, f'{OTHER}\n')
+        self.fake.gits['log'] = (0, f'\x01{OTHER}\n\nops/deploy/.env\0')
+        (got, ref), count, findings, why = runner.split('ops/deploy')
+        self.assertEqual((got, count, why), (repo, 3, None))
+        self.assertTrue(ref.startswith('refs/split/'))
+        self.assertEqual(findings, [{'file': 'ops/deploy/.env', 'commit': OTHER[:12], 'rule': 'a .env file'}])
+        self.assertTrue(os.path.isdir(os.path.join(repo, 'ops/deploy')))
+        self.fake.gits['log'] = (128, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'could not be read'):
+            runner.split('ops/deploy')
+
+    def subtree_item(self):
+        """A POC whose source is a repository of its own, with its HEAD whole."""
+        source = os.path.join(self.old, 'lab/acme-poc')
+        self.write(source, 'probe.py', 'print(1)')
+        self.head(source)
+        self.fake.gits['rev-list --objects'] = (0, '')
+        self.fake.gits['rev-list --count'] = (0, '2\n')
+        self.fake.gits['rev-parse --verify'] = (0, f'{SHA}\n')
+        return {'kind': 'subtree', 'path': 'lab/acme-poc', 'dest': 'custom/pocs/acme-poc', 'take': 'poc', 'repo': True}
+
+    def test_the_history_of_a_poc_into_custom(self):
+        """git subtree add under its folder; with findings, the local ref refs/imports/poc/<name> instead; its files
+        alone when custom/ is no repository, git subtree is missing or the HEAD cannot be fetched; refused when its
+        folder exists, custom/ ignores it, or custom/ has changes."""
+        item, runner = self.subtree_item(), self.runner()
+        self.assertIn('custom/ is no git repository', runner.step_subtree(item))
+        self.fake.toplevel = os.path.join(self.root, 'custom')
+        self.fake.gits['subtree'] = (0, '')
+        self.assertEqual(runner.step_subtree(item), '2 commit(s) into custom/pocs/acme-poc')
+        self.assertEqual(runner.state['brought']['lab/acme-poc']['history'], 'subtree')
+        self.fake.gits['subtree'] = (1, "git: 'subtree' is not a git command")
+        self.assertIn('git subtree is not available', runner.step_subtree(item))
+        self.fake.gits['subtree'] = (1, 'Working tree has modifications.  Cannot add.')
+        with self.assertRaisesRegex(wi.StepFailed, 'uncommitted changes'):
+            runner.step_subtree(item)
+        self.fake.gits['subtree'] = (1, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'git subtree add failed: exit 1'):
+            runner.step_subtree(item)
+        self.fake.gits['log'] = (0, f'\x01{SHA}\n\nid_rsa\0')
+        self.assertIn('on the local ref refs/imports/poc/acme-poc of custom/', runner.step_subtree(item))
+        done = runner.state['brought']['lab/acme-poc']
+        self.assertEqual((done['history'], done['ref']), ('ref', 'refs/imports/poc/acme-poc'))
+        fetch = [c for c in self.fake.calls if 'fetch' in c and c[2].endswith('custom')][-1]
+        self.assertEqual(fetch[-1], '+refs/heads/import:refs/imports/poc/acme-poc')
+        self.assertIn('no branch push carries that ref', wi.applied_line(self.old, 'lab/acme-poc', done))
+        del self.fake.refs[(os.path.join(self.old, 'lab/acme-poc'), 'HEAD^{commit}')]
+        self.assertIn('its files only: the HEAD of its repository has no commit', runner.step_subtree(item))
+        self.fake.gits['check-ignore'] = (0, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'ignored by the custom layer'):
+            runner.step_subtree(item)
+        del self.fake.gits['check-ignore']
+        os.makedirs(os.path.join(self.root, item['dest']))
+        with self.assertRaisesRegex(wi.StepFailed, 'exists already'):
+            runner.step_subtree(item)
+        self.fake.gits['log'] = (0, 'chore(pocs): import acme-poc with its history\n')
+        self.assertIn('was already added', runner.step_subtree(item))
+
+    def test_the_files_of_a_poc_over_its_history(self):
+        """Its folder copied whole over the files git checked out (but its .git), the selection staged, the rest
+        listed in custom/'s .git/info/exclude, its row in the index; refused when it exists with no history."""
+        item = self.subtree_item()
+        self.write(self.old, 'lab/acme-poc/.env', 'TOKEN=x')
+        self.write(self.old, 'lab/acme-poc/.git/HEAD', 'ref: refs/heads/main')
+        runner = self.runner()
+        runner.record('lab/acme-poc', history='subtree', commits=2)
+        custom = os.path.join(self.root, 'custom')
+        self.fake.toplevel = custom
+        self.fake.gits['rev-parse --absolute-git-dir'] = (0, os.path.join(custom, '.git') + '\n')
+
+        def listing(rest):
+            """What git lists: in custom/, the .env untracked and a file its history has and the copy has not; in the
+            source, probe.py tracked."""
+            if self.fake.where != custom:
+                return 0, '' if '-o' in rest else 'probe.py\0'
+            return 0, 'pocs/acme-poc/.env\0' if '-o' in rest else 'pocs/acme-poc/gone.py\0'
+
+        self.fake.gits['ls-files'] = (listing, None)
+        self.fake.gits['diff --name-only'] = (0, 'pocs/acme-poc/gone.py\0')
+        self.write(self.root, 'custom/pocs/acme-poc/checked-out.py', 'x')
+        self.assertEqual(runner.step_files(item), 'copied whole into custom/pocs/acme-poc; 1 file(s) to commit')
+        dest = Path(self.root, 'custom/pocs/acme-poc')
+        self.assertEqual(sorted(p.name for p in dest.iterdir()), ['.env', 'probe.py'])
+        self.assertIn('/pocs/acme-poc/.env', Path(custom, '.git/info/exclude').read_text())
+        self.assertEqual(runner.state['custom_files'], ['pocs/acme-poc/probe.py', 'pocs/acme-poc/gone.py'])
+        self.assertIn('| acme-poc | poc | |', Path(self.root, 'custom/pocs/README.md').read_text())
+        done = runner.state['brought']['lab/acme-poc']
+        self.assertEqual((done['history'], done['files'], done['modified']), ('subtree', 1, ['pocs/acme-poc/gone.py']))
+        runner.state['brought'] = {}
+        with self.assertRaisesRegex(wi.StepFailed, 'exists already'):
+            runner.step_files(item)
+
+    def test_a_project_over_its_copy_with_its_split_history(self):
+        """The folder copied whole, a new repository over it: the split history fetched as main, its index read, the
+        selection and the deletions committed; its findings recorded; a failure removes the copy."""
+        self.write(self.old, 'ops/deploy/deploy.sh', 'echo')
+        self.write(self.old, 'ops/deploy/.env', 'TOKEN=x')
+        item = {'kind': 'project', 'path': 'ops/deploy', 'dest': 'projects/deploy', 'how': 'split', 'why': None}
+        runner = self.runner()
+        repo = os.path.join(self.root, 'tmp', 'h')
+        finding = {'file': 'a.sh', 'commit': SHA[:12], 'rule': 'r'}
+        runner.split = lambda rel: ((repo, 'refs/split/x'), 3, [finding], None)
+        dest = os.path.join(self.root, 'projects/deploy')
+        self.fake.gits['rev-parse --absolute-git-dir'] = (0, os.path.join(dest, '.git') + '\n')
+        self.fake.gits['ls-files'] = (lambda rest: (0, '.env\0' if '-o' in rest else 'old.sh\0'), None)
+        self.fake.gits['diff --cached'] = (1, '')
+        result = runner.step_project(item)
+        self.assertEqual(result, 'projects/deploy: copied whole; 3 commit(s) split, and one commit beyond them; 1 '
+                                 'finding(s) in its history, named in its pending-work request')  # fmt: skip
+        commit = [c for c in self.fake.calls if 'commit' in c][-1]
+        self.assertIn('--no-verify', commit)
+        added = [c for c in self.fake.calls if 'add' in c][-1]
+        self.assertIn('--pathspec-from-file=-', added)
+        done = runner.state['brought']['ops/deploy']
+        self.assertEqual((done['history'], done['commits'], done['committed']), ('split', 3, True))
+        self.assertEqual(done['left']['env'], {'count': 1, 'names': ['.env']})
+        self.assertIn('/.env', Path(dest, '.git/info/exclude').read_text())
+        runner.step_pending({'dest': 'deploy'})
+        text = Path(self.root, wi.REQUESTS, f'{wi.today()}-deploy-pending-work.md').read_text()
+        self.assertIn('Its history holds 1 finding(s) of the secret scan (gitleaks, values never shown): `a.sh`', text)
+        with self.assertRaisesRegex(wi.StepFailed, 'exists already'):
+            runner.step_project(item)
+        shutil.rmtree(dest)
+        self.fake.gits['diff --cached'] = (0, '')
+        runner.split = lambda rel: (None, None, [], 'no history')
+        self.assertIn('no file to commit (no history)', runner.step_project(item))
+        shutil.rmtree(dest)
+        self.fake.gits['init'] = (128, 'fatal: cannot init')
+        with self.assertRaisesRegex(wi.StepFailed, 'git init failed'):
+            runner.step_project(item)
+        self.assertFalse(os.path.exists(dest))
+
+    def test_a_candidate_with_nothing_left_has_no_pending_request(self):
+        """Its request only when something stays uncommitted or changed, or its history has findings."""
+        runner = self.runner(brought={'ops/x': {'dest': 'projects/x', 'left': {}, 'findings': [], 'modified': []}})
+        self.assertEqual(runner.step_pending({'dest': 'x'}), 'nothing to review: every file of the copy is committed')
+        done = runner.state['brought']['ops/x']
+        left = {'env': {'count': 1, 'names': ['.env']}}
+        done.update(modified=['a.py'], exclude='projects/x/.git/info/exclude', left=left)
+        runner.step_pending({'dest': 'x'})
+        text = Path(self.root, wi.REQUESTS, f'{wi.today()}-x-pending-work.md').read_text()
+        self.assertIn('Changed and not committed (its history has another version): `a.py`', text)
+        self.assertIn('listed in `projects/x/.git/info/exclude` (local files, never shown): 1 .env file(s)', text)
+
+    def test_the_copy_of_a_worktree_and_of_a_work_clone(self):
+        """A worktree copied and pointed at the copy of its repository (git worktree repair there); one its repository
+        has no entry for is copied, not repaired; a work clone stands alone; a destination taken is refused; a copy
+        made is not made again."""
+        wt, clone = os.path.join(self.old, 'worktrees/wt'), os.path.join(self.old, 'tmp/work/x/api')
+        self.write(wt, 'draft.txt', 'd')
+        self.write(wt, '.git', 'gitdir: /old/place/.git/worktrees/wt\n')
+        self.write(clone, '.git/hooks/pre-push', '#!/bin/sh\n')
+        self.write(clone, 'scratch.txt', 's')
+        into = os.path.join(self.root, 'projects/api')
+        os.makedirs(os.path.join(into, '.git/worktrees/wt'))
+        runner = self.runner()
+        item = {'kind': 'work', 'what': 'worktree', 'source': wt, 'dest': 'api', 'into': 'projects/api',
+                'at': 'projects/.imported/api/wt', 'admin': 'wt'}  # fmt: skip
+        self.assertIn('worktree copied whole (2 entries), its pointers repaired', runner.step_work(item))
+        at = os.path.join(self.root, 'projects/.imported/api/wt')
+        self.assertEqual(Path(at, '.git').read_text(), f'gitdir: {into}/.git/worktrees/wt\n')
+        self.assertEqual(Path(into, '.git/worktrees/wt/gitdir').read_text(), f'{at}/.git\n')
+        self.assertIn(['git', '-C', into, 'worktree', 'repair', at], self.fake.calls)
+        self.assertEqual(Path(wt, '.git').read_text(), 'gitdir: /old/place/.git/worktrees/wt\n')
+        self.assertIn('was already copied', runner.step_work(item))
+        other = {**item, 'at': 'projects/.imported/api/wt-2', 'admin': None}
+        self.assertIn('its pointers not repaired: its repository has no entry for it', runner.step_work(other))
+        work = {'kind': 'work', 'what': 'work clone', 'source': clone, 'dest': 'api', 'repo': 'projects/api',
+                'at': 'projects/.imported/api/api'}  # fmt: skip
+        self.assertIn('work clone copied whole', runner.step_work(work))
+        self.assertIn('1 hook(s) disabled', runner.state['copied']['projects/.imported/api/api'] and
+                      runner.facts_text({}, runner.state['copied']['projects/.imported/api/api']))  # fmt: skip
+        self.write(self.root, 'projects/.imported/api/taken/x', 'x')
+        with self.assertRaisesRegex(wi.StepFailed, 'exists already'):
+            runner.step_work({**work, 'at': 'projects/.imported/api/taken'})
+        self.assertNotIn('projects/.imported/api/api`: the hooks', '\n'.join(runner.copy_lines('api')))
+        runner.state['work'] = [work]
+        lines = '\n'.join(runner.copy_lines('api'))
+        self.assertIn('`projects/.imported/api/api`: the hooks `pre-push`, moved to `.git/hooks.disabled-by-import/`',
+                      lines)  # fmt: skip
+
+    def test_a_branch_from_a_copy(self):
+        """A branch of a work clone's copy fetched, a detached worktree head made a branch (by update-ref, or fetched
+        through a temporary ref of a copy); one there already is done or refused; a missing object is no failure."""
+        dest = os.path.join(self.root, 'projects/api')
+        runner = self.runner()
+        item = {'kind': 'branch', 'dest': 'api', 'branch': 'fix/x', 'ref': 'refs/heads/fix/x', 'sha': SHA,
+                'copy': 'projects/.imported/api/api', 'source': '/old/x'}  # fmt: skip
+        self.assertEqual(runner.step_branch(item), 'fix/x in projects/api')
+        self.fake.refs[(dest, 'refs/heads/fix/x')] = SHA
+        self.assertIn('was already in', runner.step_branch(item))
+        self.fake.refs[(dest, 'refs/heads/fix/x')] = OTHER
+        with self.assertRaisesRegex(wi.StepFailed, 'has a branch fix/x already, at another commit'):
+            runner.step_branch(item)
+        del self.fake.refs[(dest, 'refs/heads/fix/x')]
+        detached = {**item, 'branch': 'import/wt', 'ref': SHA}
+        self.assertEqual(runner.step_branch(detached), 'import/wt in projects/api')
+        updates = [c for c in self.fake.calls if 'update-ref' in c]
+        self.assertTrue(updates[-2][-2].startswith('refs/import-fetch/') and updates[-1][-2] == '-d')
+        self.fake.gits['fetch'] = (128, 'fatal: bad object')
+        self.fake.gits['rev-list --objects'] = (128, '')
+        self.assertIn('not brought:', runner.step_branch(item))
+        self.assertIn('misses an object', item['missing'])
+        self.fake.gits['rev-list --objects'] = (0, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'git fetch failed in projects/api: fatal: bad object'):
+            runner.step_branch(item)
+        self.fake.gits['update-ref'] = (128, '')
+        with self.assertRaisesRegex(wi.StepFailed, 'git update-ref failed'):
+            runner.step_branch({**item, 'copy': None})
+        self.fake.gits['rev-list --objects'] = (128, '')
+        self.assertIn('not brought:', runner.step_branch(detached))
+
+    def test_a_name_given_to_a_destination(self):
+        """--name: only on a candidate answered poc, tool or project (a repository taken as a project: its P
+        question), a kebab-case name (a project: a path), never one taken."""
+        self.write(self.old, 'ops/a/main.py', 'x')
+        self.write(self.old, 'ops/b/main.py', 'x')
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        ids = self.ids('C')
+        a, b = ids['ops/a'], ids['ops/b']
+        for args, said in (
+            ((a, 'leave', '--name', 'x'), '--name goes with poc, tool or project, not leave'),
+            ((a, 'tool', '--name', 'a/b'), 'a/b is no kebab-case name'),
+        ):
+            code, out = self.main('answer', *args)
+            self.assertNotEqual(code, 0, args)
+            self.assertIn(said, out, args)
+        os.makedirs(os.path.join(self.root, 'custom/tools/observability'))
+        code, out = self.main('answer', a, 'tool', '--name', 'observability')
+        self.assertIn('custom/tools/observability is taken: choose another --name', out)
+        self.answer(a, 'project', '--name', 'billing/a')
+        code, out = self.main('answer', b, 'project', '--name', 'billing/a')
+        self.assertIn('projects/billing/a is taken', out)
+        os.makedirs(os.path.join(self.root, 'projects/b'))
+        self.answer(b, 'project')
+        state = self.state()
+        notes = {}
+        taken = wi.taken_candidates(self.root, state, set(), notes)
+        self.assertEqual(taken['ops/a'], ('project', 'projects/billing/a'))
+        self.assertEqual(taken['ops/b'], ('project', 'projects/b-2'))
+        self.assertIn(f'another name: answer {b} project --name <kebab-case name>', notes['ops/b'])
+        os.makedirs(os.path.join(self.root, 'projects/billing/a'))
+        with self.assertRaisesRegex(wi.Refused, f'projects/billing/a, the name {a} was given, is taken'):
+            wi.taken_candidates(self.root, state, set())
+        loose = wi.taken_candidates(self.root, state, set(), strict=False)
+        self.assertNotEqual(loose['ops/a'], ('project', 'projects/billing/a'))
 
 
 class Fixture(Base):
@@ -1019,6 +1461,8 @@ class Fixture(Base):
             self.write(path, '.git', 'gitdir: x')
             self.fake.facts[path] = facts
         self.write(self.old, 'submodule/.git', 'gitdir: ../.git/modules/x')
+        self.write(self.old, 'projects/billing-api/notes.txt', 'n')
+        self.write(wt, 'draft.txt', 'draft')
         self.repo(
             'tmp/work/fix/billing-api',
             remotes={'origin': 'git@git.example.com:acme/billing-api.git'},
@@ -1301,12 +1745,14 @@ class OlderLayoutTest(Fixture):
         code, out = self.main('plan')
         self.assertEqual(code, 0, out)
         plan = Path(self.root, self.state()['plan']).read_text()
-        self.assertIn('(orphan worktree): its repository no longer tracks it', plan)
+        self.assertIn('(orphan worktree), copied to `projects/.imported/billing-api/moved`: its repository no longer '
+                      'tracks it', plan)  # fmt: skip
         scratch = 'Scratch of the older workspace: 2 code folder(s) with no git under `.history/`, `scratch/`'
         self.assertIn(scratch, plan)
         self.assertIn('Notes Repo`: the backlog of the older workspace', plan)
         self.assertIn('/projects/no-repo`: its own instruction files come with it, as files: `hooks/`', plan)
-        self.assertFalse(any(s.get('source', '').endswith(('/old', '/moved')) for s in self.state()['steps']))
+        branches = [s for s in self.state()['steps'] if s['kind'] == 'branch']
+        self.assertFalse(any(s['source'].endswith(('/old', '/moved')) for s in branches))
         self.main('skip', 'billing-api')
         self.main('plan')
         plan = Path(self.root, self.state()['plan']).read_text()
@@ -1335,7 +1781,13 @@ class PlanApplyTest(Fixture):
         self.assertIn('`main`, already in the project', plan)
         self.assertIn('`pushed`, on the remote', plan)
         self.assertIn('Stashes: 1', plan)
-        self.assertIn('Changed files: `draft.txt`', plan)
+        self.assertIn('Changed files, uncommitted in the copy: `draft.txt`', plan)
+        self.assertIn('Stashes: 1, in the copy', plan)
+        self.assertIn(f'| `{self.old}/worktrees/wt` | worktree | `projects/.imported/billing-api/wt` | '
+                      '`projects/billing-api` |', plan)  # fmt: skip
+        self.assertIn(f'| `{self.old}/tmp/work/fix/billing-api` | work clone | '
+                      '`projects/.imported/billing-api/billing-api` |', plan)  # fmt: skip
+        self.assertIn(f'`{self.old}/gone`: a worktree not copied, its folder is gone', plan)
         self.assertIn('Dropped', plan)
         self.assertIn(f'| `{self.old}/tools/acme-cli` | project | `projects/acme-cli` | one commit', plan)
         self.assertIn('covered by `tools/observability` of this workspace (its name)', plan)
@@ -1344,7 +1796,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('an instruction file', plan)
         code, out = self.main('status')
         self.assertIn('apply: 0 of', out)
-        self.assertIn('next step: bring projects/billing-api', out)
+        self.assertIn('next step: copy projects/billing-api into projects/billing-api', out)
 
     def test_apply_runs_every_step_once_and_resumes(self):
         """Every step through the scripts; a failure stops it; the next apply resumes; the commit of custom/."""
@@ -1360,22 +1812,32 @@ class PlanApplyTest(Fixture):
             leaked = any('LEAKED' in Path(self.root, n).read_text() for n in names)
             return (1, 'FAIL secrets') if leaked else (0, 'PASS secrets')
 
-        self.fake.scripts['scripts/aiwp-cmds.sh bring-branch'] = (1, 'error: refused')
+        self.fake.scripts['scripts/validate.sh --path'] = (2, 'error: docker is not running')
         code, out = self.main('apply', '--yes')
         self.assertEqual(code, 1, out)
-        self.assertIn('failed: bring-branch', out)
+        self.assertIn('failed: the secret scan of the backlog items kept', out)
         code, out = self.main('status')
-        self.assertIn('(failed: error: refused)', out)
-        self.fake.scripts['scripts/aiwp-cmds.sh bring-branch'] = (0, '')
+        self.assertIn('(failed: the secret scan could not run', out)
         self.fake.scripts['scripts/validate.sh --path'] = (validate, None)
         code, out = self.main('apply', '--yes')
         self.assertEqual(code, 0, out)
-        self.assertNotIn('done: bring projects', out)
+        self.assertNotIn('done: copy projects', out)
         self.assertEqual(len(calls), 4)
+        # Every repository copied whole: the nested one on its own, the worktrees and the work clone out of it.
+        projects = Path(self.root, 'projects')
+        self.assertTrue((projects / 'billing-api/.git').is_dir() and (projects / 'billing-api/nested/.git').is_dir())
+        self.assertEqual((projects / 'billing-api/notes.txt').read_text(), 'n')
+        self.assertTrue((projects / '.imported/billing-api/wt/draft.txt').is_file())
+        self.assertTrue((projects / '.imported/billing-api/billing-api/.git').is_dir())
+        self.assertNotIn('billing-api/.imported', wi.workspace_projects(self.root))
         requests = Path(self.root, wi.REQUESTS)
         names = sorted(p.name for p in requests.iterdir())
         day = wi.today()
         self.assertIn(f'{day}-billing-api-pending-work.md', names)
+        pending = (requests / f'{day}-billing-api-pending-work.md').read_text()
+        self.assertIn('copied to `projects/.imported/billing-api/wt`', pending)
+        self.assertIn('is a copy of its source, whole', pending)
+        self.assertNotIn('only in the source', pending)
         export = (requests / f'{day}-export-as-csv.md').read_text()
         self.assertIn('**Project:** billing-api', export)
         self.assertIn('# Export invoices\n\nAs CSV.', export)
@@ -1383,7 +1845,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('looks like a secret', (requests / f'{day}-secrets-rotation.md').read_text())
         self.assertIn('**State:** idea', (requests / f'{day}-session-queue.md').read_text())
         commit = [c for c in self.fake.calls if c[:1] == ['git'] and 'commit' in c]
-        self.assertTrue(commit and commit[-1][-1].endswith('.md'))
+        self.assertTrue(commit and '--pathspec-from-file=-' in commit[-1])
         code, out = self.main('apply', '--yes')
         self.assertIn('import applied', out)
         code, out = self.main('answer', 'C-1', 'tool')
@@ -1419,7 +1881,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('a work clone of', plan)
         self.assertIn('worktrees/wt`: a worktree of', plan)
         steps = self.state()['steps']
-        self.assertEqual([s['kind'] for s in steps], ['bring', 'files', 'commit'])
+        self.assertEqual([s['kind'] for s in steps], ['copy', 'files', 'commit'])
         self.assertEqual(steps[0]['dest'], 'billing-api/nested')
         code, out = self.main('include', 'billing-api')
         self.assertEqual(code, 0, out)
@@ -1455,25 +1917,23 @@ class PlanApplyTest(Fixture):
         self.assertIn('the source is gone', out)
 
     def test_steps_already_done_and_failures(self):
-        """A project or branch already there is done; one there without its branches, a scan that cannot run, a
-        commit that fails and a custom/ that is no repository are reported."""
+        """A destination that exists stops the copy, with what to do; a copy done is not made again; a scan that
+        cannot run, a commit that fails and a custom/ that is no repository are reported."""
         self.to_plan()
         dest = os.path.join(self.root, 'projects', 'billing-api')
-        os.makedirs(os.path.join(dest, '.git'))
+        self.write(dest, 'left.txt', 'a stopped apply')
         code, out = self.main('apply', '--yes')
-        self.assertIn('exists without the branches of its source', out)
-        self.fake.refs[(dest, 'refs/heads/main')] = SHA
-        self.fake.refs[(dest, 'refs/heads/feat/wt')] = SHA
-        self.fake.refs[(dest, 'refs/heads/import/spike')] = OTHER
+        self.assertIn('projects/billing-api exists already: a stopped apply left it (remove it', out)
+        os.remove(os.path.join(dest, 'left.txt'))
         self.fake.scripts['scripts/validate.sh --path'] = (2, 'error: docker')
         code, out = self.main('apply', '--yes')
-        self.assertIn('was already brought', out)
-        self.assertIn('import/spike was already in', out)
+        self.assertIn('done: copy projects/billing-api', out)
         self.assertIn('the secret scan could not run', out)
         self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS secrets')
         self.fake.toplevel = os.path.join(self.root, 'custom')
         self.fake.commit_rc = 1
         code, out = self.main('apply', '--yes')
+        self.assertNotIn('done: copy', out)
         self.assertIn('the commit of custom/ failed', out)
         self.fake.toplevel = None
         code, out = self.main('apply', '--yes')
