@@ -12,7 +12,7 @@ Usage: tests/test-caw-layers.sh [--only <test_name>] [--help]
 
 Runs the scenarios of tests/lib/layers.sh: valid skill and rule layers pass; a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
-frontmatter is skipped. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
+frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
 its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The boxes
 .claude/assisted.md must be a layer over @workspace/rules/assisted.md, with its three sections, whenever either exists. Prints one FAIL line per failed assertion and "ok: <n> tests" at the end.
 
@@ -258,6 +258,21 @@ test_skill_layer_missing_section() {
   run
   status_is 1
   has "  caw-request: missing section \"## Mapping\""
+}
+
+# Regression: a body larger than a pipe buffer, its sections near the top. With the body piped to an early-exit grep
+# under pipefail, the writer took SIGPIPE and a present section was reported missing.
+test_skill_layer_large_body() {
+  local i
+  fresh
+  product_skill merge
+  skill_layer merge
+  for i in $(seq 1 20000); do
+    printf 'Filler line %s of a long layer, well past the size of a pipe buffer.\n' "$i"
+  done >>"$R/.claude/skills/caw-merge/SKILL.md"
+  run
+  status_is 0
+  [ -z "$OUT" ] || fail "expected no output"
 }
 
 test_skill_with_no_counterpart_passes() {

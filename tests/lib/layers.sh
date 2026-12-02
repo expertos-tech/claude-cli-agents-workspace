@@ -17,11 +17,13 @@ layer_first_line() {
 
 # Checks that the text <body> holds each of the section lines given after it, exactly; <label> names the file in the
 # messages. Returns 1 when one is missing.
+# The body is read from a here-string, never a pipe: grep -q stops at the first match, and under pipefail a writer
+# still sending a long body would take SIGPIPE and turn a present section into a missing one.
 layer_sections() {
   local label="$1" body="$2" section bad=0
   shift 2
   for section in "$@"; do
-    printf '%s\n' "$body" | grep -qxF "$section" || { echo "  $label: missing section \"$section\""; bad=1; }
+    grep -qxF -- "$section" <<<"$body" || { echo "  $label: missing section \"$section\""; bad=1; }
   done
   return "$bad"
 }
@@ -38,7 +40,7 @@ check_skill_layers() {
     name="$(basename "$dir")"
     product="workspace/rules/skills/${name#caw-}/SKILL.md"
     body="$(layer_body "$dir/SKILL.md")"
-    first="$(printf '%s\n' "$body" | layer_first_line)"
+    first="$(layer_first_line <<<"$body")"
     if [ "${first:0:1}" != "@" ]; then
       if [ -f "$repo/$product" ]; then
         echo "  $name: the first line of its body must be @$product"
@@ -75,7 +77,7 @@ check_rule_layers() {
     label=".claude/rules/$name.md"
     product="workspace/rules/$name.md"
     body="$(layer_body "$file")"
-    first="$(printf '%s\n' "$body" | layer_first_line)"
+    first="$(layer_first_line <<<"$body")"
     if [ "${first:0:1}" != "@" ]; then
       if [ -f "$repo/$product" ]; then
         echo "  $label: must be a layer: the first line of its body must be @$product"
@@ -106,7 +108,7 @@ check_session_index() {
     return 1
   fi
   body="$(layer_body "$repo/$label")"
-  first="$(printf '%s\n' "$body" | layer_first_line)"
+  first="$(layer_first_line <<<"$body")"
   if [ "$first" != "@workspace/AGENTS.md" ]; then
     echo "  $label: the first line of its body must be @workspace/AGENTS.md: ${first:-<empty>}"
     bad=1
@@ -131,7 +133,7 @@ check_assisted_layer() {
     bad=1
   fi
   body="$(layer_body "$repo/$label")"
-  first="$(printf '%s\n' "$body" | layer_first_line)"
+  first="$(layer_first_line <<<"$body")"
   if [ "$first" != "@$product" ]; then
     echo "  $label: the first line of its body must be @$product: ${first:-<empty>}"
     bad=1
