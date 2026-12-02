@@ -171,8 +171,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `main` and the tag only on the sha the checks judged, a tag-only step after a pull request into a protected `main`,
   the Execution block after fixes, the findings commit of the clone path. It incorporates
   `release-tag-after-pull-request`, `execution-block-after-fixes` and `clone-path-findings-loop`. The five incorporated
-  requests move to `done/` with a note, never run on their own; the pending requests that touch `/merge` are aligned
-  by text only, never run; the recommended order runs each request in its own session.
+  requests move to `done/` with a note, never run on their own; each of the two requests will align, by text only,
+  the pending requests that touch `/merge`; the recommended order runs each request in its own session.
 - The request `merge-queue`: one merge at a time per git repository instead of a queue. A second merge on the same
   repository becomes a hard rule, a BLOCKER shown in red with no override; a queue file of the merges running, a log
   per merge, the recovery of an unfinished merge (start again in its clone, go on from its log, or finalize one past
