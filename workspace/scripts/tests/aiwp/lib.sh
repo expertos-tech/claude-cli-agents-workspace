@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The shared part of the aiwp suites (tests/aiwp/, tests/aiwp-update/, tests/aiwp-update-list/): fully offline, a temp
 # HOME and XDG_DATA_HOME, a local bare repository built from fixture trees (v0.1.0, v0.2.0) through AIWP_REPO_URL, a
-# stub claude. Never the real data folder or HOME. Sourced by each suite, which defines its test_* functions and ends
+# stub claude, and a fake Docker (../docker-network/fake-docker.py) with fakes of every command the installer's Docker
+# steps run (sudo, curl, brew, colima, systemctl, service, usermod, sg). Never the real data folder, HOME, Docker or
+# network. Sourced by each suite, which defines its test_* functions and ends
 # with: main <suite name> "$@".
 # shellcheck disable=SC2319  # check reads the status of the test right before it, on purpose
 # shellcheck disable=SC2034,SC2119,SC2120  # the suites read HOLDER and pass run_install its arguments
@@ -9,11 +11,12 @@
 LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 AIWP="$(cd "$LIB_DIR/../.." && pwd)/aiwp.sh"
 INSTALLER="$(cd "$LIB_DIR/../../../.." && pwd)/install.sh"
+FAKE_DOCKER="$(cd "$LIB_DIR/../docker-network" && pwd)/fake-docker.py"
 # shellcheck source=scripts/tests/aiwp/fixture.sh
 . "$LIB_DIR/fixture.sh"
 
 export LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-unset AIWP_REF AIWP_OS AIWP_TEST_DIE_AFTER_SWAPS AIWP_WORKSPACE CLAUDE_PROJECT_DIR GIT_DIR GIT_WORK_TREE
+unset AIWP_REF AIWP_OS AIWP_TEST_DIE_AFTER_SWAPS AIWP_WORKSPACE CLAUDE_PROJECT_DIR GIT_DIR GIT_WORK_TREE DOCKER_HOST
 # The suite may run inside a Claude Code session: aiwp would refuse most commands there. Each test that proves the
 # refusal sets the session back on purpose.
 unset CLAUDE_CODE_CHILD_SESSION CLAUDECODE
@@ -50,10 +53,43 @@ touch "$T/sudo-called"
 exit 1
 STUB
   chmod 755 "$T/stub/claude" "$T/stub/sudo"
+  fake_docker
   export HOME="$T/home" XDG_DATA_HOME="$T/xdg" AIWP_REPO_URL="$T/remote.git"
   export PATH="$T/stub:$REAL_PATH"
   DATA="$T/xdg/claude-cli-agents-workspace"
   WS="$T/ws"
+}
+
+# The Docker of every test: a fake engine answering with the safe pool 10.213.0.0/16 and no network, on a machine on the
+# home network 192.168.0.0/24; a fake restart; fakes that log to $T/calls for the commands that install Docker (curl
+# fails: no download ever). Each test that needs another Docker changes the state (docker_state) or a fake.
+fake_docker() {
+  local tool
+  mkdir -p "$T/colima/default"
+  printf '#!/usr/bin/env bash\nexec %q -I %q "$@"\n' "$PY3" "$FAKE_DOCKER" >"$T/stub/docker"
+  printf '#!/usr/bin/env bash\necho restart >>%q\nexec %q -I %q _restart\n' "$T/calls" "$PY3" "$FAKE_DOCKER" >"$T/stub/docker-restart"
+  for tool in brew systemctl service usermod; do
+    printf '#!/usr/bin/env bash\necho "%s $*" >>%q\n' "$tool" "$T/calls" >"$T/stub/$tool"
+  done
+  printf '#!/usr/bin/env bash\necho "curl $*" >>%q\nexit 22\n' "$T/calls" >"$T/stub/curl"
+  # shellcheck disable=SC2016  # the stub's own text, expanded when it runs
+  printf '#!/usr/bin/env bash\necho "colima $*" >>%q\nif [ "$1" = start ]; then exec %q -I %q _install; fi\n' \
+    "$T/calls" "$PY3" "$FAKE_DOCKER" >"$T/stub/colima"
+  # shellcheck disable=SC2016  # the stub's own text, expanded when it runs
+  printf '#!/usr/bin/env bash\necho "sg $*" >>%q\nFAKE_DOCKER_GROUP=1 exec sh -c "$3"\n' "$T/calls" >"$T/stub/sg"
+  chmod 755 "$T/stub/docker" "$T/stub/docker-restart" "$T/stub/brew" "$T/stub/systemctl" "$T/stub/service" \
+    "$T/stub/usermod" "$T/stub/curl" "$T/stub/colima" "$T/stub/sg"
+  export FAKE_DOCKER_STATE="$T/docker-state.json" AIWP_NET_DOCKER="$T/stub/docker" AIWP_NET_HOST_JSON="$T/host.json"
+  export AIWP_NET_DAEMON_JSON="$T/daemon.json" AIWP_NET_COLIMA_DIR="$T/colima" AIWP_NET_ENGINE=system
+  export AIWP_NET_SUDO="$T/stub/sudo" AIWP_NET_RESTART="$T/stub/docker-restart"
+  echo '{"routes": ["192.168.0.0/24"], "addresses": [], "gateways": ["192.168.0.1"], "dns": ["192.168.0.1"]}' >"$AIWP_NET_HOST_JSON"
+  docker_state '[{"Base": "10.213.0.0/16", "Size": 24}]'
+}
+
+# Writes the fake engine's state: answering, with the DefaultAddressPools JSON $1 and no network.
+docker_state() {
+  printf '{"answers": true, "info": {"ServerVersion": "28.4.0", "DefaultAddressPools": %s}, "networks": []}\n' "$1" \
+    >"$FAKE_DOCKER_STATE"
 }
 
 # Publishes v0.2.0 on the test's remote.

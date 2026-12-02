@@ -13,6 +13,10 @@ Never copy `workspace/` by hand to fake an installation: always go through `inst
 
 ## Procedure
 
+0. First: `python3 -I workspace/scripts/docker-network.py guard --point caw-test-install`. Exit 3: show box C as
+   printed and ask 1 or 2. 1: `python3 -I workspace/scripts/docker-network.py fix`, asking the owner before a restart
+   of Docker, then with `--yes`; its exit 3 shows message D as printed and waits for the owner; then the guard again.
+   2: stop; nothing is published now.
 1. Run `bash tests/test-install.sh` (in the background if it may pass 3 minutes) where the change is: in a work clone,
    from the root, `bash tests/caw-work.sh run <work> -- bash tests/test-install.sh`, so it tests the clone's tree and
    the installation lands in the clone's `tmp/test-install/`. Never a hook-free copy of the branch: the clone's

@@ -151,6 +151,7 @@ A opção C, com o desenho abaixo.
 ## Desenho
 
 ### 1. Instalação
+
 - O instalador exige um Docker. Sem nenhum respondendo, ele oferece instalar (o padrão) ou seguir sem Docker:
   Colima no macOS, docker-ce no Linux e no WSL. Sem Docker a instalação termina, e o que depende dele avisa quando
   for usado.
@@ -160,15 +161,18 @@ A opção C, com o desenho abaixo.
 - Antes de reiniciar o Docker, o instalador pergunta, avisando que os containers em execução param.
 
 ### 2. A checagem
+
 - Termina com `0` quando não há Docker respondendo ou quando nada colide.
 - Termina com `1`, nomeando cada conflito, quando o pool não está configurado ou está dentro de `192.168.0.0/16`, ou
   quando uma rede ou um pool do Docker se sobrepõe a uma rede da máquina: rotas on-link, endereços, gateway ou DNS.
 
 ### 3. Início da sessão
+
 - A checagem roda em todo início de sessão. Com `1`, o quadro A aparece no terminal na hora, mesmo que a sessão não
   consiga falar com o serviço de IA, e a primeira resposta pergunta: 1. Corrigir, 2. Seguir sem corrigir.
 
 ### 4. Corrigir
+
 - Remove as redes de cópias do workspace que estão em conflito e move o pool do Docker (Colima ou o motor
   instalado) para a faixa do item 1, perguntando antes de reiniciar.
 - Uma rede de outro projeto não é removida: a mensagem diz qual é e dá o comando para removê-la.
@@ -177,10 +181,12 @@ A opção C, com o desenho abaixo.
   Depois disso, a checagem roda de novo.
 
 ### 5. Seguir sem corrigir
+
 - A sessão segue, com a mensagem B.
 - Enquanto a checagem falhar, vale o bloqueio duro: o workspace não publica nada no Docker.
 
 ### 6. Toda publicação no Docker passa pela checagem
+
 - Os pontos de publicação de hoje:
   - a cópia de uma tarefa, no fim de uma onda do `/request` (`aiwp-cmds.sh up`);
   - a pilha final, pelo `/docker-deploy` (`aiwp-cmds.sh deploy`) e pelo `rollback`;
@@ -196,6 +202,7 @@ A opção C, com o desenho abaixo.
   já fazemos.
 
 ### 7. Subir sem Docker (o playground)
+
 - **Onde:** uma pasta temporária em `tmp/playground/<trabalho>/<clone>/`. O app roda direto na máquina, numa porta
   livre.
 - **Versões portáteis:** os runtimes e os serviços (por exemplo, o banco de dados) usam versões portáteis, baixadas
@@ -205,15 +212,18 @@ A opção C, com o desenho abaixo.
 - O app perde o isolamento da cópia e vê a rede da máquina; o quadro C diz isso.
 
 ### 8. Regras duras (`workspace/rules/security.md`) e `guard-bash`
+
 - Publicar no Docker ou criar uma rede Docker com a checagem falhando.
 - O agente mudar a rede da máquina: interfaces, rotas, firewall, DNS, o serviço de rede.
 - A configuração de rede do Docker (Colima ou o motor instalado) só muda pela correção do item 4.
 
 ### 9. `aiwp network`
+
 - `aiwp network` roda a checagem, e `aiwp network --fix` roda a correção, num terminal e sem sessão. É a saída
   quando a rede já caiu.
 
 ### 10. Manutenção
+
 - A instalação de teste, o `/caw-docker-deploy` e todo teste deste repositório que cria uma rede Docker
   (`tests/test-caw-work.sh`, os testes de scripts do produto) rodam a mesma checagem antes.
 
@@ -300,3 +310,11 @@ Exibidos no idioma da pessoa; aqui em português.
   configura a faixa e pergunta antes de reiniciar.
 - D-14 Alerta de início: o quadro A aparece no terminal mesmo sem acesso ao serviço de IA, e a primeira resposta
   pergunta 1 ou 2.
+- D-15 Faixa fora de 10.0.0.0/8 (aviso W-1 da revisão do merge, 2026-12-01): `192.168.255.0/24`, faixa privada que
+  roteadores domésticos raramente usam, entra como última candidata, em redes /28, só quando todas as 10.x colidem
+  (uma VPN com rota 10.0.0.0/8, por exemplo). Uma faixa dentro dela não é conflito só por estar em
+  192.168.0.0/16; continua conflito se colidir com uma rede, endereço, gateway ou DNS da máquina.
+- D-16 Comandos do Docker (aviso W-2 da revisão do merge, 2026-12-01): o `guard-bash` não nega comandos que
+  controlam o motor do Docker (`systemctl` e `service` de docker e containerd, `colima`, `dockerd`). A checagem é
+  sobre a rede, não sobre os comandos: continuam negados a publicação sob conflito, o `rm` fora do grupo da tarefa,
+  a escrita nos arquivos de configuração de rede do Docker e as mudanças na rede da máquina.

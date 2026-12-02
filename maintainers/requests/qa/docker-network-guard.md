@@ -111,3 +111,91 @@ The subagents of each step run with the step's effort, passed in the call.
   network configuration. Reason: the owner's answers to the plan.
 - Authorized: the playground downloads portable runtimes and services into `tmp/playground/` and runs the app on
   the machine without Docker's isolation. Reason: the owner's answer, "sobe o que dá, sempre com versões portable".
+
+## Execution — 2026-12-01, merged into developer at this merge
+
+### Done, by stage
+
+1. Installer, Docker present and pools set (BR-1, BR-2), effort high: `scripts/docker-network.py` (`check`,
+   `setup`), `install.sh` requires a Docker engine, offers Colima (macOS) or Docker CE (Linux, WSL) or to go on
+   without, and sets the pools, keeping a safe one (526fcd8).
+2. The check, `aiwp network`, box A and the start question (BR-3, BR-4), effort high: boxes A, C and messages B, D
+   in English, Portuguese and Spanish; the `SessionStart` hook (`session-start`); box A printed by the `aiwp`
+   opening before claude starts; `aiwp network [--fix]` (94daa59).
+3. The fix, box C at every publication, the hard rules (BR-5, BR-6, BR-8), effort high: `fix` and `guard`; the guard
+   first in `aiwp-cmds.sh up`, `deploy`, `rollback`, `run-tools` and `sonar.sh up`, and again after the networks
+   exist; the skills that publish and the wave board handle box C (f8b8cc9); two rows in `rules/security.md`,
+   enforced by `guard-bash`; review fixtures f10 and f11 (889136f).
+4. The playground without Docker (BR-7), effort high: `scripts/playground.py`, `aiwp-cmds.sh playground`, destroyed
+   by `close` and `_destroy-copies` (53c20ec).
+5. Docs, the test installation, `/caw-docker-deploy`, the repository's tests, effort medium (0f4743b, 82a8b58).
+
+- The fixes of the stage's warnings board: 7acc07e (W-1, W-2), 14a729f (W-3), afee3c3 (W-4). Changelogs: c77d586.
+
+### Decisions taken while running
+
+- Exit code 3 means "blocked, the person decides" in `setup`, `fix`, `guard` and the publishing commands.
+- A guard that does not answer in time blocks the publication (exit 3); `guard-bash` asks when its check does not
+  answer, and stays silent when no Docker engine answers.
+- The post-check after a publication (the plan's "verificação posterior", D-3) runs after `up`, `deploy` and
+  `rollback`: a network of that group that collides goes down at once.
+- `guard-bash` also denies `docker compose watch` and `docker swarm init|join` under a conflict. It does not deny the
+  commands that control the Docker engine (`systemctl` or `service` of docker and containerd, `colima`, `dockerd`):
+  the check is about the network (plan D-16, the merge board's W-2).
+- Pools: after the four `10.x` candidates, `192.168.255.0/24` in `/28` blocks, for a VPN that routes all of
+  `10.0.0.0/8`; a pool inside it is the one exception to the rule on `192.168.0.0/16` (plan D-15, the merge board's
+  W-1). `aiwp network --fix --yes` passes `--yes` to the fix (W-3).
+- The playground checks the OpenPGP signature of each download whose source signs it, against signer fingerprints
+  pinned in the code, in a throwaway keyring; `gpg` is needed for those, and without it the download stops with how
+  to install it. Checksum only: python-build-standalone (no signature) and the embedded-postgres binaries (their
+  signing key is an encryption-only subkey that expired in 2020) (W-4).
+- The playground of a final stack is `aiwp-cmds.sh playground <repo>`, in `tmp/playground/final/<repo>/`, removed by
+  `playground --destroy <repo>`. Every app is told to listen on 127.0.0.1, and one listening on another address is
+  stopped (W-1).
+- The owner answered `fix` to every warning of the stage's board (W-1 to W-4).
+
+### Deviations
+
+- `agent-copy.py` is unchanged: the post-check lives in `aiwp-cmds.sh`.
+- Beyond the request: deny rules for `Edit` of `/etc/docker/**`, `~/.docker/daemon.json`,
+  `~/.config/docker/daemon.json` and `~/.colima/**/colima.yaml` in `rules/agents/settings.json`, because
+  `guard-bash` sees only the Bash tool.
+- `tests/test-caw-work.sh` uses a fake Docker except one test, which now runs the check first; the suites that fail
+  on a conflict also include `guard-bash` (its real-Docker test creates networks).
+- Before the Go fix of W-2, a real playground run regenerated two files of the owner's Go telemetry under
+  `~/.config/go/telemetry/local/`; the files the runs created outside the folder were removed.
+
+### Acceptance criteria
+
+- AC-1: proven by scenario tests of the `aiwp` suite with fake Docker, brew, colima, curl and sudo; no real Docker
+  install was run.
+- AC-2: proven by scenario tests (unset pools written, the next candidate on a collision, a safe pool kept) and by
+  the test installation on this machine (the safe pool `10.200.0.0/16` kept).
+- AC-3: proven in the test installation with a simulated conflict: the `aiwp` opening printed box A before claude
+  started, and the first reply of a headless session showed it and asked 1 or 2; no Docker answering: nothing shown
+  (suite).
+- AC-4, AC-5: proven by scenario tests with a fake engine (copy networks removed, another project's network kept and
+  named with its command, exit 3 and message D in a session with a root-owned configuration).
+- AC-6: proven by scenario tests (`up`, `deploy`, `rollback`, `run-tools`, `sonar` refused with exit 3, no network
+  created, box C); the validation containers never run the guard, and the suite's `validate` passed.
+- AC-7: proven by real runs: PostgreSQL and MariaDB with Python, MongoDB with Node, Node, Go, a static site, Java
+  with Maven and with the Maven wrapper; redis left out and named; `close` removed it with no process left. Not run
+  for real: macOS, arm64, the Gradle wrapper, MongoDB for Ubuntu 22.04 and Debian 12.
+- AC-8: proven by the installed `guard-bash` (route, nmcli, a write to `/etc/docker/daemon.json` and a network
+  creation under a conflict denied; `ip route show` and `aiwp network --fix` not denied) and its suites.
+
+### Checks
+
+- `bash tests/check.sh --base origin/developer --i18n-pending`: PASS (repo-terms skipped: no terms list; 50
+  translations pending until the release).
+- `/caw-test-install`: PASS; markdownlint of the changed Markdown outside `workspace/`: no issue.
+
+### Warnings
+
+- Stage board: W-1 fix in 7acc07e, W-2 fix in 7acc07e, W-3 fix in 14a729f, W-4 fix in afee3c3.
+- Merge board: W-1 fix in 5576b62, W-2 fix in 5576b62, W-3 fix in 5576b62, W-4 fix in 72dcef0.
+
+### Left
+
+- Nothing of the request. The Node.js releaser key `655F3B5C1FB3FA8D1A0CA6BDE4A7D232B936D2FD` is not pinned, since no
+  release signed by it was seen: a Node.js release it signs is refused by the playground until the key is added.

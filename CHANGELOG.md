@@ -60,6 +60,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `auto` the default, kept per workspace in `.claude/pilot-mode`; an existing workspace with history updates to
   `auto`. The `aiwp` suite is split in three to stay under the time budget.
 - `install.sh --developer`: the unreleased product, from the newest commit of `developer`, for testers.
+- The Docker network guard: the installer requires Docker and sets an uncommon address range, every session and
+  every publication checks for a conflict with the machine's network (boxes A and C), `aiwp network [--fix]`, two
+  hard rules enforced by `guard-bash`, and a playground without Docker on portable versions.
 
 ### Added
 
@@ -160,6 +163,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   session starts by checking for a conflict (a box in the terminal even with no network), a hard block on publishing
   to Docker while one lasts, the fix through `aiwp network --fix`, and a temporary playground with portable versions
   in place of a blocked publication.
+- The request `docker-network-guard`, built in five stages: the review fixtures `f10` and `f11` for its two hard
+  rules; the suites that create real Docker networks (`aiwp-cmds`, `guard-bash`, `tests/test-caw-work.sh`) run the
+  network check first and fail on a conflict; `/caw-docker-deploy` and `/caw-test-install` start with the check and
+  box C.
 - The request `merge-main-all-projects`, round 0: `/merge --main` with no project asks whether to release every
   project of the workspace and `--all` skips the question; only what is on `developer` reaches `main`, and pending
   work or a BLOCKER in one selected project stops the whole release; each project keeps its own versioning; a script

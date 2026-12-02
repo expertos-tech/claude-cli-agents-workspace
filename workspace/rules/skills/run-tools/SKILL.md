@@ -28,7 +28,11 @@ compose file, never read or print a file of `custom/env/`, and never run `docker
    No tool at all: say so and stop.
 3. Nothing ticked: say that nothing was started and stop. Unticking a tool that is up stops nothing.
 4. Run `bash scripts/run-tools.sh up <ids ticked>`. A first build or a console installation can pass 3 minutes: run it
-   in the background and say so.
+   in the background and say so. Exit 3: the Docker network check fails and no tool started. Show box C exactly as
+   printed and ask 1 or 2. 1, fix: `python3 -I scripts/docker-network.py fix`; when it stops because Docker must
+   restart, say that its running containers stop, ask, and on yes run it with `--yes`; exit 3: show the message it
+   prints (the command for a terminal outside Claude Code) and wait until the person says it ran; then this step
+   again. 2: nothing starts now; say so and stop.
 5. Reply in the language of the conversation:
    - the table the script prints at the end: tool, URL, state;
    - each `refused:` line with its fix: a missing `custom/config/<tool>/...` file (the tool's README says what goes in

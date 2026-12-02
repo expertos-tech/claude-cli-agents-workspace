@@ -47,11 +47,19 @@
 #      compose up of the own group -> left to the permission mode
 #      .............................................. test_docker_group, test_protected_folders
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
-#      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask
-#                                                                              test_real_docker
+#      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;
+#      the Docker network check first (guard --point test): blocked -> skipped and the suite fails .. test_real_docker
 #  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, gate --untested -> a WARNING (systemMessage) with no
 #      permission decision, no "Run it alone" beside other commands; release, close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
+#  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS or
+#      the network service, or a write of Docker's network configuration files (wrapped too: sudo, bash -c, tee,
+#      sed -i, ~) -> deny, under a conflict too; the read-only forms, the Docker engine's own commands (systemctl and
+#      service of docker and containerd, every colima subcommand and option, dockerd), aiwp network --fix and
+#      scripts/docker-network.py fix -> silent, under a conflict too ................................ test_network_rules
+#  D36 a Docker network created (docker compose up, docker network create, sudo...) while the check reports a conflict
+#      -> deny naming it and the fix; no conflict -> silent; the check gives no answer -> ask; the workspace's own
+#      containers never run it; end to end with the real check and a fake docker .............. test_network_rules
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -60,7 +68,12 @@ SCRIPT="$SCRIPTS/guard-bash.sh"
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-unset CLAUDE_PROJECT_DIR GUARD_BASH_DOCKER GUARD_BASH_VALIDATE
+unset CLAUDE_PROJECT_DIR GUARD_BASH_DOCKER GUARD_BASH_VALIDATE GUARD_BASH_NETWORK_CHECK
+# The check of Docker's networks answers "no Docker engine" unless a test says otherwise: the decisions never depend on
+# this machine's Docker.
+printf '#!/usr/bin/env bash\necho %q\n' '{"docker": false, "conflicts": []}' >"$BASE/net-none"
+chmod 755 "$BASE/net-none"
+export GUARD_BASH_NETWORK_CHECK="$BASE/net-none"
 PASS=0
 FAILED=0
 OUT=""
@@ -323,6 +336,110 @@ test_protected_folders() {
   has "the warning says it updates the final stack" "updates the final stack"
 }
 
+# Runs the hook on command $1 with the check of Docker's networks $2 (a command, or "real" for docker-network.py itself)
+# and HOME in the throwaway folder.
+hook_net() {
+  if [ "$2" = real ]; then
+    OUT="$(payload "$1" "$BASE" | env -u GUARD_BASH_NETWORK_CHECK HOME="$BASE/home" bash "$SCRIPT" 2>&1)"
+  else
+    OUT="$(payload "$1" "$BASE" | GUARD_BASH_NETWORK_CHECK="$2" HOME="$BASE/home" bash "$SCRIPT" 2>&1)"
+  fi
+  RC=$?
+}
+
+test_network_rules() {
+  local command conflict="$BASE/net-conflict" clear="$BASE/net-clear" mute="$BASE/net-mute" fake state
+  mkdir -p "$BASE/home/.docker"
+  printf '#!/usr/bin/env bash\necho %q\nexit 1\n' \
+    '{"docker": true, "conflicts": [{"text": "the Docker network demo_default (192.168.0.0/20) overlaps your router 192.168.0.1"}]}' \
+    >"$conflict"
+  printf '#!/usr/bin/env bash\necho %q\n' '{"docker": true, "conflicts": []}' >"$clear"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$mute"
+  chmod 755 "$conflict" "$clear" "$mute"
+  for command in 'sudo ip route add default via 10.0.0.1' 'bash -c "systemctl restart NetworkManager"' \
+    'iptables -A INPUT -j DROP' 'nmcli con mod home ipv4.dns 1.1.1.1' 'resolvectl dns eth0 1.1.1.1' \
+    'sudo ifconfig eth0 down' 'env LANG=C ufw enable' 'sudo service networking restart' 'wg-quick up wg0' \
+    'systemctl restart NetworkManager' 'ip route add 10.9.0.0/16 dev eth0'; do
+    hook_net "$command" "$conflict"
+    rc_is 0
+    has "$command is refused" '"permissionDecision": "deny"'
+    has "$command: the reason names the machine's network" "changes the network of this machine"
+    has "$command: the reason gives the fix" "aiwp network --fix"
+  done
+  # shellcheck disable=SC2016  # $HOME is literal text of the command the hook judges
+  for command in 'echo nameserver 1.1.1.1 | sudo tee /etc/resolv.conf' 'sudo sed -i s/a/b/ ~/.docker/daemon.json' \
+    'echo {} > $HOME/.config/docker/daemon.json' 'sudo cp daemon.json /etc/docker/' \
+    'echo {} | tee /etc/docker/daemon.json'; do
+    hook_net "$command" "$conflict"
+    has "$command is refused" '"permissionDecision": "deny"'
+    has "$command: the reason names the configuration" "part of the network configuration"
+  done
+  for command in 'ip route show' 'nmcli general status' 'iptables -L' 'resolvectl status' 'cat /etc/resolv.conf' \
+    'aiwp network' 'aiwp network --fix' 'python3 -I scripts/docker-network.py fix' \
+    'python3 -I scripts/docker-network.py check --box C' 'systemctl status docker' 'colima status' 'colima start' \
+    'colima start -p dev' 'sudo colima start dev --foreground' 'systemctl restart docker' \
+    'systemctl --user start docker' 'service docker start' 'sudo systemctl stop containerd' 'colima stop' \
+    'colima start --network-address' 'bash -c "colima start --edit"' 'dockerd --bip 10.1.0.1/24'; do
+    hook_net "$command" "$conflict"
+    silent "$command prints nothing"
+  done
+  for command in 'docker compose up -d' 'sudo docker network create n' 'bash -c "docker-compose -f x.yaml up"' \
+    'docker stack deploy -c s.yaml st'; do
+    hook_net "$command" "$conflict"
+    has "$command with a conflict is refused" '"permissionDecision": "deny"'
+    has "$command: the reason names the conflict" "demo_default (192.168.0.0/20) overlaps your router 192.168.0.1"
+    has "$command: the reason gives box C" "check --box C"
+    hook_net "$command" "$clear"
+    silent "$command with no conflict prints nothing"
+    hook_net "$command" "$mute"
+    has "$command with no answer from the check asks" '"permissionDecision": "ask"'
+    has "$command: the question says the check did not answer" "gave no answer in time"
+  done
+  hook_net "npm test && docker compose up -d" "$mute"
+  has "with other commands, the question is refused to run alone" "Run it alone:"
+  hook_net "docker compose -f $SCRIPTS/../docker/compose.yaml run --rm -T tool true" "$conflict"
+  silent "the workspace's own containers are no publication"
+  hook_net "docker compose ps" "$BASE/no-such-check"
+  silent "a docker command that creates no network never runs the check"
+  # End to end: the real docker-network.py, a fake docker that answers with a task copy's network on the router.
+  fake="$SCRIPTS/tests/docker-network/fake-docker.py"
+  state="$BASE/net-state.json"
+  printf '#!/usr/bin/env bash\nexec python3 -I %q "$@"\n' "$fake" >"$BASE/fake-docker"
+  chmod 755 "$BASE/fake-docker"
+  python3 -I -c 'import json, sys
+net = {"Name": "agent_1120-acme_edge", "Id": "e" * 64, "Driver": "bridge", "Options": {},
+       "IPAM": {"Config": [{"Subnet": "192.168.0.0/20"}]}, "Labels": {"com.docker.compose.project": "agent_1120-acme"}}
+json.dump({"answers": True, "context": "default", "networks": [net], "info": {"ServerVersion": "28.4.0",
+           "OperatingSystem": "Ubuntu", "DefaultAddressPools": [{"Base": "10.213.0.0/16", "Size": 24}]}},
+          open(sys.argv[1], "w"))' "$state"
+  printf '%s\n' '{"routes": [{"dst": "192.168.0.0/24", "dev": "wlp2s0"}], "addresses": ["192.168.0.112/24"],' \
+    '"gateways": ["192.168.0.1"], "dns": ["192.168.0.1"]}' >"$BASE/net-host.json"
+  export AIWP_NET_DOCKER="$BASE/fake-docker" AIWP_NET_HOST_JSON="$BASE/net-host.json" FAKE_DOCKER_STATE="$state"
+  hook_net "docker compose up -d" real
+  has "the real check: a copy's network on the router refuses the publication" '"permissionDecision": "deny"'
+  has "the real check: the reason names the network" "agent_1120-acme_edge"
+  export FAKE_DOCKER_STATE="$BASE/no-engine.json"
+  hook_net "docker compose up -d" real
+  silent "the real check: no Docker engine answering, nothing is refused (the command fails on its own)"
+  unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE
+}
+
+# The Docker network check before a test that creates a real Docker network (scripts/docker-network.py guard --point
+# test), with the AIWP_NET_* and FAKE_DOCKER_* of the suite's start: the tests change them for their fakes. Blocked:
+# box C printed, a SKIP line, and the suite fails, so a skipped real-network test never reads as a pass.
+NET_ENV_AT_START="$(declare -px | grep -E '^declare -x (AIWP_NET_|FAKE_DOCKER_)' || true)"
+real_network_guard() { # the test's name
+  local rc=0
+  (
+    unset "${!AIWP_NET_@}" "${!FAKE_DOCKER_@}"
+    eval "$NET_ENV_AT_START"
+    python3 -I "$SCRIPTS/docker-network.py" guard --point test
+  ) || rc=$?
+  [ "$rc" -ne 0 ] || return 0
+  echo "SKIP $1: Docker network check fails (box C above)"
+  FAILED=$((FAILED + 1))
+  return 1
+}
 test_real_docker() {
   local root clone id own other
   if ! docker info >/dev/null 2>&1; then
@@ -346,6 +463,7 @@ test_real_docker() {
     echo "skip test_real_docker exec: no local alpine:3.20 image"
     return 0
   fi
+  real_network_guard test_real_docker || return 0
   local group="agent_1118-$id" box="guard-bash-test-$id"
   docker network create --internal --label "com.docker.compose.project=$group" \
     -o com.docker.network.bridge.gateway_mode_ipv4=isolated -o com.docker.network.bridge.gateway_mode_ipv6=isolated \
@@ -832,6 +950,7 @@ test_settings_static
 test_clone_trail
 test_docker_group
 test_protected_folders
+test_network_rules
 test_real_docker
 echo "passed=$PASS failed=$FAILED"
 [ "$FAILED" -eq 0 ]

@@ -30,11 +30,15 @@ under custom/ is mounted from that folder through tmp/run-tools/custom-dir.compo
                  then the old containers and networks go. When another stack uses one of its fixed networks, the tool
                  is refused before anything changes. Then docker compose up -d --build --wait for those tools only, and
                  the console service is started (installed with make install when missing). Ends with the table of
-                 the tools named. A tool already up and not named is never touched.
+                 the tools named. A tool already up and not named is never touched. A publication to Docker: when a
+                 container tool is named, the network check runs first (scripts/docker-network.py guard --point
+                 tools); while a Docker network or address pool collides with a network of this machine, no tool
+                 starts, box C is printed and the exit code is 3.
   down <tool>... Stops the tools named (docker compose stop; systemctl --user stop or launchctl bootout for a console).
                  Never removes a container, a volume or an image.
 
-Exit: 0 done; 1 a tool refused or failed (the others still ran); 2 usage error or a tool this machine does not list.
+Exit: 0 done; 1 a tool refused or failed (the others still ran); 2 usage error or a tool this machine does not list;
+3 up blocked by the Docker network check (box C printed, nothing started).
 
 Examples:
   bash scripts/run-tools.sh list --json

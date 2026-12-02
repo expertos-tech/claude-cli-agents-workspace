@@ -57,6 +57,7 @@ Usage: aiwp [-- <claude arguments>]
        aiwp update [<folder> | --all] [--force]
        aiwp rollback | repair
        aiwp check [--quiet]
+       aiwp network [--fix [--yes]]
        aiwp version | --help
 
 Works with the installation in the data folder (Linux and WSL: ${XDG_DATA_HOME:-~/.local/share}/
@@ -67,7 +68,9 @@ folder above with .aiwp/manifest.json).
   (no command)  Open the workspace: check for a new release (at most once a day, 5 s limit, offline goes on) and,
                 when there is one, say so; never update. Then run scripts/setup-claude.sh and start claude on the
                 current version, with the arguments given after --. A workspace that is not in the registry yet is
-                added to it.
+                added to it. Before claude starts, the Docker network check runs (as aiwp network, 10 s limit) and
+                prints its box when a Docker network or address pool collides with a network of this machine; it
+                never stops the opening, and prints nothing when no Docker engine answers.
   new <folder>  Create a workspace in a missing or empty folder and add it to the registry: copy the tracked files
                 of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
                 writable folders custom/, projects/, tmp/, logs/, .claude/, .history/), write .aiwp/manifest.json,
@@ -112,11 +115,22 @@ folder above with .aiwp/manifest.json).
                 folder. Never touches custom/, projects/, tmp/, logs/, .claude/, .history/ or the tool outputs.
   check         Print one line when a newer release exists (one-day cache); never updates. --quiet: print only
                 that line. Always exits 0.
+  network       Check Docker against the networks of this machine: scripts/docker-network.py check --box A, of
+                the workspace (else of the data folder). Exit 0 when no Docker engine answers or nothing collides
+                (one ok line); 1 with box A, in the language of the workspace's .claude/settings.local.json, naming
+                each conflict, the risk, the cause and what the fix does.
+                --fix: scripts/docker-network.py fix: removes the conflicting networks of the task copies, names
+                another project's with the command to remove it, and moves Docker's address pools to a safe range,
+                asking before the restart; inside a Claude Code session, when it needs the administrator password,
+                it runs nothing, prints the command for a terminal outside Claude Code and exits 3.
+                --fix --yes: the same, with no question before the restart (with no terminal, the only way it
+                restarts Docker), once the person agreed that running containers stop. --yes without --fix: usage
+                error.
   version       Print the installed and the workspace versions.
 
 Inside a Claude Code session (the Bash tool, a hook) aiwp refuses update, rollback, repair, forget, the opening and a
 new over a registered folder: they change the rules of the open session or start claude inside it. Close the
-session and run them in a terminal. list, check, version and --help work anywhere.
+session and run them in a terminal. list, check, network, version and --help work anywhere.
 
 A run that died during update or rollback leaves .aiwp/journal: the next aiwp update, rollback or repair restores
 the manifest's version first, then goes on; the opening refuses until then.
@@ -127,7 +141,8 @@ Environment:
   AIWP_TEST_NO_ANCESTOR_CHECK=1  tests only: detect a session by its environment alone, not by a claude ancestor
 
 Exit codes: 0 success; 1 a failed check or step (update: a workspace skipped for a changed core, a running claude
-or an error); 2 usage error (an unknown command included). With no command, claude's exit code.
+or an error); 2 usage error (an unknown command included). With no command, claude's exit code. network: the exit
+code of the check (0, 1) or of the fix (0; 1 failed or conflicts remain; 3 needs the administrator password).
 
 Examples:
   aiwp new ~/my-workspace
@@ -136,6 +151,9 @@ Examples:
   aiwp update
   aiwp update --all
   aiwp update ~/my-workspace
+  aiwp network
+  aiwp network --fix
+  aiwp network --fix --yes
 USAGE
 }
 
@@ -1905,7 +1923,58 @@ cmd_open() {
     fi
   fi
   run_setup --quiet || true
+  network_box
   open_claude "$@"
+}
+
+# Prints the network module to run: the workspace's scripts/docker-network.py (WS, else the workspace holding the
+# current folder), else the data folder's; fails when there is none.
+network_module() {
+  local ws="${WS:-}"
+  [ -n "$ws" ] || ws="$(find_workspace)" || ws=""
+  if [ -n "$ws" ] && [ -f "$ws/scripts/docker-network.py" ]; then
+    echo "$ws/scripts/docker-network.py"
+  elif [ -f "$DATA/workspace/scripts/docker-network.py" ]; then
+    echo "$DATA/workspace/scripts/docker-network.py"
+  else
+    return 1
+  fi
+}
+
+# The opening: prints box A of the Docker network check when something collides; never stops the opening.
+network_box() {
+  local module out rc=0
+  module="$(network_module)" || return 0
+  out="$(CLAUDE_PROJECT_DIR="$WS" python3 -I -B "$module" check --box A --limit 10 2>/dev/null 8>&- 9>&-)" || rc=$?
+  if [ "$rc" -eq 1 ] && [ -n "$out" ]; then printf '%s\n\n' "$out"; fi
+  return 0
+}
+
+# aiwp network [--fix [--yes]]: the Docker network check with its box, or its fix (--yes: no question before the
+# restart). Allowed inside a session.
+cmd_network() {
+  local fix=0 yes=0 module rc=0
+  local -a args
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --fix) fix=1 ;;
+      --yes) yes=1 ;;
+      --help | -h) usage; return 0 ;;
+      *) die_usage "unknown option for network: $1" ;;
+    esac
+    shift
+  done
+  [ "$yes" -eq 0 ] || [ "$fix" -eq 1 ] || die_usage "network: --yes goes only with --fix (aiwp network --fix --yes)"
+  WS="$(find_workspace)" || WS=""
+  module="$(network_module)" || die "no scripts/docker-network.py in this workspace or the data folder; install with: $AIWP_INSTALL_LINE"
+  if [ "$fix" -eq 1 ]; then args=(fix); else args=(check --box A); fi
+  if [ "$yes" -eq 1 ]; then args+=(--yes); fi
+  if [ -n "$WS" ]; then
+    CLAUDE_PROJECT_DIR="$WS" python3 -I -B "$module" "${args[@]}" || rc=$?
+  else
+    python3 -I -B "$module" "${args[@]}" || rc=$?
+  fi
+  return "$rc"
 }
 
 # aiwp rollback: back to the version of the newest backup, pinned.
@@ -2085,7 +2154,7 @@ main() {
   case "$cmd" in
     --help | -h | help) usage; return 0 ;;
     _writable) [ $# -eq 1 ] || die_usage "_writable takes no argument"; print_writable; return 0 ;;
-    "" | -- | new | list | forget | update | rollback | repair | check | version | --version | _sync) ;;
+    "" | -- | new | list | forget | update | rollback | repair | check | network | version | --version | _sync) ;;
     *) die_usage "unknown command: $cmd (to pass arguments to claude: aiwp -- <arguments>)" ;;
   esac
   set_data_dir
@@ -2099,6 +2168,7 @@ main() {
     rollback) shift; [ $# -eq 0 ] || { [ "$1" = --help ] && { usage; return 0; }; die_usage "rollback takes no argument"; }; cmd_rollback ;;
     repair) shift; [ $# -eq 0 ] || { [ "$1" = --help ] && { usage; return 0; }; die_usage "repair takes no argument"; }; cmd_repair ;;
     check) shift; cmd_check "$@" ;;
+    network) shift; cmd_network "$@" ;;
     version | --version) cmd_version ;;
     _sync) shift; cmd_sync "$@" ;;
   esac

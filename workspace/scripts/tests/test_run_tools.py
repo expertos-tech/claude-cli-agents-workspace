@@ -22,6 +22,8 @@ MODULE_PATH = Path(__file__).resolve().parent.parent / 'run-tools.py'
 SPEC = importlib.util.spec_from_file_location('run_tools', MODULE_PATH)
 rt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rt)
+# The real network check call, before setUp replaces it.
+REAL_GUARD = rt.network_guard
 
 GROUP = 'acme-tools'
 WEB_PORT, STORE_PORT, METRICS_PORT = 18081, 18082, 18083
@@ -261,8 +263,11 @@ class RunToolsTestCase(unittest.TestCase):
         os.environ.pop(rt.CUSTOM_DIR_VAR, None)
         self.fake = FakeCommands(self.root)
         self.commands = {'docker', 'make', 'go', 'npm'}
+        # The Docker network check passes unless a test says otherwise (NetworkGuardTests).
+        self.guard = (0, '')
         for target, attr, value in (
             (rt.subprocess, 'run', self.fake),
+            (rt, 'network_guard', lambda root: self.guard),
             (rt.shutil, 'which', lambda name: f'/usr/bin/{name}' if name in self.commands else None),
             (rt, 'port_open', lambda port, host='': False),
             (rt.time, 'sleep', lambda seconds: None),
@@ -1046,6 +1051,40 @@ class UpDownTests(RunToolsTestCase):
         code, _, _ = self.quiet(rt.cmd_down, self.root, ['container-console-docker-ce'])
         self.assertEqual(code, 0)
         self.assertFalse(self.fake.called(' stop '))
+
+
+class NetworkGuardTests(RunToolsTestCase):
+    def test_network_guard_runs_the_check_of_the_tools_point(self):
+        done = subprocess.CompletedProcess(['x'], 3, 'box C\n', 'note\n')
+        with mock.patch.object(rt, 'network_guard', REAL_GUARD):
+            with mock.patch.object(rt.subprocess, 'run', return_value=done) as call:
+                self.assertEqual(rt.network_guard(self.root), (3, 'box C\nnote'))
+            args = call.call_args.args[0]
+            self.assertEqual(args[1:], ['-I', rt.NETWORK_CHECK, 'guard', '--point', 'tools'])
+            self.assertTrue(rt.NETWORK_CHECK.endswith('/docker-network.py'))
+            self.assertEqual(call.call_args.kwargs['env']['CLAUDE_PROJECT_DIR'], self.root)
+            with mock.patch.object(rt.subprocess, 'run', side_effect=OSError('no python')):
+                self.assertEqual(rt.network_guard(self.root), (127, 'no python'))
+
+    def test_up_blocked_by_the_check_starts_nothing(self):
+        self.docker_ce_machine()
+        self.guard = (3, '╭─ ⛔ DOCKER PUBLISHING BLOCKED')
+        code, out, _ = self.quiet(rt.cmd_up, self.root, ['acme-metrics', 'container-console-docker-ce'])
+        self.assertEqual(code, 3)
+        self.assertIn('DOCKER PUBLISHING BLOCKED', out)
+        self.assertIn('blocked: no tool started', out)
+        self.assertFalse(self.fake.called(r' up |^make|^systemctl --user start|^docker tag'))
+        self.guard = (2, 'error: usage')
+        code, out, _ = self.quiet(rt.cmd_up, self.root, ['acme-metrics'])
+        self.assertEqual(code, 1)
+        self.assertIn('the Docker network check could not run (exit 2)', out)
+        self.assertFalse(self.fake.called(' up '))
+
+    def test_a_console_alone_runs_no_check(self):
+        self.docker_ce_machine()
+        self.guard = (3, 'blocked')
+        code, _, _ = self.quiet(rt.cmd_up, self.root, ['container-console-docker-ce'])
+        self.assertEqual(code, 0)
 
 
 class MainTests(RunToolsTestCase):

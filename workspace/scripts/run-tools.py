@@ -4,7 +4,8 @@ The container tools come from the include list of tools/compose.yaml, one compos
 description, URL and required variables of each in the x-run-tools block of its main service. The container consoles
 are machine services, declared here, and only the one of this machine shows. Everything goes through the docker,
 systemctl, launchctl and make commands on PATH, so the tests replace them with fakes. Nothing is written in the
-workspace core: builds go to the outputs each tool's git ignores.
+workspace core: builds go to the outputs each tool's git ignores. Starting a container tool is a publication to Docker:
+the network check of docker-network.py (next to this file) runs first, and while it fails nothing starts (exit 3).
 """
 
 import json
@@ -45,6 +46,8 @@ MACHINE_TOOLS = [
 ]
 CUSTOM_DIR_VAR = 'AIWP_CUSTOM_DIR'
 OVERRIDE_FILE = 'tmp/run-tools/custom-dir.compose.yaml'
+NETWORK_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docker-network.py')
+BLOCKED = 3
 INCLUDE_LINE = re.compile(r"""^\s*-\s*(?:path:\s*)?["']?([a-z0-9][a-z0-9-]*)/compose\.ya?ml["']?\s*$""")
 NAME_LINE = re.compile(r"""^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$""")
 
@@ -794,11 +797,34 @@ def custom_override(root, tools):
     return ['-f', OVERRIDE_FILE]
 
 
+def network_guard(root):
+    """Runs the Docker network check of a publication (docker-network.py guard --point tools); returns (its exit code,
+    what it printed): 0 go on, 3 blocked with box C, anything else the check could not run."""
+    env = {**os.environ, 'CLAUDE_PROJECT_DIR': root}
+    args = [sys.executable, '-I', NETWORK_CHECK, 'guard', '--point', 'tools']
+    try:
+        done = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True, check=False)
+    except OSError as error:
+        return 127, str(error)
+    return done.returncode, (done.stdout + done.stderr).rstrip()
+
+
 def cmd_up(root, ids):
     """Starts the tools named: refuses each one that lacks configuration or a port, tags the rollback, moves a tool
-    from its old project, builds and starts the rest of the group, then prints the table of what was asked."""
+    from its old project, builds and starts the rest of the group, then prints the table of what was asked. A
+    container tool among them runs the network check first: while it fails, nothing starts (exit 3)."""
     group, include, tools = model(root)
     chosen = pick(tools, ids)
+    if any(tool['kind'] == 'compose' for tool in chosen):
+        code, text = network_guard(root)
+        if text:
+            say(text)
+        if code == BLOCKED:
+            say('blocked: no tool started (the Docker network check fails)')
+            return BLOCKED
+        if code != 0:
+            say(f'error: the Docker network check could not run (exit {code}): no tool started')
+            return 1
     failed = False
     compose, kept = [], []
     for tool in chosen:

@@ -58,6 +58,6 @@ The base design and its reasons: [decision 0001](decisions/0001-base-design.md).
 
 ## Local environment
 
-Docker Engine on Linux and a temperature reading before a heavy task (`rules/machine-load.md`). POC exclusions are in `custom/pocs/.gitignore`.
+Docker Engine on Linux (Colima on macOS), whose address pools the installer sets to a range that collides with none of your machine's networks ("Docker and the machine's network" in [usage.md](usage.md)), and a temperature reading before a heavy task (`rules/machine-load.md`). POC exclusions are in `custom/pocs/.gitignore`.
 
 What belongs to the company (visual identity, cloud and tenant, projects and ports, written requests, lessons) lives in the custom layer, `custom/`, a repository of its own that reaches the session through `setup-claude.sh`; so do your own tools (`custom/tools/`) and the filled `.env` files (`custom/env/`, git-ignored). The product repository's gate, `check-workspace.sh`, fails if a company term appears in the core.

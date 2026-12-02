@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Installer of Claude CLI Agents Workspace: clones the repository into the local data folder at the newest release
-# tag, links the aiwp command into ~/.local/bin and creates a workspace (aiwp new). Needs no administrator rights;
-# installs no package. Under curl | bash its input is the script itself, so the questions read the terminal (/dev/tty).
+# tag, links the aiwp command into ~/.local/bin, requires a Docker engine and sets its address pools, and creates a
+# workspace (aiwp new). Administrator rights (sudo) only to install Docker CE on Linux and WSL, when the person picks it,
+# and to write /etc/docker/daemon.json and restart Docker; Colima on macOS comes from Homebrew, with no sudo.
+# Under curl | bash its input is the script itself, so the questions read the terminal (/dev/tty).
 # Run: curl -fsSL https://raw.githubusercontent.com/expertos-tech/claude-cli-agents-workspace/main/install.sh | bash
 # With --developer it checks out the branch developer instead: the unreleased product, for testers.
 set -euo pipefail
@@ -110,6 +112,150 @@ except OSError as error:
   echo "$$" >"$file"
 }
 
+# Returns 0 when a Docker engine answers docker info within 20 seconds (AIWP_NET_DOCKER, else docker on PATH). With
+# arguments (sg docker -c), the probe runs through them: a user just added to the group docker, before a new login.
+docker_answers() {
+  local docker="${AIWP_NET_DOCKER:-docker}"
+  if [ $# -gt 0 ]; then
+    set -- "$@" "$(printf '%q ' "$docker" info --format '{{.ServerVersion}}')"
+  else
+    set -- "$docker" info --format '{{.ServerVersion}}'
+  fi
+  python3 -I -c 'import subprocess, sys
+try:
+    done = subprocess.run(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.DEVNULL, timeout=20, check=False)
+except (OSError, subprocess.TimeoutExpired):
+    sys.exit(1)
+sys.exit(done.returncode)' "$@"
+}
+
+# Asks on the terminal whether to install Docker: $1 the platform, $2 why it is needed. Returns 0 to install (1 or an
+# empty answer, the default), 1 to go on without Docker; fails like 2 when the terminal closes.
+ask_docker() {
+  local what answer
+  case "$1" in
+    macos) what="Colima, the docker command and Compose, with Homebrew" ;;
+    *) what="Docker CE with its official script (get.docker.com), through sudo" ;;
+  esac
+  {
+    echo "$2. The workspace needs a Docker engine: the validations, the copies of a task, the tools."
+    echo "  1) Install Docker (default): $what"
+    echo "  2) Go on without Docker"
+  } >/dev/tty
+  while :; do
+    printf 'Choose [1-2, Enter: 1]: ' >/dev/tty
+    IFS= read -r answer </dev/tty || { echo >/dev/tty; return 1; }
+    case "$answer" in
+      "" | 1) return 0 ;;
+      2) return 1 ;;
+      *) echo "Answer 1 or 2." >/dev/tty ;;
+    esac
+  done
+}
+
+# Installs Docker CE on Linux and WSL when docker is missing (the official convenience script of get.docker.com, run
+# with sudo on the terminal), starts its service (systemctl, or service without systemd, as on WSL) and adds the user
+# to the group docker. sudo is AIWP_NET_SUDO when set (tests). Prints why and fails when a step fails.
+install_docker_linux() {
+  local sudo="${AIWP_NET_SUDO:-sudo}" script rc=0 user
+  user="$(id -un)"
+  if ! command -v "${AIWP_NET_DOCKER:-docker}" >/dev/null 2>&1; then
+    command -v curl >/dev/null 2>&1 ||
+      { echo "curl not found: install Docker CE by hand: https://docs.docker.com/engine/install/"; return 1; }
+    script="$(mktemp "${TMPDIR:-/tmp}/get-docker.XXXXXX")" || return 1
+    echo "downloading the official install script of Docker CE: https://get.docker.com"
+    if ! curl -fsSL https://get.docker.com -o "$script"; then
+      rm -f "$script"
+      echo "the download of https://get.docker.com failed"
+      return 1
+    fi
+    echo "installing Docker CE through sudo, which asks for your administrator password"
+    "$sudo" sh "$script" </dev/tty || rc=$?
+    rm -f "$script"
+    [ "$rc" -eq 0 ] || { echo "the install script of Docker CE failed (exit $rc)"; return 1; }
+  fi
+  if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
+    "$sudo" systemctl enable --now docker </dev/tty || { echo "systemctl could not start the service docker"; return 1; }
+  else
+    "$sudo" service docker start </dev/tty || { echo "service could not start docker"; return 1; }
+  fi
+  if ! id -nG "$user" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+    "$sudo" usermod -aG docker "$user" </dev/tty || { echo "could not add $user to the group docker"; return 1; }
+    echo "note: $user is now in the group docker; it takes effect at the next login (log out and in; on WSL, wsl --shutdown)"
+  fi
+}
+
+# Installs Colima, the docker command and Compose with Homebrew on macOS, then starts Colima. With no Homebrew, says
+# how to get it and fails.
+install_docker_macos() {
+  if ! command -v brew >/dev/null 2>&1; then
+    echo "Homebrew not found: get it from https://brew.sh, then run: brew install colima docker docker-compose && colima start"
+    return 1
+  fi
+  echo "installing Colima, the docker command and Compose with Homebrew"
+  brew install colima docker docker-compose </dev/tty || { echo "brew install failed"; return 1; }
+  echo "starting Colima"
+  colima start </dev/tty || { echo "colima start failed"; return 1; }
+  echo "note: for docker compose, follow the caveat of brew info docker-compose (cliPluginsExtraDirs in ~/.docker/config.json)"
+}
+
+# Requires a Docker engine (BR-1) and sets its address pools (BR-2); never fails the install. $1 the platform, $2 the
+# data folder, $3 1 with a terminal. With no engine answering: on a terminal it offers to install one (the default) or
+# to go on without; with no terminal it only warns. With an engine: setup of the data folder's docker-network.py,
+# which keeps a safe pool or sets an uncommon one, asking before it restarts Docker.
+docker_step() {
+  local os="$1" data="$2" tty="$3" module why group=0 rc=0 installed=0
+  module="$data/workspace/scripts/docker-network.py"
+  echo
+  if ! docker_answers; then
+    if command -v "${AIWP_NET_DOCKER:-docker}" >/dev/null 2>&1; then
+      why="Docker is installed, but no engine answers (docker info failed)"
+    else
+      why="Docker is not installed (docker not found)"
+    fi
+    if [ "$tty" -eq 0 ]; then
+      echo "warning: $why, and there is no terminal to ask: nothing was installed."
+    elif ask_docker "$os" "$why"; then
+      if [ "$os" = macos ]; then
+        if install_docker_macos; then installed=1; fi
+      elif install_docker_linux; then
+        installed=1
+      fi
+    fi
+    if ! docker_answers; then
+      # Linux and WSL just installed: the group docker counts only from the next login, but sg takes it at once.
+      if [ "$installed" -eq 1 ] && [ "$os" != macos ] && command -v sg >/dev/null 2>&1 && docker_answers sg docker -c; then
+        group=1
+      elif [ "$installed" -eq 1 ] && [ "$os" != macos ]; then
+        echo "note: Docker answers only after your next login (the group docker); then run the installer again to set its address pools."
+        return 0
+      else
+        echo "note: going on without Docker: the install finishes, and a feature that needs Docker says so when used."
+        echo "Install Docker later and run the installer again, which sets its address pools."
+        return 0
+      fi
+    fi
+  fi
+  if [ ! -f "$module" ]; then
+    echo "note: this release has no docker-network.py: Docker's address pools were not checked"
+    return 0
+  fi
+  echo "Docker answers: checking its address pools"
+  if [ "$group" -eq 1 ]; then
+    sg docker -c "$(printf '%q ' python3 -I "$module" setup)" </dev/tty || rc=$?
+  elif [ "$tty" -eq 1 ]; then
+    python3 -I "$module" setup </dev/tty || rc=$?
+  else
+    python3 -I "$module" setup </dev/null || rc=$?
+  fi
+  case "$rc" in
+    0) ;;
+    3) echo "warning: Docker's address pools are not set yet: run the command above in a terminal" ;;
+    *) echo "warning: Docker's address pools were not set (exit $rc): a Docker network may take an address of your network; run the installer again to set them" ;;
+  esac
+}
+
 # The whole installer is one function, read in full before it runs: a pipe from curl that stops halfway runs nothing.
 install_main() {
   local default_url="https://github.com/expertos-tech/claude-cli-agents-workspace.git"
@@ -126,12 +272,25 @@ Usage: bash install.sh [--developer] [<workspace folder>] [--help]
        curl -fsSL <installer URL> | bash [-s -- [--developer] [<workspace folder>]]
 
 Installs or updates Claude CLI Agents Workspace for the current user, then creates a workspace:
-  1. checks the prerequisites: git and python3 are required; docker and claude are recommended. It installs nothing.
+  1. checks the prerequisites: git and python3 are required; claude is recommended. It installs none of them.
   2. clones the full repository into the local data folder, or fetches it when it is already there, and checks out
      the newest release tag vX.Y.Z (with --developer, the newest commit of the branch developer):
        Linux and WSL  ${XDG_DATA_HOME:-~/.local/share}/claude-cli-agents-workspace
        macOS          ~/Library/Application Support/claude-cli-agents-workspace
   3. links ~/.local/bin/aiwp to the aiwp command of that folder, and says how to put ~/.local/bin on PATH.
+  Docker: the workspace needs a Docker engine. With none answering (docker missing, or docker info fails), on a
+     terminal it offers 1) Install Docker (the default) or 2) Go on without Docker; with no terminal it only warns.
+       Linux and WSL  Docker CE with the official script of get.docker.com, run with sudo; then it starts the service
+                      (systemctl, or service docker start without systemd) and adds you to the group docker, which
+                      takes effect at the next login
+       macOS          Colima, docker and docker-compose with Homebrew, then colima start (no Homebrew: it says how
+                      to get it)
+     Without Docker the install finishes, and a feature that needs Docker says so when used. With an engine answering
+     it runs setup of scripts/docker-network.py: a pool already set outside 192.168.0.0/16 (or inside
+     192.168.255.0/24) that collides with no network of the machine is kept; otherwise Docker's default address pools
+     become 10.213.0.0/16 in /24 blocks (or the next free of a short list, the last 192.168.255.0/24 in /28 blocks),
+     and it asks before restarting Docker, since running containers stop. The system engine's /etc/docker/daemon.json
+     and its restart go through sudo.
   4. creates the workspace with aiwp new <folder> (which also asks, on the terminal, for the custom layer's repository
      and the preferred language of communication with Claude) and adds it to the registry of workspaces. The
      folder: the argument, else AIWP_WORKSPACE, else a question on the terminal (/dev/tty, which works under
@@ -140,7 +299,8 @@ Installs or updates Claude CLI Agents Workspace for the current user, then creat
      When the data folder is installed already, the question also offers to only update it (3, or an empty path).
      With no terminal and no folder given, only the data folder is installed, and it says how to create one.
 Running it again updates the data folder; it never updates a workspace (aiwp update does, in a terminal). Native
-Windows shells (Git Bash, MSYS, Cygwin) are refused: use WSL2. Nothing needs sudo.
+Windows shells (Git Bash, MSYS, Cygwin) are refused: use WSL2. sudo runs only for Docker: to install Docker CE, to
+write /etc/docker/daemon.json and to restart the system engine.
 
 Options:
   --developer     check out the branch developer of the repository instead of the newest release tag: the unreleased
@@ -155,6 +315,8 @@ Environment:
                   wins over it)
   AIWP_REPO_URL   clone from this URL instead of the public repository
   AIWP_OS         linux, macos or windows: the platform to assume (tests)
+  AIWP_NET_*      the test overrides of scripts/docker-network.py (its --help); AIWP_NET_DOCKER and AIWP_NET_SUDO
+                  also replace docker and sudo in the Docker steps here (tests)
 
 Exit codes: 0 installed; 1 a prerequisite is missing, the folder is not new or empty, or a step failed; 2 usage
 error.
@@ -200,10 +362,7 @@ HELP
     echo "error: missing prerequisites:$missing. Install them with your package manager and run the installer again." >&2
     return 1
   fi
-  for tool in docker claude; do
-    command -v "$tool" >/dev/null 2>&1 ||
-      echo "warning: $tool not found: the workspace needs it (docker for the validations, claude to open sessions)"
-  done
+  command -v claude >/dev/null 2>&1 || echo "warning: claude not found: the workspace needs it to open sessions"
 
   # The workspace folder, asked before anything is installed: a run cancelled at the question changes nothing.
   if (exec </dev/tty) 2>/dev/null; then tty=1; fi
@@ -286,6 +445,8 @@ HELP
       echo "warning: $bin is not on PATH. Add this line to your shell profile (~/.bashrc, ~/.zshrc) and open a new shell:"
       echo "  export PATH=\"\$HOME/.local/bin:\$PATH\"" ;;
   esac
+
+  docker_step "$os" "$data" "$tty"
 
   if [ -z "$WORKSPACE_DIR" ] && [ "$installed" -eq 1 ]; then
     echo

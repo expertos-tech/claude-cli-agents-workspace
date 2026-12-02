@@ -47,7 +47,11 @@
       "Edit(/tools/**)",
       "Edit(/templates/**)",
       "Edit(/.claude/**)",
-      "Edit(/projects/**)"
+      "Edit(/projects/**)",
+      "Edit(//etc/docker/**)",
+      "Edit(~/.docker/daemon.json)",
+      "Edit(~/.config/docker/daemon.json)",
+      "Edit(~/.colima/**/colima.yaml)"
     ]
   },
   "hooks": {
@@ -95,6 +99,16 @@
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/prompt-log.py\" sync --context",
             "timeout": 20
+          }
+        ]
+      },
+      {
+        "matcher": "startup|resume|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/docker-network.py\" session-start",
+            "timeout": 15
           }
         ]
       }

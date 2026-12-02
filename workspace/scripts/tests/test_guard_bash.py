@@ -40,9 +40,13 @@ class FakeRun:
 
     def __init__(
         self, repos=None, docker_rc=0, validate_rc=0, validate_out='', error=None, broken=False, writable=None,
-        labels=None,
+        labels=None, network=None,
     ):  # fmt: skip
         self.repos = repos or {}
+        # What scripts/docker-network.py check --json answers: (exit code, stdout), or an exception to raise; by
+        # default no Docker engine answers.
+        self.network = (0, json.dumps({'docker': False, 'conflicts': []})) if network is None else network
+        self.network_calls = []
         # What docker <kind> inspect answers: {resource name: its labels (a dict), or the raw line to print}.
         self.labels = labels
         self.docker_rc, self.validate_rc, self.validate_out, self.error = docker_rc, validate_rc, validate_out, error
@@ -88,6 +92,11 @@ class FakeRun:
     def __call__(self, cmd, **kwargs):
         if cmd[0] == 'git':
             return self.git(cmd)
+        if any(str(word).endswith(guard.NETWORK_SCRIPT) for word in cmd):
+            self.network_calls.append((cmd, kwargs.get('timeout')))
+            if isinstance(self.network, Exception):
+                raise self.network
+            return subprocess.CompletedProcess(cmd, self.network[0], self.network[1], '')
         if cmd[-1] == '_writable':
             self.writable_calls.append(cmd)
             if isinstance(self.writable, Exception):
@@ -2490,6 +2499,284 @@ class ReviewOfTheTrailTests(TrailTestCase):
             question(self, self.result(command), False, command)
         for command in ('cd src && npm test && dropdb x', 'cd $(mktemp -d) && dropdb x', 'cd src > log && dropdb x'):
             question(self, self.result(command), True, command)
+
+
+# BR-8 of docker-network-guard: what docker-network.py check --json prints with two conflicts, with none, and with no
+# Docker engine answering.
+CONFLICTS = json.dumps({
+    'docker': True, 'engine': 'system', 'conflicts': [
+        {'text': 'the Docker network demo_default 192.168.0.0/20 overlaps your router 192.168.0.1'},
+        {'text': "Docker's address pools are not set"},
+    ],
+})  # fmt: skip
+CLEAR = json.dumps({'docker': True, 'engine': 'system', 'conflicts': []})
+NO_DOCKER = json.dumps({'docker': False, 'conflicts': []})
+MACHINE_CHANGES = (
+    'ip route add default via 10.0.0.1', 'sudo ip addr add 10.0.0.2/24 dev eth0', 'ip link set eth0 down',
+    'ip l s eth0 up', 'ip -4 rule add from all lookup 100', 'ip neigh flush all', 'ip -netns x route del default',
+    '/usr/sbin/ip r d default', 'env LANG=C ip route replace 10.0.0.0/8 dev eth0',
+    'bash -c "ip route add 10.1.0.0/24 dev eth0"', 'nsenter -t 1 -n ip route add 10.9.0.0/16 dev eth0',
+    'su -c "ip link set eth0 down"', 'cd /tmp && ip addr flush dev eth0', 'timeout 5 ip -j link set eth0 mtu 1400',
+    'ifconfig eth0 down', 'sudo ifconfig en0 10.0.0.5 netmask 255.255.255.0', 'ifconfig eth0 -arp',
+    'route add default gw 10.0.0.1', 'route -n add -net 10.1.0.0/16 10.0.0.1', 'sudo route delete default',
+    'route -A inet6 add ::/0 dev eth0', 'nmcli connection up wifi', 'nmcli con mod home ipv4.dns 1.1.1.1',
+    'nmcli c down x', 'nmcli device disconnect wlan0', 'nmcli networking off', 'nmcli radio wifi off',
+    'nmcli general hostname box', 'nmcli dev wifi connect home', 'nmcli -t connection delete x',
+    'xargs -n1 nmcli connection down', 'iptables -A INPUT -j DROP', 'sudo iptables -t nat -F',
+    'ip6tables -P INPUT DROP', 'iptables-nft -I FORWARD 1 -j ACCEPT', 'iptables --flush', 'iptables -Z', 'ebtables -F',
+    'iptables-restore rules.v4',
+    'sudo ip6tables-legacy-restore rules', 'nft add rule inet filter input drop', 'nft flush ruleset',
+    'nft -f rules.nft', "nft 'add table inet x'", 'ufw enable', 'ufw allow 22/tcp', 'sudo ufw default deny incoming',
+    'ufw reset', 'firewall-cmd --add-port=80/tcp', 'firewall-cmd --reload',
+    'firewall-cmd --permanent --zone=public --remove-service=ssh', 'pfctl -e', 'pfctl -f /etc/pf.conf', 'pfctl -F all',
+    'pfctl -t bad -T add 10.2.3.4', 'sudo pfctl -d', 'resolvectl dns wlan0 1.1.1.1', 'resolvectl domain eth0 x.test',
+    'resolvectl revert eth0', 'systemd-resolve --set-dns=1.1.1.1 --interface=eth0',
+    'networksetup -setdnsservers Wi-Fi 1.1.1.1', 'networksetup -setv6off Wi-Fi',
+    'networksetup -createnetworkservice x en0',
+    'systemctl restart NetworkManager', 'systemctl disable --now NetworkManager',
+    'systemctl restart systemd-resolved.service', 'systemctl reload firewalld', 'systemctl --user restart dnsmasq',
+    'systemctl restart wpa_supplicant@wlan0', "systemctl restart 'network*'", 'systemctl -H box start iwd',
+    'service networking stop', '/etc/init.d/networking restart', 'rc-service dnsmasq restart',
+    'invoke-rc.d dnsmasq stop', 'sudo systemctl stop ufw', 'wg-quick up wg0', 'wg-quick down wg0',
+    'wg set wg0 peer x allowed-ips 0.0.0.0/0', 'sysctl -w net.ipv4.ip_forward=1', 'sysctl net.ipv4.ip_forward=0',
+    'sudo sysctl -w net/ipv4/conf/all/forwarding=1', 'bash scripts/heavy-run.sh -- ip route add 10.0.0.0/8 dev eth0',
+)  # fmt: skip
+# The commands of the Docker engine itself (W-2 of the merge of docker-network-guard): its services, Colima and
+# dockerd run, whatever the verb or the option; the network guard is about the machine's network, not about them.
+DOCKER_ENGINE = (
+    'systemctl restart docker', 'systemctl --user start docker', 'systemctl --user restart docker',
+    'sudo systemctl stop docker.socket', 'sudo systemctl stop containerd', 'systemctl mask containerd',
+    "systemctl restart 'docker*'", 'service docker start', 'service docker restart', '/etc/init.d/docker restart',
+    'rc-service docker restart', 'invoke-rc.d containerd stop', 'bash -c "systemctl restart docker"',
+    'colima stop', 'colima restart', 'sudo colima restart', 'colima delete', 'colima stop -p dev',
+    'colima start --network-address', 'colima -p dev start --network-address', 'colima start --edit',
+    'colima start --dns 1.1.1.1', 'colima start --kubernetes', 'colima start dev other',
+    'bash -c "colima start --edit"', 'nohup colima start --dns 1.1.1.1', 'dockerd --bip 10.1.0.1/24',
+    'sudo dockerd --default-address-pool base=10.1.0.0/16,size=24', 'dockerd --dns 1.1.1.1 --iptables=false',
+)  # fmt: skip
+# The read-only forms, and what may change Docker's network on purpose: aiwp network --fix, the module, the scripts.
+NETWORK_READS = (
+    'ip route show', 'ip -j addr', 'ip a', 'ip a s', 'ip -br link', 'ip l sh', 'ip route get 1.1.1.1', 'ip -4 r',
+    'ip neigh', 'ip netns exec x true', 'ip monitor all', 'ip -s -s link show eth0', 'ip --help', 'ifconfig',
+    'ifconfig -a', 'ifconfig eth0', 'ifconfig en0 inet', 'route -n', 'route -n get default', 'netstat -rn', 'nmcli',
+    'nmcli general status', 'nmcli dev status', 'nmcli c s', 'nmcli connection show --active',
+    'nmcli -t -f NAME connection show', 'nmcli radio wifi', 'nmcli networking connectivity', 'nmcli dev wifi list',
+    'nmcli dev wifi', 'nmcli monitor', 'nmcli connection', 'nmcli c unknown', 'iptables -L', 'iptables -nvL',
+    'sudo iptables -t nat -S', 'iptables -C INPUT -j DROP', 'iptables-save', 'iptables-restore --test rules',
+    'nft list ruleset', 'nft -a list ruleset', 'nft -c -f x.nft', 'nft', 'ufw status verbose', 'ufw app list',
+    'ufw', 'ufw --dry-run allow 22', 'firewall-cmd --state', 'firewall-cmd --list-all',
+    'firewall-cmd --get-active-zones', 'firewall-cmd --query-port=80/tcp', 'pfctl -s rules', 'pfctl -sr',
+    'pfctl -nf /etc/pf.conf', 'pfctl -t bad -T show', 'resolvectl status', 'resolvectl dns', 'resolvectl dns wlan0',
+    'resolvectl query example.com', 'resolvectl', 'systemd-resolve --status', 'networksetup -getdnsservers Wi-Fi',
+    'networksetup -listallnetworkservices', 'systemctl status docker', 'systemctl is-active docker',
+    'systemctl restart nginx', 'systemctl list-units', 'systemctl', 'service docker status', 'service --status-all',
+    'wg show', 'wg-quick strip wg0', 'sysctl net.ipv4.ip_forward', 'sysctl -a', 'sysctl -w vm.swappiness=10',
+    'colima status', 'colima list', 'colima', 'colima version', 'colima status -p dev', 'colima start',
+    'colima start dev', 'colima start -p dev', 'colima start --profile=dev', 'colima -p dev start', 'colima start -f',
+    'colima start --foreground --verbose', 'colima --very-verbose start dev', 'sudo colima start',
+    'bash -c "colima start"', 'env HOME=/x colima start -p dev', 'colima start --edit --help', 'dockerd --debug',
+    'docker network ls', 'docker network inspect bridge',
+    'cat /etc/resolv.conf', 'sudo cat /etc/docker/daemon.json', 'grep x /etc/netplan/01.yaml', 'ls /etc/NetworkManager',
+    'systemctl restart docker --help', 'aiwp network', 'aiwp network --fix', 'python3 -I scripts/docker-network.py fix',
+    'python3 -I scripts/docker-network.py fix --yes', 'python3 -I scripts/docker-network.py check --box C',
+    'python3 -I scripts/docker-network.py guard --point up', 'bash scripts/aiwp-cmds.sh up 2026-11-30-x/app',
+    'bash scripts/aiwp-cmds.sh rollback app', 'ssh host ip route add 10.0.0.0/8 dev eth0',
+    'docker exec c ip route add default via 10.0.0.9', 'kubectl exec pod -- ip link set eth0 down',
+    'chroot /srv/root sh -c "echo x > /etc/resolv.conf"',
+)  # fmt: skip
+NETWORK_WRITES = (
+    'echo nameserver 1.1.1.1 > /etc/resolv.conf', 'echo x | sudo tee /etc/resolv.conf',
+    'echo x | sudo tee -a /etc/docker/daemon.json', 'sudo cp daemon.json /etc/docker/',
+    'sudo mv x.yaml /etc/netplan/01-net.yaml', "sudo sed -i 's/a/b/' /etc/systemd/resolved.conf",
+    'sudo vim /etc/NetworkManager/NetworkManager.conf', 'sudo nano /etc/network/interfaces', 'rm -rf /etc/docker',
+    'cat > ~/.docker/daemon.json <<EOF\n{}\nEOF', 'echo {} > $HOME/.docker/daemon.json',
+    'echo {} > "${HOME}/.docker/daemon.json"', 'cp d.json ~/.config/docker/daemon.json', 'cp daemon.json ~/.docker/',
+    'sed -i s/a/b/ ~/.colima/default/colima.yaml', 'rm -rf ~/.colima/default', 'rm -rf ~/.colima',
+    'cp colima.yaml ~/.colima/default/', 'echo x > ~/.colima/*/colima.yaml', 'echo 1 > /proc/sys/net/ipv4/ip_forward',
+    'bash -c "echo x >> /etc/resolv.conf"', "sudo sh -c 'printf x > /etc/systemd/network/10-x.network'",
+    'python3 -c "open(\'/etc/resolv.conf\', \'w\').write(\'x\')"', 'echo /etc/docker/daemon.json | xargs rm',
+    'truncate -s 0 /etc/resolv.conf', 'ln -sf /tmp/x /etc/resolv.conf', 'dd if=x of=/etc/resolv.conf',
+    'sudo install -m 644 d.json /etc/docker/daemon.json', 'sudoedit /etc/docker/daemon.json',
+    'emacs ~/.docker/daemon.json', 'su -c "rm /etc/docker/daemon.json"', 'rm -rf ~/.config',
+)  # fmt: skip
+CREATIONS = (
+    'docker network create n', 'docker compose up -d', 'sudo docker compose -f compose.yaml up',
+    'docker --context x compose -p demo up -d', 'docker -H unix:///x.sock network create n', 'docker-compose up -d',
+    'docker compose create', 'docker compose run --rm app sh', 'docker compose --file=c.yaml watch',
+    'docker stack deploy -c s.yaml st', 'docker swarm init', 'env DOCKER_HOST=unix:///x docker network create n',
+    'bash -c "docker compose up -d"', 'docker compose -f /w/docker/sonar/compose.yaml up -d',
+    'docker compose -f /w/docker/compose.yaml up', 'docker compose -f /w/docker/compose.yaml -f x.yaml run --rm t',
+    'docker compose -f "$X/docker/compose.yaml" run --rm t', 'cd /w/projects/p && docker compose up -d',
+    'bash scripts/heavy-run.sh -- docker compose up -d', 'su -c "docker network create n"',
+)  # fmt: skip
+
+
+class NetworkTests(unittest.TestCase):
+    """The two hard rules on the machine's network (BR-8 of docker-network-guard, AC-6, AC-8): the agent never
+    changes it, and never creates a Docker network while the check reports a conflict."""
+
+    def setUp(self):
+        self.home = os.path.realpath(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home, True)
+        patcher = mock.patch.dict(os.environ, {'HOME': self.home})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ('COLIMA_HOME', 'XDG_CONFIG_HOME', 'GUARD_BASH_NETWORK_CHECK'):
+            os.environ.pop(name, None)
+
+    def judged(self, command, network=CONFLICTS, cwd=PROJECT):
+        """Returns (the decision object, the FakeRun) of a command, the check answering network ((exit code, stdout),
+        or a text it prints with exit 1)."""
+        run = workspace()
+        run.network = (1, network) if isinstance(network, str) else network
+        return decision(command, cwd=cwd, run=run), run
+
+    def test_changes_to_the_machine_network_are_denied(self):
+        for command in MACHINE_CHANGES:
+            result, run = self.judged(command, CLEAR)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            reason = result['permissionDecisionReason']
+            self.assertIn('changes the network of this machine', reason, command)
+            self.assertIn('aiwp network --fix', reason, command)
+            self.assertIn('loses the AI service', reason, command)
+            self.assertEqual(run.network_calls, [], command)
+
+    def test_the_read_only_forms_and_the_fix_are_not_refused(self):
+        for command in NETWORK_READS:
+            result, _ = self.judged(command)
+            self.assertIsNone(result, command)
+
+    def test_the_docker_engine_commands_are_not_refused(self):
+        for command in DOCKER_ENGINE:
+            result, run = self.judged(command, CONFLICTS)
+            self.assertIsNone(result, command)
+            self.assertEqual(run.network_calls, [], command)
+        self.assertFalse({'docker', 'containerd'} & guard.NETWORK_UNITS)
+        self.assertFalse({'colima', 'dockerd'} & (set(guard.NETWORK_JUDGES) | guard.NETWORK_PROGRAMS))
+
+    def test_under_a_conflict_the_machine_network_and_the_publications_stay_denied(self):
+        for command in ('systemctl restart NetworkManager', 'ip route add 10.9.0.0/16 dev eth0'):
+            result, _ = self.judged(command, CONFLICTS)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('changes the network of this machine', result['permissionDecisionReason'], command)
+        result, _ = self.judged('echo {} | sudo tee /etc/docker/daemon.json', CONFLICTS)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('part of the network configuration', result['permissionDecisionReason'])
+        result, run = self.judged('docker network create x', CONFLICTS)
+        self.assertEqual(result and result['permissionDecision'], 'deny')
+        self.assertIn('creates a Docker network while', result['permissionDecisionReason'])
+        self.assertEqual(len(run.network_calls), 1)
+
+    def test_settings_it_cannot_see_ask(self):
+        for command in ('ip -batch cmds.txt', 'ip -b -', 'sysctl -p', 'sudo sysctl --system', 'sysctl -p /x.conf'):
+            result, _ = self.judged(command)
+            question(self, result, False, command)
+            self.assertIn('may change the network of this machine', result['permissionDecisionReason'], command)
+
+    def test_writes_to_the_network_configuration_are_denied(self):
+        for command in NETWORK_WRITES:
+            result, _ = self.judged(command, CLEAR)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('part of the network configuration', result['permissionDecisionReason'], command)
+        with mock.patch.dict(os.environ, {'COLIMA_HOME': '/srv/colima', 'XDG_CONFIG_HOME': '/srv/config'}):
+            for command in ('echo x > /srv/colima/default/colima.yaml', 'echo {} > /srv/config/docker/daemon.json'):
+                result, _ = self.judged(command, CLEAR)
+                self.assertEqual(result and result['permissionDecision'], 'deny', command)
+
+    def test_other_files_and_reads_of_the_configuration_are_not_refused(self):
+        for command in (
+            'cp ~/.docker/daemon.json /tmp/x', 'cat ~/.docker/config.json', 'echo x > ~/.docker/config.json',
+            'echo x > /tmp/resolv.conf', 'python3 -c "print(open(\'/etc/resolv.conf\').read())"',
+            'jq . ~/.docker/daemon.json', 'cp /etc/docker/daemon.json ./daemon.json', 'vim notes.txt',
+            'echo x > ~/.colima/default/colima.yaml.bak', 'rm -rf ~/.cache', 'touch ~/.colima-notes',
+        ):  # fmt: skip
+            result, _ = self.judged(command, CLEAR)
+            self.assertIsNone(result, command)
+
+    def test_a_docker_network_created_while_the_check_fails_is_denied(self):
+        for command in CREATIONS:
+            result, run = self.judged(command)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            reason = result['permissionDecisionReason']
+            self.assertIn('creates a Docker network while', reason, command)
+            self.assertIn('demo_default 192.168.0.0/20 overlaps your router 192.168.0.1 (and 1 more)', reason, command)
+            self.assertIn('check --box C', reason, command)
+            self.assertIn('aiwp network --fix', reason, command)
+            self.assertIn('python3 -I scripts/docker-network.py fix', reason, command)
+            self.assertEqual(len(run.network_calls), 1, command)
+        one = json.dumps({'docker': True, 'conflicts': ['the pool 192.168.0.0/16 is a home range']})
+        result, _ = self.judged('docker compose up -d', one)
+        self.assertIn(': the pool 192.168.0.0/16 is a home range. Nothing', result['permissionDecisionReason'])
+
+    def test_with_no_conflict_or_no_docker_it_says_nothing(self):
+        for answer in ((0, CLEAR), (0, NO_DOCKER), (1, NO_DOCKER)):
+            for command in CREATIONS:
+                result, run = self.judged(command, answer)
+                self.assertIsNone(result, command)
+        result, run = self.judged('docker compose up -d; docker network create n; docker compose run x', (0, CLEAR))
+        self.assertIsNone(result)
+        command, timeout = run.network_calls[0]
+        self.assertEqual(len(run.network_calls), 1, 'the check runs once per line')
+        self.assertEqual(command[1:3], ['-I', '-B'])
+        self.assertEqual(command[3], os.path.join(guard.HERE, guard.NETWORK_SCRIPT))
+        self.assertEqual(command[4:], ['check', '--json', '--limit', str(guard.NETWORK_CHECK_SECONDS)])
+        self.assertEqual(timeout, guard.NETWORK_CHECK_SECONDS + guard.NETWORK_CHECK_ROOM)
+        self.assertLess(timeout, guard.BUDGET_SECONDS - guard.SCAN_TIMEOUT_SECONDS)
+
+    def test_a_check_with_no_answer_asks(self):
+        for answer in (
+            (0, ''), (2, ''), (0, 'not json'), (0, '[]'), (1, json.dumps({'docker': True})), (137, CONFLICTS),
+            subprocess.TimeoutExpired(['x'], 30), OSError('no python3'),
+        ):  # fmt: skip
+            result, _ = self.judged('docker compose up -d', answer)
+            question(self, result, False, answer)
+            self.assertIn('gave no answer in time', result['permissionDecisionReason'], answer)
+        result, _ = self.judged('npm test && docker network create n', (0, ''))
+        question(self, result, True)
+
+    def test_commands_that_create_no_network_never_run_the_check(self):
+        for command in (
+            'docker ps', 'docker compose ps', 'docker compose down', 'docker network ls', 'docker compose up --help',
+            'docker run --rm alpine true', 'docker compose start', 'docker', 'docker compose', 'docker --context x',
+            'podman network create n', 'docker compose --dry-run -p x logs',
+        ):  # fmt: skip
+            result, run = self.judged(command)
+            self.assertIsNone(result, command)
+            self.assertEqual(run.network_calls, [], command)
+
+    def test_the_workspace_own_containers_are_no_publication(self):
+        for command, cwd in (
+            ('WORKSPACE_DIR=/w docker compose --progress quiet -f /w/docker/compose.yaml run --rm -T tool x', PROJECT),
+            ('docker compose -f docker/compose.yaml run --rm tool', ROOT),
+            ('docker compose --profile scan -f /w/docker/sonar/compose.yaml run --rm -T sonar-scanner', PROJECT),
+            ('cd /w/docker && docker compose run --rm tool', PROJECT), ('docker compose run --rm tool', '/w/docker'),
+            ('docker compose -f "$X/docker/compose.yaml" run --rm t', PROJECT),
+        ):  # fmt: skip
+            with mock.patch.dict(os.environ, {'X': '/w'}):
+                result, run = self.judged(command, cwd=cwd)
+            self.assertIsNone(result, command)
+            self.assertEqual(run.network_calls, [], command)
+
+    def test_another_machine_or_a_container_is_not_judged(self):
+        for command in (
+            'ssh host docker compose up -d', 'docker exec c docker network create n',
+            'kubectl exec pod -- docker compose up',
+        ):  # fmt: skip
+            result, run = self.judged(command)
+            self.assertFalse(result and 'Docker network' in result['permissionDecisionReason'], command)
+            self.assertEqual(run.network_calls, [], command)
+
+    def test_the_seam_names_the_check(self):
+        with mock.patch.dict(os.environ, {'GUARD_BASH_NETWORK_CHECK': '/x/docker-network.py --fake "a b"'}):
+            result, run = self.judged('docker compose up -d', (0, CLEAR))
+        self.assertIsNone(result)
+        self.assertEqual(run.network_calls[0][0], ['/x/docker-network.py', '--fake', 'a b'])
+
+    def test_a_line_it_cannot_read_that_names_a_network_program_asks(self):
+        for command in ('iptables -A "INPUT', 'nmcli c up "x', 'bash -c "systemctl restart \'docker"'):
+            result, _ = self.judged(command)
+            question(self, result, False, command)
+        self.assertTrue(set(guard.NETWORK_JUDGES) <= guard.NETWORK_PROGRAMS)
 
 
 if __name__ == '__main__':
