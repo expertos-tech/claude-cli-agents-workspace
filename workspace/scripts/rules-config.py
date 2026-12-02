@@ -32,7 +32,15 @@ Commands:
                         written more than once), never rare. Tags are words in square brackets on the line: weight
                         [grave] [attention] [suggestion], scope [general] [project <name>], [recurring] or [rare];
                         a line without a weight is not read.
-Exit codes: 0 done (build and show always, unless the root has no rules/); 1 refused, with the reason; 2 usage.
+  migrate               bring the custom layer to the names of this core (aiwp update runs it after each update):
+                        in custom/rules-config.json each core item renamed by RENAMED (agents: implementer ->
+                        developer, test-engineer -> qa) takes its new name in core.<kind>.exclude, in place, every
+                        other field, value and order kept; the old and the new name together become one entry, with
+                        a warning. Written only when something changes (atomically, its mode kept), one line per
+                        change; never committed. An own item with a new core name (custom/my-rules/agents/qa.md) is
+                        a warning of conflict, never touched. A missing file does nothing; an unreadable or invalid
+                        one is a warning and is not written. Always exits 0.
+Exit codes: 0 done (build, show and migrate always, unless the root has no rules/); 1 refused, with the reason; 2 usage.
 Usage: python3 -I -B scripts/rules-config.py <command> [--root <workspace>] ...
 """
 
@@ -64,6 +72,9 @@ AGENT_KEYS = frozenset({'name', 'description', 'tools', 'disallowedTools', 'mode
 FRONT_MATTER_KEY = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*)\s*:(.*)\Z')
 # The models guard-subagent-model.py allows (its ALLOWED_MODEL): never Fable from an own item.
 ALLOWED_MODEL = re.compile(r'(opus|sonnet|haiku|claude-(opus|sonnet|haiku)-[a-z0-9._\[\]-]+)')
+# The core items renamed by a release, per kind: old name -> new name. migrate brings custom/rules-config.json to the
+# new names, and an exclude still naming an old one gets a hint.
+RENAMED = {'rules': {}, 'skills': {}, 'agents': {'implementer': 'developer', 'test-engineer': 'qa'}}
 
 
 class Refused(Exception):
@@ -267,6 +278,8 @@ class Workspace:
             for name in self.config['exclude'][kind]:
                 if not self._known(kind, name):
                     hint = f' (did you mean {name}.md?)' if kind == 'rules' and self._known(kind, f'{name}.md') else ''
+                    if name in RENAMED[kind]:
+                        hint = f' (renamed to {RENAMED[kind][name]}; aiwp update migrates it)'
                     self.warn(f'{CONFIG}: core.{kind}.exclude names "{name}", which is not in the core; ignored{hint}')
                 elif name in self.mandatory[kind]:
                     self.warn(f'{CONFIG}: "{name}" is mandatory (rules/manifest.json); it stays loaded')
@@ -676,6 +689,112 @@ def cmd_add(ws, subject):
     return ws.own_path(file)
 
 
+def own_item_path(ws, kind, name):
+    """The path an own item of kind named name would have in the own folder."""
+    if kind == 'rules':
+        return os.path.join(ws.own_dir, name)
+    return os.path.join(ws.own_dir, kind, name if kind == 'skills' else f'{name}.md')
+
+
+def migrated_excludes(names, renames, kind):
+    """(new list, changes, warnings) of the exclude list names with the renames of one kind applied in place: an old
+    name takes its new one; when the new one is already there, the old entry is dropped (merged), with a warning."""
+    result, changes, warnings = [], [], []
+    for name in names:
+        new = renames.get(name) if isinstance(name, str) else None
+        if new is None:
+            result.append(name)
+        elif new in names or new in result:
+            changes.append(f'core.{kind}.exclude: "{name}" merged into "{new}"')
+            warnings.append(
+                f'{CONFIG}: core.{kind}.exclude names both "{name}" and its new name "{new}": one entry kept'
+            )
+        else:
+            result.append(new)
+            changes.append(f'core.{kind}.exclude: "{name}" -> "{new}"')
+    return result, changes, warnings
+
+
+def read_for_migrate(path):
+    """(data, warning) of the configuration for migrate: data None when it cannot be used, warning None when fine."""
+    if not is_regular(path):
+        return None, f'{CONFIG} is not a regular file: not migrated'
+    try:
+        data = json.loads(read_text(path))
+    except UnicodeDecodeError:
+        return None, f'{CONFIG} is not UTF-8 text: not migrated'
+    except ValueError as error:
+        return None, f'{CONFIG} is not valid JSON (line {getattr(error, "lineno", "?")}): not migrated; fix it by hand'
+    except OSError as error:
+        return None, f'{CONFIG} unreadable ({type(error).__name__}): not migrated'
+    if not isinstance(data, dict):
+        return None, f'{CONFIG} is not a JSON object: not migrated; fix it by hand'
+    return data, None
+
+
+def save_keeping_mode(path, data):
+    """Writes the configuration whole, atomically (a temporary file in the same folder, then a rename), with the mode
+    the file had."""
+    mode = stat.S_IMODE(os.stat(path).st_mode)
+    handle, temp = tempfile.mkstemp(dir=os.path.dirname(path), prefix='.rules-config.')
+    try:
+        with os.fdopen(handle, 'w', encoding='utf-8') as out:
+            out.write(json.dumps(data, indent=2, ensure_ascii=False) + '\n')
+        os.chmod(temp, mode)
+        os.replace(temp, path)
+    except BaseException:
+        os.unlink(temp)
+        raise
+
+
+def cmd_migrate(ws):
+    """(lines, warnings) of the migration of the custom layer to the names of this core (see the module docstring).
+    A rename applies only when this core has the new name and no longer the old one."""
+    lines, warnings = [], []
+    renames = {
+        kind: {old: new for old, new in table.items() if ws._known(kind, new) and not ws._known(kind, old)}
+        for kind, table in RENAMED.items()
+    }
+    for kind, table in renames.items():
+        for new in table.values():
+            own = own_item_path(ws, kind, new)
+            if os.path.lexists(own):
+                shown = os.path.relpath(own, ws.root)
+                warnings.append(
+                    f'{shown} has the name of the core {kind[:-1]} "{new}" now and no longer loads: rename it '
+                    '(it is left as it is)'
+                )
+    path = ws.path(CONFIG)
+    if not os.path.lexists(path):
+        return lines, warnings
+    data, problem = read_for_migrate(path)
+    if problem:
+        return lines, warnings + [problem]
+    core = data.get('core')
+    changed = []
+    for kind, table in renames.items():
+        section = core.get(kind) if isinstance(core, dict) else None
+        names = section.get('exclude') if isinstance(section, dict) else None
+        if (
+            not table
+            or not isinstance(names, list)
+            or not any(name in table for name in names if isinstance(name, str))
+        ):
+            continue
+        section['exclude'], changes, merged = migrated_excludes(names, table, kind)
+        changed += changes
+        warnings += merged
+    if not changed:
+        return lines, warnings
+    try:
+        save_keeping_mode(path, data)
+    except OSError as error:
+        return lines, warnings + [f'{CONFIG} could not be written ({type(error).__name__}): not migrated']
+    lines += [f'{CONFIG}: {change}' for change in changed]
+    lines.append(f'{CONFIG} migrated to the new core names; not committed: review and commit it in custom/')
+    return lines, warnings
+
+
 TAG = re.compile(r'\[([^\[\]]+)\]')
 
 
@@ -757,6 +876,7 @@ def parse_args(argv):
     add = commands.add_parser('add')
     add.add_argument('subject')
     commands.add_parser('lessons')
+    commands.add_parser('migrate')
     return parser.parse_args(argv)
 
 
@@ -776,6 +896,13 @@ def main(argv=None):
             return 0
         if args.command == 'show':
             print(ws.show(), end='')
+            return 0
+        if args.command == 'migrate':
+            lines, warnings = cmd_migrate(ws)
+            for text in lines:
+                print(text)
+            for text in warnings:
+                print(f'warning: {text}', file=sys.stderr)
             return 0
         if args.command == 'lessons':
             print(cmd_lessons(ws), end='')
