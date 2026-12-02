@@ -41,8 +41,7 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    3. The first installation, then `/caw-merge --main`.
-1. **Round 1, the next release:** `import-workspace-code-folders` (the owner needs it to migrate a whole older
-   workspace; its paths are disjoint from round 0, so it may also run now, in parallel); `import-from-fork`, the
+1. **Round 1, the next release:** `import-workspace-code-folders` is in qa; `import-from-fork`, the
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0); `profiles`, after
    `merge-queue` (both change `/merge` and `/caw-merge`).
@@ -59,7 +58,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
 | 0 | `merge-main-all-projects.md` | pending | After `release-main-sha-check` (both change "Release" of `/merge` and `/caw-merge`); source: the owner, 2026-12-01: `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
-| 1 | `import-workspace-code-folders.md` | doing | After `import-workspace`; may run now, in parallel with round 0: every code folder found by extension, POC, tool or project in rounds of checkboxes, a local repository with its history; source: its warning W-1; design: `plans/import-workspace-code-folders.md` |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `profiles.md` | doing | After `merge-queue` (both change `/merge` and `/caw-merge`): one profile per run (developer, architect, qa, reviewer), the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile`, the rename in `aiwp update`; design: `plans/profiles.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
@@ -93,6 +91,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |
 | `qa/docker-network-guard.md` | this merge | All proven: AC-3, AC-7 and AC-8 by real runs and the test installation, AC-1, AC-2, AC-4 to AC-6 by scenario tests with fakes (AC-2 also on this machine); AC-7 not run for real on macOS or arm64 |
 | `qa/draft-prompt.md` | this merge | Met: AC-1 and AC-2 by the suite and the session-title test; AC-3 to AC-9 by headless runs (AC-9 with `AGENTS.md` given to the session) |
 | `qa/custom-skeleton-requests-folder.md` | this merge | Met: by the scenarios of the `aiwp` suite and the test installation |
