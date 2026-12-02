@@ -240,6 +240,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `.claude/rules/process.md` step 4 names the suite `/caw-merge` runs into `developer`
   (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for the release.
+- The caw-layers check of `tests/check.sh` no longer reports a present section as missing now and then: the layer
+  body went through a pipe into a `grep` that stops at the first match, and under `pipefail` a long body made the
+  writer take SIGPIPE. It is read from a here-string now, with a regression test on a body larger than a pipe buffer.
 
 ## [0.1.0] - 2026-11-16
 
