@@ -167,9 +167,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rules; the suites that create real Docker networks (`aiwp-cmds`, `guard-bash`, `tests/test-caw-work.sh`) run the
   network check first and fail on a conflict; `/caw-docker-deploy` and `/caw-test-install` start with the check and
   box C.
+- The request `merge-main-all-projects`, round 0: `/merge --main` with no project asks whether to release every
+  project of the workspace and `--all` skips the question; only what is on `developer` reaches `main`, and pending
+  work or a BLOCKER in one selected project stops the whole release; each project keeps its own versioning; a script
+  reads `projects/` with no model call. It incorporates `merge-project-name` and `release-per-project-proof`.
 
 ### Changed
 
+- The request `release-main-sha-check` covers the product too (`aiwp-gate.sh` `release` and `hotfix`, `/merge`):
+  `main` and the tag only on the sha the checks judged, a tag-only step after a pull request into a protected `main`,
+  the Execution block after fixes, the findings commit of the clone path. It incorporates
+  `release-tag-after-pull-request`, `execution-block-after-fixes` and `clone-path-findings-loop`. The five incorporated
+  requests move to `done/` with a note, never run on their own; the pending requests that touch `/merge` are aligned
+  by text only, never run; the recommended order runs each request in its own session.
 - The request `merge-queue`: one merge at a time per git repository instead of a queue. A second merge on the same
   repository becomes a hard rule, a BLOCKER shown in red with no override; a queue file of the merges running, a log
   per merge, the recovery of an unfinished merge (start again in its clone, go on from its log, or finalize one past

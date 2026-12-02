@@ -19,3 +19,7 @@ One recorded run proves AC-1 to AC-4; the result goes to the Execution block of 
 ## Effort
 
 medium
+
+---
+
+Incorporated on 2026-12-01 into `maintainers/requests/merge-main-all-projects.md`, which carries its content as a stage of its own; not run on its own.

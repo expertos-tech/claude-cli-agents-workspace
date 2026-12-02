@@ -19,3 +19,7 @@ merge.
 ## Effort
 
 low
+
+---
+
+Incorporated on 2026-12-01 into `maintainers/requests/release-main-sha-check.md`, which carries its content as a stage of its own; not run on its own.
