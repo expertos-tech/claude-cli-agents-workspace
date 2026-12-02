@@ -66,9 +66,11 @@ rule, never the value) are named in the project's pending-work request. A POC or
 custom/tools/<name>, with its row in the custom layer's index (as scripts/init-repo.sh writes it), never a repository
 of its own: when its source is a repository whose objects are whole, its HEAD's history enters the custom layer's
 repository under that folder (git subtree add from a temporary clone under tmp/); a history with findings goes to the
-local ref refs/imports/<kind>/<name> of custom/ instead, which no branch push carries, and its files come in the
-import's commit; otherwise its files alone. Its working tree is copied as it is (no .git); the temporary clones are
-removed after.
+local ref refs/imports/<kind>/<name>/HEAD of custom/ instead, which no branch push carries, and its files come in the
+import's commit; otherwise its files alone. Every other ref of that repository (its branches, tags, stash entries and
+the heads of its worktrees) goes to local refs under refs/imports/<kind>/<name>/ of custom/, which no branch push
+carries; its git folder is copied whole to projects/.imported/.custom/<pocs|tools>/<name>.git, its worktrees beside it
+with their uncommitted work. Its working tree is copied as it is (no .git); the temporary clones are removed after.
 Detection is by names only, nothing opened: .git, node_modules, .venv and the build and data folders dist, build,
 .data, target, coverage hold no code. Every folder of the older workspace ends in one bucket of the plan: brought
 (with its kind), the older workspace's own (its instructions, scripts/, backlog folders, data, its worktrees and
@@ -219,6 +221,9 @@ DISABLED = '.disabled-by-import'
 # Where the worktrees and work clones of a project copied go: projects/.imported/<project>/<name>, out of every
 # project's tree; a dot folder, so no tool of the workspace takes a work clone there for a project.
 IMPORTED = '.imported'
+# The copies of what a POC or a tool taken from a repository keeps beside custom/: its git folder (bare) and its
+# worktrees, under projects/.imported/.custom/<pocs|tools>/ (a dot folder: no project's name).
+CUSTOM_COPIES = f'projects/{IMPORTED}/.custom'
 MAX_TEXT = 1_000_000
 MAX_HASH_FILES = 2000
 MAX_HASH_SIZE = 5_000_000
@@ -2133,6 +2138,15 @@ def plan_model(root, state, work):
     for path, selection in model['selection'].items():
         selection['flagged'], selection['unread'] = flagged.get(path, {}), unread.get(path, [])
         selection['left'] = left_with(selection)
+    # A repository taken as a POC or a tool: every ref of it on local refs of custom/, its git folder and worktrees
+    # copied whole beside it.
+    model['refs'], model['custom_copies'] = {}, []
+    for path, (kind, where) in sorted(model['taken'].items()):
+        if kind != 'project' and items[path].get('repo'):
+            model['refs'][path] = refs_plan(state, repos.get(path, {}), kind, where)
+            copies, left = custom_copies(state, path, where, model['refs'][path]['at'])
+            model['custom_copies'] += copies
+            model['left_worktrees'] += left
     # A candidate taken as a project with uncommitted files: its pending-work request names them.
     for kind, where in model['taken'].values():
         if kind == 'project':
@@ -2399,8 +2413,8 @@ def history_text(history):
     if how == 'subtree':
         return (
             f"its history ({count} of its HEAD) under that folder of the custom layer's repository (git subtree add); "
-            'with a finding of gitleaks or a file never committed in it, on the local ref `refs/imports/<kind>/<name>` '
-            'of custom/ instead'
+            'with a finding of gitleaks or a file never committed in it, on the local ref '
+            '`refs/imports/<kind>/<name>/HEAD` of custom/ instead'
         )
     if how == 'commit':
         return f'one commit "import from the older workspace": {history["why"]}'
@@ -2520,6 +2534,59 @@ def work_copies(state, role, path, where):
         item.update(at=place(worktree['name']), admin=admin_name(worktree))
         copies.append(item)
     return copies, left
+
+
+def refs_plan(state, repo, kind, where):
+    """{at, ns, branches, stashes, worktrees} of a repository taken as a POC or a tool: its git folder copied whole
+    (bare) to projects/.imported/.custom/<pocs|tools>/<name>.git, and every ref of it fetched from there to the local
+    refs refs/imports/<kind>/<name>/... of custom/; the counts the scan read."""
+    name = os.path.basename(where)
+    folder = os.path.basename(HOMES[kind])
+    worktrees = [w for w in state['worktrees'] if w['main'] == repo.get('path')]
+    return {
+        'at': f'{CUSTOM_COPIES}/{folder}/{name}.git', 'ns': f'refs/imports/{kind}/{name}',
+        'branches': len(repo.get('branches') or []), 'stashes': repo.get('stashes') or 0, 'worktrees': len(worktrees),
+    }  # fmt: skip
+
+
+def custom_copies(state, path, where, bare):
+    """(copies, left) of the worktrees of a repository taken as a POC or a tool: each copied whole beside the copy of
+    its git folder (projects/.imported/.custom/<pocs|tools>/<name>/<worktree>) and pointed at it; one gone or outside
+    the older workspace is not copied, with why."""
+    copies, left, names = [], [], set()
+    for worktree in [w for w in state['worktrees'] if w['main'] == path]:
+        source = os.path.normpath(worktree['path'])
+        if worktree.get('missing') or not os.path.isdir(source):
+            left.append({'source': source, 'main': path, 'dest': where, 'why': 'its folder is gone'})
+            continue
+        if not inside(os.path.realpath(source), state['source']):
+            left.append({'source': source, 'main': path, 'dest': where, 'why': 'it is outside the older workspace'})
+            continue
+        base, number = kebab(worktree['name']), 1
+        while (base if number == 1 else f'{base}-{number}') in names:
+            number += 1
+        names.add(base if number == 1 else f'{base}-{number}')
+        what = 'orphan worktree' if worktree.get('orphan') else 'worktree'
+        item = {
+            'what': what,
+            'source': source,
+            'main': path,
+            'dest': where,
+            'into': bare,
+            'admin': admin_name(worktree),
+        }
+        item['at'] = bare[: -len('.git')] + '/' + (base if number == 1 else f'{base}-{number}')
+        copies.append(item)
+    return copies, left
+
+
+def refs_text(refs):
+    """What of a repository taken as a POC or a tool comes beside its history, in a few words for the plan."""
+    return (
+        f'every ref of its repository ({refs["branches"]} branch(es), its tags, {refs["stashes"]} stash(es), the heads '
+        f'of its {refs["worktrees"]} worktree(s)) on local refs under `{refs["ns"]}/` of custom/, which no branch push '
+        f'carries; its git folder copied whole to `{refs["at"]}`, its worktrees beside it'
+    )
 
 
 def branch_steps(state, repos, role, path, where, skipped, copies):
@@ -2747,16 +2814,18 @@ def render_plan(root, state, path, model):
         "`.git/info/exclude` of its repository (the project's, or custom/'s): local files, never shown. A history "
         "comes whole into a project, its findings named in the project's pending-work request; into custom/, a "
         'history with findings (a file never committed, or a secret gitleaks finds) stays on the local ref '
-        "`refs/imports/<kind>/<name>`, which no branch push carries, and its files come in the import's commit. A "
-        'history with a missing object does not come: one commit with the files instead. "Applied" says what each '
-        'got.',
+        "`refs/imports/<kind>/<name>/HEAD`, which no branch push carries, and its files come in the import's commit; "
+        'every other ref of that repository (branches, tags, stash entries, worktree heads) goes to local refs under '
+        '`refs/imports/<kind>/<name>/` of custom/, its git folder and worktrees copied whole under '
+        '`projects/.imported/.custom/`. A history with a missing object does not come: one commit with the files '
+        'instead. "Applied" says what each got.',
         '',
     ]
     out += candidate_rows(state, model)
     out += ['', '## Copies of worktrees and work clones', '']
-    if model['copies']:
+    if model['copies'] or model.get('custom_copies'):
         out += ['| Source | What | Copied to | Its repository |', '| --- | --- | --- | --- |']
-        for item in model['copies']:
+        for item in model['copies'] + model.get('custom_copies', []):
             into = item.get('into') or f'projects/{item["dest"]}'
             out.append(f'| {code(item["source"])} | {item["what"]} | {code(item["at"])} | {code(into)} |')
         out += [
@@ -2852,7 +2921,10 @@ def candidate_rows(state, model):
         '| --- | --- | --- | --- | --- | --- |',
     ]
     for path, (kind, where) in taken:
-        cells = [history_text(model['history'][path]), files_text(model['selection'][path])]
+        history = history_text(model['history'][path])
+        if path in model.get('refs', {}):
+            history += '; ' + refs_text(model['refs'][path])
+        cells = [history, files_text(model['selection'][path])]
         cells += [evidence_line(items[path])]
         cells = ' | '.join(cell.replace('|', '/') for cell in cells)
         named = f' ({model["renamed"][path]})' if path in model.get('renamed', {}) else ''
@@ -2933,7 +3005,7 @@ def tree_bucket(state, model, tree, rel):
             'a .git file of no repository of the folder (a submodule, or a worktree of a repository outside it)',
         )
     brought = model['role'].get(main) in ('project', 'clone')
-    copied = {os.path.realpath(c['source']): c['at'] for c in model.get('copies', [])}
+    copied = {os.path.realpath(c['source']): c['at'] for c in model.get('copies', []) + model.get('custom_copies', [])}
     at = copied.get(os.path.realpath(os.path.join(state['source'], rel)))
     if tree['orphan']:
         if at:
@@ -2946,8 +3018,14 @@ def tree_bucket(state, model, tree, rel):
         return f'{BROUGHT} (worktree)', f'a worktree of `{main}`: copied to `{at}`, its branch with its repository'
     if brought:
         return f'{BROUGHT} (worktree)', f'a worktree of `{main}`: its branch comes with its repository'
+    if model['role'].get(main) in ('poc', 'tool') and at:
+        kind = model['role'][main]
+        return (
+            f'{BROUGHT} (worktree)',
+            f'a worktree of `{main}`, which comes as a {kind}: copied to `{at}`, its head on a local ref of custom/',
+        )
     if model['role'].get(main) in ('poc', 'tool'):
-        return LEFT, f'a worktree of `{main}`, which comes as a {model["role"][main]}: its branch is not brought'
+        return LEFT, f'a worktree of `{main}`, which comes as a {model["role"][main]}: not copied'
     return LEFT, f'a worktree of `{main}`, which is not imported'
 
 
@@ -3046,7 +3124,11 @@ def not_imported(state, model):
             main = os.path.join(source, worktree['main'])
             kind = 'an orphan worktree' if worktree.get('orphan') else 'a worktree'
             taken = role.get(worktree['main'])
-            how = f'which comes as a {taken}: only the history of its HEAD' if taken in ('poc', 'tool') else ''
+            how = (
+                f'which comes as a {taken}: copied, its head on a local ref of custom/'
+                if taken in ('poc', 'tool')
+                else ''
+            )
             lines.append(f'- {code(worktree["path"])}: {kind} of {code(main)}, {how or "which is not imported"}')
     scratch = state.get('scratch') or {'count': 0}
     if scratch['count']:
@@ -3126,6 +3208,9 @@ def plan_steps(model):
         {'kind': 'subtree', 'path': path, 'dest': where, 'take': kind}
         for path, (kind, where) in taken if kind != 'project' and model['history'][path]['how'] == 'subtree'
     ]  # fmt: skip
+    steps += [{'kind': 'refs', 'path': path, 'dest': model['taken'][path][1], 'take': model['taken'][path][0],
+               **refs} for path, refs in sorted(model.get('refs', {}).items())]  # fmt: skip
+    steps += [{'kind': 'work', **item} for item in model.get('custom_copies', [])]
     steps += [
         {'kind': 'files', 'path': path, 'dest': where, 'take': kind, 'why': model['history'][path]['why']}
         for path, (kind, where) in taken if kind != 'project'
@@ -3146,7 +3231,7 @@ def cmd_plan(root, path, state):
     model = plan_model(root, state, os.path.join(root, 'tmp', f'import-{stem}-scan'))
     state['steps'] = plan_steps(model)
     state['pending_sources'] = model['pending']
-    state['work'], state['left_worktrees'] = model['copies'], model['left_worktrees']
+    state['work'], state['left_worktrees'] = model['copies'] + model['custom_copies'], model['left_worktrees']
     state['plan_key'] = answers_key(state)
     plan = path[: -len('.json')] + '.md'
     with open(plan, 'w', encoding='utf-8') as handle:
@@ -3205,6 +3290,8 @@ def describe(item):
         return f'the new repository {item["dest"]} of {item["path"]}'
     if kind == 'subtree':
         return f'the history of {item["path"]} into {item["dest"]}'
+    if kind == 'refs':
+        return f'the refs of {item["path"]} into custom/, its git folder to {item["at"]}'
     if kind == 'files':
         return f'the files of {item["path"]} into {item["dest"]}'
     return {'secrets': 'the secret scan of the backlog items kept', 'commit': 'the commit of custom/'}[kind]
@@ -3306,6 +3393,18 @@ def applied_line(source, rel, done):
         history = f'{made}, with no history: {done.get("why")}'
     else:
         history = f"its files, in the import's commit of custom/, with no history: {done.get('why')}"
+    if 'refs' in done:
+        failed = done.get('refs_failed') or []
+        history += (
+            f'; every other ref of its repository: {done["refs"]} on local refs under {code(done["ns"] + "/")} of '
+            f'custom/, which no branch push carries'
+            + (
+                f' ({len(failed)} not fetched for a missing object: {", ".join(code(f) for f in failed[:5])})'
+                if failed
+                else ''
+            )
+            + f'; its git folder copied whole to {code(done["refs_at"])}'
+        )
     line = f'- {code(os.path.join(source, rel))} to {code(done.get("dest", ""))}: {history}'
     if 'files' in done:
         line += f'; the folder copied whole; {done["files"]} file(s) committed'
@@ -3333,7 +3432,7 @@ class Apply:
             result = getattr(self, 'step_' + item['kind'])(item)
         except OSError as error:
             raise StepFailed(f'{error.strerror or error}: {scrub(str(error.filename or ""))}') from error
-        if item['kind'] in ('project', 'subtree', 'files'):
+        if item['kind'] in ('project', 'subtree', 'refs', 'files'):
             self.applied()
         return result
 
@@ -3582,8 +3681,8 @@ class Apply:
     def step_subtree(self, item):
         """The history of a repository taken as a POC or a tool into the custom layer's repository under its folder
         (git subtree add from a temporary clone under tmp/), when its objects are whole; with findings (a file never
-        committed, or a secret gitleaks finds) it goes to the local ref refs/imports/<kind>/<name> instead, which no
-        branch push carries, and its files come in the import's commit. No .git is brought."""
+        committed, or a secret gitleaks finds) it goes to the local ref refs/imports/<kind>/<name>/HEAD instead, which
+        no branch push carries, and its files come in the import's commit. No .git is brought."""
         custom = custom_repo(self.root)
         prefix = item['dest'][len('custom/') :]
         subject = f'chore({prefix.split("/")[0]}): import {os.path.basename(prefix)} with its history'
@@ -3610,7 +3709,7 @@ class Apply:
                 self.record(item['path'], history='files', why=why, **base)
                 return f'its files only: {why}'
             if findings:
-                ref = f'refs/imports/{item["take"]}/{os.path.basename(prefix)}'
+                ref = f'refs/imports/{item["take"]}/{os.path.basename(prefix)}/HEAD'
                 self.git_ok(custom, 'fetch', '-q', '--no-tags', repo, f'+refs/heads/import:{ref}')
                 self.record(item['path'], history='ref', ref=ref, commits=count, findings=findings, why=None, **base)
                 found = f'{len(findings)} finding(s)'
@@ -3773,12 +3872,12 @@ class Apply:
             said.append(f'{len(made["special"])} socket(s) or device(s) not copied')
         return ('; ' + '; '.join(said)) if said else ''
 
-    def standalone(self, dest, source, at):
+    def standalone(self, dest, source, at, git_dir=None):
         """Makes a copy of a repository stand alone, in the copy only (the source is only read): its hooks moved to
         .git/hooks.disabled-by-import, the settings that run a command moved to <config>.disabled-by-import, the
         objects of its alternates brought in, the pointer of each of its worktrees naming a place in this workspace.
         Returns {hooks, settings, objects, worktrees}."""
-        git_dir = os.path.join(dest, '.git')
+        git_dir = git_dir or os.path.join(dest, '.git')
         facts = {'hooks': [], 'settings': [], 'objects': None, 'worktrees': []}
         if not os.path.isdir(git_dir) or os.path.islink(git_dir):
             return facts
@@ -3793,17 +3892,17 @@ class Apply:
                 self.git_ok(dest, 'config', '--file', config, '--unset-all', name)
             facts['settings'] += [f'{scrub(name)} ({os.path.relpath(config, dest)})' for name in dict.fromkeys(
                 n for n, _ in found)]  # fmt: skip
-        facts['objects'] = self.own_objects(dest, os.path.join(source, '.git'))
+        facts['objects'] = self.own_objects(dest, os.path.join(source, '.git'), git_dir)
         facts['worktrees'] = self.point_worktrees(git_dir, at)
         return facts
 
-    def own_objects(self, dest, source_git):
+    def own_objects(self, dest, source_git, git_dir=None):
         """Brings the objects a copy borrows through objects/info/alternates into it (a clone made with --shared or
         --reference): each folder it names, read in the source's terms (a relative path from the source's objects,
         a root it had before the older workspace was copied here), is packed into the copy by git repack, reading
         it only, else its object files copied; the alternates file is then moved aside. None when it has none; else
         what was done, in a few words."""
-        objects = os.path.join(dest, '.git', 'objects')
+        objects = os.path.join(git_dir or os.path.join(dest, '.git'), 'objects')
         listing = os.path.join(objects, 'info', 'alternates')
         if not os.path.isfile(listing) or os.path.islink(listing):
             return None
@@ -3884,7 +3983,9 @@ class Apply:
         worktree repair in that repository (every entry of it points inside this workspace by then). False when the
         repository has no entry for it."""
         into = os.path.join(self.root, item['into'])
-        entry = os.path.join(into, '.git', 'worktrees', item.get('admin') or '')
+        # The copy of a project has a .git folder; the copy of the git folder of a POC or a tool is bare.
+        git_dir = os.path.join(into, '.git') if os.path.isdir(os.path.join(into, '.git')) else into
+        entry = os.path.join(git_dir, 'worktrees', item.get('admin') or '')
         if not item.get('admin') or not os.path.isdir(entry):
             return False
         dotgit = os.path.join(at, '.git')
@@ -3901,6 +4002,61 @@ class Apply:
         """The sha of a ref of a repository of this workspace, or None."""
         found = run(['git', '-C', repo, 'rev-parse', '-q', '--verify', ref])
         return found.stdout.strip() if found.returncode == 0 else None
+
+    def step_refs(self, item):
+        """Every ref of a repository taken as a POC or a tool, beside its HEAD's history: its git folder copied whole,
+        as a bare repository, to projects/.imported/.custom/<pocs|tools>/<name>.git (a file copy, made to stand alone:
+        hooks and settings that run a command moved aside, alternates resolved), each stash entry and each detached
+        worktree head made a ref there (refs/stashes/<n>, refs/worktree-heads/<name>), then every ref of it fetched
+        to refs/imports/<kind>/<name>/<ref> of custom/, which no branch push carries. A ref git cannot fetch (a
+        missing object) is named; the copy keeps it."""
+        source = os.path.join(candidate_folder(self.state, self.candidate(item)), '.git')
+        at, copied = os.path.join(self.root, item['at']), self.state.setdefault('copied', {})
+        if not os.path.isdir(source) or os.path.islink(source):
+            self.record(item['path'], refs=0, ns=item['ns'], refs_at=item['at'], refs_failed=[])
+            return 'its .git is no folder: nothing copied, its history only'
+        if item['at'] not in copied:
+            self.free(at, item['at'])
+            try:
+                made = copy_tree(source, at)
+                self.git_ok(at, 'config', '--file', os.path.join(at, 'config'), 'core.bare', 'true')
+                facts = self.standalone(at, os.path.dirname(source), item['at'], git_dir=at)
+                self.extra_refs(at)
+            except BaseException:
+                remove_tree(at)
+                raise
+            copied[item['at']] = {**made, **facts}
+        custom = custom_repo(self.root)
+        if custom is None:
+            self.record(item['path'], refs=0, ns=item['ns'], refs_at=item['at'], refs_failed=[])
+            return f'custom/ is no git repository: every ref stays in {item["at"]}'
+        spec = f'+refs/*:{item["ns"]}/*'
+        failed = []
+        if run(['git', '-C', custom, 'fetch', '-q', '--no-tags', at, spec]).returncode != 0:
+            # A ref on a missing object fails the whole fetch: one by one, the others come.
+            for ref in self.paths_of(at, 'for-each-ref', '--format=%(refname)%00'):
+                ref = ref.strip()
+                target = f'+{ref}:{item["ns"]}/{ref[len("refs/") :]}'
+                if ref and run(['git', '-C', custom, 'fetch', '-q', '--no-tags', at, target]).returncode != 0:
+                    failed.append(scrub(ref))
+        listed = self.git_ok(custom, 'for-each-ref', '--format=%(refname)', item['ns'] + '/').splitlines()
+        count = len([r for r in listed if r != f'{item["ns"]}/HEAD'])
+        self.record(item['path'], refs=count, ns=item['ns'], refs_at=item['at'], refs_failed=failed)
+        missing = f'; {len(failed)} not fetched (a missing object), kept in the copy' if failed else ''
+        return f'{count} ref(s) under {item["ns"]}/ of custom/{missing}; its git folder copied whole to {item["at"]}'
+
+    def extra_refs(self, at):
+        """In the copy of a git folder: a ref per stash entry (refs/stashes/<n>, stash@{n}) and per detached worktree
+        head (refs/worktree-heads/<name>), so that a fetch carries them."""
+        if self.ref_sha(at, 'refs/stash'):
+            shas = run(['git', '-C', at, 'log', '-g', '--format=%H', 'refs/stash']).stdout.split()
+            for number, sha in enumerate(shas):
+                run(['git', '-C', at, 'update-ref', f'refs/stashes/{number}', sha])
+        base = os.path.join(at, 'worktrees')
+        for name in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+            head = (read_text(os.path.join(base, name, 'HEAD')) or '').strip()
+            if SHA.fullmatch(head):
+                run(['git', '-C', at, 'update-ref', f'refs/worktree-heads/{scrub(name)}', head])
 
     def step_branch(self, item):
         """One branch into a project copied, from a copy in this workspace: a commit already in the project's copy (a

@@ -231,17 +231,73 @@ test_br8c_a_poc_history_with_a_finding_stays_on_a_local_ref_of_custom() {
   rounds_to_plan "$(qid C lab/acme-poc)" "" ""
   imp apply --yes
   rc_is 0
-  ref="$(git -C "$W/custom" rev-parse -q --verify refs/imports/poc/acme-poc)"
+  ref="$(git -C "$W/custom" rev-parse -q --verify refs/imports/poc/acme-poc/HEAD)"
   eq "the whole history on the local ref" "$(git -C "$OLD/lab/acme-poc" rev-parse HEAD)" "$ref"
   ! git -C "$W/custom" merge-base --is-ancestor "$ref" main; check "not on main" $?
   ! git -C "$W/custom" log -p main | grep -qF LEAKED; check "main holds no finding" $?
   eq "its files in the import's commit" "token = None" "$(git -C "$W/custom" show main:pocs/acme-poc/probe.py)"
   plan="$W/custom/migrations/import-$TODAY.md"
-  file_has "$plan" "5 commit(s) of its HEAD on the local ref \`refs/imports/poc/acme-poc\` of custom/, not on its branches"
+  file_has "$plan" "5 commit(s) of its HEAD on the local ref \`refs/imports/poc/acme-poc/HEAD\` of custom/, not on its branches"
   file_has "$plan" "(fake-leak)"
   ! grep -rqF 'token = "LEAKED"' "$W/custom/migrations" "$W/custom/requests"; check "no line of a finding written" $?
   cmp -s "$OLD/lab/acme-poc/.env" "$poc/.env"; check "its .env copied as it is" $?
   eq "custom clean" "" "$(git -C "$W/custom" status --porcelain)"
+}
+
+# A POC repository loses nothing: its HEAD's history on main of custom/, and every other ref of it (branches, a tag,
+# each stash entry, a detached worktree head) on local refs under refs/imports/poc/<name>/ of custom/, which no branch
+# push carries; its git folder copied whole (bare) and its worktree beside it, under projects/.imported/.custom/pocs/.
+test_a_poc_repository_keeps_every_ref_on_local_refs_of_custom() {
+  workspace
+  older
+  poc_and_tool
+  local plan poc="$OLD/lab/acme-poc" ns=refs/imports/poc/acme-poc bare="$W/projects/.imported/.custom/pocs/acme-poc.git"
+  local main_sha a_sha b_sha tag_sha stash0 stash1 wt_head before
+  git -C "$poc" switch -q -c feat/a
+  commit_in "$poc" a.txt a
+  git -C "$poc" switch -q -c feat/b main
+  commit_in "$poc" b.txt b
+  git -C "$poc" switch -q main
+  git -C "$poc" tag v1 feat/a
+  printf 'wip 1\n' >>"$poc/hypothesis.md"
+  git -C "$poc" stash -q
+  printf 'wip 2\n' >>"$poc/hypothesis.md"
+  git -C "$poc" stash -q
+  git -C "$poc" worktree add -q --detach "$OLD/worktrees/acme-poc-spike" feat/b
+  commit_in "$OLD/worktrees/acme-poc-spike" spike.txt spike
+  main_sha="$(git -C "$poc" rev-parse main)"
+  a_sha="$(git -C "$poc" rev-parse feat/a)"
+  b_sha="$(git -C "$poc" rev-parse feat/b)"
+  tag_sha="$(git -C "$poc" rev-parse v1)"
+  stash0="$(git -C "$poc" rev-parse 'stash@{0}')"
+  stash1="$(git -C "$poc" rev-parse 'stash@{1}')"
+  wt_head="$(git -C "$OLD/worktrees/acme-poc-spike" rev-parse HEAD)"
+  before="$(fingerprint "$OLD")"
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "$(qid C lab/acme-poc)" "" ""
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "every ref of its repository (3 branch(es), its tags, 2 stash(es), the heads of its 1 worktree(s)) on local refs under \`$ns/\` of custom/"
+  file_has "$plan" "| \`$OLD/worktrees/acme-poc-spike\` | worktree | \`projects/.imported/.custom/pocs/acme-poc/acme-poc-spike\` | \`projects/.imported/.custom/pocs/acme-poc.git\` |"
+  imp apply --yes
+  rc_is 0
+  eq "main of custom/ holds the HEAD's history" 0 "$(git -C "$W/custom" merge-base --is-ancestor "$main_sha" main; echo $?)"
+  for pair in "heads/main $main_sha" "heads/feat/a $a_sha" "heads/feat/b $b_sha" "tags/v1 $tag_sha" "stash $stash0" \
+    "stashes/0 $stash0" "stashes/1 $stash1" "worktree-heads/acme-poc-spike $wt_head"; do
+    eq "$ns/${pair% *}" "${pair#* }" "$(git -C "$W/custom" rev-parse -q --verify "$ns/${pair% *}")"
+  done
+  ! git -C "$W/custom" merge-base --is-ancestor "$a_sha" main; check "a branch not on main" $?
+  eq "no branch of custom/ but main" "refs/heads/main" "$(git -C "$W/custom" for-each-ref --format='%(refname)' refs/heads)"
+  eq "the copy keeps the stashes" 2 "$(git -C "$bare" log -g --format=%H refs/stash | wc -l | tr -d ' ')"
+  eq "its worktree a worktree of the copy" "$bare" "$(cd "$W/projects/.imported/.custom/pocs/acme-poc/acme-poc-spike" && git rev-parse --path-format=absolute --git-common-dir)"
+  eq "the worktree at its head" "$wt_head" "$(git -C "$W/projects/.imported/.custom/pocs/acme-poc/acme-poc-spike" rev-parse HEAD)"
+  local hooks=0 hook
+  for hook in "$bare"/hooks/*; do
+    [ -e "$hook" ] && [ "${hook%.sample}" = "$hook" ] && hooks=$((hooks + 1))
+  done
+  eq "no hook of the copy can run" 0 "$hooks"
+  file_has "$plan" "every other ref of its repository: 8 on local refs under \`$ns/\` of custom/, which no branch push carries"
+  eq "the older workspace unchanged" "$before" "$(fingerprint "$OLD")"
 }
 
 # W-4: the destination of a candidate renamed in the final adjustments (answer C-n <kind> --name <name>); a name that

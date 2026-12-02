@@ -776,7 +776,7 @@ class RepoCandidateTest(Base):
         )
 
     def test_taken_as_a_poc_it_goes_to_the_custom_layer_with_its_history(self):
-        """A POC: custom/pocs/<name>, its history by git subtree add, then its files; its clone is not brought."""
+        """A POC: custom/pocs/<name>, its history by git subtree add, every ref, then its files; its clone stays."""
         poc = self.ids('C')['lab/acme-poc']
         self.answer('R-1', 'data')
         self.answer('--kind', 'poc', poc)
@@ -791,7 +791,7 @@ class RepoCandidateTest(Base):
         self.assertIn(
             '| `tmp/acme-poc-clone/` | left behind | a work clone of `lab/acme-poc`, which comes as a poc |', plan
         )
-        self.assertEqual([s['kind'] for s in self.state()['steps']], ['subtree', 'files', 'commit'])
+        self.assertEqual([s['kind'] for s in self.state()['steps']], ['subtree', 'refs', 'files', 'commit'])
         self.assert_accounted()
 
     def test_left_by_the_rounds_it_is_data_or_backlog_and_a_project_is_brought_as_one(self):
@@ -1225,11 +1225,11 @@ class ApplyStepsTest(Base):
         with self.assertRaisesRegex(wi.StepFailed, 'git subtree add failed: exit 1'):
             runner.step_subtree(item)
         self.fake.gits['log'] = (0, f'\x01{SHA}\n\nid_rsa\0')
-        self.assertIn('on the local ref refs/imports/poc/acme-poc of custom/', runner.step_subtree(item))
+        self.assertIn('on the local ref refs/imports/poc/acme-poc/HEAD of custom/', runner.step_subtree(item))
         done = runner.state['brought']['lab/acme-poc']
-        self.assertEqual((done['history'], done['ref']), ('ref', 'refs/imports/poc/acme-poc'))
+        self.assertEqual((done['history'], done['ref']), ('ref', 'refs/imports/poc/acme-poc/HEAD'))
         fetch = [c for c in self.fake.calls if 'fetch' in c and c[2].endswith('custom')][-1]
-        self.assertEqual(fetch[-1], '+refs/heads/import:refs/imports/poc/acme-poc')
+        self.assertEqual(fetch[-1], '+refs/heads/import:refs/imports/poc/acme-poc/HEAD')
         self.assertIn('no branch push carries that ref', wi.applied_line(self.old, 'lab/acme-poc', done))
         del self.fake.refs[(os.path.join(self.old, 'lab/acme-poc'), 'HEAD^{commit}')]
         self.assertIn('its files only: the HEAD of its repository has no commit', runner.step_subtree(item))
@@ -1396,6 +1396,59 @@ class ApplyStepsTest(Base):
             runner.step_branch({**item, 'copy': None})
         self.fake.gits['rev-list --objects'] = (128, '')
         self.assertIn('not brought:', runner.step_branch(detached))
+
+    def test_every_ref_of_a_poc_repository_into_custom(self):
+        """Its git folder copied whole as a bare repository (stand alone), a ref per stash entry and detached worktree
+        head made there, every ref fetched under refs/imports/<kind>/<name>/ of custom/; one by one when a ref is on
+        a missing object, that one named; custom/ no repository: the refs stay in the copy."""
+        source = os.path.join(self.old, 'lab/acme-poc')
+        self.write(source, '.git/HEAD', 'ref: refs/heads/main\n')
+        self.write(source, '.git/config', '[core]\n')
+        self.write(source, '.git/hooks/pre-commit', '#!/bin/sh\n')
+        self.write(source, '.git/worktrees/spike/HEAD', SHA + '\n')
+        self.write(source, '.git/worktrees/spike/gitdir', '/old/spike/.git\n')
+        self.write(source, '.git/worktrees/onbranch/HEAD', 'ref: refs/heads/feat\n')
+        item = {'kind': 'refs', 'path': 'lab/acme-poc', 'dest': 'custom/pocs/acme-poc', 'take': 'poc', 'repo': True,
+                'at': 'projects/.imported/.custom/pocs/acme-poc.git', 'ns': 'refs/imports/poc/acme-poc'}  # fmt: skip
+        runner = self.runner()
+        at = os.path.join(self.root, item['at'])
+        self.fake.refs[(at, 'refs/stash')] = SHA
+        self.fake.gits['log -g'] = (0, f'{SHA}\n{OTHER}\n')
+        self.assertEqual(runner.step_refs(item), 'custom/ is no git repository: every ref stays in '
+                                                 'projects/.imported/.custom/pocs/acme-poc.git')  # fmt: skip
+        self.assertTrue(Path(at, 'hooks.disabled-by-import/pre-commit').is_file())
+        updates = [c[-2:] for c in self.fake.calls if 'update-ref' in c]
+        self.assertEqual(updates, [['refs/stashes/0', SHA], ['refs/stashes/1', OTHER],
+                                   ['refs/worktree-heads/spike', SHA]])  # fmt: skip
+        self.assertIn(['git', '-C', at, 'config', '--file', os.path.join(at, 'config'), 'core.bare', 'true'],
+                      self.fake.calls)  # fmt: skip
+        custom = os.path.join(self.root, 'custom')
+        self.fake.toplevel = custom
+        listed = (
+            'refs/imports/poc/acme-poc/HEAD\nrefs/imports/poc/acme-poc/heads/main\nrefs/imports/poc/acme-poc/tags/v1\n'
+        )
+        self.fake.gits['for-each-ref'] = (lambda rest: (0, listed if self.fake.where == custom else
+                                                        'refs/heads/main\0\nrefs/heads/lost\0\n'), None)  # fmt: skip
+        result = runner.step_refs(item)
+        self.assertEqual(result, '2 ref(s) under refs/imports/poc/acme-poc/ of custom/; its git folder copied whole '
+                                 'to projects/.imported/.custom/pocs/acme-poc.git')  # fmt: skip
+        fetch = [c for c in self.fake.calls if 'fetch' in c][-1]
+        self.assertEqual(fetch[-2:], [at, '+refs/*:refs/imports/poc/acme-poc/*'])
+
+        def fetch_one(rest):
+            """The whole fetch fails on a missing object; then each ref but the lost one comes."""
+            return (1, '') if rest[-1].startswith('+refs/*') or 'lost' in rest[-1] else (0, '')
+
+        self.fake.gits['fetch'] = (fetch_one, None)
+        self.assertIn('1 not fetched (a missing object), kept in the copy', runner.step_refs(item))
+        done = runner.state['brought']['lab/acme-poc']
+        self.assertEqual(done['refs_failed'], ['refs/heads/lost'])
+        line = wi.applied_line(self.old, 'lab/acme-poc', {**done, 'dest': 'custom/pocs/acme-poc', 'history': 'files'})
+        self.assertIn('every other ref of its repository: 2 on local refs under `refs/imports/poc/acme-poc/`', line)
+        self.assertIn('1 not fetched for a missing object: `refs/heads/lost`', line)
+        shutil.rmtree(os.path.join(source, '.git'))
+        self.write(source, '.git', 'gitdir: elsewhere\n')
+        self.assertEqual(runner.step_refs(item), 'its .git is no folder: nothing copied, its history only')
 
     def test_a_name_given_to_a_destination(self):
         """--name: only on a candidate answered poc, tool or project (a repository taken as a project: its P
