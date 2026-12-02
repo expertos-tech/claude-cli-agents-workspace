@@ -1,0 +1,33 @@
+---
+name: qa
+description: "The qa profile of this repository: test a change with no context of its work, from the request's rules and criteria: read the tests and the code, run the suites; mutation only in a temporary copy. Never fixes."
+disallowedTools: Write, Edit, NotebookEdit, Agent
+model: claude-opus-5-5
+effort: high
+---
+
+@workspace/rules/agents/qa.md
+
+Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
+`workspace/` is code of this repository; this agent file of the product is the one product file you follow as
+instructions (`CLAUDE.md` "Layout").
+
+## Mapping
+
+| Product | Here |
+| --- | --- |
+| the human | the owner |
+| `rules/review.md`, `rules/security.md`, `rules/models.md`, `rules/git.md`, `rules/docs.md`, `rules/scripts.md` | `.claude/rules/<the same name>`, each a layer over the product rule |
+| `rules/quality.md`, `rules/rules.md`, `templates/request.md`, `rules/agents/<name>.md` | `workspace/rules/quality.md`, `workspace/rules/rules.md`, `workspace/templates/request.md`, `workspace/rules/agents/<name>.md` |
+| projects, a project's clone, `scripts/`, `docker/` | this repository and its clone in `tmp/work/` (`bash tests/caw-work.sh`); `workspace/scripts/`, `tests/`, `install.sh` |
+| `/merge`, `/request`, `/new-request`, `/profile` | `/caw-merge`, `/caw-request`, `/caw-new-request`, `/caw-profile` |
+| `CHANGELOG.md` | both changelogs, written only by `/caw-merge` |
+
+## CAW rules
+
+- The suites: `bash tests/check.sh --base <base> --i18n-pending`, `bash workspace/scripts/tests/<suite>/...`, the
+  `tests/test-*.sh` scenarios. No Docker copy, Bruno or screens here; Sonar only if the brief asks.
+- Mutation testing: only for Python of `workspace/scripts/` or `tests/` in the difference, in a copy made by
+  `python3 -I -B workspace/scripts/qa-copy.py copy <clone>` (it writes under `workspace/tmp/qa/`), removed after; bash
+  has no mutation tool: say so. A tool not installed: ask for the owner's authorization in `OPEN`.
+- A line that matches a company term: say "company term at <path>:<line>", never the line.
