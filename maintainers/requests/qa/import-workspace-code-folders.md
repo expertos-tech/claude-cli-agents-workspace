@@ -214,6 +214,14 @@ Done, by stage (work branch `feat/import-workspace-code-folders`):
   found: in a copied workspace the worktrees were read at the original), `0251a59` (the AC-12 proof again),
   `65f4a50` and `ff8c5db` (every ref of a POC or tool repository kept on `refs/imports/...`), `fcb9848` and `a94d38a`
   (the work clones of a POC or tool copied and their own branches kept).
+- The two security BLOCKERs of the merge review, fixed in `598bb5c` (BR-8d, BR-11): the links of a git folder (a
+  `.git` that is a link, a linked `hooks/` or `config`) are copied as files, never as links, and a `.git` link is a
+  repository for the scan, so no git command runs through it into the older workspace; a submodule's git folder is
+  disabled like the top one; a `.git` file of no repository is kept, pointed at the copy, made the copy's own `.git`
+  or moved aside; a folder taken as a project leaves the repositories and worktrees inside it to their own steps; a
+  last check after every copy fails the step when a git folder could still run or reach the older workspace; the
+  untracked `.env` and key files of a repository copied whole go to its `.git/info/exclude`. A third end-to-end suite,
+  `test-workspace-import-git.sh`.
 
 Decisions taken while running (the agent's, not asked): the manifest list widened (`requirements.txt`, `Pipfile`,
 `Makefile`, `CMakeLists.txt`, `settings.gradle`, `.fsproj`, `.vbproj`); a top `scripts/` and every instruction
