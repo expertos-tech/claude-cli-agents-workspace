@@ -27,6 +27,7 @@ tests/sync-env/test-sync-env.sh
 tests/run-tools/test-run-tools.sh
 tests/workspace-import/test-workspace-import.sh
 tests/workspace-import/test-workspace-import-folders.sh
+tests/workspace-import/test-workspace-import-git.sh
 tests/docker-network/test-docker-network.sh
 tests/playground/test-playground.sh
 "
@@ -538,6 +539,7 @@ suite_inputs() {
     tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
     tests/workspace-import/test-workspace-import-folders.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
+    tests/workspace-import/test-workspace-import-git.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }
 

@@ -63,7 +63,8 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    - **Pending work:** each repository is copied whole (every ref, stash, uncommitted, untracked and ignored file);
      per project, its worktrees and work clones copied to `projects/.imported/<project>/` (from "Copies of worktrees
      and work clones"), the branches that come into it, the worktrees not copied with why, and the hooks and settings
-     that run a command, disabled in the copies, as the pending-work requests will say.
+     that run a command (a submodule's too), disabled in the copies, and the links of a git folder, copied as files,
+     as the pending-work requests will say.
    - **What the copy lacks:** a workspace moved or copied from another machine (its worktrees are pointed at the
      copies, never in the older workspace), and the repositories with missing objects (a ref written while it was
      copied, a gone `alternates`): they come as they are, named.
@@ -101,7 +102,8 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
 7. **Summary.**
    1. Brought: each project with where it is and its branch, copied whole; its worktrees and work clones copied under
       `projects/.imported/`, and the branches added, each with its project; what was disabled in the copies (hooks,
-      settings that run a command), to restore by hand once read; what could not be brought for a missing object,
+      settings that run a command, a submodule's too; a `.git` file moved aside or made a folder of the copy), to
+      restore by hand once read; what could not be brought for a missing object,
       with why (its pending-work request says it too); each candidate taken, from the section "Applied" of the plan:
       where it is, how its history came (or why it did not), every other ref of its repository on local refs under
       `refs/imports/<kind>/<name>/` of `custom/` (with the count, and any not fetched), where its git folder,

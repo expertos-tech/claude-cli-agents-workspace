@@ -1064,7 +1064,8 @@ class BringTest(Base):
         self.assertTrue(Path(source, '.git/hooks/pre-commit').is_file())
         self.assertEqual(Path(source, '.git/worktrees/wt/gitdir').read_text(), os.path.join(self.old, 'wt/.git') + '\n')
         # No .git folder: nothing to do; a config git cannot read: no setting.
-        self.assertEqual(runner.standalone(self.old, source, 'x')['hooks'], [])
+        os.makedirs(os.path.join(self.old, 'empty'))
+        self.assertEqual(runner.standalone(os.path.join(self.old, 'empty'), source, 'x')['hooks'], [])
         self.fake.gits['config'] = (1, '')
         self.assertEqual(wi.command_settings(os.path.join(source, '.git/config')), [])
 
@@ -1518,6 +1519,208 @@ class ApplyStepsTest(Base):
             wi.taken_candidates(self.root, state, set())
         loose = wi.taken_candidates(self.root, state, set(), strict=False)
         self.assertNotEqual(loose['ops/a'], ('project', 'projects/billing/a'))
+
+
+class GitFolderTest(Base):
+    """BR-8d, BR-11: the git folders of a copy, with real git: the links of a git folder materialised, the git
+    folders of submodules read and disabled, the .git files of a copy contained, and the net that fails a step."""
+
+    def setUp(self):
+        """Real git, with no configuration of the machine."""
+        super().setUp()
+        for patcher in (
+            mock.patch.object(wi.subprocess, 'run', REAL_RUN),
+            mock.patch.dict(os.environ, {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1'}),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def git(self, *args):
+        """Runs real git, asserting success."""
+        REAL_RUN(['git', *args], check=True, capture_output=True)
+
+    def runner(self):
+        """An Apply on a minimal state."""
+        state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': [], 'work': [], 'moved_from': []}
+        return wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+
+    def test_copy_tree_materialises_the_links_of_a_git_folder(self):
+        """A .git that is a link, and links inside a git folder (a hooks folder, a config file), are copied as the
+        files and folders they name; one that resolves nowhere or loops is named, not copied; a link of the working
+        tree stays a link."""
+        source, store = os.path.join(self.old, 'app'), os.path.join(self.old, 'store/app.git')
+        self.write(store, 'HEAD', 'ref: refs/heads/main\n')
+        self.write(self.old, 'shared/hooks/pre-commit', '#!/bin/sh\n')
+        self.write(self.old, 'shared/app.config', '[core]\n')
+        os.symlink(os.path.join(self.old, 'shared/hooks'), os.path.join(store, 'hooks'))
+        os.symlink(os.path.join(self.old, 'shared/app.config'), os.path.join(store, 'config'))
+        os.symlink('/no/such/target', os.path.join(store, 'gone'))
+        os.symlink('..', os.path.join(store, 'loop'))
+        self.write(source, 'bin/run.sh', 'echo')
+        os.symlink('bin/run.sh', os.path.join(source, 'run'))
+        os.symlink(store, os.path.join(source, '.git'))
+        dest = os.path.join(self.root, 'projects/app')
+        made = wi.copy_tree(source, dest)
+        self.assertTrue(os.path.isdir(os.path.join(dest, '.git')) and not os.path.islink(os.path.join(dest, '.git')))
+        self.assertEqual(Path(dest, '.git/HEAD').read_text(), 'ref: refs/heads/main\n')
+        self.assertTrue(Path(dest, '.git/hooks/pre-commit').is_file())
+        self.assertFalse(os.path.islink(os.path.join(dest, '.git/hooks')))
+        self.assertFalse(os.path.islink(os.path.join(dest, '.git/config')))
+        self.assertEqual(sorted(made['links']), ['.git', '.git/config', '.git/hooks'])
+        self.assertEqual(sorted(made['unread']), ['.git/gone', '.git/loop'])
+        self.assertEqual(os.readlink(os.path.join(dest, 'run')), 'bin/run.sh')
+        # No link left to reach the older workspace; its hook is still to disable (standalone).
+        self.assertEqual(
+            wi.uncontained(self.root, dest), [(os.path.join(dest, '.git/hooks'), 'an active hooks folder')]
+        )
+        # The scan names the same links, before apply.
+        self.assertEqual(wi.git_links(os.path.join(source, '.git')), ['.git', '.git/config', '.git/gone',
+                                                                       '.git/hooks', '.git/loop'])  # fmt: skip
+        self.assertEqual(wi.runs_commands(os.path.join(source, '.git'))['hooks'], ['pre-commit'])
+
+    def test_the_git_folders_of_submodules_are_read_and_disabled(self):
+        """modules/<name>, at any depth (a name with a slash, a submodule of a submodule): their hooks and settings
+        that run a command named by the scan and disabled in the copy, as the top one's."""
+        source = os.path.join(self.old, 'acme')
+        self.git('init', '-q', source)
+        for rel in ('modules/libs/a', 'modules/libs/a/modules/b'):
+            git_dir = os.path.join(source, '.git', rel)
+            self.git('init', '-q', '--bare', git_dir)
+            self.write(git_dir, 'hooks/post-checkout', '#!/bin/sh\n')
+        self.git('config', '--file', os.path.join(source, '.git/modules/libs/a/config'), 'core.hooksPath', '/x')
+        self.assertEqual([rel for rel, _ in wi.git_dirs(os.path.join(source, '.git'))],
+                         ['', 'modules/libs/a', 'modules/libs/a/modules/b'])  # fmt: skip
+        facts = wi.runs_commands(os.path.join(source, '.git'))
+        self.assertEqual(facts['hooks'], ['modules/libs/a/hooks/post-checkout',
+                                          'modules/libs/a/modules/b/hooks/post-checkout'])  # fmt: skip
+        self.assertEqual(facts['settings'], ['core.hookspath'])
+        dest = os.path.join(self.root, 'projects/acme')
+        wi.copy_tree(source, dest)
+        self.assertNotEqual(wi.uncontained(self.root, dest), [])
+        done = self.runner().standalone(dest, source, 'projects/acme')
+        self.assertEqual(done['hooks'], facts['hooks'])
+        self.assertEqual(done['settings'], ['core.hookspath (.git/modules/libs/a/config)'])
+        self.assertTrue(Path(dest, '.git/modules/libs/a/modules/b/hooks.disabled-by-import/post-checkout').is_file())
+        self.assertEqual(wi.uncontained(self.root, dest), [])
+        self.assertTrue(Path(source, '.git/modules/libs/a/hooks/post-checkout').is_file())
+
+    def test_the_git_files_of_a_copy_are_contained(self):
+        """In a copy: a gitdir in this workspace kept; an absolute one into the copied folder pointed at its copy; a
+        git folder outside it made the copy's own .git (its core.worktree moved aside, its hooks disabled); a
+        worktree entry of a repository outside it moved aside; a gone one left as it is. The source is unchanged."""
+        source = os.path.join(self.old, 'apps')
+        self.git('init', '-q', os.path.join(source, 'mono'))
+        self.write(source, 'mono/kept/.git', 'gitdir: ../.git\n')
+        self.git('init', '-q', '--bare', os.path.join(source, 'store/inner.git'))
+        self.write(source, 'inner/.git', f'gitdir: {source}/store/inner.git\n')
+        outer = os.path.join(self.old, 'elsewhere/outer.git')
+        self.git('init', '-q', '--bare', outer)
+        self.git('config', '--file', os.path.join(outer, 'config'), 'core.worktree', '../../apps/outer')
+        self.write(outer, 'hooks/pre-commit', '#!/bin/sh\n')
+        self.write(source, 'outer/.git', f'gitdir: {outer}\n')
+        admin = os.path.join(self.old, 'main/.git/worktrees/wt')
+        self.write(admin, 'commondir', '../..\n')
+        self.write(admin, 'HEAD', 'ref: refs/heads/main\n')
+        self.write(source, 'wt/.git', f'gitdir: {admin}\n')
+        self.write(source, 'gone/.git', 'gitdir: /no/such/place/.git/worktrees/gone\n')
+        dest = os.path.join(self.root, 'projects/apps')
+        wi.copy_tree(source, dest)
+        self.assertEqual(sorted(p for p, _ in wi.uncontained(self.root, dest)),
+                         sorted(os.path.join(dest, r, '.git') for r in ('inner', 'outer', 'wt')))  # fmt: skip
+        facts = wi.blank_facts()
+        self.runner().contain(dest, source, facts)
+        self.assertEqual(Path(dest, 'mono/kept/.git').read_text(), 'gitdir: ../.git\n')
+        self.assertEqual(Path(dest, 'inner/.git').read_text(), 'gitdir: ../store/inner.git\n')
+        self.assertTrue(os.path.isdir(os.path.join(dest, 'outer/.git')))
+        self.assertEqual(Path(dest, 'outer/.git.disabled-by-import').read_text(), f'gitdir: {outer}\n')
+        self.assertTrue(Path(dest, 'outer/.git/hooks.disabled-by-import/pre-commit').is_file())
+        self.assertEqual(REAL_RUN(['git', 'config', '--file', os.path.join(dest, 'outer/.git/config'), 'core.worktree'],
+                                  capture_output=True).returncode, 1)  # fmt: skip
+        self.assertFalse(os.path.lexists(os.path.join(dest, 'wt/.git')))
+        self.assertTrue(Path(dest, 'wt/.git.disabled-by-import').is_file())
+        self.assertEqual(Path(dest, 'gone/.git').read_text(), 'gitdir: /no/such/place/.git/worktrees/gone\n')
+        self.assertEqual(facts['hooks'], ['outer/.git/hooks/pre-commit'])
+        self.assertEqual(sorted(g.split(':')[0] for g in facts['gitdirs']), ['inner/.git', 'outer/.git', 'wt/.git'])
+        self.assertEqual(wi.uncontained(self.root, dest), [])
+        self.assertEqual(Path(source, 'outer/.git').read_text(), f'gitdir: {outer}\n')
+        self.assertTrue(Path(outer, 'hooks/pre-commit').is_file())
+
+    def test_the_net_fails_a_step_naming_each_path(self):
+        """Each way a git folder of a copy could still run or reach the older workspace is named by its path, and
+        the step fails; nothing of a file's content is shown."""
+        outside = os.path.join(self.old, 'repo')
+        self.git('init', '-q', outside)
+        dest = os.path.join(self.root, 'projects/x')
+        self.git('init', '-q', dest)
+        git_dir = os.path.join(dest, '.git')
+        self.write(git_dir, 'hooks/pre-commit', 'secret-looking-text\n')
+        self.git('config', '--file', os.path.join(git_dir, 'config'), 'core.fsmonitor', 'secret-looking-text')
+        self.git('config', '--file', os.path.join(git_dir, 'config'), 'core.worktree', outside)
+        self.write(git_dir, 'objects/info/alternates', os.path.join(outside, '.git/objects') + '\n')
+        self.write(git_dir, 'commondir', os.path.join(outside, '.git') + '\n')
+        self.write(git_dir, 'worktrees/wt/gitdir', os.path.join(outside, '.git') + '\n')
+        os.symlink(os.path.join(outside, '.git/HEAD'), os.path.join(git_dir, 'ORIG_HEAD'))
+        self.write(dest, 'sub/.git', f'gitdir: {outside}/.git\n')
+        found = {(os.path.relpath(p, dest), why) for p, why in wi.uncontained(self.root, dest)}
+        self.assertEqual(found, {
+            ('.git/hooks', 'an active hooks folder'),
+            ('.git/config', 'a setting that runs a command'),
+            ('.git/config', 'a core.worktree outside this workspace'),
+            ('.git/objects/info/alternates', 'an alternates'),
+            ('.git/commondir', 'a commondir outside this workspace'),
+            ('.git/worktrees/wt/gitdir', 'a worktree entry outside this workspace'),
+            ('.git/ORIG_HEAD', 'a link that resolves outside this workspace'),
+            ('sub/.git', 'a gitdir outside this workspace'),
+        })  # fmt: skip
+        with self.assertRaises(wi.StepFailed) as raised:
+            self.runner().contained(dest)
+        self.assertIn('projects/x/.git/hooks: an active hooks folder', str(raised.exception))
+        self.assertIn('and 3 more', str(raised.exception))
+        self.assertNotIn('secret-looking-text', str(raised.exception))
+        self.assertEqual(wi.uncontained(self.root, os.path.join(self.root, 'tmp')), [])
+
+    def test_a_copy_the_net_refuses_is_removed(self):
+        """A step whose copy the net finds not contained fails with the path, and what it made is removed."""
+        source = os.path.join(self.old, 'projects/api')
+        self.git('init', '-q', source)
+        runner = self.runner()
+        runner.state.update(worktrees=[])
+        found = [(os.path.join(self.root, 'projects/api/.git/hooks'), 'an active hooks folder')]
+        with mock.patch.object(wi, 'uncontained', return_value=found):
+            with self.assertRaisesRegex(wi.StepFailed, r'BR-8d.*projects/api/\.git/hooks: an active hooks folder'):
+                runner.step_copy({'kind': 'copy', 'repo': 'projects/api', 'dest': 'api'})
+        self.assertFalse(os.path.lexists(os.path.join(self.root, 'projects/api')))
+        self.assertNotIn('projects/api', runner.state.get('copied', {}))
+
+    def test_untracked_secret_files_of_a_repository_copied_go_to_its_exclude(self):
+        """The untracked files of a copy that its ignore rules leave visible and that are never committed by name
+        (.env, a key) are listed in its .git/info/exclude; an ignored one and any other file are not."""
+        dest = os.path.join(self.root, 'projects/api')
+        self.git('init', '-q', dest)
+        for name in ('.env', 'certs/server.key', '.env.local', 'notes.txt', '.env.example'):
+            self.write(dest, name, 'x')
+        self.write(dest, '.gitignore', '.env.local\n')
+        self.assertEqual(self.runner().exclude_secrets(dest, 'projects/api'), ['.env', 'certs/server.key'])
+        self.assertIn('/.env\n/certs/server.key\n', Path(dest, '.git/info/exclude').read_text())
+        status = REAL_RUN(['git', '-C', dest, 'status', '--porcelain', '-uall'], capture_output=True, text=True).stdout
+        self.assertNotIn('.env\n', status)
+        self.assertIn('notes.txt', status)
+        self.assertEqual(self.runner().exclude_secrets(os.path.join(self.root, 'tmp'), 'tmp'), [])
+
+    def test_what_a_copy_does_with_a_git_file_is_known_at_scan(self):
+        """git_file_facts: none, gone, worktree, or a git folder with its hooks and settings."""
+        self.write(self.old, 'a/.git', 'not a pointer\n')
+        self.write(self.old, 'b/.git', 'gitdir: ../gone\n')
+        self.write(self.old, 'main/.git/worktrees/c/commondir', '../..\n')
+        self.write(self.old, 'c/.git', 'gitdir: ../main/.git/worktrees/c\n')
+        self.git('init', '-q', '--bare', os.path.join(self.old, 'store/d.git'))
+        self.write(self.old, 'store/d.git/hooks/pre-push', '#!/bin/sh\n')
+        self.write(self.old, 'd/.git', 'gitdir: ../store/d.git\n')
+        self.assertEqual(wi.git_file_facts(self.old, 'a'), {'gitdir': 'none'})
+        self.assertEqual(wi.git_file_facts(self.old, 'b'), {'gitdir': 'gone'})
+        self.assertEqual(wi.git_file_facts(self.old, 'c'), {'gitdir': 'worktree'})
+        self.assertEqual(wi.git_file_facts(self.old, 'd'), {'gitdir': 'git', 'hooks': ['pre-push'], 'settings': [],
+                                                            'links': []})  # fmt: skip
 
 
 class Fixture(Base):
