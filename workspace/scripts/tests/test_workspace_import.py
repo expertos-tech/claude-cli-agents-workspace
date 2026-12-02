@@ -40,6 +40,11 @@ class Facts:
         self.remotes = remotes if remotes is not None else {}
         self.worktrees, self.stashes = worktrees, stashes
         self.count, self.log, self.filters, self.ignored, self.tracked = '1', 'abc1234 change', '', '', ''
+        self.untracked, self.ignored_files = '', ''
+
+
+# The git commands that write in a repository of this workspace (a new project, the custom layer): done, with no output.
+WRITES = frozenset({'init', 'symbolic-ref', 'fetch', 'checkout', 'ls-files', 'diff', 'update-ref', 'mktree', 'log'})
 
 
 class FakeRun:
@@ -54,6 +59,8 @@ class FakeRun:
         """(code, output) of a git command line."""
         path = args[args.index('-C') + 1] if '-C' in args else None
         rest = args[args.index('-C') + 2 :] if '-C' in args else args[1:]
+        while rest[0] == '-c':
+            rest = rest[2:]
         sub = rest[0]
         if sub == 'rev-parse' and '--show-toplevel' in rest:
             return (0, self.toplevel + '\n') if self.toplevel else (128, '')
@@ -64,7 +71,7 @@ class FakeRun:
             return (self.add_rc if sub == 'add' else self.commit_rc), ''
         facts = self.facts.get(path)
         if facts is None:
-            return 128, ''
+            return (0, '') if sub in WRITES else (128, '')
         return self.answer(facts, sub, rest)
 
     def answer(self, facts, sub, rest):
@@ -81,7 +88,12 @@ class FakeRun:
         if sub == 'for-each-ref':
             return 0, ''.join(f'refs/heads/{n}\0{s}\0{u}\0{t}\n' for n, s, u, t in facts.branches)
         if sub == 'check-ignore':
-            return (0, facts.ignored) if facts.ignored else (1, '')
+            asked = {a.rstrip('/') for a in rest[1:] if a not in ('-q', '--')}
+            lines = facts.ignored.splitlines()
+            hits = sorted(a for a in asked if any(a == line or a.startswith(line + '/') for line in lines))
+            return (0, ''.join(h + '\n' for h in hits)) if hits else (1, '')
+        if sub == 'ls-files' and '-o' in rest:
+            return 0, facts.ignored_files if '-i' in rest else facts.untracked
         if sub == 'ls-files':
             return 0, facts.tracked
         if sub == 'rev-list':
@@ -92,6 +104,8 @@ class FakeRun:
             return 0, 'x\n' * facts.stashes
         if sub == 'worktree':
             return 0, facts.worktrees
+        if sub in ('mktree', 'commit-tree'):
+            return 0, OTHER + '\n'
         return 128, ''
 
     def __call__(self, argv, **kwargs):
@@ -376,6 +390,7 @@ class EmptyTest(Base):
         self.repo('notes', remotes={'origin': origin('notes')})
         code, out = self.main('scan', self.old)
         self.assertEqual(code, 0, out)
+        self.answer('C-1', 'leave')
         self.answer('R-1', 'data')
         code, out = self.main('plan')
         self.assertEqual(code, 0, out)
@@ -645,6 +660,272 @@ class RoundsTest(Base):
         self.assertIn('round of POCs: answer --kind poc <id>...', out)
 
 
+class RepoCandidateTest(Base):
+    """BR-4: a repository outside the projects folder, not in scratch, is a candidate of the rounds."""
+
+    def setUp(self):
+        """The older workspace is a repository; lab/acme-poc a repository of its own with a clone; .cache/sdk one in
+        scratch."""
+        super().setUp()
+        self.repo('.')
+        self.repo('lab/acme-poc', remotes={'origin': origin('acme-poc')}, branches=[('main', SHA, '', '')])
+        self.fake.facts[os.path.join(self.old, 'lab/acme-poc')].count = '3'
+        self.write(self.old, 'lab/acme-poc/probe.py', 'x')
+        self.repo('tmp/acme-poc-clone', remotes={'origin': origin('acme-poc')})
+        self.repo('.cache/sdk', remotes={'origin': origin('sdk')})
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+
+    def test_a_repository_is_asked_in_the_rounds_with_its_evidence(self):
+        """C-n with its commits, branches and remote; the one in scratch stays R-n with project among its answers."""
+        questions = self.questions()
+        poc = self.ids('C')['lab/acme-poc']
+        self.assertEqual(sorted(questions), sorted([poc, 'R-1']))
+        self.assertEqual(questions['R-1']['allowed'], ['project', 'data', 'backlog'])
+        self.assertIn('.cache/sdk', questions['R-1']['evidence']['repository'])
+        evidence = questions[poc]['evidence']
+        self.assertTrue(evidence['repository'])
+        self.assertEqual(evidence['branches'], ['main'])
+        self.assertEqual(
+            questions[poc]['line'],
+            'a git repository of its own, 3 commit(s) on main, 1 branch(es): main, remote '
+            'https://git.example.com/acme/acme-poc.git; 1 file(s), 1 B; .py:1',
+        )
+
+    def test_taken_as_a_poc_it_goes_to_the_custom_layer_with_its_history(self):
+        """A POC: custom/pocs/<name>, its history by git subtree add, then its files; its clone is not brought."""
+        poc = self.ids('C')['lab/acme-poc']
+        self.answer('R-1', 'data')
+        self.answer('--kind', 'poc', poc)
+        self.answer('--kind', 'tool')
+        self.answer('--kind', 'project')
+        self.assertEqual(self.questions(), {})
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        self.assertIn('| `lab/acme-poc/` | brought (poc) | a repository, to `custom/pocs/acme-poc` |', plan)
+        self.assertIn('| poc | `custom/pocs/acme-poc` | its history (3 commit(s) of its HEAD) under that folder', plan)
+        self.assertIn(
+            '| `tmp/acme-poc-clone/` | left behind | a work clone of `lab/acme-poc`, which comes as a poc |', plan
+        )
+        self.assertEqual([s['kind'] for s in self.state()['steps']], ['subtree', 'files', 'commit'])
+        self.assert_accounted()
+
+    def test_left_by_the_rounds_it_is_data_or_backlog_and_a_project_is_brought_as_one(self):
+        """Taken by no round: R-n with data or backlog only; an adjustment to project opens its destination (P-n)."""
+        poc = self.ids('C')['lab/acme-poc']
+        self.answer('R-1', 'data')
+        for kind in wi.ROUNDS:
+            self.answer('--kind', kind)
+        questions = self.questions()
+        self.assertEqual(questions['R-2']['allowed'], ['data', 'backlog'])
+        code, out = self.main('answer', 'R-2', 'project')
+        self.assertIn('project is not an answer of R-2', out)
+        self.answer('R-2', 'data')
+        self.main('plan')
+        self.assertIn('| `lab/acme-poc/` | own | data of the older workspace |', self.plan_text())
+        self.answer(poc, 'project')
+        questions = self.questions()
+        self.assertEqual(sorted(questions), ['P-1'])
+        self.assertEqual(questions['P-1']['evidence']['proposal'], 'acme-poc')
+        self.answer('P-1', 'acme-poc')
+        self.main('plan')
+        plan = self.plan_text()
+        self.assertIn('| `lab/acme-poc/` | brought (project) | a repository, into `projects/acme-poc` |', plan)
+        self.assertIn('| `tmp/acme-poc-clone/` | brought (work clone) |', plan)
+        self.assertEqual([s['kind'] for s in self.state()['steps']][0], 'bring')
+        self.assert_accounted()
+
+    def test_a_destination_the_custom_layer_ignores_is_refused_at_plan(self):
+        """custom/pocs/.gitignore keeps excluded POCs out: plan names the question to answer again."""
+        poc = self.ids('C')['lab/acme-poc']
+        self.answer('R-1', 'data')
+        self.answer(poc, 'poc')
+        custom = os.path.join(self.root, 'custom')
+        self.fake.toplevel = custom
+        self.fake.facts[custom] = Facts()
+        self.fake.facts[custom].ignored = 'pocs/acme-poc\n'
+        code, out = self.main('plan')
+        self.assertEqual(code, 1)
+        self.assertIn(
+            f'custom/pocs/acme-poc is ignored by the custom layer (its .gitignore keeps it out): answer {poc}', out
+        )
+
+
+class SelectionTest(Base):
+    """BR-8: the files brought, by names and git listings; what is never brought, never opened."""
+
+    def build(self):
+        """A folder with code, a .env, a key, a node_modules, a link, a FIFO and an .env.example."""
+        for rel in ('deploy.sh', '.env.example', 'lib/util.py', 'node_modules/m/index.js', 'dist/app.js'):
+            self.write(self.old, f'ops/deploy/{rel}', 'x')
+        self.write(self.old, 'ops/deploy/.env', 'TOKEN=value')
+        self.write(self.old, 'ops/deploy/id_rsa', 'key')
+        os.symlink('deploy.sh', os.path.join(self.old, 'ops/deploy/run'))
+        os.mkfifo(os.path.join(self.old, 'ops/deploy/pipe'))
+        return {'path': 'ops/deploy'}
+
+    def test_with_no_root_repository_every_file_but_the_kinds_never_brought(self):
+        """A walk: .env and key named, build folders counted, a FIFO not a file; .env.example and links come."""
+        item = self.build()
+        state = {'source': self.old, 'root_repo': False}
+        chosen = wi.select_files(state, item)
+        self.assertEqual(chosen['files'], ['.env.example', 'deploy.sh', 'lib/util.py', 'run'])
+        self.assertEqual(chosen['why'], 'the older workspace is no git repository')
+        left = chosen['left']
+        self.assertEqual(left['env'], {'count': 1, 'names': ['.env']})
+        self.assertEqual(left['secret-name'], {'count': 1, 'names': ['id_rsa']})
+        self.assertEqual(left['build']['count'], 2)
+        self.assertEqual(left['special']['count'], 1)
+        self.assertEqual(
+            wi.left_text(left), '1 .env file(s) (`.env`); 1 key, certificate or credential file(s) (`id_rsa`); 2 '
+            'build, data or dependency folder(s); 1 not a regular file (a pipe, a socket, a device)'
+        )  # fmt: skip
+
+    def test_with_a_root_repository_what_it_tracks_plus_what_it_neither_tracks_nor_ignores(self):
+        """git lists them; what it ignores is left out (an ignored .env said as a .env); a folder it ignores as a
+        whole is walked."""
+        item = self.build()
+        self.repo('.')
+        facts = self.fake.facts[self.old]
+        facts.tracked = 'ops/deploy/deploy.sh\0ops/deploy/gone.sh\0'
+        facts.untracked = 'ops/deploy/lib/util.py\0ops/deploy/node_modules/m/index.js\0ops/deploy/inner/\0'
+        facts.ignored_files = 'ops/deploy/.env\0ops/deploy/debug.log\0ops/deploy/dist/\0'
+        state = {'source': self.old, 'root_repo': True}
+        chosen = wi.select_files(state, item)
+        self.assertEqual(chosen['files'], ['deploy.sh', 'lib/util.py'])
+        self.assertIsNone(chosen['why'])
+        self.assertEqual(chosen['left']['env']['names'], ['.env'])
+        self.assertEqual(chosen['left']['ignored']['count'], 1)
+        self.assertEqual(chosen['left']['build']['count'], 2)
+        facts.ignored = 'ops\n'
+        self.assertEqual(wi.select_files(state, item)['why'], "the older workspace's repository ignores it")
+
+    def test_a_dotenv_and_a_key_are_never_opened_nor_copied(self):
+        """AC-7: no open of a .env or a key, from the selection to the copies of the secret scan."""
+        item = self.build()
+        opened, real_open = [], open
+
+        def spy(path, *args, **kwargs):
+            """Records each path opened."""
+            opened.append(str(path))
+            return real_open(path, *args, **kwargs)
+
+        state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': []}
+        runner = wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+        work = os.path.join(self.root, 'tmp', 'work')
+        with mock.patch('builtins.open', spy):
+            chosen = wi.select_files(state, item)
+            brought, hits, unread = runner.stage(work, os.path.join(self.old, 'ops/deploy'), chosen['files'])
+        self.assertFalse([p for p in opened if p.endswith(('/.env', '/id_rsa'))], opened)
+        self.assertEqual((brought, hits, unread), (['.env.example', 'deploy.sh', 'lib/util.py', 'run'], [], []))
+        self.assertTrue(os.path.islink(os.path.join(work, 'files/run')))
+        self.assertFalse(os.path.lexists(os.path.join(work, 'files/.env')))
+
+
+class BringTest(Base):
+    """The steps that bring a candidate, with git faked: the secret scan of its files, the history check, the index
+    row, what the plan says."""
+
+    def runner(self):
+        """An Apply on a minimal state."""
+        state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': []}
+        return wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+
+    def test_a_file_with_a_secret_is_not_brought_and_is_named(self):
+        """The core's patterns, then validate.sh by halves: each file with a secret is found and left out."""
+        names = [f'f{n}.txt' for n in range(5)]
+        for name in names:
+            self.write(self.old, f'src/{name}', 'LEAKED' if name in ('f1.txt', 'f4.txt') else 'clean')
+        self.write(self.old, 'src/key.txt', 'id AKIA' + 'ABCDEFGHIJKLMNOP')
+        calls = []
+
+        def validate(argv):
+            """Fails secrets when a listed file holds LEAKED."""
+            listed = Path(argv[argv.index('--files') + 1]).read_text().split()
+            calls.append(listed)
+            return (1, 'FAIL secrets') if any('LEAKED' in Path(self.root, n).read_text() for n in listed) else (0, '')
+
+        self.fake.scripts['scripts/validate.sh --path'] = (validate, None)
+        work = os.path.join(self.root, 'tmp', 'w')
+        brought, hits, unread = self.runner().stage(work, os.path.join(self.old, 'src'), [*names, 'key.txt'])
+        self.assertEqual(hits, ['f1.txt', 'f4.txt', 'key.txt'])
+        self.assertEqual(brought, ['f0.txt', 'f2.txt', 'f3.txt'])
+        self.assertEqual(unread, [])
+        self.assertFalse(os.path.exists(os.path.join(work, 'files/f1.txt')))
+        self.assertEqual(calls[0], [f'tmp/w/files/{n}' for n in names])
+        os.chmod(os.path.join(self.old, 'src/f0.txt'), 0)
+        if not os.access(os.path.join(self.old, 'src/f0.txt'), os.R_OK):
+            self.assertEqual(self.runner().stage(os.path.join(self.root, 'tmp', 'v'), os.path.join(self.old, 'src'),
+                                                 ['f0.txt'])[2], ['f0.txt'])  # fmt: skip
+
+    def test_a_history_with_a_file_never_brought_or_a_secret_does_not_come(self):
+        """A .env ever held: its name, no scan; the scan of its commits failing: a secret; not running: StepFailed."""
+        runner, repo = self.runner(), os.path.join(self.root, 'tmp', 'h')
+        os.makedirs(repo)
+        self.fake.facts[repo] = Facts()
+        self.fake.facts[repo].log = 'app.py\0config/.env\0'
+        self.assertIn('its history holds 1 file(s) never brought', runner.history_secret(repo, 'refs/heads/import'))
+        self.assertIn('`config/.env`', runner.history_secret(repo, 'refs/heads/import'))
+        self.fake.facts[repo].log = 'app.py\0'
+        self.fake.refs[(repo, 'refs/heads/import')] = SHA
+        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (0, '')
+        self.assertIsNone(runner.history_secret(repo, 'refs/heads/import'))
+        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (1, 'aiwp: refused: a secret in the commits above')
+        self.assertEqual(runner.history_secret(repo, 'refs/heads/import'), 'a secret in its history (the secret scan '
+                         'of its commits)')  # fmt: skip
+        self.fake.scripts['scripts/aiwp-cmds.sh _scan-range'] = (1, 'aiwp: refused: the secret scan did not run')
+        with self.assertRaisesRegex(wi.StepFailed, 'could not run'):
+            runner.history_secret(repo, 'refs/heads/import')
+
+    def test_the_index_row_as_init_repo_writes_it(self):
+        """Made when missing; below the last row of the first table; once per name."""
+        runner = self.runner()
+        os.makedirs(os.path.join(self.root, 'custom/pocs'))
+        self.assertEqual(runner.index_row('poc', 'acme-poc'), 'custom/pocs/README.md')
+        runner.index_row('poc', 'acme-poc')
+        text = Path(self.root, 'custom/pocs/README.md').read_text()
+        self.assertTrue(text.endswith('| --- | --- | --- |\n| acme-poc | poc | |\n'))
+        self.write(self.root, 'custom/tools/README.md', '# Tools\n\n| Item | Type | Goal |\n| --- | --- | --- |\n'
+                   '| old | tool | x |\n\nNotes after the table.\n')  # fmt: skip
+        runner.index_row('tool', 'billing-tool')
+        self.assertIn('| old | tool | x |\n| billing-tool | tool | |\n\nNotes after', Path(
+            self.root, 'custom/tools/README.md').read_text())  # fmt: skip
+
+    def test_overlay_keeps_a_build_folder_and_a_file_left_out_and_removes_one_gone(self):
+        """Over a history: a file gone from the source is removed; one in dist/ or left out stays as committed."""
+        dest, staged, source = (os.path.join(self.root, 'tmp', n) for n in ('dest', 'staged', 'source'))
+        for rel in ('a.txt', 'gone.txt', 'dist/app.js', 'secret.txt'):
+            self.write(dest, rel, 'old')
+        self.write(staged, 'a.txt', 'new')
+        self.write(staged, 'b.txt', 'new')
+        self.write(source, 'secret.txt', 'LEAKED')
+        wi.overlay(dest, staged, ['a.txt', 'b.txt'], ['a.txt', 'gone.txt', 'dist/app.js', 'secret.txt'], source)
+        self.assertEqual(Path(dest, 'a.txt').read_text(), 'new')
+        self.assertTrue(Path(dest, 'b.txt').is_file() and Path(dest, 'dist/app.js').is_file())
+        self.assertFalse(Path(dest, 'gone.txt').exists())
+        self.assertEqual(Path(dest, 'secret.txt').read_text(), 'old')
+
+    def test_what_the_plan_says_of_each_history(self):
+        """The plan's words for each way a history comes, and for what apply did."""
+        state = {'source': self.old, 'root_repo': True}
+        self.assertEqual(wi.history_plan(state, {'path': 'a', 'repo': True, 'commits': 3}, 'poc')['how'], 'subtree')
+        self.assertEqual(wi.history_plan(state, {'path': 'a', 'repo': True, 'damage': True}, 'tool')['how'], 'files')
+        self.assertEqual(wi.history_plan(state, {'path': 'a', 'repo': True, 'commits': None}, 'tool')['how'], 'files')
+        self.assertEqual(wi.history_plan(state, {'path': 'a', 'tracked': 2, 'commits': 5}, 'tool')['how'], 'files')
+        self.assertEqual(wi.history_plan(state, {'path': 'a', 'tracked': 2, 'commits': 5}, 'project'),
+                         {'how': 'split', 'commits': 5, 'why': None})  # fmt: skip
+        self.assertIn('does not track it', wi.history_plan(state, {'path': 'a', 'tracked': 0}, 'project')['why'])
+        self.assertIn('could not be read', wi.history_plan(state, {'path': 'a', 'tracked': None}, 'project')['why'])
+        self.assertIn('no git repository', wi.history_plan({'root_repo': False}, {'path': 'a'}, 'project')['why'])
+        line = wi.applied_line(self.old, 'a', {'dest': 'projects/a', 'history': 'commit', 'committed': False,
+                                               'why': 'x', 'files': 0, 'left': {}})  # fmt: skip
+        self.assertIn('no commit, no file, with no history: x; 0 file(s) brought', line)
+        line = wi.applied_line(self.old, 'a', {'dest': 'custom/pocs/a', 'history': 'subtree', 'commits': None})
+        self.assertIn('commits that could not be counted of its HEAD', line)
+        self.assertNotIn('file(s) brought', line)
+
+
 class Fixture(Base):
     """An older workspace: itself a repository, projects/billing-api with a worktree and a detached one, a nested
     repository, a work clone, a data repository, a code folder with no git, a covered tool, a backlog and rules."""
@@ -684,7 +965,9 @@ class Fixture(Base):
             branch=None,
             head=OTHER,
         )
+        # The older workspace's repository ignores it: scratch, so asked as a repository (R-n), never in the rounds.
         self.repo('Notes Repo', remotes={'origin': origin('notes')})
+        self.fake.facts[self.old].ignored = 'Notes Repo\n'
         self.write(self.old, 'Notes Repo/README.md', '# Prompts and notes\n')
         self.write(self.old, 'tools/acme-cli/package.json', '{}')
         self.write(self.old, 'tools/acme-cli/.env', 'TOKEN=value')
@@ -847,7 +1130,7 @@ class AnswerTest(Fixture):
         plan = Path(self.root, self.state()['plan']).read_text()
         self.assertIn('billing-api`: a project not imported (skip)', plan)
         self.assertIn('which is not imported', plan)
-        self.assertIn('taken as a tool, to `custom/tools/acme-cli`', plan)
+        self.assertIn(f'| `{self.old}/tools/acme-cli` | tool | `custom/tools/acme-cli` | its files', plan)
 
     def test_two_projects_in_one_destination_and_a_backlog_item_about_no_project(self):
         """plan refuses both, naming the question to answer again."""
@@ -880,6 +1163,7 @@ class OlderLayoutTest(Fixture):
         self.write(self.old, '.history/backups/package.json', '{}')
         self.write(self.old, 'scratch/probes/package.json', '{}')
         self.write(self.old, 'projects/no-repo/package.json', '{"name": "no-repo"}')
+        # Notes Repo is no scratch here: a candidate of the rounds, left by them, then asked data or backlog.
         self.fake.facts[self.old].ignored = 'scratch/probes\n'
         gitdir = os.path.join(self.old, 'projects/billing-api/.git/worktrees/old')
         self.write(self.old, 'worktrees/old/.git', f'gitdir: {gitdir}\n')
@@ -925,9 +1209,13 @@ class OlderLayoutTest(Fixture):
     def test_a_backlog_repository_and_orphans_in_the_plan(self):
         """R backlog: its markdown files are B questions; the orphans go to the pending work, never fetched."""
         self.scan()
+        ids = self.ids('C')
+        self.assertNotIn('R-1', self.questions())
+        self.answer(ids['tools/acme-cli'], 'tool')
+        self.answer(ids['projects/no-repo'], 'project')
+        self.answer(ids['Notes Repo'], 'leave')
+        self.assertEqual(self.questions()['R-1']['allowed'], ['data', 'backlog'])
         self.answer('R-1', 'backlog')
-        self.answer('C-1', 'tool')
-        self.answer('C-2', 'project')
         files = {q['evidence']['file']: qid for qid, q in self.questions().items() if q['kind'] == 'B'}
         self.assertIn(os.path.join(self.old, 'Notes Repo/drafts/pdf.md'), files)
         self.assertIn(os.path.join(self.old, 'Notes Repo/backlog/x.md'), files)
@@ -940,7 +1228,7 @@ class OlderLayoutTest(Fixture):
         scratch = 'Scratch of the older workspace: 2 code folder(s) with no git under `.history/`, `scratch/`'
         self.assertIn(scratch, plan)
         self.assertIn('Notes Repo`: the backlog of the older workspace', plan)
-        self.assertIn('  - its own instruction files, part of it: `hooks/`', plan)
+        self.assertIn('/projects/no-repo`: its own instruction files come with it, as files: `hooks/`', plan)
         self.assertFalse(any(s.get('source', '').endswith(('/old', '/moved')) for s in self.state()['steps']))
         self.main('skip', 'billing-api')
         self.main('plan')
@@ -972,7 +1260,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('Stashes: 1', plan)
         self.assertIn('Changed files: `draft.txt`', plan)
         self.assertIn('Dropped', plan)
-        self.assertIn('taken as a project, to `projects/acme-cli`', plan)
+        self.assertIn(f'| `{self.old}/tools/acme-cli` | project | `projects/acme-cli` | one commit', plan)
         self.assertIn('covered by `tools/observability` of this workspace (its name)', plan)
         self.assertIn('(most of its files)', plan)
         self.assertIn('a .git file of no repository', plan)
@@ -1054,7 +1342,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('a work clone of', plan)
         self.assertIn('worktrees/wt`: a worktree of', plan)
         steps = self.state()['steps']
-        self.assertEqual([s['kind'] for s in steps], ['bring', 'commit'])
+        self.assertEqual([s['kind'] for s in steps], ['bring', 'files', 'commit'])
         self.assertEqual(steps[0]['dest'], 'billing-api/nested')
         code, out = self.main('include', 'billing-api')
         self.assertEqual(code, 0, out)

@@ -23,6 +23,14 @@ W=""
 OLD=""
 REMOTES=""
 TODAY="$(date +%Y-%m-%d)"
+# The secret scan of a history (scripts/aiwp-cmds.sh _scan-range) with no Docker: a commit that holds LEAKED fails it.
+cat >"$BASE/scan-history.sh" <<'STUB'
+#!/usr/bin/env bash
+# shellcheck disable=SC2086
+if git -C "$1" log -p $2 | grep -q LEAKED; then echo "leaks found: 1"; exit 1; fi
+STUB
+chmod +x "$BASE/scan-history.sh"
+export AIWP_SECRETS_CMD="$BASE/scan-history.sh"
 # The value of the .env files of the older workspace: it must reach no file of the workspace.
 ENV_VALUE="acme-env-value-7Qx2Lm9Zr4"
 
@@ -353,7 +361,10 @@ test_ac4_and_ac9_the_rounds_and_an_adjustment() {
   accounted
   imp apply --yes
   rc_is 0
-  [ ! -e "$W/custom/tools/foxtrot" ] && [ ! -e "$W/projects/echo" ]; check "candidates recorded, not brought yet" $?
+  [ -f "$W/custom/tools/foxtrot/main.py" ] && [ -f "$W/custom/pocs/alpha/main.py" ]; check "POCs and tools brought" $?
+  eq "the project taken" "$W/projects/echo" "$(git -C "$W/projects/echo" rev-parse --show-toplevel)"
+  file_has "$W/custom/tools/README.md" "| foxtrot | tool | |"
+  file_has "$W/custom/pocs/README.md" "| alpha | poc | |"
 }
 
 test_scan_reads_the_older_workspace_and_asks_only_judgement() {
@@ -400,7 +411,7 @@ test_ac1_to_ac6_the_import_brings_projects_branches_and_requests() {
   file_has "$plan" "$OLD/rules/\`: an instruction file"
   file_has "$plan" "$OLD/.claude/\`: an instruction file"
   file_has "$plan" "$OLD/notes\`: data of the older workspace"
-  file_has "$plan" "\`$OLD/tools/acme-cli\`: taken as a project, to \`projects/acme-cli\`: this version of apply does not bring it"
+  file_has "$plan" "| \`$OLD/tools/acme-cli\` | project | \`projects/acme-cli\` | one commit \"import from the older workspace\": the older workspace's repository does not track it |"
   file_has "$plan" "$OLD/tools/observability\`: covered by \`tools/observability\` of this workspace (its name)"
   file_has "$plan" "$OLD/extras/dashboards\`: covered by \`tools/observability\` of this workspace (most of its files)"
   file_has "$plan" "the older workspace itself"
@@ -420,8 +431,12 @@ test_ac1_to_ac6_the_import_brings_projects_branches_and_requests() {
   eq "branch never pushed" "$(git -C "$OLD/projects/reports" rev-parse feat/never-pushed)" \
     "$(git -C "$W/projects/reports" rev-parse -q --verify refs/heads/feat/never-pushed)"
   eq "nothing pushed" "$before_refs" "$(remote_refs)"
-  [ ! -e "$W/projects/notes" ] && [ ! -e "$W/projects/acme-cli" ] && [ ! -e "$W/projects/observability" ]
-  check "AC-4: data, code folders and tools not brought" $?
+  [ ! -e "$W/projects/notes" ] && [ ! -e "$W/projects/observability" ]
+  check "AC-4: data and the tools this workspace covers not brought" $?
+  # The code folder taken as a project: a new repository, one commit, no remote, its .env files left out.
+  eq "the code folder taken as a project" "1" "$(git -C "$W/projects/acme-cli" rev-list --count main)"
+  eq "its files" "index.js package.json" "$(git -C "$W/projects/acme-cli" ls-files | tr '\n' ' ' | sed 's/ $//')"
+  eq "no remote" "" "$(git -C "$W/projects/acme-cli" remote)"
   # AC-2: the worktree's branch, and import/<worktree-name> at the detached HEAD.
   eq "worktree branch" "$(git -C "$OLD/projects/billing-api" rev-parse feat/wt)" \
     "$(git -C "$W/projects/billing-api" rev-parse -q --verify refs/heads/feat/wt)"
@@ -526,14 +541,17 @@ test_apply_resumes_after_a_failed_step() {
   OUT="$(cd "$W" && VALIDATE_RC=2 python3 -I -B scripts/workspace-import.py apply --yes 2>&1)"
   RC=$?
   rc_is 1
-  has "failed: the secret scan of the backlog items kept"
+  # The first scan is the one of the files of the code folder taken as a project.
+  has "failed: the new repository projects/acme-cli of tools/acme-cli: the secret scan could not run"
   has "apply --yes again resumes from this step"
   [ -d "$W/projects/billing-api/.git" ]; check "steps before it done" $?
+  [ ! -e "$W/projects/acme-cli" ]; check "nothing left of the failed step" $?
   imp status
-  has "next step: the secret scan of the backlog items kept (failed:"
+  has "next step: the new repository projects/acme-cli of tools/acme-cli (failed:"
   imp apply --yes
   rc_is 0
   hasnt "done: bring"
+  has "done: the new repository projects/acme-cli"
   has "done: the secret scan"
   has "import applied"
 }
@@ -726,7 +744,7 @@ test_a_branch_already_on_the_remote_is_no_pending_work_and_scratch_is_no_rule() 
   file_has "$plan" "| \`.history/\` | scratch | a dot folder |"
   ! grep -qF "$OLD/tmp/notes" "$plan"; check "an ignored folder is not listed" $?
   file_has "$plan" "\`$OLD/.claude/\`: an instruction file of the older workspace"
-  file_has "$plan" "  - its own instruction files, part of it: \`hooks/\`"
+  file_has "$plan" "- \`$OLD/tools/acme-cli\`: its own instruction files come with it, as files: \`hooks/\`"
   file_has "$plan" "\`$OLD/pocs/observability\`: covered by \`tools/observability\` of this workspace (its name)"
   file_has "$plan" "  - its own instruction files, part of it: \`plugin/hooks/\`"
   ! grep -qF "\`$OLD/tools/acme-cli/hooks/\`: an instruction file" "$plan"; check "a tool's hooks are not the workspace's rules" $?
@@ -1001,6 +1019,268 @@ test_refusals() {
   rc_is 0
   has "scan <folder>"
   [ ! -e "$W/projects/billing-api" ]; check "nothing brought by a refusal" $?
+}
+
+# Stage 3 of import-workspace-code-folders: what the rounds take is brought.
+
+# Two folders the older workspace's own repository tracks: services/billing-worker (3 commits, then a change and a
+# new file not committed) and services/ledger-sync (2 commits, no change since). BLOB_V1: the first main.py.
+tracked_folders() {
+  commit_in "$OLD" services/billing-worker/main.py 'print("v1")'
+  BLOB_V1="$(git -C "$OLD" rev-parse HEAD:services/billing-worker/main.py)"
+  commit_in "$OLD" services/billing-worker/README.md '# Billing worker'
+  commit_in "$OLD" services/billing-worker/main.py 'print("v2")'
+  printf 'print("v3")\n' >"$OLD/services/billing-worker/main.py"
+  mkdir -p "$OLD/services/billing-worker/lib"
+  printf 'rate = 1\n' >"$OLD/services/billing-worker/lib/extra.py"
+  commit_in "$OLD" services/ledger-sync/sync.sh 'echo one'
+  commit_in "$OLD" services/ledger-sync/sync.sh 'echo two'
+}
+
+# lab/acme-poc: a repository of its own with 3 commits, an untracked file and a .env; lab/billing-tool: a folder with
+# no repository.
+poc_and_tool() {
+  git init -q -b main "$OLD/lab/acme-poc"
+  commit_in "$OLD/lab/acme-poc" hypothesis.md '# Hypothesis'
+  commit_in "$OLD/lab/acme-poc" probe.py 'print("probe")'
+  commit_in "$OLD/lab/acme-poc" probe.py 'print("probe 2")'
+  printf 'draft\n' >"$OLD/lab/acme-poc/notes.txt"
+  printf 'API_TOKEN=%s\n' "$ENV_VALUE" >"$OLD/lab/acme-poc/.env"
+  chmod 000 "$OLD/lab/acme-poc/.env"
+  mkdir -p "$OLD/lab/billing-tool"
+  printf '#!/bin/sh\necho billing\n' >"$OLD/lab/billing-tool/run.sh"
+}
+
+# The rounds: the ids given to each kind, the rest left behind; the backlog; the plan, every folder accounted.
+rounds_to_plan() { # poc ids, tool ids, project ids (each a quoted list, maybe empty)
+  local ids
+  for kind in poc tool project; do
+    case "$kind" in poc) ids="$1" ;; tool) ids="$2" ;; project) ids="$3" ;; esac
+    # shellcheck disable=SC2086  # a list of ids, split on purpose
+    imp answer --kind "$kind" $ids
+    rc_is 0
+  done
+  imp answer R-1 data
+  imp answer B-1 billing-api
+  imp answer B-2 workspace
+  imp plan
+  rc_is 0
+  accounted
+}
+
+# A snapshot of the older workspace for AC-11: every entry with its mode, size, time and hash, and for each repository
+# its refs, its config and its status, read with no optional lock.
+snapshot() {
+  local repo
+  fingerprint "$OLD"
+  while IFS= read -r repo; do
+    repo="$(dirname "$repo")"
+    echo "repo $repo"
+    git -C "$repo" for-each-ref --format='%(refname) %(objectname)'
+    cat "$repo/.git/config"
+    git --no-optional-locks -C "$repo" status --porcelain --ignored
+  done < <(find "$OLD" -name .git -type d | sort)
+}
+
+test_ac5_a_project_the_older_repository_tracks_comes_with_its_history() {
+  workspace
+  older
+  tracked_folders
+  local plan worker="$W/projects/billing-worker" ledger="$W/projects/ledger-sync"
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "" "" "$(qid C services/billing-worker) $(qid C services/ledger-sync)"
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`$OLD/services/billing-worker\` | project | \`projects/billing-worker\` | split from the older workspace's repository (3 commit(s))"
+  imp apply --yes
+  rc_is 0
+  eq "a repository" "$worker" "$(git -C "$worker" rev-parse --show-toplevel)"
+  eq "on main" "main" "$(git -C "$worker" symbolic-ref --short HEAD)"
+  eq "no remote" "" "$(git -C "$worker" remote)"
+  eq "the 3 commits and one beyond them" 4 "$(git -C "$worker" rev-list --count main)"
+  eq "the history of the folder" "$(git -C "$OLD" log --format='%s %an %at' -- services/billing-worker)" \
+    "$(git -C "$worker" log --format='%s %an %at' main~1)"
+  eq "the commit beyond it" "chore(import): the files of the older workspace beyond its history" "$(git -C "$worker" log -1 --format=%s)"
+  eq "the file as it is now" 'print("v3")' "$(cat "$worker/main.py")"
+  [ -f "$worker/lib/extra.py" ]; check "the new file brought" $?
+  eq "clean" "" "$(git -C "$worker" status --porcelain)"
+  eq "equal files: no commit more" 2 "$(git -C "$ledger" rev-list --count main)"
+  eq "its history" "$(git -C "$OLD" log --format=%s -- services/ledger-sync)" "$(git -C "$ledger" log --format=%s)"
+  file_has "$plan" "## Applied"
+  file_has "$plan" "\`$OLD/services/billing-worker\` to \`projects/billing-worker\`: 3 commit(s) split from the older workspace's repository, then one commit with what its files have beyond it; 3 file(s) brought"
+  file_has "$plan" "\`$OLD/services/ledger-sync\` to \`projects/ledger-sync\`: 2 commit(s) split from the older workspace's repository; its files are that history: no commit more"
+  ! ls -d "$W"/tmp/import-* >/dev/null 2>&1; check "the temporary clones removed" $?
+  eq "custom clean" "" "$(git -C "$W/custom" status --porcelain)"
+}
+
+test_ac5_a_missing_object_gives_one_commit_and_the_plan_says_why() {
+  workspace
+  older
+  tracked_folders
+  local plan worker="$W/projects/billing-worker"
+  rm -f "$OLD/.git/objects/${BLOB_V1:0:2}/${BLOB_V1:2}"
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "" "" "$(qid C services/billing-worker)"
+  imp apply --yes
+  rc_is 0
+  plan="$W/custom/migrations/import-$TODAY.md"
+  eq "one commit" 1 "$(git -C "$worker" rev-list --count main)"
+  eq "its subject" "chore(import): import from the older workspace" "$(git -C "$worker" log -1 --format=%s)"
+  eq "the files as they are now" 'print("v3")' "$(cat "$worker/main.py")"
+  file_has "$plan" "\`$OLD/services/billing-worker\` to \`projects/billing-worker\`: one commit \"import from the older workspace\", with no history: the older workspace's repository misses an object of its history (a missing object)"
+}
+
+test_ac6_a_poc_repository_with_its_history_and_a_tool_with_no_repository() {
+  workspace
+  older
+  poc_and_tool
+  local plan poc="$W/custom/pocs/acme-poc" subject
+  imp scan "$OLD"
+  rc_is 0
+  imp questions --json
+  has "a git repository of its own, 3 commit(s) on main, 1 branch(es): main, no remote"
+  hasnt '"id": "R-2"'
+  rounds_to_plan "$(qid C lab/acme-poc)" "$(qid C lab/billing-tool)" ""
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`lab/acme-poc/\` | brought (poc) | a repository, to \`custom/pocs/acme-poc\` |"
+  file_has "$plan" "| \`$OLD/lab/acme-poc\` | poc | \`custom/pocs/acme-poc\` | its history (3 commit(s) of its HEAD)"
+  imp apply --yes
+  rc_is 0
+  [ -f "$poc/probe.py" ] && [ -f "$poc/hypothesis.md" ] && [ -f "$poc/notes.txt" ]; check "the POC's files" $?
+  [ ! -e "$poc/.git" ] && [ ! -e "$poc/.env" ]; check "no .git and no .env brought" $?
+  git -C "$W/custom" merge-base --is-ancestor "$(git -C "$OLD/lab/acme-poc" rev-parse HEAD)" HEAD
+  check "the custom layer's history holds the POC's commits" $?
+  while IFS= read -r subject; do
+    git -C "$W/custom" log --format=%s | grep -qxF "$subject"; check "commit [$subject] in custom/" $?
+  done < <(git -C "$OLD/lab/acme-poc" log --format=%s)
+  eq "POC files tracked" "hypothesis.md notes.txt probe.py" "$(git -C "$W/custom" ls-files pocs/acme-poc | sed 's|^pocs/acme-poc/||' | tr '\n' ' ' | sed 's/ $//')"
+  file_has "$W/custom/pocs/README.md" "| acme-poc | poc | |"
+  # The tool with no repository: its files in the import's commit of custom/, with its index row.
+  eq "the import's commit" "docs(requests): import the work of an older workspace" "$(git -C "$W/custom" log -1 --format=%s)"
+  git -C "$W/custom" show --name-only --format= HEAD | grep -qxF tools/billing-tool/run.sh; check "the tool in the import's commit" $?
+  git -C "$W/custom" show --name-only --format= HEAD | grep -qxF tools/README.md; check "its index row in it" $?
+  file_has "$W/custom/tools/README.md" "| billing-tool | tool | |"
+  [ -x "$W/custom/tools/billing-tool/run.sh" ] || [ -f "$W/custom/tools/billing-tool/run.sh" ]; check "the tool's file" $?
+  eq "custom clean" "" "$(git -C "$W/custom" status --porcelain)"
+  ! grep -rqF "$ENV_VALUE" "$W/custom" "$W/projects"; check "no .env value" $?
+}
+
+test_ac7_secrets_keys_ignored_files_and_build_folders_are_never_brought() {
+  workspace
+  older
+  local plan deploy="$W/projects/deploy" history="$W/projects/history-notes"
+  mkdir -p "$OLD/ops/deploy/node_modules/lib"
+  printf '#!/bin/sh\necho deploy\n' >"$OLD/ops/deploy/deploy.sh"
+  printf 'API_TOKEN=\n' >"$OLD/ops/deploy/.env.example"
+  printf '*.log\n' >"$OLD/ops/deploy/.gitignore"
+  printf 'debug\n' >"$OLD/ops/deploy/debug.log"
+  printf 'module.exports = 1;\n' >"$OLD/ops/deploy/node_modules/lib/index.js"
+  printf 'API_TOKEN=%s\n' "$ENV_VALUE" >"$OLD/ops/deploy/.env"
+  printf 'not a real key\n' >"$OLD/ops/deploy/server.key"
+  printf 'LEAKED value here\n' >"$OLD/ops/deploy/leak.txt"
+  # Unreadable: a read of either fails, so the run would say "could not be read".
+  chmod 000 "$OLD/ops/deploy/.env" "$OLD/ops/deploy/server.key"
+  # A folder tracked by the older repository whose history once held a secret, cleaned since.
+  commit_in "$OLD" ops/history-notes/notes.sh 'echo LEAKED'
+  commit_in "$OLD" ops/history-notes/notes.sh 'echo clean'
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "" "" "$(qid C ops/deploy) $(qid C ops/history-notes)"
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "left out: 1 .env file(s) (\`.env\`); 1 key, certificate or credential file(s) (\`server.key\`); 1 ignored by its repository; 1 build, data or dependency folder(s)"
+  imp apply --yes
+  rc_is 0
+  eq "the files brought" ".env.example .gitignore deploy.sh" "$(git -C "$deploy" ls-files | tr '\n' ' ' | sed 's/ $//')"
+  [ ! -e "$deploy/.env" ] && [ ! -e "$deploy/server.key" ] && [ ! -e "$deploy/debug.log" ] && [ ! -e "$deploy/node_modules" ] && [ ! -e "$deploy/leak.txt" ]
+  check "no .env, key, ignored file, build folder or file with a secret" $?
+  ! grep -rqF "$ENV_VALUE" "$W/custom" "$W/projects" "$W/tmp"; check "the .env value is in no file of the workspace" $?
+  ! grep -rqF LEAKED "$deploy" "$history"; check "no secret brought" $?
+  file_has "$plan" "1 with a secret found in it (\`leak.txt\`)"
+  ! grep -qF "could not be read" "$plan"; check "the .env and the key were never opened" $?
+  eq "a history with a secret: one commit" 1 "$(git -C "$history" rev-list --count main)"
+  file_has "$plan" "\`$OLD/ops/history-notes\` to \`projects/history-notes\`: one commit \"import from the older workspace\", with no history: a secret in its history"
+}
+
+# BR-4: a repository outside the projects folder, not in scratch, is a candidate of the rounds with its evidence; taken
+# by no round, it is asked as data or backlog after them; taken as a project, it is brought as one, where answered.
+test_a_repository_outside_the_projects_folder_is_a_candidate_of_the_rounds() {
+  workspace
+  older
+  local handbook plan
+  remote handbook
+  git clone -q "$REMOTES/handbook.git" "$OLD/knowledge/handbook"
+  printf '# Idea: a glossary\n' >"$OLD/knowledge/handbook/glossary.md"
+  imp scan "$OLD"
+  rc_is 0
+  handbook="$(qid C knowledge/handbook)"
+  imp questions --json
+  has "\"folder\": \"$OLD/knowledge/handbook\""
+  has "a git repository of its own, 1 commit(s) on main, 1 branch(es): main, remote $REMOTES/handbook.git"
+  hasnt '"id": "R-2"'
+  imp answer --kind poc
+  imp answer --kind tool
+  imp answer --kind project
+  rc_is 0
+  has "left behind, taken by no round: $(qid C tools/acme-cli), $handbook"
+  imp questions --json
+  has '"id": "R-2"'
+  has '"allowed": [
+   "data",
+   "backlog"
+  ]'
+  imp answer R-2 project
+  rc_is 1
+  imp answer R-2 backlog
+  rc_is 0
+  imp answer R-1 data
+  imp questions --json
+  has "$OLD/knowledge/handbook/glossary.md"
+  imp answer B-1 billing-api
+  imp answer B-2 workspace
+  imp answer B-3 workspace
+  imp plan
+  rc_is 0
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`knowledge/handbook/\` | own | the backlog of the older workspace"
+  accounted
+  # An adjustment: "the handbook is a project".
+  imp answer "$handbook" project
+  rc_is 0
+  imp questions --json
+  has '"proposal": "handbook"'
+  hasnt '"id": "R-2"'
+  imp answer P-1 knowledge/handbook
+  rc_is 0
+  imp plan
+  rc_is 0
+  file_has "$plan" "| \`knowledge/handbook/\` | brought (project) | a repository, into \`projects/knowledge/handbook\` |"
+  accounted
+  imp apply --yes
+  rc_is 0
+  eq "brought as a project" "$REMOTES/handbook.git" "$(git -C "$W/projects/knowledge/handbook" remote get-url origin)"
+}
+
+test_ac11_the_older_workspace_is_identical_and_nothing_is_pushed() {
+  workspace
+  older
+  tracked_folders
+  poc_and_tool
+  local before before_refs
+  git init -q --bare -b main "$REMOTES/custom.git"
+  git -C "$W/custom" remote add origin "$REMOTES/custom.git"
+  git -C "$W/custom" push -q origin main
+  before="$(snapshot)"
+  before_refs="$(remote_refs)"
+  imp scan "$OLD"
+  rc_is 0
+  rounds_to_plan "$(qid C lab/acme-poc)" "$(qid C lab/billing-tool)" "$(qid C services/billing-worker)"
+  imp apply --yes
+  rc_is 0
+  eq "the older workspace unchanged" "$before" "$(snapshot)"
+  eq "no remote pushed" "$before_refs" "$(remote_refs)"
+  eq "the new repository has no remote" "" "$(git -C "$W/projects/billing-worker" remote)"
+  [ "$(git -C "$W/custom" rev-parse HEAD)" != "$(git -C "$W/custom" rev-parse origin/main)" ]; check "custom/ committed, not pushed" $?
 }
 
 only=""

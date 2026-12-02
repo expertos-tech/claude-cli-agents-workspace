@@ -1,6 +1,6 @@
 ---
 name: import-workspace
-description: "Bring the work of an older workspace into this one: its git repositories into projects/ (the person chooses which, seeing each one's size), the branches of its worktrees and work clones, its folders with no repository of their own classified by the person as POC, tool or project in rounds of checkboxes, its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
+description: "Bring the work of an older workspace into this one: its git repositories into projects/ (the person chooses which, seeing each one's size), the branches of its worktrees and work clones, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
 argument-hint: "<path of the older workspace>"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -38,7 +38,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    files: `candidate` for a project of documents or a guide, `leave` otherwise. In doubt between two answers, take
    the safer one (`data` over `project`, `workspace` over a project, `candidate` over `leave`) and say so in the
    plan's review (step 5): the person changes it there. An answer can open new questions (a repository answered
-   `backlog` opens its items): run `questions --json` again until only candidates, or none, are open.
+   `backlog` opens its items): run `questions --json` again until only candidates, or none, are open. Before the
+   rounds, a repository outside the projects folder is an R-n only when it sits in scratch of the older workspace;
+   the others are candidates.
 3. **The rounds.** The person, never Claude, classifies the candidates, in three rounds in this order: POCs, tools,
    projects. Each open C-n of `questions --json` carries `round` (the one open now) and `line` (its evidence). A
    round is `AskUserQuestion` with `multiSelect`: one option per candidate open in it, its label the folder and its
@@ -47,7 +49,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    such tool (a headless run), list them in text, numbered, each with its line, and take the answer as text. Then
    `answer --kind <round> <id>...` with every candidate selected in the round (none: `answer --kind <round>` alone);
    the selected leave the next rounds, and after the projects round what none took is left behind. A candidate's
-   evidence never decides its kind for the person.
+   evidence never decides its kind for the person. Then `questions --json` again and answer what the rounds opened,
+   as in step 2: a repository taken by no round is an R-n, `data` or `backlog`; a repository taken as a project
+   gets its destination (P-n); the backlog items come last.
 4. **The plan.** `plan`; it writes `custom/migrations/import-<yyyy-mm-dd>.md`.
 5. **The person decides.** Show, from the plan:
    - **Projects:** each with where it goes, its size (files and `.git`) and `import` or `skip`. Large ones first in
@@ -59,9 +63,12 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
      the repositories with missing objects (a ref written while it was copied, a gone `alternates`): what of each
      cannot be brought.
    - **Backlog:** each item kept, with its project and title; the items dropped.
-   - **Folders with no repository of their own:** each candidate taken, with its kind and where it goes (this
-     version of apply records it and does not bring it yet), and from "Every folder of the older workspace" those
-     left behind, each with why.
+   - **Folders with no repository of their own:** each candidate taken, with its kind, where it goes, how its
+     history comes (split from the older workspace's repository with its commit count, `git subtree add` of a
+     repository's commits, or one commit or its files alone, with why) and its files with what they leave out by
+     kind (`.env` files, keys, ignored files, build folders: never brought); that a file with a secret is not
+     brought and is named once apply ran; and from "Every folder of the older workspace" those left behind, each
+     with why.
    - **Not imported:** the rules (as a count with their folders), scratch, the projects skipped.
    - Your answers the person may want to change: those taken in doubt (step 2).
 
@@ -74,15 +81,22 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
 6. **Apply.** `apply --yes`. A step that fails stops there with its reason: tell the person, fix what it names when it
    is in this workspace (a destination taken: a `skip` or another path, then `plan`), and run `apply --yes` again: it
    resumes from that step. A repository or branch that cannot be brought for a missing object does not stop it: the
-   step records it as not brought, with why, and the import goes on.
+   step records it as not brought, with why, and the import goes on. A history with a missing object, a file never
+   brought or a secret in it does not stop it either: the candidate comes with its files alone, and the section
+   "Applied" of the plan says why. The history of a POC or a tool enters `custom/` by `git subtree add`, which needs
+   no uncommitted change to the tracked files of `custom/`: when it fails for that, ask the person to commit or
+   stash them there (never do it yourself), then `apply --yes` again. The secret scans need Docker: when one cannot
+   run, the step stops, saying so.
 7. **Summary.**
    1. Brought: each project with where it is and its branch; the branches of worktrees and work clones, each with its
-      project; what could not be brought for a missing object, with why (its pending-work request says it too).
+      project; what could not be brought for a missing object, with why (its pending-work request says it too); each
+      candidate taken, from the section "Applied" of the plan: where it is, how its history came (or why it did
+      not), its files and what they left out, the files with a secret by name (never the secret).
    2. Requests: the pending-work requests, one per project, and the backlog requests (state `idea`), each with its
       file.
-   3. Not imported: the projects skipped, the rules (`/rules add` brings one by hand), the candidates taken (each
-      with its kind and destination: not brought by this version of apply), the folders left behind with why, the
-      backlog items dropped.
+   3. Not imported: the projects skipped, the rules (`/rules add` brings one by hand), the folders left behind with
+      why, the backlog items dropped.
    4. `custom/` is not pushed: `/push --repo custom` when the person wants it on the remote.
-   5. Next: `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards; a
+   5. Next: `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards (a
+      new local repository has no remote: the normalization stops at its stage 2 until the person adds one); a
       pending-work request runs with `/request <file>`.
