@@ -21,12 +21,16 @@ it runs. The script does every step that is a fact and keeps the state in custom
   C-n  a candidate, a folder with no repository of its own that no tool of tools/ covers: the outermost folder with
        a code file of its own (a build or package manifest, a Dockerfile or compose file, or one of .go .py .ts .tsx
        .js .jsx .mjs .cjs .java .kt .cs .rb .php .rs .swift .c .h .cpp .sh .ps1 .tf .hcl .sql), its subfolders its
-       parts (its top files, deploy/ and docs/ with it), or a folder named like a tool of this workspace: "project"
-       or "tool" (of the older workspace). Its evidence: size, file count, the top 5 extensions, manifests, parts,
-       and the files the older workspace's own repository tracks there with the commits that touch it (a count git
-       cannot make is said, never 0). None is asked inside a repository or a worktree (valid or orphan), in an
-       instruction folder or the older workspace's scripts/, nor for scratch of the older workspace (inside a dot
-       folder, or a folder its own repository ignores, outside the projects folder): counted only
+       parts (its top files, deploy/ and docs/ with it), a folder named like a tool of this workspace, or a folder of
+       documents answered candidate. Its evidence: size, file count, the top 5 extensions, manifests, parts, and the
+       files the older workspace's own repository tracks there with the commits that touch it (a count git cannot
+       make is said, never 0), and all of it in one line. The person classifies the candidates in three rounds, in
+       this order: POCs, tools, projects (answer --kind); the ones a round takes leave the next rounds, and what no
+       round takes is left behind ("leave"). A candidate taken goes to custom/pocs/<name>, custom/tools/<name> or
+       projects/<name> (kebab-case, -2... when taken): recorded in the state and the plan; this version of apply
+       does not bring it yet. None is asked inside a repository or a worktree (valid or orphan), in an instruction
+       folder or the older workspace's scripts/, nor for scratch of the older workspace (inside a dot folder, or a
+       folder its own repository ignores, outside the projects folder): counted only
   B-n  a backlog item: the project it is about, or "workspace" (about the older workspace itself, its process or its
        tools, not a project of this import: dropped). Asked for markdown in a backlog folder (backlog/, ideas/,
        todo/, requests/) of the older workspace's own tree, and for the markdown of a repository answered backlog;
@@ -55,10 +59,18 @@ request says once that the whole repository is unpushed work, every local branch
 
 Commands:
   scan <folder>        the inventory (read only) and the questions; writes a new state
-  questions [--json]   the open questions, each with its evidence and its allowed answers
+  questions [--json]   the open questions, each with its evidence and its allowed answers; an open candidate (C-n)
+                       also with round (the round open now: poc, tool, project; null once the rounds are closed) and
+                       line (its evidence in one line)
   answer <id> <value> [--title <title>]
                        records an answer, validated against the allowed ones (--title: the title of the request of a
-                       backlog item; default its first heading); refused once apply started
+                       backlog item; default its first heading); on a C-n, an adjustment that no round undoes;
+                       refused once apply started
+  answer --kind <poc|tool|project|leave> [<id>...]
+                       a round: the candidates (C-n) open in it that its kind takes, none at all included, and the
+                       round is closed; only the round open now (POCs, then tools, then projects), refused while a
+                       D-n is open; the last one leaves behind what none took. Once the rounds are closed, the kind
+                       of the candidates named (an adjustment: "X is a tool"). The plan is written again after it
   skip <project>, include <project>
                        a project (its destination, or its path in the folder) is brought (import, the default) or
                        not (skip): not brought, none of its branches, worktrees or work clones, no pending-work
@@ -66,15 +78,16 @@ Commands:
                        it, unless included on its own; refused once apply started
   plan                 writes custom/migrations/import-<date>.md: every project with where it goes, its size (files
                        and .git) and its status (import or skip), the branches of worktrees and work clones, the
-                       pending work per project, the backlog, what is not imported, every folder in its bucket;
-                       refused while a question is open
+                       pending work per project, the candidates taken with their destination, the backlog, what is
+                       not imported, every folder in its bucket, and last an invitation to adjust it in the person's
+                       own words; refused while a question is open (a round included)
   apply --yes          runs the steps of the plan once each, in order, recording each; a failed step stops there and
                        the next apply resumes from it: bring of each repository (scripts/aiwp-cmds.sh bring, outermost
                        first, a nested one at its path inside its parent), bring-branch of each work-clone branch and
                        detached worktree, the secret scan of the backlog items kept (scripts/validate.sh --only
                        secrets), the requests, then one commit of custom/ by path. Never pushes. Refused while a
                        question is open, without --yes, or with no plan for the current answers
-  status               where the import is: inventory, questions, plan, steps done and left
+  status               where the import is: inventory, questions, rounds, plan, steps done and left
 Options: --state <file> (default: the latest custom/migrations/import-*.json), --help.
 Exit codes: 0 done; 1 refused or a step failed, with the reason; 2 usage.
 Usage: python3 -I -B scripts/workspace-import.py <command> [args]
@@ -145,6 +158,11 @@ MAX_ENTRIES = 25
 COVERED_SHARE = 0.5
 TIMEOUT = 600
 KINDS = ('R', 'P', 'D', 'C', 'B')
+# The rounds of the candidates, in order: each takes some as its kind; what none takes is left behind.
+ROUNDS = ('poc', 'tool', 'project')
+ROUND_NAMES = {'poc': 'POCs', 'tool': 'tools', 'project': 'projects'}
+C_ANSWERS = (*ROUNDS, 'leave')
+HOMES = {'poc': 'custom/pocs', 'tool': 'custom/tools', 'project': 'projects'}
 SECRET_NOTE = (
     'Its text was not copied: it holds what looks like a secret, or its name marks a file that may hold one. Read it '
     'at its source and write the request here without the secret.'
@@ -888,7 +906,7 @@ def folder_facts(path, roots, tree=False):
             rel = os.path.relpath(full, path)
             size += info.st_size
             files += 1
-            extension = os.path.splitext(name)[1].lower() or '(none)'
+            extension = os.path.splitext(name)[1].lower() or (name.lower() if name.startswith('.') else '(none)')
             extensions[extension] = extensions.get(extension, 0) + 1
             if manifest_file(name):
                 manifests.append(scrub(rel))
@@ -1214,7 +1232,7 @@ def resolve(state, root):
     for item in state.get('doc_folders', []):
         needs.append(('D', item['path'], d_evidence(state, item), ['candidate', 'leave']))
     for item in candidates(state):
-        needs.append(('C', item['path'], c_evidence(state, item), ['project', 'tool']))
+        needs.append(('C', item['path'], c_evidence(state, item), list(C_ANSWERS)))
     if all(r is not None for r in role.values()) and all(k != 'P' or answer_of(state, k, s) for k, s, _, _ in needs):
         projects = sorted(set(dest.values()) | set(names.values()) | set(workspace_projects(root)))
         items = list(state['backlog'])
@@ -1366,13 +1384,15 @@ ASK = {
     'R': 'Is this repository a project, data of the older workspace (its prompts, its notes), or its backlog (its '
     'markdown files become backlog items)? "project", "data" or "backlog". None but a project is brought.',
     'P': 'Where in projects/ does it go? A kebab-case path (the proposal, or another), or "skip" (not brought).',
-    'D': 'Is this folder of documents a project of documents or a guide ("candidate": it is asked like a code '
-    'folder), or neither ("leave": left behind)? Judge from its tree alone (paths and sizes): open none of its files.',
-    'C': 'Is this code folder a project (listed with the command to make it a repository) or a tool of the older '
-    'workspace? "project" or "tool". Nothing of either is brought.',
+    'D': 'Is this folder of documents a project of documents or a guide ("candidate": it joins the rounds), or '
+    'neither ("leave": left behind)? Judge from its tree alone (paths and sizes): open none of its files.',
+    'C': 'A folder with no repository of its own, for the person to classify in rounds: POCs, then tools, then '
+    'projects. A round takes the ones the person selects: answer --kind <its kind> <id>... (none: answer --kind <its '
+    'kind> alone); the selected leave the next rounds, and what no round takes is left behind. An adjustment: answer '
+    '<id> <poc|tool|project|leave>.',
     'B': 'Which project is this item about? One of projects, or "workspace": about the older workspace itself, its '
-    'process or its tools (a code folder answered tool), not a project of this import; dropped. A title for its '
-    'request with --title (default: its heading).',
+    'process or its tools, not a project of this import; dropped. A title for its request with --title (default: '
+    'its heading).',
 }
 
 
@@ -1404,6 +1424,12 @@ def refresh(state, root):
                         'allowed': allowed, 'ask': ASK[kind], 'status': 'open', 'answer': None,
                     }
                 )  # fmt: skip
+
+
+def current_round(state):
+    """The round open now (poc, tool, project), or None once the three are closed."""
+    closed = state.get('rounds', [])
+    return next((kind for kind in ROUNDS if kind not in closed), None)
 
 
 def open_questions(state):
@@ -1542,13 +1568,22 @@ def summary(state):
 
 
 def cmd_questions(state, as_json):
-    """Prints the open questions."""
+    """Prints the open questions; an open candidate (C-n) with the round open now and its evidence in one line."""
     questions = [{key: q[key] for key in ('id', 'kind', 'evidence', 'ask', 'allowed')} for q in open_questions(state)]
+    current = current_round(state)
+    for question in questions:
+        if question['kind'] == 'C':
+            question.update(round=current, line=question['evidence'].get('line', ''))
     if as_json:
         print(json.dumps(questions, indent=1))
         return
     if not questions:
         print('no open question; next: plan')
+    if any(q['kind'] == 'C' for q in questions):
+        if current:
+            print(f'round of {ROUND_NAMES[current]}: answer --kind {current} <id>... (none: answer --kind {current})')
+        else:
+            print('the rounds are closed: answer <id> <poc|tool|project|leave>')
     for question in questions:
         print(f'{question["id"]}  {question["ask"]}')
         for key, value in question['evidence'].items():
@@ -1572,11 +1607,66 @@ def cmd_answer(root, state, qid, value, title):
     elif value not in question['allowed']:
         raise Refused(f'{value} is not an answer of {qid}: one of {", ".join(question["allowed"])}')
     question.update(answer=value, status='answered')
+    if question['kind'] == 'C':
+        question['by'] = 'person'
     if title is not None:
         question['title'] = title.strip()
     state['steps'], state['plan_key'] = [], None
     refresh(state, root)
     print(f'{qid}: {value}' + (f' ({title.strip()})' if title else ''))
+    count = len(open_questions(state))
+    print(f'questions: {count} open' if count else 'no open question; next: plan')
+
+
+def cmd_round(root, state, kind, ids):
+    """answer --kind: records a round (the candidates its kind takes, none at all included) and closes it; once
+    the three are closed, what none took is left behind. After the rounds, it changes the kind of the candidates
+    named (an adjustment). The plan has to be written again."""
+    if any(step['done'] for step in state['steps']):
+        raise Refused('apply has started: the plan is fixed; scan again for another import')
+    if kind not in C_ANSWERS:
+        raise Refused(f'--kind is one of {", ".join(C_ANSWERS)}')
+    refresh(state, root)
+    documents = [q['id'] for q in open_questions(state) if q['kind'] == 'D']
+    if documents:
+        raise Refused(f'answer the documents first ({", ".join(documents)}): one judged a candidate joins the rounds')
+    found = {q['id']: q for q in state['questions'] if q['kind'] == 'C' and q['status'] != 'moot'}
+    for qid in ids:
+        if qid not in found:
+            raise Refused(f'{qid} is no candidate (C-n) of this import')
+    current = current_round(state)
+    if current is None and not ids:
+        raise Refused('the rounds are closed: name the candidates to change, answer --kind <kind> <id>...')
+    if current is not None:
+        if kind != current:
+            name = ROUND_NAMES[current]
+            raise Refused(f'the open round is {name}: answer --kind {current} <id>... (none: --kind {current})')
+        for qid in ids:
+            if found[qid]['status'] != 'open':
+                answer = found[qid]['answer']
+                raise Refused(f'{qid} is {answer} already, out of the rounds: answer {qid} <kind> changes it')
+    for qid in ids:
+        found[qid].update(answer=kind, status='answered', by='round' if current else 'person')
+    if current is not None:
+        state.setdefault('rounds', []).append(current)
+        if current_round(state) is None:
+            for question in found.values():
+                if question['status'] == 'open':
+                    question.update(answer='leave', status='answered', by='rounds')
+    state['steps'], state['plan_key'] = [], None
+    refresh(state, root)
+    taken = ', '.join(ids) or 'none'
+    if current is None:
+        print(f'{taken}: {kind}')
+    else:
+        print(f'round of {ROUND_NAMES[current]}: {taken}')
+        left = [q['id'] for q in found.values() if q['status'] == 'open']
+        after = current_round(state)
+        if after and left:
+            print(f'next round: {ROUND_NAMES[after]} ({len(left)} open: {", ".join(left)})')
+        elif after is None:
+            gone = [q['id'] for q in found.values() if q.get('by') == 'rounds']
+            print('rounds closed' + (f'; left behind, taken by no round: {", ".join(gone)}' if gone else ''))
     count = len(open_questions(state))
     print(f'questions: {count} open' if count else 'no open question; next: plan')
 
@@ -1626,7 +1716,9 @@ def plan_model(root, state):
     answers do not fit together (two projects in one destination, a backlog item about no project)."""
     role, dest, names = refresh(state, root)
     if open_questions(state):
-        raise Refused('questions are open: ' + ', '.join(q['id'] for q in open_questions(state)))
+        current = current_round(state) if any(q['kind'] == 'C' for q in open_questions(state)) else None
+        held = f' (the round of {ROUND_NAMES[current]} is open: answer --kind {current} <id>...)' if current else ''
+        raise Refused('questions are open: ' + ', '.join(q['id'] for q in open_questions(state)) + held)
     repos = {r['path']: r for r in state['repos']}
     seen = {}
     for path, where in dest.items():
@@ -1652,7 +1744,31 @@ def plan_model(root, state):
         else:
             raise Refused(f'{question["id"]}: {question["answer"]} is no project of this import: answer it again')
     model['role'], model['dest'], model['names'] = role, dest, names
+    model['taken'] = taken_candidates(root, state, set(dest.values()))
     return model
+
+
+def taken_candidates(root, state, projects):
+    """{path: (kind, destination)} of the candidates taken as a POC, a tool or a project: projects/<name>,
+    custom/pocs/<name> or custom/tools/<name>, kebab-case, -2, -3... when the name is taken in this workspace or by
+    another one (projects: the destinations of the repositories brought)."""
+    used, found = {f'projects/{p}' for p in projects}, {}
+    for item in candidates(state):
+        kind = answer_of(state, 'C', item['path'])
+        if kind not in HOMES:
+            continue
+        folder = state['projects_folder']
+        inside_projects = kind == 'project' and folder and item['path'].startswith(folder + '/')
+        name = kebab_path(item['path'][len(folder) + 1 :]) if inside_projects else kebab(os.path.basename(item['path']))
+        number = 1
+        while True:
+            where = f'{HOMES[kind]}/{name}' + (f'-{number}' if number > 1 else '')
+            if where not in used and not os.path.lexists(os.path.join(root, where)):
+                break
+            number += 1
+        used.add(where)
+        found[item['path']] = (kind, where)
+    return found
 
 
 def taken_names(repo):
@@ -1873,6 +1989,13 @@ def render_plan(root, state, path, model):
         '',
     ]
     out += project_rows(state, model)
+    out += ['', '## Folders with no repository of their own', '']
+    out += [
+        'The candidates the rounds (POCs, then tools, then projects) or an adjustment took, each with where it goes. '
+        'This version of apply does not bring them yet: they are recorded here and in the state.',
+        '',
+    ]
+    out += candidate_rows(state, model)
     out += ['', '## Branches of worktrees and work clones', '']
     if model['branches']:
         out += ['| Source | Ref | Into | As |', '| --- | --- | --- | --- |']
@@ -1920,7 +2043,27 @@ def render_plan(root, state, path, model):
         '| --- | --- | --- |',
     ]
     out += [f'| {code(rel + "/")} | {bucket} | {why} |' for rel, bucket, why in folder_rows(state, model)]
+    out += ['', '## Adjustments', '']
+    out += [
+        'Before you confirm, say what to change in your own words ("billing-tools is a tool", "leave old-scripts", '
+        '"skip reports"). Each becomes an answer: `answer --kind <poc|tool|project|leave> <C-n>...` (or `answer <C-n> '
+        '<kind>`), `answer <D-n> candidate|leave`, `skip <project>`, `include <project>`, another answer of its '
+        'question; then `plan` writes this plan again. apply runs only on the plan you confirm.'
+    ]
     return '\n'.join(out).rstrip('\n') + '\n'
+
+
+def candidate_rows(state, model):
+    """The table of the candidates taken: folder, kind, destination, evidence in one line."""
+    items = {item['path']: item for item in candidates(state)}
+    taken = sorted(model['taken'].items(), key=lambda pair: (ROUNDS.index(pair[1][0]), pair[0]))
+    if not taken:
+        return ['None.']
+    rows = ['| Folder | Kind | Destination | Evidence |', '| --- | --- | --- | --- |']
+    for path, (kind, where) in taken:
+        line = evidence_line(items[path]).replace('|', '/')
+        rows.append(f'| {code(os.path.join(state["source"], path))} | {kind} | {code(where)} | {line} |')
+    return rows
 
 
 BROUGHT, OWN, SCRATCH, LEFT = 'brought', 'own', 'scratch', 'left behind'
@@ -1998,10 +2141,21 @@ def candidate_bucket(state, model, item):
     if item.get('covered'):
         how = 'its name' if item['how'] == 'name' else 'most of its files'
         return LEFT, f'already here: covered by `tools/{item["covered"]}` of this workspace ({how})'
-    answer = answer_of(state, 'C', item['path'])
-    if answer == 'tool':
-        return OWN, 'a tool of the older workspace'
-    return LEFT, 'a project with no repository of its own: not brought (the command to make it one is above)'
+    if item['path'] in model['taken']:
+        kind, where = model['taken'][item['path']]
+        return f'{BROUGHT} ({kind})', f'to `{where}` (recorded: this version of apply does not bring it yet)'
+    return LEFT, left_reason(state, item)
+
+
+def left_reason(state, item):
+    """Why a candidate is left behind: taken by no round, or left by the person."""
+    question = next(
+        (q for q in state['questions'] if q['kind'] == 'C' and q['subject'] == item['path'] and q['status'] != 'moot'),
+        None,
+    )
+    if question and question.get('by') == 'rounds':
+        return 'taken by no round (POCs, tools, projects)'
+    return 'left by the person'
 
 
 def leaf_bucket(leaf):
@@ -2087,20 +2241,17 @@ def not_imported(state, model):
             f'- Scratch of the older workspace: {scratch["markdown"]} markdown file(s) of backlog folders under '
             f'{tops}: never asked'
         )
-    answers = {q['subject']: q['answer'] for q in state['questions'] if q['kind'] == 'C' and q['status'] == 'answered'}
     for folder in state['code_folders'] + [d for d in candidates(state) if 'tree' in d]:
         where = os.path.join(source, folder['path'])
         if folder.get('covered'):
             how = 'its name' if folder['how'] == 'name' else 'most of its files'
             lines.append(f'- {code(where)}: covered by `tools/{folder["covered"]}` of this workspace ({how})')
-        elif answers.get(folder['path']) == 'tool':
-            lines.append(f'- {code(where)}: a tool of the older workspace')
+        elif folder['path'] in model['taken']:
+            kind, home = model['taken'][folder['path']]
+            line = f'- {code(where)}: taken as a {kind}, to {code(home)}: this version of apply does not bring it'
+            lines.append(line)
         else:
-            lines.append(
-                f'- {code(where)}: a project with no git. To bring it, make it a repository with its remote: '
-                f'`git -C {where} init -b main && git -C {where} remote add origin <remote-url>`, commit what belongs '
-                f'(never a .env or a key) and push, then `bash scripts/aiwp-cmds.sh bring {where} <path>`'
-            )
+            lines.append(f'- {code(where)}: left behind, {left_reason(state, folder)}')
         if folder.get('instructions'):
             names = ', '.join(code(i[len(folder['path']) + 1 :]) for i in folder['instructions'])
             lines.append(f'  - its own instruction files, part of it: {names}')
@@ -2185,6 +2336,9 @@ def cmd_status(root, path, state):
     open_ = [q['id'] for q in questions if q['status'] == 'open']
     answered = sum(q['status'] == 'answered' for q in questions)
     print(f'questions: {len(open_)} open' + (f' ({", ".join(open_)})' if open_ else '') + f', {answered} answered')
+    if any(q['kind'] == 'C' for q in questions):
+        current = current_round(state)
+        print('rounds: ' + (f'the round of {ROUND_NAMES[current]} is open' if current else 'closed'))
     role = resolve(state, root)[0]
     print(f'projects: {list(role.values()).count("project")} import, {list(role.values()).count("skip")} skip')
     if not state['steps']:
@@ -2494,15 +2648,20 @@ def parse_args(argv):
     commands.add_parser('scan').add_argument('folder')
     commands.add_parser('questions').add_argument('--json', action='store_true')
     answer = commands.add_parser('answer')
-    answer.add_argument('id')
-    answer.add_argument('value')
+    answer.add_argument('args', nargs='*', metavar='<id> <value> | <id>...')
     answer.add_argument('--title')
+    answer.add_argument('--kind', help='a round: the candidates (C-n) taken as poc, tool or project')
     for name in ('skip', 'include'):
         commands.add_parser(name).add_argument('project')
     commands.add_parser('plan')
     commands.add_parser('apply').add_argument('--yes', action='store_true')
     commands.add_parser('status')
-    return parser.parse_args(argv)
+    args = parser.parse_args(argv)
+    if args.command == 'answer' and args.kind is None and len(args.args) != 2:
+        parser.error('answer takes <id> <value>, or --kind <kind> <id>...')
+    if args.command == 'answer' and args.kind is not None and args.title is not None:
+        parser.error('--title is not for a round')
+    return args
 
 
 def main(argv=None, root=ROOT):
@@ -2515,8 +2674,11 @@ def main(argv=None, root=ROOT):
         path, state = load(root, args.state)
         if args.command == 'questions':
             cmd_questions(state, args.json)
+        elif args.command == 'answer' and args.kind is not None:
+            cmd_round(root, state, args.kind, args.args)
+            save(path, state)
         elif args.command == 'answer':
-            cmd_answer(root, state, args.id, args.value, args.title)
+            cmd_answer(root, state, *args.args, args.title)
             save(path, state)
         elif args.command in ('skip', 'include'):
             cmd_mark(root, state, args.project, args.command == 'skip')

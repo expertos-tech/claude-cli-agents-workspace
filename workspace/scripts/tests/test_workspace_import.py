@@ -381,7 +381,7 @@ class EmptyTest(Base):
         self.assertEqual(code, 0, out)
         plan = Path(self.root, self.state()['plan']).read_text()
         self.assertIn('## Projects\n\nEach project', plan)
-        self.assertEqual(plan.count('None.'), 4)
+        self.assertEqual(plan.count('None.'), 5)
         self.assert_accounted()
 
 
@@ -490,7 +490,7 @@ class DetectionTest(Base):
         self.answer('C-1', 'tool')
         self.answer(guides, 'project')
         self.main('plan')
-        self.assertIn('| `guides/` | left behind | a project with no repository', self.plan_text())
+        self.assertIn('| `guides/` | brought (project) | to `projects/guides`', self.plan_text())
         self.assert_accounted()
         self.answer('D-1', 'leave')
         self.assertNotIn(guides, self.questions())
@@ -516,13 +516,133 @@ class DetectionTest(Base):
         plan = os.path.join(self.root, self.state()['plan'])
         self.assert_accounted()
         text = Path(plan).read_text()
-        Path(plan).write_text(text.replace('| `ops/terraform/` |', '| `ops/other/` |'))
+        row = next(line for line in text.splitlines() if line.startswith('| `ops/terraform/` |'))
+        Path(plan).write_text(text.replace(row, row.replace('ops/terraform', 'ops/other')))
         self.assertIn('ops/terraform/ has code and is in no bucket', accounted.problems(self.old, plan))
-        Path(plan).write_text(text + '| `ops/terraform/` | own | twice |\n')
+        Path(plan).write_text(text.replace(row, row + '\n| `ops/terraform/` | own | twice |'))
         self.assertIn('ops/terraform is in 2 rows', accounted.problems(self.old, plan))
-        Path(plan).write_text(text.replace('| `ops/terraform/` | own | a tool of the older workspace |',
-                                           '| `ops/terraform/` | left behind | no code |'))  # fmt: skip
+        Path(plan).write_text(text.replace(row, '| `ops/terraform/` | left behind | no code |'))
         self.assertIn('ops/terraform/ has code and is listed as no code', accounted.problems(self.old, plan))
+
+
+class RoundsTest(Base):
+    """The rounds: POCs, then tools, then projects; what none takes is left behind; adjustments after the plan."""
+
+    NAMES = ('alpha', 'bravo', 'charlie', 'delta', 'echo', 'foxtrot')
+
+    def setUp(self):
+        """Six code folders with no repository of their own, and a folder of documents."""
+        super().setUp()
+        for name in self.NAMES:
+            self.write(self.old, f'work/{name}/main.py', 'x')
+        self.write(self.old, 'handbook/intro.md', '# Intro')
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        self.c = {os.path.basename(path): qid for path, qid in self.ids('C').items()}
+
+    def ids_of(self, *names):
+        """The C ids of folders of work/."""
+        return [self.c[name] for name in names]
+
+    def test_ac4_six_candidates_through_three_rounds(self):
+        """Two taken as POCs, two of the other four as tools, one of the last two as a project: each has its
+        destination and the last is left behind; the round state through questions --json."""
+        questions = self.questions()
+        rounds = {q['round'] for q in questions.values() if q['kind'] == 'C'}
+        self.assertEqual(rounds, {'poc'})
+        self.assertEqual(len([q for q in questions.values() if q['kind'] == 'C']), 6)
+        self.assertEqual(questions[self.c['alpha']]['line'], '1 file(s), 1 B; .py:1')
+        self.assertEqual(questions[self.c['alpha']]['allowed'], ['poc', 'tool', 'project', 'leave'])
+        code, out = self.main('answer', '--kind', 'poc', self.c['alpha'])
+        self.assertEqual(code, 1)
+        self.assertIn('answer the documents first (D-1)', out)
+        self.answer('D-1', 'leave')
+        code, out = self.main('answer', '--kind', 'tool', self.c['alpha'])
+        self.assertIn('the open round is POCs: answer --kind poc', out)
+        code, out = self.main('answer', '--kind', 'poc', 'C-99')
+        self.assertIn('C-99 is no candidate', out)
+        code, out = self.main('answer', '--kind', 'web', self.c['alpha'])
+        self.assertIn('--kind is one of poc, tool, project, leave', out)
+        code, out = self.main('plan')
+        self.assertIn('(the round of POCs is open: answer --kind poc <id>...)', out)
+        self.answer('--kind', 'poc', *self.ids_of('alpha', 'bravo'))
+        questions = self.questions()
+        open_c = sorted(q['evidence']['folder'].rsplit('/', 1)[1] for q in questions.values() if q['kind'] == 'C')
+        self.assertEqual(open_c, ['charlie', 'delta', 'echo', 'foxtrot'])
+        self.assertEqual({q['round'] for q in questions.values()}, {'tool'})
+        code, out = self.main('answer', '--kind', 'tool', self.c['alpha'])
+        self.assertIn('is poc already, out of the rounds', out)
+        code, out = self.main('answer', '--kind', 'tool', *self.ids_of('charlie', 'delta'))
+        self.assertIn('next round: projects (2 open', out)
+        self.assertEqual({q['round'] for q in self.questions().values()}, {'project'})
+        code, out = self.main('answer', '--kind', 'project', self.c['echo'])
+        self.assertIn(f'rounds closed; left behind, taken by no round: {self.c["foxtrot"]}', out)
+        self.assertEqual(self.questions(), {})
+        code, out = self.main('answer', '--kind', 'tool')
+        self.assertIn('the rounds are closed', out)
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        for name, kind, where in (('alpha', 'poc', 'custom/pocs/alpha'), ('bravo', 'poc', 'custom/pocs/bravo'),
+                                  ('charlie', 'tool', 'custom/tools/charlie'), ('delta', 'tool', 'custom/tools/delta'),
+                                  ('echo', 'project', 'projects/echo')):  # fmt: skip
+            self.assertIn(f'| `{self.old}/work/{name}` | {kind} | `{where}` |', plan)
+            self.assertIn(f'| `work/{name}/` | brought ({kind}) | to `{where}`', plan)
+        self.assertIn('| `work/foxtrot/` | left behind | taken by no round (POCs, tools, projects) |', plan)
+        self.assertIn('| `handbook/` | left behind | documents, judged neither', plan)
+        self.assertTrue(plan.rstrip().endswith('apply runs only on the plan you confirm.'))
+        self.assert_accounted()
+        self.assertEqual(self.state()['rounds'], ['poc', 'tool', 'project'])
+
+    def test_a_round_may_take_none_and_a_destination_taken_gets_a_suffix(self):
+        """An empty round closes it; a name taken in this workspace gets -2."""
+        os.makedirs(os.path.join(self.root, 'custom/tools/alpha'))
+        self.answer('D-1', 'candidate')
+        self.assertIn('handbook', [os.path.basename(p) for p in self.ids('C')])
+        self.answer('--kind', 'poc')
+        self.answer('--kind', 'tool', self.c['alpha'])
+        self.answer('--kind', 'project')
+        self.main('plan')
+        plan = self.plan_text()
+        self.assertIn('| `work/alpha/` | brought (tool) | to `custom/tools/alpha-2`', plan)
+        self.assertIn('| `handbook/` | left behind | taken by no round', plan)
+        self.assert_accounted()
+
+    def test_ac9_an_adjustment_after_the_plan_writes_it_again_and_apply_waits(self):
+        """The person says foxtrot is a tool after the plan: the plan is written again with it as a tool; apply
+        refuses the old plan, and runs on the new one."""
+        self.answer('D-1', 'leave')
+        self.answer('--kind', 'poc', self.c['alpha'])
+        self.answer('--kind', 'tool')
+        self.answer('--kind', 'project', self.c['echo'])
+        self.main('plan')
+        self.assertIn('| `work/foxtrot/` | left behind | taken by no round', self.plan_text())
+        self.answer('--kind', 'tool', self.c['foxtrot'], self.c['bravo'])
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 1)
+        self.assertIn('no plan for the current answers', out)
+        self.answer(self.c['charlie'], 'leave')
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        self.assertIn('| `work/foxtrot/` | brought (tool) | to `custom/tools/foxtrot`', plan)
+        self.assertIn('| `work/bravo/` | brought (tool) |', plan)
+        self.assertIn('| `work/charlie/` | left behind | left by the person |', plan)
+        self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 0, out)
+        code, out = self.main('answer', '--kind', 'poc', self.c['delta'])
+        self.assertIn('apply has started', out)
+
+    def test_usage_of_answer(self):
+        """answer takes an id and a value, or --kind and ids; --title is not for a round."""
+        with contextlib.redirect_stderr(io.StringIO()):
+            for argv in (['answer', 'C-1'], ['answer', '--kind', 'poc', 'C-1', '--title', 'T']):
+                with self.assertRaises(SystemExit) as raised:
+                    wi.parse_args(argv)
+                self.assertEqual(raised.exception.code, 2)
+        code, out = self.main('questions')
+        self.assertIn('round of POCs: answer --kind poc <id>...', out)
 
 
 class Fixture(Base):
@@ -727,7 +847,7 @@ class AnswerTest(Fixture):
         plan = Path(self.root, self.state()['plan']).read_text()
         self.assertIn('billing-api`: a project not imported (skip)', plan)
         self.assertIn('which is not imported', plan)
-        self.assertIn('a tool of the older workspace', plan)
+        self.assertIn('taken as a tool, to `custom/tools/acme-cli`', plan)
 
     def test_two_projects_in_one_destination_and_a_backlog_item_about_no_project(self):
         """plan refuses both, naming the question to answer again."""
@@ -852,7 +972,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('Stashes: 1', plan)
         self.assertIn('Changed files: `draft.txt`', plan)
         self.assertIn('Dropped', plan)
-        self.assertIn('init -b main', plan)
+        self.assertIn('taken as a project, to `projects/acme-cli`', plan)
         self.assertIn('covered by `tools/observability` of this workspace (its name)', plan)
         self.assertIn('(most of its files)', plan)
         self.assertIn('a .git file of no repository', plan)

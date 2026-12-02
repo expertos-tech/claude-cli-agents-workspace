@@ -282,8 +282,8 @@ test_ac1_to_ac3_code_with_no_manifest_a_project_in_parts_and_documents() {
   imp plan
   rc_is 0
   plan="$W/custom/migrations/import-$TODAY.md"
-  file_has "$plan" "| \`ops/terraform/\` | own | a tool of the older workspace |"
-  file_has "$plan" "| \`tools/billing-suite/\` | left behind | a project with no repository of its own"
+  file_has "$plan" "| \`ops/terraform/\` | brought (tool) | to \`custom/tools/terraform\`"
+  file_has "$plan" "| \`tools/billing-suite/\` | brought (project) | to \`projects/billing-suite\`"
   ! grep -qF "\`tools/billing-suite/api/\`" "$plan"; check "a part is no row" $?
   accounted
   imp answer "$(qid D guides)" leave
@@ -292,6 +292,68 @@ test_ac1_to_ac3_code_with_no_manifest_a_project_in_parts_and_documents() {
   rc_is 0
   file_has "$plan" "| \`guides/\` | left behind | documents, judged neither a project of documents nor a guide |"
   accounted
+}
+
+# AC-4: six open candidates through the rounds, POCs, tools, projects; the last one left behind. AC-9: "foxtrot is a
+# tool" after the plan writes it again, and apply waits for it.
+test_ac4_and_ac9_the_rounds_and_an_adjustment() {
+  workspace
+  older
+  local n plan
+  for n in alpha bravo charlie delta echo foxtrot; do
+    mkdir -p "$OLD/lab/$n"
+    printf 'print("%s")\n' "$n" >"$OLD/lab/$n/main.py"
+  done
+  imp scan "$OLD"
+  rc_is 0
+  imp answer R-1 data
+  imp answer "$(qid C tools/acme-cli)" leave
+  rc_is 0
+  imp questions --json
+  has '"round": "poc"'
+  has '"line": "1 file(s), '
+  imp plan
+  rc_is 1
+  has "the round of POCs is open"
+  imp answer --kind poc "$(qid C lab/alpha)" "$(qid C lab/bravo)"
+  rc_is 0
+  has "next round: tools (4 open"
+  imp questions --json
+  has '"round": "tool"'
+  hasnt "$OLD/lab/alpha"
+  imp answer --kind tool "$(qid C lab/charlie)" "$(qid C lab/delta)"
+  rc_is 0
+  imp answer --kind project "$(qid C lab/echo)"
+  rc_is 0
+  has "rounds closed; left behind, taken by no round: $(qid C lab/foxtrot)"
+  imp answer B-1 billing-api
+  imp answer B-2 workspace
+  imp plan
+  rc_is 0
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`lab/alpha/\` | brought (poc) | to \`custom/pocs/alpha\`"
+  file_has "$plan" "| \`lab/bravo/\` | brought (poc) | to \`custom/pocs/bravo\`"
+  file_has "$plan" "| \`lab/charlie/\` | brought (tool) | to \`custom/tools/charlie\`"
+  file_has "$plan" "| \`lab/delta/\` | brought (tool) | to \`custom/tools/delta\`"
+  file_has "$plan" "| \`lab/echo/\` | brought (project) | to \`projects/echo\`"
+  file_has "$plan" "| \`lab/foxtrot/\` | left behind | taken by no round (POCs, tools, projects) |"
+  file_has "$plan" "| \`tools/acme-cli/\` | left behind | left by the person |"
+  file_has "$plan" "## Adjustments"
+  accounted
+  # AC-9: the person says "foxtrot is a tool".
+  imp answer --kind tool "$(qid C lab/foxtrot)"
+  rc_is 0
+  imp apply --yes
+  rc_is 1
+  has "no plan for the current answers"
+  [ ! -e "$W/projects/billing-api" ]; check "nothing applied before the plan is written again" $?
+  imp plan
+  rc_is 0
+  file_has "$plan" "| \`lab/foxtrot/\` | brought (tool) | to \`custom/tools/foxtrot\`"
+  accounted
+  imp apply --yes
+  rc_is 0
+  [ ! -e "$W/custom/tools/foxtrot" ] && [ ! -e "$W/projects/echo" ]; check "candidates recorded, not brought yet" $?
 }
 
 test_scan_reads_the_older_workspace_and_asks_only_judgement() {
@@ -338,7 +400,7 @@ test_ac1_to_ac6_the_import_brings_projects_branches_and_requests() {
   file_has "$plan" "$OLD/rules/\`: an instruction file"
   file_has "$plan" "$OLD/.claude/\`: an instruction file"
   file_has "$plan" "$OLD/notes\`: data of the older workspace"
-  file_has "$plan" "git -C $OLD/tools/acme-cli init -b main"
+  file_has "$plan" "\`$OLD/tools/acme-cli\`: taken as a project, to \`projects/acme-cli\`: this version of apply does not bring it"
   file_has "$plan" "$OLD/tools/observability\`: covered by \`tools/observability\` of this workspace (its name)"
   file_has "$plan" "$OLD/extras/dashboards\`: covered by \`tools/observability\` of this workspace (most of its files)"
   file_has "$plan" "the older workspace itself"
