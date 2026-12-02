@@ -21,6 +21,9 @@ SCRIPTS = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location('workspace_import', SCRIPTS / 'workspace-import.py')
 wi = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(wi)
+ACCOUNTED_SPEC = importlib.util.spec_from_file_location('accounted', SCRIPTS / 'tests/workspace-import/accounted.py')
+accounted = importlib.util.module_from_spec(ACCOUNTED_SPEC)
+ACCOUNTED_SPEC.loader.exec_module(accounted)
 
 SHA = 'a' * 40
 OTHER = 'b' * 40
@@ -36,7 +39,7 @@ class Facts:
         self.branches = branches if branches is not None else [('main', SHA, 'refs/remotes/origin/main', '')]
         self.remotes = remotes if remotes is not None else {}
         self.worktrees, self.stashes = worktrees, stashes
-        self.count, self.log, self.filters, self.ignored = '1', 'abc1234 change', '', ''
+        self.count, self.log, self.filters, self.ignored, self.tracked = '1', 'abc1234 change', '', '', ''
 
 
 class FakeRun:
@@ -79,6 +82,8 @@ class FakeRun:
             return 0, ''.join(f'refs/heads/{n}\0{s}\0{u}\0{t}\n' for n, s, u, t in facts.branches)
         if sub == 'check-ignore':
             return (0, facts.ignored) if facts.ignored else (1, '')
+        if sub == 'ls-files':
+            return 0, facts.tracked
         if sub == 'rev-list':
             return 0, facts.count + '\n'
         if sub == 'log':
@@ -162,6 +167,18 @@ class Base(unittest.TestCase):
         """Answers, asserting success."""
         code, out = self.main('answer', *args)
         self.assertEqual(code, 0, out)
+
+    def plan_text(self):
+        """The latest plan."""
+        return Path(self.root, self.state()['plan']).read_text()
+
+    def assert_accounted(self):
+        """AC-10: every top folder of the older workspace in exactly one bucket of the plan; no code in none."""
+        self.assertEqual(accounted.problems(self.old, os.path.join(self.root, self.state()['plan'])), [])
+
+    def ids(self, kind):
+        """{subject: id} of the questions of a kind that are not moot."""
+        return {q['subject']: q['id'] for q in self.state()['questions'] if q['kind'] == kind and q['status'] != 'moot'}
 
 
 def origin(name):
@@ -365,6 +382,147 @@ class EmptyTest(Base):
         plan = Path(self.root, self.state()['plan']).read_text()
         self.assertIn('## Projects\n\nEach project', plan)
         self.assertEqual(plan.count('None.'), 4)
+        self.assert_accounted()
+
+
+class DetectionTest(Base):
+    """Folders with no repository of their own, found by names alone: code with no manifest, a project in parts,
+    documents judged by the model, and every folder in one bucket."""
+
+    def setUp(self):
+        """An older workspace that is a repository of its own, tracking files with 7 commits."""
+        super().setUp()
+        self.repo('.')
+        self.fake.facts[self.old].tracked = 'ops/terraform/main.tf\0ops/terraform/apply.sh\0'
+        self.fake.facts[self.old].count = '7'
+
+    def scan(self):
+        """Scans, asserting success."""
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        return out
+
+    def test_ac1_terraform_and_shell_with_no_manifest_is_a_candidate_with_its_evidence(self):
+        """Only .tf and .sh, no manifest: a candidate with its size, extensions and tracking; a build folder, a
+        dependency folder and a folder of other files have no code."""
+        for name in ('main.tf', 'network.tf', 'apply.sh'):
+            self.write(self.old, f'ops/terraform/{name}', 'x')
+        self.write(self.old, 'ops/web/dist/app.js', 'x')
+        self.write(self.old, 'ops/web/node_modules/lib/index.js', 'x')
+        self.write(self.old, 'ops/web/logo.png', 'x')
+        self.write(self.old, 'data/export.csv', 'x')
+        self.scan()
+        questions = self.questions()
+        self.assertEqual(sorted(questions), ['C-1'])
+        evidence = questions['C-1']['evidence']
+        self.assertEqual(evidence['folder'], os.path.join(self.old, 'ops/terraform'))
+        self.assertEqual(evidence['extensions'], [['.tf', 2], ['.sh', 1]])
+        self.assertEqual((evidence['manifests'], evidence['files'], evidence['size']), ([], 3, '3 B'))
+        self.assertEqual((evidence['tracked'], evidence['commits']), (2, 7))
+        self.assertEqual(
+            evidence['line'], "3 file(s), 3 B; .tf:2 .sh:1; 2 file(s) tracked by the older workspace's repository, 7 "
+            'commit(s)'
+        )  # fmt: skip
+        self.answer('C-1', 'tool')
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        self.assertIn('| `ops/web/` | left behind | no code |', plan)
+        self.assertIn('| `data/` | left behind | no code |', plan)
+        self.assert_accounted()
+
+    def test_a_count_git_cannot_make_is_said_never_zero(self):
+        """A commit count git cannot make, and no repository at all, are said as such."""
+        self.write(self.old, 'ops/terraform/main.tf', 'x')
+        self.fake.facts[self.old].count = 'fatal'
+        self.scan()
+        self.assertIn('its commits could not be counted', self.questions()['C-1']['evidence']['line'])
+        os.rename(os.path.join(self.old, '.git'), os.path.join(self.old, 'not-git'))
+        self.scan()
+        evidence = self.questions()['C-1']['evidence']
+        self.assertEqual((evidence['tracked'], evidence['commits']), (None, None))
+        self.assertNotIn('tracked', evidence['line'])
+
+    def test_ac2_a_project_in_parts_is_one_candidate(self):
+        """A compose file, a README, deploy/, docs/ and two parts with a manifest each: one candidate."""
+        suite = 'tools/billing-suite'
+        for rel in ('docker-compose.yml', 'README.md', 'CHANGELOG.md', 'deploy/install.sh', 'docs/guide.md',
+                    'api/go.mod', 'api/main.go', 'web/package.json', 'web/src/app.ts'):  # fmt: skip
+            self.write(self.old, f'{suite}/{rel}', 'x')
+        self.write(self.old, 'tools/README.md', '# tools')
+        self.scan()
+        questions = self.questions()
+        self.assertEqual(sorted(questions), ['C-1'])
+        evidence = questions['C-1']['evidence']
+        self.assertEqual(evidence['folder'], os.path.join(self.old, suite))
+        self.assertEqual(evidence['parts'], ['api/', 'deploy/', 'docs/', 'web/'])
+        self.assertEqual(evidence['manifests'], ['docker-compose.yml', 'api/go.mod', 'web/package.json'])
+        self.answer('C-1', 'project')
+        self.main('plan')
+        self.assertIn(f'| `{suite}/` |', self.plan_text())
+        self.assertNotIn(f'`{suite}/api/`', self.plan_text())
+        self.assert_accounted()
+
+    def test_ac3_documents_are_judged_from_their_tree_and_never_opened(self):
+        """A folder of documents only: a D question with its tree, no file of it opened; candidate makes it a C
+        question; leave lists it as left behind with that reason."""
+        self.write(self.old, 'guides/onboarding.md', '# Onboarding')
+        self.write(self.old, 'guides/setup/steps.pdf', 'pdf')
+        self.write(self.old, 'tools/acme-cli/index.js', 'x')
+        opened, real_open = [], open
+
+        def spy(path, *args, **kwargs):
+            """Records each path opened."""
+            opened.append(str(path))
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch('builtins.open', spy):
+            self.scan()
+        self.assertFalse([p for p in opened if '/guides/' in p], opened)
+        questions = self.questions()
+        self.assertEqual(sorted(questions), ['C-1', 'D-1'])
+        self.assertEqual(questions['D-1']['evidence']['tree'], ['onboarding.md (12 B)', 'setup/steps.pdf (3 B)'])
+        self.assertEqual(questions['D-1']['allowed'], ['candidate', 'leave'])
+        self.assertIn('open none of its files', questions['D-1']['ask'])
+        self.answer('D-1', 'candidate')
+        guides = self.ids('C')['guides']
+        self.assertIn('judged a candidate', self.questions()[guides]['evidence']['documents'])
+        self.answer('C-1', 'tool')
+        self.answer(guides, 'project')
+        self.main('plan')
+        self.assertIn('| `guides/` | left behind | a project with no repository', self.plan_text())
+        self.assert_accounted()
+        self.answer('D-1', 'leave')
+        self.assertNotIn(guides, self.questions())
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        self.assertIn('| `guides/` | left behind | documents, judged neither a project of documents nor a guide |',
+                      self.plan_text())  # fmt: skip
+        self.assert_accounted()
+
+    def test_ac10_a_folder_with_code_in_no_bucket_fails(self):
+        """The scan refuses when a folder with code is in no bucket, and the test helper fails a plan that misses
+        one."""
+        self.write(self.old, 'ops/terraform/main.tf', 'x')
+        found = wi.walk(self.old)
+        self.assertEqual(wi.account(self.old, found, set(), [], None)[1], ['ops/terraform'])
+        with mock.patch.object(wi, 'account', return_value=([], ['ops/terraform'])):
+            code, out = self.main('scan', self.old)
+        self.assertEqual(code, 1)
+        self.assertIn('a folder with code is in no bucket: ops/terraform', out)
+        self.scan()
+        self.answer('C-1', 'tool')
+        self.main('plan')
+        plan = os.path.join(self.root, self.state()['plan'])
+        self.assert_accounted()
+        text = Path(plan).read_text()
+        Path(plan).write_text(text.replace('| `ops/terraform/` |', '| `ops/other/` |'))
+        self.assertIn('ops/terraform/ has code and is in no bucket', accounted.problems(self.old, plan))
+        Path(plan).write_text(text + '| `ops/terraform/` | own | twice |\n')
+        self.assertIn('ops/terraform is in 2 rows', accounted.problems(self.old, plan))
+        Path(plan).write_text(text.replace('| `ops/terraform/` | own | a tool of the older workspace |',
+                                           '| `ops/terraform/` | left behind | no code |'))  # fmt: skip
+        self.assertIn('ops/terraform/ has code and is listed as no code', accounted.problems(self.old, plan))
 
 
 class Fixture(Base):
@@ -441,6 +599,7 @@ class Fixture(Base):
             self.answer(qid, value, *(['--title', 'Export as CSV'] if name == 'export.md' else []))
         code, out = self.main('plan')
         self.assertEqual(code, 0, out)
+        self.assert_accounted()
 
 
 class ScanTest(Fixture):

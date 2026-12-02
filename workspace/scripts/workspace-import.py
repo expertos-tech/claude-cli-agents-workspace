@@ -14,14 +14,29 @@ it runs. The script does every step that is a fact and keeps the state in custom
        local origin under the root it had before it was copied here is read as the same path under the folder
   P-n  the destination in projects/ of a repository whose path is no kebab-case path under the projects folder, or
        is taken: a kebab-case path, or "skip" (not brought)
-  C-n  a code folder with no git that no tool of tools/ covers: "project" or "tool" (of the older workspace). None
-       is asked inside a repository or a worktree (valid or orphan), nor for scratch of the older workspace (inside a
-       dot folder, or a folder its own repository ignores, outside the projects folder): counted only
+  D-n  a folder of documents only (.md .docx .pdf .xlsx .pptx, no code), the outermost one, that no repository,
+       worktree or candidate holds, out of the instruction, backlog and own folders: "candidate" (a project of
+       documents or a guide: it is then asked as C-n) or "leave" (left behind). Its evidence is its tree, paths and
+       sizes: the model judges it from that alone and opens none of its files
+  C-n  a candidate, a folder with no repository of its own that no tool of tools/ covers: the outermost folder with
+       a code file of its own (a build or package manifest, a Dockerfile or compose file, or one of .go .py .ts .tsx
+       .js .jsx .mjs .cjs .java .kt .cs .rb .php .rs .swift .c .h .cpp .sh .ps1 .tf .hcl .sql), its subfolders its
+       parts (its top files, deploy/ and docs/ with it), or a folder named like a tool of this workspace: "project"
+       or "tool" (of the older workspace). Its evidence: size, file count, the top 5 extensions, manifests, parts,
+       and the files the older workspace's own repository tracks there with the commits that touch it (a count git
+       cannot make is said, never 0). None is asked inside a repository or a worktree (valid or orphan), in an
+       instruction folder or the older workspace's scripts/, nor for scratch of the older workspace (inside a dot
+       folder, or a folder its own repository ignores, outside the projects folder): counted only
   B-n  a backlog item: the project it is about, or "workspace" (about the older workspace itself, its process or its
        tools, not a project of this import: dropped). Asked for markdown in a backlog folder (backlog/, ideas/,
        todo/, requests/) of the older workspace's own tree, and for the markdown of a repository answered backlog;
        never for one of another repository (a data repository's backlog folder included) nor for scratch of the
        older workspace (a dot folder, or a folder its own repository ignores): those are counted in the plan
+Detection is by names only, nothing opened: .git, node_modules, .venv and the build and data folders dist, build,
+.data, target, coverage hold no code. Every folder of the older workspace ends in one bucket of the plan: brought
+(with its kind), the older workspace's own (its instructions, scripts/, backlog folders, data, its worktrees and
+clones), scratch, or left behind with why (no code; documents, judged not a project; a build or data folder); a
+folder that only holds others is listed by what it holds. scan refuses when a folder with code would be in none.
 An orphan worktree (a .git file whose gitdir <repository>/.git/worktrees/<name> is gone, and no such entry left)
 belongs to that repository: its project's pending-work request names it, to compare its files by hand; nothing of it
 is fetched. A worktree moved with the older workspace (copied from another machine or folder: its .git file and the
@@ -51,7 +66,8 @@ Commands:
                        it, unless included on its own; refused once apply started
   plan                 writes custom/migrations/import-<date>.md: every project with where it goes, its size (files
                        and .git) and its status (import or skip), the branches of worktrees and work clones, the
-                       pending work per project, the backlog, what is not imported; refused while a question is open
+                       pending work per project, the backlog, what is not imported, every folder in its bucket;
+                       refused while a question is open
   apply --yes          runs the steps of the plan once each, in order, recording each; a failed step stops there and
                        the next apply resumes from it: bring of each repository (scripts/aiwp-cmds.sh bring, outermost
                        first, a nested one at its path inside its parent), bring-branch of each work-clone branch and
@@ -83,13 +99,25 @@ STATE_DIR = 'custom/migrations'
 REQUESTS = 'custom/requests'
 STATE_NAME = re.compile(r'import-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json\Z')
 SKIP_DIRS = frozenset({'node_modules', '.venv'})
+# Build and data folders: no code is detected in them, and none is brought.
+BUILD_DIRS = frozenset({'dist', 'build', '.data', 'target', 'coverage'})
 MANIFESTS = frozenset(
     {
-        'go.mod', 'package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'pyproject.toml', 'setup.py',
-        'Cargo.toml', 'composer.json', 'Gemfile',
+        'go.mod', 'package.json', 'pom.xml', 'build.gradle', 'build.gradle.kts', 'settings.gradle',
+        'settings.gradle.kts', 'pyproject.toml', 'setup.py', 'requirements.txt', 'Pipfile', 'Cargo.toml',
+        'composer.json', 'Gemfile', 'Makefile', 'CMakeLists.txt',
     }
 )  # fmt: skip
-MANIFEST_SUFFIXES = ('.csproj', '.sln')
+MANIFEST_SUFFIXES = ('.csproj', '.sln', '.fsproj', '.vbproj')
+# The closed lists of what has code and what is a document: names only, nothing opened.
+CODE_SUFFIXES = (
+    '.go', '.py', '.ts', '.tsx', '.js', '.jsx', '.mjs', '.cjs', '.java', '.kt', '.cs', '.rb', '.php', '.rs', '.swift',
+    '.c', '.h', '.cpp', '.sh', '.ps1', '.tf', '.hcl', '.sql',
+)  # fmt: skip
+DOC_SUFFIXES = ('.md', '.docx', '.pdf', '.xlsx', '.pptx')
+COMPOSE = re.compile(r'(?:docker-)?compose(?:\.[\w-]+)?\.ya?ml\Z')
+# Top folders of the older workspace that are its own (besides its instruction folders): never a candidate.
+OWN_TOPS = frozenset({'scripts'})
 BACKLOG_DIRS = frozenset({'backlog', 'ideas', 'todo', 'requests'})
 # Folders of a backlog that hold no pending item: what was delivered or set aside.
 BACKLOG_SKIP = frozenset({'done', 'qa', 'archive', 'archived'})
@@ -116,7 +144,7 @@ MAX_FILES = 200
 MAX_ENTRIES = 25
 COVERED_SHARE = 0.5
 TIMEOUT = 600
-KINDS = ('R', 'P', 'C', 'B')
+KINDS = ('R', 'P', 'D', 'C', 'B')
 SECRET_NOTE = (
     'Its text was not copied: it holds what looks like a secret, or its name marks a file that may hold one. Read it '
     'at its source and write the request here without the secret.'
@@ -324,25 +352,54 @@ def entries(path):
 # The inventory: names first, then git, read only.
 
 
+def manifest_file(name):
+    """True for a build or package manifest, a Dockerfile or a compose file, by its name."""
+    lower = name.lower()
+    docker = lower == 'dockerfile' or lower.startswith('dockerfile.') or lower.endswith('.dockerfile')
+    return name in MANIFESTS or name.endswith(MANIFEST_SUFFIXES) or docker or bool(COMPOSE.match(lower))
+
+
+def code_file(name):
+    """True for a file that is code, by its name: a manifest, a Dockerfile, a compose file or a code extension."""
+    return manifest_file(name) or name.lower().endswith(CODE_SUFFIXES)
+
+
+def doc_file(name):
+    """True for a document, by its extension: .md .docx .pdf .xlsx .pptx."""
+    return name.lower().endswith(DOC_SUFFIXES)
+
+
+def build_path(rel):
+    """True for a path in a build, data or dependency folder (BUILD_DIRS, SKIP_DIRS)."""
+    return any(part in BUILD_DIRS or part in SKIP_DIRS for part in rel.split('/'))
+
+
 def walk(folder, tool_names=()):
     """Everything the scan needs that names tell, nothing opened: repositories (.git folders), .git files, manifests,
     markdown files under a backlog folder, instruction files and folders, folders named like a tool of this
-    workspace (tool_names). Paths relative to the folder."""
+    workspace (tool_names), every folder (dirs; node_modules and .venv listed, not entered), and the folders that
+    hold a code file (code_dirs) or a document (doc_dirs) of their own, out of build and data folders. Paths
+    relative to the folder."""
     found = {'repos': [], 'git_files': [], 'manifests': {}, 'markdown': [], 'all_markdown': [], 'instructions': []}
-    found['named'] = []
+    found.update(named=[], dirs=set(), code_dirs=set(), doc_dirs=set())
     for top, dirs, files in os.walk(folder):
         rel = os.path.relpath(top, folder)
         if '.git' in dirs and not os.path.islink(os.path.join(top, '.git')):
             found['repos'].append(rel)
         if '.git' in files:
             found['git_files'].append(rel)
-        dirs[:] = sorted(
-            d for d in dirs if d != '.git' and d not in SKIP_DIRS and not os.path.islink(os.path.join(top, d))
-        )
+        here = '' if rel == '.' else rel + '/'
+        dirs[:] = sorted(d for d in dirs if d != '.git' and not os.path.islink(os.path.join(top, d)))
+        found['dirs'].update(here + d for d in dirs)
+        dirs[:] = [d for d in dirs if d not in SKIP_DIRS]
         manifests = sorted(f for f in files if f in MANIFESTS or f.endswith(MANIFEST_SUFFIXES))
         if manifests and rel != '.':
             found['manifests'][rel] = manifests
-        here = '' if rel == '.' else rel + '/'
+        if rel != '.' and not build_path(rel):
+            if any(code_file(f) for f in files):
+                found['code_dirs'].add(rel)
+            if any(doc_file(f) for f in files):
+                found['doc_dirs'].add(rel)
         found['named'] += [here + d for d in dirs if d in tool_names]
         found['instructions'] += [here + d + '/' for d in dirs if d.lower() in INSTRUCTION_DIRS]
         for name in sorted(files):
@@ -742,29 +799,168 @@ def orphan_main(folder, rel, repos):
     return None
 
 
-def code_folders(root, folder, found, trees, instruction_dirs, projects):
-    """(code folders, scratch) of the folder: the outermost folders with a manifest, or named like a tool of this
-    workspace (a tool of the older workspace with no manifest), that no repository or worktree holds, out of the
-    instruction folders. One inside a dot folder, or one the older workspace's own repository ignores, outside the
-    projects folder, is scratch of the older workspace: counted, never asked."""
+def within(rel, folders):
+    """True when a relative path is one of the folders or below one."""
+    return rel in folders or nearest(rel, folders) is not None
+
+
+def ancestors(paths):
+    """The paths and every folder above them, '.' left out."""
+    found = set()
+    for rel in paths:
+        found.add(rel)
+        found.update(p for p in parents(rel) if p != '.')
+    return found
+
+
+def detect(root, folder, found, trees, instruction_dirs, projects, roots):
+    """The folders of the older workspace that no repository or worktree holds (trees), by names only:
+    code: the candidates with code, each the outermost folder with a code file of its own (or named like a tool of this
+    workspace) out of the instruction folders and the older workspace's own (OWN_TOPS), with its evidence and the tool
+    of tools/ that covers it; docs: the outermost folders with documents and no code, to be judged (D-n); backlog: the
+    outermost backlog folders of its own tree; own: its own top folders; scratch: the code folders in a dot folder or
+    in a folder its own repository ignores, outside the projects folder, counted only. roots: the real paths of the
+    repositories and worktrees, left out of every size."""
+    held = trees - {'.'}
+    own_tops = sorted(d for d in OWN_TOPS if d in found['dirs'] and d not in held)
+    shut = set(instruction_dirs) | set(own_tops)
+    code_dirs = {d for d in found['code_dirs'] if not within(d, held)}
+    doc_dirs = {d for d in found['doc_dirs'] if not within(d, held)}
+    seeds = sorted((code_dirs | set(found.get('named', []))) - {projects}, key=depth)
     found_paths = []
-    for rel in sorted(set(found['manifests']) | set(found.get('named', [])), key=depth):
-        if rel in trees or nearest(rel, trees - {'.'}) or nearest(rel, set(found_paths)):
+    for rel in seeds:
+        if within(rel, held) or within(rel, set(found_paths)) or within(rel, shut):
             continue
-        if not nearest(rel, instruction_dirs):
-            found_paths.append(rel)
+        found_paths.append(rel)
+    has_code = ancestors(code_dirs)
     scratched = scratch_of(folder, found, projects, found_paths)
     code, scratch, tools = [], [], Tools(root)
     for rel in found_paths:
         if rel in scratched:
-            # A folder named like a tool, with no manifest, in scratch is no code folder: not counted.
-            if rel in found['manifests']:
+            # A folder named like a tool, with no code, in scratch is no code folder: not counted.
+            if rel in has_code:
                 scratch.append(rel)
             continue
         tool, how = tools.covering(os.path.join(folder, rel))
-        code.append({'path': rel, 'manifests': found['manifests'].get(rel, []), 'covered': tool, 'how': how})
+        item = {'path': rel, 'covered': tool, 'how': how, **folder_facts(os.path.join(folder, rel), roots)}
+        item['tracked'], item['commits'] = tracking(folder, rel, found)
+        code.append(item)
+    taken = set(found_paths)
+    backlog = []
+    for rel in sorted(found['dirs'], key=depth):
+        if os.path.basename(rel).lower() in BACKLOG_DIRS and not within(rel, held | taken | shut | set(backlog)):
+            backlog.append(rel)
+    backlog = [rel for rel in backlog if rel not in scratch_of(folder, found, projects, backlog)]
+    has_docs = ancestors(doc_dirs)
+    shut |= set(backlog)
+    docs = []
+    for rel in sorted(found['dirs'], key=depth):
+        if rel == projects or rel in has_code or rel not in has_docs or build_path(rel):
+            continue
+        if (os.path.dirname(rel) or '.') not in has_code | {'.'}:
+            continue
+        if not within(rel, held | taken | shut):
+            docs.append(rel)
+    docs = [rel for rel in docs if rel not in scratch_of(folder, found, projects, docs)]
+    docs = [{'path': rel, **folder_facts(os.path.join(folder, rel), roots, tree=True)} for rel in docs]
     tops = sorted({rel.split('/')[0] + '/' for rel in scratch})
-    return code, {'count': len(scratch), 'tops': tops}
+    return {'code': code, 'docs': docs, 'backlog': backlog, 'own': own_tops, 'scratch': scratch, 'tops': tops}
+
+
+def folder_facts(path, roots, tree=False):
+    """The evidence of a folder, by names and sizes only (nothing opened): its size, file count, the top 5 extensions
+    by count, its manifests (relative paths), its parts (subfolders), and with tree its files with their sizes (at most
+    MAX_FILES). .git, node_modules, .venv, the build and data folders and the repositories and worktrees inside it
+    (roots: real paths) left out; links not followed."""
+    size, files, extensions, manifests, listing = 0, 0, {}, [], []
+    for top, dirs, names in os.walk(path):
+        dirs[:] = sorted(
+            d for d in dirs
+            if d != '.git' and d not in SKIP_DIRS and d not in BUILD_DIRS and not os.path.islink(os.path.join(top, d))
+            and os.path.realpath(os.path.join(top, d)) not in roots
+        )  # fmt: skip
+        for name in sorted(names):
+            full = os.path.join(top, name)
+            try:
+                info = os.lstat(full)
+            except OSError:
+                continue
+            rel = os.path.relpath(full, path)
+            size += info.st_size
+            files += 1
+            extension = os.path.splitext(name)[1].lower() or '(none)'
+            extensions[extension] = extensions.get(extension, 0) + 1
+            if manifest_file(name):
+                manifests.append(scrub(rel))
+            if tree:
+                listing.append(f'{scrub(rel)} ({human_size(info.st_size)})')
+    try:
+        names = sorted(os.listdir(path))
+    except OSError:
+        names = []
+    parts = [
+        n + '/' for n in names
+        if n != '.git' and n not in SKIP_DIRS and n not in BUILD_DIRS and os.path.isdir(os.path.join(path, n))
+        and not os.path.islink(os.path.join(path, n))
+    ]  # fmt: skip
+    top = sorted(extensions.items(), key=lambda pair: (-pair[1], pair[0]))[:5]
+    facts = {'size': size, 'files': files, 'extensions': [list(pair) for pair in top]}
+    facts.update(manifests=manifests[:MAX_ENTRIES], parts=parts[:MAX_ENTRIES])
+    if tree:
+        facts.update(tree=listing[:MAX_FILES], more=max(0, len(listing) - MAX_FILES))
+    return facts
+
+
+def tracking(folder, rel, found):
+    """(files, commits) the older workspace's own repository has of a folder: the files it tracks there and the
+    commits that touch it; each None when git cannot tell (and both when there is no such repository)."""
+    if '.' not in found['repos']:
+        return None, None
+    spec = ':(literal)' + rel
+    listed = git(folder, 'ls-files', '-z', '--', spec)
+    files = None if listed is None else len([p for p in listed.split('\0') if p])
+    count = (git(folder, 'rev-list', '--count', 'HEAD', '--', spec) or '').strip()
+    return files, int(count) if count.isdigit() else None
+
+
+def account(folder, found, units, scratch, projects):
+    """The folders of the older workspace that are no unit, each in one bucket: the tree is walked from the top, and
+    a folder that is a unit (a repository, a worktree, a candidate, a folder of documents, one of its own) stops there;
+    one that holds a unit is walked into; any other is a leaf: build (a build, data or dependency folder), scratch (a
+    dot folder or a folder its own repository ignores, outside the projects folder, or a code folder in one) or none
+    (no code). Returns (leaves [{path, what}], the folders with code in no bucket: a defect of the scan)."""
+    children = {}
+    for rel in found['dirs']:
+        children.setdefault(os.path.dirname(rel) or '.', []).append(rel)
+    holds, holds_scratch = ancestors(units), ancestors(scratch)
+    scratchy = set(scratch_of(folder, found, projects, sorted(holds_scratch - holds - set(scratch))))
+    leaves, pending = [], ['.']
+    while pending:
+        here = pending.pop()
+        for child in sorted(children.get(here, [])):
+            if child in units:
+                continue
+            if child in holds or (child in holds_scratch and child not in scratch and child not in scratchy):
+                pending.append(child)
+            else:
+                leaves.append(child)
+    ignored = set(scratch_of(folder, found, projects, [r for r in leaves if r not in scratch and r not in scratchy]))
+    what = {}
+    for rel in leaves:
+        if os.path.basename(rel) in BUILD_DIRS or os.path.basename(rel) in SKIP_DIRS:
+            what[rel] = 'build'
+        elif rel in scratch or rel in scratchy or rel in ignored:
+            what[rel] = 'scratch'
+        else:
+            what[rel] = 'none'
+    lost = []
+    for rel in sorted(found['code_dirs']):
+        if rel == projects or within(rel, units):
+            continue
+        at = rel if rel in what else nearest(rel, set(what))
+        if at is None or what[at] == 'none':
+            lost.append(rel)
+    return [{'path': rel, 'what': what[rel]} for rel in sorted(leaves)], lost
 
 
 def scratch_of(folder, found, projects, paths):
@@ -874,7 +1070,8 @@ def inventory(root, folder):
     # A clone of the older workspace itself holds its own files: no backlog item or instruction file of it is asked.
     owned = {rel for rel, kind in kinds.items() if kind in ('project', 'clone', 'self')} | trees
     instruction_dirs = {i.rstrip('/') for i in found['instructions'] if i.endswith('/')}
-    code, scratch = code_folders(root, folder, found, repo_rels | trees, instruction_dirs, projects)
+    detected = detect(root, folder, found, repo_rels | trees, instruction_dirs, projects, roots)
+    code, scratch = detected['code'], {'count': len(detected['scratch']), 'tops': detected['tops']}
     # A repository outside the projects folder owns its tree: its markdown, a backlog folder included, is items only
     # once it is answered backlog (repo_markdown).
     holding = owned | {rel for rel, kind in kinds.items() if kind == 'candidate'}
@@ -900,6 +1097,20 @@ def inventory(root, folder):
     for folder_ in code:
         folder_['instructions'] = [i for i in instructions if nearest(i.rstrip('/'), code_paths) == folder_['path']]
     instructions = [i for i in instructions if nearest(i.rstrip('/'), code_paths) is None]
+    held = (repo_rels | trees) - {'.'}
+    own = [{'path': rel, 'why': "the older workspace's own scripts"} for rel in detected['own']]
+    own += [
+        {'path': i.rstrip('/'), 'why': 'instructions of the older workspace'}
+        for i in instructions if i.endswith('/') and not within(i.rstrip('/'), held)
+    ]  # fmt: skip
+    own += [
+        {'path': rel, 'why': 'a backlog folder of the older workspace: its items are asked (B-n)'}
+        for rel in detected['backlog']
+    ]  # fmt: skip
+    units = held | code_paths | {d['path'] for d in detected['docs']} | {o['path'] for o in own}
+    leaves, lost = account(folder, found, units, detected['scratch'], projects)
+    if lost:
+        raise Refused(f'a folder with code is in no bucket: {", ".join(lost)} (a defect of the scan: report it)')
     return {
         'version': 1,
         'source': folder,
@@ -912,6 +1123,10 @@ def inventory(root, folder):
         'worktrees': worktrees,
         'other_git_files': others,
         'code_folders': code,
+        'doc_folders': detected['docs'],
+        'own_folders': sorted(own, key=lambda o: o['path']),
+        'folders': leaves,
+        'trees': tree_mains(folder, found['git_files'], worktrees, root_worktrees),
         'scratch': scratch,
         'backlog': backlog,
         'instructions': instructions,
@@ -919,6 +1134,20 @@ def inventory(root, folder):
         'steps': [],
         'plan_key': None,
     }
+
+
+def tree_mains(folder, git_files, worktrees, root_worktrees):
+    """{.git file folder: {main, orphan}}: the repository each worktree tree belongs to ('.' for the older workspace
+    itself, None for a .git file of no repository of the folder)."""
+    mains = {os.path.realpath(w['path']): w for w in worktrees}
+    own = {os.path.realpath(p) for p in root_worktrees}
+    found = {}
+    for rel in git_files:
+        real = os.path.realpath(os.path.join(folder, rel))
+        worktree = mains.get(real)
+        main = worktree['main'] if worktree else ('.' if real in own else None)
+        found[rel] = {'main': main, 'orphan': bool(worktree and worktree.get('orphan'))}
+    return found
 
 
 # Roles, destinations and questions.
@@ -982,11 +1211,10 @@ def resolve(state, root):
         elif answered:
             dest[repo['path']] = answered
     clone_roles(state, role)
-    for folder in state['code_folders']:
-        if not folder['covered']:
-            where = os.path.join(state['source'], folder['path'])
-            evidence = {'folder': where, 'manifests': folder['manifests'], 'entries': entries(where)}
-            needs.append(('C', folder['path'], evidence, ['project', 'tool']))
+    for item in state.get('doc_folders', []):
+        needs.append(('D', item['path'], d_evidence(state, item), ['candidate', 'leave']))
+    for item in candidates(state):
+        needs.append(('C', item['path'], c_evidence(state, item), ['project', 'tool']))
     if all(r is not None for r in role.values()) and all(k != 'P' or answer_of(state, k, s) for k, s, _, _ in needs):
         projects = sorted(set(dest.values()) | set(names.values()) | set(workspace_projects(root)))
         items = list(state['backlog'])
@@ -1072,6 +1300,63 @@ def p_evidence(state, repo, parent, parent_dest, taken):
     return evidence
 
 
+def candidates(state):
+    """The folders with no repository of their own that the person classifies: the code folders no tool of tools/
+    covers, then the folders of documents answered candidate (D-n)."""
+    found = [item for item in state['code_folders'] if not item['covered']]
+    found += [d for d in state.get('doc_folders', []) if answer_of(state, 'D', d['path']) == 'candidate']
+    return found
+
+
+def tracked_line(item):
+    """How the older workspace's own repository holds a folder, in a few words; '' when it is no repository."""
+    files, commits = item.get('tracked'), item.get('commits')
+    if files is None and commits is None:
+        return ''
+    if files is None:
+        return "whether the older workspace's repository tracks it could not be read"
+    if not files:
+        return "not tracked by the older workspace's repository"
+    count = f'{commits} commit(s)' if commits is not None else 'its commits could not be counted'
+    return f"{files} file(s) tracked by the older workspace's repository, {count}"
+
+
+def evidence_line(item):
+    """The evidence of a candidate in one line: files and size, top extensions, manifests, parts, tracking."""
+    parts = [f'{item["files"]} file(s), {human_size(item["size"])}']
+    if item.get('extensions'):
+        parts.append(' '.join(f'{ext}:{count}' for ext, count in item['extensions']))
+    if item.get('manifests'):
+        more = len(item['manifests']) - 5
+        parts.append(', '.join(item['manifests'][:5]) + (f' and {more} more' if more > 0 else ''))
+    if item.get('parts'):
+        parts.append('parts ' + ' '.join(item['parts'][:8]) + (' ...' if len(item['parts']) > 8 else ''))
+    tracked = tracked_line(item)
+    return '; '.join(parts + ([tracked] if tracked else []))
+
+
+def c_evidence(state, item):
+    """The evidence of a C question: the folder, its evidence line, size, files, top extensions, manifests, parts,
+    whether the older workspace's repository tracks it and with how many commits, its entries."""
+    where = os.path.join(state['source'], item['path'])
+    evidence = {'folder': where, 'line': evidence_line(item), 'size': human_size(item['size']), 'files': item['files']}
+    evidence.update(extensions=item['extensions'], manifests=item['manifests'], parts=item['parts'])
+    evidence.update(tracked=item.get('tracked'), commits=item.get('commits'), entries=entries(where))
+    if 'tree' in item:
+        evidence['documents'] = 'a folder of documents, judged a candidate (D-n)'
+    return evidence
+
+
+def d_evidence(state, item):
+    """The evidence of a D question: the folder, its size and file count, and its tree (paths and sizes, at most
+    MAX_FILES; no file opened)."""
+    evidence = {'folder': os.path.join(state['source'], item['path']), 'files': item['files']}
+    evidence.update(size=human_size(item['size']), tree=item['tree'])
+    if item.get('more'):
+        evidence['more'] = f'{item["more"]} more file(s) not listed'
+    return evidence
+
+
 def kebab_path(rel):
     """A kebab-case path of a relative path, folder by folder."""
     return '/'.join(kebab(part) for part in rel.split('/') if part)
@@ -1081,6 +1366,8 @@ ASK = {
     'R': 'Is this repository a project, data of the older workspace (its prompts, its notes), or its backlog (its '
     'markdown files become backlog items)? "project", "data" or "backlog". None but a project is brought.',
     'P': 'Where in projects/ does it go? A kebab-case path (the proposal, or another), or "skip" (not brought).',
+    'D': 'Is this folder of documents a project of documents or a guide ("candidate": it is asked like a code '
+    'folder), or neither ("leave": left behind)? Judge from its tree alone (paths and sizes): open none of its files.',
     'C': 'Is this code folder a project (listed with the command to make it a repository) or a tool of the older '
     'workspace? "project" or "tool". Nothing of either is brought.',
     'B': 'Which project is this item about? One of projects, or "workspace": about the older workspace itself, its '
@@ -1248,6 +1535,8 @@ def summary(state):
         f'{len(state["backlog"])} backlog item(s)',
         f'{len(state["instructions"])} instruction file(s) or folder(s)',
     ]
+    if state.get('doc_folders'):
+        parts.append(f'{len(state["doc_folders"])} folder(s) of documents only')
     root = '; the older workspace itself is a repository, not brought' if state['root_repo'] else ''
     return 'inventory: ' + ', '.join(parts) + root
 
@@ -1622,7 +1911,107 @@ def render_plan(root, state, path, model):
             out.append(f'- {code(question["evidence"]["file"])}: {heading} ({why})')
     out += ['', '## Not imported, for reference', '']
     out += not_imported(state, model)
+    out += ['', '## Every folder of the older workspace', '']
+    out += [
+        "Each folder in one bucket: brought (with its kind), the older workspace's own, scratch, or left behind (with "
+        'why). A folder that only holds others is listed by what it holds.',
+        '',
+        '| Folder | Bucket | Why |',
+        '| --- | --- | --- |',
+    ]
+    out += [f'| {code(rel + "/")} | {bucket} | {why} |' for rel, bucket, why in folder_rows(state, model)]
     return '\n'.join(out).rstrip('\n') + '\n'
+
+
+BROUGHT, OWN, SCRATCH, LEFT = 'brought', 'own', 'scratch', 'left behind'
+
+
+def folder_rows(state, model):
+    """Every folder of the older workspace that is a unit or a leaf (account), each in exactly one bucket: [(path,
+    bucket, why)] by path; Refused (a defect) when one is put in two."""
+    rows = {}
+
+    def put(rel, bucket, why):
+        """Records a folder's bucket, once."""
+        if rel in rows:
+            raise Refused(f'{rel} is in two buckets, {rows[rel][0]} and {bucket} (a defect of the plan: report it)')
+        rows[rel] = (bucket, why)
+
+    for repo in state['repos']:
+        put(repo['path'], *repo_bucket(state, model, repo))
+    for rel, tree in state.get('trees', {}).items():
+        put(rel, *tree_bucket(state, model, tree))
+    docs = {d['path'] for d in candidates(state) if 'tree' in d}
+    for item in state['code_folders'] + [d for d in state.get('doc_folders', []) if d['path'] in docs]:
+        put(item['path'], *candidate_bucket(state, model, item))
+    for item in state.get('doc_folders', []):
+        if item['path'] not in docs:
+            put(item['path'], LEFT, 'documents, judged neither a project of documents nor a guide')
+    for item in state.get('own_folders', []):
+        put(item['path'], OWN, item['why'])
+    for leaf in state.get('folders', []):
+        put(leaf['path'], *leaf_bucket(leaf))
+    return [(rel, *rows[rel]) for rel in sorted(rows)]
+
+
+def repo_bucket(state, model, repo):
+    """(bucket, why) of a repository of the older workspace, from its role."""
+    role, dest = model['role'][repo['path']], model['dest']
+    if role == 'project':
+        return f'{BROUGHT} (project)', f'a repository, into `projects/{dest[repo["path"]]}`'
+    if role == 'clone':
+        where = dest.get(repo['clone_of'])
+        return (
+            f'{BROUGHT} (work clone)',
+            f'a work clone of `{repo["clone_of"]}`: its branches come into `projects/{where}`',
+        )
+    return {
+        'skip': (LEFT, 'a project the person skipped'),
+        'off': (LEFT, f'a work clone of `{repo.get("clone_of")}`, which is not imported'),
+        'data': (OWN, 'data of the older workspace'),
+        'backlog': (OWN, 'the backlog of the older workspace: its markdown files are the backlog items'),
+        'self': (OWN, 'a clone of the older workspace itself'),
+    }.get(role, (LEFT, 'git could not read it'))
+
+
+def tree_bucket(state, model, tree):
+    """(bucket, why) of a folder holding a .git file: a worktree, an orphan worktree, or no repository's."""
+    main = tree['main']
+    if main == '.':
+        return OWN, 'a worktree of the older workspace itself'
+    if main is None:
+        return (
+            LEFT,
+            'a .git file of no repository of the folder (a submodule, or a worktree of a repository outside it)',
+        )
+    brought = model['role'].get(main) in ('project', 'clone')
+    if tree['orphan']:
+        named = ": named in its project's pending-work request, to compare by hand" if brought else ''
+        return LEFT, f'an orphan worktree of `{main}`{named}'
+    if brought:
+        return f'{BROUGHT} (worktree)', f'a worktree of `{main}`: its branch comes with it'
+    return LEFT, f'a worktree of `{main}`, which is not imported'
+
+
+def candidate_bucket(state, model, item):
+    """(bucket, why) of a folder with no repository of its own: covered by a tool of tools/, or by its answer."""
+    if item.get('covered'):
+        how = 'its name' if item['how'] == 'name' else 'most of its files'
+        return LEFT, f'already here: covered by `tools/{item["covered"]}` of this workspace ({how})'
+    answer = answer_of(state, 'C', item['path'])
+    if answer == 'tool':
+        return OWN, 'a tool of the older workspace'
+    return LEFT, 'a project with no repository of its own: not brought (the command to make it one is above)'
+
+
+def leaf_bucket(leaf):
+    """(bucket, why) of a folder that holds no unit: build, scratch or no code."""
+    if leaf['what'] == 'build':
+        return LEFT, 'a build, data or dependency folder'
+    if leaf['what'] == 'scratch':
+        dot = any(part.startswith('.') for part in leaf['path'].split('/'))
+        return SCRATCH, 'a dot folder' if dot else "a folder the older workspace's repository ignores"
+    return LEFT, 'no code'
 
 
 def human_size(count):
@@ -1699,9 +2088,9 @@ def not_imported(state, model):
             f'{tops}: never asked'
         )
     answers = {q['subject']: q['answer'] for q in state['questions'] if q['kind'] == 'C' and q['status'] == 'answered'}
-    for folder in state['code_folders']:
+    for folder in state['code_folders'] + [d for d in candidates(state) if 'tree' in d]:
         where = os.path.join(source, folder['path'])
-        if folder['covered']:
+        if folder.get('covered'):
             how = 'its name' if folder['how'] == 'name' else 'most of its files'
             lines.append(f'- {code(where)}: covered by `tools/{folder["covered"]}` of this workspace ({how})')
         elif answers.get(folder['path']) == 'tool':
@@ -1715,6 +2104,13 @@ def not_imported(state, model):
         if folder.get('instructions'):
             names = ', '.join(code(i[len(folder['path']) + 1 :]) for i in folder['instructions'])
             lines.append(f'  - its own instruction files, part of it: {names}')
+    docs = {d['path'] for d in candidates(state) if 'tree' in d}
+    for item in state.get('doc_folders', []):
+        if item['path'] not in docs:
+            lines.append(
+                f'- {code(os.path.join(source, item["path"]))}: documents, judged neither a project of documents nor a '
+                'guide: left behind'
+            )
     lines += [
         f'- {code(os.path.join(source, i))}: an instruction file of the older workspace' for i in state['instructions']
     ]

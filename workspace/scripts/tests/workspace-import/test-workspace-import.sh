@@ -190,7 +190,7 @@ import_to_plan() {
   answers_to_plan
 }
 
-# The answers of the person to the questions of the main fixture, then the plan.
+# The answers of the person to the questions of the main fixture, then the plan, every folder accounted (AC-10).
 answers_to_plan() {
   imp answer R-1 data
   rc_is 0
@@ -202,6 +202,96 @@ answers_to_plan() {
   rc_is 0
   imp plan
   rc_is 0
+  accounted
+}
+
+# AC-10: every top folder of the older workspace in exactly one bucket of the latest plan; a folder with code in none
+# fails.
+accounted() {
+  local plan out
+  plan="$W/$(cd "$W" && python3 -I -B scripts/workspace-import.py status | sed -n 's/^plan: \([^ ]*\).*/\1/p')"
+  if out="$(python3 -I "$HERE/accounted.py" "$OLD" "$plan" 2>&1)"; then check "AC-10" 0; else check "AC-10 every folder accounted: $out" 1; fi
+}
+
+# The id of the question (not moot) of a kind about a path of the older workspace, from the latest state.
+qid() { # kind, path
+  python3 -I -c '
+import glob, json, os, sys
+state = json.load(open(max(glob.glob(sys.argv[1] + "/custom/migrations/import-*.json"), key=os.path.getmtime)))
+print(next(q["id"] for q in state["questions"] if q["kind"] == sys.argv[2] and q["subject"] == sys.argv[3]
+           and q["status"] != "moot"))
+' "$W" "$1" "$2"
+}
+
+# Folders with no repository of their own in the older workspace: Terraform and shell with no manifest, tracked by its
+# repository in 2 commits; a project in parts; a folder of documents only, unreadable, with a FIFO.
+code_folders() {
+  mkdir -p "$OLD/ops/terraform" "$OLD/tools/billing-suite/api" "$OLD/tools/billing-suite/web/src" \
+    "$OLD/tools/billing-suite/deploy" "$OLD/tools/billing-suite/docs" "$OLD/guides/setup"
+  printf 'resource "null_resource" "a" {}\n' >"$OLD/ops/terraform/main.tf"
+  git -C "$OLD" add ops
+  git -C "$OLD" commit -q -m "infra"
+  printf '#!/bin/sh\nterraform apply\n' >"$OLD/ops/terraform/apply.sh"
+  git -C "$OLD" add ops
+  git -C "$OLD" commit -q -m "apply"
+  printf 'services: {}\n' >"$OLD/tools/billing-suite/docker-compose.yml"
+  printf '# Billing suite\n' >"$OLD/tools/billing-suite/README.md"
+  printf '#!/bin/sh\n' >"$OLD/tools/billing-suite/deploy/install.sh"
+  printf '# Guide\n' >"$OLD/tools/billing-suite/docs/guide.md"
+  printf 'module example.com/api\n' >"$OLD/tools/billing-suite/api/go.mod"
+  printf 'package main\n' >"$OLD/tools/billing-suite/api/main.go"
+  printf '{"name": "web"}\n' >"$OLD/tools/billing-suite/web/package.json"
+  printf 'export {};\n' >"$OLD/tools/billing-suite/web/src/app.ts"
+  printf '# Onboarding\n' >"$OLD/guides/onboarding.md"
+  printf 'pdf\n' >"$OLD/guides/setup/steps.pdf"
+  mkfifo "$OLD/guides/setup/notes.md"
+  chmod 000 "$OLD/guides/onboarding.md" "$OLD/guides/setup/steps.pdf"
+}
+
+test_ac1_to_ac3_code_with_no_manifest_a_project_in_parts_and_documents() {
+  workspace
+  older
+  code_folders
+  local terraform suite guides plan
+  imp scan "$OLD"
+  rc_is 0
+  has "1 folder(s) of documents only"
+  terraform="$(qid C ops/terraform)"
+  suite="$(qid C tools/billing-suite)"
+  imp questions --json
+  rc_is 0
+  # AC-1: the evidence, with the real count of the older workspace's repository.
+  has "2 file(s), "
+  has ".sh:1 .tf:1; 2 file(s) tracked by the older workspace's repository, 2 commit(s)"
+  # AC-2: one candidate, its parts in its evidence, none asked on its own.
+  has "parts api/ deploy/ docs/ web/"
+  hasnt "\"folder\": \"$OLD/tools/billing-suite/"
+  # AC-3: the tree of the documents, nothing opened (a read would fail on the modes or hang on the FIFO).
+  has "\"folder\": \"$OLD/guides\""
+  has "setup/steps.pdf (4 B)"
+  imp answer "$(qid D guides)" candidate
+  rc_is 0
+  guides="$(qid C guides)"
+  imp answer "$terraform" tool
+  imp answer "$suite" project
+  imp answer "$guides" project
+  imp answer "$(qid C tools/acme-cli)" project
+  imp answer R-1 data
+  imp answer B-1 billing-api
+  imp answer B-2 workspace
+  imp plan
+  rc_is 0
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`ops/terraform/\` | own | a tool of the older workspace |"
+  file_has "$plan" "| \`tools/billing-suite/\` | left behind | a project with no repository of its own"
+  ! grep -qF "\`tools/billing-suite/api/\`" "$plan"; check "a part is no row" $?
+  accounted
+  imp answer "$(qid D guides)" leave
+  rc_is 0
+  imp plan
+  rc_is 0
+  file_has "$plan" "| \`guides/\` | left behind | documents, judged neither a project of documents nor a guide |"
+  accounted
 }
 
 test_scan_reads_the_older_workspace_and_asks_only_judgement() {
@@ -513,7 +603,8 @@ test_worktree_trees_scratch_orphans_and_a_backlog_repository() {
    "data",
    "backlog"'
   hasnt "audio-src"
-  hasnt "plugins/export"
+  # A part of a candidate is named in its evidence, never asked on its own.
+  hasnt "\"folder\": \"$OLD/tools/acme-cli/plugins"
   hasnt "file-backups"
   hasnt "probes"
   hasnt "charts"
@@ -569,7 +660,8 @@ test_a_branch_already_on_the_remote_is_no_pending_work_and_scratch_is_no_rule() 
   ! grep -qF "### acme:" "$plan"; check "no pending work for acme" $?
   file_has "$plan" "### acme/billing-web:"
   file_has "$plan" "Branch \`feat/local-change\`: no upstream, 1 commit(s) not pushed"
-  ! grep -qF ".history/" "$plan"; check "backups are not listed" $?
+  ! grep -qF "$OLD/.history/" "$plan"; check "backups are not listed" $?
+  file_has "$plan" "| \`.history/\` | scratch | a dot folder |"
   ! grep -qF "$OLD/tmp/notes" "$plan"; check "an ignored folder is not listed" $?
   file_has "$plan" "\`$OLD/.claude/\`: an instruction file of the older workspace"
   file_has "$plan" "  - its own instruction files, part of it: \`hooks/\`"
