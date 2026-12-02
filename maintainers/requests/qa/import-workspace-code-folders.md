@@ -191,3 +191,64 @@ came to this workspace is the work that follows (`/normalize-projects`).
   and broken refs come as they are and are named. The pending-work request then says what came with the copy
   (uncommitted changes, stashes, worktrees, unpushed branches) to review, instead of "compare by hand in the older
   workspace". The proofs of `import-workspace` (AC-8, AC-10) and AC-12 here are made again on this path.
+
+## Execution — 2026-12-02, merged into developer
+
+Done, by stage (work branch `feat/import-workspace-code-folders`):
+
+- Stage 1, detection, candidates, buckets and the documents question (medium): `b069a6a`. Code found by its files
+  (manifests, `Dockerfile` or compose file, the extensions of BR-1), a candidate with its parts and evidence, a D-n
+  question with the folder's tree, every top folder in one bucket; `accounted.py` fails a plan that misses one.
+- Stage 2, the rounds and the adjustments (medium): `b9d9d49`. `answer --kind <poc|tool|project> <id>...`, the skill's
+  checkboxes (`AskUserQuestion`, `multiSelect`) and its text fallback, the adjustments after the plan.
+- Stage 3, bringing what has no repository (high): `ce79595`. A repository outside the projects folder became a
+  candidate of the rounds (the gap of BR-4 and AC-6), the file selection, the split into a local repository, the
+  subtree into `custom/`, the apply steps.
+- Stage 4, backlog, docs, the run on the copy (medium): `3e50339` (B-n after the rounds, about any candidate taken),
+  `55ea128` (a defect AC-12 found: the plan promised a split a broken `HEAD` could not make).
+- The warnings board of stage 4, answered `fix` for W-1..W-5, with the owner's decision D-7 ("Owner decisions" above;
+  `b8a886a`, `b02ab23`): `b38d343` (every folder and repository copied whole, only what gitleaks finds safe
+  committed, the rest in `.git/info/exclude`, hooks and command settings disabled in the copy, worktrees and work
+  clones under `projects/.imported/`, a history with findings kept, rename in the adjustments, the end-to-end suite
+  split in two), `c55349b` (skill, docs, one line in `rules/security.md` "Secrets"), `3e27d47` (a defect AC-12
+  found: in a copied workspace the worktrees were read at the original), `0251a59` (the AC-12 proof again),
+  `65f4a50` and `ff8c5db` (every ref of a POC or tool repository kept on `refs/imports/...`), `fcb9848` and `a94d38a`
+  (the work clones of a POC or tool copied and their own branches kept).
+
+Decisions taken while running (the agent's, not asked): the manifest list widened (`requirements.txt`, `Pipfile`,
+`Makefile`, `CMakeLists.txt`, `settings.gradle`, `.fsproj`, `.vbproj`); a top `scripts/` and every instruction
+folder are the older workspace's own; a candidate a tool of `tools/` covers is "left behind: already here"; a folder
+that only holds others has no row of its own and counts as accounted when every unit under it has one; the copy is
+made by `workspace-import.py`, `bring` kept for its other callers; a detached head becomes a branch `import/<name>`;
+command settings move to `<config>.disabled-by-import`, hooks to `.git/hooks.disabled-by-import/`; a broken `HEAD`
+of the older workspace gives one commit, with no fallback to another ref.
+
+Deviations: BR-7, BR-8, BR-11, AC-6 and AC-7 as written are replaced by the owner's decision D-7 (BR-8a to BR-8d):
+`.env` files and keys are copied byte for byte (never opened by the model, never printed, never committed), and the
+repositories of the older workspace are copied whole instead of fetched by `bring`.
+
+Acceptance criteria:
+
+- AC-1, AC-2, AC-3, AC-10: proven by unit and end-to-end scenarios; AC-10 checked by `accounted.py` at every plan of
+  the end-to-end suites and on the real copy.
+- AC-4, AC-9: proven by unit and end-to-end scenarios.
+- AC-5: proven by scenarios (a split of N commits plus one; a missing object gives one commit) and on the real copy
+  (134 commits split and kept, with their findings named).
+- AC-6, AC-7 (as D-7 restates them): proven by scenarios: a POC repository's history and every other ref, its work
+  clone's own branch; a `.env`, a key, an ignored file and `node_modules/` copied, none committed, no value printed.
+- AC-8: proven by unit and end-to-end scenarios and on the real copy.
+- AC-11: proven by the before/after snapshot in every end-to-end scenario and on the real copy (96 repositories and
+  worktrees identical); nothing pushed.
+- AC-12: proven on the real copy ("AC-12 proof" above). Missing objects and gone alternates in a project repository
+  only by scenarios: the copy has none but its own `HEAD`.
+
+Checks: `python3 -I -B test_workspace_import.py` (70 tests), `test-workspace-import.sh` (23) and
+`test-workspace-import-folders.sh` (11), each under 60 s; `validate.sh --only python` and `--only shell`;
+`bash tests/check.sh --base origin/developer --i18n-pending` with `origin/developer` merged before every run; three
+test installations PASS.
+
+Warnings of the stages: W-1 fix in `b38d343`, W-2 fix in `b38d343`, W-3 fix in `b38d343`, W-4 fix in `b38d343`, W-5
+fix in `b38d343`; the loss of a POC or tool repository's other refs and of its work clones, found after, fixed in
+`65f4a50` and `fcb9848`.
+
+Left: the translations (pending until the release).
