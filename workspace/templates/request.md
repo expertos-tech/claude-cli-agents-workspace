@@ -81,10 +81,10 @@ A programming language preference, if any, and the reason.
 
 ## 11. Steps and effort
 
-The functional slices of the delivery, in order, each one usable or checkable on its own, with the effort it asks for. `low`: a mechanical change; `medium`: a clear scope, the default; `high`: where verification matters (security, personal data, money, permissions, migration, a destructive step, a bug in code that exists). You set the session's effort with `/effort` before each step.
+The functional slices of the delivery, in order, each one usable or checkable on its own, with the effort it asks for. `low`: a mechanical change; `medium`: a clear scope, the default; `high`: where verification matters (security, personal data, money, permissions, migration, a destructive step, a bug in code that exists). You set the session's effort with `/effort` before each step. The profile says who runs it: `developer` (the default), `qa` to prove it with no context, `architect` for a definition left open; several in the order they act (`developer, qa to prove`).
 
-| Step | Effort | Why |
-| --- | --- | --- |
-| | | |
+| Step | Profile | Effort | Why |
+| --- | --- | --- | --- |
+| | | | |
 
 The subagents of each step run with the step's effort, passed in the call.

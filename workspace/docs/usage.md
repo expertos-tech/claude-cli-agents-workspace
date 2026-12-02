@@ -180,6 +180,7 @@ The rest follows Claude Code's permission mode: auto mode judges what is destruc
 | `/draft-prompt [screen] [text \| file]` | Organizes a loose text into a plan in a priority order, or prints it with `screen` |
 | `/new-request [ideas \| plan \| file]` | Builds a functional request from ideas or a plan of `/draft-prompt`, and shows a summary |
 | `/request [name \| path]` | Runs the request written in a file |
+| `/profile <developer\|architect\|qa\|reviewer> <task>` | Runs one task in one profile (`/profile-dev`, `-architect`, `-qa`, `-reviewer` are shortcuts); the reviewer here is no gate approval |
 | `/rules [exclude <name> \| include <name> \| add <subject> \| replace <rule> \| lessons]` | Shows and changes the rules, skills and agents a session loads (below, "Changing the workspace itself") |
 | `/pilot [assisted\|auto\|manual]` | Shows or changes the mode: who runs the manual tests, and whether Claude explains the flow in boxes (below, "Tests a human would run by hand") |
 | `/local-env [folder]` | Creates or completes a filled `.env` without showing values (`custom/env/<name>.env` for `docker/`, `docker/sonar/` and a tool) |
