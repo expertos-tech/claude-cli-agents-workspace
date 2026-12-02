@@ -112,36 +112,43 @@ and each one taken is brought, with a local repository and its history when ther
 
 The agents of each stage run with the stage's effort, passed in the call.
 
-## AC-12 proof — 2026-12-02, on 55ea128
+## AC-12 proof — 2026-12-02, on 3e27d47
 
-`scripts/workspace-import.py` ran with no model, from the root of a test installation made from the work branch, on a
+`scripts/workspace-import.py` ran with no model, from the root of test installations made from the work branch, on a
 fresh copy of the real older workspace of the `import-workspace` AC-10 run (a snapshot taken on another machine while
-its agents were running; its remotes already moved to a throwaway test project). The agent played the person: the
-repositories in scratch answered `data`, the six folders of documents `leave`, the 13 repositories of the projects
-folder skipped to keep the run short (they were proven by AC-10), and the rest as below. Nothing was pushed.
+its agents were running; the original of that copy is still on this machine, so the worktree pointers of the copy name
+it). The agent played the person as in the earlier proof: the repositories in scratch `data`, the six folders of
+documents `leave`, the Terraform folder a POC, the Python folder a tool, the split project a project, the backlog. Of
+the 13 repositories of the projects folder three were imported, the other ten skipped to keep the run short: one with
+a remote, three worktrees, a changed file and unpushed branches; one with no remote, two worktrees and 13 branches
+never pushed; one with a remote, one worktree, a changed file and an unpushed branch. The copy holds no repository
+with a ref to a missing object or a gone alternates but its own (its `HEAD` points to a missing object): those cases
+are proven by the scenarios with invented data. Nothing was pushed, and no remote was added.
 
-- Scan: 15 repositories, 15 code folders with no git (4 covered by tools of this workspace), 6 folders of documents
-  only, 38 backlog items; 11 candidates in the rounds. The three folders the AC-10 run missed are candidates, with
-  their evidence: the folder of Terraform and shell scripts (`.tf`, `.hcl`, `.sh`, no manifest), the folder of Python
-  scripts with their reports (no manifest), and the project of the tools folder as one candidate with its parts
-  `api/`, `deploy/`, `docs/`, `web/` (none asked on its own), 235 files tracked by the older workspace's repository.
-- The backlog came only after the rounds (no B-n while a round was open), and allowed every candidate taken by its
-  destination name. Rounds: the Terraform folder a POC, the Python folder a tool, the split project a project; 8 left
-  behind. Its 4 backlog items answered with it, and 1 item with the tool.
-- Apply: the project in `projects/<name>` (branch `main`, no remote), the POC and the tool in the custom layer with
-  their index rows; 5 requests `idea`, 4 whose `**Project:**` names the project and 1 the tool; 33 items dropped (about
-  the older workspace itself, or a skipped project); one commit of `custom/`, not pushed. Every top folder in exactly
-  one bucket (`accounted.py`: no problem). The copy identical before and after each run (every entry, mode, size,
-  time and hash, and the refs, config and status of its 96 repositories and worktrees).
-- History: the copy's own `HEAD` points to a missing object, so the project came in one commit. The first run found
-  a defect there: the plan promised a split that apply could not make; fixed in `55ea128` with a scenario test, and
-  the plan now says one commit and why before apply (checked on the copy). A second run, on the copy with its broken
-  branch pointed at its last complete commit, planned the split with 134 commits; the split made them (134, checked
-  in a temporary clone), and the secret scan of those commits found two findings (a token in a test file and a key
-  in an example file), so the history did not come and the plan's section Applied says why: one commit.
-- The secret scan of the files left out 13 of the project's 235 files, its README and compose file among them, 4 of
-  the POC's 35 and 1 of the tool's 9: the core's patterns match variable references such as `AccountKey=${VAR}` and
-  `password: value` keys in code (a warning of the stage).
+- Scan: 15 repositories, 13 worktrees, 38 backlog items; the three folders the AC-10 run missed are still
+  candidates, and the backlog items still `idea` requests (11 kept: 6, 4 and 1 by the project, POC or tool they are
+  about), asked after the rounds.
+- Defect found by the first run: the copy's worktrees, whose pointers name the original still on this machine, were
+  taken for worktrees outside the older workspace, read there and not copied. Fixed in `3e27d47` with a scenario
+  test (a copy whose original stays): a worktree paired with its entry in the copy is read and copied where it is
+  in the copy, never in the original. The next runs copied all six.
+- Repositories: the three copied whole: their 2430 working-tree entries all equal (the hash of each file, the target
+  of each link), their 68 refs all in the copies, the same uncommitted, untracked and ignored files (4 status
+  lines); each copy's hook moved to `.git/hooks.disabled-by-import/` (3), no setting that runs a command found. The
+  six worktrees copied to `projects/.imported/<project>/` (2103 entries, all equal), each a worktree of its
+  project's copy, its git folder inside the workspace.
+- Candidates: copied whole (281 entries, all equal); committed: the tool 9 of 9 files, the POC 35 of 35, the project
+  235 of 237 (a `.env` and an ignored file stay in its working tree, listed in its `.git/info/exclude`). gitleaks
+  flagged none of these files, where the core's patterns of the earlier run had left out 18 (W-1).
+- History: with the copy's `HEAD` on a missing object, the project came in one commit, and the plan said why
+  before apply. A second run, on the copy with its branch moved to its newest complete ref (in the copy only), split
+  134 commits; gitleaks found 2 findings in them; the history came whole, and the project's pending-work request
+  names the 2 findings by file, commit and rule (BR-8c), where the earlier code left that history out.
+- Secrets (BR-8b): the 2 `.env` and key files of the imported folders hold 22 values; none is in the state, the plan,
+  a request, the output of a run, or an object of `custom/` or of the new project (compared by count, never shown).
+- Every top folder in exactly one bucket (`accounted.py`: no problem), on each run. The copy identical before and
+  after each run (every entry, mode, size, time and hash, and the refs, config and status of its 96 repositories and
+  worktrees). 4 pending-work requests, one commit of `custom/`, not pushed.
 
 ## Owner decisions — 2026-12-02, warnings board of stage 4
 
