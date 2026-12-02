@@ -111,3 +111,34 @@ and each one taken is brought, with a local repository and its history when ther
 | 4. Backlog to the new candidates, docs, the run on the copy (BR-9; AC-8, AC-12) | medium | Over tested steps |
 
 The agents of each stage run with the stage's effort, passed in the call.
+
+## AC-12 proof — 2026-12-02, on 55ea128
+
+`scripts/workspace-import.py` ran with no model, from the root of a test installation made from the work branch, on a
+fresh copy of the real older workspace of the `import-workspace` AC-10 run (a snapshot taken on another machine while
+its agents were running; its remotes already moved to a throwaway test project). The agent played the person: the
+repositories in scratch answered `data`, the six folders of documents `leave`, the 13 repositories of the projects
+folder skipped to keep the run short (they were proven by AC-10), and the rest as below. Nothing was pushed.
+
+- Scan: 15 repositories, 15 code folders with no git (4 covered by tools of this workspace), 6 folders of documents
+  only, 38 backlog items; 11 candidates in the rounds. The three folders the AC-10 run missed are candidates, with
+  their evidence: the folder of Terraform and shell scripts (`.tf`, `.hcl`, `.sh`, no manifest), the folder of Python
+  scripts with their reports (no manifest), and the project of the tools folder as one candidate with its parts
+  `api/`, `deploy/`, `docs/`, `web/` (none asked on its own), 235 files tracked by the older workspace's repository.
+- The backlog came only after the rounds (no B-n while a round was open), and allowed every candidate taken by its
+  destination name. Rounds: the Terraform folder a POC, the Python folder a tool, the split project a project; 8 left
+  behind. Its 4 backlog items answered with it, and 1 item with the tool.
+- Apply: the project in `projects/<name>` (branch `main`, no remote), the POC and the tool in the custom layer with
+  their index rows; 5 requests `idea`, 4 whose `**Project:**` names the project and 1 the tool; 33 items dropped (about
+  the older workspace itself, or a skipped project); one commit of `custom/`, not pushed. Every top folder in exactly
+  one bucket (`accounted.py`: no problem). The copy identical before and after each run (every entry, mode, size,
+  time and hash, and the refs, config and status of its 96 repositories and worktrees).
+- History: the copy's own `HEAD` points to a missing object, so the project came in one commit. The first run found
+  a defect there: the plan promised a split that apply could not make; fixed in `55ea128` with a scenario test, and
+  the plan now says one commit and why before apply (checked on the copy). A second run, on the copy with its broken
+  branch pointed at its last complete commit, planned the split with 134 commits; the split made them (134, checked
+  in a temporary clone), and the secret scan of those commits found two findings (a token in a test file and a key
+  in an example file), so the history did not come and the plan's section Applied says why: one commit.
+- The secret scan of the files left out 13 of the project's 235 files, its README and compose file among them, 4 of
+  the POC's 35 and 1 of the tool's 9: the core's patterns match variable references such as `AccountKey=${VAR}` and
+  `password: value` keys in code (a warning of the stage).
