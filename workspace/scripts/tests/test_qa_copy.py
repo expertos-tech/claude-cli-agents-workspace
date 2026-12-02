@@ -269,6 +269,14 @@ class PureTest(unittest.TestCase):
         self.assertFalse(qc.within('/ab', '/a'))
         self.assertEqual(qc.shown('/nowhere', '/elsewhere/x'), '/elsewhere/x')
 
+    def test_path_rewriter(self):
+        """A whole path and its file:// URL form are rewritten; a longer name that only starts with it is kept."""
+        fix = qc.path_rewriter([('/x/a b', '/q/c d'), ('/x/link', '/q/c d')])
+        self.assertEqual(
+            fix(b'file:///x/a%20b/src "/x/a b" /x/a b/bin:/x/a b\n/x/a b-2 /x/a b.old /x/link/lib /x/linked'),
+            b'file:///q/c%20d/src "/q/c d" /q/c d/bin:/q/c d\n/x/a b-2 /x/a b.old /q/c d/lib /x/linked',
+        )
+
     def test_named_and_porcelain(self):
         """Entry names and status parsing."""
         self.assertEqual(qc.named('HEAD ref'), 'HEAD')
@@ -351,6 +359,67 @@ class CopyTest(Base):
         self.assertIn('remote.origin.url', FakeRun.read(os.path.join(self.clone, '.git', 'config')))
         code, out, _ = self.main('copy', self.clone)
         self.assertEqual(code, 0)
+
+    def venv_files(self):
+        """A virtualenv in the clone naming it, and path files outside it; returns the clone's sibling path."""
+        sibling = self.clone + '-2'
+        venv = f'{self.clone}/.venv'
+        self.write(self.clone, '.venv/pyvenv.cfg', f'home = /usr/bin\ncommand = /usr/bin/python3 -m venv {venv}\n')
+        self.write(self.clone, '.venv/bin/activate', f'VIRTUAL_ENV={self.clone}/.venv\nOTHER={sibling}/.venv\n')
+        self.write(self.clone, '.venv/bin/pip', f'#!{self.clone}/.venv/bin/python3\n')
+        os.chmod(os.path.join(self.clone, '.venv/bin/pip'), 0o555)
+        with open(os.path.join(self.clone, '.venv/bin/blob'), 'wb') as handle:
+            handle.write(b'\0' + self.clone.encode())
+        self.write(self.clone, '.venv/lib/plain.txt', 'nothing to fix\n')
+        os.symlink('/usr/bin/python3', os.path.join(self.clone, '.venv/bin/python3'))
+        self.write(self.clone, 'tools/site/legacy.pth', f'{self.clone}/app\n')
+        self.write(self.clone, 'tools/site/billing.egg-link', f'{self.clone}/app\n.\n')
+        self.write(self.clone, 'tools/site/x.dist-info/direct_url.json', f'{{"url": "file://{self.clone}"}}\n')
+        self.write(self.clone, 'tools/notes.txt', f'{self.clone}\n')
+        return sibling
+
+    def test_copy_points_a_virtualenv_and_path_files_at_the_copy(self):
+        """Text files of a venv and the path files name the copy; binaries, links, other files and siblings stay."""
+        self.clone_files()
+        sibling = self.venv_files()
+        alias = os.path.join(os.path.dirname(self.clone), 'alias')
+        os.symlink(self.clone, alias)
+        self.write(self.clone, '.venv/bin/activate.fish', f'set -gx VIRTUAL_ENV {alias}/.venv\n')
+        code, out, err = self.main('copy', alias)
+        self.assertEqual(code, 0, err)
+        dest = os.path.join(self.root, out.split(': ', 1)[1].strip())
+
+        def read(rel):
+            """A file of the copy as text."""
+            with open(os.path.join(dest, rel), encoding='utf-8', errors='replace') as handle:
+                return handle.read()
+
+        self.assertIn(f'-m venv {dest}/.venv', read('.venv/pyvenv.cfg'))
+        self.assertEqual(read('.venv/bin/activate'), f'VIRTUAL_ENV={dest}/.venv\nOTHER={sibling}/.venv\n')
+        self.assertEqual(read('.venv/bin/activate.fish'), f'set -gx VIRTUAL_ENV {dest}/.venv\n')
+        self.assertEqual(read('.venv/bin/pip'), f'#!{dest}/.venv/bin/python3\n')
+        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(dest, '.venv/bin/pip')).st_mode), 0o555)
+        self.assertIn(self.clone, read('.venv/bin/blob'))
+        self.assertEqual(read('.venv/lib/plain.txt'), 'nothing to fix\n')
+        self.assertEqual(os.readlink(os.path.join(dest, '.venv/bin/python3')), '/usr/bin/python3')
+        self.assertEqual(read('tools/site/legacy.pth'), f'{dest}/app\n')
+        self.assertEqual(read('tools/site/billing.egg-link'), f'{dest}/app\n.\n')
+        self.assertEqual(read('tools/site/x.dist-info/direct_url.json'), f'{{"url": "file://{dest}"}}\n')
+        self.assertEqual(read('tools/notes.txt'), f'{self.clone}\n')
+        with open(os.path.join(self.clone, '.venv/bin/activate'), encoding='utf-8') as handle:
+            self.assertIn(f'VIRTUAL_ENV={self.clone}/.venv', handle.read())
+
+    def test_copy_name_from_the_environment(self):
+        """AIWP_QA_COPY_NOW names the copy; any other form than yyyymmdd-hhmmss is refused before any copy."""
+        self.clone_files()
+        with mock.patch.dict(os.environ, {qc.NOW_VARIABLE: '20261202-101500'}):
+            self.assertEqual(self.main('copy', self.clone)[1], 'copy: tmp/qa/20261202-101500-billing-api\n')
+            self.assertEqual(self.main('copy', self.clone)[1], 'copy: tmp/qa/20261202-101500-billing-api-2\n')
+        for bad in ('2026-12-02', '', '20261202-101500\n'):
+            with mock.patch.dict(os.environ, {qc.NOW_VARIABLE: bad}):
+                code, _, err = self.main('copy', self.clone)
+            self.assertEqual((code, 'AIWP_QA_COPY_NOW must be' in err), (2, True), bad)
+        self.assertEqual(len(os.listdir(os.path.join(self.root, 'tmp', 'qa'))), 2)
 
     def test_copy_name_suffix(self):
         """A taken name gets -2, then -3; an odd folder name is made safe."""
@@ -544,6 +613,40 @@ class SnapshotTest(Base):
             self.main('verify', self.clone, digest)[:2],
             (1, 'changed: the clone (the details of the snapshot are not kept)\n'),
         )
+
+    def test_ignored_folders_are_walked(self):
+        """A file added, grown or touched deep in an ignored folder, a link changed, a folder unreadable: all count."""
+        tree = os.path.join(self.clone, 'node_modules')
+        self.write(self.clone, 'node_modules/left-pad/lib/deep.js', '1')
+        os.symlink('left-pad', os.path.join(tree, 'alias'))
+        first = qc.ignored_state(tree)
+        self.assertTrue(first.startswith('dir:'))
+        self.assertEqual(qc.ignored_state(tree), first)
+        states = {first}
+        self.write(self.clone, 'node_modules/left-pad/lib/new.js', '')
+        states.add(qc.ignored_state(tree))
+        self.write(self.clone, 'node_modules/left-pad/lib/deep.js', '12')
+        states.add(qc.ignored_state(tree))
+        os.utime(os.path.join(tree, 'left-pad/lib/deep.js'), ns=(1, 1))
+        states.add(qc.ignored_state(tree))
+        os.remove(os.path.join(tree, 'alias'))
+        os.symlink('elsewhere', os.path.join(tree, 'alias'))
+        states.add(qc.ignored_state(tree))
+        with mock.patch.object(qc.os, 'readlink', side_effect=OSError('gone')):
+            states.add(qc.ignored_state(tree))
+            self.assertEqual(qc.ignored_state(os.path.join(tree, 'alias')), 'missing')
+        self.assertEqual(qc.ignored_state(os.path.join(tree, 'alias')), 'link:elsewhere')
+        real_scandir = os.scandir
+
+        def deny(path):
+            """Denies listing the lib folder."""
+            if str(path).endswith('lib'):
+                raise PermissionError('denied')
+            return real_scandir(path)
+
+        with mock.patch.object(qc.os, 'scandir', side_effect=deny):
+            states.add(qc.ignored_state(tree))
+        self.assertEqual(len(states), 7)
 
     def test_unreadable_and_unborn(self):
         """An unreadable file, a missing config and an unborn HEAD still give a digest."""

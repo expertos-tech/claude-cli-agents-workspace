@@ -40,7 +40,7 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
 ## Profiles the reviewer calls
 
 - A proof the reviewer needs and cannot read from the code: it calls the `qa`, the `developer` (to show a fix is possible, in a temporary copy of the clone, discarded after; never in the clone) or the `architect`, in a subagent of its own. Its brief carries the request's rules and criteria, the range and the paths, the question, and none of the reviewer's context or conclusions.
-- The limits of `rules/models.md` hold for them: at most 4 subagents at once in all, model and effort explicit in every call, the `guard-subagent-model` hook. A `qa` the reviewer calls calls no other profile.
+- The limits of `rules/models.md` hold for them: at most 4 subagents at once in all, in every call the model of the profile's row in `rules/models.md` "Subagents" and an explicit effort, the `guard-subagent-model` hook. A `qa` the reviewer calls calls no other profile.
 - The verdict cites each result it relies on; the subagent's finding is weighed like the reviewer's own ("Findings").
 
 ## QA at the merge

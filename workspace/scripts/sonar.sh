@@ -20,12 +20,13 @@ Commands:
   check    Whether this machine can run SonarQube (its Elasticsearch), read only. On Linux: vm.max_map_count >= 524288,
            fs.file-max >= 131072, MemAvailable >= 4 GiB (4194304 kB), and, unless the sonarqube service of
            docker/sonar/compose*.yaml sets them under ulimits, the open files (nofile >= 131072) and processes
-           (nproc >= 8192) limits of containerd (else dockerd, else this shell), which a new container inherits.
-           Each one short prints "missing: <what> (<have> < <need>)", then the commands for the person to run in a
-           terminal outside Claude Code (sudo sysctl -w ..., valid until the next boot; prlimit until the daemon
-           restarts), exit 4; a value it cannot read prints "unknown: <what>" and does not fail. It never changes the
-           machine: no sysctl -w, no write to /proc or /etc. Not Linux: the limits belong to the Docker VM (Docker
-           Desktop, Colima); one line, exit 0.
+           (nproc >= 8192) limits of containerd (else dockerd), which a new container inherits; with neither
+           visible in /proc (Docker Desktop, hidepid, podman) they print "unknown: ..." and do not fail, since this
+           shell's limits are not the container's. Each one short prints "missing: <what> (<have> < <need>)", then
+           the commands for the person to run in a terminal outside Claude Code (sudo sysctl -w ..., valid until the
+           next boot; prlimit until the daemon restarts), exit 4; a value it cannot read prints "unknown: <what>" and
+           does not fail. It never changes the machine: no sysctl -w, no write to /proc or /etc. Not Linux: the
+           limits belong to the Docker VM (Docker Desktop, Colima); one line, exit 0.
 
 The variables come from custom/env/docker-sonar.env, the filled copy of docker/sonar/.env.example in the custom
 layer, passed to compose with --env-file. Create it with /local-env docker/sonar in a session, or
@@ -164,19 +165,20 @@ read_number() {
 # The machine check of SonarQube: 0 when it can run, 4 when something is short (printed with the commands). Never
 # changes the machine. $1 quiet: no line when everything passes (up).
 machine_check() {
-  local quiet="${1:-}" have process pid limits who missing=0 fixes=() unknown=()
+  local quiet="${1:-}" have process pid="" limits="" who="" missing=0 fixes=() unknown=()
+  local cannot="(cannot read it under $proc)"
   if [ "$(uname -s 2>/dev/null)" != Linux ]; then
     [ -n "$quiet" ] || echo "ok: not Linux, the limits of SonarQube belong to the Docker VM (Docker Desktop, Colima)"
     return 0
   fi
   have="$(read_number "$proc/sys/vm/max_map_count")"
-  if [ -z "$have" ]; then unknown+=("vm.max_map_count")
+  if [ -z "$have" ]; then unknown+=("vm.max_map_count $cannot")
   elif ! at_least "$have" "$need_map"; then
     echo "missing: vm.max_map_count ($have < $need_map)"; missing=1
     fixes+=("sudo sysctl -w vm.max_map_count=$need_map")
   fi
   have="$(read_number "$proc/sys/fs/file-max")"
-  if [ -z "$have" ]; then unknown+=("fs.file-max")
+  if [ -z "$have" ]; then unknown+=("fs.file-max $cannot")
   elif ! at_least "$have" "$need_file_max"; then
     echo "missing: fs.file-max ($have < $need_file_max)"; missing=1
     fixes+=("sudo sysctl -w fs.file-max=$need_file_max")
@@ -184,7 +186,7 @@ machine_check() {
   have=""
   [ ! -r "$proc/meminfo" ] ||
     have="$(awk '$1 == "MemAvailable:" && $2 ~ /^[0-9]+$/ { print $2; exit }' "$proc/meminfo" 2>/dev/null || true)"
-  if [ -z "$have" ]; then unknown+=("MemAvailable")
+  if [ -z "$have" ]; then unknown+=("MemAvailable $cannot")
   elif ! at_least "$have" "$need_mem_kb"; then
     echo "missing: MemAvailable ($have kB < $need_mem_kb kB)"; missing=1
     fixes+=("# no command: close programs or give the machine more memory (SonarQube needs 4 GiB free)")
@@ -192,29 +194,29 @@ machine_check() {
   process="$(daemon_process)"
   if [ -n "$process" ]; then
     pid="${process#* }"; who="${process%% *} (pid $pid)"; limits="$proc/$pid/limits"
-  else
-    pid=""; who="this shell"; limits="$proc/self/limits"
   fi
+  # No daemon visible (Docker Desktop, hidepid, podman): this shell's limits say nothing of a container's.
+  local nodaemon="no containerd or dockerd visible under $proc; this shell's limits are not the container's"
   if ! compose_sets_ulimit nofile; then
     have="$(soft_limit "$limits" "Max open files")"
-    if [ -z "$have" ]; then unknown+=("open files of $who")
+    if [ -z "$pid" ]; then unknown+=("open files of the containers ($nodaemon)")
+    elif [ -z "$have" ]; then unknown+=("open files of $who $cannot")
     elif ! at_least "$have" "$need_nofile"; then
       echo "missing: open files of $who ($have < $need_nofile)"; missing=1
-      if [ -n "$pid" ]; then fixes+=("sudo prlimit --pid $pid --nofile=$need_nofile:$need_nofile")
-      else fixes+=("ulimit -n $need_nofile   # in the shell that starts Claude Code, before it starts"); fi
+      fixes+=("sudo prlimit --pid $pid --nofile=$need_nofile:$need_nofile")
     fi
   fi
   if ! compose_sets_ulimit nproc; then
     have="$(soft_limit "$limits" "Max processes")"
-    if [ -z "$have" ]; then unknown+=("processes of $who")
+    if [ -z "$pid" ]; then unknown+=("processes of the containers ($nodaemon)")
+    elif [ -z "$have" ]; then unknown+=("processes of $who $cannot")
     elif ! at_least "$have" "$need_nproc"; then
       echo "missing: processes of $who ($have < $need_nproc)"; missing=1
-      if [ -n "$pid" ]; then fixes+=("sudo prlimit --pid $pid --nproc=$need_nproc:$need_nproc")
-      else fixes+=("ulimit -u $need_nproc   # in the shell that starts Claude Code, before it starts"); fi
+      fixes+=("sudo prlimit --pid $pid --nproc=$need_nproc:$need_nproc")
     fi
   fi
   local item
-  for item in ${unknown[@]+"${unknown[@]}"}; do echo "unknown: $item (cannot read it under $proc)"; done
+  for item in ${unknown[@]+"${unknown[@]}"}; do echo "unknown: $item"; done
   if [ "$missing" -eq 0 ]; then
     [ -n "$quiet" ] || echo "ok: this machine can run SonarQube"
     return 0

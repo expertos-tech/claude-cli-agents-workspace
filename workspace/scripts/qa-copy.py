@@ -17,7 +17,12 @@ copy <clone>
         points at an empty folder and every transport protocol is set to never, so nothing done there pushes,
         fetches or runs the clone's hooks; the same for each git folder under .git/modules. A link with an absolute
         target inside the clone, a submodule's absolute gitdir or core.worktree, and a relative alternates entry are
-        pointed at the copy (or, for alternates, at the clone's objects, read only). Sockets and pipes are skipped.
+        pointed at the copy (or, for alternates, at the clone's objects, read only). So no tool run in the copy
+        writes back into the clone, every occurrence of the clone's absolute path (its real path and the path given,
+        and their file:// URL form) is rewritten to the copy's path in each text file (no NUL byte in its first 8 KiB)
+        of a Python virtualenv (any folder holding pyvenv.cfg: script shebangs, bin/activate*, pyvenv.cfg, the editable
+        installs' finders) and in every *.pth, *.egg-link and direct_url.json file; a whole path only, so
+        /x/billing-api-2 is left alone when the clone is /x/billing-api. Sockets and pipes are skipped.
         Refused: a folder that is no work tree top, a .git file (a linked worktree or a submodule), a clone that
         holds tmp/qa/ itself.
 scope <copy> --base <ref> --tool <tool>
@@ -37,8 +42,10 @@ scope <copy> --base <ref> --tool <tool>
 snapshot <clone>
         Prints one line, a digest of the clone's state: HEAD and its branch, every ref, .git/config, the index
         (git ls-files --stage), git status with the untracked files and the content of each modified or untracked
-        file, the ignored entries by name (an ignored folder with the names of its direct entries, never walked) and
-        the names at the top of the work tree (a new empty folder such as .stryker-tmp/ counts).
+        file, each ignored entry (an ignored folder walked whole, links never followed: the name, type, mode, size and
+        modification time of everything under it, contents not read, so a package added to an ignored .venv/ or
+        node_modules/ counts) and the names at the top of the work tree (a new empty folder such as .stryker-tmp/
+        counts).
         The details go to tmp/qa/.snapshots/<digest>.json (not when tmp/qa/ is inside the clone), so verify can name
         what changed. Only reads the clone: no optional lock, fsmonitor off, its filters emptied.
 verify <clone> <digest>
@@ -49,6 +56,8 @@ remove <copy>
         exit 2 and nothing is deleted. Prints "removed: <path>".
 
 Never uses the network, never installs anything, never changes a clone.
+Environment: AIWP_QA_COPY_NOW  the <yyyymmdd-hhmmss> of the copy's name instead of the clock, for tests (any other
+             form is refused, exit 2).
 Exit codes: 0 done; 1 failed (git failed, the clone changed for verify); 2 usage error or a path refused;
 4 empty scope.
 Example: python3 -I -B scripts/qa-copy.py copy tmp/work/2026-12-02-billing/billing-api
@@ -65,6 +74,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import urllib.parse
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -105,6 +115,13 @@ STATUS = ('status', '--porcelain=v1', '-z', '--no-renames')
 DIGEST = re.compile(r'[0-9a-f]{64}\Z')
 QUOTED_ESCAPES = {'a': 7, 'b': 8, 't': 9, 'n': 10, 'v': 11, 'f': 12, 'r': 13, '"': 34, '\\': 92}
 FILTERS = {}
+NOW_VARIABLE = 'AIWP_QA_COPY_NOW'
+NOW = re.compile(r'\d{8}-\d{6}\Z')
+VENV_MARK = 'pyvenv.cfg'
+POINTER_NAMES = ('direct_url.json',)
+POINTER_SUFFIXES = ('.pth', '.egg-link')
+SNIFF = 8192
+PATH_CHARS = rb'[A-Za-z0-9._~+@%-]'
 
 
 class Refused(Exception):
@@ -188,10 +205,20 @@ def work_tree(path):
     return real
 
 
+def stamp():
+    """The <yyyymmdd-hhmmss> of a copy's name: AIWP_QA_COPY_NOW when set (for tests), else the clock."""
+    value = os.environ.get(NOW_VARIABLE)
+    if value is None:
+        return f'{datetime.datetime.now():%Y%m%d-%H%M%S}'
+    if not NOW.match(value):
+        raise Refused(f'{NOW_VARIABLE} must be <yyyymmdd-hhmmss>: {value!r}')
+    return value
+
+
 def copy_name(qa, clone):
     """A free folder name for a copy of clone under qa: <yyyymmdd-hhmmss>-<name>, -2, -3... when taken."""
     name = re.sub(r'[^A-Za-z0-9._-]', '-', os.path.basename(clone)).lstrip('.') or 'clone'
-    base = os.path.join(qa, f'{datetime.datetime.now():%Y%m%d-%H%M%S}-{name}')
+    base = os.path.join(qa, f'{stamp()}-{name}')
     candidate, n = base, 2
     while os.path.lexists(candidate):
         candidate, n = f'{base}-{n}', n + 1
@@ -200,12 +227,13 @@ def copy_name(qa, clone):
 
 class Collector:
     """The ignore callback of the copy: skips sockets and pipes, holds back the links with an absolute target inside
-    the clone (made again pointing at the copy) and notes the .git files of submodules."""
+    the clone (made again pointing at the copy), notes the .git files of submodules, the virtualenvs (a folder with
+    pyvenv.cfg) and the files of the copy that may name a path of the clone (*.pth, *.egg-link, direct_url.json)."""
 
     def __init__(self, clone, dest):
         """A collector for a copy of clone made at dest."""
         self.clone, self.dest = clone, dest
-        self.links, self.gitfiles, self.skipped = [], [], []
+        self.links, self.gitfiles, self.skipped, self.envs, self.pointers = [], [], [], [], []
 
     def moved(self, path):
         """The place in the copy of a path of the clone."""
@@ -225,12 +253,21 @@ class Collector:
                 if os.path.isabs(target) and within(os.path.normpath(target), self.clone):
                     self.links.append((self.moved(os.path.normpath(target)), self.moved(full)))
                     held.append(name)
-            elif not (stat.S_ISDIR(mode) or stat.S_ISREG(mode)):
+            elif stat.S_ISREG(mode):
+                self.note(folder, name, full)
+            elif not stat.S_ISDIR(mode):
                 self.skipped.append(self.moved(full))
                 held.append(name)
-            elif name == '.git' and stat.S_ISREG(mode) and folder != self.clone:
-                self.gitfiles.append(self.moved(full))
         return held
+
+    def note(self, folder, name, full):
+        """Notes a regular file of the clone that the copy must fix afterwards."""
+        if name == '.git' and folder != self.clone:
+            self.gitfiles.append(self.moved(full))
+        elif name == VENV_MARK:
+            self.envs.append(self.moved(folder))
+        elif name in POINTER_NAMES or name.endswith(POINTER_SUFFIXES):
+            self.pointers.append(self.moved(full))
 
 
 def writable(function, path, _info):
@@ -305,6 +342,50 @@ def repoint_gitfile(path, clone, dest):
             handle.write(f'gitdir: {dest}{target[len(clone) :]}\n')
 
 
+def path_rewriter(pairs):
+    """A function that rewrites, in bytes, each old path of pairs [(old, new), ...] to its new one, its file:// URL
+    form too, only where it stands as a whole path (followed by no character a file name goes on with)."""
+    mapping = {os.fsencode(old): os.fsencode(new) for old, new in pairs}
+    for old, new in pairs:
+        mapping.setdefault(urllib.parse.quote(old).encode('ascii'), urllib.parse.quote(new).encode('ascii'))
+    alternatives = b'|'.join(re.escape(old) for old in sorted(mapping, key=len, reverse=True))
+    pattern = re.compile(b'(' + alternatives + b')(?!' + PATH_CHARS + b')')
+    return lambda data: pattern.sub(lambda match: mapping[match.group(1)], data)
+
+
+def rewrite(path, fix):
+    """Rewrites the clone's paths in one regular text file of the copy (no NUL byte in its first block); a link or a
+    binary file is left as it is. The modification time moves, so a cached .pyc of the file is compiled again."""
+    info = os.lstat(path)
+    if not stat.S_ISREG(info.st_mode):
+        return
+    with open(path, 'rb') as handle:
+        data = handle.read(SNIFF)
+        if b'\0' in data:
+            return
+        data += handle.read()
+    fixed = fix(data)
+    if fixed == data:
+        return
+    os.chmod(path, stat.S_IMODE(info.st_mode) | stat.S_IWUSR)
+    with open(path, 'wb') as handle:
+        handle.write(fixed)
+    os.chmod(path, stat.S_IMODE(info.st_mode))
+
+
+def unpoint(collector, aliases):
+    """Points the virtualenvs and the path files of the copy at the copy: every text file under a folder holding
+    pyvenv.cfg (links not followed) and every *.pth, *.egg-link or direct_url.json, with each alias of the clone
+    rewritten to the copy."""
+    files = set(collector.pointers)
+    for env in collector.envs:
+        for folder, _dirs, names in os.walk(env):
+            files.update(os.path.join(folder, name) for name in names)
+    fix = path_rewriter([(alias, collector.dest) for alias in aliases])
+    for path in sorted(files):
+        rewrite(path, fix)
+
+
 def isolate(dest, clone):
     """Cuts the copy off from remotes and hooks, then checks it through git's effective configuration."""
     os.makedirs(os.path.join(dest, '.git', HOOKS_FOLDER), exist_ok=True)
@@ -325,7 +406,8 @@ def isolate(dest, clone):
 
 def cmd_copy(root, clone_arg):
     """copy: makes the isolated copy of a clone; returns its path."""
-    clone = work_tree(locate(root, clone_arg))
+    given = os.path.normpath(locate(root, clone_arg))
+    clone = work_tree(given)
     if not os.path.isdir(os.path.join(clone, '.git')):
         raise Refused(f'{clone_arg}: .git is a file (a linked worktree or a submodule), not supported')
     qa = qa_folder(root)
@@ -340,6 +422,7 @@ def cmd_copy(root, clone_arg):
             os.symlink(target, link)
         for path in collector.gitfiles:
             repoint_gitfile(path, clone, dest)
+        unpoint(collector, sorted({clone, given}))
         isolate(dest, clone)
     except (OSError, shutil.Error, Failed) as error:
         if os.path.lexists(dest):
@@ -527,14 +610,49 @@ def entry_state(path):
     return f'{info.st_mode:o}:{digest.hexdigest()}'
 
 
+def tree_state(top):
+    """One hash of everything under a folder, walked without following links and without reading a file: each entry's
+    path, type and mode, a link's target, a file's size and modification time (a folder's own time is left out, its
+    entries count instead). A folder that cannot be listed counts as unreadable."""
+    digest = hashlib.sha256()
+    pending = [top]
+    cut = len(os.fsencode(top)) + 1
+    while pending:
+        folder = pending.pop()
+        try:
+            with os.scandir(folder) as found:
+                entries = sorted(found, key=lambda entry: entry.name)
+        except OSError:
+            digest.update(os.fsencode(folder)[cut:] + b'\0unreadable\n')
+            continue
+        for entry in entries:
+            name = os.fsencode(entry.path)[cut:]
+            try:
+                info = entry.stat(follow_symlinks=False)
+                if stat.S_ISLNK(info.st_mode):
+                    line = b'link:' + os.fsencode(os.readlink(entry.path))
+                elif stat.S_ISDIR(info.st_mode):
+                    line = f'dir:{info.st_mode:o}'.encode()
+                    pending.append(entry.path)
+                else:
+                    line = f'{info.st_mode:o}:{info.st_size}:{info.st_mtime_ns}'.encode()
+            except OSError:
+                line = b'missing'
+            digest.update(name + b'\0' + line + b'\n')
+    return digest.hexdigest()
+
+
 def ignored_state(path):
-    """What an ignored entry holds, by name: a folder's direct entry names (never walked), else size and time."""
+    """What an ignored entry holds: a folder's whole tree by name, type, mode, size and time (tree_state), a link's
+    target, else a file's size and time."""
     try:
         info = os.lstat(path)
-        if stat.S_ISDIR(info.st_mode):
-            return 'dir:' + hashlib.sha256('\0'.join(sorted(os.listdir(path))).encode('utf-8', 'replace')).hexdigest()
+        if stat.S_ISLNK(info.st_mode):
+            return 'link:' + os.readlink(path)
     except OSError:
         return 'missing'
+    if stat.S_ISDIR(info.st_mode):
+        return 'dir:' + tree_state(path)
     return f'{info.st_size}:{info.st_mtime_ns}'
 
 

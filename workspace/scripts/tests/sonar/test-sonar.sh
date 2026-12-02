@@ -128,19 +128,32 @@ test_check_only_the_one_missing() {
   hasnt "MemAvailable"
 }
 
-test_check_reads_dockerd_then_this_shell() {
+test_check_reads_dockerd_then_containerd() {
   fixture
   rm -rf "$T/proc/812"
   sonar check
   rc_is 4
   has "missing: open files of dockerd (pid 900) (1024 < 131072)"
   has "missing: processes of dockerd (pid 900) (1024 < 8192)"
-  rm -rf "$T/proc/900"
+}
+
+# No containerd or dockerd visible (Docker Desktop, hidepid, podman): the shell's low limits are not the container's,
+# so open files and processes are unknown, never missing, and up is not refused.
+test_check_no_daemon_visible_is_unknown() {
+  fixture
+  rm -rf "$T/proc/812" "$T/proc/900"
   sonar check
-  rc_is 4
-  has "missing: open files of this shell (1024 < 131072)"
-  has "ulimit -n 131072"
-  has "ulimit -u 8192"
+  rc_is 0
+  has "unknown: open files of the containers (no containerd or dockerd visible under $T/proc;"
+  has "unknown: processes of the containers (no containerd or dockerd visible under $T/proc;"
+  has "ok: this machine can run SonarQube"
+  hasnt "missing:"
+  hasnt "ulimit"
+  hasnt "this shell (1024"
+  sonar up
+  rc_is 0
+  has "SonarQube starting"
+  machine_untouched
 }
 
 test_check_skips_the_limits_compose_sets() {
@@ -176,6 +189,11 @@ test_check_unreadable_values_do_not_fail() {
   has "unknown: fs.file-max"
   has "unknown: MemAvailable"
   has "ok: this machine can run SonarQube"
+  rm -f "$T/proc/812/limits"
+  sonar check
+  rc_is 0
+  has "unknown: open files of containerd (pid 812) (cannot read it under $T/proc)"
+  has "unknown: processes of containerd (pid 812) (cannot read it under $T/proc)"
 }
 
 test_check_not_linux() {

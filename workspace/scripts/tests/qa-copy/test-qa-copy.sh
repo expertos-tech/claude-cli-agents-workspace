@@ -178,15 +178,84 @@ test_copy_isolates_a_submodule() {
   eq "the clone's submodule keeps its remote" "origin" "$(git -C "$C/ledger" remote)"
 }
 
+# The time of the name is injected (AIWP_QA_COPY_NOW), so the suffix never depends on the clock.
 test_copy_name_takes_a_suffix() {
   fixture
-  local now i
-  for i in 0 1 2; do
-    now="$(python3 -I -c 'import datetime, sys; print(f"{datetime.datetime.now() + datetime.timedelta(seconds=int(sys.argv[1])):%Y%m%d-%H%M%S}")' "$i")"
-    mkdir -p "$W/tmp/qa/$now-billing-api"
-  done
+  mkdir -p "$W/tmp/qa/20261202-101500-billing-api" "$W/tmp/qa/20261202-101500-billing-api-2"
+  export AIWP_QA_COPY_NOW=20261202-101500
   make_copy
-  case "$COPY" in tmp/qa/*-billing-api-2) check "suffix -2" 0 ;; *) check "suffix -2 [$COPY]" 1 ;; esac
+  eq "the next free suffix" "tmp/qa/20261202-101500-billing-api-3" "$COPY"
+  export AIWP_QA_COPY_NOW=2026-12-02
+  qa copy "$C"
+  unset AIWP_QA_COPY_NOW
+  rc_is 2
+  has "AIWP_QA_COPY_NOW must be <yyyymmdd-hhmmss>"
+}
+
+# Builds by hand a tiny pure-Python wheel (acme_tiny 0.1) in folder $1 and prints its path.
+tiny_wheel() {
+  python3 -I - "$1" <<'PY'
+import os, sys, zipfile
+out = os.path.join(sys.argv[1], 'acme_tiny-0.1-py3-none-any.whl')
+info = 'acme_tiny-0.1.dist-info/'
+files = {
+    'acme_tiny/__init__.py': 'VALUE = 1\n',
+    info + 'METADATA': 'Metadata-Version: 2.1\nName: acme-tiny\nVersion: 0.1\n',
+    info + 'WHEEL': 'Wheel-Version: 1.0\nGenerator: hand\nRoot-Is-Purelib: true\nTag: py3-none-any\n',
+}
+with zipfile.ZipFile(out, 'w') as wheel:
+    for name, text in files.items():
+        wheel.writestr(name, text)
+    wheel.writestr(info + 'RECORD', ''.join(f'{name},,\n' for name in [*files, info + 'RECORD']))
+print(out)
+PY
+}
+
+# Runs the pip of a virtualenv $1 on the wheel $2, offline, with no user configuration or cache.
+venv_pip() {
+  PIP_CONFIG_FILE=/dev/null PIP_NO_CACHE_DIR=1 "$1/bin/pip" install -q --no-index --no-deps \
+    --disable-pip-version-check "$2" >/dev/null 2>&1
+}
+
+# A virtualenv in the clone (git-ignored), with an editable install's .pth and direct_url.json naming the clone: in
+# the copy nothing names the clone, pip installs into the copy, and verify sees a package added to the clone's venv.
+test_copy_points_a_virtualenv_at_the_copy() {
+  fixture
+  if ! python3 -m venv "$C/.venv" >/dev/null 2>&1 || [ ! -x "$C/.venv/bin/pip" ]; then
+    echo "skip $CURRENT: python3 -m venv with pip is not available on this machine"
+    return 0
+  fi
+  echo '.venv/' >>"$C/.git/info/exclude"
+  local site copy copy_site digest wheel
+  site="$(echo "$C"/.venv/lib/python3*/site-packages)"
+  printf '%s\n' "$C/app" >"$site/__editable__.acme_billing-0.1.pth"
+  mkdir -p "$site/acme_billing-0.1.dist-info"
+  printf '{"url": "file://%s", "dir_info": {"editable": true}}\n' "$C" \
+    >"$site/acme_billing-0.1.dist-info/direct_url.json"
+  qa snapshot "$C"
+  digest="$OUT"
+  make_copy
+  copy="$W/$COPY"
+  copy_site="$copy/.venv${site#"$C/.venv"}"
+  eq "no text file of the copy's venv names the clone" "" "$(grep -rIl -F -- "$C" "$copy/.venv")"
+  case "$(head -1 "$copy/.venv/bin/pip")" in "#!$copy/.venv/bin/python"*) check "pip's shebang" 0 ;;
+    *) check "pip's shebang [$(head -1 "$copy/.venv/bin/pip")]" 1 ;; esac
+  grep -q -E "VIRTUAL_ENV=[\"']?$copy/.venv[\"']?\$" "$copy/.venv/bin/activate"; check "activate names the copy" $?
+  eq "the editable .pth names the copy" "$copy/app" "$(cat "$copy_site/__editable__.acme_billing-0.1.pth")"
+  grep -q -F "file://$copy\"" "$copy_site/acme_billing-0.1.dist-info/direct_url.json"
+  check "direct_url.json names the copy" $?
+  wheel="$(tiny_wheel "$BASE/$CURRENT")"
+  venv_pip "$copy/.venv" "$wheel"
+  check "pip install from the copy" $?
+  [ -f "$copy_site/acme_tiny/__init__.py" ]; check "the package is in the copy" $?
+  [ ! -e "$site/acme_tiny" ]; check "nothing installed in the clone" $?
+  qa verify "$C" "$digest"
+  rc_is 0
+  venv_pip "$C/.venv" "$wheel"
+  check "pip install in the clone (the fixture is real)" $?
+  qa verify "$C" "$digest"
+  rc_is 1
+  has "changed: .venv"
 }
 
 test_copy_refusals() {
@@ -328,6 +397,8 @@ test_verify_detects_each_change() {
   detects 'git commit -qm staged' HEAD
   detects 'git tag v9' refs/tags/v9
   detects 'echo y >>node_modules/left-pad/index.js && touch node_modules/new-pkg' node_modules
+  detects 'touch node_modules/left-pad/extra.js' node_modules
+  detects 'echo yy >node_modules/left-pad/index.js' node_modules
   qa snapshot "$C"
   local digest="$OUT"
   qa verify "$C" "$digest"
