@@ -252,7 +252,16 @@ test_a_poc_repository_keeps_every_ref_on_local_refs_of_custom() {
   older
   poc_and_tool
   local plan poc="$OLD/lab/acme-poc" ns=refs/imports/poc/acme-poc bare="$W/projects/.imported/.custom/pocs/acme-poc.git"
-  local main_sha a_sha b_sha tag_sha stash0 stash1 wt_head before
+  local main_sha a_sha b_sha tag_sha stash0 stash1 wt_head before clone="$OLD/tmp/acme-poc-clone" local_sha
+  local clone_at="$W/projects/.imported/.custom/pocs/acme-poc/acme-poc-clone"
+  # A work clone of it: its remote is the POC's; one branch only there, one file never committed.
+  git clone -q --bare "$poc" "$REMOTES/acme-poc.git"
+  git -C "$poc" remote add origin "$REMOTES/acme-poc.git"
+  git clone -q "$REMOTES/acme-poc.git" "$clone"
+  git -C "$clone" switch -q -c feat/local
+  commit_in "$clone" local.txt local
+  local_sha="$(git -C "$clone" rev-parse feat/local)"
+  printf 'clone draft\n' >"$clone/wip.txt"
   git -C "$poc" switch -q -c feat/a
   commit_in "$poc" a.txt a
   git -C "$poc" switch -q -c feat/b main
@@ -278,6 +287,8 @@ test_a_poc_repository_keeps_every_ref_on_local_refs_of_custom() {
   rounds_to_plan "$(qid C lab/acme-poc)" "" ""
   plan="$W/custom/migrations/import-$TODAY.md"
   file_has "$plan" "every ref of its repository (3 branch(es), its tags, 2 stash(es), the heads of its 1 worktree(s)) on local refs under \`$ns/\` of custom/"
+  file_has "$plan" "its work clone \`$clone\` copied whole to \`projects/.imported/.custom/pocs/acme-poc/acme-poc-clone\`, its branches not in its repository (\`refs/heads/feat/local\`) on local refs under \`$ns/clones/acme-poc-clone/\` of custom/"
+  file_has "$plan" "| \`tmp/acme-poc-clone/\` | brought (work clone) |"
   file_has "$plan" "| \`$OLD/worktrees/acme-poc-spike\` | worktree | \`projects/.imported/.custom/pocs/acme-poc/acme-poc-spike\` | \`projects/.imported/.custom/pocs/acme-poc.git\` |"
   imp apply --yes
   rc_is 0
@@ -286,6 +297,10 @@ test_a_poc_repository_keeps_every_ref_on_local_refs_of_custom() {
     "stashes/0 $stash0" "stashes/1 $stash1" "worktree-heads/acme-poc-spike $wt_head"; do
     eq "$ns/${pair% *}" "${pair#* }" "$(git -C "$W/custom" rev-parse -q --verify "$ns/${pair% *}")"
   done
+  eq "the clone's own branch on a local ref" "$local_sha" "$(git -C "$W/custom" rev-parse -q --verify "$ns/clones/acme-poc-clone/heads/feat/local")"
+  eq "the clone copied with its branch" "$local_sha" "$(git -C "$clone_at" rev-parse feat/local)"
+  eq "the clone copied with its uncommitted file" "clone draft" "$(cat "$clone_at/wip.txt")"
+  eq "the clone's copy stands alone" "$clone_at/.git" "$(git -C "$clone_at" rev-parse --path-format=absolute --git-common-dir)"
   ! git -C "$W/custom" merge-base --is-ancestor "$a_sha" main; check "a branch not on main" $?
   eq "no branch of custom/ but main" "refs/heads/main" "$(git -C "$W/custom" for-each-ref --format='%(refname)' refs/heads)"
   eq "the copy keeps the stashes" 2 "$(git -C "$bare" log -g --format=%H refs/stash | wc -l | tr -d ' ')"
@@ -297,6 +312,7 @@ test_a_poc_repository_keeps_every_ref_on_local_refs_of_custom() {
   done
   eq "no hook of the copy can run" 0 "$hooks"
   file_has "$plan" "every other ref of its repository: 8 on local refs under \`$ns/\` of custom/, which no branch push carries"
+  file_has "$plan" "its work clone \`$clone\` copied whole to \`projects/.imported/.custom/pocs/acme-poc/acme-poc-clone\`, its branches not in its repository (\`refs/heads/feat/local\`) on local refs under \`$ns/clones/acme-poc-clone/\` of custom/"
   eq "the older workspace unchanged" "$before" "$(fingerprint "$OLD")"
 }
 

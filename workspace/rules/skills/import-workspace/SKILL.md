@@ -72,8 +72,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
      history comes (split from the older workspace's repository with its commit count, `git subtree add` of a
      repository's commits, a local ref of `custom/` for a history with findings, or one commit or its files alone,
      with why; for a repository, every other ref of it, its branches, tags, stash entries and worktree heads counted,
-     on local refs under `refs/imports/<kind>/<name>/` of `custom/` that no branch push carries, its git folder and
-     worktrees copied whole under `projects/.imported/.custom/`), the name it got when its own was taken, and its files: copied whole, only the selection committed,
+     on local refs under `refs/imports/<kind>/<name>/` of `custom/` that no branch push carries, its git folder,
+     worktrees and work clones copied whole under `projects/.imported/.custom/`, and the branches of each work clone
+     not in it, by name, under `refs/imports/<kind>/<name>/clones/<clone>/`), the name it got when its own was taken, and its files: copied whole, only the selection committed,
      what is not committed by path and kind (`.env` files, keys, ignored files, build folders, files gitleaks flags:
      kept in the copy, listed in its `.git/info/exclude`, never shown); and from "Every folder of the older
      workspace" those left behind, each with why.
@@ -103,8 +104,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
       settings that run a command), to restore by hand once read; what could not be brought for a missing object,
       with why (its pending-work request says it too); each candidate taken, from the section "Applied" of the plan:
       where it is, how its history came (or why it did not), every other ref of its repository on local refs under
-      `refs/imports/<kind>/<name>/` of `custom/` (with the count, and any not fetched) and where its git folder and
-      worktrees were copied, its files committed and what stays uncommitted by kind, the findings by file, commit and
+      `refs/imports/<kind>/<name>/` of `custom/` (with the count, and any not fetched), where its git folder,
+      worktrees and work clones were copied, and the branches of each work clone fetched under
+      `refs/imports/<kind>/<name>/clones/<clone>/`, its files committed and what stays uncommitted by kind, the findings by file, commit and
       rule (never a value).
    2. Requests: the pending-work requests, one per project, and the backlog requests (state `idea`), each with its
       file.

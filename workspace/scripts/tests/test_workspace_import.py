@@ -776,7 +776,7 @@ class RepoCandidateTest(Base):
         )
 
     def test_taken_as_a_poc_it_goes_to_the_custom_layer_with_its_history(self):
-        """A POC: custom/pocs/<name>, its history by git subtree add, every ref, then its files; its clone stays."""
+        """A POC: custom/pocs/<name>, its history by git subtree add, every ref, its clone copied, then its files."""
         poc = self.ids('C')['lab/acme-poc']
         self.answer('R-1', 'data')
         self.answer('--kind', 'poc', poc)
@@ -789,9 +789,15 @@ class RepoCandidateTest(Base):
         self.assertIn('| `lab/acme-poc/` | brought (poc) | a repository, to `custom/pocs/acme-poc` |', plan)
         self.assertIn('| poc | `custom/pocs/acme-poc` | its history (3 commit(s) of its HEAD) under that folder', plan)
         self.assertIn(
-            '| `tmp/acme-poc-clone/` | left behind | a work clone of `lab/acme-poc`, which comes as a poc |', plan
+            '| `tmp/acme-poc-clone/` | brought (work clone) | a work clone of `lab/acme-poc`, which comes as a poc: '
+            'copied whole to `projects/.imported/.custom/pocs/acme-poc/acme-poc-clone`, its branches not in it on '
+            'local refs under `refs/imports/poc/acme-poc/clones/acme-poc-clone/` of custom/ |',
+            plan,
         )
-        self.assertEqual([s['kind'] for s in self.state()['steps']], ['subtree', 'refs', 'files', 'commit'])
+        self.assertNotIn('acme-poc-clone`: a work clone', plan)
+        steps = self.state()['steps']
+        self.assertEqual([s['kind'] for s in steps], ['subtree', 'refs', 'work', 'files', 'commit'])
+        self.assertEqual((steps[2]['of'], steps[2]['refs']), ('lab/acme-poc', []))
         self.assert_accounted()
 
     def test_left_by_the_rounds_it_is_data_or_backlog_and_a_project_is_brought_as_one(self):
@@ -1449,6 +1455,33 @@ class ApplyStepsTest(Base):
         shutil.rmtree(os.path.join(source, '.git'))
         self.write(source, '.git', 'gitdir: elsewhere\n')
         self.assertEqual(runner.step_refs(item), 'its .git is no folder: nothing copied, its history only')
+
+    def test_the_branches_of_a_work_clone_of_a_poc_into_custom(self):
+        """A work clone of a POC: its branches not in the POC's repository fetched from its copy to
+        <ns>/heads/<branch> (<ns>/HEAD) of custom/, one that fails named; custom/ no repository: they stay in the
+        copy; recorded with the candidate for the section Applied."""
+        item = {'what': 'work clone', 'source': os.path.join(self.old, 'tmp/acme-poc-clone'), 'of': 'lab/acme-poc',
+                'at': 'projects/.imported/.custom/pocs/acme-poc/acme-poc-clone',
+                'ns': 'refs/imports/poc/acme-poc/clones/acme-poc-clone',
+                'refs': ['refs/heads/feat/local', 'HEAD']}  # fmt: skip
+        runner = self.runner()
+        self.assertEqual(runner.clone_refs(item), '; custom/ is no git repository: its branches stay in the copy')
+        custom = os.path.join(self.root, 'custom')
+        self.fake.toplevel = custom
+        self.assertEqual(
+            runner.clone_refs(item),
+            '; 2 ref(s) of it under refs/imports/poc/acme-poc/clones/acme-poc-clone/ of custom/',
+        )
+        fetches = [c[-1] for c in self.fake.calls if 'fetch' in c][-2:]
+        ns = 'refs/imports/poc/acme-poc/clones/acme-poc-clone'
+        self.assertEqual(fetches, [f'+refs/heads/feat/local:{ns}/heads/feat/local', f'+HEAD:{ns}/HEAD'])
+        self.fake.gits['fetch'] = (lambda rest: (1, '') if rest[-1].startswith('+HEAD') else (0, ''), None)
+        self.assertIn(', 1 not fetched (a missing object), kept in the copy', runner.clone_refs(item))
+        done = runner.state['brought']['lab/acme-poc']
+        line = wi.applied_line(self.old, 'lab/acme-poc', {**done, 'dest': 'custom/pocs/acme-poc', 'history': 'files'})
+        self.assertIn('its work clone `' + item['source'] + '` copied whole to `' + item['at'] + '`, its branches not '
+                      'in its repository (`refs/heads/feat/local`) on local refs under `' + item['ns'] + '/` of '
+                      'custom/, 1 not fetched for a missing object', line)  # fmt: skip
 
     def test_a_name_given_to_a_destination(self):
         """--name: only on a candidate answered poc, tool or project (a repository taken as a project: its P
