@@ -44,7 +44,7 @@ The base design and its reasons: [decision 0001](decisions/0001-base-design.md).
 - **`scripts/aiwp-cmds.sh`**: the work area (clones under `tmp/work/`, automatic push with a secret scan, a Docker copy per task, and the deploy of the final stack with a rollback) and the gate (`aiwp-gate.sh`: merge, release and Terraform apply).
 - **Hooks**: `guard-bash` (git in `projects/` and in the core, Terraform, databases, secrets in the commits of `custom/`), `guard-subagent-model` (the model of each subagent), the `Stop` hook (commits not on the remote) and the session start hook, which keeps `.claude/` up to date. `deny` rules keep the core and `projects/` read only.
 - **Validation**: `scripts/validate.sh` runs the tools of `docker/compose.yaml`; `scripts/check-workspace.sh` is the gate of the product repository.
-- **Subagents**: eleven, with a fixed model per role (`rules/models.md`). The default is a single agent; `reviewer` joins at the gate.
+- **Profiles and subagents**: each run works in one profile, `developer`, `architect`, `qa` or `reviewer`, which sets its behavior and never its model; the others enter only as subagents with no context of the work. Eleven agents in all, with a fixed model per role (`rules/models.md` "Profiles"). `/request` runs as the developer, `/new-request` as the architect, and `/merge` calls the reviewer and, for code with business rules, the qa. A fix that keeps failing climbs the effort ladder (`high`, then `xhigh` only with your approval).
 
 ## How the workspace evolves
 

@@ -71,7 +71,7 @@ Read one of these only when the task needs it.
 | `rules/git.md` | opening a clone, a commit, the gate, a release, a Terraform apply, or closing a wave |
 | `rules/review.md` | the review of the gate, or doing one |
 | `rules/security.md` | deciding whether a finding or a check is a refusal or a warning ("Hard rules", "Warnings") |
-| `rules/models.md` | delegating to a subagent |
+| `rules/models.md` | delegating to a subagent; a fix that failed twice ("Effort ladder") |
 | `rules/rules.md` | creating, bringing in or normalizing a project or POC, choosing a port, a layout or a technology |
 | `rules/machine-load.md` | a task heavy on CPU or GPU (graphics, 3D rendering) |
 | `templates/request.md`, `rules/request-writing.md` | writing a functional request |

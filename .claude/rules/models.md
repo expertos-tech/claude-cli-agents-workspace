@@ -8,7 +8,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 
 - Models, the bullet on `rules/agents/settings.json` and `scripts/guard-subagent-model.sh`, and the hook that asks on
   Fable: no product hook runs here, so nothing sets a model for a call (CAW rules).
-- Subagents, the rows of agents this repository does not have: `architect`, `implementer`, `test-engineer`,
+- Subagents, the rows of agents this repository does not have: `architect`, `developer`, `qa`,
   `code-explorer`, `infra-engineer` and the analysts of `/normalize-projects`. The agents here are `.claude/agents/`.
 - Brief, the `VERIFICATION:` line: this repository has no verification mode.
 
