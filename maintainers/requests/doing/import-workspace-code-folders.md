@@ -174,7 +174,9 @@ came to this workspace is the work that follows (`/normalize-projects`).
   either: every other ref of it (local branches, tags, stash entries, the heads of its worktrees) goes to local refs
   under `refs/imports/<kind>/<name>/` of `custom/`, which no branch push carries, and its git folder and worktrees,
   with their uncommitted work, are copied as-is to `projects/.imported/.custom/<pocs|tools>/<name>.git` and beside
-  it; the plan and the summary name them.
+  it. Its work clones too, like a project's: each copied whole beside it (hooks and settings that run a command
+  disabled), its branches not in the repository (not pushed, or local only) fetched to
+  `refs/imports/<kind>/<name>/clones/<clone>/` of `custom/`. The plan and the summary name them.
 - W-4: a destination name can be changed in the final adjustments; a clash is named in the plan.
 - W-5: the end-to-end suite of the import back under its time budget.
 - BR-8d, the repositories too (the owner, same day: "Repositórios também"): every local project of the older
