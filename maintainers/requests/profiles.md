@@ -15,8 +15,8 @@ after the first release.
 
 Each run works in one specialized profile: developer, architect, qa or reviewer. A profile defines behavior,
 responsibilities and skills, never the model, and lasts for the task, not for the rest of the session. Review and qa
-always run with no context of the work, and nothing they find is changed by them: every fix goes back to the
-developer. The same holds in the product and, through the `caw-` versions, in the maintenance.
+always run with no context of the work and never change what they judge: a BLOCKER they find goes back to the
+developer, and the rest goes to the warnings board. The same holds in the product and, through the `caw-` versions, in the maintenance.
 
 ## 3. Business rules
 
@@ -28,7 +28,9 @@ developer. The same holds in the product and, through the `caw-` versions, in th
   `implementer`'s refactor mode, its never editing `CHANGELOG.md`, its brief's change list and its tests of what it
   touched; the `test-engineer`'s tests for an acceptance criterion with none and its AC-n → test list (now the
   developer's, the qa points at the gap); the `architect`'s decision records; the `reviewer`'s never editing and its
-  authorizations.
+  authorizations. The rules around them stay too: the coverage gate of `quality.md` (85% lines and branches), which
+  mutation testing and the reading of tests complement and never replace; subagents never commit, merge or push; the
+  `verifier` at `low` with the exact command.
 - BR-2: The developer's effort ladder. It starts at the effort in effect (`medium` by default; started at `high`, no
   step to `high`). Two failed fix attempts of the same item: a developer subagent at `high`, its brief carrying the
   item and each attempt with its cause and its change of approach. Two more failed: stop and ask the human for
@@ -67,7 +69,9 @@ developer. The same holds in the product and, through the `caw-` versions, in th
   the `Profile` column says so; into `developer` when the range changes code with business rules or their tests (never
   for documentation or configuration only), reading whether the tests protect the changed rules, with no mutation; into
   `main` when the release holds such code, with mutation testing on the most important business rules of the release's
-  difference only, and Sonar, Bruno and screens when the project has them. The summary says why it ran or not.
+  difference only, and Sonar, Bruno and screens when the project has them. The summary says why it ran or not. What
+  the qa finds follows the review's levels: a BLOCKER goes back to the developer, a WARNING to the warnings board for
+  the human to decide.
 - BR-7: QA tools, none mandatory every time, what the project already has first:
   - mutation testing (Stryker, PIT, mutmut, gremlins, cargo-mutants) always in a temporary copy of the clone,
     discarded at the end, limited to the difference (natively where the tool can, else a deterministic list taken from
