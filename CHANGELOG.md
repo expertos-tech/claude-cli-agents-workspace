@@ -171,6 +171,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   project of the workspace and `--all` skips the question; only what is on `developer` reaches `main`, and pending
   work or a BLOCKER in one selected project stops the whole release; each project keeps its own versioning; a script
   reads `projects/` with no model call. It incorporates `merge-project-name` and `release-per-project-proof`.
+- The plan and request `profiles`, round 1: each run works in one profile (developer, architect, qa, reviewer), which
+  defines behavior and never the model; the developer's effort ladder (`high` on its own, `xhigh` only with the
+  owner's approval, never `max`), qa and review with no context of the work, mutation testing only on the release's
+  difference in a temporary copy, `/profile` and its shortcuts, the rename of `implementer` and `test-engineer` in
+  `aiwp update`, and the `caw-` layers.
 
 ### Changed
 
