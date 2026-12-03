@@ -186,6 +186,13 @@ The subagents of each step run with the step's effort, passed in the call.
   by text) fix in 6c5e95e; W-3 (screens unreachable from the browser) disputed by the owner and tested: the session
   used a browser of another computer, so not a limit of the product; replaced by the rule of 7b7ee23; W-4 (a venv
   made through a link, conda, bytecode in the copy) fix in dc10d17.
-- **Left:** mutmut's globs start at the repository root, so a Python project in a subfolder outside `src/` does not
-  match them, and a function where lines were only deleted is out of scope; PIT may mutate more than the change
+  The merge's warnings board (the qa and the review, both APPROVED_WITH_WARNINGS, no BLOCKER): W-1 (a request file
+  with no BR/AC read as a loose request) fix: a loose request is one with no request file, as BR-4 says, in 05f6045; W-2
+  (`quality.md`'s "2 attempts, then stop" next to the ladder) fix: it follows the ladder, in 6434fc1; W-3 (the maintenance qa ran
+  the clone's `qa-copy.py`, which refuses) fix: the root's script, in 3760baf; W-4 (mutation scope from the repository top only)
+  fix: `scope --path <folder>`, and no eligible change is N/A while a run with no mutant on eligible code is a
+  WARNING, in e1394bd; W-5 (caw-layers passed with a profile agent layer deleted) fix in 37ed721; W-6 (the reviewer's developer subagent
+  guarded only by the rule) accept: the rule stays, no added cost for a hypothetical failure; W-7 (no test of the
+  suites repeated at the end of the gate) fix in 86ca32b.
+- **Left:** a function where lines were only deleted is out of mutmut's scope; PIT may mutate more than the change
   (lambdas of unchanged methods, inner and `FileKt` classes), never less.
