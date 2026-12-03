@@ -11,7 +11,7 @@ usage() {
 Usage: tests/test-caw-layers.sh [--only <test_name>] [--help]
 
 Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pass (a profile agent, developer,
-architect, qa or reviewer, with a product counterpart must be a layer; another agent with no pointer passes); a missing target, a removed section, a
+architect, qa or reviewer, with a product counterpart must be a layer and must exist; another agent with no pointer passes); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
 frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
 its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The boxes
@@ -490,6 +490,16 @@ test_profile_agent_with_counterpart_and_no_pointer() {
   run
   status_is 1
   has "  .claude/agents/reviewer.md: must be a layer: the first line of its body must be @workspace/rules/agents/reviewer.md"
+}
+
+test_profile_agent_with_counterpart_and_no_layer() {
+  fresh
+  product_agent developer
+  product_agent qa
+  agent_layer qa
+  run
+  status_is 1
+  has "  .claude/agents/developer.md: missing: the layer over workspace/rules/agents/developer.md"
 }
 
 test_other_agent_with_no_pointer_passes() {

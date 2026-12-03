@@ -105,8 +105,8 @@ CAW_PROFILE_AGENTS="developer architect qa reviewer"
 # Checks the maintenance agents of <repo> that are layers over a product agent. An agent .claude/agents/<name>.md whose
 # body starts with "@<path>" is a layer: the path must be exactly workspace/rules/agents/<name>.md (no ".."), that
 # file must exist, and the body must hold the sections "Mapping" and "CAW rules". A profile agent
-# ($CAW_PROFILE_AGENTS) with a product counterpart and no "@" line fails: it must be a layer. Another agent with no
-# "@" line passes untouched.
+# ($CAW_PROFILE_AGENTS) with a product counterpart and no "@" line fails: it must be a layer; one whose product
+# counterpart exists and whose layer is missing fails too. Another agent with no "@" line passes untouched.
 check_agent_layers() {
   local repo="$1" file name label product body first target bad=0
   for file in "$repo"/.claude/agents/*.md; do
@@ -132,6 +132,12 @@ check_agent_layers() {
       bad=1
     fi
     layer_sections "$label" "$body" "## Mapping" "## CAW rules" || bad=1
+  done
+  for name in $CAW_PROFILE_AGENTS; do
+    if [ -f "$repo/workspace/rules/agents/$name.md" ] && [ ! -f "$repo/.claude/agents/$name.md" ]; then
+      echo "  .claude/agents/$name.md: missing: the layer over workspace/rules/agents/$name.md"
+      bad=1
+    fi
   done
   return "$bad"
 }
