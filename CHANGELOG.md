@@ -176,6 +176,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   owner's approval, never `max`), qa and review with no context of the work, mutation testing only on the release's
   difference in a temporary copy, `/profile` and its shortcuts, the rename of `implementer` and `test-engineer` in
   `aiwp update`, and the `caw-` layers.
+- The plan and request `test-the-difference`, round 1 after `profiles`: while implementing only compiling and the
+  unit tests of what changed, one proof of the difference when the work is done, any language; a release proven by
+  dependency since the last tag instead of every suite; the suites of `tests/check.sh` itself only when their inputs
+  changed; a warning for a changed code file past 800 lines; `quality.md` and the agents as maintenance layers, the
+  duplicated test cadence removed.
 
 ### Changed
 
