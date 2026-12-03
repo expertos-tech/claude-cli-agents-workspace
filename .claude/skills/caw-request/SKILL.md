@@ -66,7 +66,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   pending by `bash tests/caw-work.sh close <work> --discard` (the reverse commit). A stage that stops writes its
   `## Stopped` section in the clone, in `maintainers/requests/doing/<name>`, committed there; the file stays in
   `doing/`.
-- A loose request (no business rules and no acceptance criteria: typed in the conversation, or a file of free text):
+- A loose request (no request file: typed in the conversation):
   here it never goes through `start`, which needs the file on `origin/developer`. Before any change, write it to
   `tmp/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section, and have an
   `architect` subagent (`.claude/agents/architect.md`, claude-opus-5-5, effort `high`, its brief the owner's words and
