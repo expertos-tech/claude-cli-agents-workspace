@@ -513,6 +513,32 @@ test_AC24_suite_failure_and_missing_suite() {
   eq "the present suites ran" "$((SUITE_COUNT - 1))" "$(log_count suite)"
 }
 
+# Asserts the output holds the line $2 after its last "suite ok:" line: the repeat at the end of the suites step, so
+# the tail of a failure names it however many suites ran after it.
+repeated_last() {
+  local ok_line want_line
+  ok_line="$(printf '%s\n' "$OUT" | grep -n 'suite ok:' | tail -n 1 | cut -d: -f1)"
+  want_line="$(printf '%s\n' "$OUT" | grep -nxF -- "  $2" | tail -n 1 | cut -d: -f1)"
+  [ -n "$ok_line" ] && [ -n "$want_line" ] && [ "$want_line" -gt "$ok_line" ]
+  check "$1: [$2] after the last suite ok (line ${want_line:-none}, last ok ${ok_line:-none})" $?
+}
+
+test_AC24_failed_and_missing_suites_repeated_at_the_end() {
+  new_tree suite-repeat-failed
+  put scripts/tool.sh "echo"
+  STUB_FAIL_SUITE=tests/test-projects-layout.sh cw
+  rc_is 1
+  repeated_last "a failing first suite is named again after the passing ones" \
+    "suite FAILED: scripts/tests/test-projects-layout.sh"
+  new_tree suite-repeat-missing
+  put scripts/tool.sh "echo"
+  rm "$TREE/scripts/tests/test-projects-layout.sh"
+  cw
+  rc_is 1
+  repeated_last "a missing first suite is named again after the passing ones" \
+    "suite missing: scripts/tests/test-projects-layout.sh"
+}
+
 test_custom_terms_skip_without_the_custom_layer() {
   new_tree custom-terms-skip
   put docs/guide.md "Acme Corp guide"
