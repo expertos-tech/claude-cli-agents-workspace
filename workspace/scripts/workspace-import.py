@@ -103,7 +103,12 @@ The link policy: a link stays a link, everywhere, in a git folder too (a .git th
 scan, never an ordinary folder). After each copy, before anything of it is disabled, each link that names a place a
 copy brings is pointed at that copy (a relative one stays relative); one that names any other place follows its L-n
 answer: pointed at what was brought, kept as it is, or removed. A hooks folder that is a link is always moved aside.
-The plan and the pending-work request name what was done with each. A .git file of no repository (a submodule, a
+One place handles them (relink) and records each, by its path here, with the target it had and the one it has now
+(state links_done); the plan lists every link with its target there and the one it will have, the pending-work
+request each with the one it has. No write of the import follows a link: a rename or a removal acts on the link
+itself, every other write (a setting moved aside, an exclude, the objects of an alternates, a gitdir) is refused,
+naming the path, when its path resolves outside this workspace, and a git folder with a link out of it is refused
+before git writes there. A .git file of no repository (a submodule, a
 --separate-git-dir) comes with the folder that holds it: kept when its gitdir is in this workspace, pointed at the
 copy when it is in the copied folder, made the copy's own .git folder when it is another git folder outside it (its
 core.worktree moved aside, then disabled as above), moved to .git.disabled-by-import when it is a worktree entry of a
@@ -1903,10 +1908,12 @@ def in_git_folder(state, rel):
 
 def link_plan(state, root, places):
     """What the copies do with the links the scan found in what they bring: {retarget: [(link, target in this
-    workspace)], ask: {target: {links, git}}}. A link that names a place copied (place_of) is pointed at its copy,
-    one that already names a place in this workspace is left as it is, and any other is asked about by the place it
-    names (L-n), with the links that name it and whether one of them is in a git folder."""
-    found = {'retarget': [], 'ask': {}}
+    workspace)], ask: {target: {links, git}}, rows: [{link, was, to, ask}]}. A link that names a place copied
+    (place_of) is pointed at its copy, one that already names a place in this workspace is left as it is, and any
+    other is asked about by the place it names (L-n), with the links that name it and whether one of them is in a git
+    folder. rows: every link of what is copied, where it goes in this workspace (link), the target it has (was), and
+    the place here it is pointed at (to) or the place it is asked about by (ask); neither: it stays as it is."""
+    found = {'retarget': [], 'ask': {}, 'rows': []}
     real = os.path.realpath(root)
     for rel, raw in state.get('links', []):
         where = place_of(places, os.path.join(state['source'], rel))
@@ -1914,16 +1921,20 @@ def link_plan(state, root, places):
             continue
         target = link_target(state, rel, raw)
         named = place_of(places, target)
+        at = os.path.normpath(os.path.join(where[1], os.path.relpath(os.path.join(state['source'], rel), where[0])))
+        row = {'link': at, 'was': raw, 'to': None, 'ask': None}
         if named and named[1] is not None:
             mapped = os.path.normpath(os.path.join(named[1], os.path.relpath(target, named[0])))
-            at = os.path.join(where[1], os.path.relpath(os.path.join(state['source'], rel), where[0]))
             # A relative link inside one copy names the same place in the copy: nothing to change.
             if os.path.isabs(raw) or os.path.relpath(mapped, os.path.dirname(at)) != raw:
                 found['retarget'].append((rel, mapped))
+                row['to'] = mapped
         elif not inside(os.path.realpath(target), real):
             entry = found['ask'].setdefault(target, {'links': [], 'git': False})
             entry['links'].append(rel)
             entry['git'] = entry['git'] or in_git_folder(state, rel)
+            row['ask'] = target
+        found['rows'].append(row)
     return found
 
 
@@ -3260,11 +3271,17 @@ def link_rows(state, model):
         '',
     ]
     if retarget:
-        out.append(f'Pointed at their copy: {len(retarget)} link(s).')
-        out += [f'- {code(os.path.join(source, rel))} to {code(target)}' for rel, target in retarget[:MAX_ENTRIES]]
-        out += [f'- and {len(retarget) - MAX_ENTRIES} more'] if len(retarget) > MAX_ENTRIES else []
-        out.append('')
+        out += [f'Pointed at their copy: {len(retarget)} link(s).', '']
+    rows = model['links'].get('rows') or []
     questions = model.get('link_questions') or []
+    if rows:
+        out += [f'Every link of what is copied, {len(rows)}, with the target it has in {code(source)} and the one it '
+                'will have here (the pending-work request of each project says what was done):', '',
+                '| Link here | Target in the older workspace | Target here |', '| --- | --- | --- |']  # fmt: skip
+        asked = {q['subject']: q for q in questions}
+        for row in rows:
+            out.append(f'| {code(row["link"])} | {code(row["was"])} | {planned_target(row, asked.get(row["ask"]))} |')
+        out.append('')
     if not questions:
         return out + ['No link names a place outside this workspace.']
     out += ['| Question | Place named | What | Links | Answer |', '| --- | --- | --- | --- | --- |']
@@ -3280,6 +3297,29 @@ def link_rows(state, model):
             f'open: recommended {evidence["recommended"]}; apply waits for it')  # fmt: skip
         out.append(f'| {question["id"]} | {code(evidence["target"])} | {what} | {links} | {answer} |')
     return out
+
+
+def planned_target(row, question):
+    """The target a link will have here, as the plan says it (link_plan rows): its copy, as it is, or what its L-n
+    question says (open: its recommendation, and that apply waits for it)."""
+    if row['to']:
+        return f'{code(row["to"])} (its copy)'
+    if not row['ask']:
+        return 'as it is (it names its copy, or a place in this workspace)'
+    if question is None:
+        return 'asked once the rounds are closed'
+    if question['status'] != 'answered':
+        return f'open: {question["id"]}, recommended {question["evidence"]["recommended"]}; apply waits for it'
+    if question['answer'] == 'bring':
+        return f'{code(os.path.join(LINKS_HOME, brought_name(question)))} (bring, {question["id"]})'
+    if question['answer'] == 'keep':
+        return f'as it is, outside this workspace (keep, {question["id"]})'
+    return f'removed (remove, {question["id"]})'
+
+
+def brought_name(question):
+    """The name of the copy of the place an L question is about, under LINKS_HOME: <l-n>-<its name>."""
+    return f'{question["id"].lower()}-{kebab(os.path.basename(question["subject"]))}'
 
 
 def candidate_rows(state, model):
@@ -4212,6 +4252,7 @@ class Apply:
         git_dir = self.git_ok(repo, 'rev-parse', '--absolute-git-dir').strip()
         rest = self.paths_of(repo, '--literal-pathspecs', 'ls-files', '-z', '-o', '--directory', '--', prefix or '.')
         header = f'workspace-import: {dest}, copied from an older workspace and not committed (local files)'
+        self.writable(os.path.join(git_dir, 'info', 'exclude'))
         write_exclude(git_dir, header, rest)
         return rel_to(self.root, os.path.join(git_dir, 'info', 'exclude'))
 
@@ -4507,8 +4548,40 @@ class Apply:
             return []
         paths = sorted(p for p in listed.stdout.split('\0') if p and unsafe_name(p.rsplit('/', 1)[-1]))
         header = f'workspace-import: {shown}, copied from an older workspace: local files never committed'
+        if paths:
+            self.writable(os.path.join(common.stdout.strip(), 'info', 'exclude'))
         write_exclude(common.stdout.strip(), header, paths)
         return [scrub(p) for p in paths]
+
+    def writable(self, path, entry=False):
+        """The path, when a write there stays in this workspace: what it resolves to is under root (entry: a rename
+        or a removal, which acts on the entry itself, a link included, never on what it names: only the folder that
+        holds it is resolved). Else StepFailed naming the path: no write of the import follows a link out of this
+        workspace, into the older workspace least of all."""
+        real = (
+            os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+            if entry
+            else os.path.realpath(path)
+        )
+        if not inside(real, os.path.realpath(self.root)):
+            raise StepFailed(
+                f'{rel_to(self.root, path)}: resolves outside this workspace through a link; nothing written there'
+            )
+        return path
+
+    def links_inside(self, git_dir):
+        """StepFailed, naming the path, when a link of a git folder of a copy resolves outside this workspace: git
+        would write through it (refs, objects, the index, a config), so nothing runs or is written there. relink has
+        pointed every link of a git folder at a place here, or removed it, by then."""
+        root = os.path.realpath(self.root)
+        for top, dirs, files in os.walk(git_dir):
+            for name in dirs + files:
+                full = os.path.join(top, name)
+                if os.path.islink(full) and not inside(os.path.realpath(full), root):
+                    raise StepFailed(
+                        f'{rel_to(self.root, full)}: a link of a git folder that resolves outside this workspace; '
+                        'nothing of that git folder was changed'
+                    )
 
     def git_here(self, dest):
         """True when the git folder of a copy is in this workspace (a .git folder, a .git link or a .git file that
@@ -4595,15 +4668,22 @@ class Apply:
         a git folder whose worktree entries all point nowhere."""
         # The hooks of the copy's own git folder by name, as the scan names them; any other's by its path from dest.
         own = git_dir in (dest, os.path.join(dest, '.git'))
+        self.links_inside(git_dir)
         for rel, path in git_dirs(git_dir):
             hooks = hook_names(path)
-            # A hooks folder that is a link is moved aside too, whatever it names now: it could name hooks later.
+            # A hooks folder that is a link is moved aside too, whatever it names now: it could name hooks later. The
+            # rename moves the entry itself, never what a link names.
             if hooks or os.path.islink(os.path.join(path, 'hooks')):
-                os.rename(os.path.join(path, 'hooks'), os.path.join(path, 'hooks' + DISABLED))
+                old, new = os.path.join(path, 'hooks'), os.path.join(path, 'hooks' + DISABLED)
+                os.rename(self.writable(old, entry=True), self.writable(new, entry=True))
+                self.links_moved(old, new)
             where = rel if own else os.path.relpath(path, dest)
             facts['hooks'] += [os.path.join(where, 'hooks', h) if where else h for h in hooks]
             for config in config_files(path):
                 found = command_settings(config)
+                if found:
+                    self.writable(config)
+                    self.writable(config + DISABLED)
                 for name, value in found:
                     self.git_ok(dest, 'config', '--file', config + DISABLED, '--add', name, value)
                 for name in dict.fromkeys(name for name, _ in found):
@@ -4677,7 +4757,7 @@ class Apply:
         real = os.path.realpath(then)
         mapped = os.path.join(dest, os.path.relpath(real, src_root)) if inside(real, src_root) else None
         if mapped and os.path.isdir(mapped) and inside(os.path.realpath(mapped), root):
-            with open(dotgit, 'w', encoding='utf-8') as handle:
+            with open(self.writable(dotgit), 'w', encoding='utf-8') as handle:
                 handle.write(f'gitdir: {os.path.relpath(mapped, top)}\n')
             return 'its gitdir pointed at its copy'
         if os.path.isdir(real) and os.path.isfile(os.path.join(real, 'HEAD')) and not os.path.lexists(
@@ -4690,21 +4770,24 @@ class Apply:
                 config = os.path.join(made, 'config')
                 worktree = run(['git', 'config', '--file', config, '--get-all', 'core.worktree'])
                 if worktree.returncode == 0:
+                    self.links_inside(made)
+                    self.writable(config)
                     for value in worktree.stdout.splitlines():
                         self.git_ok(dest, 'config', '--file', config + DISABLED, '--add', 'core.worktree', value)
                     self.git_ok(dest, 'config', '--file', config, '--unset-all', 'core.worktree')
             except BaseException:
                 remove_tree(made)
                 raise
-            os.rename(dotgit, dotgit + DISABLED)
+            os.rename(self.writable(dotgit, entry=True), dotgit + DISABLED)
             os.rename(made, dotgit)
+            self.links_moved(made, dotgit)
             self.disarm(dest, dotgit, real, facts)
             lost = f'; {len(copied["unread"])} entr(ies) of it could not be read' if copied['unread'] else ''
             return (
                 f'its git folder, outside the copied folder, copied in as its own .git (its .git file kept as '
                 f'.git{DISABLED}){lost}'
             )
-        os.rename(dotgit, dotgit + DISABLED)
+        os.rename(self.writable(dotgit, entry=True), dotgit + DISABLED)
         return (
             f'its gitdir names a git folder outside the copy (a worktree of a repository not copied with it): moved to '
             f'.git{DISABLED}, its files kept'
@@ -4741,6 +4824,10 @@ class Apply:
         root = os.path.realpath(self.root)
         for key in LINK_FACTS:
             facts.setdefault(key, [])
+        # A copy made again (a step resumed) records its links again.
+        done, mine = self.state.setdefault('links_done', {}), rel_to(self.root, dest)
+        for key in [k for k in done if k == mine or k.startswith(mine + '/')]:
+            del done[key]
         for top, dirs, files in os.walk(dest):
             for name in sorted(dirs + files):
                 full = os.path.join(top, name)
@@ -4750,30 +4837,67 @@ class Apply:
                 path = os.path.normpath(raw if os.path.isabs(raw) else os.path.join(source, os.path.dirname(rel), raw))
                 target = here(path, folder, self.state.get('moved_from', []))
                 named = place_of(places, target)
+                how = None
                 if named and named[1] is not None:
                     new = os.path.join(self.root, named[1], os.path.relpath(target, named[0]))
                     if self.point_link(full, raw, os.path.normpath(new)):
                         facts['relinked'].append(scrub(rel))
-                    continue
-                if inside(os.path.realpath(target), root):
-                    continue
-                question = answers.get(target)
-                if question is None:
+                        how = 'pointed at its copy'
+                    else:
+                        how = 'as it was: it names its copy'
+                elif inside(os.path.realpath(target), root):
+                    how = 'as it was: it names a place in this workspace'
+                elif answers.get(target) is None:
                     if brought and '.git' not in rel.split('/') and not bare_git(dest):
                         self.keep_link(full)
                         facts['kept'].append(scrub(rel))
-                    continue
-                if question['answer'] == 'remove':
-                    self.point_link(full, raw, None)
-                    facts['removed'].append(scrub(rel))
-                elif question['answer'] == 'keep':
-                    self.keep_link(full)
-                    facts['kept'].append(scrub(rel))
+                        how = 'kept as it was: a link of a place brought, naming a place outside this workspace'
+                    else:
+                        how = 'not asked: it names a place outside this workspace, and the last check names it'
                 else:
-                    self.point_link(full, raw, self.bring(question))
-                    facts['brought'].append(f'{scrub(rel)}: {question["id"]}')
+                    question = answers[target]
+                    if question['answer'] == 'remove':
+                        self.point_link(full, raw, None)
+                        facts['removed'].append(scrub(rel))
+                        how = f'removed ({question["id"]})'
+                    elif question['answer'] == 'keep':
+                        self.keep_link(full)
+                        facts['kept'].append(scrub(rel))
+                        how = f'kept as it was ({question["id"]})'
+                    else:
+                        self.point_link(full, raw, self.bring(question))
+                        facts['brought'].append(f'{scrub(rel)}: {question["id"]}')
+                        how = f'pointed at what was brought ({question["id"]})'
+                self.record_link(full, os.path.join(source, rel), raw, how)
             dirs[:] = [d for d in dirs if not os.path.islink(os.path.join(top, d))]
         return facts
+
+    def record_link(self, link, source, raw, how):
+        """The one record of a link of a copy, in the state (links_done, by its path from the workspace root): where
+        it was (from the older workspace's root when it is in it), the target it had (was), the target it has now
+        (now; None: removed) and what was done (how). The plan and the pending-work request read it."""
+        folder = self.state['source']
+        where = os.path.relpath(source, folder) if inside(source, folder) else source
+        now = os.readlink(link) if os.path.islink(link) else None
+        self.state.setdefault('links_done', {})[rel_to(self.root, link)] = {
+            'from': where,
+            'was': raw,
+            'now': now,
+            'how': how,
+        }
+
+    def links_moved(self, old, new):
+        """The records of the links under a path of the workspace that was renamed (a place brought made final, a
+        git folder copied in, a hooks folder moved aside) moved with it, the links kept too."""
+        old, new = rel_to(self.root, old), rel_to(self.root, new)
+
+        def moved(key):
+            """The key under its new path, or as it was."""
+            return new + key[len(old) :] if key == old or key.startswith(old + '/') else key
+
+        self.state['links_kept'] = [moved(k) for k in self.state.get('links_kept', [])]
+        done = self.state.get('links_done', {})
+        self.state['links_done'] = {moved(k): v for k, v in done.items()}
 
     def point_link(self, link, raw, new):
         """Makes a link of a copy name another place (new: absolute; relative when the link was), or removes it (new
@@ -4783,7 +4907,7 @@ class Apply:
             return False
         parent = os.path.dirname(link)
         times = os.lstat(parent)
-        os.remove(link)
+        os.remove(self.writable(link, entry=True))
         if value is not None:
             os.symlink(value, link)
         with contextlib.suppress(OSError):
@@ -4801,8 +4925,7 @@ class Apply:
         projects/.imported/.links/<l-n>-<name>, what the place resolves to copied as it is (a folder whole, by
         copy_tree, its links pointed as relink says and its git folders disarmed; a file with its bytes), the place
         itself only read. Returns its absolute path. Recorded in the state (links_brought)."""
-        name = f'{question["id"].lower()}-{kebab(os.path.basename(question["subject"]))}'
-        at = os.path.join(self.root, LINKS_HOME, name)
+        at = os.path.join(self.root, LINKS_HOME, brought_name(question))
         done = self.state.setdefault('links_brought', {})
         if question['id'] in done and os.path.lexists(at):
             return at
@@ -4824,9 +4947,8 @@ class Apply:
                 if kind:
                     raise StepFailed(f'{question["id"]}: what it names could not be copied ({kind})')
             os.rename(partial, at)
-            # The links kept in it were recorded at their place while it was being made.
-            kept = self.state.get('links_kept', [])
-            self.state['links_kept'] = [k.replace(rel_to(self.root, partial), rel_to(self.root, at), 1) for k in kept]
+            # The links of it were recorded at their place while it was being made.
+            self.links_moved(partial, at)
             self.contained(at)
         except BaseException:
             remove_tree(partial)
@@ -4854,6 +4976,8 @@ class Apply:
             moved = here(os.path.realpath(path), self.state['source'], self.state.get('moved_from', []))
             found = next((p for p in (path, moved) if os.path.isdir(p)), None)
             (here_ if found else gone).append(found or scrub(line))
+        self.writable(objects)
+        self.writable(listing)
         if here_:
             with open(listing, 'w', encoding='utf-8') as handle:
                 handle.write(''.join(p + '\n' for p in here_))
@@ -4862,7 +4986,7 @@ class Apply:
             if not packed:
                 for path in here_:
                     copy_objects(path, objects)
-        os.rename(listing, listing + DISABLED)
+        os.rename(listing, self.writable(listing + DISABLED, entry=True))
         said = []
         if here_:
             how = 'packed into it' if packed else 'copied into it (git repack could not run on a missing object)'
@@ -4887,7 +5011,7 @@ class Apply:
                 continue
             target = os.path.join(self.root, copies[name], '.git') if name in copies else os.path.join(
                 entry, 'not-copied', '.git')  # fmt: skip
-            with open(os.path.join(entry, 'gitdir'), 'w', encoding='utf-8') as handle:
+            with open(self.writable(os.path.join(entry, 'gitdir')), 'w', encoding='utf-8') as handle:
                 handle.write(target + '\n')
             found.append({'name': scrub(name), 'at': copies.get(name)})
         return found
@@ -4960,10 +5084,11 @@ class Apply:
             return False
         dotgit = os.path.join(at, '.git')
         if os.path.lexists(dotgit) and not os.path.isdir(dotgit):
-            os.remove(dotgit)
-        with open(dotgit, 'w', encoding='utf-8') as handle:
+            os.remove(self.writable(dotgit, entry=True))
+        with open(self.writable(dotgit), 'w', encoding='utf-8') as handle:
             handle.write(f'gitdir: {entry}\n')
-        with open(os.path.join(entry, 'gitdir'), 'w', encoding='utf-8') as handle:
+        self.links_inside(git_dir)
+        with open(self.writable(os.path.join(entry, 'gitdir')), 'w', encoding='utf-8') as handle:
             handle.write(dotgit + '\n')
         self.git_ok(into, 'worktree', 'repair', at)
         return True
@@ -4991,7 +5116,8 @@ class Apply:
                 # The git folder (what a .git link names, for one) copied as a bare repository; its links kept as links.
                 made = copy_tree(os.path.realpath(source), at)
                 links = self.relink(at, os.path.realpath(source), {})
-                self.git_ok(at, 'config', '--file', os.path.join(at, 'config'), 'core.bare', 'true')
+                self.links_inside(at)
+                self.git_ok(at, 'config', '--file', self.writable(os.path.join(at, 'config')), 'core.bare', 'true')
                 facts = merge_facts(self.standalone(at, os.path.dirname(source), item['at'], git_dir=at), links)
                 self.extra_refs(at)
                 self.contained(at, git_dir=at)
@@ -5206,20 +5332,7 @@ class Apply:
                 hooks = ', '.join(code(h) for h in nested)
                 disabled.append(f'- `{place}`: the hooks {hooks} (of a submodule or an inner git folder), each moved '
                                 f'to the `hooks{DISABLED}/` beside its `hooks/`')  # fmt: skip
-            for kind, label in (
-                (
-                    'kept',
-                    'link(s) kept as they are, naming a place outside this workspace (answered keep): review each',
-                ),
-                ('brought', f'link(s) pointed at what they named, brought into `{LINKS_HOME}/`'),
-                ('removed', 'link(s) left out of the copy (answered remove)'),
-                ('relinked', 'link(s) pointed at their copy in this workspace'),
-            ):
-                names = facts.get(kind) or []
-                if names:
-                    more = f' and {len(names) - MAX_ENTRIES} more' if len(names) > MAX_ENTRIES else ''
-                    disabled.append(f'- `{place}`: {len(names)} {label}: '
-                                    f'{", ".join(code(n) for n in names[:MAX_ENTRIES])}{more}')  # fmt: skip
+            disabled += self.link_lines(place)
             for said in facts.get('gitdirs') or []:
                 disabled.append(f'- `{place}`: `{said.split(": ", 1)[0]}`: {said.split(": ", 1)[-1]}')
             if facts.get('excluded'):
@@ -5259,6 +5372,27 @@ class Apply:
             ]
         return lines
 
+    def link_lines(self, place):
+        """The lines of a pending-work request on the links of a copy (place: its path from the workspace root) and of
+        the places its links brought: each link with the target it had in the older workspace and the one it has now,
+        and what was done (record_link)."""
+        done = self.state.get('links_done', {})
+        mine = sorted(k for k in done if k.startswith(place + '/'))
+        brought = self.state.get('links_brought', {})
+        ids = {m.group(1) for k in mine if (m := re.search(r'\((L-\d+)\)$', done[k]['how']))}
+        for qid in sorted(ids):
+            at = (brought.get(qid) or {}).get('at')
+            mine += sorted(k for k in done if at and k.startswith(at + '/'))
+        if not mine:
+            return []
+        out = [f'- `{place}`: its {len(mine)} link(s), each with the target it had in the older workspace and the one '
+               'it has now (a link kept naming a place outside this workspace: review it):']  # fmt: skip
+        for key in mine:
+            item = done[key]
+            now = code(item['now']) if item['now'] is not None else 'none'
+            out.append(f'  - {code(key)}: {code(item["was"])} to {now}, {item["how"]}')
+        return out
+
     def candidate_pending(self, where, path):
         """The pending-work request of a candidate taken as a project: what of its folder stays uncommitted (listed in
         its .git/info/exclude) or changed, and the findings of its history; no request when there is neither."""
@@ -5292,6 +5426,7 @@ class Apply:
         if hardened:
             lines.append(f'- Not as in the source, so that nothing of the older workspace runs or is reached from here '
                          f'(restore by hand once read): {hardened}')  # fmt: skip
+        lines += self.link_lines(f'projects/{where}')
         if findings:
             lines.append(
                 f'- Its history holds {len(findings)} finding(s) of the secret scan (gitleaks, values never shown): '

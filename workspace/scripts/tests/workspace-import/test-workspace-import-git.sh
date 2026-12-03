@@ -107,7 +107,7 @@ test_w8_links_of_a_git_folder_are_asked_brought_and_disabled() {
   use_copy "$W/projects/ledger"
   no_marker "in the copies"
   pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
-  file_has "$pending" "1 link(s) pointed at what they named, brought into \`projects/.imported/.links/\`: \`.git/hooks: L-2\`"
+  file_has "$pending" "  - \`projects/billing-api/.git/hooks.disabled-by-import\`: \`$OLD/shared/git-hooks\` to \`$links/l-2-git-hooks\`, pointed at what was brought (L-2)"
   file_has "$pending" "listed in its \`.git/info/exclude\`: \`.env\`"
   value_only_in "projects/billing-api/.env"
   eq "older workspace unchanged" "$before" "$(fingerprint "$OLD")"
@@ -198,6 +198,7 @@ test_w2_links_are_pointed_at_their_copy_and_one_outside_is_asked() {
   accounted
   plan="$W/custom/migrations/import-$TODAY.md"
   file_has "$plan" "Pointed at their copy: 3 link(s)."
+  file_has "$plan" "| \`projects/billing-api/ops\` | \`../../ops\` | \`custom/tools/ops\` (its copy) |"
   file_has "$plan" "| \`$home/data\` | folder, 1 file(s)"
   imp apply --yes
   rc_is 0
@@ -210,8 +211,75 @@ test_w2_links_are_pointed_at_their_copy_and_one_outside_is_asked() {
   [ -f "$W/custom/tools/ops/hooks/post-checkout" ]; check "the tool brought whole" $?
   use_copy "$copy"
   no_marker "in the copy"
-  file_has "$W/custom/requests/$TODAY-billing-api-pending-work.md" "1 link(s) kept as they are, naming a place outside this workspace (answered keep): review each: \`data\`"
+  file_has "$W/custom/requests/$TODAY-billing-api-pending-work.md" "  - \`projects/billing-api/data\`: \`$home/data\` to \`$home/data\`, kept as it was (L-1)"
   eq "older workspace unchanged" "$before" "$(fingerprint "$OLD")"
+}
+
+# The owner's rule on links: every write of the import acts on a link itself or on the copy, never on what a link
+# names. A copied .git with links into the older workspace (its hooks, its info/ where the exclude goes) and a
+# working-tree link into it, answered with the recommendation (keep for the working-tree one): each link recorded
+# with its old and new target in the plan, the state and the pending-work request; the older workspace byte for byte
+# as it was, its hooks in place, its info/exclude untouched.
+test_links_never_lead_a_write_into_the_older_workspace() {
+  workspace
+  small_older
+  local api="$OLD/projects/billing-api" copy="$W/projects/billing-api" links="$W/projects/.imported/.links" before
+  local pending="$W/custom/requests/$TODAY-billing-api-pending-work.md" plan="$W/custom/migrations/import-$TODAY.md"
+  repo_at "$api"
+  marker_hook "$OLD/shared/git-hooks" pre-commit
+  marker_hook "$OLD/shared/git-hooks" post-checkout
+  rm -rf "$api/.git/hooks"
+  ln -s "$OLD/shared/git-hooks" "$api/.git/hooks"
+  mkdir -p "$OLD/shared/git-info"
+  printf '# the older workspace exclude\n' >"$OLD/shared/git-info/exclude"
+  rm -rf "$api/.git/info"
+  ln -s ../../../shared/git-info "$api/.git/info"
+  printf 'notes\n' >"$OLD/shared/notes.md"
+  ln -s "$OLD/shared/notes.md" "$api/notes.md"
+  printf 'API_TOKEN=%s\n' "$ENV_VALUE" >"$api/.env"
+  before="$(snapshot)"
+  imp scan "$OLD"
+  rc_is 0
+  imp questions --json
+  has "\"target\": \"$OLD/shared/git-hooks\""
+  has "\"target\": \"$OLD/shared/git-info\""
+  has "\"target\": \"$OLD/shared/notes.md\""
+  imp answer "$(qid L "$OLD/shared/git-hooks")" bring
+  imp answer "$(qid L "$OLD/shared/git-info")" bring
+  imp answer "$(qid L "$OLD/shared/notes.md")" keep
+  rc_is 0
+  imp plan
+  rc_is 0
+  file_has "$plan" "| \`projects/billing-api/.git/hooks\` | \`$OLD/shared/git-hooks\` | \`projects/.imported/.links/"
+  file_has "$plan" "| \`projects/billing-api/.git/info\` | \`../../../shared/git-info\` | \`projects/.imported/.links/"
+  file_has "$plan" "| \`projects/billing-api/notes.md\` | \`$OLD/shared/notes.md\` | as it is, outside this workspace (keep, "
+  imp apply --yes
+  rc_is 0
+  no_marker "at scan, plan or apply"
+  [ -L "$copy/.git/hooks.disabled-by-import" ]; check "the hooks link moved aside, a link" $?
+  case "$(readlink "$copy/.git/info")" in "$links"/*) true ;; *) false ;; esac
+  check "the info link names its copy brought" $?
+  file_has "$copy/.git/info/exclude" "/.env"
+  eq "the working-tree link kept names the older workspace" "$OLD/shared/notes.md" "$(readlink "$copy/notes.md")"
+  use_copy "$copy"
+  no_marker "in the copy"
+  OUT="$(python3 -I -c '
+import json, sys
+done = json.load(open(sys.argv[1]))["links_done"]
+for key in ("projects/billing-api/.git/hooks.disabled-by-import", "projects/billing-api/.git/info",
+            "projects/billing-api/notes.md"):
+    item = done[key]
+    print(key, item["was"], item["now"], item["how"])
+' "$W/custom/migrations/import-$TODAY.json" 2>&1)"
+  has "projects/billing-api/.git/info ../../../shared/git-info"
+  has "projects/billing-api/notes.md $OLD/shared/notes.md $OLD/shared/notes.md kept as it was (L-"
+  file_has "$pending" "  - \`projects/billing-api/.git/hooks.disabled-by-import\`: \`$OLD/shared/git-hooks\` to \`$links/"
+  file_has "$pending" "  - \`projects/billing-api/notes.md\`: \`$OLD/shared/notes.md\` to \`$OLD/shared/notes.md\`, kept as it was"
+  value_only_in "projects/billing-api/.env"
+  [ -x "$OLD/shared/git-hooks/pre-commit" ] && [ -x "$OLD/shared/git-hooks/post-checkout" ]
+  check "the hooks of the older workspace still in place" $?
+  eq "its info/exclude untouched" "# the older workspace exclude" "$(cat "$OLD/shared/git-info/exclude")"
+  eq "older workspace byte for byte as it was" "$before" "$(snapshot)"
 }
 
 # BR-8d: a submodule's git folder (.git/modules/<name>) has its hooks and command settings disabled like the top one,

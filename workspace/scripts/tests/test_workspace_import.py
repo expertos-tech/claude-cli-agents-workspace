@@ -1845,6 +1845,74 @@ class LinkTest(Base):
         runner.contained(dest)
         self.assertEqual(os.readlink(os.path.join(api, 'data')), os.path.join(home, 'data'))
 
+    def test_each_link_is_recorded_with_the_target_it_had_and_the_one_it_has(self):
+        """The one record of the links (links_done): every link of a copy, by its path here, with where it was, the
+        target it had, the one it has now and what was done; a hooks folder moved aside moves its record; the
+        pending-work request lists each one."""
+        api, web = os.path.join(self.old, 'projects/billing-api'), os.path.join(self.old, 'apps/web')
+        self.write(web, 'index.js', 'x')
+        self.write(web, 'hooks/pre-commit', 'x')
+        self.write(api, 'lib/x.py', 'x')
+        os.makedirs(os.path.join(api, '.git'))
+        os.symlink(os.path.join(web, 'index.js'), os.path.join(api, 'index'))
+        os.symlink('lib/x.py', os.path.join(api, 'x'))
+        os.symlink('/etc/hosts', os.path.join(api, 'hosts'))
+        os.symlink(os.path.join(web, 'hooks'), os.path.join(api, '.git/hooks'))
+        questions = [{'id': 'L-1', 'kind': 'L', 'subject': '/etc/hosts', 'status': 'answered', 'answer': 'remove'}]
+        runner = self.runner({api: 'projects/billing-api', web: 'custom/tools/web'}, questions)
+        dest = os.path.join(self.root, 'projects/billing-api')
+        wi.copy_tree(api, dest)
+        wi.copy_tree(web, os.path.join(self.root, 'custom/tools/web'))
+        runner.relink(dest, api, {})
+        done = runner.state['links_done']
+        self.assertEqual(done['projects/billing-api/index'], {
+            'from': 'projects/billing-api/index', 'was': os.path.join(web, 'index.js'),
+            'now': os.path.join(self.root, 'custom/tools/web/index.js'), 'how': 'pointed at its copy'})  # fmt: skip
+        self.assertEqual((done['projects/billing-api/x']['now'], done['projects/billing-api/x']['how']),
+                         ('lib/x.py', 'as it was: it names its copy'))  # fmt: skip
+        self.assertEqual((done['projects/billing-api/hosts']['now'], done['projects/billing-api/hosts']['how']),
+                         (None, 'removed (L-1)'))  # fmt: skip
+        runner.disarm(dest, os.path.join(dest, '.git'), os.path.join(api, '.git'), wi.blank_facts())
+        moved = runner.state['links_done']['projects/billing-api/.git/hooks.disabled-by-import']
+        self.assertEqual((moved['was'], moved['how']), (os.path.join(web, 'hooks'), 'pointed at its copy'))
+        self.assertNotIn('projects/billing-api/.git/hooks', runner.state['links_done'])
+        lines = runner.link_lines('projects/billing-api')
+        self.assertIn('- `projects/billing-api`: its 4 link(s), each with the target it had', lines[0])
+        self.assertIn('  - `projects/billing-api/hosts`: `/etc/hosts` to none, removed (L-1)', lines)
+        # The source: its links and its hooks as they were.
+        self.assertEqual(os.readlink(os.path.join(api, '.git/hooks')), os.path.join(web, 'hooks'))
+        self.assertEqual(os.listdir(os.path.join(web, 'hooks')), ['pre-commit'])
+
+    def test_no_write_follows_a_link_out_of_this_workspace(self):
+        """A git folder of a copy with a link that still names the older workspace (info/ here): disarm refuses,
+        naming it, and nothing is written there; the guard of every write resolves the path, an entry renamed or
+        removed only its folder; the hooks link of a copy moved aside leaves the hooks it named in place."""
+        api = os.path.join(self.old, 'projects/billing-api')
+        self.write(api, '.git/config', '[core]\n\thooksPath = /tmp/x\n')
+        self.write(self.old, 'shared/info/exclude', '# as it was\n')
+        self.write(self.old, 'shared/hooks/pre-commit', 'x')
+        dest = os.path.join(self.root, 'projects/billing-api')
+        wi.copy_tree(api, dest)
+        os.symlink(os.path.join(self.old, 'shared/info'), os.path.join(dest, '.git/info'))
+        runner = self.runner({api: 'projects/billing-api'})
+        before = Path(self.old, 'shared/info/exclude').read_text()
+        with self.assertRaises(wi.StepFailed) as raised:
+            runner.disarm(dest, os.path.join(dest, '.git'), os.path.join(api, '.git'), wi.blank_facts())
+        self.assertIn('projects/billing-api/.git/info: a link of a git folder that resolves outside this workspace',
+                      str(raised.exception))  # fmt: skip
+        self.assertIn('hooksPath', Path(dest, '.git/config').read_text())
+        with self.assertRaises(wi.StepFailed):
+            runner.writable(os.path.join(dest, '.git/info/exclude'))
+        self.assertEqual(runner.writable(os.path.join(dest, '.git/info'), entry=True), os.path.join(dest, '.git/info'))
+        self.assertEqual(Path(self.old, 'shared/info/exclude').read_text(), before)
+        # The hooks link of a copy pointed at its copy, then moved aside: the hooks it named in the source stay.
+        os.remove(os.path.join(dest, '.git/info'))
+        os.symlink(os.path.join(self.old, 'shared/hooks'), os.path.join(dest, '.git/hooks'))
+        with self.assertRaises(wi.StepFailed):
+            runner.disarm(dest, os.path.join(dest, '.git'), os.path.join(api, '.git'), wi.blank_facts())
+        self.assertEqual(os.listdir(os.path.join(self.old, 'shared/hooks')), ['pre-commit'])
+        self.assertTrue(os.path.islink(os.path.join(dest, '.git/hooks')))
+
     def test_the_links_of_what_is_copied_become_questions_by_the_place_they_name(self):
         """After the rounds: a link to a place copied is pointed at its copy with no question; one to any other place
         is asked once per place, with its links, what the place is and the recommendation; bring needs a place that
@@ -1888,7 +1956,11 @@ class LinkTest(Base):
         self.assertIn('1 link(s) pointed at their copy, 4 place(s) links name outside this workspace (L-n)', out)
         plan = self.plan_text()
         self.assertIn('Pointed at their copy: 1 link(s).', plan)
-        self.assertIn(f'- `{os.path.join(api, "ledger")}` to `projects/ledger`', plan)
+        # Every link with the target it has and the one it will have here.
+        self.assertIn(f'| `projects/billing-api/ledger` | `{ledger}` | `projects/ledger` (its copy) |', plan)
+        self.assertIn('| `projects/billing-api/ledger-rel` | `../ledger` | as it is (it names its copy', plan)
+        self.assertIn(f'| `projects/billing-api/.git/hooks` | `{os.path.join(home, "hooks")}` | open: '
+                      f'{hooks["id"]}, recommended bring; apply waits for it |', plan)  # fmt: skip
         self.assertIn(f'| {data["id"]} | `{os.path.join(home, "data")}` | folder, 1 file(s), 1 B; outside the older '
                       'workspace |', plan)  # fmt: skip
         self.assertIn('open: recommended bring; apply waits for it |', plan)

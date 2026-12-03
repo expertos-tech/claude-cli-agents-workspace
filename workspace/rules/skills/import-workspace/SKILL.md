@@ -72,7 +72,9 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
      that run a command (a submodule's, a bare repository's, a nested repository's too), disabled in the copies, as
      the pending-work requests will say.
    - **Links:** every link stays a link; how many are pointed at their copy, and each place an L-n is about with its
-     answer (bring, keep, remove), or its recommendation while it is open: `apply` waits for every L-n.
+     answer (bring, keep, remove), or its recommendation while it is open: `apply` waits for every L-n. The plan's
+     table lists every link with its target in the older workspace and the one it will have here; the pending-work
+     requests list each with the one it has.
    - **What the copy lacks:** a workspace moved or copied from another machine (its worktrees are pointed at the
      copies, never in the older workspace), and the repositories with missing objects (a ref written while it was
      copied, a gone `alternates`): they come as they are, named.
