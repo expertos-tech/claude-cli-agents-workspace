@@ -240,6 +240,8 @@ test_links_never_lead_a_write_into_the_older_workspace() {
   before="$(snapshot)"
   imp scan "$OLD"
   rc_is 0
+  imp answer "$(qid D shared)" leave
+  rc_is 0
   imp questions --json
   has "\"target\": \"$OLD/shared/git-hooks\""
   has "\"target\": \"$OLD/shared/git-info\""
@@ -257,7 +259,8 @@ test_links_never_lead_a_write_into_the_older_workspace() {
   rc_is 0
   no_marker "at scan, plan or apply"
   [ -L "$copy/.git/hooks.disabled-by-import" ]; check "the hooks link moved aside, a link" $?
-  case "$(readlink "$copy/.git/info")" in "$links"/*) true ;; *) false ;; esac
+  eq "the info link stays relative" "../../.imported/.links/l-2-git-info" "$(readlink "$copy/.git/info")"
+  case "$(readlink -f "$copy/.git/info")" in "$(readlink -f "$links")"/*) true ;; *) false ;; esac
   check "the info link names its copy brought" $?
   file_has "$copy/.git/info/exclude" "/.env"
   eq "the working-tree link kept names the older workspace" "$OLD/shared/notes.md" "$(readlink "$copy/notes.md")"
