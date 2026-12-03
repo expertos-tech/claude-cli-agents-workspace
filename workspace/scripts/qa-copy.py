@@ -2,7 +2,7 @@
 proof that the clone itself did not change.
 
 Usage: python3 -I -B scripts/qa-copy.py copy <clone>
-       python3 -I -B scripts/qa-copy.py scope <copy> --base <ref> --tool <tool>
+       python3 -I -B scripts/qa-copy.py scope <copy> --base <ref> --tool <tool> [--path <folder>]
        python3 -I -B scripts/qa-copy.py snapshot <clone>
        python3 -I -B scripts/qa-copy.py verify <clone> <digest>
        python3 -I -B scripts/qa-copy.py remove <copy>
@@ -31,7 +31,7 @@ copy <clone>
         (hash-based or not) stands in for a changed source. Sockets and pipes are skipped.
         Refused: a folder that is no work tree top, a .git file (a linked worktree or a submodule), a clone that
         holds tmp/qa/ itself.
-scope <copy> --base <ref> --tool <tool>
+scope <copy> --base <ref> --tool <tool> [--path <folder>]
         <copy> is a folder made by copy (a direct child of tmp/qa/; anything else is refused, exit 2). From
         git diff --unified=0 --no-renames <merge-base of <ref> and HEAD> in the copy (the work tree, so uncommitted
         changes count), only the added or changed lines of source files: deleted files are left out, and so are
@@ -59,7 +59,14 @@ scope <copy> --base <ref> --tool <tool>
         matches it by name across classes. Java and Kotlin are read by a small parser (comments and string literals
         blanked, braces counted): a constructor is <init>; a changed field, initializer block or type header
         counts as a changed <init>. A file that cannot be read: no method is excluded, with a "note:" on stderr.
-        Nothing in scope: prints nothing, exit 4.
+        --path <folder>: for a tool run from a folder of the copy (a monorepo's backend/ or frontend/), <folder>
+        relative to the copy's top (. is the top). Only the changed files under it are in scope, and every path the
+        tool gets is relative to it: stryker's paths, mutmut's module names, the mutmut-modules and files lists;
+        cargo-mutants' patch is written to <folder>/.qa-in-diff.patch with its paths relative to <folder>. pit's
+        class names and the shas of stryker-net and gremlins are the same as without it. Refused (exit 2): an
+        absolute path, or one that is no folder inside the copy (through a link or .. too). Without --path,
+        everything is relative to the copy's top.
+        Nothing in scope (under <folder> with --path): prints nothing, exit 4.
 snapshot <clone>
         Prints one line, a digest of the clone's state: HEAD and its branch, every ref, .git/config, the index
         (git ls-files --stage), git status with the untracked files and the content of each modified or untracked
@@ -644,12 +651,15 @@ def pit_class(path):
     return None
 
 
-def in_scope(changes, tool):
-    """The files of a parsed diff in scope for a tool, sorted, each with its merged ranges."""
+def in_scope(changes, tool, folder=''):
+    """The files of a parsed diff in scope for a tool, sorted, each with its merged ranges; with a folder (relative to
+    the top, '' for the top), only the files under it, still by their path from the top."""
     extensions = SOURCE_EXTENSIONS if tool == 'files' else TOOL_EXTENSIONS[tool]
     scope = {}
     for path in sorted(changes):
         if not changes[path] or is_test(path) or not path.endswith(extensions):
+            continue
+        if folder and not path.startswith(folder + '/'):
             continue
         if tool == 'pit' and pit_class(path) is None:
             continue
@@ -1088,11 +1098,40 @@ def tool_argument(tool, scope, base, copy=None):
     return '\n'.join(scope)
 
 
-def cmd_scope(root, copy_arg, ref, tool):
-    """scope: prints the argument of the tool for the difference of a copy; returns the exit code."""
+def scope_folder(copy, given):
+    """The folder of --path relative to the copy's top, as diff paths are written ('' for the top or no --path), or
+    Refused when it is absolute or no folder inside the copy."""
+    if given is None:
+        return ''
+    if not given or os.path.isabs(given):
+        raise Refused(f'--path is not a folder relative to the copy: {given!r}')
+    real = os.path.realpath(os.path.join(copy, given))
+    if not within(real, copy) or not os.path.isdir(real):
+        raise Refused(f'--path is not a folder inside the copy: {given}')
+    folder = os.path.relpath(real, copy)
+    return '' if folder == '.' else folder.replace(os.sep, '/')
+
+
+def write_patch(copy, folder, base, scope):
+    """Writes the diff of the files in scope for cargo-mutants to <folder>/.qa-in-diff.patch, its paths relative to
+    the folder (the copy's top when folder is '')."""
+    options = DIFF_OPTIONS
+    if folder:
+        options = tuple(f'--relative={folder}/' if o == '--no-relative' else o for o in DIFF_OPTIONS)
+    patch = git(copy, 'diff', *options, base, '--', *(f':(literal){p}' for p in scope))
+    if patch is None:
+        raise Failed('git diff failed in the copy')
+    with open(os.path.join(copy, folder, PATCH_NAME), 'w', encoding='utf-8') as handle:
+        handle.write(patch)
+
+
+def cmd_scope(root, copy_arg, ref, tool, path=None):
+    """scope: prints the argument of the tool for the difference of a copy, its paths relative to the folder of
+    --path when given; returns the exit code."""
     copy = copy_folder(root, copy_arg)
     if not ref or ref.startswith('-'):
         raise Refused(f'not a ref: {ref!r}')
+    folder = scope_folder(copy, path)
     top = git(copy, 'rev-parse', '--show-toplevel')
     if top is None or os.path.realpath(top.strip()) != copy:
         raise Failed(f'{copy_arg} is not the top of a git work tree')
@@ -1106,15 +1145,14 @@ def cmd_scope(root, copy_arg, ref, tool):
     diff = git(copy, 'diff', '--unified=0', *DIFF_OPTIONS, base, '--')
     if diff is None:
         raise Failed('git diff failed in the copy')
-    scope = in_scope(parse_diff(diff), tool)
+    scope = in_scope(parse_diff(diff), tool, folder)
     if not scope:
         return EXIT_EMPTY
     if tool == 'cargo-mutants':
-        patch = git(copy, 'diff', *DIFF_OPTIONS, base, '--', *(f':(literal){p}' for p in scope))
-        if patch is None:
-            raise Failed('git diff failed in the copy')
-        with open(os.path.join(copy, PATCH_NAME), 'w', encoding='utf-8') as handle:
-            handle.write(patch)
+        write_patch(copy, folder, base, scope)
+    if folder and tool != 'pit':
+        scope = {p[len(folder) + 1 :]: ranges for p, ranges in scope.items()}
+        copy = os.path.join(copy, folder)
     argument = tool_argument(tool, scope, base, copy)
     if not argument:
         return EXIT_EMPTY
@@ -1318,6 +1356,7 @@ def parse_args(argv):
     scope.add_argument('copy')
     scope.add_argument('--base', required=True)
     scope.add_argument('--tool', required=True, choices=TOOLS)
+    scope.add_argument('--path')
     commands.add_parser('snapshot', add_help=False).add_argument('clone')
     verify = commands.add_parser('verify', add_help=False)
     verify.add_argument('clone')
@@ -1338,7 +1377,7 @@ def main(argv=None, root=ROOT):
             cmd_copy(root, args.clone)
             return EXIT_OK
         if args.command == 'scope':
-            return cmd_scope(root, args.copy, args.base, args.tool)
+            return cmd_scope(root, args.copy, args.base, args.tool, args.path)
         if args.command == 'snapshot':
             return cmd_snapshot(root, args.clone)
         if args.command == 'verify':

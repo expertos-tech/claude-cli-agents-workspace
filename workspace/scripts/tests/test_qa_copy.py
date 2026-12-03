@@ -72,6 +72,37 @@ diff --git a/app/price.py b/app/price.py
 +    return 2
 """
 
+MONO_DIFF = """diff --git a/backend/src/acme_api/views.py b/backend/src/acme_api/views.py
+--- a/backend/src/acme_api/views.py
++++ b/backend/src/acme_api/views.py
+@@ -2 +2 @@
+-    return 1
++    return 2
+diff --git a/backend/src/main/java/com/acme/Api.java b/backend/src/main/java/com/acme/Api.java
+--- a/backend/src/main/java/com/acme/Api.java
++++ b/backend/src/main/java/com/acme/Api.java
+@@ -2 +2 @@
+-  int a() { return 1; }
++  int a() { return 10; }
+diff --git a/backend/crate/src/lib.rs b/backend/crate/src/lib.rs
+--- a/backend/crate/src/lib.rs
++++ b/backend/crate/src/lib.rs
+@@ -1,0 +2 @@
++pub fn g() {}
+diff --git a/frontend/src/a.ts b/frontend/src/a.ts
+--- a/frontend/src/a.ts
++++ b/frontend/src/a.ts
+@@ -2 +2 @@
+-export const b = 2;
++export const b = 20;
+diff --git a/backend2/z.ts b/backend2/z.ts
+--- a/backend2/z.ts
++++ b/backend2/z.ts
+@@ -1 +1 @@
+-export const z = 1;
++export const z = 2;
+"""
+
 PY_SOURCE = '''"""Prices."""
 RATE = 1
 
@@ -774,6 +805,48 @@ class ScopeTest(Base):
         self.assertEqual(self.scope('pit')[:2], (0, '-DtargetClasses=com.acme.Invoice -DexcludedMethods=a\n'))
         self.write(self.copy, 'app/price.py', 'X = 1\nY = 2\n')
         self.assertEqual(self.scope('mutmut')[:2], (4, ''))
+
+    def mono(self, tool, path):
+        """Runs scope on a monorepo diff with --path."""
+        return self.main('scope', 'tmp/qa/20261202-101500-billing-api', '--base', 'origin/main', '--tool', tool,
+                         '--path', path)  # fmt: skip
+
+    def test_path_subfolder(self):
+        """With --path, only the files under the folder, every path and module name relative to it; pit's class names
+        unchanged; cargo-mutants' patch in the folder, relative to it; . is the top."""
+        self.fake.answer(self.copy, ['diff', '--unified=0', *qc.DIFF_OPTIONS, BASE_SHA, '--'], MONO_DIFF)
+        for folder in ('backend/crate', 'backend2', 'frontend/src'):
+            os.makedirs(os.path.join(self.copy, folder))
+        self.write(self.copy, 'backend/src/acme_api/views.py', 'def view():\n    return 2\n')
+        self.write(self.copy, 'backend/src/main/java/com/acme/Api.java', 'class Api {\n  int a() { return 10; }\n}\n')
+        self.assertEqual(self.mono('stryker', 'frontend')[:2], (0, '--mutate src/a.ts:2-2\n'))
+        self.assertEqual(self.mono('stryker', 'backend2/')[:2], (0, '--mutate z.ts:1-1\n'))
+        self.assertEqual(self.mono('mutmut', 'backend')[:2], (0, "'*acme_api.views.x_view__mutmut_*'\n"))
+        self.assertEqual(self.mono('mutmut-modules', './backend')[:2], (0, 'src/acme_api/views.py\n'))
+        files = 'crate/src/lib.rs\nsrc/acme_api/views.py\nsrc/main/java/com/acme/Api.java\n'
+        self.assertEqual(self.mono('files', 'backend')[:2], (0, files))
+        self.assertEqual(self.mono('pit', 'backend')[:2], (0, '-DtargetClasses=com.acme.Api\n'))
+        options = ['--relative=backend/crate/' if o == '--no-relative' else o for o in qc.DIFF_OPTIONS]
+        patch_args = ['diff', *options, BASE_SHA, '--', ':(literal)backend/crate/src/lib.rs']
+        self.fake.answer(self.copy, patch_args, '+++ b/src/lib.rs\n')
+        self.assertEqual(self.mono('cargo-mutants', 'backend/crate')[:2], (0, '--in-diff .qa-in-diff.patch\n'))
+        with open(os.path.join(self.copy, 'backend', 'crate', '.qa-in-diff.patch'), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '+++ b/src/lib.rs\n')
+        self.assertFalse(os.path.exists(os.path.join(self.copy, '.qa-in-diff.patch')))
+        self.assertEqual(self.mono('stryker', 'backend')[:2], (4, ''))
+        self.assertEqual(self.mono('gremlins', 'frontend')[:2], (4, ''))
+        top = '--mutate backend2/z.ts:1-1,frontend/src/a.ts:2-2\n'
+        self.assertEqual(self.mono('stryker', '.')[:2], (0, top))
+        self.assertEqual(self.scope('stryker')[:2], (0, top))
+
+    def test_path_refusals(self):
+        """--path absolute, empty, escaping the copy (by .. or a link), missing or a file: exit 2."""
+        os.makedirs(os.path.join(self.copy, 'web'))
+        self.write(self.copy, 'README.md', '# billing-api\n')
+        os.symlink(self.clone, os.path.join(self.copy, 'out'))
+        for given in (os.path.join(self.copy, 'web'), '', '..', 'web/../..', 'out', 'missing', 'README.md'):
+            code, out, err = self.mono('files', given)
+            self.assertEqual((code, out, err.startswith('error: --path')), (2, '', True), given)
 
     def test_failures(self):
         """No diff, no merge-base, an unknown ref, a folder that is no work tree top."""

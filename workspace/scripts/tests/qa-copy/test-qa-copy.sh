@@ -494,6 +494,81 @@ test_scope_per_tool() {
   [ ! -e "$C/.qa-in-diff.patch" ]; check "nothing written in the clone" $?
 }
 
+# A monorepo in the copy: each tool run from its subfolder gets paths and module names relative to it.
+test_scope_path_subfolder() {
+  fixture
+  make_copy
+  local copy="$W/$COPY" base
+  mkdir -p "$copy/backend/src/acme_api" "$copy/backend/src/main/java/com/acme" "$copy/frontend/src" \
+    "$copy/backend/crate/src" "$copy/backend2"
+  printf '%s\n' 'def view():' '    return 1' >"$copy/backend/src/acme_api/views.py"
+  printf '%s\n' 'class Api {' '  int a() { return 1; }' '  int b() { return 2; }' '}' \
+    >"$copy/backend/src/main/java/com/acme/Api.java"
+  printf '%s\n' 'export const a = 1;' 'export const b = 2;' >"$copy/frontend/src/a.ts"
+  printf '%s\n' 'pub fn f() {}' >"$copy/backend/crate/src/lib.rs"
+  printf '%s\n' 'export const z = 1;' >"$copy/backend2/z.ts"
+  commit_copy "monorepo base"
+  base="$(git -C "$copy" rev-parse HEAD)"
+  printf '%s\n' 'def view():' '    return 2' >"$copy/backend/src/acme_api/views.py"
+  printf '%s\n' 'class Api {' '  int a() { return 10; }' '  int b() { return 2; }' '}' \
+    >"$copy/backend/src/main/java/com/acme/Api.java"
+  printf '%s\n' 'export const a = 1;' 'export const b = 20;' >"$copy/frontend/src/a.ts"
+  printf '%s\n' 'pub fn f() {}' 'pub fn g() {}' >"$copy/backend/crate/src/lib.rs"
+  printf '%s\n' 'export const z = 2;' >"$copy/backend2/z.ts"
+  qa scope "$COPY" --base HEAD --tool mutmut --path backend
+  rc_is 0
+  eq "mutmut from backend/" "'*acme_api.views.x_view__mutmut_*'" "$OUT"
+  qa scope "$COPY" --base HEAD --tool mutmut
+  eq "mutmut from the top, as before" "'*backend.src.acme_api.views.x_view__mutmut_*'" "$OUT"
+  qa scope "$COPY" --base HEAD --tool mutmut-modules --path backend/
+  rc_is 0
+  eq "mutmut-modules from backend/" "src/acme_api/views.py" "$OUT"
+  qa scope "$COPY" --base HEAD --tool stryker --path frontend
+  rc_is 0
+  eq "stryker from frontend/" "--mutate src/a.ts:2-2" "$OUT"
+  qa scope "$COPY" --base HEAD --tool stryker --path ./frontend/../backend2
+  rc_is 0
+  eq "a sibling with the same prefix stays out" "--mutate z.ts:1-1" "$OUT"
+  qa scope "$COPY" --base HEAD --tool files --path backend
+  rc_is 0
+  eq "files from backend/" "$(printf '%s\n' crate/src/lib.rs src/acme_api/views.py src/main/java/com/acme/Api.java)" \
+    "$OUT"
+  qa scope "$COPY" --base HEAD --tool pit --path backend
+  rc_is 0
+  eq "pit class names unchanged, only backend/" "-DtargetClasses=com.acme.Api -DexcludedMethods=b" "$OUT"
+  qa scope "$COPY" --base HEAD --tool cargo-mutants --path backend/crate
+  rc_is 0
+  eq "cargo-mutants from backend/crate/" "--in-diff .qa-in-diff.patch" "$OUT"
+  grep -q '^+++ b/src/lib.rs$' "$copy/backend/crate/.qa-in-diff.patch"; check "the patch relative to the crate" $?
+  [ ! -e "$copy/.qa-in-diff.patch" ]; check "no patch at the top" $?
+  qa scope "$COPY" --base HEAD --tool gremlins --path backend
+  rc_is 4
+  qa scope "$COPY" --base HEAD --tool stryker --path backend/src
+  rc_is 4
+  eq "nothing in scope under the folder" "" "$OUT"
+  qa scope "$COPY" --base HEAD --tool stryker --path .
+  rc_is 0
+  eq ". is the top" "--mutate backend2/z.ts:1-1,frontend/src/a.ts:2-2" "$OUT"
+  ln -s backend "$copy/be"
+  qa scope "$COPY" --base HEAD --tool mutmut-modules --path be
+  eq "a link to a folder of the copy" "src/acme_api/views.py" "$OUT"
+  eq "the base is the commit" "$base" "$(git -C "$copy" rev-parse HEAD)"
+}
+
+test_scope_path_refusals() {
+  fixture
+  make_copy
+  local copy="$W/$COPY"
+  ln -s "$C/web" "$copy/out-link"
+  for given in "$copy/web" ../ web/../.. missing README.md out-link ""; do
+    qa scope "$COPY" --base origin/main --tool files --path "$given"
+    rc_is 2
+    has "error: --path"
+  done
+  qa scope "$COPY" --base origin/main --tool files --path
+  rc_is 2
+}
+
 test_scope_empty_is_exit_4() {
   fixture
   make_copy
@@ -622,7 +697,8 @@ test_help_and_usage() {
   qa --help
   rc_is 0
   has "copy <clone>"
-  has "scope <copy> --base <ref> --tool <tool>"
+  has "scope <copy> --base <ref> --tool <tool> [--path <folder>]"
+  has "--path <folder>: for a tool run from a folder of the copy"
   has "snapshot <clone>"
   has "verify <clone> <digest>"
   has "remove <copy>"
