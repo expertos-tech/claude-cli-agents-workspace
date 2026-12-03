@@ -28,6 +28,8 @@ instructions (`CLAUDE.md` "Layout").
 - The suites: `bash tests/check.sh --base <base> --i18n-pending`, `bash workspace/scripts/tests/<suite>/...`, the
   `tests/test-*.sh` scenarios. No Docker copy, Bruno or screens here; Sonar only if the brief asks.
 - Mutation testing: only for Python of `workspace/scripts/` or `tests/` in the difference, in a copy made by
-  `python3 -I -B workspace/scripts/qa-copy.py copy <clone>` (it writes under `workspace/tmp/qa/`), removed after; bash
-  has no mutation tool: say so. A tool not installed: ask for the owner's authorization in `OPEN`.
+  the root's script, `python3 -I -B <repository root>/workspace/scripts/qa-copy.py copy <clone>` (it writes under
+  `<repository root>/workspace/tmp/qa/`; the clone's own copy of the script refuses, since its `tmp/qa/` would be
+  inside the clone), removed after; bash has no mutation tool: say so. A tool not installed: ask for the owner's
+  authorization in `OPEN`.
 - A line that matches a company term: say "company term at <path>:<line>", never the line.
