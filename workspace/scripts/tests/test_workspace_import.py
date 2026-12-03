@@ -1521,6 +1521,7 @@ class ApplyStepsTest(Base):
         self.assertNotEqual(loose['ops/a'], ('project', 'projects/billing/a'))
 
 
+@unittest.skipUnless(shutil.which('git'), 'needs git')
 class GitFolderTest(Base):
     """BR-8d, BR-11: the git folders of a copy, with real git: the links of a git folder materialised, the git
     folders of submodules read and disabled, the .git files of a copy contained, and the net that fails a step."""
