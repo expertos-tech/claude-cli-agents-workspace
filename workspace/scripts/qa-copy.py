@@ -21,8 +21,14 @@ copy <clone>
         writes back into the clone, every occurrence of the clone's absolute path (its real path and the path given,
         and their file:// URL form) is rewritten to the copy's path in each text file (no NUL byte in its first 8 KiB)
         of a Python virtualenv (any folder holding pyvenv.cfg: script shebangs, bin/activate*, pyvenv.cfg, the editable
-        installs' finders) and in every *.pth, *.egg-link and direct_url.json file; a whole path only, so
-        /x/billing-api-2 is left alone when the clone is /x/billing-api. Sockets and pipes are skipped.
+        installs' finders) or of a conda env (any folder holding conda-meta/), and in every *.pth, *.egg-link and
+        direct_url.json file; a whole path only, so /x/billing-api-2 is left alone when the clone is /x/billing-api.
+        In those files any other absolute path that lands in the clone through a link (a venv made through a
+        symlinked alias of the clone) is rewritten too: the shortest leading part of it whose real path lies in the
+        clone is replaced by its place in the copy. A conda env's binary files that hold the clone's path are not
+        rewritten: one "note:" line per conda env names it, and verify catches any write back into the clone.
+        Every __pycache__ folder outside a virtualenv or a conda env is left out of the copy, so no bytecode
+        (hash-based or not) stands in for a changed source. Sockets and pipes are skipped.
         Refused: a folder that is no work tree top, a .git file (a linked worktree or a submodule), a clone that
         holds tmp/qa/ itself.
 scope <copy> --base <ref> --tool <tool>
@@ -32,12 +38,27 @@ scope <copy> --base <ref> --tool <tool>
         test files (*.test.*, *.spec.*, *_test.go, test_*.py, *_test.py, and anything under a __tests__/, test/ or
         tests/ folder, src/test/ included). Sorted by path, then line. Prints the argument for <tool>:
           stryker        --mutate <path:start-end,...>          (.js .jsx .ts .tsx .mjs .cjs)
-          pit            -DtargetClasses=<fqcn,...>             (src/main/java/**.java, src/main/kotlin/**.kt)
-          mutmut         the changed .py paths, one per line
+          pit            -DtargetClasses=<fqcn,...> -DexcludedMethods=<name,...>
+                                                                (src/main/java/**.java, src/main/kotlin/**.kt)
+          mutmut         '<glob>' '<glob>' ...                  (.py; mutmut run takes them as mutant names)
+          mutmut-modules the changed .py paths, one per line
           stryker-net    --since:<merge-base sha>               (when a .cs file changed)
           gremlins       --diff <merge-base sha>                (when a .go file changed)
           cargo-mutants  --in-diff .qa-in-diff.patch            (writes the diff of the changed .rs files there)
           files          the changed source files, one per line
+        mutmut: one glob per changed function or method, sorted, each quoted for a shell, on one line:
+        '*<module>.x_<function>__mutmut_*' or '*<module>.xǁ<Class>ǁ<method>__mutmut_*', <module> the dotted path
+        of the file without .py and without a leading src. (as mutmut names it; .__init__. drops out), the leading
+        * for a source-root prefix. A changed line is given to the top-level function or the method of a top-level
+        class that holds it (a nested function counts as the function around it, as mutmut mangles it); a changed
+        line outside any function (module level, a class body) adds nothing. A file that does not parse gives
+        '*<module>.*' and a "note:" on stderr.
+        pit: method level, never line level (that needs a paid plugin, not used). -DtargetClasses names the
+        changed classes; -DexcludedMethods (left out when empty, quoted for a shell when needed) names each method
+        declared in those files whose lines hold no changed line, minus every name changed in any of them, as PIT
+        matches it by name across classes. Java and Kotlin are read by a small parser (comments and string literals
+        blanked, braces counted): a constructor is <init>; a changed field, initializer block or type header
+        counts as a changed <init>. A file that cannot be read: no method is excluded, with a "note:" on stderr.
         Nothing in scope: prints nothing, exit 4.
 snapshot <clone>
         Prints one line, a digest of the clone's state: HEAD and its branch, every ref, .git/config, the index
@@ -65,16 +86,20 @@ Example: python3 -I -B scripts/qa-copy.py copy tmp/work/2026-12-02-billing/billi
 """
 
 import argparse
+import ast
 import datetime
+import glob
 import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import stat
 import subprocess
 import sys
 import urllib.parse
+import warnings
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -97,6 +122,7 @@ TOOL_EXTENSIONS = {
     'stryker': ('.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs'),
     'pit': ('.java', '.kt'),
     'mutmut': ('.py',),
+    'mutmut-modules': ('.py',),
     'stryker-net': ('.cs',),
     'gremlins': ('.go',),
     'cargo-mutants': ('.rs',),
@@ -118,10 +144,31 @@ FILTERS = {}
 NOW_VARIABLE = 'AIWP_QA_COPY_NOW'
 NOW = re.compile(r'\d{8}-\d{6}\Z')
 VENV_MARK = 'pyvenv.cfg'
+CONDA_MARK = 'conda-meta'
+PYCACHE = '__pycache__'
 POINTER_NAMES = ('direct_url.json',)
 POINTER_SUFFIXES = ('.pth', '.egg-link')
 SNIFF = 8192
 PATH_CHARS = rb'[A-Za-z0-9._~+@%-]'
+LINKED_CHARS = rb'[A-Za-z0-9._~+@%\x80-\xff-]'
+ABSOLUTE = re.compile(rb'(?<!' + LINKED_CHARS + rb')/' + LINKED_CHARS + rb'+(?:[/ ]' + LINKED_CHARS + rb'+)*')
+FILE_URL = b'file://'
+MUTMUT_SEPARATOR = 'ǁ'
+FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef)
+CONSTRUCTOR = '<init>'
+OPENERS, CLOSERS = frozenset('([{'), frozenset(')]}')
+JAVA_TYPES = frozenset(('class', 'interface', 'enum', 'record'))
+KOTLIN_TYPES = frozenset(('class', 'interface', 'object'))
+KOTLIN_DECLARATIONS = frozenset(('fun', 'val', 'var', 'class', 'interface', 'typealias'))
+KOTLIN_MODIFIERS = frozenset((
+    'public', 'private', 'protected', 'internal', 'abstract', 'final', 'open', 'override', 'sealed', 'data', 'enum',
+    'annotation', 'inner', 'value', 'companion', 'inline', 'suspend', 'operator', 'infix', 'tailrec', 'external',
+    'lateinit', 'const', 'expect', 'actual',
+))  # fmt: skip
+JVM_TOKEN = re.compile(r'`[^`\n]*`|(?:[^\W\d]|\$)[\w$]*|\d[\w.]*|\S')
+JVM_NAME = re.compile(r'(?:`[^`\n]+`|(?:[^\W\d]|\$)[\w$]*)\Z')
+JVM_LITERAL = re.compile(r'[/"\'`]')
+EXCLUDABLE = re.compile(r'[^\W\d]\w*\Z')
 
 
 class Refused(Exception):
@@ -130,6 +177,11 @@ class Refused(Exception):
 
 class Failed(Exception):
     """A failure (git failed, a copy could not be made): exit 1."""
+
+
+def note(text):
+    """Prints a "note:" line on stderr."""
+    print(f'note: {text}', file=sys.stderr)
 
 
 def run(argv, cwd=None):
@@ -227,13 +279,15 @@ def copy_name(qa, clone):
 
 class Collector:
     """The ignore callback of the copy: skips sockets and pipes, holds back the links with an absolute target inside
-    the clone (made again pointing at the copy), notes the .git files of submodules, the virtualenvs (a folder with
-    pyvenv.cfg) and the files of the copy that may name a path of the clone (*.pth, *.egg-link, direct_url.json)."""
+    the clone (made again pointing at the copy) and every __pycache__ outside an environment, notes the .git files of
+    submodules, the environments (a virtualenv: a folder with pyvenv.cfg; a conda env: a folder with conda-meta/) and
+    the files of the copy that may name a path of the clone (*.pth, *.egg-link, direct_url.json)."""
 
     def __init__(self, clone, dest):
         """A collector for a copy of clone made at dest."""
         self.clone, self.dest = clone, dest
         self.links, self.gitfiles, self.skipped, self.envs, self.pointers = [], [], [], [], []
+        self.conda, self.roots = [], []
 
     def moved(self, path):
         """The place in the copy of a path of the clone."""
@@ -241,6 +295,8 @@ class Collector:
 
     def __call__(self, folder, names):
         """Returns the names of folder that copytree must not copy."""
+        self.mark_env(folder, names)
+        in_env = any(within(folder, root) for root in self.roots)
         held = []
         for name in names:
             full = os.path.join(folder, name)
@@ -248,7 +304,9 @@ class Collector:
                 mode = os.lstat(full).st_mode
             except OSError:
                 continue
-            if stat.S_ISLNK(mode):
+            if name == PYCACHE and not in_env and (stat.S_ISDIR(mode) or stat.S_ISLNK(mode)):
+                held.append(name)
+            elif stat.S_ISLNK(mode):
                 target = os.readlink(full)
                 if os.path.isabs(target) and within(os.path.normpath(target), self.clone):
                     self.links.append((self.moved(os.path.normpath(target)), self.moved(full)))
@@ -260,12 +318,27 @@ class Collector:
                 held.append(name)
         return held
 
+    def mark_env(self, folder, names):
+        """Notes folder as an environment when it holds pyvenv.cfg (a file) or conda-meta/ (a folder), links never
+        followed; called before its entries, so its __pycache__ folders are kept."""
+        found = {}
+        for name in (VENV_MARK, CONDA_MARK):
+            if name in names:
+                try:
+                    found[name] = os.lstat(os.path.join(folder, name)).st_mode
+                except OSError:
+                    continue
+        conda = stat.S_ISDIR(found.get(CONDA_MARK, 0))
+        if conda or stat.S_ISREG(found.get(VENV_MARK, 0)):
+            self.roots.append(folder)
+            self.envs.append(self.moved(folder))
+            if conda:
+                self.conda.append(self.moved(folder))
+
     def note(self, folder, name, full):
         """Notes a regular file of the clone that the copy must fix afterwards."""
         if name == '.git' and folder != self.clone:
             self.gitfiles.append(self.moved(full))
-        elif name == VENV_MARK:
-            self.envs.append(self.moved(folder))
         elif name in POINTER_NAMES or name.endswith(POINTER_SUFFIXES):
             self.pointers.append(self.moved(full))
 
@@ -353,6 +426,40 @@ def path_rewriter(pairs):
     return lambda data: pattern.sub(lambda match: mapping[match.group(1)], data)
 
 
+def link_resolver(clone, dest):
+    """A function that rewrites, in bytes, each absolute path that lands in the clone (its real path, given by any
+    name: a symlinked alias of the clone, a link into it) to its place in the copy, its file:// URL form too. The
+    shortest leading part of the path whose real path lies in the clone is replaced, so a last link that leaves the
+    clone (a venv's bin/python3) still names the copy; a leading part that does not exist ends the search. A path
+    runs across single spaces (a folder name may hold one); the part after the replaced one is kept as it is."""
+    real = {}
+
+    def resolved(path):
+        """The place in the copy of an absolute path (text), or None when no leading part of it lands in the clone."""
+        parts = path.split('/')
+        for k in range(2, len(parts) + 1):
+            prefix = '/'.join(parts[:k])
+            if prefix not in real:
+                real[prefix] = os.path.realpath(prefix) if os.path.lexists(prefix) else None
+            target = real[prefix]
+            if target is None:
+                return None
+            if within(target, clone):
+                return dest + target[len(clone) :] + path[len(prefix) :]
+        return None
+
+    def replace(match):
+        """The rewritten form of one absolute path found in the data."""
+        raw = match.group()
+        url = match.string[max(0, match.start() - len(FILE_URL)) : match.start()] == FILE_URL
+        new = resolved(os.fsdecode(urllib.parse.unquote_to_bytes(raw) if url else raw))
+        if new is None:
+            return raw
+        return urllib.parse.quote(os.fsencode(new)).encode('ascii') if url else os.fsencode(new)
+
+    return lambda data: ABSOLUTE.sub(replace, data)
+
+
 def rewrite(path, fix):
     """Rewrites the clone's paths in one regular text file of the copy (no NUL byte in its first block); a link or a
     binary file is left as it is. The modification time moves, so a cached .pyc of the file is compiled again."""
@@ -374,16 +481,17 @@ def rewrite(path, fix):
 
 
 def unpoint(collector, aliases):
-    """Points the virtualenvs and the path files of the copy at the copy: every text file under a folder holding
-    pyvenv.cfg (links not followed) and every *.pth, *.egg-link or direct_url.json, with each alias of the clone
-    rewritten to the copy."""
+    """Points the environments and the path files of the copy at the copy: every text file under a folder holding
+    pyvenv.cfg or conda-meta/ (links not followed) and every *.pth, *.egg-link or direct_url.json, with each alias of
+    the clone, and any other path that lands in the clone through a link, rewritten to the copy."""
     files = set(collector.pointers)
     for env in collector.envs:
         for folder, _dirs, names in os.walk(env):
             files.update(os.path.join(folder, name) for name in names)
-    fix = path_rewriter([(alias, collector.dest) for alias in aliases])
+    exact = path_rewriter([(alias, collector.dest) for alias in aliases])
+    linked = link_resolver(collector.clone, collector.dest)
     for path in sorted(files):
-        rewrite(path, fix)
+        rewrite(path, lambda data: linked(exact(data)))
 
 
 def isolate(dest, clone):
@@ -430,6 +538,11 @@ def cmd_copy(root, clone_arg):
         raise Failed(f'the copy failed, nothing kept: {error}') from error
     for path in collector.skipped:
         print(f'skipped: {shown(root, path)} (a socket or a pipe)', file=sys.stderr)
+    for env in collector.conda:
+        note(
+            f"{shown(root, env)} is a conda env: its binary files that hold the clone's path are not rewritten; "
+            f'verify <clone> <digest> catches any write back into the clone'
+        )
     print(f'copy: {shown(root, dest)}')
     return dest
 
@@ -544,12 +657,428 @@ def in_scope(changes, tool):
     return scope
 
 
-def tool_argument(tool, scope, base):
-    """The text scope prints for a tool, from the files in scope and the merge-base sha."""
+def touches(ranges, first, last):
+    """True when one of the line ranges meets the lines first..last."""
+    return any(start <= last and end >= first for start, end in ranges)
+
+
+def source_bytes(copy, path):
+    """The content of a file of the copy given by its path in the diff, or None when there is no copy, or the file is
+    no regular file (a link is never read) or cannot be read."""
+    if copy is None:
+        return None
+    full = os.path.join(copy, path)
+    try:
+        if not stat.S_ISREG(os.lstat(full).st_mode):
+            return None
+        with open(full, 'rb') as handle:
+            return handle.read()
+    except OSError:
+        return None
+
+
+def mutmut_module(path):
+    """The dotted module of a .py path as mutmut names it: no suffix, no leading src."""
+    module = os.path.splitext(path)[0].replace('/', '.')
+    return module[len('src.') :] if module.startswith('src.') else module
+
+
+def mutmut_glob(module, mangled=None):
+    """The glob of the mutant names of one function (its mangled name), or of a whole module when mangled is None;
+    .__init__. drops out as in mutmut's names, and the leading * stands for a source-root prefix."""
+    name = (f'{module}.{mangled}' if mangled else f'{module}.').replace('.__init__.', '.')
+    return '*' + glob.escape(name) + ('__mutmut_*' if mangled else '*')
+
+
+def first_line(node):
+    """The first line of a function, its decorators included."""
+    return min([node.lineno, *(decorator.lineno for decorator in node.decorator_list)])
+
+
+def python_functions(tree):
+    """The (first line, last line, mangled name) of each function mutmut mutates: every top-level function (x_<name>)
+    and every method of a top-level class (xǁ<Class>ǁ<name>); a nested function is part of the one around it."""
+    found = []
+    for node in tree.body:
+        if isinstance(node, FUNCTIONS):
+            found.append((first_line(node), node.end_lineno, f'x_{node.name}'))
+        elif isinstance(node, ast.ClassDef):
+            prefix = f'x{MUTMUT_SEPARATOR}{node.name}{MUTMUT_SEPARATOR}'
+            found.extend(
+                (first_line(item), item.end_lineno, prefix + item.name) for item in node.body
+                if isinstance(item, FUNCTIONS)
+            )  # fmt: skip
+    return found
+
+
+def parse_python(data, path):
+    """The syntax tree of a Python source, its warnings silenced; ValueError when it is missing."""
+    if data is None:
+        raise ValueError('not a readable regular file')
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return ast.parse(data, filename=path)
+
+
+def mutmut_globs(copy, scope):
+    """The sorted globs of the mutant names of the changed functions and methods of the .py files in scope."""
+    globs = set()
+    for path, ranges in scope.items():
+        module = mutmut_module(path)
+        try:
+            tree = parse_python(source_bytes(copy, path), path)
+        except (SyntaxError, ValueError, RecursionError, MemoryError) as error:
+            note(f'{path} does not parse ({error}): its whole module is in scope')
+            globs.add(mutmut_glob(module))
+            continue
+        globs.update(mutmut_glob(module, name) for first, last, name in python_functions(tree)
+                     if touches(ranges, first, last))  # fmt: skip
+    return sorted(globs)
+
+
+def literal_end(text, i, kotlin):
+    """The index after the comment, string or char literal that starts at i, or None when none starts there."""
+    two = text[i : i + 2]
+    if two == '//':
+        end = text.find('\n', i)
+        return len(text) if end < 0 else end
+    if two == '/*':
+        return block_comment_end(text, i, kotlin)
+    if text[i] == '"':
+        return string_end(text, i, kotlin)
+    if text[i] == "'":
+        return char_end(text, i)
+    return None
+
+
+def block_comment_end(text, i, kotlin):
+    """The index after a block comment starting at i; Kotlin's nest."""
+    depth, j = 0, i
+    while j < len(text):
+        two = text[j : j + 2]
+        if two == '/*' and (kotlin or depth == 0):
+            depth, j = depth + 1, j + 2
+        elif two == '*/':
+            depth, j = depth - 1, j + 2
+            if depth == 0:
+                return j
+        else:
+            j += 1
+    return len(text)
+
+
+def string_end(text, i, kotlin):
+    """The index after a string literal starting at i: "..." with escapes, or a text block or raw string \"\"\"...\"\"\"
+    (escapes in Java's only); Kotlin's ${...} templates may hold strings and braces. An unclosed "..." ends at the end
+    of its line."""
+    triple = text.startswith('"""', i)
+    j = i + 3 if triple else i + 1
+    while j < len(text):
+        if triple and text.startswith('"""', j):
+            j += 3
+            while j < len(text) and text[j] == '"':
+                j += 1
+            return j
+        char = text[j]
+        if not triple and char in '"\n':
+            return j + 1 if char == '"' else j
+        if char == '\\' and not (triple and kotlin):
+            j += 2
+        elif kotlin and text.startswith('${', j):
+            j = template_end(text, j + 2)
+        else:
+            j += 1
+    return len(text)
+
+
+def template_end(text, i):
+    """The index after the closing brace of a Kotlin ${...} template whose code starts at i."""
+    depth = 1
+    while i < len(text):
+        end = literal_end(text, i, True)
+        if end is not None:
+            i = end
+            continue
+        if text[i] == '{':
+            depth += 1
+        elif text[i] == '}':
+            depth -= 1
+            if depth == 0:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def char_end(text, i):
+    """The index after a char literal starting at i ('x', '\\'', '\\u0041'); a lone quote is one character."""
+    j = i + 1
+    while j < len(text) and text[j] != '\n':
+        if text[j] == '\\':
+            j += 2
+            continue
+        if text[j] == "'":
+            return j + 1
+        j += 1
+    return i + 1
+
+
+def blank_jvm(text, kotlin):
+    """A Java or Kotlin source with every comment, string and char literal turned to spaces (line breaks kept), so a
+    brace or a parenthesis in them never counts; a Kotlin `name` is kept as it is."""
+    out, i = [], 0
+    while True:
+        found = JVM_LITERAL.search(text, i)
+        if found is None:
+            out.append(text[i:])
+            return ''.join(out)
+        start = found.start()
+        out.append(text[i:start])
+        if text[start] == '`':
+            end = text.find('`', start + 1)
+            end = start + 1 if end < 0 or '\n' in text[start:end] else end + 1
+            out.append(text[start:end])
+        else:
+            end = literal_end(text, start, kotlin)
+            if end is None:
+                end = start + 1
+                out.append(text[start])
+            else:
+                out.append(re.sub(r'[^\n]', ' ', text[start:end]))
+        i = end
+
+
+def jvm_tokens(text):
+    """The tokens of a blanked source: (text, line, first on its line)."""
+    found, line, position, last = [], 1, 0, 0
+    for match in JVM_TOKEN.finditer(text):
+        line += text.count('\n', position, match.start())
+        position = match.start()
+        found.append((match.group(), line, line != last))
+        last = line
+    return found
+
+
+class JvmMembers:
+    """The method declarations of a Java or Kotlin source with the lines each spans (from its annotations to its
+    closing brace, or for Kotlin to the start of the next declaration), and the lines of the types' code outside any
+    method (a field, an initializer block, an enum's constants, a type header), which is constructor code."""
+
+    def __init__(self, text, kotlin):
+        """Reads the source."""
+        self.kotlin = kotlin
+        self.tokens = jvm_tokens(blank_jvm(text, kotlin))
+        self.methods, self.inits = [], []
+        self.body(0, 0, '', False)
+
+    def text(self, i):
+        """The text of token i, or '' outside the tokens."""
+        return self.tokens[i][0] if 0 <= i < len(self.tokens) else ''
+
+    def line(self, i):
+        """The line of token i."""
+        return self.tokens[i][1]
+
+    def skip(self, i):
+        """The index after the bracket group that opens at i, its nested groups included."""
+        depth = 0
+        for j in range(i, len(self.tokens)):
+            if self.tokens[j][0] in OPENERS:
+                depth += 1
+            elif self.tokens[j][0] in CLOSERS:
+                depth -= 1
+                if depth == 0:
+                    return j + 1
+        return len(self.tokens)
+
+    def qualified(self, i):
+        """The index after a dotted name starting at i (none: i)."""
+        if not JVM_NAME.match(self.text(i)):
+            return i
+        i += 1
+        while self.text(i) == '.' and JVM_NAME.match(self.text(i + 1)):
+            i += 2
+        return i
+
+    def annotation(self, i):
+        """The index after the annotation at i: @Name, @a.b.Name, @get:Name, with its arguments, or Kotlin's @[A B];
+        Java's @interface stops before interface."""
+        i += 1
+        if self.text(i) == 'interface':
+            return i
+        if self.text(i) == '[':
+            return self.skip(i)
+        i = self.qualified(i)
+        if self.text(i) == ':' and JVM_NAME.match(self.text(i + 1)):
+            i = self.qualified(i + 1)
+        return self.skip(i) if self.text(i) == '(' else i
+
+    def body(self, i, level, type_name, enum):
+        """Reads the members of a type body (level 0: the file) from i; returns the index after its closing brace."""
+        if enum:
+            i = self.enum_constants(i)
+        while i < len(self.tokens):
+            if self.text(i) == '}':
+                if level:
+                    return i + 1
+                i += 1
+                continue
+            i = self.member(i, level, type_name)
+        return i
+
+    def enum_constants(self, i):
+        """Reads an enum's constants up to the ; that ends them (consumed) or the closing brace (not consumed)."""
+        start = i
+        while i < len(self.tokens) and self.text(i) not in (';', '}'):
+            i = self.skip(i) if self.text(i) in OPENERS else i + 1
+        if i > start:
+            self.inits.append((self.line(start), self.line(i - 1)))
+        return i + 1 if self.text(i) == ';' else i
+
+    def modifiers_end(self, i):
+        """The index after the Kotlin modifiers and annotations that start at i, and whether companion is among
+        them."""
+        companion = False
+        while self.text(i) == '@' or self.text(i) in KOTLIN_MODIFIERS:
+            companion = companion or self.text(i) == 'companion'
+            i = self.annotation(i) if self.text(i) == '@' else i + 1
+        return i, companion
+
+    def starts_member(self, i):
+        """True when the Kotlin tokens from i open a declaration: modifiers and annotations, then fun, val, var,
+        class, interface, typealias, a named object (any object after companion), init { or constructor (."""
+        i, companion = self.modifiers_end(i)
+        word, after = self.text(i), self.text(i + 1)
+        if word == 'object':
+            return companion or bool(JVM_NAME.match(after))
+        return word in KOTLIN_DECLARATIONS or (word, after) in (('init', '{'), ('constructor', '('))
+
+    def is_type(self, i, fun_at):
+        """True when token i opens a type declaration (class, interface, enum and record in Java; class, interface
+        and object in Kotlin, fun interface included), never a Foo.class or a T::class."""
+        word, before, after = self.text(i), self.text(i - 1), self.text(i + 1)
+        if word not in (KOTLIN_TYPES if self.kotlin else JAVA_TYPES) or before in ('.', ':'):
+            return False
+        if fun_at is not None and fun_at != i - 1:
+            return False
+        if word == 'object':
+            return bool(JVM_NAME.match(after)) or after in ('{', ':')
+        if word == 'record':
+            return bool(JVM_NAME.match(after)) and self.text(i + 2) in ('(', '<')
+        return bool(JVM_NAME.match(after))
+
+    def member(self, i, level, type_name):
+        """Reads one member starting at i; returns the index after it. Java's ends at ; or after a body; Kotlin's at
+        ; or where the next declaration starts; either at the brace that closes the type."""
+        start, marks, equals = i, {'paren': None, 'fun': None, 'fun paren': None, 'type': None}, False
+        head = self.modifiers_end(i)[0] if self.kotlin else i
+        while i < len(self.tokens):
+            text = self.text(i)
+            if text == '}' or (i > head and self.kotlin and self.tokens[i][2] and self.starts_member(i)):
+                break
+            if text == ';':
+                i += 1
+                break
+            if text == '@':
+                i = self.annotation(i)
+                continue
+            if text == '(' and not equals:
+                marks['paren'] = i if marks['paren'] is None else marks['paren']
+                if marks['fun'] is not None and marks['fun paren'] is None:
+                    marks['fun paren'] = i
+            if text == '{' and marks['type'] is not None:
+                return self.type_member(start, i, level, marks['type'])
+            if text in OPENERS:
+                i = self.skip(i)
+                if text == '{' and not self.kotlin and not equals:
+                    break
+                continue
+            if text == '=':
+                equals = True
+            elif not equals and marks['type'] is None and self.is_type(i, marks['fun']):
+                marks['type'] = i
+            elif self.kotlin and text == 'fun' and marks['fun'] is None and not equals:
+                marks['fun'] = i
+            i += 1
+        self.record(start, i, level, type_name, marks)
+        return i
+
+    def type_member(self, start, brace, level, type_at):
+        """Reads a type declaration whose body opens at brace; its header's lines count as constructor code."""
+        self.inits.append((self.line(start), self.line(brace)))
+        after = self.text(type_at + 1)
+        name = after if JVM_NAME.match(after) else 'Companion'
+        enum = any(self.text(k) == 'enum' for k in range(start, type_at + 1))
+        return self.body(brace + 1, level + 1, name, enum)
+
+    def method_name(self, type_name, marks):
+        """The name of the method a member declares (<init> for a constructor), or None."""
+        if marks['type'] is not None:
+            return None
+        if self.kotlin:
+            paren = marks['fun paren']
+            if paren is not None and paren - 1 > marks['fun'] and JVM_NAME.match(self.text(paren - 1)):
+                return self.text(paren - 1)
+            paren = marks['paren']
+            return CONSTRUCTOR if paren is not None and self.text(paren - 1) == 'constructor' else None
+        paren = marks['paren']
+        if paren is None or not JVM_NAME.match(self.text(paren - 1)):
+            return None
+        return CONSTRUCTOR if self.text(paren - 1) == type_name else self.text(paren - 1)
+
+    def record(self, start, end, level, type_name, marks):
+        """Notes a member with no type body: a method, else the type's code (inside a type, or a body-less type)."""
+        lines = (self.line(start), self.line(end - 1))
+        name = self.method_name(type_name, marks)
+        if name:
+            self.methods.append((name, *lines))
+        elif level or marks['type'] is not None:
+            self.inits.append(lines)
+
+
+def jvm_names(data, kotlin, ranges):
+    """The (declared, changed) method names of a Java or Kotlin source for the changed line ranges; a changed line in
+    a type's code outside any method changes <init>."""
+    members = JvmMembers(data.decode('utf-8', errors='replace'), kotlin)
+    declared = {name for name, _first, _last in members.methods}
+    changed = {name for name, first, last in members.methods if touches(ranges, first, last)}
+    if any(touches(ranges, first, last) for first, last in members.inits):
+        changed.add(CONSTRUCTOR)
+    return declared, changed
+
+
+def pit_argument(copy, scope):
+    """The PIT arguments: the changed classes, and the methods declared there with no changed line, by name, minus
+    every name changed in any of them (excludedMethods matches names across classes); no exclusion when a file
+    cannot be read."""
+    classes = shlex.quote('-DtargetClasses=' + ','.join(sorted({pit_class(p) for p in scope})))
+    declared, changed = set(), set()
+    for path, ranges in scope.items():
+        data = source_bytes(copy, path)
+        if data is None:
+            note(f'{path} cannot be read: no method is excluded')
+            return classes
+        try:
+            found, touched = jvm_names(data, path.endswith('.kt'), ranges)
+        except RecursionError:
+            note(f'{path} nests too deep to read: no method is excluded')
+            return classes
+        declared |= found
+        changed |= touched
+    excluded = sorted(n for n in declared - changed if n == CONSTRUCTOR or EXCLUDABLE.match(n))
+    if not excluded:
+        return classes
+    return f'{classes} ' + shlex.quote('-DexcludedMethods=' + ','.join(excluded))
+
+
+def tool_argument(tool, scope, base, copy=None):
+    """The text scope prints for a tool, from the files in scope, the merge-base sha and the copy (mutmut and pit
+    read the changed sources there); empty when nothing of the scope is mutated."""
     if tool == 'stryker':
         return '--mutate ' + ','.join(f'{p}:{s}-{e}' for p, ranges in scope.items() for s, e in ranges)
     if tool == 'pit':
-        return '-DtargetClasses=' + ','.join(sorted({pit_class(p) for p in scope}))
+        return pit_argument(copy, scope)
+    if tool == 'mutmut':
+        return ' '.join(shlex.quote(found) for found in mutmut_globs(copy, scope))
     if tool == 'stryker-net':
         return f'--since:{base}'
     if tool == 'gremlins':
@@ -586,7 +1115,10 @@ def cmd_scope(root, copy_arg, ref, tool):
             raise Failed('git diff failed in the copy')
         with open(os.path.join(copy, PATCH_NAME), 'w', encoding='utf-8') as handle:
             handle.write(patch)
-    print(tool_argument(tool, scope, base))
+    argument = tool_argument(tool, scope, base, copy)
+    if not argument:
+        return EXIT_EMPTY
+    print(argument)
     return EXIT_OK
 
 

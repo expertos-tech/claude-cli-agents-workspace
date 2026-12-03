@@ -7,16 +7,19 @@ real folders. The end-to-end scenarios with real git are scripts/tests/qa-copy/t
 """
 
 import contextlib
+import fnmatch
 import hashlib
 import importlib.util
 import io
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import tempfile
 import unittest
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -68,6 +71,127 @@ diff --git a/app/price.py b/app/price.py
 -    return 1
 +    return 2
 """
+
+PY_SOURCE = '''"""Prices."""
+RATE = 1
+
+
+def price(amount):
+    def inner(x):
+        return x * RATE
+    return inner(amount)
+
+
+class Cart:
+    TAX = 2
+
+    def total(self):
+        return 1
+
+    @property
+    async def refresh(self):
+        return 2
+
+    class Inner:
+        def deep(self):
+            return 3
+
+
+def untouched():
+    return 4
+'''
+JAVA_SOURCE = """package com.acme.billing;
+
+import java.util.List;
+
+/** A ledger { with a brace in a comment. */
+public class Ledger {
+    private int total = 0;
+    private String s = "}{";
+    private char c = '{';
+
+    public Ledger() {
+        this.total = 0;
+    }
+
+    public Ledger(int total) {
+        this.total = total;
+    }
+
+    @Override
+    public String toString() {
+        return "Ledger{" + total + "}";
+    }
+
+    @SuppressWarnings("unchecked") public <T> List<T> add(int amount) {
+        total += amount;
+        return null;
+    }
+
+    int unchanged() { return 1; }
+
+    static { System.out.println("x"); }
+
+    Runnable r = new Runnable() { public void run() {} };
+
+    enum Kind { A, B("b") { void m() {} }; Kind() {} Kind(String s) {} void k() {} }
+
+    record Point(int x) { Point { } int twice() { return 2 * x; } }
+
+    static class Line {
+        int add(int x) { return x; } void a$b() {}
+    }
+}
+"""
+KOTLIN_SOURCE = """package com.acme.billing
+
+class Rate(val base: Int) {
+    constructor() : this(1)
+
+    fun apply(x: Int): Int {
+        val s = "}${ if (x > 0) "{" else "}" }"
+        return x * base
+    }
+
+    fun twice(x: Int) =
+        x * 2 * base
+
+    override fun toString() = "Rate($base)"
+
+    val value: Int
+        get() = base
+
+    fun anon(): Runnable =
+        object : Runnable {
+            override fun run() {}
+        }
+
+    @JvmStatic
+    fun <T> List<T>.ext(): Int = size
+
+    init {
+        println("i")
+    }
+
+    companion object {
+        fun zero() = Rate(0)
+    }
+}
+
+fun top() = 1
+fun interface Op { fun op(): Int }
+fun `odd name`() = 2
+"""
+JAVA_METHODS = [
+    ('<init>', 11, 13), ('<init>', 15, 17), ('toString', 19, 22), ('add', 24, 27), ('unchanged', 29, 29),
+    ('<init>', 35, 35), ('<init>', 35, 35), ('k', 35, 35), ('twice', 37, 37), ('add', 40, 40), ('a$b', 40, 40),
+]  # fmt: skip
+KOTLIN_METHODS = [
+    ('<init>', 4, 4), ('apply', 6, 9), ('twice', 11, 12), ('toString', 14, 14), ('anon', 19, 22), ('ext', 24, 25),
+    ('zero', 32, 32), ('top', 36, 36), ('op', 37, 37), ('`odd name`', 38, 38),
+]  # fmt: skip
+LEDGER = 'src/main/java/com/acme/billing/Ledger.java'
+RATE = 'src/main/kotlin/com/acme/billing/Rate.kt'
 
 
 class FakeRun:
@@ -248,10 +372,13 @@ class PureTest(unittest.TestCase):
             qc.tool_argument('stryker', qc.in_scope(changes, 'stryker'), BASE_SHA),
             '--mutate web/cart.ts:2-2,web/cart.ts:4-5',
         )
-        self.assertEqual(
-            qc.tool_argument('pit', qc.in_scope(changes, 'pit'), BASE_SHA), '-DtargetClasses=com.acme.Invoice'
-        )
-        self.assertEqual(qc.tool_argument('mutmut', qc.in_scope(changes, 'mutmut'), BASE_SHA), 'app/price.py')
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            self.assertEqual(
+                qc.tool_argument('pit', qc.in_scope(changes, 'pit'), BASE_SHA), '-DtargetClasses=com.acme.Invoice'
+            )
+        self.assertIn('no method is excluded', err.getvalue())
+        modules = qc.in_scope(changes, 'mutmut-modules')
+        self.assertEqual(qc.tool_argument('mutmut-modules', modules, BASE_SHA), 'app/price.py')
         self.assertEqual(qc.tool_argument('stryker-net', {'a.cs': []}, BASE_SHA), f'--since:{BASE_SHA}')
         self.assertEqual(qc.tool_argument('gremlins', {'a.go': []}, BASE_SHA), f'--diff {BASE_SHA}')
         self.assertEqual(qc.tool_argument('cargo-mutants', {'a.rs': []}, BASE_SHA), '--in-diff .qa-in-diff.patch')
@@ -409,6 +536,111 @@ class CopyTest(Base):
         with open(os.path.join(self.clone, '.venv/bin/activate'), encoding='utf-8') as handle:
             self.assertIn(f'VIRTUAL_ENV={self.clone}/.venv', handle.read())
 
+    def copied(self, *argv):
+        """Runs copy; returns (dest, stderr) and a reader of the copy's files as text."""
+        code, out, err = self.main('copy', *argv)
+        self.assertEqual(code, 0, err)
+        dest = os.path.join(self.root, out.split(': ', 1)[1].strip())
+
+        def read(rel):
+            """A file of the copy as text."""
+            with open(os.path.join(dest, rel), encoding='utf-8', errors='replace') as handle:
+                return handle.read()
+
+        return dest, err, read
+
+    def test_copy_rewrites_paths_that_reach_the_clone_through_a_link(self):
+        """A path naming the clone through a link not given (an alias of it, of its parent, a file:// URL) is
+        rewritten, even when its last part is a link out of the clone; paths elsewhere or missing are kept."""
+        self.clone_files()
+        base = os.path.dirname(self.clone)
+        alias, parent = os.path.join(base, 'my alias'), os.path.join(base, 'parent-alias')
+        os.symlink(self.clone, alias)
+        os.symlink(base, parent)
+        outside = self.write(base, 'outside/python3', '')
+        self.write(base, 'billing-api-2/x', '')
+        self.write(self.clone, '.venv/pyvenv.cfg', f'command = /usr/bin/python3 -m venv {parent}/billing-api/.venv\n')
+        self.write(self.clone, '.venv/bin/pip', f'#!{parent}/billing-api/.venv/bin/python3\n')
+        os.symlink(outside, os.path.join(self.clone, '.venv', 'bin', 'python3'))
+        lines = (f'A={parent}/billing-api/.venv/new', f'B={parent}/billing-api-2/x', 'C=/nowhere/at/all',
+                 f'D={outside}', f'E={parent}/billing-api', f'F={parent}/billing-api-3', 'G=//', 'H=a/b',
+                 'I=/usr/bin/env python3', f'J={parent}/billing-api/a b c')  # fmt: skip
+        self.write(self.clone, '.venv/bin/activate', '\n'.join(lines) + '\n')
+        url = urllib.parse.quote(alias)
+        self.write(self.clone, 'tools/x.dist-info/direct_url.json', f'{{"url": "file://{url}/app"}}\n')
+        self.write(self.clone, 'tools/alias.pth', f'{alias}/app\n')
+        dest, _err, read = self.copied(self.clone)
+        self.assertEqual(read('.venv/bin/pip'), f'#!{dest}/.venv/bin/python3\n')
+        self.assertEqual(read('.venv/pyvenv.cfg'), f'command = /usr/bin/python3 -m venv {dest}/.venv\n')
+        self.assertEqual(
+            read('.venv/bin/activate').splitlines(),
+            [f'A={dest}/.venv/new', lines[1], lines[2], lines[3], f'E={dest}', *lines[5:9], f'J={dest}/a b c'],
+        )
+        self.assertEqual(
+            read('tools/x.dist-info/direct_url.json'), f'{{"url": "file://{urllib.parse.quote(dest)}/app"}}\n'
+        )
+        self.assertEqual(read('tools/alias.pth'), f'{dest}/app\n')
+        with open(os.path.join(self.clone, '.venv/bin/pip'), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), f'#!{parent}/billing-api/.venv/bin/python3\n')
+
+    def test_link_resolver_url_and_bytes(self):
+        """The file:// form is decoded and encoded again; a name with non-ASCII bytes is one path."""
+        alias = os.path.join(os.path.dirname(self.clone), 'ãlias')
+        os.symlink(self.clone, alias)
+        fix = qc.link_resolver(self.clone, '/copy dir')
+        data = f'file://{urllib.parse.quote(alias)}/x {alias}/y {alias}é'.encode()
+        self.assertEqual(fix(data), f'file:///copy%20dir/x /copy dir/y {alias}é'.encode())
+
+    def test_copy_points_a_conda_env_at_the_copy(self):
+        """A conda env's text files name the copy, its binaries are kept with one note per env, its __pycache__
+        stays; a conda-meta that is a file makes no env."""
+        self.clone_files()
+        env = 'envs/tools'
+        self.write(self.clone, f'{env}/conda-meta/history', f'# cmd: conda create -p {self.clone}/{env}\n')
+        self.write(self.clone, f'{env}/bin/tool', f'#!{self.clone}/{env}/bin/python\n')
+        with open(os.path.join(self.clone, env, 'bin', 'libtool.so'), 'wb') as handle:
+            handle.write(b'\0' + self.clone.encode())
+        self.write(self.clone, f'{env}/lib/__pycache__/m.cpython-312.pyc', 'kept')
+        self.write(self.clone, 'other/conda-meta', 'a file')
+        self.write(self.clone, 'other/bin/x', f'{self.clone}\n')
+        dest, err, read = self.copied(self.clone)
+        shown = os.path.relpath(dest, self.root)
+        self.assertEqual(err.count('note: '), 1)
+        self.assertIn(f"note: {shown}/{env} is a conda env: its binary files that hold the clone's path", err)
+        self.assertIn('verify <clone> <digest> catches any write back into the clone', err)
+        self.assertEqual(read(f'{env}/conda-meta/history'), f'# cmd: conda create -p {dest}/{env}\n')
+        self.assertEqual(read(f'{env}/bin/tool'), f'#!{dest}/{env}/bin/python\n')
+        self.assertIn(self.clone, read(f'{env}/bin/libtool.so'))
+        self.assertEqual(read(f'{env}/lib/__pycache__/m.cpython-312.pyc'), 'kept')
+        self.assertEqual(read('other/bin/x'), f'{self.clone}\n')
+
+    def test_copy_leaves_out_pycache_outside_environments(self):
+        """No __pycache__ folder or link outside a venv or conda env reaches the copy; a file of that name and the
+        venv's own stay; the clone keeps its own."""
+        self.clone_files()
+        self.write(self.clone, 'app/__pycache__/price.cpython-312.pyc', 'stale')
+        self.write(self.clone, 'app/sub/__pycache__/x.pyc', 'stale')
+        os.makedirs(os.path.join(self.clone, 'linked'))
+        os.symlink(os.path.join(self.clone, 'app'), os.path.join(self.clone, 'linked', '__pycache__'))
+        self.write(self.clone, 'notes/__pycache__', 'a file')
+        self.write(self.clone, '.venv/pyvenv.cfg', 'home = /usr/bin\n')
+        self.write(self.clone, '.venv/__pycache__/top.pyc', 'kept')
+        self.write(self.clone, '.venv/lib/site/__pycache__/m.pyc', 'kept')
+        dest, _err, read = self.copied(self.clone)
+        for rel in ('app/__pycache__', 'app/sub/__pycache__', 'linked/__pycache__'):
+            self.assertFalse(os.path.lexists(os.path.join(dest, rel)), rel)
+        self.assertTrue(os.path.isfile(os.path.join(dest, 'app', 'sub', '..', '..', 'web', 'cart.ts')))
+        self.assertEqual(read('notes/__pycache__'), 'a file')
+        self.assertEqual(read('.venv/__pycache__/top.pyc'), 'kept')
+        self.assertEqual(read('.venv/lib/site/__pycache__/m.pyc'), 'kept')
+        self.assertTrue(os.path.isfile(os.path.join(self.clone, 'app', '__pycache__', 'price.cpython-312.pyc')))
+
+    def test_mark_env_ignores_what_it_cannot_stat(self):
+        """A pyvenv.cfg gone between the listing and its lstat makes no env."""
+        collector = qc.Collector(self.clone, '/dest')
+        collector.mark_env(self.clone, ['pyvenv.cfg', 'conda-meta'])
+        self.assertEqual((collector.envs, collector.roots), ([], []))
+
     def test_copy_name_from_the_environment(self):
         """AIWP_QA_COPY_NOW names the copy; any other form than yyyymmdd-hhmmss is refused before any copy."""
         self.clone_files()
@@ -522,7 +754,7 @@ class ScopeTest(Base):
         """Each tool prints its argument; cargo-mutants writes the patch in the copy."""
         self.assertEqual(self.scope('stryker')[:2], (0, '--mutate web/cart.ts:2-2,web/cart.ts:4-5\n'))
         self.assertEqual(self.scope('pit')[:2], (0, '-DtargetClasses=com.acme.Invoice\n'))
-        self.assertEqual(self.scope('mutmut')[:2], (0, 'app/price.py\n'))
+        self.assertEqual(self.scope('mutmut-modules')[:2], (0, 'app/price.py\n'))
         patch_args = ['diff', *qc.DIFF_OPTIONS, BASE_SHA, '--', ':(literal)crate/src/lib.rs']
         self.fake.answer(self.copy, patch_args, '+++ b/crate/src/lib.rs\n')
         self.assertEqual(self.scope('cargo-mutants')[:2], (0, '--in-diff .qa-in-diff.patch\n'))
@@ -531,6 +763,17 @@ class ScopeTest(Base):
         self.fake.answer(self.copy, patch_args, '', code=1)
         self.assertEqual(self.scope('cargo-mutants')[0], 1)
         self.assertEqual(self.scope('gremlins')[:2], (4, ''))
+
+    def test_mutmut_and_pit_read_the_copy(self):
+        """mutmut names the changed function, pit excludes the unchanged method; a change at module level only is an
+        empty scope."""
+        self.write(self.copy, 'app/price.py', 'def price():\n    return 2\n')
+        invoice = 'class Invoice {\n  int total;\n  int a() { return 1; }\n}\n'
+        self.write(self.copy, 'src/main/java/com/acme/Invoice.java', invoice)
+        self.assertEqual(self.scope('mutmut')[:2], (0, "'*app.price.x_price__mutmut_*'\n"))
+        self.assertEqual(self.scope('pit')[:2], (0, '-DtargetClasses=com.acme.Invoice -DexcludedMethods=a\n'))
+        self.write(self.copy, 'app/price.py', 'X = 1\nY = 2\n')
+        self.assertEqual(self.scope('mutmut')[:2], (4, ''))
 
     def test_failures(self):
         """No diff, no merge-base, an unknown ref, a folder that is no work tree top."""
@@ -681,6 +924,189 @@ class SnapshotTest(Base):
         self.assertFalse(os.path.exists(os.path.join(self.clone, 'tmp')))
         expected = hashlib.sha256(json.dumps(qc.state(self.clone), sort_keys=True).encode()).hexdigest()
         self.assertEqual(digest.strip(), expected)
+
+
+def mutmut_name(path, mangled, number):
+    """A mutant name as mutmut 3 builds it: the module from the path (no suffix, no leading src.), then the mangled
+    function and __mutmut_<n>, with .__init__. dropped."""
+    module = path[: -len('.py')].replace('/', '.')
+    module = module[len('src.') :] if module.startswith('src.') else module
+    return f'{module}.{mangled}__mutmut_{number}'.replace('.__init__.', '.')
+
+
+class MutmutTest(unittest.TestCase):
+    """The mutmut scope: the changed functions and methods, as globs of mutant names."""
+
+    def setUp(self):
+        """A copy folder for the sources."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.copy = self.tmp.name
+        self.addCleanup(self.tmp.cleanup)
+
+    def write(self, rel, text):
+        """Writes a source of the copy."""
+        path = os.path.join(self.copy, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def globs(self, scope):
+        """The globs and the stderr of mutmut_globs."""
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            found = qc.mutmut_globs(self.copy, scope)
+        return found, err.getvalue()
+
+    def test_module_and_glob(self):
+        """The module drops .py and a leading src.; .__init__. drops out; special characters are escaped."""
+        self.assertEqual(qc.mutmut_module('src/acme/cart.py'), 'acme.cart')
+        self.assertEqual(qc.mutmut_module('app/srcs/cart.py'), 'app.srcs.cart')
+        self.assertEqual(qc.mutmut_glob('pkg.__init__', 'x_f'), '*pkg.x_f__mutmut_*')
+        self.assertEqual(qc.mutmut_glob('app.price'), '*app.price.*')
+        self.assertEqual(qc.mutmut_glob('pkg.__init__'), '*pkg.*')
+        self.assertEqual(qc.mutmut_glob('a[b].c', 'x_f'), '*a[[]b].c.x_f__mutmut_*')
+
+    def test_functions_of_the_changed_lines(self):
+        """A changed line in a nested function gives the function around it, a decorator its method; module level,
+        a class body and a nested class add nothing; the globs match mutmut's names of those functions only."""
+        self.write('src/acme/cart.py', PY_SOURCE)
+        ranges = [(2, 2), (7, 7), (12, 12), (17, 17), (23, 23)]
+        found, err = self.globs({'src/acme/cart.py': ranges})
+        self.assertEqual(found, ['*acme.cart.x_price__mutmut_*', '*acme.cart.xǁCartǁrefresh__mutmut_*'])
+        self.assertEqual(err, '')
+        names = [mutmut_name('src/acme/cart.py', m, 3) for m in ('x_price', 'xǁCartǁrefresh', 'xǁCartǁtotal',
+                                                                  'x_untouched', 'x_price_old')]  # fmt: skip
+        matched = [n for n in names if any(fnmatch.fnmatchcase(n, g) for g in found)]
+        self.assertEqual(matched, names[:2])
+        self.assertTrue(fnmatch.fnmatchcase('billing.' + names[0], found[0]))
+        found, _ = self.globs({'src/acme/cart.py': [(15, 15), (26, 27)]})
+        self.assertEqual(found, ['*acme.cart.x_untouched__mutmut_*', '*acme.cart.xǁCartǁtotal__mutmut_*'])
+        self.assertEqual(self.globs({'src/acme/cart.py': [(1, 3), (12, 12)]})[0], [])
+
+    def test_init_module(self):
+        """A function of a package's __init__.py matches mutmut's name, which has no __init__."""
+        self.write('pkg/__init__.py', 'def f():\n    return 1\n')
+        found, _ = self.globs({'pkg/__init__.py': [(2, 2)]})
+        self.assertEqual(found, ['*pkg.x_f__mutmut_*'])
+        self.assertTrue(fnmatch.fnmatchcase(mutmut_name('pkg/__init__.py', 'x_f', 1), found[0]))
+
+    def test_unparsed_files_take_the_whole_module(self):
+        """A file that does not parse, is missing or is a link gives its whole module, with a note."""
+        self.write('app/broken.py', 'def (:\n')
+        self.write('app/warns.py', 'def f():\n    return "\\\\d"\n')
+        os.symlink(os.path.join(self.copy, 'app', 'warns.py'), os.path.join(self.copy, 'app', 'link.py'))
+        scope = {'app/broken.py': [(1, 1)], 'app/gone.py': [(1, 1)], 'app/link.py': [(2, 2)], 'app/warns.py': [(2, 2)]}
+        found, err = self.globs(scope)
+        self.assertEqual(found, ['*app.broken.*', '*app.gone.*', '*app.link.*', '*app.warns.x_f__mutmut_*'])
+        self.assertEqual(err.count('note: '), 3)
+        self.assertIn('note: app/broken.py does not parse', err)
+        self.assertIn('its whole module is in scope', err)
+
+    def test_argument_is_quoted(self):
+        """The argument is one line of globs, each quoted for a shell; nothing changed in a function: empty."""
+        self.write('app/cart.py', PY_SOURCE)
+        argument = qc.tool_argument('mutmut', {'app/cart.py': [(7, 7), (15, 15)]}, BASE_SHA, self.copy)
+        self.assertEqual(argument, "'*app.cart.x_price__mutmut_*' '*app.cart.xǁCartǁtotal__mutmut_*'")
+        self.assertEqual(shlex.split(argument), ['*app.cart.x_price__mutmut_*', '*app.cart.xǁCartǁtotal__mutmut_*'])
+        self.assertEqual(qc.tool_argument('mutmut', {'app/cart.py': [(2, 2)]}, BASE_SHA, self.copy), '')
+
+
+class JvmTest(unittest.TestCase):
+    """The Java and Kotlin reader and the PIT arguments."""
+
+    def setUp(self):
+        """A copy folder with Ledger.java and Rate.kt."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.copy = self.tmp.name
+        self.addCleanup(self.tmp.cleanup)
+        for rel, text in ((LEDGER, JAVA_SOURCE), (RATE, KOTLIN_SOURCE)):
+            path = os.path.join(self.copy, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(text)
+
+    def pit(self, scope):
+        """The PIT argument and the stderr."""
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            argument = qc.pit_argument(self.copy, scope)
+        return argument, err.getvalue()
+
+    def test_blank_java(self):
+        """Comments, strings, text blocks and char literals turn to spaces, lines kept; a division stays."""
+        java = 'a /* { /* */ b // }\nc "x{\\"}" \'{\' \'\\\'\' d / e """\n{ \\""" }\n""" f "open\ng \'\n'
+        blank = qc.blank_jvm(java, False)
+        self.assertEqual(blank.count('\n'), java.count('\n'))
+        self.assertEqual([t[0] for t in qc.jvm_tokens(blank)], ['a', 'b', 'c', 'd', '/', 'e', 'f', 'g'])
+        self.assertEqual([t[1] for t in qc.jvm_tokens(blank)], [1, 1, 2, 2, 2, 2, 4, 5])
+        self.assertEqual(qc.blank_jvm('a /* open', False), 'a        ')
+        self.assertEqual(qc.blank_jvm('"', False), ' ')
+
+    def test_blank_kotlin(self):
+        """Kotlin's block comments nest; templates hold strings and braces; raw strings have no escapes; a `name`
+        is kept."""
+        kotlin = 'a /* x /* { */ } */ b "${ "}" + c }" \'\\u0041\' """${\'$\'}{ \\""" `x y` d `open\ne'
+        tokens = [t[0] for t in qc.jvm_tokens(qc.blank_jvm(kotlin, True))]
+        self.assertEqual(tokens, ['a', 'b', '`x y`', 'd', '`', 'open', 'e'])
+        self.assertEqual(qc.blank_jvm('"${ x', True), '     ')
+        self.assertEqual(qc.blank_jvm('"""open', True), '       ')
+
+    def test_java_members(self):
+        """Methods with their lines (annotations to the closing brace), constructors as <init>; fields, initializer
+        blocks, enum constants and type headers as constructor code."""
+        members = qc.JvmMembers(JAVA_SOURCE, False)
+        self.assertEqual(members.methods, JAVA_METHODS)
+        self.assertEqual(sorted(set(members.inits)), [(6, 6), (7, 7), (8, 8), (9, 9), (31, 31), (33, 33), (35, 35),
+                                                      (37, 37), (39, 39)])  # fmt: skip
+        odd = qc.JvmMembers(
+            '}\n@interface Tag { String value() default ""; }\nclass A { int fun() { return 1; } }', False
+        )
+        self.assertEqual(odd.methods, [('value', 2, 2), ('fun', 3, 3)])
+
+    def test_kotlin_members(self):
+        """fun with a block or an expression body up to the next declaration, constructor as <init>; a property,
+        an init block and a type header as constructor code; an object expression is no declaration."""
+        members = qc.JvmMembers(KOTLIN_SOURCE, True)
+        self.assertEqual(members.methods, KOTLIN_METHODS)
+        self.assertEqual(sorted(set(members.inits)), [(3, 3), (16, 17), (27, 29), (31, 31), (37, 37)])
+        more = qc.JvmMembers('enum class E(val v: Int) { A(1), B(2); fun f() = 1 }\nclass T(val r: Int)\n'
+                             'object Named { fun g() = 2 }\n@[A B] fun h() =\n    value + 1\n', True)  # fmt: skip
+        self.assertEqual(more.methods, [('f', 1, 1), ('g', 3, 3), ('h', 4, 5)])
+        self.assertEqual(more.inits, [(1, 1), (1, 1), (2, 2), (3, 3)])
+
+    def test_pit_excludes_unchanged_methods_by_name(self):
+        """Methods with no changed line are excluded, minus any name changed in any target class; <init> only when
+        unchanged everywhere (then the argument is quoted); a $ or `name` is never excluded."""
+        argument, err = self.pit({LEDGER: [(25, 25)], RATE: [(12, 12)]})
+        self.assertEqual(
+            argument,
+            '-DtargetClasses=com.acme.billing.Ledger,com.acme.billing.Rate '
+            "'-DexcludedMethods=<init>,anon,apply,ext,k,op,toString,top,unchanged,zero'",
+        )
+        self.assertEqual(err, '')
+        self.assertEqual(shlex.split(argument)[1].split('=', 1)[1].split(',')[0], '<init>')
+        argument, _ = self.pit({LEDGER: [(7, 7)], RATE: [(7, 7)]})
+        self.assertEqual(
+            argument,
+            '-DtargetClasses=com.acme.billing.Ledger,com.acme.billing.Rate '
+            '-DexcludedMethods=add,anon,ext,k,op,toString,top,twice,unchanged,zero',
+        )
+        argument, _ = self.pit({RATE: [(4, 4)]})
+        self.assertNotIn('<init>', argument)
+        self.assertIn('apply', argument)
+
+    def test_pit_without_exclusion(self):
+        """Nothing to exclude, a file that cannot be read, a file that nests too deep: the classes only."""
+        path = os.path.join(self.copy, 'src/main/kotlin/com/acme/billing/Tax.kt')
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write('class Tax(val rate: Int)\n')
+        tax = 'src/main/kotlin/com/acme/billing/Tax.kt'
+        self.assertEqual(self.pit({tax: [(1, 1)]}), ('-DtargetClasses=com.acme.billing.Tax', ''))
+        argument, err = self.pit({LEDGER: [(25, 25)], 'src/main/java/com/acme/Gone.java': [(1, 1)]})
+        self.assertEqual(argument, '-DtargetClasses=com.acme.Gone,com.acme.billing.Ledger')
+        self.assertIn('note: src/main/java/com/acme/Gone.java cannot be read: no method is excluded', err)
+        with mock.patch.object(qc, 'JvmMembers', side_effect=RecursionError):
+            argument, err = self.pit({LEDGER: [(25, 25)]})
+        self.assertEqual(argument, '-DtargetClasses=com.acme.billing.Ledger')
+        self.assertIn('nests too deep', err)
 
 
 class RemoveAndMainTest(Base):

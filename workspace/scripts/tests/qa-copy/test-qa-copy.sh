@@ -17,6 +17,7 @@ FAILED=0
 COUNT=0
 OUT=""
 RC=0
+ERR=""
 CURRENT=""
 W=""
 C=""
@@ -42,6 +43,13 @@ same_files() {
 qa() {
   OUT="$(cd "$W" && timeout 50 python3 -I -B scripts/qa-copy.py "$@" 2>&1)"
   RC=$?
+}
+
+# Runs the script from the workspace root with its stdout in OUT and its stderr in ERR.
+qa_split() {
+  OUT="$(cd "$W" && timeout 50 python3 -I -B scripts/qa-copy.py "$@" 2>"$BASE/$CURRENT/stderr")"
+  RC=$?
+  ERR="$(cat "$BASE/$CURRENT/stderr")"
 }
 
 # Writes a file $1 of the clone with the lines given after it.
@@ -258,6 +266,166 @@ test_copy_points_a_virtualenv_at_the_copy() {
   has "changed: .venv"
 }
 
+# A virtualenv made through a symlinked alias of the clone: its files name the alias, not the clone's real path, and
+# the copy is made from the real path; in the copy nothing names the alias, and pip installs into the copy only.
+test_copy_points_a_virtualenv_made_through_an_alias() {
+  fixture
+  local alias="$BASE/$CURRENT/alias" copy copy_site site digest wheel
+  ln -s "$C" "$alias"
+  if ! python3 -m venv "$alias/.venv" >/dev/null 2>&1 || [ ! -x "$C/.venv/bin/pip" ]; then
+    echo "skip $CURRENT: python3 -m venv with pip is not available on this machine"
+    return 0
+  fi
+  echo '.venv/' >>"$C/.git/info/exclude"
+  grep -q -F -- "$alias/.venv" "$C/.venv/bin/pip"; check "the fixture's pip names the alias" $?
+  site="$(echo "$C"/.venv/lib/python3*/site-packages)"
+  qa snapshot "$C"
+  digest="$OUT"
+  make_copy
+  copy="$W/$COPY"
+  copy_site="$copy/.venv${site#"$C/.venv"}"
+  eq "no text file of the copy's venv names the alias" "" "$(grep -rIl -F -- "$alias" "$copy/.venv")"
+  case "$(head -1 "$copy/.venv/bin/pip")" in "#!$copy/.venv/bin/python"*) check "pip's shebang" 0 ;;
+    *) check "pip's shebang [$(head -1 "$copy/.venv/bin/pip")]" 1 ;; esac
+  wheel="$(tiny_wheel "$BASE/$CURRENT")"
+  venv_pip "$copy/.venv" "$wheel"
+  check "pip install from the copy" $?
+  [ -f "$copy_site/acme_tiny/__init__.py" ]; check "the package is in the copy" $?
+  [ ! -e "$site/acme_tiny" ]; check "nothing installed in the clone" $?
+  qa verify "$C" "$digest"
+  rc_is 0
+}
+
+# A conda env in the clone (its marks made by hand: conda-meta/, a script naming the env, a binary holding its path):
+# the copy's text files name the copy, the binary keeps the clone's path with one note, and verify catches a write
+# back into the clone.
+test_copy_points_a_conda_env_at_the_copy() {
+  fixture
+  local env="$C/envs/tools" copy digest
+  mkdir -p "$env/conda-meta" "$env/bin" "$env/lib"
+  printf '# cmd: conda create -p %s\n' "$env" >"$env/conda-meta/history"
+  printf '#!%s/bin/python\n' "$env" >"$env/bin/tool"
+  printf 'ELF\000%s/lib\000' "$env" >"$env/lib/libtool.so"
+  echo 'envs/' >>"$C/.git/info/exclude"
+  qa snapshot "$C"
+  digest="$OUT"
+  make_copy
+  copy="$W/$COPY"
+  has "note: $COPY/envs/tools is a conda env: its binary files that hold the clone's path are not rewritten"
+  eq "the env's script names the copy" "#!$copy/envs/tools/bin/python" "$(cat "$copy/envs/tools/bin/tool")"
+  grep -q -F -- "conda create -p $copy/envs/tools" "$copy/envs/tools/conda-meta/history"
+  check "the env's history names the copy" $?
+  grep -q -a -F -- "$env/lib" "$copy/envs/tools/lib/libtool.so"; check "the binary is not rewritten" $?
+  qa verify "$C" "$digest"
+  rc_is 0
+  echo x >"$env/lib/written-back"
+  qa verify "$C" "$digest"
+  rc_is 1
+  has "changed: envs"
+}
+
+IMPORT_PRICE='import sys; sys.path.insert(0, "."); import app.price as p; print(p.price())'
+
+# Bytecode that never checks its source (unchecked-hash) next to app/price.py: the copy has no __pycache__ outside
+# the venv, so a mutant of the source is what runs; the same files copied by hand run the stale bytecode.
+test_copy_leaves_out_bytecode() {
+  fixture
+  local copy probe="$BASE/$CURRENT/probe"
+  printf '%s\n' '__pycache__/' '.venv/' >>"$C/.git/info/exclude"
+  (cd "$C" && python3 -I -c 'import py_compile as c
+c.compile("app/price.py", doraise=True, invalidation_mode=c.PycInvalidationMode.UNCHECKED_HASH)')
+  check "the clone's bytecode compiled" $?
+  mkdir -p "$C/.venv/lib/__pycache__"
+  printf 'home = /usr/bin\n' >"$C/.venv/pyvenv.cfg"
+  echo kept >"$C/.venv/lib/__pycache__/m.pyc"
+  make_copy
+  copy="$W/$COPY"
+  eq "no __pycache__ outside the venv" "" "$(find "$copy" -path "$copy/.venv" -prune -o -name __pycache__ -print)"
+  [ -f "$copy/.venv/lib/__pycache__/m.pyc" ]; check "the venv's bytecode kept" $?
+  [ -d "$C/app/__pycache__" ]; check "the clone keeps its bytecode" $?
+  printf '%s\n' 'def price():' '    return 9' >"$copy/app/price.py"
+  eq "the copy runs the changed source" 9 "$(cd "$copy" && python3 -I -B -c "$IMPORT_PRICE")"
+  mkdir -p "$probe"
+  cp -R "$C/app" "$probe/"
+  printf '%s\n' 'def price():' '    return 9' >"$probe/app/price.py"
+  eq "the fixture is real: copied bytecode shadows the source" 2 "$(cd "$probe" && python3 -I -B -c "$IMPORT_PRICE")"
+}
+
+# Commits the copy's work tree as the base of a scope (--base HEAD), so only the edits after it count.
+commit_copy() {
+  git -C "$W/$COPY" add -A && git -C "$W/$COPY" commit -qm "$1"
+}
+
+test_scope_mutmut_functions() {
+  fixture
+  make_copy
+  local copy="$W/$COPY"
+  mkdir -p "$copy/src/acme_shop"
+  printf '%s\n' '"""Prices."""' 'RATE = 1' '' '' 'def price(amount):' '    def inner(x):' '        return x * RATE' \
+    '    return inner(amount)' '' '' 'class Cart:' '    TAX = 2' '' '    def total(self):' '        return 1' '' '' \
+    'def untouched():' '    return 4' >"$copy/app/cart.py"
+  printf '%s\n' 'def helper():' '    return 1' >"$copy/src/acme_shop/__init__.py"
+  printf '%s\n' 'def ok():' '    return 1' >"$copy/app/broken.py"
+  commit_copy "python base"
+  printf '%s\n' '"""Prices."""' 'RATE = 2' '' '' 'def price(amount):' '    def inner(x):' '        return x * RATE * 2' \
+    '    return inner(amount)' '' '' 'class Cart:' '    TAX = 3' '' '    def total(self):' '        return 10' '' '' \
+    'def untouched():' '    return 4' >"$copy/app/cart.py"
+  printf '%s\n' 'def helper():' '    return 2' >"$copy/src/acme_shop/__init__.py"
+  printf '%s\n' 'def ok(:' '    return 1' >"$copy/app/broken.py"
+  qa_split scope "$COPY" --base HEAD --tool mutmut
+  rc_is 0
+  eq mutmut "'*acme_shop.x_helper__mutmut_*' '*app.broken.*' '*app.cart.x_price__mutmut_*' '*app.cart.xǁCartǁtotal__mutmut_*'" "$OUT"
+  case "$ERR" in "note: app/broken.py does not parse"*) check "the note" 0 ;; *) check "the note [$ERR]" 1 ;; esac
+  eval "set -- $OUT"
+  eq "four shell words" 4 "$#"
+  eq "a glob kept literal by the shell" '*app.broken.*' "$2"
+  qa scope "$COPY" --base HEAD --tool mutmut-modules
+  rc_is 0
+  eq mutmut-modules "$(printf '%s\n' app/broken.py app/cart.py src/acme_shop/__init__.py)" "$OUT"
+  git -C "$copy" checkout -q -- app/broken.py src
+  printf '%s\n' '"""Prices."""' 'RATE = 2' '' '' 'def price(amount):' '    def inner(x):' '        return x * RATE' \
+    '    return inner(amount)' '' '' 'class Cart:' '    TAX = 3' '' '    def total(self):' '        return 1' '' '' \
+    'def untouched():' '    return 4' >"$copy/app/cart.py"
+  qa scope "$COPY" --base HEAD --tool mutmut
+  rc_is 4
+  eq "module level and class body only: nothing" "" "$OUT"
+}
+
+test_scope_pit_methods() {
+  fixture
+  make_copy
+  local copy="$W/$COPY" java kotlin
+  java="$copy/src/main/java/com/acme/billing/Ledger.java"
+  kotlin="$copy/src/main/kotlin/com/acme/billing/Rate.kt"
+  ledger() { # the field's value, the body line of add
+    printf '%s\n' 'package com.acme.billing;' '' '/** A ledger { with a brace in a comment. */' 'public class Ledger {' \
+      "    private int total = $1;" '' '    public Ledger(int total) {' '        this.total = total;' '    }' '' \
+      '    @Override' '    public String toString() {' '        return "Ledger{" + total + "}";' '    }' '' \
+      '    public int add(int amount) {' "        $2" '        return total;' '    }' '}' >"$java"
+  }
+  rate() { # the body line of twice
+    # shellcheck disable=SC2016  # ${ ... } is Kotlin text, written as it is
+    printf '%s\n' 'package com.acme.billing' '' 'class Rate(val base: Int) {' '    constructor() : this(1)' '' \
+      '    fun apply(x: Int): Int {' '        val s = "}${ if (x > 0) "{" else "}" }"' '        return x * base + s.length' \
+      '    }' '' '    fun twice(x: Int) =' "        $1" '}' >"$kotlin"
+  }
+  ledger 0 'total += amount;'
+  rate 'x * 2 * base'
+  commit_copy "jvm base"
+  ledger 0 'total += amount * 1;'
+  rate 'x * 3 * base'
+  qa scope "$COPY" --base HEAD --tool pit
+  rc_is 0
+  eq pit "-DtargetClasses=com.acme.billing.Ledger,com.acme.billing.Rate '-DexcludedMethods=<init>,apply,toString'" "$OUT"
+  eval "set -- $OUT"
+  eq "<init> in one shell word" '-DexcludedMethods=<init>,apply,toString' "$2"
+  ledger 1 'total += amount * 1;'
+  qa scope "$COPY" --base HEAD --tool pit
+  rc_is 0
+  eq "a changed field keeps every constructor" \
+    "-DtargetClasses=com.acme.billing.Ledger,com.acme.billing.Rate -DexcludedMethods=apply,toString" "$OUT"
+}
+
 test_copy_refusals() {
   fixture
   mkdir -p "$BASE/$CURRENT/plain"
@@ -297,7 +465,10 @@ test_scope_per_tool() {
   eq pit "-DtargetClasses=com.acme.billing.Invoice,com.acme.billing.Tax" "$OUT"
   qa scope "$COPY" --base origin/main --tool mutmut
   rc_is 0
-  eq mutmut "app/price.py" "$OUT"
+  eq mutmut "'*app.price.x_price__mutmut_*'" "$OUT"
+  qa scope "$COPY" --base origin/main --tool mutmut-modules
+  rc_is 0
+  eq mutmut-modules "app/price.py" "$OUT"
   local base
   base="$(git -C "$W/$COPY" merge-base origin/main HEAD)"
   qa scope "$COPY" --base origin/main --tool stryker-net
@@ -317,7 +488,7 @@ test_scope_per_tool() {
     src/main/kotlin/com/acme/billing/Tax.kt svc/Ledger.cs web/cart.ts)" "$OUT"
   hasnt "old.ts"
   hasnt "test"
-  qa scope "$COPY" --base main --tool mutmut
+  qa scope "$COPY" --base main --tool mutmut-modules
   rc_is 0
   eq "a local branch as base" "app/price.py" "$OUT"
   [ ! -e "$C/.qa-in-diff.patch" ]; check "nothing written in the clone" $?
@@ -455,6 +626,8 @@ test_help_and_usage() {
   has "snapshot <clone>"
   has "verify <clone> <digest>"
   has "remove <copy>"
+  has "mutmut-modules"
+  has "never line level"
   has "4 empty scope"
   qa
   rc_is 2
