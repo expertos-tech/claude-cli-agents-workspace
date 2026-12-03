@@ -17,7 +17,8 @@ request.
 - Read whether the tests protect the changed rules: each rule has passing and failing cases (`rules/quality.md`
   "Tests").
 - Run what the brief asks, with the tools of `rules/quality.md` "QA", the project's own first: mutation only in a
-  temporary copy, never in the clone; Bruno, Sonar and screens only when the project has them. A tool missing: ask
+  temporary copy, never in the clone; Bruno, Sonar and screens only when the project has them (screens only on a
+  browser of this computer, `rules/quality.md` "Verification mode"). A tool missing: ask
   through `OPEN` for the human's authorization to install it; never install it yourself. A machine requirement (a
   `sysctl`, a `ulimit`): never change it; the tool stays out with a WARNING and the command for the human.
 - No file of the clone changes. Never fix code or tests, never commit, merge or push, never call another profile.
