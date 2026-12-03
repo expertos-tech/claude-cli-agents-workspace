@@ -58,10 +58,13 @@ The developer's effort for an item that does not get fixed. An item is one faili
 | `max` | Never through the ladder |
 
 - Each attempt changes its approach; never the same strategy again.
-- The counter belongs to the item, whatever the session, context or subagent: one line per attempt in
-  `tmp/work/<work>/attempts.md` (`<item> | <effort> | <cause> | <approach> | <result>`), read before a fix of an item
-  and written after it. A work with no folder (no clone): the request's file, under `## Attempts`. Starting the request
-  over deletes the work folder, and so the counter; a stop copies it into `## Stopped`.
+- The counter belongs to the item, whatever the session, context or subagent: `tmp/work/<work>/attempts.md`, kept
+  only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in
+  effect>` says the step; after it, `record <work> <item> --effort <e> --cause <c> --approach <a> --result
+  failed|fixed [--class ...]` (a repeated approach is refused); the human's grant of `xhigh`, `grant <work> <item>
+  xhigh`; exit 3 is the stop. A work with no folder (no clone): the request's file, under `## Attempts`, by hand.
+  Starting the request over deletes the work folder, and so the counter; a stop copies `show <work> <item>` into
+  `## Stopped`.
 - No attempt is counted for a failure of infrastructure, a service down, a lack of resources or a contradictory
   requirement: they follow `rules/quality.md` "Tests" (their class and evidence, never a change of the code to get
   around them).

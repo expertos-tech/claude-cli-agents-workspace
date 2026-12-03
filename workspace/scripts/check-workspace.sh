@@ -15,6 +15,7 @@ tests/check-workspace/test-check-workspace.sh
 tests/guard-subagent-model/test-guard-subagent-model.sh
 tests/guard-bash/test-guard-bash.sh
 tests/setup-claude/test-setup-claude.sh
+tests/attempts/test-attempts.sh
 tests/heavy-run/test-heavy-run.sh
 tests/aiwp-cmds/test-aiwp-cmds.sh
 tests/aiwp-gate/test-aiwp-gate.sh
@@ -539,6 +540,7 @@ suite_inputs() {
     tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py" ;;
     tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;
     tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
+    tests/attempts/test-attempts.sh) echo "attempts.py tests/attempts tests/test_attempts.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }

@@ -74,7 +74,8 @@ Read that file in full and follow it as the procedure, with the sections below o
   `--request` and go on: they reach the closing board, and `/caw-merge` writes the request into `qa/` from that file.
 - Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
   `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
-  stage's effort. The attempts of the effort ladder go to `tmp/work/<work>/attempts.md`.
+  stage's effort. The effort ladder's counter is `tmp/work/<work>/attempts.md` of the root, kept by
+  `python3 -I -B workspace/scripts/attempts.py --root <repository root> <command> ...` (its `--help`).
 - End with the report of `.claude/rules/process.md` step 6.
 
 ### A request in progress
