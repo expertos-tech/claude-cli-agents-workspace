@@ -290,4 +290,8 @@ Warnings of the stages: W-1 fix in `b38d343`, W-2 fix in `b38d343`, W-3 fix in `
 fix in `b38d343`; the loss of a POC or tool repository's other refs and of its work clones, found after, fixed in
 `65f4a50` and `fcb9848`.
 
+Warnings of the merge review: W-1 fix (AC-12 run again on `9ea9b7f`), W-2 fix in `f8cf071` and `0909c4f` (a link
+inside a git folder is offered bring or remove, never keep), W-3 fix in `f8cf071`, W-4 fix in `f8cf071` (named only),
+W-5 fix in `f8cf071`, W-6 fix in `0909c4f`, W-7 fix in `f8cf071`, W-8 fix in `f8cf071` (links stay links).
+
 Left: the translations (pending until the release).
