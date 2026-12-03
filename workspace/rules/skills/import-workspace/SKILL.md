@@ -40,7 +40,8 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    files: `candidate` for a project of documents or a guide, `leave` otherwise. In doubt between two answers, take
    the safer one (`data` over `project`, `workspace` over a project, `candidate` over `leave`) and say so in the
    plan's review (step 5): the person changes it there. An answer can open new questions (a repository answered
-   `backlog` opens its items): run `questions --json` again until only candidates, or none, are open. Before the
+   `backlog` opens its items): run `questions --json` again until only candidates, or none, are open. A link question
+   (L-n) is the person's, never Claude's (step 3). Before the
    rounds, a repository outside the projects folder is an R-n only when it sits in scratch of the older workspace;
    the others are candidates.
 3. **The rounds.** The person, never Claude, classifies the candidates, in three rounds in this order: POCs, tools,
@@ -55,7 +56,12 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    as in step 2: a repository taken by no round is an R-n, `data` or `backlog`; a repository taken as a project
    gets its destination (P-n); the backlog items (B-n) come last, once the rounds are closed: each is about one of
    the projects brought or the candidates taken, POCs and tools included, by the name of its destination (its
-   `allowed`), or `workspace`; its `idea` request's `**Project:**` line names it.
+   `allowed`), or `workspace`; its `idea` request's `**Project:**` line names it. A candidate taken comes whole: the
+   repositories and candidates inside it are no longer asked. Once the rounds are closed, the links of what is copied
+   that name a place this workspace will not hold come as L-n, one per place: ask the person, with
+   `AskUserQuestion` (one question per place, its allowed answers as options, the recommendation first and marked,
+   the place and its links in the description; with no such tool, in text), then `answer <L-n> <bring|keep|remove>`.
+   A link that names a place copied is pointed at its copy with no question.
 4. **The plan.** `plan`; it writes `custom/migrations/import-<yyyy-mm-dd>.md`.
 5. **The person decides.** Show, from the plan:
    - **Projects:** each with where it goes, its size (files and `.git`) and `import` or `skip`. Large ones first in
@@ -63,8 +69,10 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    - **Pending work:** each repository is copied whole (every ref, stash, uncommitted, untracked and ignored file);
      per project, its worktrees and work clones copied to `projects/.imported/<project>/` (from "Copies of worktrees
      and work clones"), the branches that come into it, the worktrees not copied with why, and the hooks and settings
-     that run a command (a submodule's too), disabled in the copies, and the links of a git folder, copied as files,
-     as the pending-work requests will say.
+     that run a command (a submodule's, a bare repository's, a nested repository's too), disabled in the copies, as
+     the pending-work requests will say.
+   - **Links:** every link stays a link; how many are pointed at their copy, and each place an L-n is about with its
+     answer (bring, keep, remove), or its recommendation while it is open: `apply` waits for every L-n.
    - **What the copy lacks:** a workspace moved or copied from another machine (its worktrees are pointed at the
      copies, never in the older workspace), and the repositories with missing objects (a ref written while it was
      copied, a gone `alternates`): they come as they are, named.
@@ -76,9 +84,10 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
      on local refs under `refs/imports/<kind>/<name>/` of `custom/` that no branch push carries, its git folder,
      worktrees and work clones copied whole under `projects/.imported/.custom/`, and the branches of each work clone
      not in it, by name, under `refs/imports/<kind>/<name>/clones/<clone>/`), the name it got when its own was taken, and its files: copied whole, only the selection committed,
-     what is not committed by path and kind (`.env` files, keys, ignored files, build folders, files gitleaks flags:
-     kept in the copy, listed in its `.git/info/exclude`, never shown); and from "Every folder of the older
-     workspace" those left behind, each with why.
+     what is not committed by path and kind (`.env` files, keys, ignored files, build folders, files gitleaks flags,
+     the repositories and worktrees inside it, which come whole with it: kept in the copy, listed in its
+     `.git/info/exclude`, never shown); and from "Every folder of the older workspace" those left behind, each with
+     why.
    - **Not imported:** the rules (as a count with their folders), scratch, the projects skipped.
    - Your answers the person may want to change: those taken in doubt (step 2).
 
@@ -102,8 +111,11 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
 7. **Summary.**
    1. Brought: each project with where it is and its branch, copied whole; its worktrees and work clones copied under
       `projects/.imported/`, and the branches added, each with its project; what was disabled in the copies (hooks,
-      settings that run a command, a submodule's too; a `.git` file moved aside or made a folder of the copy), to
-      restore by hand once read; what could not be brought for a missing object,
+      settings that run a command, a submodule's, a bare or nested repository's too; a `.git` file moved aside or
+      made a folder of the copy), to restore by hand once read; the links pointed at their copy, brought, kept or
+      removed; the `.env`, key and credential files a repository already tracked, named, still tracked; each remote
+      that is a local path, kept as it is (the lines `a remote that is a local path` of `apply`); what could not be
+      brought for a missing object,
       with why (its pending-work request says it too); each candidate taken, from the section "Applied" of the plan:
       where it is, how its history came (or why it did not), every other ref of its repository on local refs under
       `refs/imports/<kind>/<name>/` of `custom/` (with the count, and any not fetched), where its git folder,

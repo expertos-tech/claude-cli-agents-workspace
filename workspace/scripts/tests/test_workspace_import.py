@@ -1523,8 +1523,9 @@ class ApplyStepsTest(Base):
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')
 class GitFolderTest(Base):
-    """BR-8d, BR-11: the git folders of a copy, with real git: the links of a git folder materialised, the git
-    folders of submodules read and disabled, the .git files of a copy contained, and the net that fails a step."""
+    """BR-8d, BR-11, W-3, W-5, W-8: the git folders of a copy, with real git: links kept as links, the git folders of
+    submodules and bare repositories read and disabled, the .git files of a copy contained, the secret files of a
+    nested repository excluded, and the net that fails a step."""
 
     def setUp(self):
         """Real git, with no configuration of the machine."""
@@ -1545,16 +1546,15 @@ class GitFolderTest(Base):
         state = {'source': self.old, 'root_repo': False, 'repos': [], 'steps': [], 'work': [], 'moved_from': []}
         return wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
 
-    def test_copy_tree_materialises_the_links_of_a_git_folder(self):
-        """A .git that is a link, and links inside a git folder (a hooks folder, a config file), are copied as the
-        files and folders they name; one that resolves nowhere or loops is named, not copied; a link of the working
-        tree stays a link."""
+    def test_copy_tree_keeps_every_link_as_a_link(self):
+        """W-8: a .git that is a link, the links inside a git folder (a hooks folder, a config file) and those of the
+        working tree are copied as links, never followed, one that resolves nowhere or loops too; the scan lists
+        every one of them with its target as written. The net names a .git link that still names the older
+        workspace."""
         source, store = os.path.join(self.old, 'app'), os.path.join(self.old, 'store/app.git')
         self.write(store, 'HEAD', 'ref: refs/heads/main\n')
         self.write(self.old, 'shared/hooks/pre-commit', '#!/bin/sh\n')
-        self.write(self.old, 'shared/app.config', '[core]\n')
         os.symlink(os.path.join(self.old, 'shared/hooks'), os.path.join(store, 'hooks'))
-        os.symlink(os.path.join(self.old, 'shared/app.config'), os.path.join(store, 'config'))
         os.symlink('/no/such/target', os.path.join(store, 'gone'))
         os.symlink('..', os.path.join(store, 'loop'))
         self.write(source, 'bin/run.sh', 'echo')
@@ -1562,22 +1562,64 @@ class GitFolderTest(Base):
         os.symlink(store, os.path.join(source, '.git'))
         dest = os.path.join(self.root, 'projects/app')
         made = wi.copy_tree(source, dest)
-        self.assertTrue(os.path.isdir(os.path.join(dest, '.git')) and not os.path.islink(os.path.join(dest, '.git')))
-        self.assertEqual(Path(dest, '.git/HEAD').read_text(), 'ref: refs/heads/main\n')
-        self.assertTrue(Path(dest, '.git/hooks/pre-commit').is_file())
-        self.assertFalse(os.path.islink(os.path.join(dest, '.git/hooks')))
-        self.assertFalse(os.path.islink(os.path.join(dest, '.git/config')))
-        self.assertEqual(sorted(made['links']), ['.git', '.git/config', '.git/hooks'])
-        self.assertEqual(sorted(made['unread']), ['.git/gone', '.git/loop'])
+        self.assertEqual(os.readlink(os.path.join(dest, '.git')), store)
         self.assertEqual(os.readlink(os.path.join(dest, 'run')), 'bin/run.sh')
-        # No link left to reach the older workspace; its hook is still to disable (standalone).
-        self.assertEqual(
-            wi.uncontained(self.root, dest), [(os.path.join(dest, '.git/hooks'), 'an active hooks folder')]
-        )
-        # The scan names the same links, before apply.
-        self.assertEqual(wi.git_links(os.path.join(source, '.git')), ['.git', '.git/config', '.git/gone',
-                                                                       '.git/hooks', '.git/loop'])  # fmt: skip
-        self.assertEqual(wi.runs_commands(os.path.join(source, '.git'))['hooks'], ['pre-commit'])
+        self.assertEqual((made['unread'], made['special'], made['entries']), ([], [], 3))
+        found = [(os.path.join(dest, '.git'), 'a .git link that resolves outside this workspace')]
+        self.assertEqual(wi.uncontained(self.root, dest), found)
+        hooks = os.path.join(self.old, 'shared/hooks')
+        self.assertEqual(sorted(wi.scan_links(self.old)), sorted([
+            ['app/.git', store], ['app/run', 'bin/run.sh'], ['store/app.git/hooks', hooks],
+            ['store/app.git/gone', '/no/such/target'], ['store/app.git/loop', '..']]))  # fmt: skip
+        self.assertEqual(wi.runs_commands(store)['hooks'], ['pre-commit'])
+
+    def test_a_bare_repository_inside_a_copy_is_disarmed_and_checked(self):
+        """W-3: a bare repository inside a copied folder (a HEAD, a config and an objects folder, no .git name) has
+        its hooks and settings that run a command set aside like a .git folder's, and the net checks it."""
+        source = os.path.join(self.old, 'apps')
+        bare = os.path.join(source, 'store/acme.git')
+        self.git('init', '-q', '--bare', bare)
+        self.write(bare, 'hooks/pre-push', '#!/bin/sh\n')
+        self.git('config', '--file', os.path.join(bare, 'config'), 'core.fsmonitor', 'secret-looking-text')
+        self.write(source, 'run.py', 'print(1)\n')
+        self.assertTrue(wi.bare_git(bare))
+        self.assertFalse(wi.bare_git(source))
+        dest = os.path.join(self.root, 'projects/apps')
+        wi.copy_tree(source, dest)
+        found = sorted((os.path.relpath(p, dest), why) for p, why in wi.uncontained(self.root, dest))
+        self.assertEqual(found, [('store/acme.git/config', 'a setting that runs a command'),
+                                 ('store/acme.git/hooks', 'an active hooks folder')])  # fmt: skip
+        facts = wi.blank_facts()
+        self.runner().contain(dest, source, facts)
+        self.assertTrue(Path(dest, 'store/acme.git/hooks.disabled-by-import/pre-push').is_file())
+        self.assertEqual(facts['hooks'], ['store/acme.git/hooks/pre-push'])
+        self.assertEqual(facts['settings'], ['core.fsmonitor (store/acme.git/config)'])
+        self.assertEqual(wi.uncontained(self.root, dest), [])
+        self.assertTrue(Path(bare, 'hooks/pre-push').is_file())
+
+    def test_every_repository_of_a_copy_gets_its_secret_files_excluded(self):
+        """W-5: a repository inside a copied folder (a nested one) gets its untracked .env and key files listed in
+        its own .git/info/exclude, named by their path from the copy, and those it tracks named; the source is
+        unchanged."""
+        source = os.path.join(self.old, 'apps')
+        inner = os.path.join(source, 'inner')
+        self.git('init', '-q', inner)
+        self.write(source, 'inner/certs/server.key', 'x')
+        self.git('-C', inner, 'add', 'certs/server.key')
+        self.git('-C', inner, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'key')
+        self.write(source, 'inner/.env', 'x')
+        self.write(source, 'inner/notes.txt', 'x')
+        self.write(source, 'run.py', 'print(1)\n')
+        dest = os.path.join(self.root, 'projects/apps')
+        wi.copy_tree(source, dest)
+        facts = wi.blank_facts()
+        self.runner().contain(dest, source, facts)
+        self.assertEqual(facts['excluded'], ['inner/.env'])
+        # A key file its source already tracked stays tracked, and is named.
+        self.assertEqual(facts['tracked'], ['inner/certs/server.key'])
+        self.assertIn('/.env\n', Path(dest, 'inner/.git/info/exclude').read_text())
+        self.assertFalse(Path(source, 'inner/.git/info/exclude').exists() and '/.env' in Path(
+            source, 'inner/.git/info/exclude').read_text())  # fmt: skip
 
     def test_the_git_folders_of_submodules_are_read_and_disabled(self):
         """modules/<name>, at any depth (a name with a slash, a submodule of a submodule): their hooks and settings
@@ -1720,8 +1762,207 @@ class GitFolderTest(Base):
         self.assertEqual(wi.git_file_facts(self.old, 'a'), {'gitdir': 'none'})
         self.assertEqual(wi.git_file_facts(self.old, 'b'), {'gitdir': 'gone'})
         self.assertEqual(wi.git_file_facts(self.old, 'c'), {'gitdir': 'worktree'})
-        self.assertEqual(wi.git_file_facts(self.old, 'd'), {'gitdir': 'git', 'hooks': ['pre-push'], 'settings': [],
-                                                            'links': []})  # fmt: skip
+        self.assertEqual(wi.git_file_facts(self.old, 'd'), {'gitdir': 'git', 'hooks': ['pre-push'], 'settings': []})
+
+
+class LinkTest(Base):
+    """W-8, W-2: a link stays a link; after the copy it names its copy, or what the person answered for the place it
+    names (L-n): brought, kept as it is, or removed."""
+
+    def runner(self, places, questions=()):
+        """An Apply on a minimal state with the places of a plan and the answered questions."""
+        state = {'source': self.old, 'repos': [], 'worktrees': [], 'steps': [], 'work': [], 'moved_from': [],
+                 'places': places, 'questions': list(questions)}  # fmt: skip
+        return wi.Apply(self.root, os.path.join(self.root, 'custom/migrations/import-x.json'), state)
+
+    def test_a_link_to_a_place_copied_is_pointed_at_its_copy(self):
+        """Across two copies: a relative link stays relative, an absolute one stays absolute, in a git folder too; a
+        link inside one copy is left as it is; the source is unchanged."""
+        api, web = os.path.join(self.old, 'projects/billing-api'), os.path.join(self.old, 'apps/web')
+        self.write(api, 'lib/x.py', 'x')
+        self.write(web, 'index.js', 'x')
+        os.makedirs(os.path.join(api, '.git'))
+        os.symlink('../../apps/web', os.path.join(api, 'web'))
+        os.symlink(os.path.join(web, 'index.js'), os.path.join(api, 'index'))
+        os.symlink('lib/x.py', os.path.join(api, 'x'))
+        os.symlink(os.path.join(web, 'hooks'), os.path.join(api, '.git/hooks'))
+        places = {api: 'projects/billing-api', web: 'custom/tools/web'}
+        dest = os.path.join(self.root, 'projects/billing-api')
+        wi.copy_tree(api, dest)
+        facts = self.runner(places).relink(dest, api, {})
+        self.assertEqual(os.readlink(os.path.join(dest, 'web')), '../../custom/tools/web')
+        self.assertEqual(os.readlink(os.path.join(dest, 'index')), os.path.join(self.root, 'custom/tools/web/index.js'))
+        self.assertEqual(os.readlink(os.path.join(dest, 'x')), 'lib/x.py')
+        self.assertEqual(os.readlink(os.path.join(dest, '.git/hooks')), 
+                         os.path.join(self.root, 'custom/tools/web/hooks'))
+        self.assertEqual(sorted(facts['relinked']), ['.git/hooks', 'index', 'web'])
+        self.assertEqual(os.readlink(os.path.join(api, 'web')), '../../apps/web')
+        # Every link names this workspace; the hooks link is still to set aside (disarm).
+        self.assertEqual(wi.uncontained(self.root, dest),
+                         [(os.path.join(dest, '.git/hooks'), 'an active hooks folder')])  # fmt: skip
+
+    def test_a_link_answered_is_brought_kept_or_removed_and_the_net_checks_the_rest(self):
+        """bring: the place copied once into projects/.imported/.links/ (its own links kept as they are), the link
+        pointed there; keep: as it is, accepted by the net; remove: gone; a link with no answer is named by the net."""
+        api = os.path.join(self.old, 'projects/billing-api')
+        home = os.path.join(os.path.dirname(self.old), 'home')
+        self.write(home, 'data/a.csv', 'x')
+        os.symlink('/etc/hostname', os.path.join(home, 'data/host'))
+        self.write(api, 'main.py', 'x')
+        os.symlink(os.path.join(home, 'data'), os.path.join(api, 'data'))
+        os.symlink('../../../home/data', os.path.join(api, 'data2'))
+        os.symlink('/no/such/place', os.path.join(api, 'gone'))
+        os.symlink('/etc/hosts', os.path.join(api, 'hosts'))
+        os.symlink('/etc/passwd', os.path.join(api, 'unanswered'))
+        questions = [
+            {'id': 'L-1', 'kind': 'L', 'subject': os.path.join(home, 'data'), 'status': 'answered', 'answer': 'bring'},
+            {'id': 'L-2', 'kind': 'L', 'subject': '/no/such/place', 'status': 'answered', 'answer': 'keep'},
+            {'id': 'L-3', 'kind': 'L', 'subject': '/etc/hosts', 'status': 'answered', 'answer': 'remove'},
+        ]
+        runner = self.runner({api: 'projects/billing-api'}, questions)
+        dest = os.path.join(self.root, 'projects/billing-api')
+        wi.copy_tree(api, dest)
+        facts = runner.relink(dest, api, {})
+        brought = os.path.join(self.root, 'projects/.imported/.links/l-1-data')
+        self.assertEqual(os.readlink(os.path.join(dest, 'data')), brought)
+        self.assertEqual(os.readlink(os.path.join(dest, 'data2')), '../.imported/.links/l-1-data')
+        self.assertEqual(Path(brought, 'a.csv').read_text(), 'x')
+        self.assertEqual(os.readlink(os.path.join(brought, 'host')), '/etc/hostname')
+        self.assertEqual(os.readlink(os.path.join(dest, 'gone')), '/no/such/place')
+        self.assertFalse(os.path.lexists(os.path.join(dest, 'hosts')))
+        self.assertEqual(sorted(facts['brought']), ['data2: L-1', 'data: L-1'])
+        self.assertEqual((facts['kept'], facts['removed']), (['gone'], ['hosts']))
+        self.assertEqual(sorted(runner.state['links_kept']), ['projects/.imported/.links/l-1-data/host',
+                                                              'projects/billing-api/gone'])  # fmt: skip
+        self.assertEqual(runner.state['links_brought']['L-1']['at'], 'projects/.imported/.links/l-1-data')
+        with self.assertRaises(wi.StepFailed) as raised:
+            runner.contained(dest)
+        self.assertIn('projects/billing-api/unanswered: a link that names a place outside this workspace, not '
+                      'answered (L-n)', str(raised.exception))  # fmt: skip
+        self.assertNotIn('gone', str(raised.exception))
+        os.remove(os.path.join(dest, 'unanswered'))
+        runner.contained(dest)
+        self.assertEqual(os.readlink(os.path.join(api, 'data')), os.path.join(home, 'data'))
+
+    def test_the_links_of_what_is_copied_become_questions_by_the_place_they_name(self):
+        """After the rounds: a link to a place copied is pointed at its copy with no question; one to any other place
+        is asked once per place, with its links, what the place is and the recommendation; bring needs a place that
+        exists, keep is never for a link of a git folder; the plan names an open one and apply waits for it."""
+        self.repo('projects/billing-api', remotes={'origin': origin('billing-api')})
+        self.repo('projects/ledger', remotes={'origin': origin('ledger')})
+        api, ledger = os.path.join(self.old, 'projects/billing-api'), os.path.join(self.old, 'projects/ledger')
+        home = os.path.join(os.path.dirname(self.old), 'home')
+        self.write(home, 'data/a.csv', 'x')
+        os.makedirs(os.path.join(home, 'hooks'))
+        self.write(self.old, 'shared/notes.txt', 'x')
+        os.symlink(ledger, os.path.join(api, 'ledger'))
+        # A relative link that names the same place in the copy is left as it is, not counted.
+        os.symlink('../ledger', os.path.join(api, 'ledger-rel'))
+        os.symlink(os.path.join(self.old, 'shared/notes.txt'), os.path.join(api, 'notes'))
+        os.symlink(os.path.join(home, 'data'), os.path.join(api, 'data'))
+        os.symlink(os.path.join(home, 'data'), os.path.join(ledger, 'data'))
+        os.symlink('/no/such/place', os.path.join(api, 'gone'))
+        os.symlink(os.path.join(home, 'hooks'), os.path.join(api, '.git/hooks'))
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+        questions = self.questions()
+        by = {q['evidence']['target']: q for q in questions.values() if q['kind'] == 'L'}
+        self.assertEqual(sorted(by), sorted(['/no/such/place', os.path.join(home, 'data'), os.path.join(home, 'hooks'),
+                                             os.path.join(self.old, 'shared/notes.txt')]))  # fmt: skip
+        data = by[os.path.join(home, 'data')]
+        self.assertEqual(data['allowed'], ['bring', 'keep', 'remove'])
+        evidence = data['evidence']
+        self.assertEqual((evidence['what'], evidence['files'], evidence['count']), ('folder', 1, 2))
+        self.assertEqual(data['evidence']['recommended'], 'bring')
+        self.assertEqual(data['evidence']['where'], 'outside the older workspace')
+        hooks = by[os.path.join(home, 'hooks')]
+        self.assertEqual(hooks['allowed'], ['bring', 'remove'])
+        self.assertIn('git_folder', hooks['evidence'])
+        gone = by['/no/such/place']
+        self.assertEqual((gone['allowed'], gone['evidence']['recommended']), (['keep', 'remove'], 'keep'))
+        notes = by[os.path.join(self.old, 'shared/notes.txt')]
+        self.assertEqual(notes['evidence']['where'], 'in the older workspace, in a place this import does not copy')
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        self.assertIn('1 link(s) pointed at their copy, 4 place(s) links name outside this workspace (L-n)', out)
+        plan = self.plan_text()
+        self.assertIn('Pointed at their copy: 1 link(s).', plan)
+        self.assertIn(f'- `{os.path.join(api, "ledger")}` to `projects/ledger`', plan)
+        self.assertIn(f'| {data["id"]} | `{os.path.join(home, "data")}` | folder, 1 file(s), 1 B; outside the older '
+                      'workspace |', plan)  # fmt: skip
+        self.assertIn('open: recommended bring; apply waits for it |', plan)
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 1)
+        self.assertIn('questions are open: L-', out)
+        code, out = self.main('answer', hooks['id'], 'keep')
+        self.assertIn('keep is not an answer of', out)
+        for question, value in ((data, 'bring'), (hooks, 'remove'), (gone, 'keep'), (notes, 'remove')):
+            self.answer(question['id'], value)
+        self.assertEqual(self.questions(), {})
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        self.assertIn(f'| {gone["id"]} | `/no/such/place` | missing; outside the older workspace | '
+                      f'`{os.path.join(api, "gone")}` | keep |', self.plan_text())  # fmt: skip
+        self.assertIn('billing-api', self.state()['places'][api])
+        self.assertIn('ledger', [s['dest'] for s in self.state()['steps'] if s['kind'] == 'pending'])
+
+
+class HeldTest(Base):
+    """W-7: what the person chose to import is the project: a candidate taken comes whole, the repositories inside it
+    with it, none of them asked or copied on its own, and the plan says so."""
+
+    def setUp(self):
+        """infra/ with Terraform and a repository of its own at infra/modules/net (outside the projects folder)."""
+        super().setUp()
+        self.write(self.old, 'infra/main.tf', 'x')
+        self.repo('infra/modules/net', remotes={'origin': origin('net')})
+        self.write(self.old, 'infra/modules/net/net.tf', 'x')
+        self.write(self.old, 'infra/modules/net/.env', 'x')
+        code, out = self.main('scan', self.old)
+        self.assertEqual(code, 0, out)
+
+    def test_a_candidate_taken_brings_the_repository_inside_it(self):
+        """Both are candidates of the rounds; once infra is taken, its repository is held: no question of its own,
+        no step of its own, never committed in infra's repository, and the plan names it as coming with it."""
+        ids = self.ids('C')
+        self.assertEqual(sorted(ids), ['infra', 'infra/modules/net'])
+        self.answer('--kind', 'poc')
+        self.answer('--kind', 'tool')
+        self.answer('--kind', 'project', ids['infra'], ids['infra/modules/net'])
+        self.assertEqual(self.questions(), {})
+        self.assertEqual([q['status'] for q in self.state()['questions'] if q['subject'] == 'infra/modules/net'],
+                         ['moot'])  # fmt: skip
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        plan = self.plan_text()
+        self.assertIn('| `infra/modules/net/` | brought (with its folder) | a repository inside `infra`, which comes '
+                      'whole with it, to `projects/infra`', plan)  # fmt: skip
+        self.assertIn('what it holds comes whole with it, never asked or copied on its own: the repositories and '
+                      'worktrees `modules/net/`', plan)  # fmt: skip
+        self.assertIn('1 repository or worktree inside it, copied whole with its own git folder', plan)
+        self.assertEqual([s['kind'] for s in self.state()['steps'] if s['kind'] in ('copy', 'project')], ['project'])
+        selection = wi.select_files(self.state(), next(c for c in wi.candidates(self.state()) if c['path'] == 'infra'))
+        self.assertEqual(selection['files'], ['main.tf'])
+        self.assertEqual(selection['left']['nested'], {'count': 1, 'names': ['modules/net/']})
+        self.assert_accounted()
+
+    def test_the_inner_repository_alone_is_a_candidate_of_its_own(self):
+        """When infra is left, its repository is a candidate like any other."""
+        ids = self.ids('C')
+        self.answer('--kind', 'poc', ids['infra/modules/net'])
+        self.answer('--kind', 'tool')
+        self.answer('--kind', 'project')
+        code, out = self.main('plan')
+        self.assertEqual(code, 0, out)
+        self.assertIn('| `infra/modules/net/` | brought (poc) |', self.plan_text())
+
+    def test_a_remote_that_is_a_local_path_is_named_after_apply(self):
+        """W-4: local_remotes names each repository copied whose remote is a local path, where it is in this
+        workspace; a remote URL is not named."""
+        state = {'source': self.old, 'places': {os.path.join(self.old, 'infra'): 'projects/infra'}, 'repos': [
+            {'path': 'infra/modules/net', 'remotes': {'origin': '/srv/git/net.git', 'upstream': origin('net')}},
+            {'path': 'other', 'remotes': {'origin': '/srv/git/other.git'}}]}  # fmt: skip
+        self.assertEqual(wi.local_remotes(state), [('projects/infra/modules/net', 'origin', '/srv/git/net.git')])
 
 
 class Fixture(Base):

@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# Scenarios of scripts/workspace-import.py for the git folders a copy must contain (BR-8d, BR-11): links in a git
-# folder, a .git that is a link, a submodule, a --separate-git-dir, repositories and worktrees inside a folder taken
-# as a project; end to end with real git and no model, on a small older workspace with no repository of its own. In
-# each, git is used in the copies afterwards (status, commit, checkout) and nothing of the older workspace may run (a
-# marker file its hooks and settings write) nor change (its fingerprint). The helpers: lib.sh.
+# Scenarios of scripts/workspace-import.py for the git folders and links a copy must contain (BR-8d, BR-11, W-2..W-8):
+# links kept as links (pointed at their copy, or asked about by the place they name), a .git that is a link, a
+# submodule, a --separate-git-dir, a bare repository, repositories and worktrees inside a folder taken as a project,
+# a remote that is a local path; end to end with real git and no model, on a small older workspace with no repository
+# of its own. In each, git is used in the copies afterwards (status, commit, checkout) and nothing of the older
+# workspace may run (a marker file its hooks and settings write) nor change (its fingerprint). The helpers: lib.sh.
 # Run: bash scripts/tests/workspace-import/test-workspace-import-git.sh [--only <test_name>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
@@ -45,12 +46,13 @@ use_copy() { # path
 
 no_marker() { [ ! -e "$MARKER" ]; check "nothing of the older workspace ran: $1" $?; }
 
-# BR-8d: links in a git folder (its hooks, its config) are copied as files, never as links, then disabled as usual;
-# the plan names them before apply; an untracked, not ignored .env of a repository copied whole ends in its exclude.
-test_br8d_linked_hooks_and_config_are_copied_as_files_and_disabled() {
+# W-8, W-2: links of a git folder (its hooks, its config) that name a place no copy brings stay links and are asked
+# about (L-n), with the place they name, before apply; brought, they name its copy, then are disabled as usual; an
+# untracked, not ignored .env of a repository copied whole ends in its exclude.
+test_w8_links_of_a_git_folder_are_asked_brought_and_disabled() {
   workspace
   small_older
-  local api="$OLD/projects/billing-api" ledger="$OLD/projects/ledger" before plan pending
+  local api="$OLD/projects/billing-api" ledger="$OLD/projects/ledger" before plan pending links="$W/projects/.imported/.links"
   repo_at "$api"
   repo_at "$ledger"
   marker_hook "$OLD/shared/git-hooks" post-checkout
@@ -66,45 +68,58 @@ test_br8d_linked_hooks_and_config_are_copied_as_files_and_disabled() {
   before="$(fingerprint "$OLD")"
   imp scan "$OLD"
   rc_is 0
+  imp questions --json
+  has "\"target\": \"$OLD/shared/git-hooks\""
+  has "\"recommended\": \"bring\""
   imp plan
   rc_is 0
+  has "links to answer before apply: L-1, L-2"
   plan="$W/custom/migrations/import-$TODAY.md"
-  file_has "$plan" "Links of its git folder, copied as the files and folders they name"
-  file_has "$plan" "\`.git/hooks\`"
-  file_has "$plan" "\`.git/config\`"
+  file_has "$plan" "| L-2 | \`$OLD/shared/git-hooks\` | folder, 2 file(s)"
+  file_has "$plan" "in a git folder | \`$api/.git/hooks\` | open: recommended bring; apply waits for it |"
   file_has "$plan" "the settings \`core.fsmonitor\`, \`core.hookspath\`"
+  imp apply --yes
+  rc_is 1
+  has "questions are open: L-1, L-2"
+  imp answer "$(qid L "$OLD/shared/git-hooks")" keep
+  rc_is 1
+  imp answer "$(qid L "$OLD/shared/git-hooks")" bring
+  rc_is 0
+  imp answer "$(qid L "$OLD/shared/config/ledger.config")" bring
+  rc_is 0
+  imp plan
+  rc_is 0
   imp apply --yes
   rc_is 0
   no_marker "at scan, plan or apply"
-  [ -d "$W/projects/billing-api/.git/hooks.disabled-by-import" ] && [ ! -L "$W/projects/billing-api/.git/hooks.disabled-by-import" ]
-  check "the linked hooks copied as a folder, moved aside" $?
-  [ -f "$W/projects/billing-api/.git/hooks.disabled-by-import/post-checkout" ]; check "its hook kept aside" $?
+  [ -L "$W/projects/billing-api/.git/hooks.disabled-by-import" ]; check "the hooks link kept a link, moved aside" $?
+  eq "it names the copy brought" "$links/l-2-git-hooks" "$(readlink "$W/projects/billing-api/.git/hooks.disabled-by-import")"
+  [ -f "$links/l-2-git-hooks/post-checkout" ]; check "the place it named brought whole" $?
   [ ! -e "$W/projects/billing-api/.git/hooks" ]; check "no hooks folder left" $?
-  [ -f "$W/projects/ledger/.git/config" ] && [ ! -L "$W/projects/ledger/.git/config" ]
-  check "the linked config copied as a file" $?
+  eq "the config link names its copy" "$links/l-1-ledger-config" "$(readlink "$W/projects/ledger/.git/config")"
   eq "its hooks path moved aside" "" "$(git config --file "$W/projects/ledger/.git/config" --get core.hooksPath)"
   [ -n "$(git config --file "$W/projects/ledger/.git/config.disabled-by-import" --get core.fsmonitor)" ]
   check "its fsmonitor kept aside" $?
-  eq "no link left in the copies' git folders" "" "$(find "$W/projects" -path '*/.git*' -type l)"
+  eq "no link of the copies names the older workspace" "" "$(find "$W/projects" -type l -lname "$OLD*")"
   file_has "$W/projects/billing-api/.git/info/exclude" "/.env"
   eq "the untracked .env out of git status" "" "$(git -C "$W/projects/billing-api" status --porcelain --untracked-files=all | grep -F .env)"
   use_copy "$W/projects/billing-api"
   use_copy "$W/projects/ledger"
   no_marker "in the copies"
   pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
-  file_has "$pending" "the links \`.git/hooks\` of its git folder, copied as the files and folders they named"
+  file_has "$pending" "1 link(s) pointed at what they named, brought into \`projects/.imported/.links/\`: \`.git/hooks: L-2\`"
   file_has "$pending" "listed in its \`.git/info/exclude\`: \`.env\`"
   value_only_in "projects/billing-api/.env"
   eq "older workspace unchanged" "$before" "$(fingerprint "$OLD")"
 }
 
-# BR-8d, BR-11: a .git that is a link (here into the older workspace) is a repository for the scan, never an
-# ordinary folder; taken as a project it is copied with its git folder as real files: no git command reaches the
-# older workspace through it (its HEAD, refs and config unchanged), and its hooks are disabled.
-test_br11_a_git_link_is_a_repository_copied_as_files_and_never_written_through() {
+# W-8, BR-11: a .git that is a link (here to a git folder of the older workspace that no copy brings) is a repository
+# for the scan; taken as a project its copy keeps the link, asked about (L-n): brought, the link names the git folder's
+# copy, disarmed; no git command reaches the older workspace through it (its HEAD, refs and config unchanged).
+test_w8_a_git_link_stays_a_link_to_the_git_folder_brought() {
   workspace
   small_older
-  local store="$OLD/store/acme-web.git" app="$OLD/apps/acme-web" copy="$W/projects/acme-web" before head
+  local store="$OLD/store/acme-web.git" app="$OLD/apps/acme-web" copy="$W/projects/acme-web" before head brought
   mkdir -p "$app"
   repo_at "$app"
   commit_in "$app" main.py 'print("acme")'
@@ -125,20 +140,78 @@ test_br11_a_git_link_is_a_repository_copied_as_files_and_never_written_through()
   rc_is 0
   imp answer "$(qid P apps/acme-web)" acme-web
   rc_is 0
+  imp questions --json
+  has "\"allowed\": [
+   \"bring\",
+   \"remove\"
+  ]"
+  imp answer "$(qid L "$store")" bring
+  rc_is 0
   imp plan
   rc_is 0
-  file_has "$W/custom/migrations/import-$TODAY.md" "\`.git\`"
   imp apply --yes
   rc_is 0
   no_marker "at scan, plan or apply"
-  [ -d "$copy/.git" ] && [ ! -L "$copy/.git" ]; check "the .git copied as a folder" $?
+  brought="$W/projects/.imported/.links/l-1-acme-web-git"
+  [ -L "$copy/.git" ]; check "the .git a link still" $?
+  eq "it names the git folder brought" "$brought" "$(readlink "$copy/.git")"
   eq "its history" "$(git -C "$app" rev-parse HEAD)" "$(git -C "$copy" rev-parse HEAD)"
-  [ -f "$copy/.git/hooks.disabled-by-import/post-checkout" ]; check "its hooks moved aside" $?
+  [ -f "$brought/hooks.disabled-by-import/post-checkout" ]; check "its hooks moved aside" $?
   git -C "$copy" symbolic-ref HEAD refs/heads/probe >/dev/null 2>&1
   use_copy "$copy"
   no_marker "in the copy"
   eq "the HEAD of the older workspace's git folder" "$head" "$(cat "$store/HEAD")"
   eq "older workspace unchanged" "$before" "$(snapshot)"
+}
+
+# W-2: links that name a place a copy brings are pointed at that copy, in the working tree and in a git folder (a
+# relative one stays relative, an absolute one absolute), with no question; one that names a place outside the older
+# workspace is asked (L-n) with the place named, and kept as it is when the person answers keep.
+test_w2_links_are_pointed_at_their_copy_and_one_outside_is_asked() {
+  workspace
+  small_older
+  local api="$OLD/projects/billing-api" home="$BASE/home.$CURRENT" copy="$W/projects/billing-api" before plan
+  repo_at "$api"
+  mkdir -p "$OLD/ops" "$home/data"
+  printf 'echo deploy\n' >"$OLD/ops/deploy.sh"
+  marker_hook "$OLD/ops/hooks" post-checkout
+  printf 'a,b\n' >"$home/data/a.csv"
+  ln -s ../../ops "$api/ops"
+  ln -s "$OLD/ops/deploy.sh" "$api/deploy"
+  rm -rf "$api/.git/hooks"
+  ln -s ../../../ops/hooks "$api/.git/hooks"
+  ln -s "$home/data" "$api/data"
+  before="$(fingerprint "$OLD")"
+  imp scan "$OLD"
+  rc_is 0
+  imp answer --kind poc
+  imp answer --kind tool "$(qid C ops)"
+  imp answer --kind project
+  rc_is 0
+  imp questions --json
+  has "\"target\": \"$home/data\""
+  has "\"where\": \"outside the older workspace\""
+  imp answer "$(qid L "$home/data")" keep
+  rc_is 0
+  imp plan
+  rc_is 0
+  accounted
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "Pointed at their copy: 3 link(s)."
+  file_has "$plan" "| \`$home/data\` | folder, 1 file(s)"
+  imp apply --yes
+  rc_is 0
+  no_marker "at scan, plan or apply"
+  eq "a relative link stays relative, to the copy" "../../custom/tools/ops" "$(readlink "$copy/ops")"
+  eq "an absolute one names the copy" "$W/custom/tools/ops/deploy.sh" "$(readlink "$copy/deploy")"
+  eq "the hooks link names the copy, moved aside" "../../../custom/tools/ops/hooks" "$(readlink "$copy/.git/hooks.disabled-by-import")"
+  [ ! -e "$copy/.git/hooks" ]; check "no hooks folder left" $?
+  eq "the link kept names its place" "$home/data" "$(readlink "$copy/data")"
+  [ -f "$W/custom/tools/ops/hooks/post-checkout" ]; check "the tool brought whole" $?
+  use_copy "$copy"
+  no_marker "in the copy"
+  file_has "$W/custom/requests/$TODAY-billing-api-pending-work.md" "1 link(s) kept as they are, naming a place outside this workspace (answered keep): review each: \`data\`"
+  eq "older workspace unchanged" "$before" "$(fingerprint "$OLD")"
 }
 
 # BR-8d: a submodule's git folder (.git/modules/<name>) has its hooks and command settings disabled like the top one,
@@ -174,20 +247,22 @@ test_br8d_a_submodule_runs_nothing_in_the_copy() {
   eq "older workspace unchanged" "$before" "$(snapshot)"
 }
 
-# Point 3 of the review, BR-8d, BR-11: a folder taken as a project that holds a cloned repository, a worktree of a
-# project and a --separate-git-dir repository: the repository and the worktree are copied once each, by their own
-# steps, hardened; the separate git folder (outside the folder) comes in as the copy's own .git, disabled; nothing is
-# lost and nothing of the older workspace runs or changes.
-test_br8d_a_folder_taken_as_a_project_holds_repositories_and_worktrees() {
+# W-7, W-3, W-5, W-4, BR-8d, BR-11: a folder taken as a project is the project, whole: the cloned repository inside
+# it, a worktree of a project, a --separate-git-dir repository and a bare repository come with it, none asked or
+# copied on its own, none committed in its repository; each git folder is disarmed (the separate one, outside the
+# folder, comes in as its own .git), the nested repository's untracked .env goes to its own exclude, and its remote,
+# a local path, is kept and named after apply; nothing of the older workspace runs or changes.
+test_w7_a_folder_taken_as_a_project_brings_what_it_holds() {
   workspace
   small_older
-  local apps="$OLD/apps" api="$OLD/projects/billing-api" before
+  local apps="$OLD/apps" api="$OLD/projects/billing-api" copy="$W/projects/apps" before
   repo_at "$api"
   mkdir -p "$apps"
   printf 'print("run")\n' >"$apps/run.py"
   repo_at "$REMOTES/lib"
   git clone -q "$REMOTES/lib" "$apps/lib"
   marker_hook "$apps/lib/.git/hooks" post-checkout
+  printf 'LIB_TOKEN=x\n' >"$apps/lib/.env"
   git -C "$api" worktree add -q -b feat/apps "$apps/wt"
   printf 'draft\n' >"$apps/wt/draft.txt"
   mkdir -p "$OLD/.store"
@@ -195,6 +270,9 @@ test_br8d_a_folder_taken_as_a_project_holds_repositories_and_worktrees() {
   commit_in "$apps/vendor-sdk" sdk.py 'print("sdk")'
   marker_hook "$OLD/.store/vendor-sdk.git/hooks" pre-commit
   marker_hook "$OLD/.store/vendor-sdk.git/hooks" post-checkout
+  git init -q --bare "$apps/store/acme.git"
+  marker_hook "$apps/store/acme.git/hooks" pre-push
+  git config --file "$apps/store/acme.git/config" core.fsmonitor "$apps/store/acme.git/hooks/pre-push"
   before="$(snapshot)"
   imp scan "$OLD"
   rc_is 0
@@ -202,33 +280,42 @@ test_br8d_a_folder_taken_as_a_project_holds_repositories_and_worktrees() {
   imp answer --kind tool
   imp answer --kind project "$(qid C apps)" "$(qid C apps/lib)"
   rc_is 0
-  imp answer "$(qid P apps/lib)" lib
-  rc_is 0
+  imp questions --json
+  hasnt "apps/lib"
   imp plan
   rc_is 0
   accounted
-  file_has "$W/custom/migrations/import-$TODAY.md" "copied with \`apps\`"
+  plan="$W/custom/migrations/import-$TODAY.md"
+  file_has "$plan" "| \`apps/lib/\` | brought (with its folder) | a repository inside \`apps\`, which comes whole with it"
+  file_has "$plan" "what it holds comes whole with it, never asked or copied on its own"
   imp apply --yes
   rc_is 0
+  has "a remote that is a local path, kept as it is: projects/apps/lib: origin $REMOTES/lib"
   no_marker "at scan, plan or apply"
-  [ -f "$W/projects/apps/run.py" ]; check "the folder's own file" $?
-  [ ! -e "$W/projects/apps/lib" ]; check "the repository inside it not copied with it" $?
-  [ ! -e "$W/projects/apps/wt" ]; check "the worktree inside it not copied with it" $?
-  [ -f "$W/projects/lib/README.md" ]; check "the repository copied by its own step" $?
-  [ -f "$W/projects/lib/.git/hooks.disabled-by-import/post-checkout" ]; check "its hook moved aside" $?
-  [ -f "$W/projects/.imported/billing-api/wt/draft.txt" ]; check "the worktree copied by its own step" $?
-  eq "the worktree points at the copy" "$W/projects/billing-api/.git" \
+  [ -f "$copy/run.py" ]; check "the folder's own file" $?
+  [ -f "$copy/lib/README.md" ] && [ -d "$copy/lib/.git" ]; check "the repository inside it came with it" $?
+  [ ! -e "$W/projects/lib" ]; check "never copied on its own" $?
+  [ -f "$copy/lib/.git/hooks.disabled-by-import/post-checkout" ]; check "its hook moved aside" $?
+  file_has "$copy/lib/.git/info/exclude" "/.env"
+  [ -f "$copy/wt/draft.txt" ] && [ -f "$copy/wt/.git.disabled-by-import" ]; check "the worktree inside it came with it, its .git set aside" $?
+  [ -f "$W/projects/.imported/billing-api/wt/draft.txt" ]; check "and as a worktree of its project" $?
+  eq "that one points at the copy" "$W/projects/billing-api/.git" \
     "$(cd "$W/projects/.imported/billing-api/wt" && git rev-parse --path-format=absolute --git-common-dir)"
-  [ -d "$W/projects/apps/vendor-sdk/.git" ]; check "the separate git folder made its own .git" $?
-  [ -f "$W/projects/apps/vendor-sdk/.git.disabled-by-import" ]; check "its .git file kept aside" $?
-  [ -f "$W/projects/apps/vendor-sdk/.git/hooks.disabled-by-import/pre-commit" ]; check "its hooks moved aside" $?
-  eq "its history" "$(git -C "$apps/vendor-sdk" rev-parse HEAD)" "$(git -C "$W/projects/apps/vendor-sdk" rev-parse HEAD)"
-  eq "its working tree is its folder" "$W/projects/apps/vendor-sdk" "$(git -C "$W/projects/apps/vendor-sdk" rev-parse --show-toplevel)"
-  printf 'x\n' >"$W/projects/apps/vendor-sdk/README.md"
-  use_copy "$W/projects/apps/vendor-sdk"
-  printf 'x\n' >"$W/projects/apps/README.md"
-  use_copy "$W/projects/apps"
-  use_copy "$W/projects/lib"
+  [ -d "$copy/vendor-sdk/.git" ]; check "the separate git folder made its own .git" $?
+  [ -f "$copy/vendor-sdk/.git.disabled-by-import" ]; check "its .git file kept aside" $?
+  [ -f "$copy/vendor-sdk/.git/hooks.disabled-by-import/pre-commit" ]; check "its hooks moved aside" $?
+  eq "its history" "$(git -C "$apps/vendor-sdk" rev-parse HEAD)" "$(git -C "$copy/vendor-sdk" rev-parse HEAD)"
+  eq "its working tree is its folder" "$copy/vendor-sdk" "$(git -C "$copy/vendor-sdk" rev-parse --show-toplevel)"
+  [ -f "$copy/store/acme.git/hooks.disabled-by-import/pre-push" ]; check "the bare repository's hooks moved aside" $?
+  eq "its fsmonitor moved aside" "" "$(git config --file "$copy/store/acme.git/config" --get core.fsmonitor)"
+  eq "nothing inside committed in its repository" "" "$(git -C "$copy" ls-files lib wt vendor-sdk store)"
+  eq "and its status clean" "" "$(git -C "$copy" status --porcelain)"
+  printf 'x\n' >"$copy/vendor-sdk/README.md"
+  use_copy "$copy/vendor-sdk"
+  printf 'x\n' >"$copy/README.md"
+  use_copy "$copy"
+  use_copy "$copy/lib"
+  git -C "$copy/store/acme.git" status >/dev/null 2>&1
   printf 'x\n' >"$W/projects/.imported/billing-api/wt/README.md"
   use_copy "$W/projects/.imported/billing-api/wt"
   no_marker "in the copies"
