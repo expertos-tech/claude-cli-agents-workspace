@@ -41,7 +41,7 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    3. The first installation, then `/caw-merge --main`.
-1. **Round 1, the next release:** `import-workspace-code-folders` is in qa; `import-from-fork`, the
+1. **Round 1, the next release:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0); `profiles`, after
    `merge-queue` (both change `/merge` and `/caw-merge`).
@@ -58,6 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
 | 0 | `merge-main-all-projects.md` | pending | After `release-main-sha-check` (both change "Release" of `/merge` and `/caw-merge`); source: the owner, 2026-12-01: `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
+| 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `profiles.md` | doing | After `merge-queue` (both change `/merge` and `/caw-merge`): one profile per run (developer, architect, qa, reviewer), the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile`, the rename in `aiwp update`; design: `plans/profiles.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
