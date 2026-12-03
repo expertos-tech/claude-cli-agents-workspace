@@ -572,7 +572,7 @@ suite_state() {
 # Runs each selected suite of SUITES, once per state of its inputs; a suite missing on disk fails.
 # Stops at the first failure and prints how to run it alone, unless --all.
 check_suites() {
-  local suite rc=0 key started elapsed missing=""
+  local suite rc=0 key started elapsed missing="" failed=""
   for suite in $SUITES; do
     if [ ! -f "$root/scripts/$suite" ]; then
       echo "suite missing: scripts/$suite"
@@ -599,12 +599,14 @@ check_suites() {
     else
       echo "suite FAILED: scripts/$suite"
       echo "run it alone: bash scripts/$suite"
+      failed="$failed scripts/$suite"
       rc=1
       if [ "$all" -eq 0 ]; then return 1; fi
     fi
   done
-  # Again at the end, so the last 30 lines of the failure still name it however many suites ran after it.
+  # Again at the end, so the last 30 lines of the failure still name them however many suites ran after them.
   for suite in $missing; do echo "suite missing: $suite"; done
+  for suite in $failed; do echo "suite FAILED: $suite"; done
   return "$rc"
 }
 
