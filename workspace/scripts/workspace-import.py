@@ -1937,7 +1937,7 @@ def target_facts(path):
     if not os.path.isdir(path):
         return {'what': 'other'}
     files, size, more = 0, 0, False
-    for top, dirs, names in os.walk(path):
+    for top, _dirs, names in os.walk(path):
         for name in names:
             files += 1
             with contextlib.suppress(OSError):
@@ -4550,8 +4550,12 @@ class Apply:
             said.append(f'{len(facts["settings"])} setting(s) that run a command disabled')
         if facts.get('objects'):
             said.append(facts['objects'])
-        for kind, label in (('relinked', 'pointed at their copy'), ('brought', 'pointed at what was brought'),
-                            ('kept', 'kept naming a place outside this workspace'), ('removed', 'removed')):
+        for kind, label in (
+            ('relinked', 'pointed at their copy'),
+            ('brought', 'pointed at what was brought'),
+            ('kept', 'kept naming a place outside this workspace'),
+            ('removed', 'removed'),
+        ):
             if facts.get(kind):
                 said.append(f'{len(facts[kind])} link(s) {label}')
         if facts.get('gitdirs'):
@@ -5203,8 +5207,10 @@ class Apply:
                 disabled.append(f'- `{place}`: the hooks {hooks} (of a submodule or an inner git folder), each moved '
                                 f'to the `hooks{DISABLED}/` beside its `hooks/`')  # fmt: skip
             for kind, label in (
-                ('kept', 'link(s) kept as they are, naming a place outside this workspace (answered keep): review '
-                 'each'),
+                (
+                    'kept',
+                    'link(s) kept as they are, naming a place outside this workspace (answered keep): review each',
+                ),
                 ('brought', f'link(s) pointed at what they named, brought into `{LINKS_HOME}/`'),
                 ('removed', 'link(s) left out of the copy (answered remove)'),
                 ('relinked', 'link(s) pointed at their copy in this workspace'),

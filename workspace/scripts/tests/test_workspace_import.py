@@ -1793,8 +1793,9 @@ class LinkTest(Base):
         self.assertEqual(os.readlink(os.path.join(dest, 'web')), '../../custom/tools/web')
         self.assertEqual(os.readlink(os.path.join(dest, 'index')), os.path.join(self.root, 'custom/tools/web/index.js'))
         self.assertEqual(os.readlink(os.path.join(dest, 'x')), 'lib/x.py')
-        self.assertEqual(os.readlink(os.path.join(dest, '.git/hooks')), 
-                         os.path.join(self.root, 'custom/tools/web/hooks'))
+        self.assertEqual(
+            os.readlink(os.path.join(dest, '.git/hooks')), os.path.join(self.root, 'custom/tools/web/hooks')
+        )
         self.assertEqual(sorted(facts['relinked']), ['.git/hooks', 'index', 'web'])
         self.assertEqual(os.readlink(os.path.join(api, 'web')), '../../apps/web')
         # Every link names this workspace; the hooks link is still to set aside (disarm).
