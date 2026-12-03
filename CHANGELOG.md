@@ -63,6 +63,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The Docker network guard: the installer requires Docker and sets an uncommon address range, every session and
   every publication checks for a conflict with the machine's network (boxes A and C), `aiwp network [--fix]`, two
   hard rules enforced by `guard-bash`, and a playground without Docker on portable versions.
+- Profiles (developer, architect, qa, reviewer) with `/profile` and its shortcuts; the developer's effort ladder kept
+  by `scripts/attempts.py`; the qa at `/merge` and mutation on the release's difference in a disposable copy
+  (`scripts/qa-copy.py`); `sonar.sh check`; screen checks only on a local browser; `aiwp update` renames
+  `implementer` and `test-engineer`.
 
 ### Added
 
@@ -176,6 +180,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   owner's approval, never `max`), qa and review with no context of the work, mutation testing only on the release's
   difference in a temporary copy, `/profile` and its shortcuts, the rename of `implementer` and `test-engineer` in
   `aiwp update`, and the `caw-` layers.
+- The profiles in the maintenance: `.claude/agents/developer.md`, `architect.md`, `qa.md` and `reviewer.md` are
+  layers over the product agents (the duplicated reviewer text gone), checked by `caw-layers`; `/caw-profile` and its
+  shortcuts layer the product skills; `/caw-request` takes a loose request of `tmp/requests/`, follows the Profile
+  column and keeps the effort ladder with `workspace/scripts/attempts.py --root`; `/caw-merge` calls the qa.
 
 ### Changed
 
