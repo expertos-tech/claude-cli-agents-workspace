@@ -150,6 +150,28 @@ are proven by the scenarios with invented data. Nothing was pushed, and no remot
   after each run (every entry, mode, size, time and hash, and the refs, config and status of its 96 repositories and
   worktrees). 4 pending-work requests, one commit of `custom/`, not pushed.
 
+### Again on `9ea9b7f`, after the merge-review fixes (W-1..W-8)
+
+One run, from a test installation of the work branch (installer checks PASS), on a fresh copy of the same older
+workspace, the person played as above; one more repository of the projects folder imported (four, nine skipped),
+the one whose copy holds links, so that links of real data are proven. The link questions would have been answered
+with their recommendation: none was asked.
+
+- Links: 114 in the older workspace, 37 of them in what is copied (relative links of a dependency folder); each
+  recorded with the target it had and the one it has (37 in the state, the plan's table and the pending-work
+  request), all naming their copy as they were: 0 pointed elsewhere, 0 L-n questions, 0 brought, kept or removed.
+  The other 77 are in scratch and in worktrees of another machine, not copied.
+- Repositories: the four copied whole, 25,454 working-tree entries all equal, 97 refs all in the copies, the same
+  status (7 lines) and stashes; one hook moved aside in each (4), no setting that runs a command; no active hooks
+  folder left in any copy. The six worktrees: 2,103 entries all equal, each with its git folder in the workspace.
+- Candidates: 281 entries, all equal; committed: the tool 9 of 9, the POC 35 of 35, the project 235 of 237. History:
+  the copy's `HEAD` still points to a missing object, so the project came in one commit, as the plan said.
+- Secrets: 2 `.env` and key files, 22 values; none in the state, the plan, a request, the output, or an object of
+  `custom/` or of the new project.
+- The copy identical before and after (322,803 snapshot lines: every entry, mode, size, time and hash, and the refs,
+  config and status of its 96 repositories and worktrees). 5 pending-work requests, 15 backlog requests, one commit of
+  `custom/`, nothing pushed; no remote that is a local path among the four.
+
 ## Owner decisions — 2026-12-02, warnings board of stage 4
 
 The owner answered `fix` to W-1..W-5 and set a security exception for the import, which wins over BR-7, BR-8, BR-11,
@@ -222,6 +244,15 @@ Done, by stage (work branch `feat/import-workspace-code-folders`):
   last check after every copy fails the step when a git folder could still run or reach the older workspace; the
   untracked `.env` and key files of a repository copied whole go to its `.git/info/exclude`. A third end-to-end suite,
   `test-workspace-import-git.sh`.
+- The owner's decisions on the warnings of the merge review (a local folder import is an as-is copy, then adapted):
+  `f8cf071`, `a4b8b21`, `0909c4f`, `9ea9b7f`. Every link stays a link, in a git folder too (W-8, W-6: the copy as
+  files of `598bb5c` is gone); after the copy a link that names a place copied is pointed at its copy, one that names
+  any other place is an L-n question per place, recommending bring (W-2); one function handles every link and records
+  each with its old and new target in the state, the plan and the pending-work request, and no write follows a link
+  out of the workspace; a bare repository inside a copy is disarmed and checked (W-3); a remote that is a local path
+  is kept and named after apply (W-4); every repository of a copy gets its secret files in its own exclude, those it
+  already tracks named, and `rules/security.md` "Secrets" says so (W-5); a candidate taken comes whole, with the
+  repositories inside it (W-7).
 
 Decisions taken while running (the agent's, not asked): the manifest list widened (`requirements.txt`, `Pipfile`,
 `Makefile`, `CMakeLists.txt`, `settings.gradle`, `.fsproj`, `.vbproj`); a top `scripts/` and every instruction
@@ -250,10 +281,10 @@ Acceptance criteria:
 - AC-12: proven on the real copy ("AC-12 proof" above). Missing objects and gone alternates in a project repository
   only by scenarios: the copy has none but its own `HEAD`.
 
-Checks: `python3 -I -B test_workspace_import.py` (70 tests), `test-workspace-import.sh` (23) and
-`test-workspace-import-folders.sh` (11), each under 60 s; `validate.sh --only python` and `--only shell`;
-`bash tests/check.sh --base origin/developer --i18n-pending` with `origin/developer` merged before every run; three
-test installations PASS.
+Checks: `python3 -I -B test_workspace_import.py` (87 tests), `test-workspace-import.sh` (23, 43 s),
+`test-workspace-import-folders.sh` (11, 27 s) and `test-workspace-import-git.sh` (6, 7 s); `validate.sh --only python` and `--only shell`;
+`bash tests/check.sh --base origin/developer --i18n-pending` with `origin/developer` merged before every run, PASS on
+`9ea9b7f`; four test installations PASS, the last one the AC-12 run again on `9ea9b7f`.
 
 Warnings of the stages: W-1 fix in `b38d343`, W-2 fix in `b38d343`, W-3 fix in `b38d343`, W-4 fix in `b38d343`, W-5
 fix in `b38d343`; the loss of a POC or tool repository's other refs and of its work clones, found after, fixed in
