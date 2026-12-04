@@ -189,7 +189,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The profiles in the maintenance: `.claude/agents/developer.md`, `architect.md`, `qa.md` and `reviewer.md` are
   layers over the product agents (the duplicated reviewer text gone), checked by `caw-layers`; `/caw-profile` and its
   shortcuts layer the product skills; `/caw-request` takes a loose request of `tmp/requests/`, follows the Profile
-  column and keeps the effort ladder with `workspace/scripts/attempts.py --root`; `/caw-merge` calls the qa.
+  column and keeps the effort ladder with `workspace/scripts/attempts.py --root`, its counter
+  `tmp/work/<work>/attempts.json`, which `bash tests/caw-work.sh close` deletes with the work; `/caw-merge` calls the
+  qa.
 - The plan and request `test-the-difference`, round 1 after `profiles`: while implementing only compiling and the
   unit tests of what changed, one proof of the difference when the work is done, any language; a release proven by
   dependency since the last tag instead of every suite; the suites of `tests/check.sh` itself only when their inputs
