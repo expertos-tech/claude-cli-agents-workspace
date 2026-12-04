@@ -91,3 +91,8 @@ The subagents of each step run with the step's effort, passed in the call.
   one context per project.
 - Open: acceptance criteria. Decided: AC-1 to AC-8, derived from the BRs and the incorporated proof. Reason: the
   ideas bring the rules.
+
+---
+
+Incorporated on 2026-12-04 into `maintainers/requests/git-flow-qa.md` (BR-36 to BR-38), where `/promote` replaces
+`/merge --main`; not run on its own.

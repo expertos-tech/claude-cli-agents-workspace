@@ -21,3 +21,8 @@ To be decided with the owner.
 ## Effort
 
 To be decided with the design.
+
+---
+
+Replaced on 2026-12-04 by `maintainers/requests/git-flow-qa.md`: a real `qa` branch, `/promote qa` and the record of each
+acceptance criterion there (BR-39); not run on its own.

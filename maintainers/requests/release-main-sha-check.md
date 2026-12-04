@@ -10,7 +10,7 @@ This prompt is a development environment; our only concern is the security of th
 push fix (2026-11-17), a RECOMMENDED finding; widened by the owner on 2026-12-01 to the product, as a bug fix found in
 tests. It incorporates three small requests, now in `maintainers/requests/done/` with a note:
 `release-tag-after-pull-request` (BR-3), `execution-block-after-fixes` (BR-4) and `clone-path-findings-loop` (BR-5).
-Round 0, in its own session, before `merge-main-all-projects`.
+Round 0, in its own session; `git-flow-qa` keeps its guarantees in `/promote main`.
 
 ## 1. Objective
 
@@ -38,9 +38,9 @@ request, the merge commit GitHub makes is never tagged.
   (the suite), never the review, so it cannot loop or write a duplicate request; the work branch is pushed right
   after the passing phase 1.
 - BR-6: The pending requests that touch `/merge` or `/caw-merge` are adjusted to these rules, their text only and
-  never run, after the merge review of this request and before its merge into `developer`: `merge-main-all-projects`,
+  never run, after the merge review of this request and before its merge into `developer`: `git-flow-qa`,
   `merge-queue`, `final-review`, `session-names`, `import-from-fork`, and the ideas that name the merge
-  (`gate-audit-gaps`, `qa-validation-on-developer`, `repo-terms-skip-stops-merge`). The suite runs again.
+  (`gate-audit-gaps`, `repo-terms-skip-stops-merge`). The suite runs again.
 
 ## 4. Acceptance criteria
 
@@ -59,7 +59,7 @@ request, the merge commit GitHub makes is never tagged.
 
 ## 7. Out of scope
 
-- Releasing several projects at once: `merge-main-all-projects`.
+- Releasing several projects at once: `git-flow-qa`.
 
 ## 11. Steps and effort
 
