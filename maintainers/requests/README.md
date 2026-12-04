@@ -62,6 +62,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at the end, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
 | 1 | `git-flow.md` | pending | Last of round 1, after `release-main-sha-check`, `merge-queue` and `test-the-difference` (it changes `/merge`, `/caw-merge`, the release and its proof): the git flow `developer → qa → main` here and in the product, `/merge` with no parameter, `/promote`, `/bugfix`, facade, guard and hooks from one source of truth; absorbs `merge-main-all-projects` and `qa-validation-on-developer`, now in `done/`; design: `plans/git-flow.md` (effort high) |
+| 0 | `plans-and-requests-branch.md` | pending | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; design: `plans/plans-and-requests-branch.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 

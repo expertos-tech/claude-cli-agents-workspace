@@ -2,7 +2,7 @@
 
 Status: draft (2026-12-04). Criticality: high.
 
-Decidido pelo dono (2026-12-04): D-1. Abertas: D-2 a D-6. Request: nenhum ainda.
+Decidido pelo dono (2026-12-04): D-1 a D-6. Request: `maintainers/requests/plans-and-requests-branch.md`.
 
 ## Problema
 
@@ -43,22 +43,16 @@ git-flow) e o commit direto em `developer` por script (uma segunda exceção à 
 - `/caw-commit` na raiz: recusa e aponta o fluxo do clone.
 - `.claude/rules/git.md`, `.claude/rules/process.md` passos 2 e 3, `CLAUDE.md` "The maintenance process".
 
-## Decisões abertas
+## Decisões do dono (2026-12-04)
 
-- **D-2. Quando o request pode rodar.** Sugestão: como hoje, só depois de entrar em `origin/developer`. Isso exige um
-  `/caw-merge` do plano ou request, com revisão.
-- **D-3. Planejar e executar no mesmo clone.** Sugestão: não. O plano e o request entram primeiro e depois o
-  `/caw-request` abre o clone dele. Alternativa: o `/caw-request` continua no clone do request, com um merge só, mas
-  aí o commit de início não acha o request em `origin/developer`.
-- **D-4. Produto, `custom/`.** O `/draft-prompt` e o `/new-request` do produto já fazem commit e push a cada gravação,
-  direto no branch do checkout de `custom/`, então nada fica solto. Sugestão: manter. Alternativa: o mesmo fluxo de
-  clone, com `/merge`. O checkout de `custom/` é a camada viva das regras, por isso a gravação nunca troca o branch
-  dele.
-- **D-5. Aviso de arquivo solto.** Sugestão: um hook `Stop` que só avisa, na raiz da manutenção e, no produto, em
-  `custom/` e nas raízes de `projects/` em `developer`, `qa` ou `main`. Alternativa: não ter aviso; ou bloquear o
-  fim da sessão.
-- **D-6. Tamanho.** Sugestão: um request `feature` em duas etapas: as skills e o `/caw-merge` (medium); o hook
-  (high), se a D-5 ficar.
+- **D-2.** Um request só roda depois de entrar em `origin/developer`, pelo `/caw-merge` do seu clone.
+- **D-3.** Mesmo fluxo de qualquer execução. O `/caw-draft-prompt` e o `/caw-new-request` do mesmo assunto podem
+  usar o mesmo branch: o rascunho não precisa de merge antes do request.
+- **D-4.** Sempre num branch de trabalho, também no produto: o `/draft-prompt` e o `/new-request` gravam num clone
+  de `custom/` e entram pelo `/merge`, nunca no checkout de `custom/`.
+- **D-5.** Sem aviso de arquivo solto: o fluxo (clone, commit, merge) já evita, e o que escapar fica para o humano
+  decidir.
+- **D-6.** Sem hook.
 
 ## Fora do escopo
 
