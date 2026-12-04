@@ -184,6 +184,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   layers over the product agents (the duplicated reviewer text gone), checked by `caw-layers`; `/caw-profile` and its
   shortcuts layer the product skills; `/caw-request` takes a loose request of `tmp/requests/`, follows the Profile
   column and keeps the effort ladder with `workspace/scripts/attempts.py --root`; `/caw-merge` calls the qa.
+- The plan and request `test-the-difference`, round 1 after `profiles`: while implementing only compiling and the
+  unit tests of what changed, one proof of the difference when the work is done, any language; a release proven by
+  dependency since the last tag instead of every suite; the suites of `tests/check.sh` itself only when their inputs
+  changed; a warning for a changed code file past 800 lines; `quality.md` and the agents as maintenance layers, the
+  duplicated test cadence removed.
 
 ### Changed
 
