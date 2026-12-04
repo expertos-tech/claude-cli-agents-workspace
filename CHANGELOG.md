@@ -200,7 +200,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   never against the human outside a session; the branch type from its name (`fix-qa/`, `fix-main/`, the way down
   with the merge sha); `/merge` with no parameter, `/promote qa|main` and `/bugfix qa|main`; release candidates,
   dependencies and artifacts by the dependency graph, the automatic cycle close; POCs and tools of `custom/` as
-  repositories of their own.
+  repositories of their own. It absorbs `merge-main-all-projects` and replaces `qa-validation-on-developer`, both
+  now in `maintainers/requests/done/`.
 
 ### Changed
 
