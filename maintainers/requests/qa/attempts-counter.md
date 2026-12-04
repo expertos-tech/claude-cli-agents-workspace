@@ -55,3 +55,22 @@ and `close` takes it as part of the work folder.
 | 1. Counter as JSON, close takes it, rule and docs | developer | medium | clear scope, two scripts and their suites |
 
 The subagents of each step run with the step's effort, passed in the call.
+
+## Execution — 2026-12-04, merged into developer
+
+- **Done:** step 1: the counter is `tmp/work/<work>/attempts.json` (`{"attempts": [...]}`), the commands, output and
+  exit codes unchanged, a `|` and a line break accepted (a line break collapsed to a space, `show` escaping a `|`);
+  `close` of `aiwp-cmds.sh` and of `caw-work.sh` takes `attempts.json` as a file of the work; `models.md`, the scripts
+  README and `caw-request` name it (92378f2); changelogs (efa250a).
+- **Decisions:** the counter is rewritten in place under its lock, not through a temporary file and a rename, so the
+  lock other sessions wait on holds; a process killed mid-write leaves a broken counter, refused with exit 1 until it
+  is fixed by hand (no mitigation added for a hypothetical failure, as the owner decided for W-6 of `profiles`).
+- **Deviations:** none.
+- **Done when:** AC-1 by the `attempts` suites (the climb on the JSON file); AC-2 by a cause with a `|` and a line
+  break shown as one row; AC-3 by eight broken or wrongly shaped files, each refused with exit 1 by every command,
+  the file unchanged; AC-4 and AC-5 by the close tests of `test-aiwp-cmds.sh` and `test-caw-work.sh` (a work with
+  `attempts.json` closes; with another stray file it is refused and only that file is named). Each test failed before
+  the change.
+- **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending`: pass (repo-terms skipped: no terms list).
+- **Warnings:** none.
+- **Left:** nothing.

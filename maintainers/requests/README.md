@@ -93,6 +93,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/attempts-counter.md` | this merge | All proven by the suites: AC-1 to AC-3 by `attempts`, AC-4 and AC-5 by the close tests of `aiwp-cmds` and `caw-work` |
 | `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |
 | `qa/profiles.md` | this merge | All met: AC-1, AC-3 to AC-5 and AC-7 by headless runs in a test installation, AC-2, AC-6, AC-8 to AC-10 by the suites; AC-2's subagent brief by the rule text only |
 | `qa/docker-network-guard.md` | this merge | All proven: AC-3, AC-7 and AC-8 by real runs and the test installation, AC-1, AC-2, AC-4 to AC-6 by scenario tests with fakes (AC-2 also on this machine); AC-7 not run for real on macOS or arm64 |
