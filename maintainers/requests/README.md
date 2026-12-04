@@ -56,7 +56,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
+| 0 | `session-names.md` | doing | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
