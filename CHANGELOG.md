@@ -204,6 +204,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   dependencies and artifacts by the dependency graph, the automatic cycle close; POCs and tools of `custom/` as
   repositories of their own. It absorbs `merge-main-all-projects` and replaces `qa-validation-on-developer`, both
   now in `maintainers/requests/done/`.
+- The request `ask-question-format`: every `AskUserQuestion` in one decision format (problem, example,
+  alternatives with their result, recommendation, decision), shown in the person's preferred language; a hook of the
+  product registered in the workspace scope only, and in a clone of this repository a choice, asked once, of the root
+  or the user settings of the machine.
 
 ### Changed
 
