@@ -35,6 +35,6 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | `profiles.md` | Profiles per run (developer, architect, qa, reviewer): one profile per run, the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile` | `requests/profiles.md` |
 | `test-the-difference.md` | The developer flow (compile and unit tests while implementing, one proof of the difference at the end), the release proven by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers in the maintenance | `requests/test-the-difference.md` |
 | `terms-list.md` | The company-terms list of the maintainer machine, the commit e-mail, a visible SKIP when there is none | none: option A (as today) decided |
-| `git-flow-qa.md` | The git flow `developer → qa → main` here and in the product: one source of truth with facade, guard and hooks, the branch type from its name, `/merge` with no parameter, `/promote`, `/bugfix`, the chain down, release candidates, dependencies and artifacts, the cycle close | `requests/git-flow-qa.md` |
+| `git-flow.md` | The git flow `developer → qa → main` here and in the product: one source of truth with facade, guard and hooks, the branch type from its name, `/merge` with no parameter, `/promote`, `/bugfix`, the chain down, release candidates, dependencies and artifacts, the cycle close | `requests/git-flow.md` |
 
 The order in which they run is in `maintainers/requests/README.md`.

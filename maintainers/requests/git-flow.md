@@ -7,7 +7,7 @@ This prompt is a development environment; our only concern is the security of th
 **State:** ready. **Where it runs:** a work clone of this repository; it changes the product (`workspace/`: the gate
 and work scripts, the skills `/merge`, `/promote`, `/bugfix`, the hooks, `rules/git.md`, `rules/docs.md`,
 `rules/security.md`, `AGENTS.md`, the custom-layer skeleton, `workspace/CHANGELOG.md`) and the maintenance (`.claude/`,
-`tests/caw-work.sh`, `/caw-merge`, `/caw-promote`, `/caw-bugfix`). Design: `maintainers/plans/git-flow-qa.md`
+`tests/caw-work.sh`, `/caw-merge`, `/caw-promote`, `/caw-bugfix`). Design: `maintainers/plans/git-flow.md`
 (decisions D-1 to D-20). Source: the owner, 2026-12-03 and 2026-12-04.
 
 ## 1. Objective

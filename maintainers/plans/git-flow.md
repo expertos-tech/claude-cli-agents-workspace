@@ -1,6 +1,6 @@
 # Git flow developer → qa → main, no workspace e no produto
 
-Status: request: maintainers/requests/git-flow-qa.md (2026-12-04). Criticality: high.
+Status: request: maintainers/requests/git-flow.md (2026-12-04). Criticality: high.
 
 ## Contexto
 
@@ -294,7 +294,7 @@ hooks, com o humano livre fora da sessão.
 
 ## Recomendação
 
-Opção C, numa entrega só, com a facade dentro (resposta 14). O pedido é `maintainers/requests/git-flow-qa.md`.
+Opção C, numa entrega só, com a facade dentro (resposta 14). O pedido é `maintainers/requests/git-flow.md`.
 
 ## Desenho
 

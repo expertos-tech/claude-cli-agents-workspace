@@ -94,5 +94,5 @@ The subagents of each step run with the step's effort, passed in the call.
 
 ---
 
-Incorporated on 2026-12-04 into `maintainers/requests/git-flow-qa.md` (BR-36 to BR-38), where `/promote` replaces
+Incorporated on 2026-12-04 into `maintainers/requests/git-flow.md` (BR-36 to BR-38), where `/promote` replaces
 `/merge --main`; not run on its own.

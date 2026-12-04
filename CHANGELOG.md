@@ -197,7 +197,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   dependency since the last tag instead of every suite; the suites of `tests/check.sh` itself only when their inputs
   changed; a warning for a changed code file past 800 lines; `quality.md` and the agents as maintenance layers, the
   duplicated test cadence removed.
-- The plan and request `git-flow-qa`, last of round 1: the git flow `developer → qa → main` here and in the
+- The plan and request `git-flow`, last of round 1: the git flow `developer → qa → main` here and in the
   projects of the product, decided by scripts from one source of truth and enforced by a facade, a guard and hooks,
   never against the human outside a session; the branch type from its name (`fix-qa/`, `fix-main/`, the way down
   with the merge sha); `/merge` with no parameter, `/promote qa|main` and `/bugfix qa|main`; release candidates,
