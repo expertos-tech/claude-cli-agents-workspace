@@ -56,7 +56,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
+| 0 | `session-names.md` | doing | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
@@ -65,6 +65,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 0 | `plans-and-requests-branch.md` | pending | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; design: `plans/plans-and-requests-branch.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
+| — | `ask-question-format.md` | pending | Every `AskUserQuestion` in the decision format: a hook in the product (workspace scope only) and, in a clone of this repository, a once-asked choice of root or global; one open question (the refusal against the closed list of `security.md`); effort high |
 
 ### Ready: findings of the reviews
 
