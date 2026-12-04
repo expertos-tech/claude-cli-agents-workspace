@@ -12,6 +12,7 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 
 | # | Plan | Criticality | Summary |
 | --- | --- | --- | --- |
+| 1 | [`plans-and-requests-branch.md`](plans-and-requests-branch.md) | high | Plans and requests written on a fixed work branch, never loose at the root on `developer`, `qa` or `main`; one way for everything: a work clone; five decisions open |
 
 ## Other plans
 
