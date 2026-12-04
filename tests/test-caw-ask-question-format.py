@@ -198,6 +198,19 @@ class GlobalTests(Scenario):
         self.assertIn('up to date', second.stdout)
         self.assertEqual(self.settings(), once)
 
+    def test_a_different_hook_is_kept_once(self):
+        (self.config / 'hooks').mkdir(parents=True)
+        mine = self.config / 'hooks' / 'ask-question-format.py'
+        mine.write_text('# the owner reference\n', encoding='utf-8')
+        done = self.run_script('set', 'global')
+        self.assertIn('kept the previous copy', done.stdout)
+        backup = self.config / 'hooks' / 'ask-question-format.py.bak'
+        self.assertEqual(backup.read_text(encoding='utf-8'), '# the owner reference\n')
+        self.assertEqual(mine.read_bytes(), PRODUCT.read_bytes())
+        mine.write_text('# changed again\n', encoding='utf-8')
+        self.run_script('set', 'global')
+        self.assertEqual(backup.read_text(encoding='utf-8'), '# the owner reference\n')
+
     def test_no_settings_file_is_created(self):
         self.assertEqual(self.run_script('set', 'global').returncode, 0)
         self.assertEqual(len(self.settings()['hooks']), 3)

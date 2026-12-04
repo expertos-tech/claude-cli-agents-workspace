@@ -5,9 +5,11 @@ chooses once where it runs, and the choice lives in .claude/ask-question-format.
 ignores it; a session started in a work clone, <root>/tmp/work/<work>/claude-cli-agents-workspace, reads and writes
 the main root's):
   root     sessions started in this repository and its work clones: this script runs the product hook;
-  global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ and its
-           three registrations in settings.json, every other key kept (a backup settings.json.bak.ask-question-format
-           is written once); this script then stays quiet at the root, so each moment acts once.
+  global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ (a
+           different file already there is kept once as hooks/ask-question-format.py.bak) and its three
+           registrations in settings.json, every other key kept (a backup settings.json.bak.ask-question-format is
+           written once, and only when a registration is added); this script then stays quiet at the root, so each
+           moment acts once.
 
 Usage:
   python3 -I -B tests/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
@@ -246,6 +248,10 @@ def install_global(root, environ, out):
         with open(target, 'rb') as handle:
             current = handle.read()
     if current != code:
+        backup = target + '.bak'
+        if current is not None and not os.path.exists(backup):
+            write_atomic(backup, current, 0o644)
+            out.write(f'kept the previous copy: {backup}\n')
         write_atomic(target, code, 0o755)
         out.write(f'written: {target}\n')
     else:
