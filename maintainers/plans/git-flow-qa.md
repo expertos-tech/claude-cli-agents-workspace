@@ -332,8 +332,8 @@ Opção C, numa entrega só, com a facade dentro (resposta 14). O pedido é `mai
   SemVer de pré-release, `vX.Y.Z-rc.N`, aqui e onde o projeto não tiver a sua.
 - D-8 (resposta 8): `Unreleased` sem número durante o desenvolvimento; a versão nasce na promoção ou no fix.
 - D-9 (resposta 9): `/merge` sem parâmetros; `/promote [qa|main]`; `/bugfix [qa|main]`; nenhuma skill de correção na
-  `developer`. (assumido) A skill de promoção lista os projetos com algo a promover e o humano escolhe quais; as
-  dependências entram pelo grafo. A branch de deploy chama-se `deploy-qa/<versão>` ou `deploy-main/<versão>`.
+  `developer`. A skill de promoção lista os projetos com algo a promover e o humano escolhe quais (resposta 5); as
+  dependências entram pelo grafo. (assumido) A branch de deploy chama-se `deploy-qa/<versão>` ou `deploy-main/<versão>`.
 - D-10 (resposta 10): nomes incompatíveis substituídos (`--main`, `--hotfix`, `fix/<slug>-developer`,
   `fix/release-vX-Y-Z`); branches e tags históricas intocadas; tipos centralizados.
 - D-11 (resposta 11): (assumido) `requests/qa/` mantém o sentido ("integrado, ainda não em produção") e vai para
@@ -350,10 +350,22 @@ Opção C, numa entrega só, com a facade dentro (resposta 14). O pedido é `mai
 - D-16 (resposta 16): dependência sem mudança reutiliza versão e tag, sem branch andando nem nada redundante; uma
   dependência `rc` promovida atualiza os consumidores.
 - D-17 (testes): `/promote qa` só build e unitários; `/promote main` suítes completas proporcionais, sem parar na
-  primeira falha. (assumido) A prova proporcional do release é a de `test-the-difference`, que vem antes.
-- D-18 (resposta 18, assumido até a sua palavra): `release-main-sha-check` fica e roda antes (suas garantias passam a
-  valer em `/promote main`); `merge-queue` fica e roda antes (o lock vale para `/merge`, `/promote` e `/bugfix`), mas o
-  `/merge --sweep` dele vira `/merge-sweep`, porque `/merge` perde os parâmetros; `merge-main-all-projects` é absorvido
-  (o script que lê `projects/` e as regras de vários projetos viram a identificação de `/promote`) e não roda;
-  `qa-validation-on-developer` é substituído pela `qa` de verdade e vai para `done/` com uma nota.
-- As melhorias I-2 a I-5 não foram aceitas: ficam fora.
+  primeira falha (definido pelo dono). (assumido) O mecanismo dessa prova é o do release de `test-the-difference`, que
+  vem antes.
+- D-18 (resposta 18, confirmada pelo dono em 2026-12-04): `release-main-sha-check` e `merge-queue` ficam e rodam
+  antes, e as garantias deles valem em `/merge`, `/promote` e `/bugfix`; o `/merge --sweep` do `merge-queue` vira
+  `/merge-sweep` (assumido), porque `/merge` perde os parâmetros. `merge-main-all-projects` é absorvido: a listagem
+  dos projetos com escolha, a parada por trabalho pendente ou BLOCKER, a versão por projeto, o script determinístico
+  de `projects/`, os conflitos entre projetos e a prova gravada numa instalação de teste entram no pedido.
+  `qa-validation-on-developer` é substituído: cada request de `requests/qa/` registra a `rc` em que entrou em QA, e
+  `/promote main` registra o estado de cada critério de aceite. Os dois foram para `done/` com uma nota.
+- D-19 (aviso W-2 da revisão, 2026-12-04): "A liberação é exclusiva do humano". A sessão nunca usa a liberação, nem
+  direta nem indiretamente (comando, variável de ambiente, script, arquivo que ela escreve, subprocesso); o humano
+  segue livre num terminal e com `!`.
+- D-20 (aviso W-3): a regra da primeira produção (árvore da `main` igual à `rc` homologada mais o commit de versão,
+  sem reescrever histórico, reescrita só por decisão do humano) entra no pedido com um critério de aceite.
+- As melhorias não aceitas ficam fora: I-1, dividir em dois pedidos e a facade à parte (recusada pela resposta 14);
+  I-2, toda produção, não só a primeira, provar por comparação de árvores que a `main` é a `rc` homologada fora os
+  arquivos de versão; I-3, promover uma imagem pelo digest (nova tag no mesmo artefato) em vez de um build novo; I-4,
+  um status por repositório (pontas das três branches, última `rc`, `rc` homologada, descidas pendentes) como a
+  checagem do encerramento; I-5, uma descida pendente bloquear a próxima promoção para qa do repositório.
