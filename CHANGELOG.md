@@ -208,6 +208,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   alternatives with their result, recommendation, decision), shown in the person's preferred language; a hook of the
   product registered in the workspace scope only, and in a clone of this repository a choice, asked once, of the root
   or the user settings of the machine.
+- The plan and request `plans-and-requests-branch`: writing a plan or a request follows the flow of any task, on a
+  work branch named from its subject and merged by `/caw-merge`, in the maintenance and in `custom/` of the product;
+  `/caw-merge` and `/caw-commit` no longer commit at the root, so no file is left loose on `developer`.
 
 ### Changed
 
