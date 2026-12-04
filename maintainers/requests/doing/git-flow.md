@@ -339,3 +339,25 @@ The subagents of each step run with the step's effort, passed in the call.
   change to BR-8. Reason: the owner, "Não solicitar autorizações intermediárias para operações já previstas no fluxo".
 - Authorized: POCs and tools of `custom/` moved into repositories of their own in installed workspaces. Reason: the
   owner, "Caso isso ainda não aconteça, adequar a estrutura", preserving code, history and configuration.
+
+---
+
+## Stopped — 2026-12-04
+
+- Where: work `tmp/work/2026-12-04-git-flow`, clone `claude-cli-agents-workspace`, branch `feat/git-flow`, pushed.
+  Started out of the README order by the owner's order: `release-main-sha-check`, `merge-queue` and
+  `test-the-difference` were not on `developer`.
+- Done: stage 1, the execution plan, in `maintainers/plans/git-flow.md` "Plano de execução" (stages 2a, 2b, 3, 4a, 4b,
+  4c, 5, 6, 7, 8; BR/AC coverage table), approved by the owner with A-1 to A-12 and W-3.
+- Decisions of the owner (detail in the plan, "Decisões do dono (2026-12-04)"): E-1 `release-main-sha-check` absorbed
+  (to `done/` as incorporated at stage 8); E-2 a seam for `merge-queue` (a lock per repository and the log now); E-3 a
+  seam for BR-20 (one "production proof of a repository" entry); E-4 the human release as BR-6 says, none in the
+  session if `PreToolUse` fires on `!`; E-5 and E-6 `/promote` only fast-forwards, tags and pushes, deletes nothing and
+  returns the tag and the sha; no `deploy-qa/` or `deploy-main/` branch (the assumed decision on its name and A-13
+  fall); an application session recreates its work branch at the tag for the deploy; this repository's publication is
+  the tag, no GitHub release by the session; A-14 (assumed): the upper base always an ancestor of the lower one; E-7
+  the normalization branch leaves the remote; E-8 the new pieces join the mandatory core.
+- Pending: nothing for the owner before stage 2a.
+- Next: stage 2a (effort high), from its pty test of `!` and `PreToolUse` and of `CLAUDE_ENV_FILE`; then 2b, 3 and 4a
+  in parallel on disjoint paths; 4b, 4c, 5, 6; 7 and 8 in parallel; one `/caw-merge` at the end. Merge
+  `origin/developer` into the branch (with `-m`) before each stage's tests; `session-names` changes the same files.

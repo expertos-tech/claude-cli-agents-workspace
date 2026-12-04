@@ -587,6 +587,44 @@ a tag não é feita por comando nenhum (`scripts/aiwp-gate.sh:840`, `901`; `rule
   (1) Entram `promote`, `bugfix`, `git-flow.json`, `git-flow.py`, `aiwp-flow.sh`, a facade e o hook de escrita: uma
   configuração não desliga uma proteção; (2) só os scripts e hooks; as skills configuráveis. Recomendado: (1).
 
+#### Decisões do dono (2026-12-04)
+
+O plano foi aprovado, com A-1 a A-13 e W-3 (a sessão nunca integra sem o `/merge` do dono).
+
+- E-1: absorver `release-main-sha-check` nas etapas 3, 4b, 4c, 5 e 8; o pedido vai para `done/` como incorporado
+  (etapa 8).
+- E-2: costura para `merge-queue`: trava por repositório e log agora; fila, BLOQUEIO e `/merge-sweep` no `merge-queue`
+  reescrito depois.
+- E-3: costura para a BR-20: uma entrada única "prova de produção de um repositório".
+- E-4: a liberação humana como o pedido diz, e "sem liberação na sessão" se o teste da etapa 2a mostrar o
+  `PreToolUse` disparando no `!`.
+- E-5 e E-6, nas palavras do dono: "Quando o humano chamar promote o framework só faz o trabalho de promover e criar
+  a tag, tudo com push do ambiente anterior, nada é apagado, merge do código com ff (esse tem que ser direto, não pode
+  falhar). Fez tudo, retorna: processo de promoção concluído, nome da tag e hash do commit. Se for uma sessão de
+  aplicação que vai pro Azure, ou AWS ou qualquer lugar, a sessão pega o resultado, apaga a branch de trabalho que já
+  subiu para developer e cria outra com o mesmo nome para executar o deploy. Se não for uma sessão de publicar uma
+  aplicação, a sessão indica que está concluída e termina." Daí:
+  - `/promote` só promove por fast-forward, cria a tag e faz o push do ambiente de destino e da tag; não apaga nada;
+    termina com "promoção concluída", o nome da tag e o sha do commit.
+  - Não há branch `deploy-qa/<versão>` nem `deploy-main/<versão>`: a decisão assumida do pedido sobre o nome da branch
+    de deploy (BR-4, última linha) cai. Numa sessão que publica uma aplicação, a sessão apaga a sua branch de trabalho
+    (já em `developer`) e cria outra de mesmo nome, no commit da tag, para o deploy, pelo mecanismo do projeto
+    (BR-22); essa branch não recebe código (BR-21).
+  - Este repositório não publica uma aplicação: depois de `/caw-promote`, a sessão diz que concluiu e termina; a
+    publicação aqui é a tag (`vX.Y.Z-rc.N` em qa, `vX.Y.Z` em produção), que é o que os instaladores leem. A sessão
+    não cria release do GitHub.
+  - A-13 cai (não há branch de deploy no remoto pelo fluxo).
+  - Decorrência assumida (A-14), que o dono pode derrubar: como o fast-forward "não pode falhar", o fluxo mantém sempre
+    a base de cima ancestral da de baixo (`main` ⊂ `qa` ⊂ `developer`). Cada descida (`fix-qa-<sha>/`,
+    `fix-main-<sha>/`) faz merge do commit `<sha>` da base de cima, que só traz a correção e o commit de versão
+    (BR-24), adaptando o conflito no destino; a primeira produção de uma `main` com código não homologado (BR-31)
+    junta a `main` à `rc` com uma árvore igual à da `rc` mais o commit de versão (comparação de árvores), sem
+    reescrever histórico, e só então a `main` anda por fast-forward. Um fast-forward impossível é um estado que não
+    bate com nenhum passo: para e vai ao dono (BR-28).
+- E-7: a branch da normalização sai do remoto, com o sha registrado; as tags de checkpoint seguem como registro.
+- E-8: entram no núcleo obrigatório `promote`, `bugfix`, `git-flow.json`, `git-flow.py`, `aiwp-flow.sh`, a facade e o
+  hook de escrita.
+
 #### Decisões assumidas (o dono pode derrubar)
 
 - A-1: Um `/caw-merge` só, no fim; as etapas são commits da mesma branch.
