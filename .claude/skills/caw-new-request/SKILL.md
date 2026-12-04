@@ -19,6 +19,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   committed only when the owner asks (`/caw-commit`).
 - The role of a separate Claude project (`rules/request-writing.md` "Role"): this session drafts at the repository
   root.
+- The `**Session:**` line: no product hook names the sessions here.
 
 ## Mapping
 
