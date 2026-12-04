@@ -63,8 +63,11 @@ test_the_climb_from_medium() {
   next_is "continue at medium" 0
   fail_at medium "round each line"
   next_is "continue at medium" 0
-  [ -f "$W/tmp/work/$WORK/attempts.md" ]; check "the counter file is written" $?
-  eq "its header" "| Item | Effort | Class | Cause | Approach | Result |" "$(head -1 "$W/tmp/work/$WORK/attempts.md")"
+  [ -f "$W/tmp/work/$WORK/attempts.json" ]; check "the counter file is written" $?
+  [ ! -e "$W/tmp/work/$WORK/attempts.md" ]; check "no markdown counter" $?
+  eq "it is the JSON counter" "1 medium failed" "$(python3 -I -c 'import json,sys
+d = json.load(open(sys.argv[1]))
+print(len(d["attempts"]), d["attempts"][0]["effort"], d["attempts"][0]["result"])' "$W/tmp/work/$WORK/attempts.json")"
   fail_at medium "round the total"
   next_is "subagent developer at high" 0
   fail_at high "use Decimal"
@@ -120,10 +123,12 @@ test_infrastructure_failures_are_not_counted() {
 test_a_repeated_approach_is_refused() {
   fixture
   fail_at medium "Round each line"
+  local before
+  before="$(cat "$W/tmp/work/$WORK/attempts.json")"
   at record "$WORK" "$ITEM" --effort high --cause "other" --approach "  round   EACH line " --result failed
   rc_is 2
   has "approach already tried"
-  eq "nothing more written" "3" "$(wc -l <"$W/tmp/work/$WORK/attempts.md" | tr -d ' ')"
+  eq "nothing more written" "$before" "$(cat "$W/tmp/work/$WORK/attempts.json")"
   at record "$WORK" test_tax_rate --effort medium --cause "c" --approach "round each line" --result failed
   rc_is 0
 }
@@ -177,7 +182,7 @@ test_max_is_refused() {
   rc_is 2
   at grant "$WORK" "$ITEM" max
   rc_is 2
-  [ ! -e "$W/tmp/work/$WORK/attempts.md" ]; check "nothing written" $?
+  [ ! -e "$W/tmp/work/$WORK/attempts.json" ]; check "nothing written" $?
 }
 
 test_refusals() {
@@ -187,11 +192,9 @@ test_refusals() {
   has "no work folder tmp/work/nope"
   at record ../.. "$ITEM" --effort medium --cause "c" --approach "a" --result failed
   rc_is 2
-  at record "$WORK" "a|b" --effort medium --cause "c" --approach "a" --result failed
+  at record "$WORK" "$ITEM" --effort medium --cause "" --approach "a" --result failed
   rc_is 2
-  has "must not hold a |"
-  at record "$WORK" "$ITEM" --effort medium --cause $'two\nlines' --approach "a" --result failed
-  rc_is 2
+  has "--cause is empty"
   at record "$WORK" "$ITEM" --effort medium --cause "c" --approach "a" --result maybe
   rc_is 2
   at record "$WORK" "$ITEM" --effort medium --cause "c" --approach "a" --result failed --class flaky
@@ -200,7 +203,7 @@ test_refusals() {
   rc_is 2
   at grant "$WORK" "$ITEM" high
   rc_is 2
-  [ ! -e "$W/tmp/work/$WORK/attempts.md" ]; check "nothing written" $?
+  [ ! -e "$W/tmp/work/$WORK/attempts.json" ]; check "nothing written" $?
   at grant "$WORK" "$ITEM" xhigh
   at grant "$WORK" "$ITEM" xhigh
   rc_is 2
@@ -223,12 +226,43 @@ test_show_prints_the_table() {
   has "test_tax_rate"
 }
 
+test_a_pipe_and_a_line_break_stay_one_row() {
+  fixture
+  at record "$WORK" "a|b" --effort medium --cause $'tax | rate\nper line' --approach $'split\r\nthe | total' \
+    --result failed
+  rc_is 0
+  has "recorded: a|b medium code failed"
+  at show "$WORK"
+  rc_is 0
+  eq "one row" "3" "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')"
+  has '| a\|b | medium | code | tax \| rate per line | split the \| total | failed |'
+  at show "$WORK" "a|b"
+  has 'tax \| rate per line'
+  at record "$WORK" "a|b" --effort medium --cause "c" --approach "SPLIT the | total" --result failed
+  rc_is 2
+  has "approach already tried"
+}
+
 test_a_broken_counter_file_fails() {
   fixture
-  printf '| Item | Effort | Class | Cause | Approach | Result |\n| %s | medium | code |\n' "$ITEM" >"$W/tmp/work/$WORK/attempts.md"
-  at next "$WORK" "$ITEM"
-  rc_is 1
-  has "attempts.md:2"
+  local file="$W/tmp/work/$WORK/attempts.json" bad before
+  for bad in '| Item | Effort |' '{"attempts": [' '[]' '{"attempts": {}}' '{"attempts": [], "x": 1}' \
+    '{"attempts": [{"item": "i"}]}' \
+    '{"attempts": [{"item": "i", "effort": "max", "class": "code", "cause": "c", "approach": "a", "result": "failed"}]}' \
+    '{"attempts": [{"item": "i", "effort": "low", "class": "code", "cause": 1, "approach": "a", "result": "failed"}]}'; do
+    printf '%s\n' "$bad" >"$file"
+    before="$(cat "$file")"
+    at next "$WORK" "$ITEM"
+    rc_is 1
+    has "attempts.json"
+    at show "$WORK"
+    rc_is 1
+    at record "$WORK" "$ITEM" --effort medium --cause "c" --approach "a" --result failed
+    rc_is 1
+    at grant "$WORK" "$ITEM" xhigh
+    rc_is 1
+    eq "the broken file is unchanged" "$before" "$(cat "$file")"
+  done
 }
 
 test_help_and_usage() {

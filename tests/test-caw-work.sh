@@ -1295,8 +1295,10 @@ test_close_refuses_what_would_be_lost() {
   rc_is 1
   has "commits not on the remote"
   printf 'notes\n' >"$R/tmp/work/$W/notes.txt"
+  printf '{"attempts": []}\n' >"$R/tmp/work/$W/attempts.json"
   run close "$W"
   has "notes.txt: not a clone made by open"
+  hasnt "attempts.json"
   [ -d "$C" ]; check "clone kept" $?
   run close bad
   rc_is 2
@@ -1311,11 +1313,13 @@ test_close_after_the_merge_deletes_the_remote_branch() {
   run open "$B"
   commit_in a.txt one
   merge_into_developer
+  # The effort-ladder counter is part of the work folder: no reason to refuse, deleted with it.
+  printf '{"attempts": []}\n' >"$R/tmp/work/$W/attempts.json"
   run close "$W"
   rc_is 0
   has "deleted on origin: $B"
   has "closed: tmp/work/$W"
-  [ ! -e "$R/tmp/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/tmp/work/$W" ]; check "folder removed, the counter with it" $?
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
   eq "developer kept" "$(git -C "$R" rev-parse developer)" "$(remote_sha developer)"
 }

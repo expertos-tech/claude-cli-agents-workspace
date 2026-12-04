@@ -64,11 +64,12 @@ Commands:
   push <work>/<clone>
         Pushes the branch now (what a failed automatic push left behind), with the pre-push checks.
   close <work> [--discard [--start-over]]
-        Deletes tmp/work/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in
-        the base of its source repo. Otherwise lists what would be lost and exits 1; --discard deletes anyway (the
-        remote branches stay). Before the folder goes, the Docker copy groups of every clone of the work are
-        destroyed (below), and its playgrounds are stopped and deleted (tmp/playground/<work>/); a refused close
-        destroys nothing.
+        Deletes tmp/work/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in the
+        base of its source repo, and the folder holds nothing else but the work's own files (gate-*.md, .gate-*,
+        .request, attempts.json, agent-*.compose.yaml, agent-*.ports.env). Otherwise lists what would be lost and exits
+        1; --discard deletes anyway (the remote branches stay). Before the folder goes, the Docker copy groups of every
+        clone of the work are destroyed (below), and its playgrounds are stopped and deleted (tmp/playground/<work>/); a
+        refused close destroys nothing.
         The request the work records (open --request): with --discard it moves back from custom/requests/doing/ to
         custom/requests/, committed by path in custom/ ("chore(requests): put back <name>") and pushed like open's.
         --start-over (with --discard: start the request again): the work branch of each clone is first deleted on its
@@ -995,9 +996,9 @@ delete_remote_branch() {
 }
 
 # close: delete a work folder when nothing in it would be lost: no change, stash or local commit off the remote in any
-# clone, every work branch in the base of its source repo, and nothing in the folder but clones and gate files. With
-# --discard the request the work records goes back to pending; with --start-over the remote work branches go first and
-# the request stays in doing/.
+# clone, every work branch in the base of its source repo, and nothing in the folder but clones, gate files and the
+# effort-ladder counter (attempts.json). With --discard the request the work records goes back to pending; with
+# --start-over the remote work branches go first and the request stays in doing/.
 cmd_close() {
   local work="" discard=0 start_over=0 entry clone src base branch problems="" clones rel="" name="" failed=0 file
   while [ $# -gt 0 ]; do
@@ -1013,7 +1014,7 @@ cmd_close() {
   [ -d "$work_root/$work" ] || die 1 "not found: tmp/work/$work"
   for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
     [ -e "$entry" ] || continue
-    case "${entry##*/}" in gate-*.md | .gate-* | .request | agent-*.compose.yaml | agent-*.ports.env) continue ;; esac
+    case "${entry##*/}" in gate-*.md | .gate-* | .request | attempts.json | agent-*.compose.yaml | agent-*.ports.env) continue ;; esac
     if [ ! -d "$entry/.git" ] || ! git -C "$entry" config --get aiwp.branch >/dev/null; then
       problems+="  ${entry##*/}: not a clone made by open"$'\n'
       continue

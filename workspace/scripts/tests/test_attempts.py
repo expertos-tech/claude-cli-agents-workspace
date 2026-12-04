@@ -7,6 +7,7 @@ are invented (billing-api).
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import tempfile
 import unittest
@@ -30,7 +31,7 @@ class Base(unittest.TestCase):
         self.root = self.tmp.name
         self.folder = Path(self.root, 'tmp', 'work', WORK)
         self.folder.mkdir(parents=True)
-        self.file = self.folder / 'attempts.md'
+        self.file = self.folder / 'attempts.json'
 
     def tearDown(self):
         """Removes the root."""
@@ -61,11 +62,18 @@ class Helpers(unittest.TestCase):
     """The pure helpers."""
 
     def test_clean(self):
-        """Spaces collapse; empty, a pipe and line breaks are refused."""
+        """Spaces and line breaks collapse, a pipe is kept; empty is refused."""
         self.assertEqual(at.clean('  round   each\tline ', 'x'), 'round each line')
-        for bad in ('', '   ', 'a|b', 'a\nb', 'a\rb'):
+        self.assertEqual(at.clean('a | b\r\nc\nd', 'x'), 'a | b c d')
+        for bad in ('', '   ', '\n'):
             with self.assertRaises(at.Refused):
                 at.clean(bad, 'x')
+
+    def test_cell(self):
+        """A pipe is escaped and line breaks become a space, so a row stays one line."""
+        self.assertEqual(at.cell('a|b\nc'), 'a\\|b c')
+        self.assertEqual(at.table_row(('a|b', 'low', 'code', 'x\ny', 'z', 'failed')),
+                         '| a\\|b | low | code | x y | z | failed |\n')  # fmt: skip
 
     def test_same_text(self):
         """Case and spaces aside."""
@@ -81,22 +89,30 @@ class Helpers(unittest.TestCase):
             at.effort('huge', 'x')
 
     def test_parse(self):
-        """Header, separator, blank and prose lines are skipped; a short or invalid row fails."""
-        text = (
-            '# Attempts\n\n' + at.HEADER + '| a | medium | code | c | x | failed |\n'
-            '| a | xhigh | - | the human | xhigh granted | granted |\n| :-: | --- | - | - | - | - |\ntext\n'
-        )
-        rows = at.parse(text, 'p')
+        """Attempts and the grant are read in order; empty is none; not JSON or the wrong shape fails."""
+
+        def attempt(**over):
+            """One attempt as the file holds it, with some keys overridden."""
+            return {**dict(zip(at.KEYS, ('a', 'medium', 'code', 'c', 'x', 'failed'))), **over}
+
+        grant = dict(zip(at.KEYS, ('a', *at.GRANT_ROW)))
+        rows = at.parse(json.dumps({'attempts': [attempt(cause='p|q'), grant]}), 'p')
         self.assertEqual([r[5] for r in rows], ['failed', 'granted'])
-        for bad in ('| a | medium | code |\n', '| a | max | code | c | x | failed |\n',
-                    '| a | medium | flaky | c | x | failed |\n', '| a | medium | code | c | x | maybe |\n',
-                    '|  | medium | code | c | x | failed |\n'):  # fmt: skip
-            with self.assertRaises(at.Failed):
-                at.parse(bad, '/r/tmp/work/w/attempts.md')
+        self.assertEqual(rows[0][3], 'p|q')
+        self.assertEqual(at.parse(' \n', 'p'), [])
+        self.assertEqual(at.parse(at.dump(rows), 'p'), rows)
+        for bad in ('{', '| a | medium |', '[]', '{"attempts": {}}', '{"attempts": [], "more": 1}',
+                    {'attempts': ['a']}, {'attempts': [{'item': 'a'}]}, {'attempts': [attempt(cause=1)]},
+                    {'attempts': [attempt(effort='max')]}, {'attempts': [attempt(**{'class': 'flaky'})]},
+                    {'attempts': [attempt(result='maybe')]}, {'attempts': [attempt(item=' ')]},
+                    {'attempts': [{**attempt(), 'extra': 'x'}]}):  # fmt: skip
+            text = bad if isinstance(bad, str) else json.dumps(bad)
+            with self.assertRaises(at.Failed, msg=text):
+                at.parse(text, '/r/tmp/work/w/attempts.json')
 
     def test_shown(self):
         """The path relative to the workspace root."""
-        self.assertEqual(at.shown(os.path.join('/r', 'tmp', 'work', 'w', 'attempts.md')), 'tmp/work/w/attempts.md')
+        self.assertEqual(at.shown(os.path.join('/r', 'tmp', 'work', 'w', 'attempts.json')), 'tmp/work/w/attempts.json')
 
     def test_step(self):
         """Every step of the ladder from rows alone."""
@@ -128,7 +144,8 @@ class Commands(Base):
         """2 failed: subagent at high; 2 more: ask; granted, 2 more: stop."""
         self.assertEqual(self.next_step(), (0, 'step: continue at medium'))
         self.fail_at('medium', 'round each line')
-        self.assertTrue(self.file.read_text().startswith(at.HEADER))
+        self.assertEqual(json.loads(self.file.read_text())['attempts'][0]['approach'], 'round each line')
+        self.assertFalse(Path(self.folder, 'attempts.md').exists())
         self.fail_at('medium', 'round the total')
         self.assertEqual(self.next_step(), (0, 'step: subagent developer at high'))
         self.fail_at('high', 'use Decimal')
@@ -139,7 +156,7 @@ class Commands(Base):
         self.fail_at('xhigh', 'tax per invoice')
         self.fail_at('xhigh', 'tax table')
         self.assertEqual(self.next_step(), (3, 'step: stop: write ## Stopped'))
-        self.assertEqual(self.file.read_text().count(at.HEADER), 1)
+        self.assertEqual(len(json.loads(self.file.read_text())['attempts']), 7)
 
     def test_started_high_and_human_xhigh(self):
         """Started at high: no subagent step; a human xhigh: 2 failed stop."""
@@ -191,7 +208,7 @@ class Commands(Base):
         self.assertIn('already granted', err)
 
     def test_record_refusals(self):
-        """max, an unknown result or class, a missing option, a pipe: exit 2 and nothing written."""
+        """max, an unknown result or class, a missing option, an empty text: exit 2 and nothing written."""
         base = ['record', WORK, ITEM, '--cause', 'c', '--approach', 'a']
         for extra in (
             ['--effort', 'max', '--result', 'failed'],
@@ -200,7 +217,7 @@ class Commands(Base):
             ['--effort', 'low'],
         ):
             self.assertEqual(self.run_main(*base, *extra)[0], 2, extra)
-        self.assertEqual(self.run_main('record', WORK, 'a|b', '--effort', 'low', '--cause', 'c', '--approach', 'a',
+        self.assertEqual(self.run_main('record', WORK, ITEM, '--effort', 'low', '--cause', ' \n', '--approach', 'a',
                                        '--result', 'failed')[0], 2)  # fmt: skip
         self.assertFalse(self.file.exists())
 
@@ -210,7 +227,7 @@ class Commands(Base):
             self.assertEqual(self.run_main('next', work, ITEM)[0], 2, work)
         os.symlink(self.folder, Path(self.root, 'tmp', 'work', 'linked'))
         self.assertEqual(self.run_main('show', 'linked')[0], 2)
-        os.symlink(Path(self.root, 'elsewhere.md'), self.file)
+        os.symlink(Path(self.root, 'elsewhere.json'), self.file)
         code, _, err = self.run_main('show', WORK)
         self.assertEqual(code, 2)
         self.assertIn('is a link', err)
@@ -236,8 +253,21 @@ class Commands(Base):
         self.assertIn('test_tax_rate', self.run_main('show', WORK)[1])
         self.assertEqual(self.run_main('show', WORK, 'test_none')[1], 'attempts: none\n')
 
+    def test_pipe_and_line_break_one_row(self):
+        """A | and a line break in a text are accepted; show prints one row, the | escaped."""
+        code, _, err = self.run_main(
+            'record', WORK, 'a|b', '--effort', 'low', '--cause', 'tax | rate\nper line', '--approach', 'x\r\ny',
+            '--result', 'failed',
+        )  # fmt: skip
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(self.file.read_text())['attempts'][0]['cause'], 'tax | rate per line')
+        code, out, _ = self.run_main('show', WORK, 'a|b')
+        self.assertEqual(
+            (code, out), (0, at.HEADER + '| a\\|b | low | code | tax \\| rate per line | x y | failed |\n')
+        )
+
     def test_unreadable_counter_fails(self):
-        """A folder in place of the file, bad bytes, a malformed row: exit 1."""
+        """A folder in place of the file, bad bytes, not JSON, the wrong shape: exit 1 and the file unchanged."""
         self.file.mkdir()
         self.assertEqual(self.run_main('show', WORK)[0], 1)
         code, _, err = self.run_main('record', WORK, ITEM, '--effort', 'low', '--cause', 'c', '--approach', 'a',
@@ -247,10 +277,15 @@ class Commands(Base):
         self.file.rmdir()
         self.file.write_bytes(b'\xff\xfe')
         self.assertEqual(self.run_main('next', WORK, ITEM)[0], 1)
-        self.file.write_text('| a | medium |\n')
-        code, _, err = self.run_main('next', WORK, ITEM)
-        self.assertEqual(code, 1)
-        self.assertIn('tmp/work/2026-12-02-billing/attempts.md:1', err)
+        for bad in ('| a | medium |\n', '{"attempts": [\n', '{"attempts": [{"item": "a"}]}\n'):
+            self.file.write_text(bad)
+            for argv in (('next', WORK, ITEM), ('show', WORK), ('grant', WORK, ITEM, 'xhigh'),
+                         ('record', WORK, ITEM, '--effort', 'low', '--cause', 'c', '--approach', 'a', '--result',
+                          'failed')):  # fmt: skip
+                code, _, err = self.run_main(*argv)
+                self.assertEqual(code, 1, (bad, argv))
+                self.assertIn('tmp/work/2026-12-02-billing/attempts.json', err)
+                self.assertEqual(self.file.read_text(), bad)
 
     def test_help_and_usage(self):
         """--help prints the reference; no argument or an unknown command is a usage error."""
@@ -282,7 +317,7 @@ class RootOption(Base):
             '--result', 'failed',
         )  # fmt: skip
         self.assertEqual(code, 0, err)
-        self.assertTrue(Path(other.name, 'tmp', 'work', WORK, 'attempts.md').is_file())
+        self.assertTrue(Path(other.name, 'tmp', 'work', WORK, 'attempts.json').is_file())
         self.assertFalse(self.file.exists())
 
     def test_root_option_refuses_a_missing_folder(self):

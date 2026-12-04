@@ -237,10 +237,19 @@ test_close_keeps_what_would_be_lost() {
   rm "$c/d.txt"
   git -C "$R/projects/app" fetch -q origin feat/sample-change
   git -C "$R/projects/app" merge -q --ff-only FETCH_HEAD
+  # The effort-ladder counter is part of the work folder; any other file that is no clone is still refused.
+  printf '{"attempts": []}\n' >"$R/tmp/work/$W/attempts.json"
+  printf 'notes\n' >"$R/tmp/work/$W/notes.txt"
+  run close "$W"
+  rc_is 1
+  has "notes.txt: not a clone made by open"
+  hasnt "attempts.json"
+  [ -f "$R/tmp/work/$W/attempts.json" ]; check "nothing deleted on a refusal" $?
+  rm "$R/tmp/work/$W/notes.txt"
   run close "$W"
   rc_is 0
   has "closed: tmp/work/$W"
-  [ ! -e "$R/tmp/work/$W" ]; check "folder deleted" $?
+  [ ! -e "$R/tmp/work/$W" ]; check "folder deleted, the counter with it" $?
   run open "$W" app
   rc_is 1
   has "already exists on the remote"

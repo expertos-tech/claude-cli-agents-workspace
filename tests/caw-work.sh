@@ -111,13 +111,13 @@ Commands:
         - anything else alone (documentation, translations, maintainers/, tests/check.sh): "nothing to publish".
         Prints each copy's ports and addresses and where the test installation is. Exit 1 when one failed.
   close <work> [--discard [--start-over]]
-        Fetches origin and refuses, listing what would be lost, when the work folder holds something that is not a
-        clone made by open, or a clone with files not committed, a stash, commits not on the remote, or its branch
-        not in origin/developer. Otherwise deletes tmp/work/<work>/ and then the remote work branch (git push
-        <clone's origin URL> --delete, from this repository). --discard deletes the folder anyway and leaves the
-        remote branch. The folder goes first, read-only files included (a test installation's: chmod -R u+rwX, no
-        symlink followed); the remote branch only once it is all gone, so a delete that fails exits 1, lists what is
-        left and leaves the remote branch and the clone to close again. Before
+        Fetches origin and refuses, listing what would be lost, when the work folder holds something that is not a clone
+        made by open or a file of the work (.request, attempts.json, agent-*), or a clone with files not committed, a
+        stash, commits not on the remote, or its branch not in origin/developer. Otherwise deletes tmp/work/<work>/ and
+        then the remote work branch (git push <clone's origin URL> --delete, from this repository). --discard deletes
+        the folder anyway and leaves the remote branch. The folder goes first, read-only files included (a test
+        installation's: chmod -R u+rwX, no symlink followed); the remote branch only once it is all gone, so a delete
+        that fails exits 1, lists what is left and leaves the remote branch and the clone to close again. Before
         the folder goes, the work's Docker copy groups are destroyed: the groups of its agent-*.compose.yaml files
         and the agent_ projects whose compose folder lies in a clone, by the label com.docker.compose.project and only
         when the name matches ^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$; a refused close destroys nothing.
@@ -1213,7 +1213,7 @@ cmd_close() {
     for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
       [ -e "$entry" ] || continue
       name="${entry##*/}"
-      case "$name" in agent-*.compose.yaml | agent-*.ports.env | agent-test-install.log | .request) continue ;; esac
+      case "$name" in agent-*.compose.yaml | agent-*.ports.env | agent-test-install.log | .request | attempts.json) continue ;; esac
       branch="$(clone_branch "$entry")" || { problems+="  $name: not a clone made by open"$'\n'; continue; }
       if ! fetch_origin "$entry"; then
         problems+="  $name: origin could not be fetched: what the remote has is unknown"$'\n'

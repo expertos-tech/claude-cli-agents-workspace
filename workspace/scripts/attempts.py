@@ -14,10 +14,11 @@ a checkout whose work folders live elsewhere, such as a maintenance repository. 
 <effort> is low, medium, high or xhigh; max is always refused. <class> is code (the default), infrastructure,
 service-down, resources or contradictory. An item is one failing check, test or finding.
 
-The counter is tmp/work/<work>/attempts.md under the workspace root (the folder above scripts/), a table with one row
-per attempt: | <item> | <effort> | <class> | <cause> | <approach> | <result> |, its header written when the file is
-new. It survives sessions; deleting the work folder (a start over) resets it. <work> must be an existing folder of
-tmp/work/. Spaces in <item> and the texts are collapsed; a | or a line break in them is refused.
+The counter is tmp/work/<work>/attempts.json under the workspace root (the folder above scripts/), written and read
+only by this script: {"attempts": [{"item", "effort", "class", "cause", "approach", "result"}, ...]}, one object per
+attempt, in order. It survives sessions; deleting the work folder (a start over) resets it, and close <work> deletes
+it with the folder. <work> must be an existing folder of tmp/work/. Spaces and line breaks in <item> and the texts
+are collapsed to one space; a | is kept (show escapes it as \\|, so each attempt stays one row of the table).
 
 record <work> <item> --effort <effort> --cause <text> --approach <text> --result failed|fixed [--class <class>]
         Appends one attempt, after it was made. Refused (exit 2): an approach already recorded for the item in a code
@@ -40,7 +41,8 @@ show <work> [<item>]
         attempts: none when there is no row.
 
 Writes only the counter file, under a lock, so two sessions never lose a row.
-Exit codes: 0 ok; 1 failed (the counter file cannot be read, written or parsed); 2 usage error or refused;
+Exit codes: 0 ok; 1 failed (the counter file cannot be read or written, or is not JSON of the shape above: nothing
+is written then); 2 usage error or refused;
 3 the stop of the ladder reached (next).
 Example: python3 -I -B scripts/attempts.py record 2026-12-02-billing test_invoice_total --effort medium \\
              --cause "rounding in tax" --approach "round per line" --result failed
@@ -49,19 +51,21 @@ Example: python3 -I -B scripts/attempts.py record 2026-12-02-billing test_invoic
 
 import argparse
 import fcntl
+import json
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_STOP = 0, 1, 2, 3
-FILE_NAME = 'attempts.md'
+FILE_NAME = 'attempts.json'
 EFFORTS = ('low', 'medium', 'high', 'xhigh')
 CLASSES = ('code', 'infrastructure', 'service-down', 'resources', 'contradictory')
 RESULTS = ('failed', 'fixed')
 GRANTED = 'granted'
 GRANT_ROW = ('xhigh', '-', 'the human', 'xhigh granted', GRANTED)
 COLUMNS = ('Item', 'Effort', 'Class', 'Cause', 'Approach', 'Result')
+KEYS = ('item', 'effort', 'class', 'cause', 'approach', 'result')
 HEADER = '| ' + ' | '.join(COLUMNS) + ' |\n| ' + ' | '.join('---' for _ in COLUMNS) + ' |\n'
 DEFAULT_START = 'medium'
 PER_STEP = 2
@@ -84,9 +88,7 @@ class Parser(argparse.ArgumentParser):
 
 
 def clean(text, what):
-    """The text with its spaces collapsed; refused when empty or holding a | or a line break."""
-    if '|' in text or '\n' in text or '\r' in text:
-        raise Refused(f'{what} must not hold a | or a line break')
+    """The text with its spaces and line breaks collapsed to one space; refused when empty."""
     collapsed = ' '.join(text.split())
     if not collapsed:
         raise Refused(f'{what} is empty')
@@ -121,35 +123,46 @@ def counter_path(root, work):
 
 
 def shown(path):
-    """The counter file's path as the messages name it: tmp/work/<work>/attempts.md."""
+    """The counter file's path as the messages name it: tmp/work/<work>/attempts.json."""
     return '/'.join(path.split(os.sep)[-4:])
 
 
 def parse(text, path):
-    """The rows of a counter file as 6-tuples, in order; header, separator and lines that are no row are skipped."""
+    """The attempts of a counter file as 6-tuples, in order; an empty file has none. Not JSON of the shape
+    {"attempts": [{<KEYS>: <text>}, ...]}, or an attempt that is not valid: Failed."""
+    if not text.strip():
+        return []
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise Failed(f'{shown(path)}: not valid JSON: {error}') from error
+    if not isinstance(data, dict) or set(data) != {'attempts'} or not isinstance(data['attempts'], list):
+        raise Failed(f'{shown(path)}: not a counter: expected {{"attempts": [...]}}')
     rows = []
-    for number, line in enumerate(text.splitlines(), 1):
-        line = line.strip()
-        if not line.startswith('|'):
-            continue
-        cells = tuple(c.strip() for c in line.strip('|').split('|'))
-        if cells == COLUMNS or all(set(c) <= set('-: ') for c in cells):
-            continue
-        if len(cells) != len(COLUMNS):
-            raise Failed(f'{shown(path)}:{number}: a row has {len(COLUMNS)} cells, this one {len(cells)}')
+    for number, entry in enumerate(data['attempts'], 1):
+        if not isinstance(entry, dict) or set(entry) != set(KEYS) or not all(isinstance(entry[k], str) for k in KEYS):
+            raise Failed(f'{shown(path)}: attempt {number}: expected the texts {", ".join(KEYS)}')
+        cells = tuple(entry[k] for k in KEYS)
         item, row_effort, row_class, _cause, _approach, result = cells
         if cells[1:] != GRANT_ROW and (
-            row_effort not in EFFORTS or row_class not in CLASSES or result not in RESULTS or not item
+            row_effort not in EFFORTS or row_class not in CLASSES or result not in RESULTS or not item.strip()
         ):
-            raise Failed(f'{shown(path)}:{number}: not a valid attempt: {line}')
+            raise Failed(f'{shown(path)}: attempt {number}: not a valid attempt: {json.dumps(entry)}')
         rows.append(cells)
     return rows
 
 
+def dump(rows):
+    """The text of a counter file holding the rows."""
+    attempts = [dict(zip(KEYS, r)) for r in rows]
+    return json.dumps({'attempts': attempts}, indent=2, ensure_ascii=False) + '\n'
+
+
 def read_rows(path):
-    """The rows of the counter file; none when it does not exist."""
+    """The rows of the counter file, read under a shared lock; none when it does not exist."""
     try:
         with open(path, encoding='utf-8') as handle:
+            fcntl.flock(handle, fcntl.LOCK_SH)
             return parse(handle.read(), path)
     except FileNotFoundError:
         return []
@@ -163,17 +176,19 @@ def item_rows(rows, item):
 
 
 def append_row(path, item, check, cells):
-    """Appends one row under an exclusive lock, after check(rows of the item) passes; writes the header first when
-    the file is new or empty."""
+    """Adds one attempt under an exclusive lock, after the file parses and check(rows of the item) passes; the file
+    is rewritten in place only then, so a broken or refused counter is left as it was."""
     try:
-        with open(path, 'a+', encoding='utf-8') as handle:
+        descriptor = os.open(path, os.O_RDWR | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o644)
+        with open(descriptor, 'r+', encoding='utf-8') as handle:
             fcntl.flock(handle, fcntl.LOCK_EX)
+            rows = parse(handle.read(), path)
+            check(item_rows(rows, item))
             handle.seek(0)
-            text = handle.read()
-            check(item_rows(parse(text, path), item))
-            line = '| ' + ' | '.join((item, *cells)) + ' |\n'
-            handle.write(line if text.strip() else HEADER + line)
+            handle.truncate()
+            handle.write(dump([*rows, (item, *cells)]))
             handle.flush()
+            os.fsync(handle.fileno())
     except (OSError, UnicodeDecodeError) as error:
         raise Failed(f'cannot write {shown(path)}: {error}') from error
 
@@ -264,6 +279,16 @@ def cmd_next(root, args):
     return code
 
 
+def cell(text):
+    """One cell of the table: line breaks and runs of spaces as one space, a | escaped as \\|."""
+    return ' '.join(text.split()).replace('|', '\\|')
+
+
+def table_row(row):
+    """One line of the table for one attempt."""
+    return '| ' + ' | '.join(cell(c) for c in row) + ' |\n'
+
+
 def cmd_show(root, args):
     """Prints the table of the work, or of one item."""
     path = counter_path(root, args.work)
@@ -273,7 +298,7 @@ def cmd_show(root, args):
     if not rows:
         print('attempts: none')
         return EXIT_OK
-    sys.stdout.write(HEADER + ''.join('| ' + ' | '.join(r) + ' |\n' for r in rows))
+    sys.stdout.write(HEADER + ''.join(table_row(r) for r in rows))
     return EXIT_OK
 
 
