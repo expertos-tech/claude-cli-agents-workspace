@@ -35,8 +35,8 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    0. `docker-network-guard`, first and alone, is in qa.
    1. Each request in its own session, never chained in one: `session-names` (`draft-prompt`, which changed the same
       files, is in qa) runs before or after `release-main-sha-check`, never at the same time (both change
-      `workspace/rules/skills/merge/SKILL.md`); `release-main-sha-check` before `merge-main-all-projects` (both
-      change "Release" of `/merge` and `/caw-merge`; without the first, the first `--main` runs with a known defect).
+      `workspace/rules/skills/merge/SKILL.md`); without `release-main-sha-check`, the first `--main` runs with a known defect.
+      `merge-main-all-projects` is absorbed into `git-flow-qa` (round 1) and does not run.
       `release-developer-moved` is in qa.
    2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
@@ -45,7 +45,7 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
    changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
-   `quality.md`).
+   `quality.md`); `git-flow-qa` last (it changes `/merge`, `/caw-merge`, the release and its proof).
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
    `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
 
@@ -57,11 +57,11 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | `session-names.md` | pending | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
-| 0 | `merge-main-all-projects.md` | pending | After `release-main-sha-check` (both change "Release" of `/merge` and `/caw-merge`); source: the owner, 2026-12-01: `/merge --main` with no project asks to release them all, `--all` skips the question, one project with pending work stops it; a script reads `projects/` and defines `<project>`; a recorded proof run (incorporates two requests now in `done/`; effort high) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at the end, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
+| 1 | `git-flow-qa.md` | pending | Last of round 1, after `release-main-sha-check`, `merge-queue` and `test-the-difference` (it changes `/merge`, `/caw-merge`, the release and its proof): the git flow `developer → qa → main` here and in the product, `/merge` with no parameter, `/promote`, `/bugfix`, facade, guard and hooks from one source of truth; absorbs `merge-main-all-projects` and `qa-validation-on-developer`, now in `done/`; design: `plans/git-flow-qa.md` (effort high) |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 
@@ -84,7 +84,6 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 | 2 | `gate-audit-gaps.md` | pending | Three decisions |
 | 2 | `aiwp-remove.md` | pending | Whether to build it |
 | 2 | `onboard.md` | pending | Four decisions; needs `rules`; design: `plans/distribution.md` |
-| — | `qa-validation-on-developer.md` | pending | The owner completes the design of `--qa` |
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
 | — | `colima-console-test-on-linux.md` | pending | Three decisions; a real Colima next to docker-ce on Linux to test the Colima console |
@@ -138,5 +137,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 | `done/release-tag-after-pull-request.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/execution-block-after-fixes.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/clone-path-findings-loop.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
-| `done/merge-project-name.md` | Not released on its own: incorporated into `merge-main-all-projects.md` |
-| `done/release-per-project-proof.md` | Not released on its own: incorporated into `merge-main-all-projects.md` |
+| `done/merge-project-name.md` | Not released on its own: incorporated into `merge-main-all-projects.md`, then into `git-flow-qa.md` |
+| `done/merge-main-all-projects.md` | Not released on its own: incorporated into `git-flow-qa.md` |
+| `done/qa-validation-on-developer.md` | Not released on its own: replaced by `git-flow-qa.md` |
+| `done/release-per-project-proof.md` | Not released on its own: incorporated into `merge-main-all-projects.md`, then into `git-flow-qa.md` |
