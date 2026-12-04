@@ -64,6 +64,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `git-flow.md` | pending | Last of round 1, after `release-main-sha-check`, `merge-queue` and `test-the-difference` (it changes `/merge`, `/caw-merge`, the release and its proof): the git flow `developer → qa → main` here and in the product, `/merge` with no parameter, `/promote`, `/bugfix`, facade, guard and hooks from one source of truth; absorbs `merge-main-all-projects` and `qa-validation-on-developer`, now in `done/`; design: `plans/git-flow.md` (effort high) |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
+| — | `ask-question-format.md` | pending | Every `AskUserQuestion` in the decision format: a hook in the product (workspace scope only) and, in a clone of this repository, a once-asked choice of root or global; one open question (the refusal against the closed list of `security.md`); effort high |
 
 ### Ready: findings of the reviews
 
