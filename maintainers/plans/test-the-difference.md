@@ -110,7 +110,8 @@ quando as entradas deles mudaram, como o `suite_inputs` do `check-workspace.sh`,
   mantém a regra 2 do dono: um arquivo grande que ninguém tocou não aparece.
 - O reviewer ganha a pergunta: "algum arquivo alterado mistura responsabilidades ou passou do limite?"
 - O aviso vai ao quadro de avisos (`fix`, `request`, `accept`), sem bloquear, como em `validators-warn-not-block`.
-- Os arquivos grandes que já existem viram aviso quando forem alterados. `workspace-import-modules` é o primeiro.
+- Os arquivos grandes que já existem viram aviso quando forem alterados. O primeiro é a divisão planejada do
+  `workspace-import.py`.
 
 ### 4.5 Deduplicação na manutenção
 
@@ -124,7 +125,9 @@ quando as entradas deles mudaram, como o `suite_inputs` do `check-workspace.sh`,
   `caw-check`, o "Prove each step" do `caw-request`, o `script-engineer.md` (dos dois lados, produto e manutenção) e a
   linha de lint de `.claude/rules/scripts.md`.
 - Os agentes de `.claude/agents/` repetem os de `workspace/rules/agents/` (`reviewer`, `verifier`, `script-engineer`,
-  `docs-writer`, `requirements-analyst`, `web-researcher`). Torná-los camadas é a D-6.
+  `docs-writer`, `requirements-analyst`, `web-researcher`). Eles viram camadas (D-6), com só o que difere do
+  produto, e uma execução real prova que cada subagente lê o arquivo do produto e segue todas as instruções dele que
+  se aplicam.
 
 ### 4.6 Memória do agente
 
@@ -141,7 +144,7 @@ request.
 | D-3 | Release "completa" por dependência desde a última tag, não toda suíte | decidida pelo dono |
 | D-4 | Regra de testes e limite de tamanho no `quality.md` do produto, aviso no gate e pergunta do reviewer | decidida pelo dono |
 | D-5 | Limpar a memória do agente depois do merge | decidida pelo dono |
-| D-6 | Os agentes de `.claude/agents/` também viram camadas sobre `workspace/rules/agents/`, estendendo a definição do ponteiro (`CLAUDE.md` "Layout") e o check `caw-layers` | assumida (recomendação); o dono pode tirar, é a etapa 5 sozinha |
+| D-6 | Os agentes de `.claude/agents/` também viram camadas sobre `workspace/rules/agents/`, estendendo a definição do ponteiro (`CLAUDE.md` "Layout") e o check `caw-layers` | decidida pelo dono (2026-12-04), com a prova por execução real de que o subagente carrega o arquivo do produto |
 | D-7 | Limite de 800 linhas, com testes, sem código gerado, aviso só para arquivo alterado | assumida; o dono pode mudar |
 | D-8 | A release ganha uma opção "continuar depois de falha" separada do `--all` | assumida |
 | D-9 | "Executar" é rodar o que mudou uma vez, no caminho principal, conforme "Verification mode" | assumida |
@@ -150,8 +153,8 @@ request.
 
 - `profiles` (em `doing/`) renomeia `implementer` e `test-engineer`, mexe nos agentes e cita o `quality.md`. Este plano
   roda depois do merge dele.
-- `import-workspace-code-folders` (em `doing/`) é a origem dos achados; `workspace-import-modules` (pronto) divide o
-  script e é o primeiro caso do limite.
+- `import-workspace-code-folders` (em `doing/`) é a origem dos achados; a divisão planejada do `workspace-import.py` é
+  o primeiro caso do limite.
 - `rules-size-budget` e `final-review`: este plano tira texto duplicado da manutenção. O texto que entra no produto
   fica no `quality.md`, que tem `paths:` e não carrega em toda sessão.
 
@@ -166,4 +169,4 @@ request.
 | --- | --- | --- |
 | 1 | `quality.md` do produto (fluxo, limite), aviso de tamanho e opção de release no `check-workspace.sh`, pergunta do reviewer | high (gate) |
 | 2 | Camada `.claude/rules/quality.md`, índice da sessão, remoção do texto duplicado, seleção por entrada no `tests/check.sh` | high (gate e hook) |
-| 3 | Release do `/caw-merge` sem `--all`, fixtures por entrada; D-6, se aprovada | high |
+| 3 | Release do `/caw-merge` sem `--all`, fixtures por entrada; os agentes como camadas (D-6), com a prova por execução real | high |

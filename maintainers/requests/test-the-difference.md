@@ -51,7 +51,9 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
   `.claude/rules/process.md` steps 4 and 5, `caw-check`, `caw-request`, the release of `caw-merge`, the
   `script-engineer` of both sides, the lint line of `.claude/rules/scripts.md`.
 - BR-6: Every agent of `.claude/agents/` with a product counterpart in `workspace/rules/agents/` becomes a layer over
-  it, the same way as skills and rules (assumed decision); `CLAUDE.md` "Layout" and the layer check cover agents.
+  it, the same way as skills and rules, holding only what differs from the product; `CLAUDE.md` "Layout" and the
+  layer check cover agents. A real subagent run proves that each layered agent loads its product file and follows
+  every instruction of it that applies, with the layer over it; an agent that does not load it fails the request.
 - BR-7: The pending requests that prescribe a whole suite or `--all` while implementing are adjusted, their text only,
   never run.
 
@@ -72,11 +74,14 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
 - AC-6: Given the maintenance after the change, when `tests/check.sh` runs, then the layer check passes with the new
   `quality.md` layer and the agent layers, fails on a layer missing one of its three sections, and the files of BR-5
   hold no test cadence of their own.
+- AC-7: Given each layered agent of `.claude/agents/`, when it runs as a subagent with a brief that needs an
+  instruction found only in its product file, then its result follows that instruction and the run shows the product
+  file was read; the Execution block records each run.
 
 ## 7. Out of scope
 
-- Splitting the large files that exist today: one request per file, when its warning appears
-  (`workspace-import-modules` is the first).
+- Splitting the large files that exist today: one request per file, when its warning appears (the planned split of
+  `workspace-import.py` is the first).
 - The coverage gate of 85%.
 
 ## 11. Steps and effort
@@ -87,23 +92,20 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
 | 2. The size warning in both gates and the release option of `check-workspace.sh`, with tests | high | the gate |
 | 3. `tests/check.sh` suites by input, the review fixtures by input at the release | high | the gate of the maintenance |
 | 4. The `quality.md` layer, the session index, the duplicated cadence removed, the release of `/caw-merge` | high | the release flow and the session index |
-| 5. The agents as layers, `CLAUDE.md` "Layout" and the layer check | high | a check script |
+| 5. The agents as layers, `CLAUDE.md` "Layout", the layer check, the real run of each agent | high | a check script |
 | 6. The pending requests aligned (BR-7), text only | low | text only |
 
 The subagents of each step run with the step's effort, passed in the call.
 
 ## Assumed decisions
 
-- Open: the agents of `.claude/agents/`. Decided: layers over the product's, as skills and rules (BR-6). Reason: the
-  same duplication the owner asked to remove; the owner named skills and rules, so this one can be dropped as step 5
-  alone.
 - Open: the size limit. Decided: 800 lines, tests included, generated code excluded, a warning only for a changed
-  file. Reason: the number of `workspace-import-modules`; only the difference is judged.
+  file. Reason: the owner accepted about 800 lines; only the difference is judged.
 - Open: how the release reports every check. Decided: an option of its own, apart from `--all`. Reason: `--all` also
   runs every suite, which BR-3 removes.
 - Open: "run" in the flow. Decided: what changed, once, on its main path, by "Verification mode". Reason: the owner's
   "executar" between compiling and the final tests.
-- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan brings only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs; AC-7 is the owner's. Reason: the plan brings only the rules.
 
 ## At the end
 
