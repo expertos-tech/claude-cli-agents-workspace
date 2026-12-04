@@ -43,8 +43,9 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    3. The first installation, then `/caw-merge --main`.
 1. **Round 1, the next release:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
-   `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0); `profiles`, after
-   `merge-queue` (both change `/merge` and `/caw-merge`).
+   `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
+   changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
+   `quality.md`).
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
    `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
 
@@ -60,7 +61,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
-| 1 | `profiles.md` | doing | After `merge-queue` (both change `/merge` and `/caw-merge`): one profile per run (developer, architect, qa, reviewer), the developer's effort ladder, qa and review with no context, mutation on the release difference, `/profile`, the rename in `aiwp update`; design: `plans/profiles.md` |
+| 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at the end, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 
@@ -93,6 +94,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
 | `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |
+| `qa/profiles.md` | this merge | All met: AC-1, AC-3 to AC-5 and AC-7 by headless runs in a test installation, AC-2, AC-6, AC-8 to AC-10 by the suites; AC-2's subagent brief by the rule text only |
 | `qa/docker-network-guard.md` | this merge | All proven: AC-3, AC-7 and AC-8 by real runs and the test installation, AC-1, AC-2, AC-4 to AC-6 by scenario tests with fakes (AC-2 also on this machine); AC-7 not run for real on macOS or arm64 |
 | `qa/draft-prompt.md` | this merge | Met: AC-1 and AC-2 by the suite and the session-title test; AC-3 to AC-9 by headless runs (AC-9 with `AGENTS.md` given to the session) |
 | `qa/custom-skeleton-requests-folder.md` | this merge | Met: by the scenarios of the `aiwp` suite and the test installation |

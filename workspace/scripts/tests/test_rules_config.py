@@ -11,6 +11,7 @@ import json
 import os
 import re
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -566,6 +567,166 @@ class EditTests(Base):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             self.assertEqual(rc.main(['--root', str(Path(self.tmp.name) / 'nothing'), 'show']), 2)
+
+
+class MigrateTests(Base):
+    """BR-8 of the request "profiles": migrate brings custom/rules-config.json to the renamed core agents, idempotently,
+    and never touches an own file."""
+
+    def setUp(self):
+        """A core that renamed implementer to developer and test-engineer to qa."""
+        super().setUp()
+        for name in ('developer', 'qa'):
+            self.root.write(f'rules/agents/{name}.md', f'---\nname: {name}\n---\n')
+
+    def run_main(self, *argv):
+        """Runs main() on this root; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = rc.main(['--root', str(self.root.base), *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def config_path(self):
+        """The configuration file."""
+        return self.root.base / rc.CONFIG
+
+    def snapshot(self):
+        """(bytes, inode, mtime) of the configuration file."""
+        path = self.config_path()
+        info = path.stat()
+        return path.read_bytes(), info.st_ino, info.st_mtime_ns
+
+    def test_old_names_take_the_new_ones_keeping_the_rest(self):
+        self.root.config(
+            {
+                'core': {
+                    'rules': {'exclude': ['frontend.md']},
+                    'agents': {'exclude': ['infra-engineer', 'test-engineer', 'implementer', 'other']},
+                },
+                'replace': {'review.md': 'review.md'},
+            }
+        )
+        self.config_path().chmod(0o600)
+        code, out, err = self.run_main('migrate')
+        self.assertEqual(code, 0)
+        self.assertEqual(err, '')
+        self.assertEqual(
+            self.root.read_config(),
+            {
+                'core': {
+                    'rules': {'exclude': ['frontend.md']},
+                    'agents': {'exclude': ['infra-engineer', 'qa', 'developer', 'other']},
+                },
+                'replace': {'review.md': 'review.md'},
+            },
+        )
+        self.assertIn('core.agents.exclude: "test-engineer" -> "qa"', out)
+        self.assertIn('core.agents.exclude: "implementer" -> "developer"', out)
+        self.assertIn('not committed: review and commit it in custom/', out)
+        self.assertEqual(self.config_path().stat().st_mode & 0o777, 0o600)
+        self.assertEqual([p.name for p in self.config_path().parent.iterdir()], ['rules-config.json'])
+        self.assertEqual(self.root.ws().excluded['agents'], ['infra-engineer', 'qa', 'developer'])
+
+    def test_second_run_changes_and_writes_nothing(self):
+        self.root.config({'core': {'agents': {'exclude': ['test-engineer']}}})
+        self.assertEqual(self.run_main('migrate')[0], 0)
+        before = self.snapshot()
+        time.sleep(0.01)
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_no_old_name_writes_nothing(self):
+        self.root.config('{"core": {"agents": {"exclude": ["qa"]}}}')
+        before = self.snapshot()
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_old_and_new_name_are_merged_with_a_warning(self):
+        self.root.config({'core': {'agents': {'exclude': ['qa', 'infra-engineer', 'test-engineer']}}})
+        code, out, err = self.run_main('migrate')
+        self.assertEqual(code, 0)
+        self.assertEqual(self.root.read_config()['core']['agents']['exclude'], ['qa', 'infra-engineer'])
+        self.assertIn('"test-engineer" merged into "qa"', out)
+        self.assertIn(
+            'warning: custom/rules-config.json: core.agents.exclude names both "test-engineer" and its new', err
+        )
+        before = self.snapshot()
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_an_own_agent_with_a_new_core_name_is_a_conflict_never_touched(self):
+        own = self.root.write('custom/my-rules/agents/qa.md', '---\nname: qa\n---\nmine\n')
+        self.root.config({'core': {'agents': {'exclude': ['test-engineer']}}})
+        info = own.stat()
+        code, _, err = self.run_main('migrate')
+        self.assertEqual(code, 0)
+        self.assertIn(
+            'warning: custom/my-rules/agents/qa.md has the name of the core agent "qa" now and no longer loads: '
+            'rename it',
+            err,
+        )
+        self.assertEqual(own.read_bytes(), b'---\nname: qa\n---\nmine\n')
+        self.assertEqual((own.stat().st_ino, own.stat().st_mtime_ns), (info.st_ino, info.st_mtime_ns))
+        self.assertEqual(self.root.read_config()['core']['agents']['exclude'], ['qa'])
+
+    def test_invalid_or_missing_configuration_writes_nothing(self):
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertFalse(self.config_path().exists())
+        for text in ('{"core": ', '[]', b'caf\xe9'):
+            with self.subTest(text=text):
+                if isinstance(text, bytes):
+                    self.config_path().write_bytes(text)
+                else:
+                    self.root.config(text)
+                before = self.snapshot()
+                code, out, err = self.run_main('migrate')
+                self.assertEqual((code, out), (0, ''))
+                self.assertIn('warning: custom/rules-config.json is not', err)
+                self.assertIn('not migrated', err)
+                self.assertEqual(self.snapshot(), before)
+
+    def test_a_wrong_shape_is_left_as_it_is(self):
+        self.root.config('{"core": {"agents": {"exclude": "test-engineer"}}}')
+        before = self.snapshot()
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_core_that_still_has_the_old_name_is_not_migrated(self):
+        self.root.write('rules/agents/test-engineer.md', '---\nname: test-engineer\n---\n')
+        self.root.config({'core': {'agents': {'exclude': ['test-engineer']}}})
+        self.assertEqual(self.run_main('migrate'), (0, '', ''))
+        self.assertEqual(self.root.read_config()['core']['agents']['exclude'], ['test-engineer'])
+
+    @unittest.skipIf(os.geteuid() == 0, 'root writes in every folder')
+    def test_a_folder_that_cannot_be_written_is_a_warning(self):
+        self.root.config({'core': {'agents': {'exclude': ['implementer']}}})
+        before = self.snapshot()
+        folder = self.config_path().parent
+        folder.chmod(0o555)
+        try:
+            code, out, err = self.run_main('migrate')
+        finally:
+            folder.chmod(0o755)
+        self.assertEqual((code, out), (0, ''))
+        self.assertIn('could not be written (PermissionError): not migrated', err)
+        self.assertEqual(self.snapshot(), before)
+
+    def test_own_item_paths_of_each_kind(self):
+        ws = self.root.ws()
+        own = Path(ws.own_dir)
+        self.assertEqual(rc.own_item_path(ws, 'rules', 'git.md'), str(own / 'git.md'))
+        self.assertEqual(rc.own_item_path(ws, 'skills', 'merge'), str(own / 'skills' / 'merge'))
+        self.assertEqual(rc.own_item_path(ws, 'agents', 'qa'), str(own / 'agents' / 'qa.md'))
+
+    def test_an_old_name_gets_a_hint(self):
+        self.root.config({'core': {'agents': {'exclude': ['test-engineer', 'implementer']}}})
+        text = self.warnings(self.root.ws())
+        self.assertIn(
+            'core.agents.exclude names "test-engineer", which is not in the core; ignored (renamed to qa; aiwp update '
+            'migrates it)',
+            text,
+        )
+        self.assertIn('(renamed to developer; aiwp update migrates it)', text)
 
 
 class LessonTests(Base):

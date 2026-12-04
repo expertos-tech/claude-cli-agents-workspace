@@ -85,7 +85,7 @@
 
 - Validation tools live in `docker/compose.yaml`, pinned by tag AND digest. Run them through `scripts/validate.sh`.
 - Adding a tool: verify the current release in its official registry, pin it per `rules/security.md` "Dependencies", wire it into `scripts/validate.sh`, document it in `docker/README.md`.
-- SonarQube (`docker/sonar/`, `scripts/sonar.sh`) is optional: only when the user asks (`/validate --sonar`), for maintainability signals (duplication, cognitive complexity, smells). It does not replace the coverage gate in `rules/quality.md`.
+- SonarQube (`docker/sonar/`, `scripts/sonar.sh`) is optional: only when the user asks (`/validate --sonar`) or the qa of a release uses it (`rules/quality.md` "QA"), for maintainability signals (duplication, cognitive complexity, smells). It does not replace the coverage gate in `rules/quality.md`.
 
 ## Local environment
 

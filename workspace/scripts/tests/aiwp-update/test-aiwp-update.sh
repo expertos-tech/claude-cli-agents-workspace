@@ -245,6 +245,85 @@ test_rollback_below_assisted_keeps_the_default_for_the_next_update() {
   content_is "$WS/.claude/pilot-mode" assisted
 }
 
+# --- update: the custom layer follows the renamed core agents (implementer -> developer, test-engineer -> qa)
+
+# Publishes release $1 on the test's remote, after main, with the real scripts/rules-config.py and rules/manifest.json
+# and the core agents named by the remaining arguments (only those).
+publish_agents() {
+  local version="$1" src="$T/src-$1" name
+  shift
+  rm -rf "$src"
+  git clone -q "$T/remote.git" "$src" && git -C "$src" checkout -q main || return 1
+  rm -rf "$src/workspace/rules/agents"
+  for name in "$@"; do fx_write "$src" "workspace/rules/agents/$name.md" "---
+name: $name
+---"; done
+  cp "$HERE/../../rules-config.py" "$src/workspace/scripts/rules-config.py"
+  cp "$HERE/../../../rules/manifest.json" "$src/workspace/rules/manifest.json"
+  printf '%s\n' "$version" >"$src/workspace/VERSION"
+  printf '# Changelog\n\n## [%s] - 2026-12-02\n\n- Agents: %s.\n' "$version" "$*" >"$src/workspace/CHANGELOG.md"
+  fx_commit "$src" "release $version"
+  git -C "$src" tag "v$version"
+  git -C "$src" push -q origin main "v$version"
+}
+
+# The excludes of core.agents in the workspace's custom/rules-config.json, comma-separated.
+agent_excludes() {
+  python3 -I -c 'import json, sys; print(",".join(json.load(open(sys.argv[1]))["core"]["agents"]["exclude"]))' \
+    "$WS/custom/rules-config.json"
+}
+
+test_update_migrates_the_renamed_agents_once_and_never_an_own_file() {
+  fixture
+  publish_agents 0.1.1 implementer test-engineer reviewer verifier || { check "publish v0.1.1" 1; return; }
+  setup_ws || return
+  [ "$(version_of "$WS")" = 0.1.1 ]; check "created at 0.1.1, with the old names" $?
+  printf '{"core": {"agents": {"exclude": ["test-engineer", "infra-engineer"]}}, "replace": {}}\n' \
+    >"$WS/custom/rules-config.json"
+  fx_write "$WS/custom" my-rules/agents/qa.md "---
+name: qa
+---
+mine"
+  fx_commit "$WS/custom" "own configuration"
+  local own_before commits
+  own_before="$(inode_mtime "$WS/custom/my-rules/agents/qa.md")"
+  commits="$(git -C "$WS/custom" rev-list --count HEAD)"
+  publish_agents 0.1.2 developer qa reviewer verifier || { check "publish v0.1.2" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has 'custom/rules-config.json: core.agents.exclude: "test-engineer" -> "qa"'
+  has "not committed: review and commit it in custom/"
+  has 'warning: custom/my-rules/agents/qa.md has the name of the core agent "qa" now and no longer loads'
+  has "updated: 0.1.1 -> 0.1.2"
+  [ "$(agent_excludes)" = "qa,infra-engineer" ]; check "qa excluded, the rest kept in order" $?
+  python3 -I -c 'import json, sys; sys.exit(json.load(open(sys.argv[1]))["replace"] != {})' "$WS/custom/rules-config.json"
+  check "the other fields kept" $?
+  absent "$WS/rules/agents/test-engineer.md"
+  present "$WS/rules/agents/qa.md"
+  [ "$(inode_mtime "$WS/custom/my-rules/agents/qa.md")" = "$own_before" ]; check "the own qa.md untouched" $?
+  content_is "$WS/custom/my-rules/agents/qa.md" "---
+name: qa
+---
+mine"
+  [ "$(git -C "$WS/custom" rev-list --count HEAD)" = "$commits" ]; check "nothing committed in custom/" $?
+  [ "$(git -C "$WS/custom" status --porcelain)" = " M rules-config.json" ]; check "the change left uncommitted" $?
+  # A second update (a later release, same names): the migration runs again and changes nothing.
+  local config_before
+  config_before="$(inode_mtime "$WS/custom/rules-config.json") $(cksum <"$WS/custom/rules-config.json")"
+  publish_agents 0.1.3 developer qa reviewer verifier || { check "publish v0.1.3" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "updated: 0.1.2 -> 0.1.3"
+  hasnt '-> "qa"'
+  hasnt "not committed"
+  has 'custom/my-rules/agents/qa.md has the name of the core agent "qa"'
+  [ "$(inode_mtime "$WS/custom/rules-config.json") $(cksum <"$WS/custom/rules-config.json")" = "$config_before" ]
+  check "the configuration is the same file after the second update" $?
+  [ "$(inode_mtime "$WS/custom/my-rules/agents/qa.md")" = "$own_before" ]; check "the own qa.md still untouched" $?
+}
+
 test_crash_mid_update_is_undone_by_the_next_run() {
   fixture
   setup_ws || return

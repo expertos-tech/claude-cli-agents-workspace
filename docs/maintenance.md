@@ -116,14 +116,20 @@ hooks, the installer, security and risky actions (`.claude/rules/models.md`); a 
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Gaps of a plan or request | `requirements-analyst` | claude-opus-5-5 | high |
-| Independent review | `reviewer` | claude-opus-5-5 | medium into `developer`, high into `main` ([reviews](#reviews)) |
+| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer`, high into `main` ([reviews](#reviews)) |
+| Implementation of a stage; the ladder's step for an item that failed twice | `developer` | claude-opus-5-5 | the stage's, `high` on the ladder |
+| Testing with no context: the suites against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
+| A design, a definition left open, the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
 | Docs in English | `docs-writer` | claude-sonnet-5-5 | medium |
 | The pt-BR and es translations, once per release | `docs-writer`, one call | claude-sonnet-5-5 | medium |
 | Running the suite, returning only result lines | `verifier` | claude-haiku-5-5 | low |
 | Official docs, versions, prices | `web-researcher` | claude-sonnet-5-5 | high |
 
-The default is no subagent. Subagents never commit or push: the main session does.
+The default is no subagent. Subagents never commit or push: the main session does. Each run works in one profile
+(`workspace/rules/models.md` "Profiles"): `/caw-request` as the developer, `/caw-new-request` as the architect,
+`/caw-merge` with the reviewer and, for code, the qa; `/caw-profile <profile> <task>` runs one task in one profile.
+The four agents of `.claude/agents/` are layers over the product's, checked by `tests/check.sh` (caw-layers).
 
 ## Where the work happens
 

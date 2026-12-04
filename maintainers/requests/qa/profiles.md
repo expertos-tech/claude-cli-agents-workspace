@@ -149,3 +149,50 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: acceptance criteria. Decided: AC-1 to AC-10, derived from the BRs. Reason: the plan brings the rules.
 - Open: the `Profile` column in this request. Decided: written, though `/caw-request` reads it only after step 3.
   Reason: the plan's preview of the steps.
+
+## Execution — 2026-12-02, merged into developer
+
+- **Done:** step 1 (BR on the profiles, the ladder and the rename): four profiles, `implementer` → `developer` and
+  `test-engineer` → `qa`, the architect and reviewer widened, "Profiles" and "Effort ladder" in `models.md`, the
+  weighing of a finding, the profiles the reviewer calls, the qa at the merge and the developer's answer in
+  `review.md` (3de51d8). Step 2: `quality.md` "QA", `qa-copy.py` and `sonar.sh check` (7dd56ce); the qa's BLOCKER
+  fixed (54dc0d4). Step 3: `/profile` and its shortcuts, the Profile column, `/new-request` as the architect,
+  `/request` as the developer with the loose request, `/merge` with the qa and the reviewer's own subagents
+  (4411c16). Step 4: `rules-config.py migrate` in `aiwp update` (5021e82). Step 5: the agent layers, caw-layers and
+  the `caw-profile` skills (c51c9dd). After the warnings board: the gate repeats failed suites at the end (91561c3),
+  `attempts.py` keeps the ladder (6c5e95e), method-level mutation scope and more env isolation in `qa-copy.py`
+  (dc10d17), screen checks only on a local browser (7b7ee23); changelogs (792c257).
+- **Decisions:** started before `merge-queue`, out of the README order, by the owner's choice, merging `developer`
+  into the branch before each test (it never moved). The ladder's counter is kept only through `attempts.py`
+  (`--root` for the maintenance): only code failures count, a repeated approach is refused, the grant of `xhigh` is
+  a row. mutmut is scoped by mutant-name globs of the changed functions and methods; PIT by the changed classes with
+  their unchanged methods in `excludedMethods`, since free PIT has no include-methods or line option and line level
+  needs a paid plugin, never used.
+- **Deviations:** beyond the request, `attempts.py` (a script for the ladder of BR on the counter) and the rule that a
+  screen check runs only on a browser of this computer (from W-3, below).
+- **Done when:** AC-1, AC-3, AC-4, AC-5 and AC-7 by headless runs in a test installation (AC-4: the loose request's
+  file with 7 BR and 7 AC committed before the first code change; AC-5: the qa ran on a code merge with no summary of
+  the developer in its brief, not on a README-only merge, with the reason in the summary; AC-7: the reviewer called
+  its own qa and cited it, and a disputed finding showed both positions). AC-2: the climb, the infrastructure
+  failure not counted, the stop with exit 3 and the count kept by a new process by the `attempts` suites; the
+  subagent at `high` receiving the attempts in its brief by the rule text, not by a run. AC-6 by the `qa-copy`
+  suites (only the changed code in scope, the clone unchanged by verify). AC-8 by the `sonar` suite (exit 4, the
+  `sysctl` command, nothing changed). AC-9 by the `rules-config` and `aiwp-update` suites. AC-10 by caw-layers and
+  its tests. Step 6's Claude in Chrome in a subagent: a local page opened and read by a subagent on this computer's
+  browser.
+- **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending` passed (repo-terms skipped: no terms
+  list); `/caw-test-install` every check PASS (step 4).
+- **Warnings:** W-1 (mutmut and PIT scoped to whole modules and classes) fix in dc10d17; W-2 (the ladder proven only
+  by text) fix in 6c5e95e; W-3 (screens unreachable from the browser) disputed by the owner and tested: the session
+  used a browser of another computer, so not a limit of the product; replaced by the rule of 7b7ee23; W-4 (a venv
+  made through a link, conda, bytecode in the copy) fix in dc10d17.
+  The merge's warnings board (the qa and the review, both APPROVED_WITH_WARNINGS, no BLOCKER): W-1 (a request file
+  with no BR/AC read as a loose request) fix: a loose request is one with no request file, as BR-4 says, in 05f6045; W-2
+  (`quality.md`'s "2 attempts, then stop" next to the ladder) fix: it follows the ladder, in 6434fc1; W-3 (the maintenance qa ran
+  the clone's `qa-copy.py`, which refuses) fix: the root's script, in 3760baf; W-4 (mutation scope from the repository top only)
+  fix: `scope --path <folder>`, and no eligible change is N/A while a run with no mutant on eligible code is a
+  WARNING, in e1394bd; W-5 (caw-layers passed with a profile agent layer deleted) fix in 37ed721; W-6 (the reviewer's developer subagent
+  guarded only by the rule) accept: the rule stays, no added cost for a hypothetical failure; W-7 (no test of the
+  suites repeated at the end of the gate) fix in 86ca32b.
+- **Left:** a function where lines were only deleted is out of mutmut's scope; PIT may mutate more than the change
+  (lambdas of unchanged methods, inner and `FileKt` classes), never less.

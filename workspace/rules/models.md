@@ -5,7 +5,7 @@
 - Allowed: `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. The main session and `CLAUDE_CODE_SUBAGENT_MODEL` follow the `opus` alias. Agent files use the full ids; a call that accepts only aliases uses `opus`, `sonnet`, `haiku`.
 - Fable: only the human activates it, in the main session, through `/model`. Never select or start it on your own, never as a fallback, never in a skill or agent file. A subagent runs on it only when the human expressly asks for one with Fable and an effort; the hook then asks the human to confirm.
 - `rules/agents/settings.json` starts every session on `opus` with effort `medium`. The `PreToolUse` hook `scripts/guard-subagent-model.sh` denies a fork and a model outside the list, asks on Fable, and sets `opus` on a call that would inherit.
-- The goal is the correct result at the lowest cost that keeps it. A model or an effort above the default of the table needs the human's approval; no rule or skill uses an effort above `high`.
+- The goal is the correct result at the lowest cost that keeps it. A model or an effort above the default of the table needs the human's approval; no rule or skill uses an effort above `high`, but `xhigh` of the effort ladder ("Effort ladder"), which the human grants at that moment. Never `max`.
 - Model unavailable: fall back only inside the allowed list, and say so in the delivery summary.
 
 ## Skills
@@ -17,9 +17,9 @@
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Functional gaps of a request | `requirements-analyst` | claude-opus-5-5 | high |
-| A hard-to-reverse architecture decision | `architect` | claude-opus-5-5 | high |
-| Implementation and refactoring | `implementer` | claude-opus-5-5 | high |
-| Tests for acceptance criteria with none | `test-engineer` | claude-opus-5-5 | medium |
+| A solution design, a definition left open, a hard-to-reverse decision; the rules of a loose request | `architect` | claude-opus-5-5 | high |
+| Implementation, refactoring and the tests of what it touched; the ladder's step at `high` | `developer` | claude-opus-5-5 | high |
+| Testing with no context: the tests against the rules, mutation, Bruno, Sonar, screens | `qa` | claude-opus-5-5 | high |
 | Merge review (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer`, `high` into `main` (release, hotfix) |
 | Return review after fixes (`rules/review.md`) | `reviewer`, two in parallel | claude-opus-5-5 | `high` focused on the findings, `medium` light on the whole range |
 | Code search, locating reuse | `code-explorer` | claude-sonnet-5-5 | medium |
@@ -30,10 +30,54 @@
 | Running checks and returning only the result lines | `verifier` | claude-haiku-5-5 | low |
 | The four analysts of `/normalize-projects` (read only) | `code-explorer` | claude-opus-5-5 (`model: opus` in the call) | high |
 
+## Profiles
+
+Each run works in one profile: `developer`, `architect`, `qa` or `reviewer` (their files in `rules/agents/`). A profile
+sets behavior, responsibilities and skills, never the model, and lasts for the task, not for the rest of the session.
+
+- One run, one profile; another profile enters only as a subagent, with a brief that carries none of the run's
+  context. The main session runs its profile on its own model; a subagent keeps the table above.
+- By skill: `/draft-prompt` none (it only organizes); `/new-request` the architect; `/request` the developer, following
+  the `Profile` column of "Steps and effort" (none: the developer); `/merge` orchestrates, and its review is the
+  reviewer's (`rules/review.md`); `/profile <profile> <task>` the profile given, for that task only.
+- The qa and the reviewer never change what they judge: a BLOCKER they find goes back to the developer; a WARNING goes
+  to the warnings board (`rules/git.md` "Waves").
+- The specialist agents (`script-engineer`, `infra-engineer`, `docs-writer`, `code-explorer`, `verifier`,
+  `web-researcher`, `requirements-analyst`) are no profiles: they stay as the table says.
+
+## Effort ladder
+
+The developer's effort for an item that does not get fixed. An item is one failing check, test or finding.
+
+| Step | Rule |
+| --- | --- |
+| Start | The effort in effect (`medium` by default). Started at `high` or above: no step to `high` |
+| 2 failed fix attempts of the item | A `developer` subagent at `high`; its brief carries the item and each attempt, with its cause and its change of approach |
+| 2 more failed | Stop and ask the human for `xhigh` |
+| `xhigh` granted, 2 more failed | Stop for good: the evidence and the approaches tried go into the request's `## Stopped` section (`rules/git.md` "Waves") |
+| `max` | Never through the ladder |
+
+- Each attempt changes its approach; never the same strategy again.
+- The counter belongs to the item, whatever the session, context or subagent: `tmp/work/<work>/attempts.md`, kept
+  only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in
+  effect>` says the step; after it, `record <work> <item> --effort <e> --cause <c> --approach <a> --result
+  failed|fixed [--class ...]` (a repeated approach is refused); the human's grant of `xhigh`, `grant <work> <item>
+  xhigh`; exit 3 is the stop. A work with no folder (no clone): the request's file, under `## Attempts`, by hand.
+  Starting the request over deletes the work folder, and so the counter; a stop copies `show <work> <item>` into
+  `## Stopped`.
+- No attempt is counted for a failure of infrastructure, a service down, a lack of resources or a contradictory
+  requirement: they follow `rules/quality.md` "Tests" (their class and evidence, never a change of the code to get
+  around them).
+- The stop at the third return review (`rules/review.md` "The return review") holds, and the ladder never gets around
+  it: the first limit reached stops the flow.
+- A delegated mechanical action (a suite, a script, a large search) runs at `low`, with the exact command in its brief,
+  as the `verifier` does. Reading a file is never delegated.
+- An effort the human gives (in the request or with `/effort`) wins over the ladder.
+
 ## Effort of a step
 
 - A request that gives an effort per step ("Steps and effort", or an `**Effort:**` line): at the start of each step, say in one line the effort it asks for. The human sets the session's level with `/effort`; do not wait for it.
-- Pass the effort of the step in every subagent call of that step. It replaces the default of the table above for that call. Two roles keep their own: `verifier` at `low`, with the exact command in its brief, and `reviewer` by `rules/review.md` ("When" and "The return review").
+- Pass the effort of the step in every subagent call of that step. It replaces the default of the table above for that call. Two roles keep their own: `verifier` at `low`, with the exact command in its brief, and `reviewer` by `rules/review.md` ("When" and "The return review"). A step's `Profile` column names who runs it (`rules/skills/request/SKILL.md`).
 - No effort given: the defaults of the table.
 
 ## When to delegate

@@ -101,6 +101,10 @@ folder above with .aiwp/manifest.json).
                 history (a prompt log record in logs/prompts/, or anything in projects/ but README.md) gets the
                 default pilot mode auto in .claude/pilot-mode, when that file does not exist yet; a new workspace
                 has no such file and starts in assisted (scripts/pilot-mode.sh --help).
+                Then the custom layer is brought to the names of the new core (scripts/rules-config.py migrate): in
+                custom/rules-config.json an exclude of a renamed core agent (implementer, test-engineer) takes its
+                new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
+                nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
                 <folder>: update only that workspace, without asking which. --all: every registered workspace,
                 without asking; pinned ones are left as they are, and one where claude is running is skipped unless
                 --force. With no terminal, give --all or a folder. Updating a workspace clears its pin.
@@ -1141,6 +1145,7 @@ sync_core() {
   rm -f "$WS/.aiwp/journal" "$WS/.aiwp/pin"
   prune_backups
   keep_auto_pilot "$old" "$new"
+  migrate_custom
   changes="$(awk -F'\t' '{ n[$1]++ } END { printf "%d changed, %d added, %d removed", n["write"] + n["chmod"], n["add"], n["remove"] }' "$plan")"
   echo "updated: $old_version -> $new_version ($changes); backup in .aiwp/backup/$old_version/"
   SYNC_RESULT="updated $old_version -> $new_version"
@@ -1198,6 +1203,17 @@ keep_auto_pilot() {
   else
     echo "warning: could not write .claude/pilot-mode; sessions start in assisted until /pilot auto" >&2
   fi
+}
+
+# Brings the custom layer of $WS to the names of the core just installed: runs that core's scripts/rules-config.py
+# migrate (the renamed core agents in custom/rules-config.json; a warning for an own item with a new core name, never
+# touched), and shows its output. A core whose script has no migrate command runs nothing. A failure is a warning,
+# never a failed update; a rollback does not reverse it. Nothing is committed in custom/.
+migrate_custom() {
+  local script="$WS/scripts/rules-config.py"
+  [ -f "$script" ] && grep -q "'migrate'" "$script" 2>/dev/null || return 0
+  python3 -I -B "$script" --root "$WS" migrate 8>&- 9>&- ||
+    echo "warning: scripts/rules-config.py migrate failed; custom/rules-config.json may still name an old core agent (python3 -I -B scripts/rules-config.py migrate)" >&2
 }
 
 # The default pilot mode of a workspace rolled back below /pilot assisted: when the rollback brings the core from one

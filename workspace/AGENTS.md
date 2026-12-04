@@ -28,6 +28,7 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 
 - A question or read-only work: answer it. Nothing is opened.
 - A change to a project or a POC: in a clone, `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<slug> <repo>` (`rules/git.md` "Work area"). Tell the human the clone's path, and work only there. Inside a clone everything is allowed with no question: `guard-bash` approves a command line that stays in one clone (its paths included) and reaches no remote system, edits of `tmp/work/` and the border commands of `aiwp-cmds.sh` are allowed, and each commit reaches the remote by itself. Leaving the clone falls back to the permission mode.
+- A change to a project or a POC asked with no request file (a loose request): before the first change, write it to `custom/requests/<yyyy-mm-dd>-<kebab-slug>.md` (never overwriting: `-2`, `-3`) with a "Requested" section holding the human's words, and have an `architect` subagent (effort `high`; its brief: those words and that path only) write its business rules and acceptance criteria there (`templates/request.md`). Show them to the human, then open the clone with `--request <file>` and go on without waiting: they reach the closing board. The session runs it as the developer (`rules/models.md` "Profiles").
 - A question shows one thing: run everything allowed first; what needs authorization runs alone, in its own call, after one line saying what it asks. `guard-bash` refuses with "run it alone" a line it would ask about that holds other commands.
 - A project or POC without the marker, or out of date (the hook, `open` and the gate say so; `rules/rules.md` "Workspace projects"): tell the human and ask for authorization to run `/normalize-projects <project>`. Refused: go on with the request; never block it.
 - `projects/` stays on `developer` and changes only through the gate: `/merge` when the work is ready (`rules/git.md` "Gate"). `main` moves only by `/merge --main <project>` (a new version: its CHANGELOG dated and a `vX.Y.Z` tag, through `aiwp-cmds.sh release`) and by `/merge --hotfix <project> <description>` (an error in production: a patch from `main`, then merged down into `developer`), and Terraform applies only by `aiwp-cmds.sh apply`, both on the human's explicit request.
@@ -71,7 +72,7 @@ Read one of these only when the task needs it.
 | `rules/git.md` | opening a clone, a commit, the gate, a release, a Terraform apply, or closing a wave |
 | `rules/review.md` | the review of the gate, or doing one |
 | `rules/security.md` | deciding whether a finding or a check is a refusal or a warning ("Hard rules", "Warnings") |
-| `rules/models.md` | delegating to a subagent |
+| `rules/models.md` | delegating to a subagent; a fix that failed twice ("Effort ladder") |
 | `rules/rules.md` | creating, bringing in or normalizing a project or POC, choosing a port, a layout or a technology |
 | `rules/machine-load.md` | a task heavy on CPU or GPU (graphics, 3D rendering) |
 | `templates/request.md`, `rules/request-writing.md` | writing a functional request |

@@ -33,8 +33,31 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
   Report each defect as BLOCKER or WARNING ("Findings"), with path:line.
   ```
 
-- The reviewer never edits, and never re-runs a check that passed on the tree it reviews.
+- The reviewer never edits, and never re-runs a check that passed on the tree it reviews. Nothing with valid evidence for the same state of code, configuration and environment runs again (the check ledger, `rules/scripts.md`).
+- The `qa` of the merge ("QA at the merge") runs before the review; its result goes into the reviewer's brief as evidence, never as a verdict.
 - A release also checks the CHANGELOG against question 1 (an entry with no change behind it, a change a user would notice with no entry). A hotfix goes to production: every change beyond the error described is a BLOCKER, even when it is right, and so is a cherry-picked commit that depends on anything not on `main`.
+
+## Profiles the reviewer calls
+
+- A proof the reviewer needs and cannot read from the code: it calls the `qa`, the `developer` (to show a fix is possible, in a temporary copy of the clone, discarded after; never in the clone) or the `architect`, in a subagent of its own. Its brief carries the request's rules and criteria, the range and the paths, the question, and none of the reviewer's context or conclusions.
+- The limits of `rules/models.md` hold for them: at most 4 subagents at once in all, in every call the model of the profile's row in `rules/models.md` "Subagents" and an explicit effort, the `guard-subagent-model` hook. A `qa` the reviewer calls calls no other profile.
+- The verdict cites each result it relies on; the subagent's finding is weighed like the reviewer's own ("Findings").
+
+## QA at the merge
+
+The `qa` profile (`rules/agents/qa.md`) tests with no context: its brief carries the business rules and acceptance criteria of the request, how to run, the addresses of the Docker copy, the range and the paths, never the developer's summary, tests or claims. It returns results and evidence, never a fix.
+
+| Merge | When the qa runs | What it does |
+| --- | --- | --- |
+| Into `developer` | The range changes code with business rules or their tests; never for documentation or configuration only | Reads whether the tests protect the changed rules (the AC-n → test list). No mutation |
+| Into `main` (release) | The release holds such code | Mutation testing on the most important business rules of the release's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
+
+- The summary of the merge says whether the qa ran, and why or why not.
+- What the qa finds follows the levels of "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board.
+
+## The developer's answer
+
+The developer (the session of `/merge`) answers each BLOCKER: `fix`, or `dispute` with evidence (a test, a `path:line`, the request's text). A dispute goes to the human with both positions, and the human decides; a finding is never dropped in silence.
 
 ## The return review
 
@@ -60,6 +83,7 @@ After the fixes of a review's BLOCKERs, the same at a merge into `developer` and
 - WARNING: everything else. A best practice, a hardening idea, a deliberate-escape scenario, a proof the request leaves for later, a check that only makes the validation slower (a mandatory review or check that must run is never a defect of the delivery). It never returns the branch and never opens a round: it goes to the warnings board of the merge, once, and the human decides (`/merge`).
 - Not a finding: what the human authorized (the brief's authorizations), and a finding the human already decided in an earlier round (an accepted risk, a warning answered). Never repeat one.
 - A finding is not accepted only because it came. Check why the code is that way. Still disagree: give the human both positions and let the human decide.
+- Weighing a finding: its probability, its technical and business impact, the concrete evidence, the requirements, the real conditions of use, and the cost of not fixing it. A theoretical possibility is a WARNING. A rare case with a concrete scenario and a severe impact (data loss, a vulnerability, a duplicated financial operation, a serious compromise) is a BLOCKER, within the items above (a correctness defect, a security risk a mistake reaches): the list stays closed.
 - Never report style the formatter fixes. Never praise.
 
 ## Report format

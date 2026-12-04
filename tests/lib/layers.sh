@@ -98,6 +98,50 @@ check_rule_layers() {
   return "$bad"
 }
 
+# The agents of the profiles (workspace/rules/models.md "Profiles"): each one of .claude/agents/ must be a layer over
+# its product agent.
+CAW_PROFILE_AGENTS="developer architect qa reviewer"
+
+# Checks the maintenance agents of <repo> that are layers over a product agent. An agent .claude/agents/<name>.md whose
+# body starts with "@<path>" is a layer: the path must be exactly workspace/rules/agents/<name>.md (no ".."), that
+# file must exist, and the body must hold the sections "Mapping" and "CAW rules". A profile agent
+# ($CAW_PROFILE_AGENTS) with a product counterpart and no "@" line fails: it must be a layer; one whose product
+# counterpart exists and whose layer is missing fails too. Another agent with no "@" line passes untouched.
+check_agent_layers() {
+  local repo="$1" file name label product body first target bad=0
+  for file in "$repo"/.claude/agents/*.md; do
+    [ -f "$file" ] || continue
+    name="$(basename "$file" .md)"
+    label=".claude/agents/$name.md"
+    product="workspace/rules/agents/$name.md"
+    body="$(layer_body "$file")"
+    first="$(layer_first_line <<<"$body")"
+    if [ "${first:0:1}" != "@" ]; then
+      if [[ " $CAW_PROFILE_AGENTS " == *" $name "* ]] && [ -f "$repo/$product" ]; then
+        echo "  $label: must be a layer: the first line of its body must be @$product"
+        bad=1
+      fi
+      continue
+    fi
+    target="${first#@}"
+    if [ "$target" != "$product" ] || [[ "$target" == *..* ]]; then
+      echo "  $label: the target of its @ line must be $product: ${target:-<empty>}"
+      bad=1
+    elif [ ! -f "$repo/$target" ]; then
+      echo "  $label: the product agent of the layer is gone: $target"
+      bad=1
+    fi
+    layer_sections "$label" "$body" "## Mapping" "## CAW rules" || bad=1
+  done
+  for name in $CAW_PROFILE_AGENTS; do
+    if [ -f "$repo/workspace/rules/agents/$name.md" ] && [ ! -f "$repo/.claude/agents/$name.md" ]; then
+      echo "  .claude/agents/$name.md: missing: the layer over workspace/rules/agents/$name.md"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
 # Checks the session index of <repo>, .claude/session-index.md, a layer over the product's index: it must exist, the
 # first line of its body must be "@workspace/AGENTS.md", and it must hold the sections "Ignore from the product
 # index", "Mapping" and "CAW index" (tests/caw-session-index.py reads them).
@@ -185,12 +229,14 @@ sys.exit(1)
   return 1
 }
 
-# Checks every maintenance layer of <repo>: the skills, the rules, the boxes, the session index and its hook.
+# Checks every maintenance layer of <repo>: the skills, the rules, the agents, the boxes, the session index and its
+# hook.
 # Returns 1 when any has a problem.
 check_caw_layers() {
   local repo="$1" bad=0
   check_skill_layers "$repo" || bad=1
   check_rule_layers "$repo" || bad=1
+  check_agent_layers "$repo" || bad=1
   check_assisted_layer "$repo" || bad=1
   check_session_index "$repo" || bad=1
   check_session_hook "$repo" || bad=1

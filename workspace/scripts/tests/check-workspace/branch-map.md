@@ -1,6 +1,6 @@
 # Branch map of check-workspace
 
-`rules/quality.md` "Tests": no bash tool measures branches, so `test-engineer` lists each decision and error path with its test, and `reviewer` checks the list. Rows go by function name, so they survive edits.
+`rules/quality.md` "Tests": no bash tool measures branches, so the `developer` lists each decision and error path with its test, and `reviewer` checks the list. Rows go by function name, so they survive edits.
 
 - Script: `scripts/check-workspace.sh`. Tests: `scripts/tests/check-workspace/test-check-workspace.sh`.
 - Every test name exists as a function in that file.

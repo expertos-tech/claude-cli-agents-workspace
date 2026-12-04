@@ -66,6 +66,16 @@ Read that file in full and follow it as the procedure, with the sections below o
   pending by `bash tests/caw-work.sh close <work> --discard` (the reverse commit). A stage that stops writes its
   `## Stopped` section in the clone, in `maintainers/requests/doing/<name>`, committed there; the file stays in
   `doing/`.
+- A loose request (no request file: typed in the conversation):
+  here it never goes through `start`, which needs the file on `origin/developer`. Before any change, write it to
+  `tmp/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section, and have an
+  `architect` subagent (`.claude/agents/architect.md`, claude-opus-5-5, effort `high`, its brief the owner's words and
+  that path only) write its business rules and acceptance criteria there; show them, then open the clone without
+  `--request` and go on: they reach the closing board, and `/caw-merge` writes the request into `qa/` from that file.
+- Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
+  `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
+  stage's effort. The effort ladder's counter is `tmp/work/<work>/attempts.md` of the root, kept by
+  `python3 -I -B workspace/scripts/attempts.py --root <repository root> <command> ...` (its `--help`).
 - End with the report of `.claude/rules/process.md` step 6.
 
 ### A request in progress

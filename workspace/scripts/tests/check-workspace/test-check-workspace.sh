@@ -29,7 +29,7 @@ STUB_LOG="$BASE_DIR/stub.log"
 FAKE_BIN="$BASE_DIR/fakebin"
 export STUB_LOG
 # The suites the gate must run, in order. The tree stubs exactly these.
-EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-gate/test-aiwp-gate.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh"
+EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-gate/test-aiwp-gate.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh"
 # How many suites the gate has: a new suite changes one line of this file, not every count below.
 SUITE_COUNT="$(echo "$EXPECTED_SUITES" | wc -w | tr -d ' ')"
 PASS=0
@@ -512,6 +512,32 @@ test_AC24_suite_failure_and_missing_suite() {
   rc_is 1
   has "a missing suite is a failure, never a silent skip" "suite missing: scripts/tests/setup-claude/test-setup-claude.sh"
   eq "the present suites ran" "$((SUITE_COUNT - 1))" "$(log_count suite)"
+}
+
+# Asserts the output holds the line $2 after its last "suite ok:" line: the repeat at the end of the suites step, so
+# the tail of a failure names it however many suites ran after it.
+repeated_last() {
+  local ok_line want_line
+  ok_line="$(printf '%s\n' "$OUT" | grep -n 'suite ok:' | tail -n 1 | cut -d: -f1)"
+  want_line="$(printf '%s\n' "$OUT" | grep -nxF -- "  $2" | tail -n 1 | cut -d: -f1)"
+  [ -n "$ok_line" ] && [ -n "$want_line" ] && [ "$want_line" -gt "$ok_line" ]
+  check "$1: [$2] after the last suite ok (line ${want_line:-none}, last ok ${ok_line:-none})" $?
+}
+
+test_AC24_failed_and_missing_suites_repeated_at_the_end() {
+  new_tree suite-repeat-failed
+  put scripts/tool.sh "echo"
+  STUB_FAIL_SUITE=tests/test-projects-layout.sh cw
+  rc_is 1
+  repeated_last "a failing first suite is named again after the passing ones" \
+    "suite FAILED: scripts/tests/test-projects-layout.sh"
+  new_tree suite-repeat-missing
+  put scripts/tool.sh "echo"
+  rm "$TREE/scripts/tests/test-projects-layout.sh"
+  cw
+  rc_is 1
+  repeated_last "a missing first suite is named again after the passing ones" \
+    "suite missing: scripts/tests/test-projects-layout.sh"
 }
 
 test_custom_terms_skip_without_the_custom_layer() {

@@ -43,6 +43,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`). `main`, the tag and the GitHu
 | `custom/requests/doing/`; the `request=` line of `bash scripts/aiwp-cmds.sh status <work>` | `maintainers/requests/doing/`, its README row with the Status `doing`; the `request=` line of `bash tests/caw-work.sh status <work>` |
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/<kebab-title>.md`, `**State:** ready`, with its row in the README |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
+| the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. No Docker copy, Bruno or screens; at the release, mutation only for the Python of the difference (`workspace/scripts/qa-copy.py`), none for bash |
+| a request with no file | the loose request's `tmp/requests/<file>`, moved into `maintainers/requests/qa/` with its Execution block |
 
 ## CAW rules
 

@@ -10,7 +10,8 @@ usage() {
   cat <<'USAGE'
 Usage: tests/test-caw-layers.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/lib/layers.sh: valid skill and rule layers pass; a missing target, a removed section, a
+Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pass (a profile agent, developer,
+architect, qa or reviewer, with a product counterpart must be a layer and must exist; another agent with no pointer passes); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
 frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
 its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The boxes
@@ -119,6 +120,25 @@ skill_layer() {
       [ "$section" = "$drop" ] || printf '%s\n\n- a line\n\n' "$section"
     done
   } >"$R/.claude/skills/caw-$name/SKILL.md"
+}
+
+# Writes the product agent workspace/rules/agents/<name>.md of R.
+product_agent() {
+  mkdir -p "$R/workspace/rules/agents"
+  printf -- '---\nname: %s\n---\n\nRole: %s.\n' "$1" "$1" >"$R/workspace/rules/agents/$1.md"
+}
+
+# Writes the maintenance agent .claude/agents/<name>.md of R as a layer whose pointer is <target> (default the
+# same-named product agent), with a frontmatter and the two sections, less the one named in <drop> if any.
+agent_layer() {
+  local name="$1" target="${2:-workspace/rules/agents/$1.md}" drop="${3:-}" section
+  mkdir -p "$R/.claude/agents"
+  {
+    printf -- '---\nname: %s\nmodel: claude-opus-5-5\n---\n\n@%s\n\nRead that file in full, then this layer.\n\n' "$name" "$target"
+    for section in "## Mapping" "## CAW rules"; do
+      [ "$section" = "$drop" ] || printf '%s\n\n- a line\n\n' "$section"
+    done
+  } >"$R/.claude/agents/$name.md"
 }
 
 # Runs check_caw_layers on R, keeping its output in OUT and its status in RC.
@@ -421,6 +441,75 @@ test_assisted_layer_missing_each_section() {
     status_is 1
     has "  .claude/assisted.md: missing section \"$section\""
   done
+}
+
+test_agent_layer_valid() {
+  fresh
+  product_agent qa
+  agent_layer qa
+  run
+  status_is 0
+  silent
+}
+
+test_agent_layer_missing_target() {
+  fresh
+  agent_layer developer
+  run
+  status_is 1
+  has "  .claude/agents/developer.md: the product agent of the layer is gone: workspace/rules/agents/developer.md"
+}
+
+test_agent_layer_missing_each_section() {
+  local section
+  for section in "## Mapping" "## CAW rules"; do
+    fresh
+    product_agent reviewer
+    agent_layer reviewer "" "$section"
+    run
+    status_is 1
+    has "  .claude/agents/reviewer.md: missing section \"$section\""
+  done
+}
+
+test_agent_pointer_names_another_agent() {
+  fresh
+  product_agent architect
+  product_agent developer
+  agent_layer architect workspace/rules/agents/developer.md
+  run
+  status_is 1
+  has "  .claude/agents/architect.md: the target of its @ line must be workspace/rules/agents/architect.md"
+}
+
+test_profile_agent_with_counterpart_and_no_pointer() {
+  fresh
+  product_agent reviewer
+  mkdir -p "$R/.claude/agents"
+  printf -- '---\nname: reviewer\n---\n\nRole: reviewer.\n' >"$R/.claude/agents/reviewer.md"
+  run
+  status_is 1
+  has "  .claude/agents/reviewer.md: must be a layer: the first line of its body must be @workspace/rules/agents/reviewer.md"
+}
+
+test_profile_agent_with_counterpart_and_no_layer() {
+  fresh
+  product_agent developer
+  product_agent qa
+  agent_layer qa
+  run
+  status_is 1
+  has "  .claude/agents/developer.md: missing: the layer over workspace/rules/agents/developer.md"
+}
+
+test_other_agent_with_no_pointer_passes() {
+  fresh
+  product_agent verifier
+  mkdir -p "$R/.claude/agents"
+  printf -- '---\nname: verifier\n---\n\nRole: run checks.\n' >"$R/.claude/agents/verifier.md"
+  run
+  status_is 0
+  silent
 }
 
 test_usage() {
