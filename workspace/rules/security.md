@@ -13,6 +13,8 @@ The validators (the hooks, the gate, the reviews, the checks of the scripts) pro
 
 A hard refusal (a `deny`, a refusal of a hook or of the gate, a BLOCKER that stops a merge) exists only for this closed list. Each hook, the gate and `rules/review.md` refuse only what is here.
 
+A gate on the form of Claude's own questions (`scripts/ask-question-format.py`) is not a validator of the person's work: it refuses nothing the person asked, only returns the question to Claude to be rewritten, and lets it pass on any error of its own.
+
 | Hard rule | Why |
 | --- | --- |
 | A secret in clear (a key, a token, a password, a private key, a `.env` with values) committed, pushed or read into the session | Once it leaves the machine it must be rotated: nothing takes it back |
