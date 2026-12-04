@@ -27,6 +27,8 @@ tests/pilot-mode/test-pilot-mode.sh
 tests/sync-env/test-sync-env.sh
 tests/run-tools/test-run-tools.sh
 tests/workspace-import/test-workspace-import.sh
+tests/workspace-import/test-workspace-import-folders.sh
+tests/workspace-import/test-workspace-import-git.sh
 tests/docker-network/test-docker-network.sh
 tests/playground/test-playground.sh
 tests/qa-copy/test-qa-copy.sh
@@ -542,6 +544,8 @@ suite_inputs() {
     tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
     tests/attempts/test-attempts.sh) echo "attempts.py tests/attempts tests/test_attempts.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
+    tests/workspace-import/test-workspace-import-folders.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
+    tests/workspace-import/test-workspace-import-git.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py" ;;
   esac
 }
 

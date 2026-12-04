@@ -50,9 +50,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `guard-bash`: a line refused with "Run it alone" shows the warnings of its other commands, as a question does.
 - The preferred language of communication: asked by `aiwp new` and kept as the Claude Code setting `language`, which
   wins over the language of a request file; the single-agent mode is removed.
-- `/import-workspace`: the work of an older workspace (repositories, worktree and work-clone branches, pending work,
-  backlog) brought into this one by `scripts/workspace-import.py`, never its rules; `aiwp-cmds.sh bring-branch`, and
-  `bring` with a read-only source and partial bring of a folder with missing objects.
+- `/import-workspace`: the work of an older workspace brought into this one by `scripts/workspace-import.py`, never
+  its rules, losing nothing and showing no secret: every folder accounted for, code found by its files, POCs, tools
+  and projects chosen in rounds of checkboxes, each copied whole as it is (repositories with `.git`, worktrees, work
+  clones and uncommitted files; a folder with no repository as a local repository with its split history), hooks and
+  command settings disabled in the copy, only what gitleaks finds safe committed; pending work and backlog as
+  requests; `aiwp-cmds.sh bring-branch`, and `bring` with a read-only source and partial bring of a folder with
+  missing objects.
 - A request in progress: `/request` moves it to `custom/requests/doing/` when its clone opens, no board offers it
   again, and running it again asks resume or start over; `/merge` takes it to `qa/`.
 - `/pilot assisted`, the default of a new workspace: `auto` plus short boxes that explain the flow at the moments a
@@ -137,7 +141,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   clone's own `.claude/settings.local.json`, so a session inside a clone replies in it too.
 - The plan and request `import-workspace`, proven on a copy of a real older workspace (its AC-10, recorded in the
   request without names); the request `import-workspace-code-folders` with its plan (every code folder found by
-  extension, POC, tool or project in rounds, a local repository with its history), from a warning of that run; the
+  extension, POC, tool or project in rounds, a local repository with its history), from a warning of that run, built
+  and proven again on that copy (its AC-12), with the owner's decision D-7 (the import loses nothing and shows no
+  secret: what is local is copied as it is); the
   plan `terms-list` (the company-terms list of the maintainer machine), decided as is.
 - A request in progress: `bash tests/caw-work.sh start <name>` moves a ready request to `maintainers/requests/doing/`
   and sets its row's new Status column to `doing`, in one commit pushed to `developer` before the clone opens: the

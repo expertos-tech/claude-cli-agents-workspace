@@ -123,6 +123,11 @@ C is the owner's direction and closes W-1. B is the cheaper half: the person run
   (`git subtree add`) when its objects are whole. Otherwise one commit.
 - **D-5, where it runs.** A new request, after `import-workspace` is merged; W-1 answered `request`.
 - **D-6, the order of the rounds.** POCs, tools, projects.
+- **D-7, nothing lost, nothing shown (2026-12-02, the warnings board of stage 4).** The import loses nothing; it
+  never shows a secret on the screen or in the prompt. A git source comes the git way (its ignored files stay out); a
+  local working folder is copied as-is by the script, its unsafe files kept uncommitted in the working tree; a history
+  with findings is kept whole in a local project, on a local ref in `custom/`. Detail: the section "Owner decisions"
+  of the request.
 
 ## 6. Stages and effort
 
