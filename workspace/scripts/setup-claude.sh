@@ -18,8 +18,9 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in tmp/work/, the
-                                aiwp-cmds.sh commands open, status, push, up and down, and exactly the three
-                                pilot-mode.sh commands of /pilot (show, set auto, set assisted); deny and ask still win)
+                                aiwp-cmds.sh commands open, status, push, up and down, exactly the three
+                                pilot-mode.sh commands of /pilot (show, set auto, set assisted), and the rename of
+                                the session (scripts/session-rename.py); deny and ask still win)
   rules/skills/<name>/**     -> .claude/skills/<name>/** (stale files removed)
   rules/*.md with `paths:`   -> .claude/rules/*.md    (path-scoped rules; a rule that loses its
                                 front matter or is deleted makes its copy stale)
@@ -57,7 +58,8 @@ USAGE
 # aiwp-cmds.sh with no prompt. Generated here, not written in rules/agents/settings.json, so they are part of the
 # mandatory core that no configuration removes; a deny or ask rule still wins (Claude Code checks deny, ask, allow).
 # close stays out on purpose: a wildcard cannot leave out --discard. /pilot reads and writes the default pilot mode with
-# the three exact pilot-mode.sh commands below, never a wildcard: anything else (set manual included) still asks.
+# the three exact pilot-mode.sh commands below, never a wildcard: anything else (set manual included) still asks. The
+# skills rename the session with scripts/session-rename.py, which writes only .history/session-names/.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -69,6 +71,7 @@ core_allow=(
   "Bash(bash scripts/pilot-mode.sh show)"
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"
+  "Bash(python3 -I -B scripts/session-rename.py *)"
 )
 
 check=0
