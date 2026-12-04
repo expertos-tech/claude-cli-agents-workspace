@@ -63,8 +63,11 @@ The subagents of each step run with the step's effort, passed in the call.
   `close` of `aiwp-cmds.sh` and of `caw-work.sh` takes `attempts.json` as a file of the work; `models.md`, the scripts
   README and `caw-request` name it (92378f2); changelogs (efa250a).
 - **Decisions:** the counter is rewritten in place under its lock, not through a temporary file and a rename, so the
-  lock other sessions wait on holds; a process killed mid-write leaves a broken counter, refused with exit 1 until it
-  is fixed by hand (no mitigation added for a hypothetical failure, as the owner decided for W-6 of `profiles`).
+  lock other sessions wait on holds. A process killed during the write leaves a broken counter, refused with exit 1
+  until it is fixed by hand; one killed between the truncate and the write leaves it empty, read as no attempts, so
+  the ladder starts again. An empty counter counts as none on purpose: the file is created before it is locked, so a
+  reader may find it empty (no mitigation added for a hypothetical failure, as the owner decided for W-6 of
+  `profiles`).
 - **Deviations:** none.
 - **Done when:** AC-1 by the `attempts` suites (the climb on the JSON file); AC-2 by a cause with a `|` and a line
   break shown as one row; AC-3 by eight broken or wrongly shaped files, each refused with exit 1 by every command,
@@ -72,5 +75,7 @@ The subagents of each step run with the step's effort, passed in the call.
   `attempts.json` closes; with another stray file it is refused and only that file is named). Each test failed before
   the change.
 - **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending`: pass (repo-terms skipped: no terms list).
-- **Warnings:** none.
+- **Warnings:** the merge's board: W-1 (the Decisions above said a process killed mid-write always leaves a counter
+  refused with exit 1) fix: corrected here; W-2 (the in-place rewrite can leave an empty counter and restart the
+  ladder) accept; W-3 (`show` does not escape a backslash before a `|`, so `\|` may split a row) accept.
 - **Left:** nothing.
