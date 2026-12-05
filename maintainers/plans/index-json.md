@@ -99,7 +99,7 @@ A regra é uma só:
 | `dev → qa` | `/promote qa` | em `developer`, com push, imediatamente antes da promoção, que leva o commit para `qa` |
 | `qa → main` | `/promote main` | em `qa`, com push, imediatamente antes da promoção, que o leva para `main`; desce para `developer` com o resto da promoção |
 | Etapa `pending → doing → done`, subida de esforço | `/request` | na branch de trabalho |
-| Qualquer status → `dropped` | `drop` | commit de transição em `developer` |
+| Plano `planning` ou request `to-do` → `dropped` | `/draft-prompt --drop`, `/request --drop` | commit de transição em `developer` |
 | `main` ou `promoted` antigos → arquivo | `/archive` | commit de transição em `developer` |
 | `priority`, `round`, `ready`, `after`, `notWith`, `criticality`, `keywords`, `summary` | `set` | commit de transição em `developer` |
 
@@ -216,7 +216,7 @@ Comuns a todo item:
 | `keywords` | até 10 palavras ou trechos curtos de como alguém procuraria esse arquivo, com sinônimos, no idioma do arquivo (plano em português, request em inglês) | quem cria ou muda o conteúdo |
 | `created` | a data da criação | o script |
 | `since` | a data do status atual | o script |
-| `history` | `[{date, event, from, to, step?}]`: cada mudança de status e cada subida de esforço de uma etapa | o script, no mesmo commit da mudança |
+| `history` | `[{at, event, from, to, step?}]` (`at` com data e hora): cada mudança de status, o início e o fim de cada etapa e cada subida de esforço | o script, no mesmo commit da mudança |
 | `focus` | o grupo de planejamento e execução: na manutenção `caw` (só a manutenção), `prod` (só o produto) ou `all` (os dois); no produto o projeto lógico (o `<project>` do git flow, com todos os seus repositórios), a POC ou a ferramenta, pelo nome | quem cria; herdado pela cadeia (plano, request, etapas, `/merge`, os changelogs) |
 | `criticality` | `high`, `medium` ou `low`: o impacto de não fazer | quem cria |
 | `priority` | `high`, `medium` ou `low`: a ordem dentro do grupo; o `/new-request` propõe a da `criticality` | quem cria; muda por `set` |
@@ -226,7 +226,7 @@ Dos requests: `ready`, `type` (os tipos do Conventional Commits do repositório 
 `steps`. Dos planos: `request` (em `promoted`). Do arquivo: os campos que o item tinha, mais `archived` e, em
 `dropped`, `reason`, `by` e `from`.
 
-Fora do índice: o caminho do clone (`tmp/work/...`), que é estado local; o `list` e o `--status` o cruzam na hora com
+Fora do índice: o caminho do clone (`tmp/work/...`), que é estado local; o `list` e os `--status` o cruzam na hora com
 o `status` de `caw-work.sh` (no produto, `aiwp-cmds.sh`). O hash do commit de cada movimento e a data do push, que o
 git já guarda (`history <name> --git`). Modelo e esforço no topo do request, que derivam das etapas.
 
@@ -245,7 +245,7 @@ Exemplo (manutenção):
       "keywords": ["branches", "promote", "bugfix", "release candidate", "facade", "guard"],
       "created": "2026-12-04",
       "since": "2026-12-04",
-      "history": [{"date": "2026-12-04", "event": "status", "from": "to-do", "to": "doing"}],
+      "history": [{"at": "2026-12-04T10:12:00Z", "event": "status", "from": "to-do", "to": "doing"}],
       "ready": true,
       "focus": "all",
       "type": "feat",
@@ -342,7 +342,8 @@ maintainers/archive/
   dropped/        requests e planos descartados, na hora
 ```
 
-- `drop <name> --reason "..." [--by <name>]` leva na hora o arquivo e a entrada para o arquivo (commit de transição).
+- `--drop` (`/draft-prompt`, `/request`) leva na hora o arquivo e a entrada para o arquivo, por um commit de
+  transição ("Descartar: `--drop`").
 - `/caw-archive [--plans|--requests] [--days N]` (no produto, `/archive`), só sob demanda, nunca sozinho na release:
   requests em `main` com `since` de mais de N dias (padrão 7) cuja tag de `main` existe em todos os seus repositórios;
   planos `promoted` com `since` de mais de N dias, seja qual for o estado do request (depois da promoção, a verdade é
@@ -395,15 +396,60 @@ maintainers/archive/
   `maintainers/` (já permitido, sem mudar o `settings.json`); o `start` e o `close --discard` chamam o mesmo script no
   lugar de `readme_status`. No produto, `index` entra nas permissões geradas pelo `setup-claude.sh`.
 - O comportamento é descrito nas regras e skills do produto (`workspace/rules/git.md` "Requests", uma regra de leitura
-  `workspace/rules/index.md`, `/request --status`, `/archive`, `/new-request`, `/merge`, `/promote`); aqui só as
+  `workspace/rules/index.md`, `/new-request --status`, `/request --status`, `--drop`, `/archive`, `/merge`,
+  `/promote`); aqui só as
   camadas: `/caw-request` e `/caw-new-request` ganham linhas de Mapping, `/caw-archive` nasce como camada, e
   `.claude/rules/process.md` passa a apontar para a regra do produto.
-- `/request --status` (aqui `/caw-request --status`) é só leitura: roda `list` e mostra uma tabela (grupo, nome,
-  status, foco, criticidade, prioridade, tipo, dependências, clone e branch em `doing`) e o `next` de cada grupo; por
-  padrão só `to-do` e `doing`, com a contagem do resto. Não abre clone, não move, não faz push e nunca oferece um
-  request em `doing` para rodar.
 - O `/new-request` passa a chamar o script (`add`, `set`) para gravar os campos; a regra que hoje o limita ao request
   e ao plano (`workspace/rules/request-writing.md`) abre essa exceção.
+
+### `/new-request --status`: o que existe
+
+Só leitura, pelo script (`list`); não abre clone, não move, não faz push. Aqui `/caw-new-request --status`.
+
+| Chamada | Mostra |
+| --- | --- |
+| `/new-request --status` | `to-do`, agrupado e na ordem do `next` (D-16), e o próximo de cada grupo |
+| `--doing` | `doing`, com `summary`, branch, clone (cruzado na hora com o `status` de `caw-work.sh`), etapa atual e o percentual |
+| `--open` | `to-do` e `doing`, por grupo |
+| `--done` | `dev`, `qa` e `main` (o entregue, ainda não arquivado), separados por status, com a tag de cada repositório |
+| `--archive <dias>` | só o arquivo: os itens arquivados nos últimos `<dias>` dias; sem os dias, recusa (nunca o arquivo inteiro) |
+
+- Cada lista termina com a contagem dos outros status, sem os itens.
+- Um request em `doing` nunca é oferecido para rodar: aparece como `<name> in progress: <work>`.
+- `--archive` é a única entrada no arquivo por uma skill, e só porque o dono pediu.
+
+### `/request --status`: a sessão sobre ela mesma
+
+Roda na sessão em atividade e mostra o resumo dela até o momento. Só leitura: não abre clone, não faz commit, não
+move. Cada dado diz de onde vem.
+
+- **Do script e do git (determinístico):**
+  - o request: nome, `summary`, grupo, branch, clone;
+  - as etapas: a atual, as feitas e as que faltam, com esforço e modelo;
+  - o percentual: o esforço feito sobre o esforço total (pesos `low` 1, `medium` 2, `high` 3);
+  - o tempo em execução: a soma da duração das etapas feitas mais o tempo da atual, pelo `history`;
+  - a previsão: o tempo médio por unidade de esforço já observado neste request, vezes o esforço que falta; sem
+    nenhuma etapa feita, "sem base ainda";
+  - o clone: commits à frente, sem push, sem commit, já em `developer` ou não; a última suíte e o resultado.
+- **Da sessão (marcado "estimativa da sessão"):** o que está fazendo agora, em uma linha; quanto falta da etapa atual
+  ("começando", "meio", "fechando", nunca um número); os subagentes abertos, com tipo, modelo, esforço e o que cada um
+  faz; os avisos acumulados para o quadro, as decisões pendentes do dono, um bloqueio; o próximo passo.
+- Uma sessão sem request mostra só a tarefa corrente e os subagentes, sem percentual nem previsão. O que outras
+  sessões rodam: `/new-request --doing` (uma sessão não vê os subagentes de outra).
+- Para isso, o `history` grava data e hora (não só a data) do início e do fim de cada etapa, na branch de trabalho.
+
+### Descartar: `--drop`
+
+- `/draft-prompt --drop <name> [motivo]` para um plano e `/request --drop <name> [motivo]` para um request, com
+  `--by <name>` quando foi absorvido ou substituído. Sem motivo, a skill o pergunta uma vez, em uma linha.
+- Um commit de transição em `developer` (D-13): o arquivo vai para `archive/dropped/` e a entrada para o índice do
+  arquivo, com `reason`, `by` e `from`.
+- Pode: um plano em `planning`; um request em `to-do`. Recusa: um request em `doing` com o clone aberto (antes o
+  `close --discard`: um drop nunca apaga o trabalho de outra sessão); um request em `dev`, `qa` ou `main` (o código já
+  entrou); um plano `promoted` (vai ao arquivo pelo `/archive`).
+- Antes de mover, mostra quem tem o item em `after` ou `notWith`. Com `--by`, as referências passam para o substituto
+  no mesmo commit; sem `--by`, uma `required` de um request vivo bloqueia o drop até o dono decidir.
 
 ### Migração
 
@@ -549,6 +595,12 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   impedimento para a operação e vai ao humano, com a divergência, a causa e as alternativas.
 - **D-24.** (2026-12-05) Nenhum registro de publicação novo: as tags identificam as versões promovidas e servem de
   referência para o arquivamento; o índice segue o ciclo de vida no git, não o deploy; E-5 e E-6 do `git-flow` ficam.
+- **D-25.** (2026-12-05) A listagem vai para `/new-request --status` (padrão `to-do`; `--doing`, `--open`, `--done`
+  com `dev`, `qa` e `main`, `--archive <dias>` com os dias obrigatórios); `/request --status` passa a ser o resumo da
+  sessão em atividade, com o percentual pelo esforço feito e o que falta, o tempo em execução e a previsão para o que
+  falta, pelo `history` com data e hora.
+- **D-26.** (2026-12-05) `/draft-prompt --drop <name>` e `/request --drop <name>` descartam um plano ou um request
+  por um commit de transição.
 
 ## Decisões assumidas (o dono pode reverter)
 
@@ -559,7 +611,6 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
 - O esquema é lido pelo próprio script, só com a biblioteca padrão.
 - `bash tests/caw-work.sh index ...` como o wrapper da manutenção, sem nova regra `allow`.
 - `type: security` propõe o prefixo `fix/`.
-- `--status` mostra por padrão `to-do` e `doing`, com a contagem do resto.
 - Um marco que não é request vai para `round` ou fica em prosa.
 - `priority` proposta a partir da `criticality`, mudada por `set`.
 - Depende de: `git-flow` (obrigatório, D-14), `plans-and-requests-branch` e `merge-queue` (mexem em `/merge`).
