@@ -71,6 +71,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   by `scripts/attempts.py`; the qa at `/merge` and mutation on the release's difference in a disposable copy
   (`scripts/qa-copy.py`); `sonar.sh check`; screen checks only on a local browser; `aiwp update` renames
   `implementer` and `test-engineer`.
+- Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
+  release and hotfix sessions), never one another open session holds; `/rename-workspace`; the request's `**Session:**`
+  line.
 
 ### Added
 
@@ -211,6 +214,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs
+  at the root. The request `git-flow` adapts the session names of `/merge --main` and `/merge --hotfix` to `/promote`
+  and `/bugfix`.
 - The request `release-main-sha-check` covers the product too (`aiwp-gate.sh` `release` and `hotfix`, `/merge`):
   `main` and the tag only on the sha the checks judged, a tag-only step after a pull request into a protected `main`,
   the Execution block after fixes, the findings commit of the clone path. It incorporates
