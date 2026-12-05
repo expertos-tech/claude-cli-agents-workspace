@@ -11,6 +11,7 @@ import io
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,7 +83,7 @@ class TestTags(unittest.TestCase):
         self.assertEqual(found.describe()['last_final'], None)
 
     def test_the_format_already_in_use_is_kept(self):
-        """BR-13: the prefix most tags use and the marker of the candidates; no new convention."""
+        """BR-13: the prefix and marker of the newest tags; no new convention."""
         found = fmt('release-1.0.0', 'release-1.1.0', 'release-1.1.0-RC1', 'v0.1.0')
         self.assertEqual((found.prefix, found.marker, found.source), ('release-', '-RC', 'tags'))
         self.assertEqual(found.candidate_tag((1, 2, 0), 3), 'release-1.2.0-RC3')
@@ -108,6 +109,30 @@ class TestTags(unittest.TestCase):
             },
         )
         self.assertIsNone(fmt('v1.1.0', 'v1.1.0-rc.2').describe()['open_cycle'])
+
+    def test_a_switch_of_prefix_is_followed_and_never_reuses_a_number(self):
+        """W-1: 1.x.0 then v1.3.0: the format of the newest tag, the last final and the cycle read every prefix."""
+        found = fmt('1.0.0', '1.1.0', '1.2.0', 'v1.3.0', 'v1.4.0-rc.1')
+        self.assertEqual(
+            found.describe(),
+            {
+                'format': {'final': 'vX.Y.Z', 'candidate': 'vX.Y.Z-rc.N'},
+                'format_from': 'tags',
+                'last_final': 'v1.3.0',
+                'last_candidate': 'v1.4.0-rc.1',
+                'open_cycle': '1.4.0',
+            },
+        )
+        data = fv.propose(CHANGELOG, found)
+        self.assertEqual((data['version'], data['candidate_tag'], data['cycle']), ('1.4.0', 'v1.4.0-rc.2', 'same'))
+        for version in ('1.3.0', '1.2.1'):
+            with self.assertRaises(fv.Refused):
+                fv.propose(CHANGELOG, found, version)
+        mixed = fmt('v1.2.0', 'v1.2.0-rc.1', 'v1.3.0-rc.1', '1.3.0-rc.2')
+        self.assertEqual((mixed.prefix, mixed.last(True).name), ('v', '1.3.0-rc.2'))
+        self.assertEqual(fv.propose(CHANGELOG, mixed)['candidate_tag'], 'v1.3.0-rc.3')
+        self.assertEqual(fmt('1.3.0', 'v1.3.0', 'v1.2.0').last(False).name, 'v1.3.0')
+        self.assertEqual(fmt('v1.0.0-rc.1', '1.1.0rc1', '1.1.0').marker, 'rc')
 
     def test_a_malformed_template_refuses(self):
         """A template of git-flow.json with no X.Y.Z or no N."""
@@ -294,6 +319,40 @@ class TestToRc(unittest.TestCase):
         self.assertNotIn('\n', text.replace('\r\n', ''))
         self.assertIn('## [Unreleased]\r\n\r\n## [1.3.0-rc.1] - 2026-12-05\r\n', text)
 
+    def test_a_released_candidate_section_is_left_alone(self):
+        """W-3: tags v1.1.0 v1.2.0-rc.2 v1.2.0 and [1.2.0-rc.2] still in the changelog: next says a new 2.0.0
+        cycle, and to-rc 2.0.0-rc.1 adds its section, [1.2.0-rc.2] kept; an open cycle of another X.Y.Z too."""
+        text = (
+            '# C\n\n## [Unreleased]\n\n### Removed\n\n- The old API.\n\n'
+            '## [1.2.0-rc.2] - 2026-03-01\n\n### Added\n\n- Invoices.\n\n## [1.1.0] - 2026-01-01\n\n- First.\n'
+        )
+        data = fv.propose(text, fmt('v1.1.0', 'v1.2.0-rc.2', 'v1.2.0'))
+        self.assertEqual((data['version'], data['cycle']), ('2.0.0', 'new'))
+        out, note = fv.to_rc(text, '2.0.0-rc.1', '2026-12-05')
+        self.assertIn('released as [2.0.0-rc.1]', note)
+        self.assertEqual(
+            out,
+            text.replace('## [Unreleased]\n', '## [Unreleased]\n\n## [2.0.0-rc.1] - 2026-12-05\n'),
+        )
+        final = text.replace('## [1.1.0]', '## [1.2.0] - 2026-03-05\n\n## [1.1.0]')
+        self.assertIsNone(fv.Changelog(final).open_cycle((1, 1, 0)))
+        self.assertIn('## [1.2.0-rc.2] - 2026-03-01', fv.to_rc(final, '1.2.0-rc.3', '2026-12-05')[0])
+        other = text.replace('[1.2.0-rc.2] - 2026-03-01', '[1.3.0-rc.1] - 2026-03-01')
+        out, _ = fv.to_rc(other, '2.0.0-rc.1', '2026-12-05')
+        self.assertIn('## [2.0.0-rc.1] - 2026-12-05\n\n### Removed\n\n- The old API.\n\n## [1.3.0-rc.1]', out)
+        self.assertEqual(fv.propose(other, fmt('v1.1.0', 'v1.3.0-rc.1'))['cycle'], 'new')
+
+    def test_a_bom_on_the_first_heading(self):
+        """W-6: a BOM right before ## [Unreleased]: read, released and kept on top."""
+        text = '\ufeff## [Unreleased]\n\n### Fixed\n\n- x\n'
+        self.assertEqual(fv.parse_changelog(text)[0]['kind'], 'unreleased')
+        self.assertEqual(fv.propose(text, fmt())['version'], '0.0.1')
+        out, _ = fv.to_rc(text, '0.0.1-rc.1', '2026-12-05')
+        self.assertTrue(out.startswith('\ufeff## [Unreleased]\n\n## [0.0.1-rc.1] - 2026-12-05\n\n### Fixed\n\n- x\n'))
+        final, _ = fv.to_final(out, '0.0.1', '2026-12-06')
+        self.assertTrue(final.startswith('\ufeff## [Unreleased]\n\n## [0.0.1] - 2026-12-06\n'))
+        self.assertEqual(fv.to_rc(CHANGELOG, '1.3.0-rc.1', '2026-12-05')[0][:1], '#')
+
     def test_no_preamble_and_an_unreleased_with_no_trailing_blank(self):
         """The heading first in the file, entries up to the end."""
         text, _ = fv.to_rc('## [Unreleased]\n### Fixed\n- x', '0.0.1-rc.1', '2026-12-05')
@@ -455,6 +514,27 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('refused: nothing to release', err)
         self.assertEqual(Path(self.changelog).read_text(encoding='utf-8'), CHANGELOG)
+
+    def test_the_precondition_of_the_tags_is_in_the_help(self):
+        """W-2: only local tags are read; --help tells the caller to fetch them first."""
+        self.assertIn('the caller fetches tags first: git fetch --tags', run('--help')[1])
+
+    def test_crlf_and_bom_kept_through_the_command_line(self):
+        """W-4, W-6: a CRLF changelog with a BOM, from a file and from stdin, leaves CRLF with its BOM."""
+        raw = ('\ufeff' + CHANGELOG).replace('\n', '\r\n')
+        Path(self.changelog).write_bytes(raw.encode('utf-8'))
+        expected = raw.replace('## [Unreleased]\r\n', '## [Unreleased]\r\n\r\n## [1.3.0-rc.1] - 2026-12-05\r\n')
+        code, out, _ = run('to-rc', '--label', '1.3.0-rc.1', '--date', '2026-12-05', self.changelog)
+        self.assertEqual((code, out), (0, expected))
+        stdin = io.TextIOWrapper(io.BytesIO(raw.encode('utf-8')), encoding='utf-8')
+        with mock.patch.object(fv.sys, 'stdin', stdin):
+            self.assertEqual(run('to-rc', '--label', '1.3.0-rc.1', '--date', '2026-12-05', '-')[1], expected)
+        command = [sys.executable, '-I', str(SCRIPTS / 'flow-version.py'), 'to-final', '--version', '1.3.0']
+        done = subprocess.run(
+            [*command, '--date', '2026-12-20', '-'], input=expected.encode('utf-8'), capture_output=True, check=False
+        )
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stdout, expected.replace('[1.3.0-rc.1]', '[1.3.0]').replace('12-05', '12-20').encode())
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')

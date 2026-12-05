@@ -18,8 +18,13 @@ A repo depends on another repo of projects/ when one of its manifests names it:
                        the root project's name)
   build.gradle(.kts)   "group:name:version" coordinates; settings.gradle(.kts) includeBuild <path>
   Cargo.toml           [*dependencies]: a crate another repo's [package] declares, path =, git =
-  Dockerfile           FROM and COPY --from of an image another repo builds: an image of a service with build: in its
-                       compose file, or the repo's folder name (the last part of the image name, tag left out)
+  Dockerfile           FROM and COPY --from of an image another repo builds, by its full name (tag and digest left
+                       out, docker.io/ and library/ dropped): the image: of a compose service with build:, an image a
+                       build script or CI file tags (docker/podman build -t, docker tag; *.sh, Makefile, Jenkinsfile,
+                       .gitlab-ci.yml, .github/workflows/*.yml...), or, on a registry host that is not a public one,
+                       the path of the repo's origin URL (registry.example.com/acme/billing-sdk for
+                       git@example.com:acme/billing-sdk.git, the longest such path). A public image (node:22, nginx,
+                       ghcr.io/...) never matches a repo by its folder name.
   .gitmodules          a submodule: the repo at its path, else the repo whose origin URL is its url
 A git URL matches the origin URL of a repo (read from its .git/config). A name two repos declare joins both, with a
 note. A path resolves to the nearest repo at or above it. What resolves to the repo itself, or to nothing of
@@ -51,6 +56,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 NOT_READ = ('node_modules', 'vendor')
 NPM_MAPS = ('dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies')
 LOCAL_PREFIXES = ('file:', 'link:', 'portal:')
+BUILD_SCRIPTS = ('makefile', 'jenkinsfile', 'justfile', '.gitlab-ci.yml', 'azure-pipelines.yml')
+DOCKER_HUB = ('docker.io', 'index.docker.io', 'registry-1.docker.io')
+PUBLIC_REGISTRIES = DOCKER_HUB + ('ghcr.io', 'quay.io', 'gcr.io', 'mcr.microsoft.com', 'public.ecr.aws')
 COMPOSE_FILES = ('compose.yaml', 'compose.yml', 'docker-compose.yaml', 'docker-compose.yml')
 DOTNET_PROJECTS = ('.csproj', '.fsproj', '.vbproj')
 PEP508_RE = re.compile(r'\s*([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*(?:@\s*(\S+))?')
@@ -60,6 +68,9 @@ GRADLE_NAME_RE = re.compile(r'rootProject\.name\s*=\s*[\'"]([^\'"]+)[\'"]')
 GRADLE_INCLUDE_RE = re.compile(r'includeBuild\s*\(?\s*[\'"]([^\'"]+)[\'"]')
 FROM_RE = re.compile(r'\s*FROM\s+(?:--\S+\s+)*(\S+)(?:\s+AS\s+(\S+))?\s*', re.IGNORECASE)
 COPY_FROM_RE = re.compile(r'\s*COPY\s.*--from=(\S+)', re.IGNORECASE)
+BUILD_CMD_RE = re.compile(r'\b(?:docker|podman|buildah)\b.*\b(?:build|bud)\b')
+BUILD_TAG_RE = re.compile(r'(?:^|\s)(?:-t|--tag)(?:\s+|=)["\']?([^\s"\';]+)')
+DOCKER_TAG_RE = re.compile(r'\b(?:docker|podman)\s+(?:image\s+)?tag\s+\S+\s+["\']?([^\s"\';]+)')
 TOML_TABLE_RE = re.compile(r'\[\[?\s*([^\]]+?)\s*\]\]?')
 TOML_STRING_RE = re.compile(r'"((?:[^"\\]|\\.)*)"|\'([^\']*)\'')
 TOML_PAIR_RE = re.compile(r'([A-Za-z0-9_.-]+)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|\'([^\']*)\')')
@@ -100,17 +111,30 @@ def key(ecosystem, name):
     """The key of a package name in its ecosystem, normalized the way the ecosystem compares names."""
     if ecosystem == 'pypi':
         name = re.sub(r'[-_.]+', '-', name).lower()
-    elif ecosystem in ('nuget', 'image'):
+    elif ecosystem == 'nuget':
         name = name.lower()
     elif ecosystem == 'cargo':
         name = name.lower().replace('_', '-')
     return f'{ecosystem}:{name}'
 
 
-def image_key(reference):
-    """The key of an image reference: the last part of its name, tag and digest left out."""
-    name = reference.split('@')[0].rsplit('/', 1)[-1].split(':')[0]
-    return key('image', name)
+def image_name(reference):
+    """The full name of an image reference, lower case, tag and digest left out, docker.io/ and library/ dropped
+    (nginx:1.27 and docker.io/library/nginx are nginx); None when it holds a variable."""
+    head, _, last = reference.strip().strip('\'"').split('@')[0].lower().rpartition('/')
+    parts = [p for p in head.split('/') if p] + [last.split(':')[0]]
+    if any('$' in p or '{' in p for p in parts) or not parts[-1]:
+        return None
+    parts = parts[1:] if len(parts) > 1 and parts[0] in DOCKER_HUB else parts
+    return '/'.join(parts[1:] if len(parts) == 2 and parts[0] == 'library' else parts)
+
+
+def registry_path(name):
+    """The path of an image name on a registry host that is not a public one (registry.example.com/acme/x ->
+    acme/x), or None: no host (Docker Hub) or a public registry."""
+    host, _, path = name.partition('/')
+    private = path and ('.' in host or ':' in host or host == 'localhost') and host not in PUBLIC_REGISTRIES
+    return path if private else None
 
 
 class Manifest:
@@ -440,8 +464,8 @@ def read_dockerfile(path, text, m):
         copied = COPY_FROM_RE.match(raw)
         if copied and not copied[1].isdigit():
             image = copied[1]
-        if image and image.lower() not in stages and '$' not in image and image != 'scratch':
-            m.use('name', image_key(image), f'{via}: FROM {image}' if found else f'{via}: COPY --from={image}')
+        if image and image.lower() not in stages:
+            m.use('image', image_name(image), f'{via}: FROM {image}' if found else f'{via}: COPY --from={image}')
         if found and found[2]:
             stages.add(found[2].lower())
 
@@ -465,8 +489,15 @@ def read_compose(path, text, m):
             blocks[-1].append(stripped)
     for block in blocks:
         images = [line.split(':', 1)[1].strip().strip('\'"') for line in block if line.startswith('image:')]
-        if images and any(line.startswith('build:') for line in block):
-            m.provides.add(image_key(images[0]))
+        if images and any(line.startswith('build:') for line in block) and image_name(images[0]):
+            m.provides.add(f'image:{image_name(images[0])}')
+
+
+def read_build_script(path, text, m):
+    """A build script or CI file: the images it tags (docker/podman build -t, docker tag), images this repo builds."""
+    for line in re.sub(r'\\\r?\n', ' ', text).splitlines():
+        names = (BUILD_TAG_RE.findall(line) if BUILD_CMD_RE.search(line) else []) + DOCKER_TAG_RE.findall(line)
+        m.provides.update(f'image:{n}' for n in map(image_name, names) if n)
 
 
 def read_gitmodules(path, text, m):
@@ -507,6 +538,8 @@ def reader_for(name):
         return read_dockerfile
     if name in COMPOSE_FILES:
         return read_compose
+    if lower in BUILD_SCRIPTS or lower.endswith(('.sh', '.bash', '.mk')):
+        return read_build_script
     return None
 
 
@@ -535,12 +568,16 @@ def origin_url(folder):
 
 def scan_repo(folder):
     """The Manifest of the repo in folder: every manifest below it, nested repos, hidden folders, node_modules and
-    vendor left out; its origin URL and its folder name as what it provides too."""
+    vendor left out (but .github/workflows); its origin URL and that URL's path (for its images) as what it provides
+    too."""
     m = Manifest(folder)
-    m.provides.add(image_key(os.path.basename(folder)))
     url = origin_url(folder)
     if url:
-        m.provides.add(f'url:{url}')
+        m.provides.update((f'url:{url}', f'origin-path:{url.split("/", 1)[1]}'))
+    workflows = os.path.join(folder, '.github', 'workflows')
+    for name in sorted(os.listdir(workflows)) if os.path.isdir(workflows) else []:
+        if name.endswith(('.yml', '.yaml')):
+            read_build_script(os.path.join(workflows, name), read_text(os.path.join(workflows, name), m) or '', m)
     gitmodules = os.path.join(folder, '.gitmodules')
     if os.path.isfile(gitmodules):
         read_gitmodules(gitmodules, read_text(gitmodules, m) or '', m)
@@ -577,7 +614,7 @@ def build_graph(root):
         notes.update(f'{repo}: {n}' for n in m.notes)
         for kind, value, via in m.uses:
             found = [t for t in targets(root, repos, providers, kind, value) if t != repo]
-            if kind == 'name' and len(found) > 1:
+            if kind in ('name', 'image') and len(found) > 1:
                 notes.add(f'{value} is declared by {", ".join(found)}: {repo} depends on all of them')
             for target in found:
                 graph[repo].setdefault(target, set()).add(via)
@@ -590,12 +627,25 @@ def targets(root, repos, providers, kind, value):
         return sorted(providers.get(value, ()))
     if kind == 'url':
         return sorted(providers.get(f'url:{value}', ()))
+    if kind == 'image':
+        return sorted(providers.get(f'image:{value}', ())) or image_by_origin(providers, value)
     if kind == 'submodule':
         path, url = value
         relative = os.path.relpath(path, root).replace(os.sep, '/')
         return [relative] if relative in repos else sorted(providers.get(f'url:{url}', ()))
     found = repo_at(root, repos, value)
     return [found] if found else []
+
+
+def image_by_origin(providers, name):
+    """The repos whose origin URL's path is the longest one (two parts at least) the image's path starts with, on a
+    registry host that is not a public one; else none."""
+    parts = (registry_path(name) or '').split('/')
+    for size in range(len(parts), 1, -1):
+        found = providers.get(f'origin-path:{"/".join(parts[:size])}')
+        if found:
+            return sorted(found)
+    return []
 
 
 def repo_at(root, repos, path):

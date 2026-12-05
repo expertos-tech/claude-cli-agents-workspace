@@ -147,6 +147,20 @@ class TestLayout(Workspace):
         self.assertEqual(fp.repo_of('projects/acme/docs', repos), 'projects/acme')
         self.assertIsNone(fp.repo_of('projects/acmex', repos))
 
+    def test_two_repos_with_one_work_name_stop_the_listing(self):
+        """W-5: projects/acme/svc/a-b and projects/acme/svc-a/b are both acme-svc-a-b: exit 1 naming both; a
+        listing of another project is not stopped."""
+        self.repo('acme/svc/a-b')
+        self.repo('acme/svc-a/b')
+        self.repo('globex')
+        code, out, err = self.run_main({'projects/globex': adopted(1)})
+        self.assertEqual((code, out), (1, ''))
+        self.assertIn(
+            'refused: two repos get the same work name: acme-svc-a-b (projects/acme/svc-a/b, projects/acme/svc/a-b)',
+            err,
+        )
+        self.assertEqual(self.run_main({'projects/globex': adopted(1)}, 'globex')[0], 0)
+
     def test_status_lines(self):
         """A rename keeps one line, a nested repo's folder is not a change, the lines are sorted."""
         self.repo('acme/billing-api')
@@ -239,6 +253,22 @@ class TestListing(Workspace):
             ['developer is not on a remote: never pushed'],
         )
 
+    def test_the_stop_list_is_sorted_across_promoted_and_left_out_projects(self):
+        """acme is left out and globex is promoted, both with pending work: acme comes first."""
+        self.states['projects/acme'] = adopted(0, changes=['?? b.txt'])
+        self.states['projects/globex']['changes'] = ['?? a.txt']
+        listing = fp.build(self.root, 'qa', 'origin', ('globex', 'acme'), make_reader(self.root, self.states))
+        self.assertEqual(
+            ([p['project'] for p in listing['projects']], listing['left_out'][0]['project']), (['globex'], 'acme')
+        )
+        self.assertEqual(
+            listing['stop'],
+            [
+                'acme: projects/acme: change not committed: ?? b.txt',
+                'globex: projects/globex: change not committed: ?? a.txt',
+            ],
+        )
+
     def test_a_change_on_another_branch_is_not_pending_on_the_source(self):
         """The checkout is on a work branch: its change is not the source's."""
         self.states['projects/initech'].update(head='feat/login', changes=[' M a'])
@@ -277,6 +307,7 @@ class TestListing(Workspace):
         code, out, _ = self.run_main({}, '--help')
         self.assertEqual(code, 0)
         self.assertIn('Usage: python3 -I scripts/flow-projects.py', out)
+        self.assertIn('the caller fetches tags first: git fetch --tags', out)
         self.assertEqual(self.run_main({}, '--to', 'prod')[0], 2)
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):

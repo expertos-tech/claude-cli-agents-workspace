@@ -14,13 +14,18 @@ Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
        python3 -I scripts/flow-version.py --help
 
 Tags. A version tag is <prefix>X.Y.Z (final) or <prefix>X.Y.Z<marker>N (candidate), the marker one of -rc. -rc .rc.
-rc. rc (any case). A repository keeps its own format: the prefix most of its version tags use (a tie: the prefix of
-the highest version), and the marker most of its candidates use; with none, the defaults of scripts/git-flow.json
-"versions" (vX.Y.Z and vX.Y.Z-rc.N). The checkpoint tags it lists as not versions never count.
+rc. rc (any case). A repository keeps its own format, the one of its newest version tag (a switch of convention, 1.2.0
+then v1.3.0, is followed): the prefix of the highest version tag (a tie: the prefix most tags use) and the marker of
+the highest candidate; with none, the defaults of scripts/git-flow.json "versions" (vX.Y.Z and vX.Y.Z-rc.N). What is
+already published and the cycle in QA read every version tag whatever its prefix (1.3.0 and v1.3.0 are one version):
+a number published under another prefix is never proposed again. The checkpoint tags the file lists as not versions
+never count. Only the tags of the local repository are read, never fetched, so a tag only on the remote is unknown:
+the caller fetches tags first: git fetch --tags.
 
 Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## [Unreleased]", and the old numbered
 "## [X.Y.Z] - Unreleased" is read as Unreleased too; a transformation writes only "## [Unreleased]". Entries are the
-list items ("- " or "* " at the start of a line) of the categories ("### Added", "### Fixed"...).
+list items ("- " or "* " at the start of a line) of the categories ("### Added", "### Fixed"...). A leading UTF-8 BOM
+and the line ends (LF or CRLF) are kept, read from a file or stdin and printed.
 
 parse       The sections, each with its kind (unreleased, candidate, final, other), version, date and the entries of
             each category.
@@ -33,13 +38,15 @@ next        The next candidate. X.Y.Z is --version when given (above the last fi
             above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes back. N is one
             more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is never reused.
 to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unreleased]" on top; when the section right
-            below Unreleased is a candidate (the cycle in QA), it is renamed in place and the Unreleased entries join
-            it, first in each category. Already done (the label exists and Unreleased is empty): the text, normalized.
+            below Unreleased is the candidate of the open cycle (the same X.Y.Z as the label, above the newest final
+            section, with no final section of its own), it is renamed in place and the Unreleased entries join it,
+            first in each category; a candidate already released is left as it is. Already done (the label exists
+            and Unreleased is empty): the text, normalized.
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
             final section exists): the text, normalized.
 unchanged   A dependency is unchanged when no commit of the source branch (origin/<source>, else the local branch;
             default developer) after the tag touches the repository's paths (or the paths given). The tag defaults
-            to the highest version tag of the repository's format that the source holds.
+            to the highest version tag that the source holds.
 
 Exit codes: 0 done (unchanged: the dependency is unchanged); 1 nothing to release, a version or label already used,
 a version that goes back, a changed dependency (unchanged), a git that fails; 2 usage error.
@@ -138,7 +145,7 @@ def split_template(template):
 
 
 class Format:
-    """The version format of a repository: its prefix and candidate marker, and its version tags."""
+    """The version format of a repository: its prefix and candidate marker, and its version tags (every prefix)."""
 
     def __init__(self, prefix, marker, tags, source):
         """Keeps the parts; source says where the format comes from (tags or defaults)."""
@@ -159,7 +166,7 @@ class Format:
     def last(self, candidate):
         """The highest final (candidate False) or candidate (True) tag, or None."""
         found = [t for t in self.tags if t.candidate == candidate]
-        return max(found, key=Tag.key) if found else None
+        return max(found, key=lambda t: (t.key(), t.prefix == self.prefix, t.name)) if found else None
 
     def describe(self):
         """The format, the last final and candidate tags and the open cycle, as a dict."""
@@ -174,14 +181,6 @@ class Format:
         }
 
 
-def most_common(values, tie_key):
-    """The most frequent value; a tie is broken by the highest tie_key(value), then the smallest value."""
-    counts = {}
-    for value in values:
-        counts[value] = counts.get(value, 0) + 1
-    return sorted(counts, key=lambda v: (-counts[v], tuple(-p for p in tie_key(v)), v))[0]
-
-
 def tag_format(names, versions):
     """The Format of a repository from its tag names, with the defaults of the flow's "versions" table."""
     prefix, marker = split_template(versions['final'])[0], split_template(versions['candidate'])[1] or '-rc.'
@@ -191,15 +190,14 @@ def tag_format(names, versions):
     ]
     if not tags:
         return Format(prefix, marker, [], 'defaults')
-    highest = {}
+    counts = {}
     for tag in tags:
-        highest[tag.prefix] = max(highest.get(tag.prefix, (0, 0, 0)), tag.version)
-    chosen = most_common([t.prefix for t in tags], lambda p: highest[p])
-    own = [t for t in tags if t.prefix == chosen]
-    markers = [t.marker for t in own if t.candidate]
-    if markers:
-        marker = most_common(markers, lambda m: (0,))
-    return Format(chosen, marker, own, 'tags')
+        counts[tag.prefix] = counts.get(tag.prefix, 0) + 1
+    chosen = max(tags, key=lambda t: (t.version, counts[t.prefix], t.name)).prefix
+    candidates = [t for t in tags if t.candidate]
+    if candidates:
+        marker = max(candidates, key=lambda t: (t.key(), t.prefix == chosen, t.name)).marker
+    return Format(chosen, marker, tags, 'tags')
 
 
 def bump(version, level):
@@ -237,8 +235,9 @@ class Changelog:
     """A changelog's lines and sections."""
 
     def __init__(self, text):
-        """Splits the text into lines and finds the sections."""
-        self.lines = text.splitlines(keepends=True)
+        """Splits the text into lines and finds the sections; a leading BOM is set aside and kept for the rewrite."""
+        self.bom = '\ufeff' if text.startswith('\ufeff') else ''
+        self.lines = text[len(self.bom) :].splitlines(keepends=True)
         self.newline = '\r\n' if self.lines and self.lines[0].endswith('\r\n') else '\n'
         self.sections = []
         for index, line in enumerate(self.lines):
@@ -261,6 +260,18 @@ class Changelog:
     def below_unreleased(self):
         """The first section that is not Unreleased, or None."""
         return next((s for s in self.sections if s.kind != 'unreleased'), None)
+
+    def open_cycle(self, base):
+        """The section of the cycle in QA: the candidate right below Unreleased, above the version base (the last
+        final), with no final section of its X.Y.Z; else None. Shared by next and to-rc."""
+        section = self.below_unreleased()
+        if section and section.kind == 'candidate' and section.version > base:
+            return None if self.find('final', version=section.version) else section
+        return None
+
+    def newest_final(self):
+        """The highest version of the final sections, or 0.0.0."""
+        return max((s.version for s in self.sections if s.kind == 'final'), default=(0, 0, 0))
 
     def find(self, kind, label=None, version=None):
         """The first section of a kind, with that label or version when given, or None."""
@@ -351,7 +362,7 @@ def rewrite(log, replaced=(), new_lines=(), keep_unreleased=False):
             out += list(new_lines)
         if index not in replaced and section is not first_unreleased:
             out += log.lines[section.start : section.end]
-    return ''.join(out)
+    return log.bom + ''.join(out)
 
 
 def check_date(date):
@@ -384,10 +395,10 @@ def to_rc(text, label, date):
         return rewrite(log), f'already done: [{label}] exists and Unreleased is empty'
     if not entries:
         raise Refused('nothing to release: the Unreleased section has no entries')
-    cycle = log.below_unreleased()
+    cycle = log.open_cycle(log.newest_final())
     nl = log.newline
     indexes = {log.sections.index(unreleased)}
-    if cycle and cycle.kind == 'candidate':
+    if cycle and cycle.version == tag.version:
         indexes.add(log.sections.index(cycle))
         new = [heading(label, date, nl)] + merged_body(entries, categories(log.body(cycle)), nl)
         return rewrite(log, indexes, new), f'[{cycle.label}] renamed in place to [{label}], Unreleased joined it'
@@ -434,10 +445,10 @@ def propose(text, fmt, explicit=None):
     if not entries:
         raise Refused('nothing to release: the Unreleased section has no entries')
     base, where = last_final_version(fmt, log)
-    cycle_section = log.below_unreleased()
+    cycle_section = log.open_cycle(base)
     released = list(entries)
     cycle = None
-    if cycle_section and cycle_section.kind == 'candidate' and cycle_section.version > base:
+    if cycle_section:
         cycle = cycle_section.version
         released += categories(log.body(cycle_section))
     rc = fmt.last(True)
@@ -460,8 +471,9 @@ def propose(text, fmt, explicit=None):
         if cycle and cycle >= version:
             version = cycle
             reason += f'; the cycle in QA keeps {show_version(cycle)}'
-    # The version is above every final tag (the last final is the highest), so its final tag never exists; the
-    # number is above every candidate of the version, so a published tag is never reused (BR-15).
+    # The version is above every final tag of any prefix (the last final is the highest), so its final tag never
+    # exists; the number is above every candidate of the version in any prefix, so a published tag is never reused
+    # (BR-15).
     final = fmt.final_tag(version)
     number = max((t.number for t in fmt.tags if t.candidate and t.version == version), default=0) + 1
     return {
@@ -499,11 +511,13 @@ class Reader(gf.Git):
 
 
 def read_lines(source):
-    """The text of a file, or of stdin for '-'; raises Usage when it cannot be read."""
+    """The text of a file, or of stdin for '-', its line ends kept as they are; raises Usage when it cannot be
+    read."""
     try:
         if source == '-':
-            return sys.stdin.read()
-        with open(source, encoding='utf-8') as handle:
+            stdin = getattr(sys.stdin, 'buffer', None)
+            return stdin.read().decode('utf-8') if stdin else sys.stdin.read()
+        with open(source, encoding='utf-8', newline='') as handle:
             return handle.read()
     except (OSError, UnicodeDecodeError) as error:
         raise Usage(f'cannot read {source}: {error}') from error
@@ -542,6 +556,17 @@ def unchanged(reader, fmt, tag, source, remote, paths):
 
 
 # ----- command line -----
+
+
+def write_text(text):
+    """Writes a changelog to stdout as UTF-8 bytes, so its line ends and BOM leave as they are."""
+    out = getattr(sys.stdout, 'buffer', None)
+    if out is None:
+        sys.stdout.write(text)
+        return
+    sys.stdout.flush()
+    out.write(text.encode('utf-8'))
+    out.flush()
 
 
 def emit(data, as_json, lines):
@@ -586,7 +611,7 @@ def cmd_next(args):
 def cmd_to_rc(args):
     """Prints the changelog with Unreleased released as a candidate."""
     text, note = to_rc(read_lines(args.changelog), args.label, args.date)
-    sys.stdout.write(text)
+    write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
 
@@ -594,7 +619,7 @@ def cmd_to_rc(args):
 def cmd_to_final(args):
     """Prints the changelog with the candidate made final."""
     text, note = to_final(read_lines(args.changelog), args.version, args.date)
-    sys.stdout.write(text)
+    write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
 

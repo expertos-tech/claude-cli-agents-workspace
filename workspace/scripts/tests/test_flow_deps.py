@@ -226,26 +226,93 @@ class TestManifests(Workspace):
         })  # fmt: skip
 
     def test_docker_images(self):
-        """FROM and COPY --from of an image another repo builds (compose build: with image:, or its folder name);
-        stages, scratch, ARG images and an image used without build: are not."""
+        """FROM and COPY --from of an image another repo builds, by its full name (compose build: with image:, or
+        the path of its origin on a private registry); stages, scratch, ARG images and an image used without build:
+        are not."""
+        self.repo('acme/billing-sdk', origin='git@example.com:acme/billing-sdk.git')
         self.write(
             'globex/compose.yaml',
             '# stack\nservices:\n  core:\n    build: .\n    image: "registry.example.com/globex/core-image:1"\n'
-            '  db:\n    image: initech-db\nvolumes:\n  data:\n',
+            '  db:\n    image: initech-db\n  web:\n    build: .\n    image: ${REGISTRY}/web\nvolumes:\n  data:\n',
         )
         self.write(
             'acme/billing-api/Dockerfile',
             'ARG BASE=x\nFROM --platform=linux/amd64 registry.example.com/acme/billing-sdk:1.2 AS sdk\nFROM $BASE\n'
             'FROM scratch AS out\nCOPY --from=sdk /a /a\nCOPY --from=0 /b /b\n'
-            'COPY --from=core-image:1 /c /c\nFROM initech-db\n',
+            'COPY --from=registry.example.com/globex/core-image:1 /c /c\nFROM initech-db\nFROM core-image\n',
         )
         self.write('initech/docker/api.Dockerfile', 'FROM sdk\n')
         graph = self.deps()
         self.assertEqual(graph['projects/acme/billing-api'], {
             'projects/acme/billing-sdk': ['Dockerfile: FROM registry.example.com/acme/billing-sdk:1.2'],
-            'projects/globex': ['Dockerfile: COPY --from=core-image:1'],
+            'projects/globex': ['Dockerfile: COPY --from=registry.example.com/globex/core-image:1'],
         })  # fmt: skip
         self.assertEqual(graph['projects/initech'], {})
+
+    def test_a_public_image_never_matches_a_repo_by_its_folder_name(self):
+        """B-1: node:22 and nginx:alpine are public images, not the repos tools/node and infra/nginx: no edge, and no
+        false cycle when each of those repos uses the other's public image."""
+        for path in ('web/frontend', 'tools/node', 'infra/nginx'):
+            self.repo(path)
+        self.write(
+            'web/frontend/Dockerfile',
+            'FROM node:22 AS build\nRUN npm ci\nFROM nginx:alpine\nCOPY --from=build /app /usr/share/nginx/html\n',
+        )
+        self.write('infra/nginx/Dockerfile', 'FROM node:22 AS assets\nFROM docker.io/library/nginx:1.27\n')
+        self.write('tools/node/Dockerfile', 'FROM nginx:1.27 AS docs\nFROM ghcr.io/acme/node:22\n')
+        self.assertEqual({r: d for r, d in self.deps().items() if d}, {})
+        code, out, err = self.run_main()
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('dependencies (the manifests of each repo, crossed with projects/):\n  none', out)
+
+    def test_an_image_a_build_script_or_ci_file_tags(self):
+        """A build script, a Makefile line continued, a docker tag and a GitHub workflow tag the images the repo
+        builds; a public registry path matches only that full name, never a repo's origin."""
+        self.repo('globex', origin='https://github.com/acme/billing-sdk.git')
+        self.write('acme/billing-sdk/scripts/build.sh', 'docker build -t registry.example.com/acme/sdk:"$V" .\n')
+        self.write('initech/Makefile', 'image:\n\tpodman build \\\n\t  --tag=initech/tools:1 .\n')
+        self.write('globex/release.sh', 'docker tag x example.com:5000/globex/core:1\nls -t\n')
+        self.write('globex/.github/workflows/ci.yml', 'run: docker buildx build --tag ghcr.io/globex/app:1 .\n')
+        self.write(
+            'acme/billing-api/Dockerfile',
+            'FROM registry.example.com/acme/sdk:2\nFROM initech/tools\nFROM example.com:5000/globex/core\n'
+            'FROM ghcr.io/globex/app:3\nFROM ghcr.io/acme/billing-sdk\nFROM docker.io/initech/tools:1\n',
+        )
+        self.assertEqual(self.deps()['projects/acme/billing-api'], {
+            'projects/acme/billing-sdk': ['Dockerfile: FROM registry.example.com/acme/sdk:2'],
+            'projects/globex': [
+                'Dockerfile: FROM example.com:5000/globex/core', 'Dockerfile: FROM ghcr.io/globex/app:3'
+            ],
+            'projects/initech': ['Dockerfile: FROM docker.io/initech/tools:1', 'Dockerfile: FROM initech/tools'],
+        })  # fmt: skip
+
+    def test_a_stage_named_like_a_built_image_is_a_stage(self):
+        """FROM ... AS billing-sdk then COPY --from=billing-sdk is the stage, never the image globex builds under
+        that name; the image itself, before the stage is named, is globex's."""
+        self.write('globex/compose.yaml', 'services:\n  sdk:\n    build: .\n    image: billing-sdk\n')
+        self.write(
+            'acme/billing-api/Dockerfile',
+            'FROM node:22 AS billing-sdk\nCOPY --from=billing-sdk /a /a\nFROM billing-sdk AS out\n',
+        )
+        self.assertEqual(self.deps()['projects/acme/billing-api'], {})
+        self.write('initech/Dockerfile', 'COPY --from=billing-sdk:1 /a /a\nFROM node:22 AS billing-sdk\n')
+        self.assertEqual(
+            self.deps()['projects/initech'], {'projects/globex': ['Dockerfile: COPY --from=billing-sdk:1']}
+        )
+
+    def test_registry_origins_take_the_longest_path(self):
+        """An image path below two origins: the repo of the longer one; a one-part origin path never claims it."""
+        self.repo('acme/billing-sdk', origin='git@example.com:acme/billing.git')
+        self.repo('globex', origin='git@example.com:acme/billing/sdk.git')
+        self.repo('initech', origin='git@example.com:acme.git')
+        self.write('acme/billing-api/Dockerfile', 'FROM registry.example.com/acme/billing/sdk/worker:1\n')
+        self.write('initech/Dockerfile', 'FROM registry.example.com/acme/other\nFROM localhost/acme/billing\n')
+        graph = self.deps()
+        self.assertEqual(list(graph['projects/acme/billing-api']), ['projects/globex'])
+        self.assertEqual(list(graph['projects/initech']), ['projects/acme/billing-sdk'])
+        self.assertIsNone(fd.image_name('${REGISTRY}/acme/x'))
+        self.assertEqual(fd.image_name('library/nginx@sha256:00'), 'nginx')
+        self.assertIsNone(fd.registry_path('ghcr.io/acme/x'))
 
     def test_submodules_and_origins(self):
         """A submodule: the nested repo at its path, else the repo whose origin is its url; a .git file is followed."""

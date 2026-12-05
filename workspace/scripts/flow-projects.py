@@ -8,7 +8,8 @@ Usage: python3 -I scripts/flow-projects.py [--root <workspace>] [--to qa|main] [
        python3 -I scripts/flow-projects.py --help
 
 <project> is the top folder of projects/ holding the source (acme for projects/acme/billing-api): the name of qa/,
-done/ and the promotion. A repo's work name is its path below projects/ with / turned into - (acme-billing-api). A
+done/ and the promotion. A repo's work name is its path below projects/ with / turned into - (acme-billing-api); two
+repos listed with the same work name (acme/svc/a-b and acme/svc-a/b) stop the listing, both named (exit 1). A
 project has a root repo when projects/<project> is a repo itself. A folder is a repo when it holds a .git entry (a
 directory or a file); hidden folders, node_modules and the inside of a link are never walked (scripts/lib/projects.sh).
 
@@ -20,7 +21,8 @@ directory or a file); hidden folders, node_modules and the inside of a link are 
   unreleased  the entries per category of the Unreleased section of CHANGELOG.md on the source, as committed there
   pending     a change not committed in the checkout when it is on the source branch, the commits of the local
               source branch not on <remote>/<source>, or a local source branch never pushed
-The remote-tracking refs are read as they are: this script never fetches.
+The remote-tracking refs and the tags are read as they are: this script never fetches, so a tag only on the remote
+is unknown: the caller fetches tags first: git fetch --tags <remote> (the branches with them).
 
 A project has something to promote when one of its repos has commits to promote; the others are listed as left out,
 with the reason. Naming projects narrows the listing to them and checks them: any pending work in a named project stops
@@ -30,8 +32,8 @@ the promotion before anything changes, each item named with its project and repo
 --remote    the remote whose tracking refs are read (default origin)
 --json      the data as JSON, keys sorted, for scripts
 
-Exit codes: 0 listed (and the named projects have no pending work); 1 a named project not found, or pending work in a
-named project; 2 usage error.
+Exit codes: 0 listed (and the named projects have no pending work); 1 a named project not found, two repos with one
+work name, or pending work in a named project; 2 usage error.
 Examples:
   python3 -I scripts/flow-projects.py
   python3 -I scripts/flow-projects.py --to main --json
@@ -97,6 +99,16 @@ def work_name(path):
     """The work name of a repo path: below projects/, with / turned into - (projects/acme/billing-api ->
     acme-billing-api)."""
     return path[len('projects/') :].replace('/', '-')
+
+
+def check_work_names(repos):
+    """Raises Refused naming the repos that share a work name (projects/acme/svc/a-b and projects/acme/svc-a/b)."""
+    by_name = {}
+    for repo in repos:
+        by_name.setdefault(work_name(repo), []).append(repo)
+    clashes = [f'{name} ({", ".join(paths)})' for name, paths in sorted(by_name.items()) if len(paths) > 1]
+    if clashes:
+        raise Refused(f'two repos get the same work name: {"; ".join(clashes)}; rename a folder')
 
 
 def repo_of(path, repos):
@@ -236,6 +248,7 @@ def build(root, to, remote, names=(), reader_class=ProjectReader):
     if unknown:
         raise Refused(f'not a project of projects/: {", ".join(unknown)} (projects: {", ".join(projects) or "none"})')
     chosen = sorted(set(names)) if names else projects
+    check_work_names([r for r in repos if project_of(r) in chosen])
     versions = gf.load_flow().versions
     listing = {'route': {'source': ROUTES[to], 'destination': to, 'remote': remote}, 'projects': [], 'left_out': []}
     for name in chosen:
