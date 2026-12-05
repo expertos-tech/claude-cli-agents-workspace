@@ -2143,7 +2143,7 @@ test_gate_runs_only_the_suite_of_what_changed() {
   has "the others say why they did not run" "SKIP suite scripts/tests/setup-claude/test-setup-claude.sh"
   has "the time of the check is printed" "PASS suites ("
   new_tree selection-no-suite
-  put scripts/session-title.py
+  put scripts/session-rename.py
   branch_gate
   eq "a script with no suite runs none" "0" "$(grep -c '^suite ' "$STUB_LOG")"
   new_tree selection-gate

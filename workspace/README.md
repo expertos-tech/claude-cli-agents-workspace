@@ -77,10 +77,10 @@ Claude asks only what keeps it from starting and opens a clone in `tmp/work/<dat
 ### 6. Take it to the base
 
 ```text
-/merge <date>-<subject>/my-app
+/merge
 ```
 
-Without an argument, `/merge` takes the clone of this session. The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
+`/merge` takes no argument: it takes the clone of this session, into the branch its type gives (`developer` for an ordinary branch). The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
 
 **Next:** for larger requests, build the request with `/new-request` and run it with `/request`; the session is named after the request (`rq-login-sso`), then `rq-done-login-sso` when it ends and `rq-closed-login-sso` once merged, so the session list shows where each request is; a session with no request is `ai-workspace-01`, `ai-workspace-02`... The full guide is in [docs/usage.md](docs/usage.md).
 
