@@ -37,3 +37,6 @@ The sections below win where they differ; its `paths:` do not limit it here.
   (`bash workspace/scripts/validate.sh --only shell`), ruff check and ruff format with
   `workspace/docker/config/ruff.toml` (`--only python`). `bash tests/check.sh --all` runs them on the changed files of
   `workspace/`.
+- A new script whose logic the product also needs lives in `workspace/scripts/`, with its tests in
+  `workspace/scripts/tests/`; the maintenance calls it with its own paths through a wrapper with no logic of its own,
+  never a copy. Temporary, until `maintainers/plans/scripts-no-copy.md` is requested: that request replaces this line.

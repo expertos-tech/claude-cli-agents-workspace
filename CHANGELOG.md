@@ -214,9 +214,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The plan and request `plans-and-requests-branch`: writing a plan or a request follows the flow of any task, on a
   work branch named from its subject and merged by `/caw-merge`, in the maintenance and in `custom/` of the product;
   `/caw-merge` and `/caw-commit` no longer commit at the root, so no file is left loose on `developer`.
+- The plan `index-json`: one `index.json` per collection folder (requests, plans, the archive) as the only source of
+  the status, written only by a product script that the maintenance calls through a wrapper; request status and
+  folder by the position of the code in the git flow (`to-do`, `doing`, `dev`, `qa`, `main`); moves with no content
+  change as transition commits on the source branch, start and promotions included; a structured three-way merge of
+  the index; `/new-request --status` to list, `/request --status` to sum up the running session, `--drop` and
+  `/archive`. Its request is written after `git-flow` is on `developer`. Two short plans of next steps:
+  `scripts-no-copy` and `index-everywhere`.
 
 ### Changed
 
+- `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
+  maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.
 - The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs
   at the root. The request `git-flow` adapts the session names of `/merge --main` and `/merge --hotfix` to `/promote`
   and `/bugfix`.
