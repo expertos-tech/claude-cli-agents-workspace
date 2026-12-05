@@ -45,6 +45,9 @@ Claude Code session of the machine.
   machine, every Claude Code session). The answer is recorded in a git-ignored file of the clone and never asked again;
   each choice installs from `workspace/`, the same hook the product ships, and a global install keeps the other user
   settings intact.
+- BR-9: The refusal of BR-2 stays (the owner's decision, 2026-12-04). `workspace/rules/security.md` gains a line: a gate
+  on the form of Claude's own questions is not a validator of the person's work; it refuses nothing the person asked,
+  only returns the question to be rewritten, and fails open (BR-5). The closed list of hard rules stays as it is.
 - BR-8: Installed at more than one scope (global and a workspace or the root), each moment acts once per session: no
   doubled template, reminder or refusal (assumed decision).
 
@@ -93,14 +96,6 @@ The subagents of each step run with the step's effort, passed in the call.
 
 - Authorized: when the maintainer chooses global, writing `~/.claude/settings.json` and a copy of the hook under
   `~/.claude/`, outside the repository. Reason: the owner's choice for this machine, "global only".
-
-## Open questions
-
-- The refusal before `AskUserQuestion` is a refusal outside the closed list of hard rules of
-  `workspace/rules/security.md`. Suggested: keep it, and add to that rule that a gate on the form of Claude's own
-  questions is not a validator of the person's work (it refuses nothing the person asked, only returns the question to
-  be rewritten, and fails open); the closed list stays as it is. The alternative: no refusal, only the template and the
-  reminder.
 
 ## At the end
 
