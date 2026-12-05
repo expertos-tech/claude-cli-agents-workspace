@@ -762,57 +762,12 @@ cmd_gate_merge() {
   echo "next: bash scripts/aiwp-cmds.sh close $work"
 }
 
-# Checks the release tag vX.Y.Z before anything moves: a tag of that name on another commit, here or on the remote,
-# fails (a tag is never moved), and so do a lightweight local tag and two different tag objects here and there. Sets
-# TAG_REMOTE to the remote's tag object when the remote already holds it on that commit.
-tag_check() {
-  local src="$1" tag="$2" commit="$3" lines remote_commit
-  TAG_REMOTE=""
-  if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    [ "$(git -C "$src" rev-parse "refs/tags/$tag^{commit}")" = "$commit" ] ||
-      die 1 "$tag exists on another commit; a tag is never moved: main is unchanged, choose another version"
-    [ "$(git -C "$src" cat-file -t "refs/tags/$tag")" = tag ] ||
-      die 1 "$tag exists here as a lightweight tag; a release tag is annotated and never moved: main is unchanged, tell the human"
-  fi
-  git -C "$src" remote get-url origin >/dev/null 2>&1 || return 0
-  lines="$(timeout 120 git -C "$src" ls-remote origin "refs/tags/$tag" "refs/tags/$tag^{}")" ||
-    die 1 "could not read the tags of the remote: main is unchanged"
-  TAG_REMOTE="$(printf '%s\n' "$lines" | awk -v r="refs/tags/$tag" '$2 == r { print $1 }')"
-  remote_commit="$(printf '%s\n' "$lines" | awk -v r="refs/tags/$tag^{}" '$2 == r { print $1 }')"
-  [ -n "$remote_commit" ] || remote_commit="$TAG_REMOTE"
-  [ -z "$TAG_REMOTE" ] || [ "$remote_commit" = "$commit" ] ||
-    die 1 "$tag exists on the remote on another commit; a tag is never moved: main is unchanged, choose another version"
-  if [ -n "$TAG_REMOTE" ] && git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    [ "$(git -C "$src" rev-parse "refs/tags/$tag")" = "$TAG_REMOTE" ] ||
-      die 1 "$tag exists here and on the remote as different tags; a tag is never moved: main is unchanged, tell the human"
-  fi
-  return 0
-}
-
-# Creates the annotated tag on the commit, or takes the remote's when it holds it there already (never a second tag
-# object of the same name), then pushes it alone (no remote: local only). Runs after tag_check, once main is there.
-tag_publish() {
-  local src="$1" tag="$2" commit="$3"
-  if ! git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
-    if [ -n "$TAG_REMOTE" ]; then
-      timeout 120 git -C "$src" fetch -q origin "refs/tags/$tag:refs/tags/$tag" ||
-        die 1 "main was released; $tag is on the remote but could not be fetched: git -C $(shown "$src") fetch origin refs/tags/$tag:refs/tags/$tag"
-    else
-      git -C "$src" tag -a "$tag" -m "$tag" "$commit" || die 1 "main was released, but the tag $tag could not be created"
-    fi
-  fi
-  echo "tagged: $tag at $(git -C "$src" rev-parse --short "refs/tags/$tag^{commit}")"
-  if ! git -C "$src" remote get-url origin >/dev/null 2>&1; then
-    echo "no remote: $tag is local only"
-    return 0
-  fi
-  if [ -n "$TAG_REMOTE" ]; then
-    echo "pushed: $tag (already on the remote)"
-    return 0
-  fi
-  timeout 120 git -C "$src" push -q origin "refs/tags/$tag:refs/tags/$tag" ||
-    die 1 "main was released, but the push of $tag failed: the tag is local only. Push it: git -C $(shown "$src") push origin refs/tags/$tag"
-  echo "pushed: $tag"
+# The version tags (tag_check, tag_publish), shared with the promotions: scripts/lib/flow-tag.sh, loaded by the
+# commands that tag.
+load_tag_lib() {
+  [ -r "$root/scripts/lib/flow-tag.sh" ] || die 1 "scripts/lib/flow-tag.sh not found"
+  # shellcheck source=lib/flow-tag.sh
+  . "$root/scripts/lib/flow-tag.sh"
 }
 
 # release: developer -> main. The remote's main moves first, by a push of the developer commit (a fast-forward), and
@@ -848,7 +803,10 @@ cmd_release() {
   git -C "$src" merge-base --is-ancestor main developer || die 1 "refused: $(hotfix_reason "$src")"
   dev_sha="$(git -C "$src" rev-parse refs/heads/developer)"
   # Checked before main moves: a tag on another commit stops the release with nothing changed.
-  [ -z "$tag" ] || tag_check "$src" "$tag" "$dev_sha"
+  if [ -n "$tag" ]; then
+    load_tag_lib
+    tag_check "$src" "$tag" "$dev_sha" "main is unchanged" || exit 1
+  fi
   if git -C "$src" remote get-url origin >/dev/null 2>&1; then
     if ! timeout 120 git -C "$src" push -q origin "$dev_sha:refs/heads/main"; then
       [ "$pr" = 1 ] || die 1 "the remote refused the push of main (a protected branch?); main is unchanged. A pull request instead: bash scripts/aiwp-cmds.sh release $repo --pr-if-refused${tag:+ --tag $tag}"
@@ -864,7 +822,7 @@ cmd_release() {
   fi
   git -C "$src" fetch -q . developer:main || die 1 "main cannot fast-forward to developer"
   echo "released: main of ${src#"$root"/} at $(git -C "$src" rev-parse --short main)"
-  [ -z "$tag" ] || tag_publish "$src" "$tag" "$dev_sha"
+  [ -z "$tag" ] || tag_publish "$src" "$tag" "$dev_sha" "main was released" || exit 1
 }
 
 # hotfix: the fix of a hotfix clone into main, the sha phase 1 checked against main. The remote's main moves first, by a
@@ -952,8 +910,9 @@ cmd_hotfix_tag() {
     die 1 "no hotfix pending in $(shown "$src"): main is already in developer. A release is tagged by bash scripts/aiwp-cmds.sh release $repo --tag $tag"
   head="$(git -C "$src" rev-parse refs/heads/main)"
   [ "$head" = "$HOTFIX_MAIN" ] || die 1 "main of the remote moved while tagging: run again"
-  tag_check "$src" "$tag" "$head"
-  tag_publish "$src" "$tag" "$head"
+  load_tag_lib
+  tag_check "$src" "$tag" "$head" "main is unchanged" || exit 1
+  tag_publish "$src" "$tag" "$head" "main was released" || exit 1
   echo "next: bash scripts/aiwp-cmds.sh hotfix-down $repo"
 }
 
