@@ -9,12 +9,13 @@
 # (custom). The lock is the folder .lock/ there, made by mkdir (one holder at a time, on every system), with a file
 # owner: "pid=<pid> session=<id or -> operation=<what> branch=<branch> since=<UTC time>". A second operation on the
 # same repository is refused, naming the one that runs; a lock whose process is gone (killed, a crash) is taken over,
-# and said. The log of an operation: <branch, each / written _>.log there (feat/login-retry -> feat_login-retry.log),
-# appended, one line per step:
+# and said, by one operation only when several find it at once (flow_take_over). The log of an operation:
+# <branch, each / written _>.log there (feat/login-retry -> feat_login-retry.log), appended, one line per step:
 #   <UTC time yyyy-mm-ddThh:mm:ssZ><TAB><step><TAB><state><TAB><what the step produced, key=value separated by spaces>
-# Steps of /merge: phase1 (done: sha, base, destination), phase2 (started), merged (destination, before, after),
-# recorded (the shas a way down or a resumption needs, written before the work branch leaves the remote: branch, tip,
-# destination, before), deleted (the work branch off the remote), close (passed or failed).
+# Steps of /merge: phase1 (done: sha, base, destination), phase2 (started; or resumed: a phase 2 again after the
+# destination already moved to the sha), merged (destination, before, after), recorded (the shas a way down or a
+# resumption needs, written before the work branch leaves the remote: branch, tip, destination, before), deleted (the
+# work branch off the remote), close (passed or failed).
 
 FLOW_LOCK=""
 FLOW_LOG=""
@@ -48,6 +49,31 @@ flow_log() {
   printf '%s\t%s\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$step" "$state" "$*" >>"$FLOW_LOG" 2>/dev/null
 }
 
+# Succeeds when FLOW_LOG holds a line of the step, done, with the given key=value (flow_logged recorded tip=<sha>): a
+# step a resumption needs not do again.
+flow_logged() {
+  [ -n "$FLOW_LOG" ] || return 1
+  awk -F '\t' -v step="$1" -v kv="$2" '$2 == step && $3 == "done" && index(" " $4 " ", " " kv " ") { found = 1 }
+    END { exit !found }' "$FLOW_LOG" 2>/dev/null
+}
+
+# Takes over the lock of a gone operation, atomically: of several operations that found the same gone lock at once,
+# only the one whose mkdir of takeover/ inside it succeeds, and that finds there still the owner it judged gone, moves
+# it aside (a rename to a name of its own, then removed) and makes the new lock. Any other one, or a lock that changed
+# meanwhile (a takeover/ made inside a new live lock is removed again), returns 1 with the lock left as it is.
+flow_take_over() {
+  local dir="$1" owner="$2" gone="$1/.lock.gone.$$"
+  mkdir "$dir/.lock/takeover" 2>/dev/null || return 1
+  if [ "$(cat "$dir/.lock/owner" 2>/dev/null || true)" != "$owner" ]; then
+    rmdir "$dir/.lock/takeover" 2>/dev/null || true
+    return 1
+  fi
+  rm -rf "$gone"
+  mv "$dir/.lock" "$gone" 2>/dev/null || return 1
+  rm -rf "$gone"
+  mkdir "$dir/.lock" 2>/dev/null
+}
+
 # Takes the lock of a repository for an operation on a branch, and opens its log (flow_log_open). Held by another
 # running operation: prints why on stderr, naming it, and returns 1 with nothing changed. A lock whose process is gone
 # is taken over, with an attention: line. The caller frees it with flow_unlock (a trap on EXIT).
@@ -62,8 +88,8 @@ flow_lock() {
       echo "refused: another operation is writing a base of this repository: ${owner:-one that is starting now}; it must end first, in its own session; nothing changed" >&2
       return 1
     fi
-    rm -rf "$dir/.lock"
-    mkdir "$dir/.lock" 2>/dev/null || { echo "refused: another operation took the lock of this repository just now; nothing changed" >&2; return 1; }
+    flow_take_over "$dir" "$owner" ||
+      { echo "refused: another operation took the lock of this repository just now; nothing changed" >&2; return 1; }
     echo "attention: took over the lock of a gone operation ($owner): its log tells where it stopped"
   fi
   printf 'pid=%s session=%s operation=%s branch=%s since=%s\n' "$$" "${CLAUDE_CODE_SESSION_ID:--}" "$operation" \

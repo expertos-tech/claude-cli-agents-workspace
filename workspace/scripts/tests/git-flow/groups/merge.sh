@@ -49,6 +49,8 @@ merge_push_elsewhere() { # branch, file
   git -C "$other" push -q origin "$1"
   git -C "$other" rev-parse HEAD
 }
+# The closing check of scripts/lib/flow-close.sh, run alone on the given arguments; output in OUT, status in RC.
+merge_close_check() { OUT="$(bash -c '. "$1"; shift; flow_close_check "$@"' _ "$R/scripts/lib/flow-close.sh" "$@" 2>&1)"; RC=$?; }
 
 # AC-1: an ordinary branch merged by /merge moves only developer on the remote; the work branch leaves it, its shas
 # recorded first; no tag, no promotion, no publication; the closing check passes.
@@ -189,13 +191,12 @@ test_merge_phase_two_judges_the_merge_lock_again() {
 test_merge_the_closing_check_names_what_is_pending() {
   merge_fixture
   local src="$R/projects/billing-api" sha
-  close_check() { OUT="$(bash -c '. "$1"; shift; flow_close_check "$@"' _ "$R/scripts/lib/flow-close.sh" "$@" 2>&1)"; RC=$?; }
-  close_check "$src" qa "$(remote_sha qa)" --down --tag "v1.1.0-rc.1=$SHA_RC1"
+  merge_close_check "$src" qa "$(remote_sha qa)" --down --tag "v1.1.0-rc.1=$SHA_RC1"
   rc_is 0
   has "closing check: passed"
   hasnt "pending:"
   sha="$(merge_push_elsewhere qa qa-fix.txt)"
-  close_check "$src" qa "$sha" --down --tag "v1.0.0=$SHA_RC1" --tag "v9.9.9=$sha"
+  merge_close_check "$src" qa "$sha" --down --tag "v1.0.0=$SHA_RC1" --tag "v9.9.9=$sha"
   rc_is 1
   has "pending: ${sha:0:12} is not on the local qa of the repository"
   has "pending: a way down: qa is not in developer (a fix merged on qa has not gone down yet)"
@@ -221,4 +222,152 @@ test_merge_the_closing_check_names_what_is_pending() {
   has "the merge stands"
   eq "developer merged" "$sha" "$(remote_sha developer)"
   case "$(merge_steps feat/login-null)" in *"recorded done;close failed;") check "the failed close is logged" 0 ;; *) check "the failed close is logged" 1 ;; esac
+}
+
+# AC-10 (the clone and the log): the closing check names a commit of the work branch in the clone beyond the sha, a
+# file of the clone never added (a git-ignored one is not pending), and a log that does not record the shas of the
+# merge; a clean clone and a log that records them pass.
+test_merge_the_closing_check_names_what_the_clone_and_the_log_leave() {
+  merge_fixture
+  local src="$R/projects/billing-api" c dev log="$BASE/merge.$CURRENT.log" exclude
+  run open "$W" billing-api --branch feat/login-null
+  rc_is 0
+  c="$(clone)"
+  dev="$(remote_sha developer)"
+  git -C "$REMOTE" update-ref -d refs/heads/feat/login-null
+  printf '2026-12-05T10:00:00Z\trecorded\tdone\tbranch=feat/login-null tip=%s destination=developer before=%s\n' \
+    "$dev" "$dev" >"$log"
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 0
+  has "closing check: passed"
+  quiet_commit "$c" beyond.txt beyond
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 1
+  has "pending: 1 commit(s) of feat/login-null in the clone billing-api not on developer"
+  has "closing check: failed (1 pending)"
+  git -C "$c" reset -q --hard "$dev"
+  printf '2026-12-05T10:00:00Z\tphase1\tdone\tsha=%s\n' "$dev" >"$log"
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 1
+  has "pending: the shas of the merge are not recorded in its log"
+  printf '2026-12-05T10:00:00Z\trecorded\tdone\tbranch=feat/login-null tip=%s destination=developer\n' "$SHA_V1" >>"$log"
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 1
+  has "pending: the shas of the merge are not recorded in its log"
+  printf '2026-12-05T10:00:00Z\trecorded\tdone\tbranch=feat/login-null tip=%s destination=developer\n' "$dev" >>"$log"
+  exclude="$(git -C "$c" rev-parse --git-path info/exclude)"
+  case "$exclude" in /*) ;; *) exclude="$c/$exclude" ;; esac
+  mkdir -p "$(dirname "$exclude")" "$c/build"
+  printf 'build/\n' >>"$exclude"
+  printf 'out\n' >"$c/build/out.bin"
+  printf 'notes\n' >"$c/notes.txt"
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 1
+  has "pending: a file never added in the clone billing-api: notes.txt"
+  hasnt "out.bin"
+  has "closing check: failed (1 pending)"
+  rm -f "$c/notes.txt"
+  merge_close_check "$src" developer "$dev" --branch feat/login-null --clone "$c" --recorded "$log"
+  rc_is 0
+  has "closing check: passed"
+}
+
+# BR-26: the work branch leaves the remote only once the destination there holds its sha; a branch already gone is
+# said, never an error.
+test_merge_the_work_branch_leaves_only_once_the_destination_holds_it() {
+  merge_fixture
+  local src="$R/projects/billing-api" c sha
+  merge_delete() { OUT="$(cd "$R" && bash -c 'root="$1"; . "$2"; shift 2; flow_delete_work_branch "$@"' _ "$R" "$R/scripts/lib/flow-merge.sh" "$@" 2>&1)"; RC=$?; }
+  run open "$W" billing-api --branch feat/login-null
+  c="$(clone)"
+  commit_as in_session "$c" login.txt fixed
+  sha="$(git -C "$c" rev-parse HEAD)"
+  eq "the commit is on the remote branch" "$sha" "$(remote_sha refs/heads/feat/login-null)"
+  git -C "$src" fetch -q origin feat/login-null
+  merge_delete "$src" feat/login-null developer "$sha"
+  rc_is 0
+  has "attention: developer of the remote does not show $sha: feat/login-null stays on the remote"
+  eq "the branch stays while developer lacks it" "$sha" "$(remote_sha refs/heads/feat/login-null)"
+  git -C "$REMOTE" update-ref refs/heads/developer "$sha"
+  merge_delete "$src" feat/login-null developer "$sha"
+  rc_is 0
+  has "deleted from the remote: feat/login-null"
+  eq "the branch left once developer holds it" none "$(remote_sha refs/heads/feat/login-null)"
+  merge_delete "$src" feat/login-null developer "$sha"
+  rc_is 0
+  has "already gone from the remote: feat/login-null"
+}
+
+# BR-28 (B-1 of the qa): phase 2 goes on from where it stopped. A lock file in the checkout of projects/<repo>
+# (.git/index.lock) while phase 2 runs: developer moves on the remote and the local developer cannot follow; the run
+# says what blocks it, still records the shas and takes the work branch off the remote, and its closing check names the
+# local developer, each step in the log. Phase 2 again with the lock file still there says it again; once it is gone,
+# phase 2 again (the same /merge) resumes: the local developer follows and the closing check passes.
+test_merge_phase_two_resumes_after_the_merge_happened() {
+  merge_fixture
+  local src="$R/projects/billing-api" c sha
+  run open "$W" billing-api --branch feat/login-null
+  c="$(clone)"
+  commit_as in_session "$c" login.txt fixed
+  merge_gate gate "$W/billing-api" --test true
+  rc_is 0
+  sha="$(git -C "$c" rev-parse HEAD)"
+  merge_order
+  : >"$src/.git/index.lock"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 1
+  has "merged: $sha into developer of projects/billing-api"
+  has "attention: developer of the remote is at $sha, but the local developer could not fast-forward to it"
+  has "index.lock"
+  has "recorded: feat/login-null at $sha into developer"
+  has "deleted from the remote: feat/login-null"
+  has "pending: ${sha:0:12} is not on the local developer of the repository"
+  has "closing check: failed (1 pending)"
+  eq "developer of the remote moved" "$sha" "$(remote_sha developer)"
+  eq "the work branch left the remote" none "$(remote_sha refs/heads/feat/login-null)"
+  eq "the log tells what is true" "phase1 done;phase2 started;merged done;recorded done;deleted done;close failed;" \
+    "$(merge_steps feat/login-null)"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 1
+  has "resumed: developer of the remote is already at $sha"
+  has "index.lock"
+  has "closing check: failed (1 pending)"
+  rm -f "$src/.git/index.lock"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 0
+  has "resumed: developer of the remote is already at $sha"
+  hasnt "moved after phase 1"
+  has "closing check: passed"
+  eq "the local developer followed" "$sha" "$(git -C "$src" rev-parse developer)"
+  eq "the merge recorded once in the order" 1 "$(grep -c "	$W/billing-api	$sha\$" "$R/.history/merge-orders/sess-merge")"
+  case "$(merge_steps feat/login-null)" in
+    *"close failed;phase2 resumed;close failed;phase2 resumed;close passed;") check "each resumption logged" 0 ;;
+    *) check "each resumption logged: $(merge_steps feat/login-null)" 1 ;;
+  esac
+  [ ! -e "$R/tmp/work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
+}
+
+# BR-28: a destination that holds the merged sha but moved past it since matches no step of phase 2: it stops, says
+# so and changes nothing; one that moved to anything else is refused as before.
+test_merge_phase_two_stops_on_a_destination_that_moved_past_the_merge() {
+  merge_fixture
+  local src="$R/projects/billing-api" c sha after
+  run open "$W" billing-api --branch feat/login-null
+  c="$(clone)"
+  commit_as in_session "$c" login.txt fixed
+  merge_gate gate "$W/billing-api" --test true
+  rc_is 0
+  sha="$(git -C "$c" rev-parse HEAD)"
+  merge_order
+  : >"$src/.git/index.lock"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 1
+  rm -f "$src/.git/index.lock"
+  after="$(merge_push_elsewhere developer later.txt)"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 1
+  has "developer of the remote holds $sha but moved past it since"
+  has "tell the human"
+  eq "developer unchanged" "$after" "$(remote_sha developer)"
+  [ ! -e "$R/tmp/work/merges/billing-api/.lock" ]; check "the lock is freed after the stop" $?
 }

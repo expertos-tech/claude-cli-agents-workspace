@@ -9,7 +9,8 @@
 #   <repo>: the source repository (projects/<repo>, a physical path). Always checked: <sha> is on <destination> of the
 #   remote (with no remote: of the repository) and on its local <destination>, and the checkout of <repo> has no
 #   change. --branch: the work branch is gone from the remote (no remote: from <repo>). --clone: the clone has no
-#   change, no stash and no commit of its branch beyond <sha>. --recorded: the log holds the shas recorded before the
+#   change, no file never added (git-ignored ones aside; the first ten named), no stash and no commit of its branch
+#   beyond <sha>. --recorded: the log holds the shas recorded before the
 #   work branch left (a "recorded" line with tip=<sha>). --tag: the tag is on the remote (no remote: in <repo>) on that
 #   commit. --down: no way down pending (way_down_pending).
 # Prints one "pending: <what>" line per item left, then "closing check: passed" or "closing check: failed (<n>
@@ -55,7 +56,7 @@ way_down_pending() {
 # The closing check (see the head of this file).
 flow_close_check() {
   local src="$1" dest="$2" sha="$3" branch="" clone="" log="" down=0 tags=() pending=() remote=0 tip rc t name want \
-    have lines changes n pair
+    have lines changes n pair status added
   shift 3
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -95,7 +96,14 @@ flow_close_check() {
     fi
   fi
   if [ -n "$clone" ]; then
-    [ -z "$(git -C "$clone" status --porcelain --untracked-files=no 2>/dev/null)" ] || pending+=("a change not committed in the clone ${clone##*/}")
+    if status="$(git -C "$clone" status --porcelain --untracked-files=all 2>/dev/null)"; then
+      ! awk '!/^\?\? / && NF { f = 1 } END { exit !f }' <<<"$status" || pending+=("a change not committed in the clone ${clone##*/}")
+      added="$(awk '/^\?\? / { n++; if (n <= 10) printf "%s%s", (n > 1 ? " " : ""), substr($0, 4) }
+        END { if (n > 10) printf " ... (%d files)", n }' <<<"$status")"
+      [ -z "$added" ] || pending+=("a file never added in the clone ${clone##*/}: $added")
+    else
+      pending+=("the clone ${clone##*/} cannot be read: whether it has a change is unknown")
+    fi
     [ -z "$(git -C "$clone" stash list 2>/dev/null)" ] || pending+=("a stash in the clone ${clone##*/}")
     if [ -n "$branch" ] && git -C "$clone" rev-parse -q --verify "refs/heads/$branch" >/dev/null; then
       n="$(git -C "$clone" rev-list --count "refs/heads/$branch" "^$sha" 2>/dev/null || echo '?')"

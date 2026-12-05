@@ -97,9 +97,57 @@ flow_require_own_commits() {
     { flow_fail "refused: ${why#refused: }; nothing changed"; return 1; }
 }
 
+# Prints where the merge of a sha into the destination of a source repo stands, read from the remote (fetched into its
+# remote-tracking ref; no remote: the local branch), for phase 2 to act from that state (BR-28 of git-flow): "pending"
+# (the destination is at <before>, the commit phase 1 judged: the merge is still to do), "merged" (it is at the sha: a
+# phase 2 moved it and stopped after), "past" (it holds the sha and moved past it since: no step goes on from there),
+# or "moved" (anything else: it moved after phase 1). Returns 1 when the remote cannot be read.
+flow_merge_state() {
+  local src="$1" dest="$2" sha="$3" before="$4" at
+  if flow_has_remote "$src"; then
+    timeout 120 git -C "$src" fetch -q --no-tags origin "+refs/heads/$dest:refs/remotes/origin/$dest" 2>/dev/null || return 1
+    at="$(git -C "$src" rev-parse -q --verify "refs/remotes/origin/$dest")" || return 1
+  else
+    at="$(git -C "$src" rev-parse -q --verify "refs/heads/$dest")" || at=""
+  fi
+  if [ "$at" = "$before" ]; then
+    echo pending
+  elif [ "$at" = "$sha" ]; then
+    echo merged
+  elif [ -n "$at" ] && git -C "$src" merge-base --is-ancestor "$sha" "$at" 2>/dev/null; then
+    echo past
+  else
+    echo moved
+  fi
+}
+
+# Brings the local destination of a source repo to the sha its remote already holds, by a fast-forward: a merge
+# --ff-only when it is checked out, else the ref. Already there: nothing to do. When it cannot (a lock file in the
+# checkout, a local commit the remote lacks), prints an attention: line with what blocks it, in git's words, and the
+# command that ends it, and returns 1: the merge stands, and the closing check names the local destination.
+flow_local_destination() {
+  local src="$1" dest="$2" sha="$3" at err
+  at="$(git -C "$src" rev-parse -q --verify "refs/heads/$dest")" || at=""
+  [ "$at" != "$sha" ] || return 0
+  if [ -n "$at" ] && ! git -C "$src" merge-base --is-ancestor "$at" "$sha" 2>/dev/null; then
+    echo "attention: $dest of the remote is at $sha, but the local $dest of $(flow_shown "$src") has commits the remote lacks: tell the human"
+    return 1
+  fi
+  if [ "$(git -C "$src" symbolic-ref -q --short HEAD)" = "$dest" ]; then
+    err="$(git -C "$src" merge -q --ff-only "$sha" 2>&1)" && return 0
+    echo "attention: $dest of the remote is at $sha, but the local $dest could not fast-forward to it: ${err%%$'\n'*}; once that is solved, the same phase 2 again goes on from here (or git -C $(flow_shown "$src") merge --ff-only origin/$dest)"
+  else
+    if [ -n "$at" ]; then err="$(git -C "$src" update-ref "refs/heads/$dest" "$sha" "$at" 2>&1)" && return 0
+    else err="$(git -C "$src" update-ref "refs/heads/$dest" "$sha" 2>&1)" && return 0; fi
+    echo "attention: $dest of the remote is at $sha, but the local $dest could not move: ${err%%$'\n'*}; once that is solved, the same phase 2 again goes on from here (or git -C $(flow_shown "$src") fetch origin $dest:$dest)"
+  fi
+  return 1
+}
+
 # Moves the destination of a source repo to the sha, by a fast-forward from the commit phase 1 judged: the remote's
-# first (a push the remote may refuse, which changes nothing), then the local branch (a merge --ff-only when it is
-# checked out, else the ref). No remote: the local branch only.
+# first (a push the remote may refuse, which changes nothing), then the local branch (flow_local_destination: once the
+# remote moved, a local branch that cannot follow is said and never fails the merge). No remote: the local branch
+# only, and a failure there changes nothing.
 flow_move_destination() {
   local src="$1" dest="$2" sha="$3" before="$4"
   git -C "$src" merge-base --is-ancestor "$before" "$sha" ||
@@ -107,25 +155,29 @@ flow_move_destination() {
   if flow_has_remote "$src"; then
     timeout 120 git -C "$src" push -q origin "$sha:refs/heads/$dest" ||
       { flow_fail "the remote refused the push of $dest (a protected branch?); nothing changed: tell the human"; return 1; }
-  fi
-  if [ "$(git -C "$src" symbolic-ref -q --short HEAD)" = "$dest" ]; then
-    git -C "$src" merge -q --ff-only "$sha" ||
-      { flow_fail "$dest of the remote is at $sha, but the local $dest could not fast-forward to it: run git -C $(flow_shown "$src") merge --ff-only origin/$dest"; return 1; }
-  else
-    git -C "$src" update-ref "refs/heads/$dest" "$sha" "$before" ||
-      { flow_fail "$dest of the remote is at $sha, but the local $dest could not move: run git -C $(flow_shown "$src") fetch origin $dest:$dest"; return 1; }
+    flow_local_destination "$src" "$dest" "$sha" || true
+  elif ! flow_local_destination "$src" "$dest" "$sha" >&2; then
+    flow_fail "$dest of $(flow_shown "$src") could not move (above); nothing changed"
+    return 1
   fi
 }
 
 # Deletes the merged work branch from the remote (no remote: from projects/<repo>), only once the destination there
 # holds the sha; the normalization branch too (E-7 of git-flow: its sha is in the log, its checkpoint tags stay). Logs
-# the deletion (flow_log, when a log is open). A failure is said, never fatal: the closing check names it.
+# the deletion (flow_log, when a log is open). A branch already gone (a phase 2 that resumes) is said. A failure is said,
+# never fatal: the closing check names it.
 flow_delete_work_branch() {
-  local src="$1" branch="$2" dest="$3" sha="$4" at
+  local src="$1" branch="$2" dest="$3" sha="$4" at rc
   if flow_has_remote "$src"; then
     at="$(timeout 120 git -C "$src" ls-remote origin "refs/heads/$dest" | awk '{ print $1; exit }')" || at=""
     if [ -z "$at" ] || ! git -C "$src" merge-base --is-ancestor "$sha" "$at" 2>/dev/null; then
       echo "attention: $dest of the remote does not show $sha: $branch stays on the remote"
+      return 0
+    fi
+    rc=0
+    timeout 60 git -C "$src" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1 || rc=$?
+    if [ "$rc" = 2 ]; then
+      echo "already gone from the remote: $branch"
       return 0
     fi
     if timeout 120 git -C "$src" push -q origin --delete "$branch" 2>/dev/null; then

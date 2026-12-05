@@ -51,24 +51,32 @@ gate --merge <work>/<clone> <sha>
       the remote, and only when the destination did not move; the merge lock again, on that sha. One operation at a
       time per repository: the lock of tmp/work/merges/<repo>/ (scripts/lib/flow-lock.sh); another one running there
       is refused, naming it. Pushes the sha to the destination of the remote (a fast-forward; a refused push changes
-      nothing), then moves the local destination (a merge --ff-only when it is checked out, else the ref); then
-      records in the log the shas a way down or a resumption needs (the branch, its tip, the destination before and
-      after), and only then deletes the work branch from the remote, the normalization branch included (its sha is in
-      the log; its checkpoint tags stay). Then destroys the clone's Docker copy groups (aiwp-cmds.sh _destroy-copies:
-      by label, agent_ names only; a failure is reported and the merge stands). A fix on qa or main leaves a way down
-      pending (attention: line; /bugfix takes it down). Last, the closing check (scripts/lib/flow-close.sh): the sha on
-      the destination of the remote and of projects/<repo>, its checkout clean, the work branch gone, the clone with
-      nothing beyond the sha, the shas recorded; it prints "closing check: passed", or each "pending: <what>" and exits
-      1 (the merge stands: settle what it names). No tag, no promotion, no publication. The review against the
-      request and the human's answers happen between the two phases.
-      The person's order, first of all: inside a Claude Code session (CLAUDECODE set) it runs only when the person
-      typed /merge in this session (CLAUDE_CODE_SESSION_ID): the UserPromptSubmit hook (scripts/session-title.py)
-      appends an "order" line to .history/merge-orders/<session id>, and a phase 2 that merges appends a "merged"
-      line there. It needs an order newer than the last merge, not newer than phase 1, because /merge runs phase 1
-      itself: the order always comes first. One /merge covers the clones of one work, each merged once (the repos of
-      one request); a clone already merged under it, or a clone of another work, needs a new /merge. The order
-      expires after 12 hours (MERGE_ORDER_TTL). /merge takes no parameter: an order typed with one is refused. Refused
-      with no session id or no such order. Outside Claude Code (the person in a terminal) it runs as above.
+      nothing), then moves the local destination (a merge --ff-only when it is checked out, else the ref; one that
+      cannot follow, a lock file in the checkout, is an attention: line naming what blocks it, and the merge goes on);
+      then records in the log the shas a way down or a resumption needs (the branch, its tip, the destination before
+      and after), and only then deletes the work branch from the remote, the normalization branch included (its sha is
+      in the log; its checkpoint tags stay). Then destroys the clone's Docker copy groups (aiwp-cmds.sh
+      _destroy-copies: by label, agent_ names only; a failure is reported and the merge stands). A fix on qa or main
+      leaves a way down pending (attention: line; /bugfix takes it down). Last, the closing check
+      (scripts/lib/flow-close.sh): the sha on the destination of the remote and of projects/<repo>, its checkout
+      clean, the work branch gone, the clone with nothing beyond the sha and no file never added, the shas recorded;
+      it prints "closing check: passed", or each "pending: <what>" and exits 1 (the merge stands: settle what it
+      names). It acts from the state, so the same phase 2 again goes on from where one stopped: the destination of the
+      remote already at the sha, it resumes ("resumed:"; the local destination, the shas recorded, the work branch off
+      the remote, the closing check, each only if not done yet), under the same order; at the sha and moved past it
+      since, it stops and changes nothing (tell the human); moved to anything else, it is refused as moved after phase
+      1. The record of phase 1 stays until the closing check passes. No tag, no promotion, no publication. The review
+      against the request and the human's answers happen between the two phases.
+      The person's order, first of all: inside a Claude Code session (CLAUDECODE set, or Claude Code among the
+      processes above: python3 -I scripts/git-flow.py session; when that test cannot answer, it is one) it runs only
+      when the person typed /merge in this session (CLAUDE_CODE_SESSION_ID): the UserPromptSubmit hook
+      (scripts/session-title.py) appends an "order" line to .history/merge-orders/<session id>, and a phase 2 that
+      merges appends a "merged" line there. It needs an order newer than the last merge, not newer than phase 1,
+      because /merge runs phase 1 itself: the order always comes first. One /merge covers the clones of one work, each
+      merged once (the repos of one request); a clone already merged under it, or a clone of another work, needs a new
+      /merge. The order expires after 12 hours (MERGE_ORDER_TTL). /merge takes no parameter: an order typed with one
+      is refused. Refused with no session id or no such order. Outside Claude Code (the person in a terminal) it runs
+      as above.
 release, hotfix, hotfix-tag, hotfix-down: the release and the production fix before /promote and /bugfix, kept
       until those replace them; /merge never runs them.
 release <repo> [--pr-if-refused] [--tag vX.Y.Z]
@@ -175,6 +183,8 @@ REFUSED_ORDER="refused: the merge happens only when the person types /merge in t
 # An order older than this many seconds is spent: a /merge typed hours ago, refused or declined, is no order now.
 MERGE_ORDER_TTL=43200
 ORDER_FILE=""
+# The sha of the merge the last order already made of this clone (require_merge_order): only its resumption may run.
+ORDER_USED=""
 # The WARNING lines of a phase 1 (validate_warn), one per line: printed at its end and written into its audit.
 WARNINGS=""
 
@@ -590,19 +600,27 @@ cmd_gate_check() {
   echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
 }
 
-# The person's order of a merge (BR-13), checked before anything else of phase 2. Outside Claude Code (CLAUDECODE
-# unset: the person in a terminal) there is nothing to check. Inside, the session (CLAUDE_CODE_SESSION_ID) must have an
+# The person's order of a merge (BR-13), checked before anything else of phase 2. Outside Claude Code (the person in a
+# terminal: no CLAUDECODE and no Claude Code among the processes above, python3 -I scripts/git-flow.py session, the one
+# test the hooks and the facade share, exit 1) there is nothing to check; a process the session starts with CLAUDECODE
+# removed is still the session's, and a test that cannot answer (any other exit) requires the order too. Inside, the session (CLAUDE_CODE_SESSION_ID) must have an
 # "order" line (a /merge the person typed, recorded by the UserPromptSubmit hook) newer than its last merge. Newer
 # than the last merge and not than phase 1: /merge runs phase 1 itself, so its order always comes before phase 1. Each
 # "merged" line after the last order binds that order to its work: one /merge takes the clones of one work in (the
 # repos of a request), each once; another work, or the same clone again, needs a new /merge. The last order must be
 # younger than MERGE_ORDER_TTL and plain: /merge takes no parameter, so an order the hook recorded with one (a kind
 # after its time: "text", or the work and project targets of an older hook) is refused. Sets ORDER_FILE for
-# record_merge.
+# record_merge. A clone the last order already merged sets ORDER_USED to the sha of that merge instead: cmd_gate_merge
+# refuses it (refuse_used_order) unless it is the resumption of that same merge (BR-28 of git-flow: the destination
+# already at that sha, so nothing more enters).
 require_merge_order() {
-  local work="$1" name="$2" id="${CLAUDE_CODE_SESSION_ID:-}" file verdict
+  local work="$1" name="$2" id="${CLAUDE_CODE_SESSION_ID:-}" file verdict rc=0
   ORDER_FILE=""
-  [ -n "${CLAUDECODE:-}" ] || return 0
+  ORDER_USED=""
+  if [ -z "${CLAUDECODE:-}" ]; then
+    python3 -I "$root/scripts/git-flow.py" session >/dev/null 2>&1 || rc=$?
+    [ "$rc" != 1 ] || return 0
+  fi
   [ -n "$id" ] || die 1 "$REFUSED_ORDER (no CLAUDE_CODE_SESSION_ID in this environment); never ask the person to let you run it: offer /merge"
   [[ "$id" =~ $SESSION_ID_RE ]] || die 1 "$REFUSED_ORDER (CLAUDE_CODE_SESSION_ID is not a session id)"
   file="$MERGE_ORDERS/$id"
@@ -620,11 +638,12 @@ require_merge_order() {
     $1 == "merged" && orders {
       if (bound == "") { bound = $3; sub(/\/.*/, "", bound) }
       merged[$3] = orders
+      merged_sha[$3] = $4
     }
     END {
       if (!orders) print "none"
       else if (epoch(at) < 0 || now - epoch(at) > ttl) print "expired " at
-      else if (merged[clone] == orders) print "used"
+      else if (merged[clone] == orders) print "used " merged_sha[clone]
       else if (kind != "") print "parameter"
       else print (bound != "" && bound != work) ? "other " bound : "ok"
     }' "$file")" || die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id"
@@ -633,10 +652,15 @@ require_merge_order() {
     none) die 1 "$REFUSED_ORDER: no /merge from this session yet; never ask the person to let you run it: offer /merge" ;;
     expired\ *) die 1 "$REFUSED_ORDER: the last /merge (${verdict#expired }) is older than $((MERGE_ORDER_TTL / 3600)) hours; a merge now needs a new /merge from the person" ;;
     parameter) die 1 "$REFUSED_ORDER: the last /merge was typed with a parameter, and /merge takes none (/promote and /bugfix do promotions and fixes); the person types /merge alone" ;;
-    used) die 1 "$REFUSED_ORDER: the last /merge already merged $work/$name; another merge needs a new /merge from the person" ;;
+    used\ *) ORDER_USED="${verdict#used }" ;;
     other\ *) die 1 "$REFUSED_ORDER: the last /merge took in the work ${verdict#other }; $work is another work and needs a new /merge from the person" ;;
     *) die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id" ;;
   esac
+}
+
+# Refuses a clone the last order already merged (ORDER_USED).
+refuse_used_order() {
+  die 1 "$REFUSED_ORDER: the last /merge already merged $1/$2; another merge needs a new /merge from the person"
 }
 
 # Records that a merge used the person's order (require_merge_order), once the base moved: a "merged" line, appended in
@@ -649,9 +673,12 @@ record_merge() {
 }
 
 # gate phase 2: the merge of the checked sha into the destination its type gives. The person's order comes first
-# (require_merge_order), then the lock of the repository (flow_lock), held to the end.
+# (require_merge_order), then the lock of the repository (flow_lock), held to the end. It acts from the state of the
+# destination (flow_merge_state, BR-28 of git-flow): still at the commit phase 1 judged, it merges; already at the sha
+# (a phase 2 that stopped after the merge), it resumes: the local destination, the shas recorded, the work branch off
+# the remote and the closing check, each step done only when the state and the log show it is not done yet.
 cmd_gate_merge() {
-  local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower
+  local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower state
   clone="$(clone_path "$given")"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
@@ -664,38 +691,55 @@ cmd_gate_merge() {
   dest="$(flow_destination "$src" "$branch" "$base" "$work")" || exit 1
   flow_lock "$root" "$src" "merge into $dest" "$branch" || exit 1
   trap 'flow_unlock' EXIT
-  [ -f "$record" ] || die 1 "phase 1 did not pass for this clone: run bash scripts/aiwp-cmds.sh gate $work/$name first"
+  if [ ! -f "$record" ]; then
+    [ -z "$ORDER_USED" ] || refuse_used_order "$work" "$name"
+    die 1 "phase 1 did not pass for this clone: run bash scripts/aiwp-cmds.sh gate $work/$name first"
+  fi
   read -r sha base_then _ <"$record"
   [ "$(git -C "$clone" rev-parse "$want" 2>/dev/null)" = "$sha" ] || die 1 "$want is not the sha phase 1 checked ($sha)"
   [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ] || die 1 "the clone moved after phase 1: run the gate again"
   [ -z "$(git -C "$clone" status --porcelain --untracked-files=no)" ] || die 1 "the clone has tracked changes after phase 1: run the gate again"
   home="$(flow_checkout_home "$src" "$dest")"
   require_clean_on "$src" "$home"
-  sync_branch "$src" "$dest"
-  [ "$(git -C "$src" rev-parse "refs/heads/$dest")" = "$base_then" ] || die 1 "$dest moved after phase 1: run the gate again"
-  flow_require_own_commits "$src" "$clone" "$branch" "$dest" || exit 1
-  if flow_has_remote "$src"; then
-    timeout 120 git -C "$src" fetch -q origin "$branch" || die 1 "could not fetch $branch from the remote"
-    [ "$(git -C "$src" rev-parse FETCH_HEAD)" = "$sha" ] || die 1 "the remote $branch is not $sha: push it and run the gate again"
-  else
-    git -C "$src" rev-parse -q --verify "refs/heads/$branch" >/dev/null || die 1 "$branch not found in ${src#"$root"/}"
-    [ "$(git -C "$src" rev-parse "refs/heads/$branch")" = "$sha" ] || die 1 "$branch in ${src#"$root"/} is not $sha"
+  state="$(flow_merge_state "$src" "$dest" "$sha" "$base_then")" || die 1 "could not read $dest of the remote of $(shown "$src")"
+  [ "$state" != past ] ||
+    die 1 "$dest of the remote holds $sha but moved past it since: no step of phase 2 goes on from that state; nothing changed: tell the human"
+  if [ -n "$ORDER_USED" ] && { [ "$state" != merged ] || [ "$ORDER_USED" != "$sha" ]; }; then
+    refuse_used_order "$work" "$name"
   fi
-  flow_log phase2 started "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
-  flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
-  echo "merged: $sha into $dest of ${src#"$root"/}"
-  record_merge "$work/$name" "$sha"
-  flow_log merged "done" "destination=$dest before=$base_then after=$sha" || true
-  if flow_has_remote "$src"; then echo "pushed: $dest"; else echo "no remote: $dest moved locally only"; fi
+  case "$state" in
+    merged)
+      echo "resumed: $dest of the remote is already at $sha (a phase 2 that stopped after the merge): going on from there"
+      flow_log phase2 resumed "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
+      flow_local_destination "$src" "$dest" "$sha" || true
+      ;;
+    *)
+      sync_branch "$src" "$dest"
+      [ "$(git -C "$src" rev-parse "refs/heads/$dest")" = "$base_then" ] || die 1 "$dest moved after phase 1: run the gate again"
+      flow_require_own_commits "$src" "$clone" "$branch" "$dest" || exit 1
+      if flow_has_remote "$src"; then
+        timeout 120 git -C "$src" fetch -q origin "$branch" || die 1 "could not fetch $branch from the remote"
+        [ "$(git -C "$src" rev-parse FETCH_HEAD)" = "$sha" ] || die 1 "the remote $branch is not $sha: push it and run the gate again"
+      else
+        git -C "$src" rev-parse -q --verify "refs/heads/$branch" >/dev/null || die 1 "$branch not found in ${src#"$root"/}"
+        [ "$(git -C "$src" rev-parse "refs/heads/$branch")" = "$sha" ] || die 1 "$branch in ${src#"$root"/} is not $sha"
+      fi
+      flow_log phase2 started "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
+      flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+      echo "merged: $sha into $dest of ${src#"$root"/}"
+      if flow_has_remote "$src"; then echo "pushed: $dest"; else echo "no remote: $dest moved locally only"; fi
+      ;;
+  esac
+  [ -n "$ORDER_USED" ] || record_merge "$work/$name" "$sha"
+  flow_logged merged "after=$sha" || flow_log merged "done" "destination=$dest before=$base_then after=$sha" || true
   # The shas a way down or a resumption needs, recorded before the work branch leaves (BR-26 of git-flow): a record
   # that cannot be written keeps the branch on the remote.
-  if flow_log recorded "done" "branch=$branch tip=$sha destination=$dest before=$base_then"; then
+  if flow_logged recorded "tip=$sha" || flow_log recorded "done" "branch=$branch tip=$sha destination=$dest before=$base_then"; then
     echo "recorded: $branch at $sha into $dest, in ${FLOW_LOG#"$root"/}"
     flow_delete_work_branch "$src" "$branch" "$dest" "$sha"
   else
     echo "attention: the shas of this merge could not be recorded under tmp/work/merges/: $branch stays on the remote"
   fi
-  rm -f "$record"
   # The task's Docker copy served its purpose: its groups go, by label and agent_ name only. A failure is said and
   # never undoes or fails the merge.
   bash "$cmds" _destroy-copies "$work/$name" ||
@@ -707,11 +751,13 @@ cmd_gate_merge() {
       echo "attention: way down pending: $dest is not in $lower; /bugfix takes the fix down"
     done < <(printf '%s\n' "$pending" | awk -v d="$dest" '$1 == d')
   fi
+  # The record of phase 1 stays until the closing check passes: phase 2 again resumes from it.
   if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --recorded "$FLOW_LOG"; then
     flow_log close passed "sha=$sha" || true
+    rm -f "$record"
   else
     flow_log close failed "sha=$sha" || true
-    die 1 "the merge stands, but the closing check found what is pending (above): settle it, then bash scripts/aiwp-cmds.sh close $work"
+    die 1 "the merge stands, but the closing check found what is pending (above): settle it, and the same phase 2 again goes on from where it stopped (bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha); then bash scripts/aiwp-cmds.sh close $work"
   fi
   echo "next: bash scripts/aiwp-cmds.sh close $work"
 }

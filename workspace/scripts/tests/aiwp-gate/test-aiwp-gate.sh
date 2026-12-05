@@ -146,8 +146,47 @@ STUB
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch "${OPEN_BRANCH:-feat/sample-change}" >/dev/null 2>&1)
 }
 
+# Runs a command as a terminal outside Claude Code runs it: with no Claude Code process above it, even when the suite
+# runs inside a session (an agent, a person's !), since phase 2 tells a session by CLAUDECODE or by Claude Code among
+# the processes above it (python3 -I scripts/git-flow.py session). The command runs in a grandchild whose parent has
+# exited (a double fork); its output goes where the caller's goes, and its exit code comes back through a pipe.
+detached() { # command...
+  python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' "$@"
+}
+# A process of a session that dropped CLAUDECODE: the command runs below a stand-in for Claude Code (bash run by a link
+# named claude), detached from the suite's own processes.
+below_claude() { # command...
+  local fake="$BASE/fake/claude"
+  [ -e "$fake" ] || { mkdir -p "${fake%/*}" && ln -s "$(command -v bash)" "$fake"; }
+  # shellcheck disable=SC2016  # the inner shell expands its own arguments
+  detached "$fake" -c '"$@"; exit $?' claude env -u CLAUDECODE "$@"
+}
+
+# The gate as the person runs it in a terminal.
 gate() {
-  OUT="$(cd "$R" && bash scripts/aiwp-gate.sh "$@" 2>&1)"
+  OUT="$(cd "$R" && detached env -u CLAUDECODE bash scripts/aiwp-gate.sh "$@" 2>&1)"
   RC=$?
 }
 c() { echo "$R/tmp/work/$W/app"; }
@@ -1985,6 +2024,44 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   eq "nothing recorded outside Claude Code" 0 "$(grep -c "	$sha\$" "$orders")"
 }
 
+# BR-13: a process of the session that drops CLAUDECODE is still the session's (Claude Code among the processes above
+# it): its phase 2 needs the person's order, and is refused without one, with or without a session id; nothing moves.
+# The same phase 2 from a terminal merges.
+test_gate_merge_without_claudecode_below_claude_code_needs_the_order() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" sha dev0
+  checked "$W" app one.txt
+  sha="$(git -C "$(c)" rev-parse HEAD)"
+  dev0="$(remote_sha developer)"
+  OUT="$(cd "$R" && below_claude env -u CLAUDE_CODE_SESSION_ID bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "$refused (no CLAUDE_CODE_SESSION_ID"
+  OUT="$(cd "$R" && below_claude env CLAUDE_CODE_SESSION_ID=sess-1 bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "$refused: no /merge from this session yet"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  [ -f "$R/tmp/work/$W/.gate-app" ]; check "the phase 1 record stays" $?
+  typed sess-1 "/merge"
+  OUT="$(cd "$R" && below_claude env CLAUDE_CODE_SESSION_ID=sess-1 bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "merged: $sha into developer"
+}
+
+# The person in a terminal: no Claude Code above, no order needed.
+test_gate_merge_from_a_terminal_needs_no_order() {
+  fixture
+  local sha
+  checked "$W" app one.txt
+  sha="$(git -C "$(c)" rev-parse HEAD)"
+  gate gate --merge "$W/app" "$sha"
+  rc_is 0
+  has "merged: $sha into developer"
+  [ ! -e "$R/.history/merge-orders" ]; check "no order file written from a terminal" $?
+}
+
 # BR-10 of git-flow: /merge takes no parameter, so an order typed with one never merges; an order older than its time
 # limit is spent.
 test_an_order_with_a_parameter_is_refused_and_an_order_expires() {
@@ -2118,6 +2195,33 @@ test_one_operation_at_a_time_per_repository() {
   [ ! -e "$lock" ]; check "the lock is freed at the end" $?
   eq "a line per step" "phase1 done;phase2 started;merged done;recorded done;deleted done;close passed;" \
     "$(awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/tmp/work/merges/app/feat_sample-change.log")"
+}
+
+# E-2 of git-flow (W-3 of the qa): the takeover of a gone operation's lock is atomic. Several operations that find
+# the same gone lock at once: exactly one of them holds the lock, in every round.
+test_the_takeover_of_a_gone_lock_has_one_winner() {
+  fixture
+  local lock="$R/tmp/work/merges/app/.lock" go="$BASE/go.$CURRENT" held="$BASE/held.$CURRENT" round n gone
+  for round in 1 2 3 4 5 6 7 8 9 10; do
+    sh -c 'exit 0' &
+    gone=$!
+    wait "$gone"
+    rm -rf "$lock" "$held" "$go"
+    mkdir -p "$lock" "$held"
+    printf 'pid=%s session=gone operation=merge into developer branch=feat/gone since=2026-12-05T10:00:00Z\n' "$gone" >"$lock/owner"
+    for n in 1 2 3 4 5 6 7 8; do
+      # shellcheck disable=SC2016  # expanded by the taker
+      bash -c '. "$1/scripts/lib/flow-lock.sh"; while [ ! -e "$2" ]; do :; done
+        if flow_lock "$1" "$1/projects/app" "merge into developer" "feat/taker-$4" >/dev/null 2>&1; then
+          : >"$3/$4"; sleep 1; flow_unlock
+        fi' _ "$R" "$go" "$held" "$n" &
+    done
+    sleep 0.3
+    : >"$go"
+    wait
+    eq "round $round: one taker holds the lock" 1 "$(find "$held" -type f | wc -l | tr -d ' ')"
+    [ ! -e "$lock" ]; check "round $round: the lock is freed by its holder" $?
+  done
 }
 
 test_usage() {
