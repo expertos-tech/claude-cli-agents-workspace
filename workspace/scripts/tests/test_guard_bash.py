@@ -551,10 +551,11 @@ class WorkspaceCommandTests(unittest.TestCase):
     def test_the_steps_of_the_flow_ask_nothing(self):
         # BR-8 of git-flow: the steps run under the person's order and the locks of the flow, with no question.
         for command in (
-            'aiwp-cmds.sh release', 'bash scripts/aiwp-cmds.sh release', 'scripts/aiwp-cmds.sh release x',
-            'bash -x scripts/aiwp-cmds.sh release', 'sh /w/scripts/aiwp-cmds.sh release',
-            'cd /w && bash scripts/aiwp-cmds.sh release', 'bash -c "bash scripts/aiwp-cmds.sh release"',
-            'bash scripts/aiwp-cmds.sh release app --pr-if-refused --tag v1.2.0',
+            'aiwp-cmds.sh promote main', 'bash scripts/aiwp-cmds.sh promote main acme',
+            'scripts/aiwp-cmds.sh promote main x', 'bash -x scripts/aiwp-cmds.sh promote main acme',
+            'sh /w/scripts/aiwp-cmds.sh promote main acme', 'cd /w && bash scripts/aiwp-cmds.sh promote main acme',
+            'bash -c "bash scripts/aiwp-cmds.sh promote main acme"',
+            'bash scripts/aiwp-cmds.sh promote main acme --rc acme/api=v1.2.0-rc.1 --lock "acme/api=npm i"',
             'bash scripts/aiwp-cmds.sh hotfix 2026-11-17-hotfix-login/app abc123',
             'bash scripts/aiwp-gate.sh hotfix w/a x',
             'bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'bash scripts/aiwp-gate.sh hotfix-tag app v1.2.1',
@@ -566,7 +567,7 @@ class WorkspaceCommandTests(unittest.TestCase):
             self.assertIsNone(verdict(command), command)
 
     def test_every_other_way_to_move_main_or_write_developer_in_projects_is_denied(self):
-        # Only aiwp-cmds.sh release, the gate and the hotfix commands move main or write developer of a project.
+        # Only aiwp-cmds.sh promote, the gate and the hotfix commands move main or write developer of a project.
         for command in (
             'git -C projects/p push origin HEAD:main', 'git -C projects/p push origin abc123:refs/heads/main',
             'git -C projects/p merge main', 'git -C projects/p merge --no-ff main',
@@ -584,7 +585,7 @@ class WorkspaceCommandTests(unittest.TestCase):
             'bash scripts/aiwp-cmds.sh open feat', 'bash scripts/aiwp-cmds.sh apply p',
             'bash scripts/aiwp-cmds.sh close w',
             'bash scripts/aiwp-cmds.sh gate', 'bash scripts/aiwp-cmds.sh --help',
-            'bash scripts/aiwp-cmds.sh release --help',
+            'bash scripts/aiwp-cmds.sh promote --help',
             'bash scripts/aiwp-cmds.sh developer app', 'bash scripts/aiwp-cmds.sh bring /old/app app',
             'bash scripts/aiwp-cmds.sh bring-branch /old/worktrees/app-spike app HEAD import/app-spike',
             'python3 -I -B scripts/workspace-import.py scan /old',

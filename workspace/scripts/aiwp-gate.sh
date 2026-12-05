@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The only ways into projects/: the gate (a clone of tmp/work/ into the permanent branch its type gives,
-# scripts/git-flow.py), the release (developer into main) and the hotfix commands until /promote and /bugfix replace
-# them, the Terraform apply from main, the steps of /normalize-projects (developer, checkpoint, bring) and of
+# scripts/git-flow.py), the hotfix commands until /bugfix replaces them (the release is /promote main,
+# scripts/aiwp-flow.sh), the Terraform apply from main, the steps of /normalize-projects (developer, checkpoint, bring) and of
 # /import-workspace (bring, bring-branch). Called through scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -9,7 +9,7 @@ set -euo pipefail
 # Prints the command reference.
 usage() {
   cat <<'USAGE'
-Usage: scripts/aiwp-cmds.sh gate | release | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring |
+Usage: scripts/aiwp-cmds.sh gate | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring |
        bring-branch ...
        (this file: scripts/aiwp-gate.sh)
 
@@ -77,16 +77,8 @@ gate --merge <work>/<clone> <sha>
       /merge. The order expires after 12 hours (MERGE_ORDER_TTL). /merge takes no parameter: an order typed with one
       is refused. Refused with no session id or no such order. Outside Claude Code (the person in a terminal) it runs
       as above.
-release, hotfix, hotfix-tag, hotfix-down: the release and the production fix before /promote and /bugfix, kept
-      until those replace them; /merge never runs them.
-release <repo> [--pr-if-refused] [--tag vX.Y.Z]
-      developer -> main of projects/<repo>: pushes the developer commit to main of the remote (a fast-forward), then
-      moves the local main ref (the checkout stays on developer). A remote that refuses the push (a protected main)
-      leaves main unchanged and fails; with --pr-if-refused it opens a pull request developer -> main instead (gh)
-      and exits 0. --tag: after main moved, an annotated tag vX.Y.Z on it, then pushed alone (no remote: local
-      only); a tag of that name on another commit, here or on the remote, fails before main moves (a tag is never
-      moved), on the same commit it is kept; a pull request opened instead leaves it for after the merge. Only on
-      the human's request. Refused while a hotfix on main waits to be merged into developer.
+hotfix, hotfix-tag, hotfix-down: the production fix before /bugfix, kept until it replaces it:
+      /merge never runs them. Production is /promote main (scripts/aiwp-flow.sh --help).
 hotfix <work>/<clone> <sha> [--pr-if-refused]
       The fix of a hotfix clone into main (production), after its gate, the review and the human's OK. The same guards
       as gate --merge: only the sha the gate checked, still the clone's HEAD, clean and on the remote fix branch, and
@@ -98,7 +90,7 @@ hotfix <work>/<clone> <sha> [--pr-if-refused]
 hotfix-tag <repo> vX.Y.Z
       The release tag of a hotfix (the patch version), when the human says publish: an annotated tag on the head of
       main (fast-forwarded to the remote), pushed alone (no remote: local only). Only while main waits to be merged
-      into developer; else refused (a release is tagged by release --tag). The tag rules of release --tag: a tag on
+      into developer; else refused (a production is tagged by /promote main). The tag rules: a tag on
       another commit, here or on the remote, fails and is never moved; on the same commit it is kept; a lightweight
       local tag of that name is refused.
 hotfix-down <repo>
@@ -770,61 +762,6 @@ load_tag_lib() {
   . "$root/scripts/lib/flow-tag.sh"
 }
 
-# release: developer -> main. The remote's main moves first, by a push of the developer commit (a fast-forward), and
-# the local main ref only after it, so a remote that refuses (a protected main) leaves both as they were. With --tag, an
-# annotated tag on the released main, pushed alone; a tag on another commit, here or on the remote, fails before main
-# moves, and a tag is never moved.
-cmd_release() {
-  local src repo="${1:-}" pr=0 tag="" tagged=0 dev_sha url
-  [ $# -eq 0 ] || shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --pr-if-refused)
-        [ "$pr" = 0 ] || die 2 "--pr-if-refused given twice"
-        pr=1
-        ;;
-      --tag)
-        [ "$tagged" = 0 ] || die 2 "--tag given twice"
-        [ $# -ge 2 ] || die 2 "--tag needs a version: --tag vX.Y.Z"
-        tagged=1
-        tag="$2"
-        shift
-        ;;
-      *) die 2 "unknown option: $1" ;;
-    esac
-    shift
-  done
-  [ "$tagged" = 0 ] || [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || die 2 "--tag must be vX.Y.Z (for example v1.2.0): $tag"
-  src="$(project_repo "$repo")"
-  require_clean_on "$src" developer
-  git -C "$src" rev-parse -q --verify refs/heads/main >/dev/null || die 1 "${src#"$root"/} has no main"
-  sync_branch "$src" developer
-  sync_branch "$src" main
-  git -C "$src" merge-base --is-ancestor main developer || die 1 "refused: $(hotfix_reason "$src")"
-  dev_sha="$(git -C "$src" rev-parse refs/heads/developer)"
-  # Checked before main moves: a tag on another commit stops the release with nothing changed.
-  if [ -n "$tag" ]; then
-    load_tag_lib
-    tag_check "$src" "$tag" "$dev_sha" "main is unchanged" || exit 1
-  fi
-  if git -C "$src" remote get-url origin >/dev/null 2>&1; then
-    if ! timeout 120 git -C "$src" push -q origin "$dev_sha:refs/heads/main"; then
-      [ "$pr" = 1 ] || die 1 "the remote refused the push of main (a protected branch?); main is unchanged. A pull request instead: bash scripts/aiwp-cmds.sh release $repo --pr-if-refused${tag:+ --tag $tag}"
-      echo "the remote refused the push of main; main is unchanged: opening a pull request developer -> main"
-      url="$(cd "$src" && timeout 120 "${AIWP_GH:-gh}" pr create --base main --head developer \
-        --title "Release developer into main" \
-        --body "Release of developer ($(git -C "$src" rev-parse --short "$dev_sha")) into main, opened by aiwp-cmds.sh release because the remote refused the direct push of main.")" ||
-        die 1 "the pull request could not be opened: open it on the git server (developer -> main)"
-      echo "pull request: $url"
-      [ -z "$tag" ] || echo "no tag yet: $tag waits for the merge of the pull request; after it, with main equal to developer: bash scripts/aiwp-cmds.sh release $repo --tag $tag"
-      return 0
-    fi
-  fi
-  git -C "$src" fetch -q . developer:main || die 1 "main cannot fast-forward to developer"
-  echo "released: main of ${src#"$root"/} at $(git -C "$src" rev-parse --short main)"
-  [ -z "$tag" ] || tag_publish "$src" "$tag" "$dev_sha" "main was released" || exit 1
-}
-
 # hotfix: the fix of a hotfix clone into main, the sha phase 1 checked against main. The remote's main moves first, by a
 # push of that sha (a fast-forward), then the local main ref; projects/<repo> stays on developer. A remote that refuses
 # leaves main as it was and fails; with --pr-if-refused a pull request fix/<slug> -> main is opened instead.
@@ -907,7 +844,7 @@ cmd_hotfix_tag() {
   git -C "$src" rev-parse -q --verify refs/heads/developer >/dev/null || die 1 "$(shown "$src") has no developer"
   sync_branch "$src" main
   hotfix_pending "$src" ||
-    die 1 "no hotfix pending in $(shown "$src"): main is already in developer. A release is tagged by bash scripts/aiwp-cmds.sh release $repo --tag $tag"
+    die 1 "no hotfix pending in $(shown "$src"): main is already in developer. A production is tagged by /promote main"
   head="$(git -C "$src" rev-parse refs/heads/main)"
   [ "$head" = "$HOTFIX_MAIN" ] || die 1 "main of the remote moved while tagging: run again"
   load_tag_lib
@@ -1382,7 +1319,6 @@ case "$command" in
       cmd_gate_check "$given" "$test_cmd" "$docs" "$untested"
     fi
     ;;
-  release) cmd_release "$@" ;;
   hotfix) cmd_hotfix "$@" ;;
   hotfix-tag) cmd_hotfix_tag "$@" ;;
   hotfix-down) cmd_hotfix_down "$@" ;;

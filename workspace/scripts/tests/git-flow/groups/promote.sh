@@ -52,9 +52,10 @@ promote_fixture() {
   rm -rf "$R" "$BASE/remotes.$CURRENT" "$BASE/tests.$CURRENT.log"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$BASE/remotes.$CURRENT"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
-    "$SCRIPTS/flow-projects.py" "$SCRIPTS/flow-deps.py" "$SCRIPTS/flow-version.py" "$SCRIPTS/flow-promote.py" "$R/scripts/"
+    "$SCRIPTS/flow-projects.py" "$SCRIPTS/flow-deps.py" "$SCRIPTS/flow-version.py" "$SCRIPTS/flow-promote.py" \
+    "$SCRIPTS/flow-production.py" "$SCRIPTS/flow-refs.py" "$R/scripts/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" \
-    "$SCRIPTS/lib/flow-tag.sh" "$R/scripts/lib/"
+    "$SCRIPTS/lib/flow-tag.sh" "$SCRIPTS/lib/flow-production.sh" "$SCRIPTS/lib/flow-cycle.sh" "$R/scripts/lib/"
   mkdir -p "$R/projects/billing-sdk"
   printf '{"name": "@acme/billing-sdk", "version": "1.0.0"}\n' >"$R/projects/billing-sdk/package.json"
   promote_repo billing-sdk
@@ -383,7 +384,7 @@ test_promote_qa_refuses_a_tag_on_another_commit() {
 }
 
 # A-3: inside a session the promotion needs the person's /promote qa, recorded by the hook; a /merge is no such order,
-# nor a /promote main; outside a session it runs. promote main is not available yet.
+# nor a /promote main; outside a session it runs.
 test_promote_qa_needs_the_promote_order() {
   promote_fixture
   local before
@@ -405,9 +406,6 @@ test_promote_qa_needs_the_promote_order() {
   rc_is 1
   has "older than 12 hours"
   eq "nothing moved" "$before" "$(rrefs globex/shop-web)"
-  promote main globex
-  rc_is 1
-  has "promote main is not available yet"
   OUT="$(cd "$R" && outside bash "$R/scripts/aiwp-cmds.sh" promote qa globex --test "$(promote_test globex/shop-web cart.txt)" 2>&1)"
   RC=$?
   rc_is 0

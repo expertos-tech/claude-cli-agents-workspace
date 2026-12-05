@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests of scripts/aiwp-gate.sh (gate, release, apply) in a throwaway workspace: a project with a bare remote, a clone
+# Tests of scripts/aiwp-gate.sh (gate, apply, the hotfix commands) in a throwaway workspace: a project with a bare remote, a clone
 # made by aiwp-cmds.sh open, and stubs for validate.sh, the secret scan and terraform. The real workspace is never
 # touched.
 # Run: bash scripts/tests/aiwp-gate/test-aiwp-gate.sh [--only <test_name>]
@@ -520,30 +520,11 @@ test_audit_lists_what_leaves_the_base() {
   has "package.json"
 }
 
-test_release_moves_main_to_developer() {
-  fixture
-  commit_in feature.txt one
-  gate gate "$W/app" --test true
-  gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
-  printf 'x\n' >"$R/projects/app/stray.txt"
-  gate release app
-  rc_is 1
-  rm "$R/projects/app/stray.txt"
-  gate release app
-  rc_is 0
-  eq "remote main" "$(remote_sha developer)" "$(remote_sha main)"
-  eq "back on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
-  rm -rf "$BASE/other"
-  git clone -q -b main "$REMOTE" "$BASE/other"
-  printf 'hotfix\n' >"$BASE/other/hot.txt"
-  git -C "$BASE/other" add -A
-  git -C "$BASE/other" commit -q -m hotfix
-  git -C "$BASE/other" push -q origin main
-  gate release app
-  rc_is 1
-  has "a hotfix on main of projects/app is not merged into developer yet"
-  has "hotfix-down app"
-  eq "still on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
+# main of a repo moved to developer by the person in a terminal (production is /promote main, scripts/aiwp-flow.sh,
+# proven by the group "production" of scripts/tests/git-flow/): the remote's, then the local ref.
+main_by_hand() {
+  git -C "$R/projects/$1" push -q origin developer:main
+  git -C "$R/projects/$1" fetch -q . developer:main
 }
 
 # terraform stub: logs its arguments; "plan -out=<f>" writes f; AIWP_TF_FAIL makes apply fail.
@@ -877,8 +858,7 @@ test_normalization_end_to_end_on_a_local_bare_remote() {
   grep -q "	recorded	done	branch=feat/ai-workspace-migration tip=$sha destination=developer" \
     "$R/tmp/work/merges/app/feat_ai-workspace-migration.log"; check "its sha recorded in the log" $?
   eq "the checkpoint tags stay" "$main0" "$(git -C "$REMOTE" rev-parse 'refs/tags/ai-workspace-migration/2026-11-16/main^{commit}')"
-  gate release app
-  rc_is 0
+  main_by_hand app
   eq "main on the remote" "$sha" "$(remote_sha main)"
   eq "local main" "$sha" "$(git -C "$R/projects/app" rev-parse main)"
   eq "the marker on main" "$MARKER" "$(git -C "$REMOTE" show main:README.md | head -n 1)"
@@ -943,7 +923,7 @@ test_checkpoint_realigns_a_local_main_ahead_only_with_commits_the_remote_holds()
   git -C "$BASE/other-main" add -A
   git -C "$BASE/other-main" commit -q -m remote
   git -C "$BASE/other-main" push -q origin main
-  gate release app
+  gate checkpoint app --date 2026-11-18
   rc_is 1
   has "main of projects/app diverged from the remote (1 ahead, 1 behind)"
   eq "local main still kept" "$local_main" "$(git -C "$src" rev-parse main)"
@@ -1023,40 +1003,7 @@ test_checkpoint_never_moves_a_tag_and_needs_a_clean_developer_with_a_remote() {
   has "has no remote"
 }
 
-test_release_refused_by_a_protected_main_leaves_main_and_opens_a_pull_request() {
-  fixture
-  commit_in feature.txt one
-  gate gate "$W/app" --test true
-  gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
-  protect_main
-  local main0
-  main0="$(git -C "$R/projects/app" rev-parse main)"
-  gate release app
-  rc_is 1
-  has "the remote refused the push of main"
-  has "--pr-if-refused"
-  eq "local main unchanged" "$main0" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "remote main unchanged" "$main0" "$(remote_sha main)"
-  # The $* and $(...) belong to the stub: SC2016 does not apply.
-  # shellcheck disable=SC2016
-  printf '#!/usr/bin/env bash\necho "gh $* @ $(pwd -P)" >>"%s/gh.log"\necho https://example.com/acme/app/pull/1\n' "$BASE" >"$BASE/gh.sh"
-  chmod +x "$BASE/gh.sh"
-  : >"$BASE/gh.log"
-  AIWP_GH="$BASE/gh.sh" gate release app --pr-if-refused
-  rc_is 0
-  has "pull request: https://example.com/acme/app/pull/1"
-  grep -q "gh pr create --base main --head developer" "$BASE/gh.log"; check "gh opened the pull request" $?
-  grep -q "@ $R/projects/app" "$BASE/gh.log"; check "from the project folder" $?
-  eq "local main still unchanged" "$main0" "$(git -C "$R/projects/app" rev-parse main)"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$BASE/gh.sh"
-  AIWP_GH="$BASE/gh.sh" gate release app --pr-if-refused
-  rc_is 1
-  has "the pull request could not be opened"
-  gate release app --bogus
-  rc_is 2
-}
-
-# A new commit on developer of projects/app, on the remote too, ready for a release.
+# A new commit on developer of projects/app, on the remote too.
 developer_ahead() {
   printf '%s\n' "$1" >"$R/projects/app/$1.txt"
   git -C "$R/projects/app" add -A
@@ -1070,151 +1017,6 @@ remote_tag_at() { # tag, commit
   git clone -q "$REMOTE" "$BASE/other"
   git -C "$BASE/other" tag -a "$1" -m "$1" "$2"
   git -C "$BASE/other" push -q origin "refs/tags/$1"
-}
-
-test_release_tag_tags_the_released_main_and_pushes_only_that_tag() {
-  fixture
-  developer_ahead one
-  local dev
-  dev="$(git -C "$R/projects/app" rev-parse developer)"
-  git -C "$R/projects/app" tag stray
-  gate release app --tag v1.0.0
-  rc_is 0
-  has "released: main of projects/app"
-  has "tagged: v1.0.0 at $(git -C "$R/projects/app" rev-parse --short "$dev")"
-  has "pushed: v1.0.0"
-  eq "remote main" "$dev" "$(remote_sha main)"
-  eq "local main" "$dev" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "remote tag commit" "$dev" "$(git -C "$REMOTE" rev-parse -q --verify 'refs/tags/v1.0.0^{commit}')"
-  eq "annotated" tag "$(git -C "$REMOTE" cat-file -t refs/tags/v1.0.0)"
-  eq "same tag here and there" "$(local_tag v1.0.0)" "$(remote_tag v1.0.0)"
-  eq "only that tag pushed" none "$(remote_tag stray)"
-  local before
-  before="$(remote_tag v1.0.0)"
-  gate release app --tag v1.0.0 --pr-if-refused
-  rc_is 0
-  has "pushed: v1.0.0 (already on the remote)"
-  eq "rerun keeps the tag" "$before" "$(remote_tag v1.0.0)"
-  eq "rerun keeps the local tag" "$before" "$(local_tag v1.0.0)"
-  # The tag only on the remote, on the released commit: the remote's tag object is taken, never a second one.
-  git -C "$R/projects/app" tag -d v1.0.0 >/dev/null
-  gate release app --tag v1.0.0
-  rc_is 0
-  eq "fetched the remote's tag" "$before" "$(local_tag v1.0.0)"
-}
-
-test_release_tag_on_another_commit_fails_before_main_moves() {
-  fixture
-  local main0
-  main0="$(git -C "$R/projects/app" rev-parse main)"
-  git -C "$R/projects/app" tag -a v1.0.0 -m v1.0.0 "$main0"
-  remote_tag_at v2.0.0 "$main0"
-  developer_ahead two
-  gate release app --tag v1.0.0
-  rc_is 1
-  has "v1.0.0 exists on another commit; a tag is never moved"
-  eq "local main unchanged" "$main0" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "remote main unchanged" "$main0" "$(remote_sha main)"
-  eq "not pushed" none "$(remote_tag v1.0.0)"
-  gate release app --tag v2.0.0
-  rc_is 1
-  has "v2.0.0 exists on the remote on another commit"
-  eq "local main still unchanged" "$main0" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "remote main still unchanged" "$main0" "$(remote_sha main)"
-  eq "no local v2.0.0" none "$(local_tag v2.0.0)"
-  # The same name here and on the remote as two different tags on the released commit: refused, nothing moves.
-  git -C "$R/projects/app" tag -a v3.0.0 -m mine developer
-  remote_tag_at v3.0.0 "$(git -C "$R/projects/app" rev-parse developer)"
-  gate release app --tag v3.0.0
-  rc_is 1
-  has "different tags"
-  eq "remote main unchanged by v3.0.0" "$main0" "$(remote_sha main)"
-  # A lightweight tag of the same name on the released commit: refused, never pushed as the release tag.
-  git -C "$R/projects/app" tag v4.0.0 developer
-  gate release app --tag v4.0.0
-  rc_is 1
-  has "lightweight tag"
-  eq "remote main unchanged by v4.0.0" "$main0" "$(remote_sha main)"
-  eq "v4.0.0 not pushed" none "$(remote_tag v4.0.0)"
-}
-
-test_release_tag_needs_a_valid_version_before_anything() {
-  fixture
-  developer_ahead three
-  local main0
-  main0="$(git -C "$R/projects/app" rev-parse main)"
-  for bad in 1.0.0 v1.0 v1.0.0-rc1 "v1.0.0 " "" vX.Y.Z; do
-    gate release app --tag "$bad"
-    rc_is 2
-  done
-  has "--tag must be vX.Y.Z"
-  gate release missing-repo --tag 1.0
-  rc_is 2
-  gate release app --tag
-  rc_is 2
-  gate release app --tag v1.0.0 --tag v1.0.1
-  rc_is 2
-  gate release app --pr-if-refused --pr-if-refused
-  rc_is 2
-  gate release app --tag v1.0.0 --bogus
-  rc_is 2
-  eq "local main unchanged" "$main0" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "remote main unchanged" "$main0" "$(remote_sha main)"
-  eq "no tag" none "$(local_tag v1.0.0)"
-}
-
-test_release_tag_waits_for_the_pull_request() {
-  fixture
-  developer_ahead four
-  protect_main
-  local main0
-  main0="$(git -C "$R/projects/app" rev-parse main)"
-  gate release app --tag v1.0.0
-  rc_is 1
-  has "release app --pr-if-refused --tag v1.0.0"
-  printf '#!/usr/bin/env bash\necho https://example.com/acme/app/pull/2\n' >"$BASE/gh.sh"
-  chmod +x "$BASE/gh.sh"
-  AIWP_GH="$BASE/gh.sh" gate release app --tag v1.0.0 --pr-if-refused
-  rc_is 0
-  has "pull request: https://example.com/acme/app/pull/2"
-  has "no tag yet: v1.0.0 waits for the merge of the pull request"
-  has "bash scripts/aiwp-cmds.sh release app --tag v1.0.0"
-  hasnt_out "tagged:"
-  eq "no local tag" none "$(local_tag v1.0.0)"
-  eq "no remote tag" none "$(remote_tag v1.0.0)"
-  eq "remote main unchanged" "$main0" "$(remote_sha main)"
-}
-
-test_release_tag_without_a_remote_is_local_and_a_refused_tag_push_says_how() {
-  fixture
-  developer_ahead five
-  local dev
-  dev="$(git -C "$R/projects/app" rev-parse developer)"
-  # The remote refuses tags only: main is released, the tag stays local, and the message gives the push command.
-  # The $1 belongs to the hook: SC2016 does not apply.
-  # shellcheck disable=SC2016
-  printf '#!/bin/sh\ncase "$1" in refs/tags/*) echo "no tags here" >&2; exit 1 ;; esac\nexit 0\n' >"$REMOTE/hooks/update"
-  chmod +x "$REMOTE/hooks/update"
-  gate release app --tag v1.0.0
-  rc_is 1
-  has "main was released, but the push of v1.0.0 failed: the tag is local only"
-  has "git -C projects/app push origin refs/tags/v1.0.0"
-  eq "remote main released" "$dev" "$(remote_sha main)"
-  eq "local tag" "$dev" "$(git -C "$R/projects/app" rev-parse -q --verify 'refs/tags/v1.0.0^{commit}')"
-  eq "no remote tag" none "$(remote_tag v1.0.0)"
-  git -C "$R/projects/app" remote remove origin
-  printf 'six\n' >"$R/projects/app/six.txt"
-  git -C "$R/projects/app" add -A
-  git -C "$R/projects/app" commit -q -m six
-  dev="$(git -C "$R/projects/app" rev-parse developer)"
-  gate release app --tag v1.1.0
-  rc_is 0
-  has "tagged: v1.1.0"
-  has "no remote: v1.1.0 is local only"
-  hasnt_out "pushed:"
-  eq "local main" "$dev" "$(git -C "$R/projects/app" rev-parse main)"
-  eq "annotated local tag" tag "$(git -C "$R/projects/app" cat-file -t refs/tags/v1.1.0)"
-  eq "on the released main" "$dev" "$(git -C "$R/projects/app" rev-parse 'refs/tags/v1.1.0^{commit}')"
 }
 
 test_developer_switches_only_safely_and_creates_only_when_asked() {
@@ -1494,8 +1296,8 @@ nested_project() {
 }
 
 # A project root repo with two repos inside it (one it ignores, one it does not) and a repo of the same last folder
-# name elsewhere: open names each clone after its whole path, the gate merges and release releases each at its depth,
-# and the parent's checkout counts as clean with its nested repos, never with a stray file.
+# name elsewhere: open names each clone after its whole path, the gate merges each at its depth, and the parent's
+# checkout counts as clean with its nested repos.
 test_nested_repos_are_handled_at_their_depth() {
   fixture
   local w="2026-11-17-nested-change" rel name
@@ -1531,18 +1333,7 @@ test_nested_repos_are_handled_at_their_depth() {
   done
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh status "$w" 2>&1)"
   has "tmp/work/$w/billing--billing-api  branch=feat/nested-change"
-  gate release billing/billing-api
-  rc_is 0
-  eq "main of the nested repo" "$(git -C "$R/projects/billing/billing-api" rev-parse developer)" "$(git -C "$R/projects/billing/billing-api" rev-parse main)"
   eq "the root does not ignore billing-api: git sees it" "?? billing-api/" "$(git -C "$R/projects/billing" status --porcelain)"
-  printf 'stray\n' >"$R/projects/billing/stray.txt"
-  gate release billing
-  rc_is 1
-  has "projects/billing has changes in its checkout"
-  rm "$R/projects/billing/stray.txt"
-  gate release billing
-  rc_is 0
-  eq "main of the root repo" "$(git -C "$R/projects/billing" rev-parse developer)" "$(git -C "$R/projects/billing" rev-parse main)"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$w" 2>&1)"
   RC=$?
   rc_is 0
@@ -1835,7 +1626,7 @@ test_hotfix_down_conflict_changes_nothing_and_an_ordinary_branch_cannot_carry_ma
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "changelog"
   git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh release app >/dev/null 2>&1)
+  main_by_hand app
   printf '# Changelog\n\n## Unreleased\n\n- new feature\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$R/projects/app/CHANGELOG.md"
   git -C "$R/projects/app" commit -q -am "unreleased entry"
   git -C "$R/projects/app" push -q origin developer
@@ -1880,7 +1671,7 @@ test_hotfix_down_conflict_changes_nothing_and_an_ordinary_branch_cannot_carry_ma
 }
 
 # The blocking of a pending hotfix is gone (A-14 of git-flow: the way down of /bugfix replaces it): a fix on main not
-# yet down blocks no merge into developer. release, kept until /promote replaces it, still needs main in developer.
+# yet down blocks no merge into developer. The old release is gone: production is /promote main.
 test_a_fix_on_main_not_yet_down_blocks_no_merge_into_developer() {
   hotfix_fixture
   commit_in feature.txt one
@@ -1899,7 +1690,8 @@ test_a_fix_on_main_not_yet_down_blocks_no_merge_into_developer() {
   hasnt_out "hotfix"
   eq "developer moved" "$sha" "$(remote_sha developer)"
   gate release app --tag v1.1.0
-  rc_is 1
+  rc_is 2
+  has "unknown command: release"
   eq "no release tag" none "$(remote_tag v1.1.0)"
 }
 
@@ -1925,9 +1717,6 @@ test_hotfix_without_a_remote_stays_local() {
   OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh --porcelain app 2>&1)"
   has "$(printf '\tdeveloper\tyes')"
   case "$OUT" in *"$(printf '\tyes')") check "hotfix yes" 0 ;; *) check "hotfix yes" 1 ;; esac
-  gate release app
-  rc_is 1
-  has "hotfix-down app"
   gate hotfix-tag app v0.1.1
   rc_is 0
   has "no remote: v0.1.1 is local only"
@@ -2261,7 +2050,8 @@ test_usage() {
   has "gate --merge <work>/<clone> <sha>"
   has "/merge never runs them"
   has "checkpoint <repo>"
-  has "release <repo> [--pr-if-refused] [--tag vX.Y.Z]"
+  hasnt_out "release <repo>"
+  has "Production is /promote main"
   has "hotfix <work>/<clone> <sha> [--pr-if-refused]"
   has "hotfix-tag <repo> vX.Y.Z"
   has "hotfix-down <repo>"

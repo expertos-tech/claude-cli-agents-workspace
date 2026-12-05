@@ -965,7 +965,7 @@ def warning(seen, why, action):
 def aiwp_verdict(argv):
     """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
     --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
-    checkpoint, developer --create, gate --untested), or None. The steps of the flow (release, hotfix, hotfix-tag,
+    checkpoint, developer --create, gate --untested), or None. The steps of the flow (promote, hotfix, hotfix-tag,
     hotfix-down) ask nothing (git-flow BR-8): they run under the person's order and the locks of the flow."""
     words = argv[1:]
     sub = words[0] if words else ''

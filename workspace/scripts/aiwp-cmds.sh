@@ -166,14 +166,21 @@ Commands:
         --stop stops its processes (the folder and its logs stay); --destroy stops it and deletes the folder (close
         and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
         ports=<service>:<port>,...", with each address and what was left out for one target.
-  gate, release, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
-        The only ways into projects/: scripts/aiwp-gate.sh --help. gate merges a clone into the permanent branch its
-        type gives (developer, qa for fix-qa/, main for fix-main/); /merge never runs release or the hotfix commands.
+  gate, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
+        The only ways into projects/ besides promote: scripts/aiwp-gate.sh --help. gate merges a clone into the
+        permanent branch its type gives (developer, qa for fix-qa/, main for fix-main/); /merge never runs the hotfix
+        commands.
   promote qa --plan [<project>...] | promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]...
         [--major <repo>]...
         The promotion of developer to qa (/promote qa): the plan, read only, then the version commit, the build and
         unit tests, qa moved by a fast-forward and the candidate tag, on one commit per repo, under the person's
         /promote: scripts/aiwp-flow.sh --help.
+  promote main --plan [<project>...] | promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
+        [--untested <repo>]... [--lock <repo>=<command>]...
+        The production of the homologated candidates of qa (/promote main): the plan, then the version commit with
+        the final version and the dependencies made final, the full suites (proportional, consolidated), main by a
+        fast-forward (a protected main: a pull request) and the final tag, then the cycle close of qa and developer:
+        scripts/aiwp-flow.sh --help.
 
 Git hooks of a clone (written by open; never part of any repo):
   post-commit, post-rewrite, post-merge
@@ -1537,7 +1544,7 @@ case "$command" in
     fi
     exit "$rc"
     ;;
-  gate | release | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
+  gate | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
   promote) exec bash "$root/scripts/aiwp-flow.sh" promote "$@" ;;
   _autopush)
     # Inside a rebase HEAD is detached and each picked commit fires post-commit: post-rewrite pushes at the end.
