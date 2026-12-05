@@ -4,6 +4,7 @@
 # scripts/aiwp-cmds.sh open. Each group of scenarios is a stage of the flow; "locks" is the creation, commit and push
 # locks of the clones. Nothing real is touched: every remote is a folder of the test.
 # Run: bash scripts/tests/git-flow/test-git-flow.sh [--group <group>] [--only <test_name>]
+# Later groups: groups/<group>.sh (test_<group>_* functions), sourced before the run.
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
 set -uo pipefail
@@ -350,6 +351,14 @@ test_usage() {
   rc_is 0
   has "| \`fix-main/<slug>\` | fix-main | the last version of \`main\` | \`main\` |"
 }
+
+# The groups of later stages live in groups/<group>.sh, each defining its test_<group>_* functions with the helpers
+# above; sourced here so each stage writes its own file.
+for g in "$HERE"/groups/*.sh; do
+  [ -e "$g" ] || continue
+  # shellcheck source=/dev/null
+  . "$g"
+done
 
 group=""
 only=""
