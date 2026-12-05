@@ -383,3 +383,41 @@ The subagents of each step run with the step's effort, passed in the call.
   of the gate for a `fix-qa/` clone (base `qa`), with 5.
 - Next: 2b, 3 and 4a in parallel on disjoint paths (effort high); then 4b, 4c, 5, 6; 7 and 8 in parallel; one
   `/caw-merge` at the end. Merge `origin/developer` (with `-m`) before each stage's tests.
+
+## Stopped — 2026-12-05 (stages 2b, 3 and 4a)
+
+- Where: work `tmp/work/2026-12-04-git-flow`, clone `claude-cli-agents-workspace`, branch `feat/git-flow`, pushed;
+  `origin/developer` merged in (`3dee38c`).
+- Done, each stage proven by an independent `qa` and its findings fixed:
+  - 2b (`99880dc`; fixes `bebab8c`, `5168736`, `a551f52`): the facade `scripts/facade/git` first on the session's
+    `PATH`, the flow guard `guard_flow.py` wired into `guard-bash`, the write hook `guard-write.sh` (any path inside
+    `.git`), default deny of a git subcommand no lock judges (`send-pack`, `http-push`, `remote-*`), the clone's
+    `aiwp.*`, hooks and global hooks settings out of the session's reach; one session test, `git-flow.py session`
+    (`CLAUDECODE` or a Claude Code ancestor; anything inconclusive keeps the locks).
+  - 3 (`d8d5cf7`; fixes `47257a0`, `5168736`): `/merge` with no parameter, the destination by branch type, the merge
+    lock in both phases by sha and by content (a cherry-pick, a squash), the repository lock and log
+    (`lib/flow-lock.sh`, atomic takeover), the work branch deleted with its shas logged (the normalization branch
+    too), the closing check (untracked files count), phase 2 resumable from the remote's state, the hotfix blocking
+    gone, the merge order required of any session process.
+  - 4a (`800b6f9`; fixes `71761cc`, `801b918`): `flow-projects.py`, `flow-deps.py` (an image is a dependency only by
+    the full name a repo builds), `flow-version.py` (every tag prefix read, the open cycle's section renamed in place,
+    CRLF and BOM kept, at most a minor proposed: a major only with `--major`, on the human's request), field 12 `down`
+    of `aiwp-project-state.sh`.
+  - Integration `1423585`, `610d84e`, `bcc60e0`; decisions and new requests `0583f19`.
+- Decisions of the owner on the warnings board (detail in the plan, "Decisões do dono no quadro de avisos das etapas
+  2b, 3 e 4a"): W-1 fix, E-4 becomes option (2): no human release inside Claude Code, `!` included; an exceptional
+  operation runs in a terminal outside it; `GIT_GATE_OVERRIDE` is read nowhere (BR-6's `!` clause and BR-7 lose their
+  object). W-2 accept: the residual risk of one OS user, documented at stage 6 with O-7. W-3 fix: an inconclusive
+  origin keeps the locks. W-4 fix: a major only on the human's explicit request. W-5 accept (the content heuristic
+  complements, never guarantees). W-6, W-7 accept. W-8 request `split-guard-flow`. Recorded apart, not in this
+  delivery: `new-request-split-parts`.
+- Note for the owner: an unreadable `/proc/<pid>/exe` is not counted as inconclusive (the user's `systemd` above every
+  desktop terminal hides it, which would lock every external terminal); the process name and arguments still decide.
+- Carried to the next stages: 4b passes `--major` only when the human asks for it and fetches tags before
+  `flow-version.py`; 4b/5 register `/promote` and `/bugfix` in `LIFE_COMMANDS` of `session-title.py` and remove the
+  `aiwp.hotfix` bridge and the old `release`/`hotfix*` subcommands; stage 6 rewrites `rules/git.md`, `rules/docs.md`,
+  `rules/security.md` (the residual risk of W-2, no human release in a session), `AGENTS.md`, `workspace/README.md`,
+  `rules/assisted.md`, `docs/usage.md` for the new flow and removes `--main`, `--hotfix`, `--sweep`.
+- Next: 4b (`/promote qa`), 4c (`/promote main`), 5 (`/bugfix`), 6 (adoption, old names out, rules and docs), then 7
+  and 8 in parallel; one `/caw-merge` at the end; every stage effort high, each proven by a `qa`. Merge
+  `origin/developer` (with `-m`) before each stage's tests.
