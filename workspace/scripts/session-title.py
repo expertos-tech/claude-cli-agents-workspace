@@ -8,14 +8,18 @@ Each rename also tells the model the name, in one context line. The names (scrip
 one state per session id under the git-ignored .history/session-names/, and the running sessions: Claude Code's
 registry plus that store; a name the workspace gives is never the name of another running session):
 - SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the running sessions (two
-  digits, three after 99). clear: the next ai-workspace-NN is recorded as wanted for the session id it receives, and
-  the first prompt of that id applies it. resume: a wanted name is applied, a name another running session holds (a
-  fork) is numbered, any other name is kept. compact: nothing changes.
-- A prompt of a session id with no state at all (a new id after /clear, a session older than this hook) is numbered.
+  digits, three after 99). clear: the next ai-workspace-NN is recorded as wanted for the session id it receives, with
+  the name the session had (its title, else the name the registry shows for it, else the state's), and the first
+  prompt of that id applies it, a number higher than that name's: Claude Code rewrites the registry file of the
+  process to the new id, so the name before is held by no one any more. resume: a wanted name is applied, a name
+  another running session holds (a fork) is numbered, any other name is kept. compact: nothing changes.
+- A prompt of a session id with no state at all (a new id after /clear, a session older than this hook) is numbered,
+  higher than the name it has.
 - /request <file>: rq-<words>, with the first of the two suggestions of the request's "**Session:** rq-<a>-<b> |
   rq-<c>-<d>" line that no running session holds (the one the session already has first), else the second; a file
   without that line gives its words from its file name (the first two words, then the first three, the date left
-  out). Every suggestion held: no rename, and the context asks the model to tell the person and ask for a new name.
+  out). Every suggestion held: no rename, the request recorded for the session with no words, and the context asks
+  the model to tell the person and ask for a new name (session-rename.py text, which keeps that request).
   The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
   name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
   root.
@@ -199,7 +203,7 @@ class Naming:
         self.current = title if isinstance(title, str) else ''
         prompt = data.get('prompt')
         self.prompt = prompt if isinstance(prompt, str) else ''
-        self.state, self.taken = None, set()
+        self.state, self.taken, self.active = None, set(), None
 
     def run(self):
         """Returns the hook output for the name of the session, or None to leave it as it is."""
@@ -207,11 +211,11 @@ class Naming:
         if self.event == 'UserPromptSubmit':
             life = request_life(self.prompt, self.root, self.store) or merge_life(self.prompt, self.root, self.store)
         with self.store.locked(self.root):
-            active = self.store.active_sessions(self.root)
+            self.active = self.store.active_sessions(self.root)
             if self.event == 'SessionStart' and self.source == 'startup':
-                self.store.forget_ended(self.root, active)
+                self.store.forget_ended(self.root, self.active)
             self.state = self.store.read_state(self.root, self.session_id) if self.session_id else None
-            self.taken = self.store.running_names(self.root, self.session_id, active)
+            self.taken = self.store.running_names(self.root, self.session_id, self.active)
             if self.event == 'SessionStart':
                 return self.at_start()
             return self.at_prompt(life)
@@ -231,18 +235,26 @@ class Naming:
             return None
         return renamed(self.event, name)
 
+    def previous_names(self):
+        """Returns the names this session has had, valid or not: its title, the name the registry shows for its id
+        (after /clear, the name before, until a hook renames it) and the name its state applied."""
+        own = (self.active or {}).get(self.session_id) if self.session_id else None
+        return [self.current, own or '', (self.state or {}).get('applied') or '']
+
     def apply_wanted(self):
-        """Applies the wanted name of the state: the next ai-workspace-NN after a /clear, else the name the rename
-        recorded (with -02, -03... when another running session took it meanwhile)."""
+        """Applies the wanted name of the state: the next ai-workspace-NN after a /clear (higher than the name the
+        session had), else the name the rename recorded (with -02, -03... when another running session took it
+        meanwhile)."""
         wanted = self.state['wanted']
         if wanted == self.store.NUMBERED_WANTED:
-            return self.apply(self.store.numbered_name(self.taken, self.state.get('applied')), {})
+            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
         life = {key: self.state.get(key) for key in ('kind', 'words', 'request')}
         return self.apply(self.store.with_suffix(wanted, self.taken), life)
 
     def at_start(self):
         """SessionStart: startup and fork are named ai-workspace-NN at once (a startup that already has one keeps it);
-        clear records the next number as wanted, applied by the first prompt (a title returned there is ignored);
+        clear records the next number as wanted, with the name the session had as applied (so the number is higher),
+        applied by the first prompt (a title returned there is ignored);
         resume applies a wanted name, or numbers a session whose name another running session holds (a fork resumed),
         and otherwise keeps the name; compact keeps everything."""
         state = self.state or {}
@@ -257,7 +269,8 @@ class Naming:
             return self.apply(own if keep else self.store.numbered_name(self.taken), {})
         if self.source == 'clear':
             if self.session_id:
-                kept = {'applied': state['applied']} if state.get('applied') else {}
+                before = next(filter(self.store.valid_name, self.previous_names()), None)
+                kept = {'applied': before} if before else {}
                 self.store.write_state(self.root, self.session_id, {**kept, 'wanted': self.store.NUMBERED_WANTED})
             return None
         if self.source == 'resume':
@@ -273,8 +286,9 @@ class Naming:
     def at_prompt(self, life):
         """UserPromptSubmit: /request, /merge --main and /merge --hotfix name the session after their life (the first
         suggestion no other running session holds, the one the session already has first; every one held: no
-        rename, and the model asks the person for a new name); else the wanted name of the state; else a session id
-        with no state at all (a new id after /clear, a session older than this hook) is numbered."""
+        rename, the request recorded with no words, and the model asks the person for a new name); else the wanted
+        name of the state; else a session id with no state at all (a new id after /clear, a session older than this
+        hook) is numbered, higher than the name it has."""
         if life:
             kind, suggestions, request = life
             if not suggestions:
@@ -287,16 +301,26 @@ class Naming:
             free = [option for option in options if option[0] not in self.taken]
             free = [option for option in free if option[0] in mine] + free
             if not free:
+                self.hold(kind, request)
                 return held_note([name for name, _ in options], self.current)
             name, words = free[0]
             return self.apply(name, {'kind': kind, 'words': words, 'request': request})
         if not self.session_id:
             return None
         if self.state is None:
-            return self.apply(self.store.numbered_name(self.taken), {})
+            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
         if self.state.get('wanted'):
             return self.apply_wanted()
         return None
+
+    def hold(self, kind, request):
+        """Records the request of a life whose every suggestion another running session holds, with no words and no
+        name applied: the name the person gives next (session-rename.py text) keeps it, so the done and the closed
+        --request of that request find the words the session really used. The name the session has stays."""
+        if not self.session_id:
+            return
+        state = {'applied': (self.state or {}).get('applied'), 'kind': kind, 'request': request}
+        self.store.write_state(self.root, self.session_id, {key: value for key, value in state.items() if value})
 
 
 def title_for(data, root):

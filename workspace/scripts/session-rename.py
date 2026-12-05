@@ -18,14 +18,16 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
                             the request this session runs (a release session: ai-workspace-closed-release-<project>)
   text [--kind rq|fix] <text>  rq-<text normalized> (lowercase ASCII, no accents, words joined by hyphens), with
                             -02, -03... when a running session holds it: /rename-workspace, and the new name the
-                            person gives when both suggestions of a request are held
+                            person gives when both suggestions of a request are held (the session keeps the request
+                            it runs, so done and closed --request take these words)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
 nothing and exits 3, so the skill asks the person first (close that session, or the suffix).
 
 The store, shared with the hook: one file per session id in the git-ignored .history/session-names/<id>.json
 ({"applied": the name the hook gave, "wanted": the name to apply at the next firing, "kind": rq, fix or release,
-"words": the words of that life, "request": the file name of its request, "time": the last write}), written under the
-lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions (one file per
+"words": the words of that life (none yet while every suggestion of its request is held and the person has not given
+a name), "request": the file name of its request, "time": the last write}), written under the lock
+.history/session-names/.lock. The running sessions are Claude Code's registry of running sessions (one file per
 session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: the ones opened at the workspace root with a live
 process), plus the names of this store for the sessions the registry does not show yet (written in the last two
 minutes; with no registry at all, in the last 12 hours).
@@ -151,8 +153,10 @@ def clean_state(data):
         value = data.get(key)
         if valid_name(value) or (key == 'wanted' and value == NUMBERED_WANTED):
             state[key] = value
-    if data.get('kind') in KINDS and valid_name(data.get('words')):
-        state['kind'], state['words'] = data['kind'], data['words']
+    if data.get('kind') in KINDS:
+        state['kind'] = data['kind']
+        if valid_name(data.get('words')):
+            state['words'] = data['words']
     request = data.get('request')
     if isinstance(request, str) and request and '/' not in request and len(request) <= 200:
         state['request'] = request
@@ -231,10 +235,11 @@ def forget_ended(root, active):
                 os.remove(os.path.join(store_folder(root), key + '.json'))
 
 
-def numbered_name(taken, previous=None):
-    """Returns ai-workspace-NN: NN one more than the highest among the names taken (and the previous name of this
-    session, so a /clear never gives back the same one), two digits, three after 99."""
-    numbers = {int(found.group(1)) for found in map(NUMBERED.fullmatch, [*taken, previous or '']) if found}
+def numbered_name(taken, previous=()):
+    """Returns ai-workspace-NN: NN one more than the highest among the names taken and the names this session had
+    before (previous: one name or several), so a /clear never gives back the same one; two digits, three after 99."""
+    previous = [previous] if isinstance(previous, str) else [name for name in previous or () if name]
+    numbers = {int(found.group(1)) for found in map(NUMBERED.fullmatch, [*taken, *previous]) if found}
     return f'ai-workspace-{max(numbers, default=0) + 1:02d}'
 
 
@@ -319,15 +324,17 @@ def end_name(stage, kind, words):
 
 
 def record(root, session_id, name, life, suffix=False):
-    """Records the wanted name of a session, with its life (kind, words, request). Returns ('ok', name), or ('held',
-    name) when another running session holds it and suffix is False (nothing recorded)."""
+    """Records the wanted name of a session, with its life (kind, words, request), over the applied name and the life
+    the session already has (so a name given with text keeps the request the session runs). Returns ('ok', name), or
+    ('held', name) when another running session holds it and suffix is False (nothing recorded)."""
     with locked(root):
         taken = running_names(root, session_id)
         if name in taken:
             if not suffix:
                 return 'held', name
             name = with_suffix(name, taken)
-        state = {key: value for key, value in (read_state(root, session_id) or {}).items() if key == 'applied'}
+        kept = ('applied', 'kind', 'words', 'request')
+        state = {key: value for key, value in (read_state(root, session_id) or {}).items() if key in kept}
         state.update({key: value for key, value in life.items() if value})
         state['wanted'] = name
         write_state(root, session_id, state)

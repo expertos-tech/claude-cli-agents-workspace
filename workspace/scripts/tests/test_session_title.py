@@ -44,16 +44,48 @@ class SessionTitleTests(unittest.TestCase):
         finished = subprocess.Popen(['true'])
         finished.wait()
         self.dead_pid = finished.pid
+        self.pids = {}
 
     def tearDown(self):
         self.env.stop()
         self.tmp.cleanup()
 
     def session(self, session_id, name, pid=None, cwd=None):
-        """Registers a running session in the fake Claude Code registry."""
-        info = {'pid': pid or os.getpid(), 'sessionId': session_id, 'cwd': cwd or self.root, 'name': name}
-        with open(os.path.join(self.config, 'sessions', f'{session_id}.json'), 'w', encoding='utf-8') as handle:
+        """Registers a running session in the fake Claude Code registry as Claude Code keeps it: one file per process,
+        <pid>.json; a session id already registered keeps its process, a new one gets a live process of its own."""
+        pid = pid or self.pids.get(session_id) or self.live_pid()
+        self.pids[session_id] = pid
+        info = {'pid': pid, 'sessionId': session_id, 'cwd': cwd or self.root, 'name': name}
+        with open(os.path.join(self.config, 'sessions', f'{pid}.json'), 'w', encoding='utf-8') as handle:
             json.dump(info, handle)
+
+    def live_pid(self):
+        """Starts a process that lives until the test ends and returns its pid: the Claude Code of one session."""
+        process = subprocess.Popen(['sleep', '300'])
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process.pid
+
+    def clear(self, old_id, new_id):
+        """/clear as Claude Code does it: the process keeps its registry file, whose sessionId is rewritten in place to
+        the new id; the name stays until a hook renames the session."""
+        pid = self.pids.pop(old_id)
+        path = os.path.join(self.config, 'sessions', f'{pid}.json')
+        with open(path, encoding='utf-8') as handle:
+            info = json.load(handle)
+        info['sessionId'] = new_id
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(info, handle)
+        self.pids[new_id] = pid
+
+    def age(self, session_id, seconds):
+        """Makes the state of a session in the store that many seconds older."""
+        path = os.path.join(rename.store_folder(self.root), f'{session_id}.json')
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+        data['time'] -= seconds
+        with open(path, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle)
 
     def write(self, relative, text):
         """Writes a file under the workspace root."""
@@ -119,6 +151,7 @@ class SessionTitleTests(unittest.TestCase):
         the name of the session before is never kept, a new session id or the same."""
         self.known('s1', 'rq-done-login-sso')
         self.session('s1', 'rq-done-login-sso')
+        self.clear('s1', 's1-new')
         self.assertIsNone(self.fire('s1-new', source='clear', session_title='rq-done-login-sso'))
         self.assertEqual(self.state('s1-new')['wanted'], rename.NUMBERED_WANTED)
         self.assertEqual(self.name('s1-new', 'go on', session_title='rq-done-login-sso'), 'ai-workspace-01')
@@ -127,6 +160,36 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIsNone(self.fire('s2', source='clear', session_title='ai-workspace-03'))
         self.assertEqual(self.state('s2')['applied'], 'ai-workspace-03')
         self.assertEqual(self.name('s2', 'next task', session_title='ai-workspace-03'), 'ai-workspace-04')
+
+    def test_after_clear_alone_the_first_prompt_never_gives_back_the_number_before(self):
+        """AC-2, BR-1: the registry file of the process now names the new id and the state of the old id is older than
+        the grace window, so only the name before (the title at the clear) keeps the number from coming back."""
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-01')
+        self.session('s1', 'ai-workspace-01')
+        self.clear('s1', 's1-new')
+        self.assertIsNone(self.fire('s1-new', source='clear', session_title='ai-workspace-01'))
+        self.age('s1', 600)
+        self.assertEqual(self.name('s1-new', 'go on', session_title='ai-workspace-01'), 'ai-workspace-02')
+
+    def cleared_third_of_three(self, title_at_clear):
+        """Others hold 01 and 02, this session 03; it runs /clear (the title at the clear given or not) and its old
+        state ages 10 minutes. Returns the name its first prompt gives."""
+        self.session('a', 'ai-workspace-01')
+        self.session('b', 'ai-workspace-02')
+        self.assertEqual(self.name('c', source='startup'), 'ai-workspace-03')
+        self.session('c', 'ai-workspace-03')
+        self.clear('c', 'c-new')
+        self.assertIsNone(self.fire('c-new', source='clear', session_title=title_at_clear))
+        self.age('c', 600)
+        return self.name('c-new', 'next task', session_title=title_at_clear)
+
+    def test_after_clear_the_highest_number_is_not_given_back(self):
+        """AC-2, BR-1: the name before comes as the title at the clear: the number after it."""
+        self.assertEqual(self.cleared_third_of_three('ai-workspace-03'), 'ai-workspace-04')
+
+    def test_after_clear_the_registry_name_is_not_given_back(self):
+        """AC-2, BR-1: no title at the clear: the name the registry still shows for the process is the name before."""
+        self.assertEqual(self.cleared_third_of_three(None), 'ai-workspace-04')
 
     def test_a_session_id_with_no_state_is_numbered_at_its_first_prompt(self):
         self.assertEqual(self.name('s1', 'hello'), 'ai-workspace-01')
@@ -176,6 +239,36 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIn('keeps its name ai-workspace-05', output['additionalContext'])
         self.assertIn('session-rename.py text --kind rq', output['additionalContext'])
         self.assertEqual(self.state('s3')['applied'], 'ai-workspace-05')
+
+    def rename_as(self, session_id, *argv):
+        """Runs scripts/session-rename.py as the session that id names does; returns its exit code."""
+        with (
+            mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': session_id}),
+            contextlib.redirect_stdout(io.StringIO()),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            return rename.main(['--root', self.root, *argv])
+
+    def test_a_name_given_when_both_suggestions_are_held_follows_the_request_to_its_merge(self):
+        """AC-3, AC-5, BR-2, BR-3: both suggestions held, the person names the session (text); its done and a closed
+        --request from any session take the words of that name, never the request's session line."""
+        self.write('custom/requests/a.md', REQUEST)
+        self.session('x', 'rq-login-sso')
+        self.session('y', 'rq-sso-login')
+        self.assertEqual(self.name('s3', source='startup'), 'ai-workspace-01')
+        self.session('s3', 'ai-workspace-01')
+        output = self.fire('s3', '/request a.md', session_title='ai-workspace-01')['hookSpecificOutput']
+        self.assertNotIn('sessionTitle', output)
+        self.assertEqual(self.state('s3')['applied'], 'ai-workspace-01')
+        self.assertEqual(self.rename_as('s3', 'text', 'login v2'), 0)
+        self.assertEqual(self.name('s3', 'login v2', session_title='ai-workspace-01'), 'rq-login-v2')
+        self.session('s3', 'rq-login-v2')
+        self.assertEqual(self.rename_as('s3', 'done'), 0)
+        self.assertEqual(self.name('s3', 'thanks', session_title='rq-login-v2'), 'rq-done-login-v2')
+        self.session('s3', 'rq-done-login-v2')
+        self.assertEqual(rename.request_life(self.root, 'custom/requests/a.md'), ('rq', 'login-v2'))
+        self.assertEqual(self.rename_as('merger', 'closed', '--request', 'a.md'), 0)
+        self.assertEqual(self.state('merger')['wanted'], 'rq-closed-login-v2')
 
     def test_a_session_that_already_has_a_suggestion_keeps_it(self):
         self.write('custom/requests/a.md', REQUEST)

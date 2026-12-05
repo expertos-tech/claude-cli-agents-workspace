@@ -30,15 +30,23 @@ class SessionRenameTests(unittest.TestCase):
         os.makedirs(os.path.join(self.config, 'sessions'))
         self.env = mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': self.config, 'CLAUDE_CODE_SESSION_ID': 'me'})
         self.env.start()
+        self.pids = {}
 
     def tearDown(self):
         self.env.stop()
         self.tmp.cleanup()
 
     def session(self, session_id, name):
-        """Registers a running session of the workspace in the fake Claude Code registry."""
-        info = {'pid': os.getpid(), 'sessionId': session_id, 'cwd': self.root, 'name': name}
-        with open(os.path.join(self.config, 'sessions', f'{session_id}.json'), 'w', encoding='utf-8') as handle:
+        """Registers a running session of the workspace in the fake Claude Code registry as Claude Code keeps it: one
+        file per process, <pid>.json; a session id already registered keeps its process, a new one gets its own."""
+        if session_id not in self.pids:
+            process = subprocess.Popen(['sleep', '300'])
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+            self.pids[session_id] = process.pid
+        pid = self.pids[session_id]
+        info = {'pid': pid, 'sessionId': session_id, 'cwd': self.root, 'name': name}
+        with open(os.path.join(self.config, 'sessions', f'{pid}.json'), 'w', encoding='utf-8') as handle:
             json.dump(info, handle)
 
     def write(self, relative, text):
@@ -146,6 +154,18 @@ class SessionRenameTests(unittest.TestCase):
         self.assertLessEqual(len(self.wanted()), len('rq-') + rename.MAX_WORDS)
         self.assertEqual(self.run_main('text', '!!! ???')[0], 2)
 
+    def test_text_keeps_the_request_whose_suggestions_were_held(self):
+        """BR-2, BR-3, AC-5: the hook recorded the request with no words (both suggestions held); the name the person
+        gives keeps it, so a closed --request from another session takes those words."""
+        self.write('custom/requests/a.md', REQUEST)
+        self.known('me', applied='ai-workspace-01', kind='rq', request='a.md')
+        self.assertEqual(self.run_main('text', 'login v2')[0], 0)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['words'], state['request'], state['applied']), ('login-v2', 'a.md', 'ai-workspace-01'))
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': 'merger'}):
+            self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
+        self.assertEqual(self.wanted('merger'), 'rq-closed-login-v2')
+
     def test_usage_errors_and_missing_session(self):
         self.assertEqual(self.run_main()[0], 2)
         self.assertEqual(self.run_main('rename-it')[0], 2)
@@ -192,6 +212,9 @@ class SessionRenameTests(unittest.TestCase):
             ),
             {'wanted': '#numbered'},
         )
+        self.assertEqual(rename.clean_state({'kind': 'rq', 'request': 'a.md'}), {'kind': 'rq', 'request': 'a.md'})
+        self.assertEqual(rename.numbered_name({'ai-workspace-01'}, ['', 'Own Title', 'ai-workspace-03']),
+                         'ai-workspace-04')  # fmt: skip
         self.assertIsNone(rename.read_state(self.root, '../x'))
         rename.write_state(self.root, '../x', {'applied': 'x'})
         self.assertEqual(rename.all_states(self.root), {})
