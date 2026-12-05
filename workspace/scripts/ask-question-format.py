@@ -17,8 +17,9 @@ Alternatives holds at least two alternatives, each a line "<name>: <what it is>"
 "Result: <what happens>"; the Decision ends in "?". The titles are recognized in English, Portuguese and Spanish, case
 and accents ignored.
 
-Not checked: a multiSelect question (the checkbox selections of /run-tools and /import-workspace) and a selection that
-shows an ASSISTED box in its options' preview (rules/assisted.md): their form is defined by their own procedure.
+Not checked: the checkbox selections of /run-tools and of the rounds of /import-workspace (multiSelect, with the
+header `Tools` or `Round` their skills give) and a selection that shows an ASSISTED box in its options' preview
+(rules/assisted.md): their form is defined by their own procedure. Any other multiSelect question is checked.
 
 Once per session across scopes: installed both in the user settings and in a workspace (or this repository's root),
 each moment acts once. The copy that speaks first claims the event in a marker under the system temp folder
@@ -52,6 +53,8 @@ RESULT = r'(?:result|resultado)'
 QUESTION_MARKS = ('?', '？', '؟')  # ASCII, full-width, Arabic
 MARKERS = r'[\s#*_`<>/b]*'  # markdown or <b> around a title
 ASSISTED_BOX = '╭─ ASSISTED'  # the first line of a box of rules/assisted.md
+# The headers of the checkbox selections a product procedure defines: /run-tools and the rounds of /import-workspace.
+SELECTION_HEADERS = ('Tools', 'Round')
 
 TEMPLATE = """<optional context, one line>
 
@@ -87,7 +90,7 @@ RULES = """Rules:
 - The example is about the real case (data, file, command, value), never about the question itself.
 - The recommended option comes first, with "(Recommended)" in its label, and matches the Recommendation.
 - Write the question and the options in the person's preferred language.
-- Not checked: a multiSelect selection and a selection whose options show an ASSISTED box."""
+- Not checked: the checkbox selections of /run-tools and /import-workspace and the ASSISTED boxes."""
 
 REMINDER = (
     "Reminder: AskUserQuestion needs the decision format in its question field, in the person's preferred language. "
@@ -149,8 +152,9 @@ def problems(question):
 
 
 def exempt(question):
-    """True for a question whose form a product procedure defines: a multiSelect selection or an ASSISTED box."""
-    if question.get('multiSelect') is True:
+    """True for a question whose form a product procedure defines: the multiSelect selection of /run-tools or of a
+    round of /import-workspace (header Tools or Round), or an ASSISTED box."""
+    if question.get('multiSelect') is True and question.get('header') in SELECTION_HEADERS:
         return True
     options = question.get('options') or []
     return any(isinstance(o, dict) and ASSISTED_BOX in str(o.get('preview') or '') for o in options)

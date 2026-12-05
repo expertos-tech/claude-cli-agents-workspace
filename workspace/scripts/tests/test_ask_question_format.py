@@ -186,8 +186,16 @@ class FormatTests(Base):
 class ExemptionTests(Base):
     """AC-3: the forms a product procedure defines are not refused."""
 
-    def test_multiselect_selection_passes(self):
-        self.assertEqual(run('check', self.ask(question('Which tools?', multiSelect=True))), (0, None))
+    def test_procedure_selections_pass(self):
+        for header in ('Tools', 'Round'):
+            asked = question('Which ones?', multiSelect=True, header=header)
+            self.assertEqual(run('check', self.ask(asked, tool_use_id=header)), (0, None), header)
+
+    def test_other_multiselect_is_checked(self):
+        for extra in ({'header': 'Pick'}, {'header': 'Tools', 'multiSelect': False}):
+            asked = {**question('Which ones?'), 'multiSelect': True, **extra}
+            out = run('check', self.ask(asked, tool_use_id=str(extra)))[1]
+            self.assertEqual(out['hookSpecificOutput']['permissionDecision'], 'deny', extra)
 
     def test_assisted_box_passes(self):
         box = '╭─ ASSISTED · Start · The workspace ───\n│ What:  x\n╰─ /pilot auto turns these boxes off ──'
