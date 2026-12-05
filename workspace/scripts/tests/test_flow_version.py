@@ -146,9 +146,12 @@ class TestBump(unittest.TestCase):
     """The bump by categories (BR-13, BR-14)."""
 
     def test_each_category(self):
-        """Removed or BREAKING: major; Added, Changed or another: minor; only Fixed, Security, Deprecated: patch."""
-        self.assertEqual(fv.bump_of([('Removed', ['- x'])])[0], 'major')
-        self.assertEqual(fv.bump_of([('Fixed', ['- BREAKING: the API'])])[0], 'major')
+        """Removed or BREAKING: minor, never major; Added, Changed or another: minor; only Fixed, Security,
+        Deprecated: patch."""
+        self.assertEqual(fv.bump_of([('Removed', ['- x'])])[0], 'minor')
+        self.assertEqual(fv.bump_of([('Fixed', ['- BREAKING: the API'])])[0], 'minor')
+        self.assertTrue(fv.is_breaking([('Fixed', ['- BREAKING: the API'])]))
+        self.assertFalse(fv.is_breaking([('Added', ['- x'])]))
         self.assertEqual(fv.bump_of([('Added', ['- x']), ('Fixed', ['- y'])])[0], 'minor')
         self.assertEqual(fv.bump_of([('Changed', ['- x'])])[0], 'minor')
         self.assertEqual(fv.bump_of([('', ['- x'])]), ('minor', '(no category)'))
@@ -198,9 +201,11 @@ class TestPropose(unittest.TestCase):
         self.assertIn('the cycle in QA keeps 1.3.0', data['reason'])
 
     def test_a_bump_above_the_cycle_starts_a_new_version(self):
-        """A Removed entry in a minor cycle: the next major, rc.1."""
+        """A Removed entry in a minor cycle keeps the cycle; the major the human asked for: 2.0.0-rc.1."""
         text = CHANGELOG.replace('### Fixed', '### Removed', 1)
         data = fv.propose(text, fmt('v1.2.0', 'v1.3.0-rc.2'))
+        self.assertEqual((data['version'], data['rc'], data['bump']), ('1.3.0', 3, 'minor'))
+        data = fv.propose(text, fmt('v1.2.0', 'v1.3.0-rc.2'), major=True)
         self.assertEqual((data['version'], data['rc'], data['bump']), ('2.0.0', 1, 'major'))
 
     def test_the_version_given(self):
@@ -242,6 +247,77 @@ class TestPropose(unittest.TestCase):
             with self.assertRaises(fv.Refused) as caught:
                 fv.propose(text, fmt('v1.0.0'))
             self.assertIn('nothing to release', str(caught.exception))
+
+
+class TestMajor(unittest.TestCase):
+    """A major increment only when the human asked for it (BR-13, BR-14, the owner's decision of 2026-12-05)."""
+
+    BREAKING = CHANGELOG.replace('- The total of an invoice.', '- BREAKING: the total of an invoice is in cents.')
+    REMOVED = CHANGELOG.replace('### Fixed', '### Removed', 1)
+
+    def test_a_breaking_entry_proposes_a_minor_with_the_note(self):
+        """BREAKING: 1.3.0, bump minor, the note that a major needs the human's request, never a way to take it."""
+        data = fv.propose(self.BREAKING, fmt('v1.2.0'))
+        self.assertEqual((data['version'], data['bump'], data['note']), ('1.3.0', 'minor', fv.BREAKING_NOTE))
+        self.assertIn("a major increment needs the human's explicit request", data['note'])
+        self.assertNotIn('--major', data['note'])
+        only_fixed = '# C\n\n## [Unreleased]\n\n### Fixed\n\n- BREAKING: the API.\n\n## [1.2.0] - 2026-01-10\n'
+        self.assertEqual(fv.propose(only_fixed, fmt('v1.2.0'))['version'], '1.3.0')
+        self.assertIsNone(fv.propose(CHANGELOG, fmt('v1.2.0'))['note'])
+
+    def test_a_removed_entry_proposes_a_minor_with_the_note(self):
+        """Removed: 1.3.0 with the note."""
+        data = fv.propose(self.REMOVED, fmt('v1.2.0'))
+        self.assertEqual((data['version'], data['bump'], data['note']), ('1.3.0', 'minor', fv.BREAKING_NOTE))
+
+    def test_a_version_of_a_higher_major_needs_the_flag(self):
+        """--version 2.0.0: refused naming the rule without --major, taken with it."""
+        for version in ('2.0.0', '3.1.0'):
+            with self.assertRaises(fv.Refused) as caught:
+                fv.propose(self.BREAKING, fmt('v1.2.0'), version)
+            self.assertIn(fv.MAJOR_RULE, str(caught.exception))
+        data = fv.propose(self.BREAKING, fmt('v1.2.0'), '2.0.0', major=True)
+        self.assertEqual((data['version'], data['bump'], data['note']), ('2.0.0', 'major', None))
+        self.assertIn('given (--version, --major)', data['reason'])
+
+    def test_the_flag_alone_takes_the_next_major(self):
+        """--major alone: X+1.0.0 of the last final, whatever the categories."""
+        data = fv.propose(CHANGELOG, fmt('v1.2.0', 'v1.2.0-rc.1'), major=True)
+        self.assertEqual((data['version'], data['rc'], data['candidate_tag']), ('2.0.0', 1, 'v2.0.0-rc.1'))
+        self.assertIn('major of last final tag v1.2.0: asked (--major)', data['reason'])
+
+    def test_the_flag_with_a_version_of_the_same_major_is_a_usage_error(self):
+        """--major --version 1.3.0: not a major increment."""
+        with self.assertRaises(fv.Usage):
+            fv.propose(CHANGELOG, fmt('v1.2.0'), '1.3.0', major=True)
+
+    def test_no_release_yet_follows_the_same_rule(self):
+        """0.x and no version at all: 1.0.0 only with --major."""
+        for tags, minor in (('v0.4.0',), '0.5.0'), ((), '0.1.0'):
+            self.assertEqual(fv.propose(self.REMOVED.replace('## [1.2.0]', '## [Notes]'), fmt(*tags))['version'], minor)
+            with self.assertRaises(fv.Refused):
+                fv.propose(CHANGELOG.replace('## [1.2.0]', '## [Notes]'), fmt(*tags), '1.0.0')
+            self.assertEqual(fv.propose(CHANGELOG, fmt(*tags), major=True)['version'], '2.0.0' if not tags else '1.0.0')
+        self.assertEqual(fv.propose('## [Unreleased]\n\n- x\n', fmt(), major=True)['version'], '1.0.0')
+
+    def test_an_open_major_cycle_is_kept(self):
+        """A 2.0.0 cycle in QA (already asked for): the next rc keeps it, with no flag and no note."""
+        data = fv.propose(self.BREAKING, fmt('v1.2.0', 'v2.0.0-rc.1'))
+        self.assertEqual((data['version'], data['rc'], data['note']), ('2.0.0', 2, None))
+        self.assertEqual(fv.propose(CHANGELOG, fmt('v1.2.0', 'v2.0.0-rc.1'), '2.0.0')['rc'], 2)
+
+    def test_to_rc_of_a_higher_major_needs_the_flag(self):
+        """to-rc 2.0.0-rc.1 above [1.2.0]: refused without --major, done with it; an open 2.0.0 cycle goes on."""
+        with self.assertRaises(fv.Refused) as caught:
+            fv.to_rc(self.BREAKING, '2.0.0-rc.1', '2026-12-05')
+        self.assertIn(fv.MAJOR_RULE, str(caught.exception))
+        first, note = fv.to_rc(self.BREAKING, '2.0.0-rc.1', '2026-12-05', major=True)
+        self.assertIn('released as [2.0.0-rc.1]', note)
+        later = first.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- x\n', 1)
+        for major in (False, True):
+            self.assertIn('renamed in place', fv.to_rc(later, '2.0.0-rc.2', '2026-12-06', major)[1])
+        with self.assertRaises(fv.Usage):
+            fv.to_rc(CHANGELOG, '1.3.0-rc.1', '2026-12-05', major=True)
 
 
 class TestToRc(unittest.TestCase):
@@ -326,9 +402,9 @@ class TestToRc(unittest.TestCase):
             '# C\n\n## [Unreleased]\n\n### Removed\n\n- The old API.\n\n'
             '## [1.2.0-rc.2] - 2026-03-01\n\n### Added\n\n- Invoices.\n\n## [1.1.0] - 2026-01-01\n\n- First.\n'
         )
-        data = fv.propose(text, fmt('v1.1.0', 'v1.2.0-rc.2', 'v1.2.0'))
+        data = fv.propose(text, fmt('v1.1.0', 'v1.2.0-rc.2', 'v1.2.0'), major=True)
         self.assertEqual((data['version'], data['cycle']), ('2.0.0', 'new'))
-        out, note = fv.to_rc(text, '2.0.0-rc.1', '2026-12-05')
+        out, note = fv.to_rc(text, '2.0.0-rc.1', '2026-12-05', major=True)
         self.assertIn('released as [2.0.0-rc.1]', note)
         self.assertEqual(
             out,
@@ -338,9 +414,9 @@ class TestToRc(unittest.TestCase):
         self.assertIsNone(fv.Changelog(final).open_cycle((1, 1, 0)))
         self.assertIn('## [1.2.0-rc.2] - 2026-03-01', fv.to_rc(final, '1.2.0-rc.3', '2026-12-05')[0])
         other = text.replace('[1.2.0-rc.2] - 2026-03-01', '[1.3.0-rc.1] - 2026-03-01')
-        out, _ = fv.to_rc(other, '2.0.0-rc.1', '2026-12-05')
+        out, _ = fv.to_rc(other, '2.0.0-rc.1', '2026-12-05', major=True)
         self.assertIn('## [2.0.0-rc.1] - 2026-12-05\n\n### Removed\n\n- The old API.\n\n## [1.3.0-rc.1]', out)
-        self.assertEqual(fv.propose(other, fmt('v1.1.0', 'v1.3.0-rc.1'))['cycle'], 'new')
+        self.assertEqual(fv.propose(other, fmt('v1.1.0', 'v1.3.0-rc.1'), major=True)['cycle'], 'new')
 
     def test_a_bom_on_the_first_heading(self):
         """W-6: a BOM right before ## [Unreleased]: read, released and kept on top."""
@@ -514,6 +590,24 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn('refused: nothing to release', err)
         self.assertEqual(Path(self.changelog).read_text(encoding='utf-8'), CHANGELOG)
+
+    def test_the_major_on_the_command_line(self):
+        """The note printed; a higher major refused (exit 1) without --major, taken with it; --help says when."""
+        Path(self.changelog).write_text(TestMajor.BREAKING, encoding='utf-8')
+        base = ('next', '--tags-file', self.tags, '--changelog', self.changelog)
+        code, out, _ = run(*base)
+        self.assertEqual(code, 0)
+        self.assertIn(f'note: {fv.BREAKING_NOTE}', out)
+        code, _, err = run(*base, '--version', '2.0.0')
+        self.assertEqual(code, 1)
+        self.assertIn('--major', err)
+        self.assertIn('version 2.0.0', run(*base, '--version', '2.0.0', '--major')[1])
+        self.assertIn('candidate v2.0.0-rc.1', run(*base, '--major')[1])
+        self.assertEqual(run(*base, '--version', '1.3.0', '--major')[0], 2)
+        to_rc = ('to-rc', '--label', '2.0.0-rc.1', '--date', '2026-12-05')
+        self.assertEqual(run(*to_rc, self.changelog)[0], 1)
+        self.assertEqual(run(*to_rc, '--major', self.changelog)[0], 0)
+        self.assertIn('only when the human asked for a major increment explicitly', run('--help')[1])
 
     def test_the_precondition_of_the_tags_is_in_the_help(self):
         """W-2: only local tags are read; --help tells the caller to fetch them first."""

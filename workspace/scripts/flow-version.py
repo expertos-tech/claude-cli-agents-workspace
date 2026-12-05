@@ -5,9 +5,9 @@ reads a changelog and prints the new text, and the caller writes it.
 
 Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
        python3 -I scripts/flow-version.py tags [--json] (--repo <path> | --tags-file <file|->)
-       python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] (--repo <path> | --tags-file <file|->)
-                                               --changelog <file|->
-       python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> <changelog|->
+       python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] [--major]
+                                               (--repo <path> | --tags-file <file|->) --changelog <file|->
+       python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] <changelog|->
        python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> <changelog|->
        python3 -I scripts/flow-version.py unchanged --repo <path> [--tag <tag>] [--source <branch>] [--remote <name>]
                                                     [-- <path>...]
@@ -33,10 +33,15 @@ tags        The format and the last final and candidate tags of a repository (or
 next        The next candidate. X.Y.Z is --version when given (above the last final, never a final tag that exists),
             else proposed, with its reason, from the last final version (its tag, else the newest final section of
             the changelog, else 0.0.0) bumped by the categories of what is released (the Unreleased entries and, in a
-            candidate cycle still open, its candidate section): Removed or an entry with "BREAKING" -> major; any
-            other category than Fixed, Security, Deprecated -> minor; only those -> patch. A cycle in QA (a candidate
+            candidate cycle still open, its candidate section): any other category than Fixed, Security, Deprecated
+            -> minor; only those -> patch. Removed or an entry with "BREAKING" -> minor too, with a note that a
+            breaking change was found: a breaking change never makes a major by itself. A cycle in QA (a candidate
             above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes back. N is one
             more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is never reused.
+--major     Given only when the human asked for a major increment explicitly: next proposes X+1.0.0 of the last
+            final (or takes the --version given, whose major must be above it); to-rc takes a higher major. Without
+            it, a --version or a label whose major is above the current one (the last final and the cycle in QA; for
+            to-rc the final and candidate sections) is refused, a repository with no release yet (0.x) included.
 to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unreleased]" on top; when the section right
             below Unreleased is the candidate of the open cycle (the same X.Y.Z as the label, above the newest final
             section, with no final section of its own), it is renamed in place and the Unreleased entries join it,
@@ -49,7 +54,8 @@ unchanged   A dependency is unchanged when no commit of the source branch (origi
             to the highest version tag that the source holds.
 
 Exit codes: 0 done (unchanged: the dependency is unchanged); 1 nothing to release, a version or label already used,
-a version that goes back, a changed dependency (unchanged), a git that fails; 2 usage error.
+a version that goes back, a major increment without --major, a changed dependency (unchanged), a git that fails;
+2 usage error (--major with a version that is not a major increment among them).
 Examples:
   python3 -I scripts/flow-version.py next --repo projects/acme/billing-api --changelog CHANGELOG.md
   python3 -I scripts/flow-version.py to-rc --label 1.3.0-rc.1 --date 2026-12-05 CHANGELOG.md > /tmp/CHANGELOG.md
@@ -93,6 +99,13 @@ UNRELEASED = 'Unreleased'
 KEEP_ORDER = ('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
 PATCH_ONLY = {'Fixed', 'Security', 'Deprecated'}
 BUMPS = ('patch', 'minor', 'major')
+MAJOR_RULE = (
+    'a major increment only when the human asked for it explicitly (--major); a breaking change alone never '
+    'authorizes it'
+)
+BREAKING_NOTE = (
+    "a breaking change was found (Removed or a BREAKING entry): a major increment needs the human's explicit request"
+)
 
 
 # ----- versions and tags -----
@@ -300,11 +313,16 @@ def categories(lines):
     return [(n, entries) for n, entries in found if entries]
 
 
+def is_breaking(cats):
+    """True when the categories hold a breaking change: Removed or an entry with "BREAKING"."""
+    return any(n == 'Removed' or any('BREAKING' in e for e in entries) for n, entries in cats)
+
+
 def bump_of(cats):
-    """The (level, reason) of a release from its categories."""
+    """The (level, reason) of a release from its categories; never a major (BR-13: the human asks for one)."""
     names = sorted({n or '(no category)' for n, _ in cats})
-    if 'Removed' in names or any('BREAKING' in e for _, entries in cats for e in entries):
-        return 'major', 'Removed or a BREAKING entry'
+    if is_breaking(cats):
+        return 'minor', 'Removed or a BREAKING entry; at most a minor'
     if any(n not in PATCH_ONLY for n in names):
         return 'minor', ', '.join(n for n in names if n not in PATCH_ONLY)
     return 'patch', 'only ' + ', '.join(names)
@@ -365,6 +383,15 @@ def rewrite(log, replaced=(), new_lines=(), keep_unreleased=False):
     return log.bom + ''.join(out)
 
 
+def check_major(version, base, current, major, given):
+    """Raises Usage for --major with a version whose major is not above the base's (the last final), and Refused
+    for a version whose major is above the current one (the base and the cycle in QA) without --major."""
+    if major and version[0] <= base[0]:
+        raise Usage(f'--major needs a major increment: {given} is not above {base[0]}.x')
+    if not major and version[0] > current[0]:
+        raise Refused(f'{given} raises the major version above {current[0]}.x: {MAJOR_RULE}')
+
+
 def check_date(date):
     """Raises Usage unless date is a real YYYY-MM-DD."""
     try:
@@ -380,8 +407,9 @@ def heading(label, date, newline):
     return f'## [{label}] - {date}{newline}'
 
 
-def to_rc(text, label, date):
-    """The changelog with Unreleased released as the candidate label; returns (text, note)."""
+def to_rc(text, label, date, major=False):
+    """The changelog with Unreleased released as the candidate label; returns (text, note). A label of a higher
+    major than the final and candidate sections needs major (the human asked for it)."""
     check_date(date)
     tag = parse_tag(label)
     if not tag or not tag.candidate or tag.prefix:
@@ -395,6 +423,8 @@ def to_rc(text, label, date):
         return rewrite(log), f'already done: [{label}] exists and Unreleased is empty'
     if not entries:
         raise Refused('nothing to release: the Unreleased section has no entries')
+    current = max((s.version for s in log.sections if s.kind in ('final', 'candidate')), default=(0, 0, 0))
+    check_major(tag.version, log.newest_final(), current, major, label)
     cycle = log.open_cycle(log.newest_final())
     nl = log.newline
     indexes = {log.sections.index(unreleased)}
@@ -436,9 +466,10 @@ def last_final_version(fmt, log):
     return (0, 0, 0), 'no final version yet (0.0.0)'
 
 
-def propose(text, fmt, explicit=None):
-    """The next candidate as a dict: version, reason, rc number, tags and label; raises Refused when nothing is to
-    release or the version goes back."""
+def propose(text, fmt, explicit=None, major=False):
+    """The next candidate as a dict: version, reason, rc number, tags, label and the note of a breaking change;
+    raises Refused when nothing is to release, the version goes back or raises the major without major (the human
+    asked for it)."""
     log = Changelog(text)
     unreleased = log.unreleased()
     entries = categories(log.body(unreleased)) if unreleased else []
@@ -455,6 +486,7 @@ def propose(text, fmt, explicit=None):
     if rc and rc.version > base:
         cycle = max(cycle or rc.version, rc.version)
     level, why = bump_of(released)
+    current = max(base, cycle) if cycle else base
     if explicit:
         version = parse_version(explicit)
         if not version:
@@ -464,10 +496,14 @@ def propose(text, fmt, explicit=None):
                 f'the cycle in QA ({show_version(cycle)})' if version > base else f'the last final version ({where})'
             )
             raise Refused(f'{explicit} does not reach {above}: a version never goes back')
-        reason = f'given (--version); the changes alone would make a {level} ({why}) from {where}'
+        check_major(version, base, current, major, explicit)
+        given = '--version, --major' if major else '--version'
+        reason = f'given ({given}); the changes alone would make a {level} ({why}) from {where}'
     else:
-        version = bump(base, level)
+        version = bump(base, 'major' if major else level)
         reason = f'{level} of {where}: {why}'
+        if major:
+            reason = f'major of {where}: asked (--major); the changes alone would make a {level} ({why})'
         if cycle and cycle >= version:
             version = cycle
             reason += f'; the cycle in QA keeps {show_version(cycle)}'
@@ -479,7 +515,8 @@ def propose(text, fmt, explicit=None):
     return {
         'version': show_version(version),
         'reason': reason,
-        'bump': level,
+        'bump': 'major' if major else level,
+        'note': BREAKING_NOTE if is_breaking(released) and version[0] <= base[0] else None,
         'cycle': 'same' if cycle == version else 'new',
         'rc': number,
         'candidate_tag': fmt.candidate_tag(version, number),
@@ -597,20 +634,20 @@ def cmd_tags(args):
 def cmd_next(args):
     """Prints the next candidate."""
     fmt = format_of(args)
-    data = propose(read_lines(args.changelog), fmt, args.version)
+    data = propose(read_lines(args.changelog), fmt, args.version, args.major)
     data['last_final'] = fmt.describe()['last_final']
     lines = [
         f'version {data["version"]} ({data["reason"]})',
         f'candidate {data["candidate_tag"]} (section [{data["candidate_label"]}], {data["cycle"]} cycle)',
         f'final {data["final_tag"]}',
-    ]
+    ] + ([f'note: {data["note"]}'] if data['note'] else [])
     emit(data, args.json, lines)
     return EXIT_OK
 
 
 def cmd_to_rc(args):
     """Prints the changelog with Unreleased released as a candidate."""
-    text, note = to_rc(read_lines(args.changelog), args.label, args.date)
+    text, note = to_rc(read_lines(args.changelog), args.label, args.date, args.major)
     write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
@@ -647,11 +684,14 @@ def parse_args(argv):
         sub.add_argument('--tags-file')
         if name == 'next':
             sub.add_argument('--version')
+            sub.add_argument('--major', action='store_true')
             sub.add_argument('--changelog', required=True)
     for name, option in (('to-rc', '--label'), ('to-final', '--version')):
         sub = commands.add_parser(name, add_help=False)
         sub.add_argument(option, required=True)
         sub.add_argument('--date', required=True)
+        if name == 'to-rc':
+            sub.add_argument('--major', action='store_true')
         sub.add_argument('changelog')
     sub = commands.add_parser('unchanged', add_help=False)
     sub.add_argument('--repo', required=True)
