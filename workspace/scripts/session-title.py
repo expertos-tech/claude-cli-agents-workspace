@@ -1,7 +1,7 @@
 """UserPromptSubmit and SessionStart hook: names the session after the life of the request it runs, records the human's
-/merge and /promote (the orders the gate and the promotion need), and warns when a message names a project that is
-not a workspace project, is out of date, or has a way down pending (a fix merged on main or qa not yet in the branch
-below it).
+/merge, /promote and /bugfix (the orders the gate, the promotion and the fix need), and warns when a message names a
+project that is not a workspace project, is out of date, or has a way down pending (a fix merged on main or qa not yet
+in the branch below it).
 
 The model cannot run /rename, so the title comes from here, with the same effect (hookSpecificOutput.sessionTitle,
 which Claude Code applies for UserPromptSubmit and for SessionStart startup, resume and fork, never clear or compact).
@@ -25,11 +25,12 @@ registry plus that store; a name the workspace gives is never the name of anothe
   The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
   name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
   root.
-- A release or a production fix: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
+- A release or a fix of qa or main: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
   its description names, a word ending in .md, else from the description), given by the commands registered in
   LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
-  typed, else the environment (ai-workspace-release-qa); /bugfix registers its own when it comes. /merge
-  takes no parameter and names nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
+  typed, else the environment (ai-workspace-release-qa); /bugfix <qa|main> [<description>] names a fix, fix-<words>,
+  from the words after the environment (a request file among them first). /merge takes no parameter and names
+  nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
   in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
   ai-workspace-closed-release-, /rename-workspace) is applied at the next firing; a /rename title is never touched
@@ -51,8 +52,12 @@ hook, so the model cannot give the order; text that only mentions /merge, or /me
 The promotion order: a message that runs /promote appends "order<TAB><UTC time><TAB><environment>" to
 .history/merge-orders/promote/<session id> the same way, the environment its first argument (qa or main; anything
 else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
-for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line). The
-two files never mix: a /merge is no order to promote and a /promote no order to merge.
+for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line).
+The fix order: a message that runs /bugfix appends "order<TAB><UTC time><TAB><environment>" to
+.history/merge-orders/bugfix/<session id> the same way; scripts/aiwp-cmds.sh bugfix (the publication and the way
+down), the way-down merges of the gate and the way-down clones run inside Claude Code only after such an order, not
+spent by a fix that ended (its "fixed" line). The files never mix: a /merge is no order to promote or to fix, a
+/promote no order to merge or to fix, and a /bugfix no order to merge or to promote.
 Any failure stays silent and the time is bounded (a capped walk, a state script with a deadline): the prompt always
 goes on.
 Usage: python3 -I session-title.py <workspace-root>   (hook JSON on stdin)
@@ -94,11 +99,14 @@ COMMAND_NAME = re.compile(r'<command-name>\s*(\S*?)\s*</command-name>')
 COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 # A session id names the file of its orders: a plain name only (the same pattern as scripts/aiwp-gate.sh).
 SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
-# Where the orders are recorded, relative to the root: /merge's (scripts/aiwp-gate.sh reads them) and /promote's
-# (scripts/aiwp-flow.sh reads them), in a folder of its own so neither is ever read as the other.
+# Where the orders are recorded, relative to the root: /merge's (scripts/aiwp-gate.sh reads them), /promote's and
+# /bugfix's (scripts/lib/flow-order.sh reads them), each in a folder of its own so none is ever read as another.
 MERGE_ORDERS = os.path.join('.history', 'merge-orders')
 PROMOTE_ORDERS = os.path.join(MERGE_ORDERS, 'promote')
+BUGFIX_ORDERS = os.path.join(MERGE_ORDERS, 'bugfix')
 PROMOTE_TARGETS = ('qa', 'main')
+# The commands whose order names an environment: {command: the folder of its orders}.
+TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
 def request_file(root, argument):
@@ -162,7 +170,7 @@ def release_life(store, project):
 
 
 def fix_life(root, store, project, description):
-    """The life of a production fix session, as a request: ('fix', [the words of each suggestion], the request's file
+    """The life of a fix session (/bugfix), as a request: ('fix', [the words of each suggestion], the request's file
     name or None), from the request file the description names (a word ending in .md, read as /request reads it), else
     from the description, else the project; None when none gives words."""
     words = description.split()
@@ -182,10 +190,19 @@ def promote_life(args, _root, store):
     return release_life(store, words[1] if len(words) > 1 else words[0]) if words else None
 
 
-# The slash commands that name a session after a release or a production fix: {command: function(arguments, root,
-# store) -> a life of release_life or fix_life, or None}. /bugfix registers its own when it comes. /merge is never one:
-# it takes no parameter and keeps the name the session has.
-LIFE_COMMANDS = {'promote': promote_life}
+def bugfix_life(args, root, store):
+    """The life of /bugfix <qa|main> [<description>]: a fix session (fix_life) named from the words after the
+    environment; None for /bugfix with nothing that gives words."""
+    words = args.split()
+    if words and words[0] in PROMOTE_TARGETS:
+        words = words[1:]
+    return fix_life(root, store, '', ' '.join(words))
+
+
+# The slash commands that name a session after a release or a fix: {command: function(arguments, root, store) -> a
+# life of release_life or fix_life, or None}. /merge is never one: it takes no parameter and keeps the name the
+# session has.
+LIFE_COMMANDS = {'promote': promote_life, 'bugfix': bugfix_life}
 
 
 def command_life(prompt, root, store):
@@ -426,8 +443,8 @@ def append_order(root, folder, session_id, line):
 def record_merge_order(data, root):
     """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge (with an
     argument, 'order<TAB><UTC time><TAB>text<TAB>-', merge_target), and 'order<TAB><UTC time><TAB><environment>' to
-    .history/merge-orders/promote/<session id> when it runs /promote (promote_target). Returns True when it recorded
-    an order."""
+    .history/merge-orders/<promote|bugfix>/<session id> when it runs /promote or /bugfix (order_target). Returns True
+    when it recorded an order."""
     session_id = str(data.get('session_id') or '')
     if not SESSION_ID.fullmatch(session_id):
         return False
@@ -437,17 +454,18 @@ def record_merge_order(data, root):
         target = f'\t{kind}\t{value}' if kind else ''
         append_order(root, MERGE_ORDERS, session_id, f'order\t{stamp}{target}\n')
         return True
-    target = promote_target(data.get('prompt'))
-    if target is None:
-        return False
-    append_order(root, PROMOTE_ORDERS, session_id, f'order\t{stamp}\t{target}\n')
-    return True
+    for command, folder in TARGET_ORDERS.items():
+        target = order_target(data.get('prompt'), command)
+        if target is not None:
+            append_order(root, folder, session_id, f'order\t{stamp}\t{target}\n')
+            return True
+    return False
 
 
-def promote_target(prompt):
-    """The environment of a prompt that runs /promote: qa or main as typed first, else 'text'; None for any other
-    prompt."""
-    args = slash_command(prompt, 'promote')
+def order_target(prompt, command='promote'):
+    """The environment of a prompt that runs /<command> (promote, bugfix): qa or main as typed first, else 'text';
+    None for any other prompt."""
+    args = slash_command(prompt, command)
     if args is None:
         return None
     words = args.split()

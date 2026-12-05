@@ -108,8 +108,8 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         mv, shred, truncate, find -delete or -exec rm, rsync --delete, cp, dd, sed -i or a redirection into it, xargs
         fed by a find, interpreter code, a Docker mount (-v <it>:/d, --mount source=<it>,...) or ssh that names it.
   ask   scripts/aiwp-cmds.sh apply --apply and close --discard (run, by a shell, or by source). The steps of the git
-        flow (promote, hotfix, hotfix-tag, hotfix-down) ask nothing (git-flow BR-8): they run under the person's
-        order and the locks of the flow.
+        flow (promote, bugfix) ask nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix)
+        and the locks of the flow.
   warn  scripts/aiwp-cmds.sh deploy (updates the final stack of a project from a branch), checkpoint (pushes the
         checkpoint tags), developer --create (creates developer on the remote) and gate --untested (a normalization
         without its tests), run, by a shell or by source: no hard rule, so no question. It prints

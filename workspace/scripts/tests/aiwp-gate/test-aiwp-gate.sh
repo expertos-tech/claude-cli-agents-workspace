@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Tests of scripts/aiwp-gate.sh (gate, apply, the hotfix commands) in a throwaway workspace: a project with a bare remote, a clone
-# made by aiwp-cmds.sh open, and stubs for validate.sh, the secret scan and terraform. The real workspace is never
-# touched.
+# Tests of scripts/aiwp-gate.sh (gate, apply, developer, checkpoint, bring) in a throwaway workspace: a project with a
+# bare remote, a clone made by aiwp-cmds.sh open, and stubs for validate.sh, the secret scan and terraform. The real
+# workspace is never touched.
 # Run: bash scripts/tests/aiwp-gate/test-aiwp-gate.sh [--only <test_name>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
@@ -86,7 +86,7 @@ fixture() {
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-tag.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   printf '# 0.1.0\n' >"$R/migrations/0.1.0.md"
   cat >"$R/scripts/validate.sh" <<STUB
@@ -1340,36 +1340,40 @@ test_nested_repos_are_handled_at_their_depth() {
   has "closed: tmp/work/$w"
 }
 
-# --- Hotfix: a fix from main into production, then main merged down into developer ---------------------------------
+# --- A fix of production: judged against main by the gate, published only by /bugfix ---------------------------------
 
 HW="2026-11-17-hotfix-login-null"
 hc() { echo "$R/tmp/work/$HW/app"; }
 local_sha() { git -C "$R/projects/app" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
-remote_heads() { git -C "$REMOTE" for-each-ref --format='%(refname)' refs/heads | sort | tr '\n' ' '; }
-# A commit in the hotfix clone (its hooks push it).
+# A commit in the fix-main/ clone (its hooks push it).
 hcommit() { # file, content
   mkdir -p "$(dirname "$(hc)/$1")"
   printf '%s\n' "$2" >"$(hc)/$1"
   git -C "$(hc)" add -A
   git -C "$(hc)" commit -q -m "fix $1" >/dev/null 2>&1
 }
-# The fixture, developer one commit ahead of main (unreleased work, on the remote too), and a hotfix clone of main.
+# The fixture, developer one commit ahead of main (unreleased work, on the remote too), and a fix-main/ clone.
 hotfix_fixture() {
   fixture
   developer_ahead unreleased
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null >/dev/null 2>&1)
 }
-# The fixture with a fix already in main of the remote, not merged into developer.
-hotfix_landed() {
-  hotfix_fixture
-  hcommit fix.txt fixed
-  gate gate "$HW/app" --test "test -f fix.txt"
-  gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
+# A fix published on main of the remote, not gone down to developer (what bugfix publish leaves before its way down).
+main_fixed() { # file
+  local other="$BASE/other.$CURRENT"
+  rm -rf "$other"
+  git clone -q -b main "$REMOTE" "$other"
+  printf 'fixed\n' >"$other/$1"
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "fix: $1"
+  git -C "$other" push -q origin main
+  git -C "$R/projects/app" fetch -q origin main:main
 }
 
-# AC-2 (merge): a fix-main/ clone is judged against main and /merge takes it into main only; developer, its checkout
-# and the tags stay as they were.
-test_a_fix_main_clone_is_judged_against_main_and_merged_into_main_only() {
+# AC-2 (merge), stage 5 of git-flow: a fix-main/ clone is judged against main by phase 1, and phase 2 never takes it
+# in (a fix enters main only with its version and tag, bugfix publish); developer, main and the tags stay as they
+# were.
+test_a_fix_main_clone_is_judged_against_main_and_never_merged_by_the_gate() {
   hotfix_fixture
   local dev0 main0 sha
   dev0="$(local_sha developer)"
@@ -1382,34 +1386,24 @@ test_a_fix_main_clone_is_judged_against_main_and_merged_into_main_only() {
   has "== 1/6 base: main of projects/app (the checkout stays on developer)"
   has "merge lock: fix-main/login-null brings only its own commits into main"
   has "gate: checks passed for $sha"
-  has "bash scripts/aiwp-cmds.sh gate --merge $HW/app $sha"
   [ -f "$R/tmp/work/$HW/gate-app.md" ]; check "audit written" $?
   grep -q "Range: \`$main0..$sha\`" "$R/tmp/work/$HW/gate-app.md"; check "audit of main..fix" $?
   eq "checkout still on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
-  eq "developer untouched" "$dev0" "$(local_sha developer)"
   eq "main untouched by phase 1" "$main0" "$(remote_sha main)"
   gate gate --merge "$HW/app" "$sha"
-  rc_is 0
-  has "merged: $sha into main of projects/app"
-  has "pushed: main"
-  has "deleted from the remote: fix-main/login-null"
-  has "closing check: passed"
-  eq "remote main" "$sha" "$(remote_sha main)"
-  eq "local main" "$sha" "$(local_sha main)"
+  rc_is 1
+  has "refused: fix-main/login-null is a fix of main: it enters main only with its version and tag"
+  has "bash scripts/aiwp-cmds.sh bugfix publish $HW"
+  eq "remote main untouched" "$main0" "$(remote_sha main)"
   eq "remote developer untouched" "$dev0" "$(remote_sha developer)"
-  eq "local developer untouched" "$dev0" "$(local_sha developer)"
-  eq "checkout on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
-  eq "checkout clean" "" "$(git -C "$R/projects/app" status --porcelain)"
+  eq "the fix branch stays on the remote" "$sha" "$(git -C "$REMOTE" rev-parse -q --verify refs/heads/fix-main/login-null)"
   eq "no tag" "" "$(git -C "$REMOTE" tag)"
-  [ ! -f "$R/tmp/work/$HW/.gate-app" ]; check "record removed" $?
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$HW" 2>&1)"
-  RC=$?
-  rc_is 0
+  [ -f "$R/tmp/work/$HW/.gate-app" ]; check "the record of phase 1 stays for bugfix publish" $?
 }
 
 # AC-2 (merge lock): a fix-main/ branch that brought developer work in (a merge commit, a reset) is refused before
 # anything changes; a cherry-pick of developer is refused by its content; the branch's own fix passes.
-test_hotfix_gate_refuses_unreleased_developer_work() {
+test_a_fix_main_gate_refuses_unreleased_developer_work() {
   hotfix_fixture
   local before
   git -C "$(hc)" fetch -q origin developer
@@ -1445,285 +1439,50 @@ test_hotfix_gate_refuses_unreleased_developer_work() {
   has "gate: checks passed for"
 }
 
-# AC-4: without the gate's record, with a sha that moved, or with main moved, main does not change and gets no push.
-test_hotfix_into_main_refuses_what_the_gate_did_not_check() {
-  hotfix_fixture
-  local main0 sha other
-  main0="$(remote_sha main)"
-  hcommit fix.txt fixed
-  sha="$(git -C "$(hc)" rev-parse HEAD)"
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "the gate did not pass for this clone"
-  eq "no record: main unchanged" "$main0" "$(remote_sha main)"
-  gate gate "$HW/app" --test true
-  rc_is 0
-  gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD~1)"
-  rc_is 1
-  has "is not the sha the gate checked"
-  hcommit late.txt late
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "the clone moved after the gate"
-  eq "sha moved: main unchanged" "$main0" "$(remote_sha main)"
-  git -C "$(hc)" reset -q --hard "$sha"
-  printf 'dirty\n' >>"$(hc)/fix.txt"
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "tracked changes after the gate"
-  git -C "$(hc)" checkout -q -- fix.txt
-  printf 'x\n' >"$R/projects/app/stray.txt"
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "has changes in its checkout"
-  rm "$R/projects/app/stray.txt"
-  # Another hotfix reached main after the gate: run the gate again.
-  rm -rf "$BASE/other"
-  git clone -q -b main "$REMOTE" "$BASE/other"
-  printf 'other\n' >"$BASE/other/other-fix.txt"
-  git -C "$BASE/other" add -A
-  git -C "$BASE/other" commit -q -m "other hotfix"
-  git -C "$BASE/other" push -q origin main
-  other="$(remote_sha main)"
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "main moved after the gate: run the gate again"
-  eq "main moved: not pushed" "$other" "$(remote_sha main)"
-  eq "local main is the remote's" "$other" "$(local_sha main)"
-  gate hotfix "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
-  rc_is 1
-  has "is not a hotfix clone (open --branch fix-main/<slug>)"
-  gate hotfix "$HW/app"
-  rc_is 2
-  gate hotfix "$HW/app" "$sha" --bogus
-  rc_is 2
-  gate hotfix "$HW/app" "$sha" extra
-  rc_is 2
-}
-
-test_hotfix_refused_by_a_protected_main_opens_a_pull_request() {
-  hotfix_fixture
-  local main0 sha
-  main0="$(remote_sha main)"
-  hcommit fix.txt fixed
-  sha="$(git -C "$(hc)" rev-parse HEAD)"
-  gate gate "$HW/app" --test true
-  protect_main
-  gate hotfix "$HW/app" "$sha"
-  rc_is 1
-  has "the remote refused the push of main"
-  has "bash scripts/aiwp-cmds.sh hotfix $HW/app $sha --pr-if-refused"
-  eq "remote main unchanged" "$main0" "$(remote_sha main)"
-  eq "local main unchanged" "$main0" "$(local_sha main)"
-  # The $* and $(...) belong to the stub: SC2016 does not apply.
-  # shellcheck disable=SC2016
-  printf '#!/usr/bin/env bash\necho "gh $* @ $(pwd -P)" >>"%s/gh.log"\necho https://example.com/acme/app/pull/2\n' "$BASE" >"$BASE/gh.sh"
-  chmod +x "$BASE/gh.sh"
-  : >"$BASE/gh.log"
-  AIWP_GH="$BASE/gh.sh" gate hotfix "$HW/app" "$sha" --pr-if-refused
-  rc_is 0
-  has "pull request: https://example.com/acme/app/pull/2"
-  has "no tag yet: the tag waits for the merge of the pull request (a known limit: no command tags it yet"
-  hasnt_out "hotfix-tag"
-  grep -q "gh pr create --base main --head fix-main/login-null" "$BASE/gh.log"; check "gh opened fix -> main" $?
-  grep -q "@ $R/projects/app" "$BASE/gh.log"; check "from the project folder" $?
-  eq "local main still unchanged" "$main0" "$(local_sha main)"
-  eq "fix branch kept for the pull request" "$sha" "$(remote_sha fix-main/login-null)"
-  printf '#!/usr/bin/env bash\nexit 1\n' >"$BASE/gh.sh"
-  AIWP_GH="$BASE/gh.sh" gate hotfix "$HW/app" "$sha" --pr-if-refused
-  rc_is 1
-  has "the pull request could not be opened"
-}
-
-test_hotfix_tag_only_while_main_waits_and_never_moved() {
-  hotfix_fixture
-  gate hotfix-tag app v1.0.1
-  rc_is 1
-  has "no hotfix pending in projects/app: main is already in developer"
-  eq "no tag before the fix" none "$(remote_tag v1.0.1)"
-  hcommit fix.txt fixed
-  gate gate "$HW/app" --test true
-  gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
-  local main1
-  main1="$(remote_sha main)"
-  for bad in 1.0.1 v1.0 v1.0.1-rc1 ""; do
-    gate hotfix-tag app "$bad"
-    rc_is 2
-  done
-  gate hotfix-tag app
-  rc_is 2
-  git -C "$R/projects/app" tag -a v1.0.0 -m v1.0.0 "$(local_sha developer)"
-  gate hotfix-tag app v1.0.0
-  rc_is 1
-  has "v1.0.0 exists on another commit; a tag is never moved"
-  git -C "$R/projects/app" tag v1.0.2 main
-  gate hotfix-tag app v1.0.2
-  rc_is 1
-  has "lightweight tag"
-  eq "lightweight never pushed" none "$(remote_tag v1.0.2)"
-  remote_tag_at v1.0.3 "$(local_sha developer)"
-  gate hotfix-tag app v1.0.3
-  rc_is 1
-  has "v1.0.3 exists on the remote on another commit"
-  gate hotfix-tag app v1.0.1
-  rc_is 0
-  has "tagged: v1.0.1 at $(git -C "$R/projects/app" rev-parse --short main)"
-  has "pushed: v1.0.1"
-  has "next: bash scripts/aiwp-cmds.sh hotfix-down app"
-  eq "tag on main" "$main1" "$(git -C "$REMOTE" rev-parse -q --verify 'refs/tags/v1.0.1^{commit}')"
-  eq "annotated" tag "$(git -C "$REMOTE" cat-file -t refs/tags/v1.0.1)"
-  eq "only that tag" none "$(remote_tag v1.0.0)"
-  local before
-  before="$(remote_tag v1.0.1)"
-  gate hotfix-tag app v1.0.1
-  rc_is 0
-  has "pushed: v1.0.1 (already on the remote)"
-  eq "kept" "$before" "$(remote_tag v1.0.1)"
-  eq "main unchanged by the tag" "$main1" "$(remote_sha main)"
-  gate hotfix-down app
-  rc_is 0
-  gate hotfix-tag app v1.0.4
-  rc_is 1
-  has "no hotfix pending"
-}
-
-# AC-6, clean: a standard merge commit of main into developer, pushed; no new branch and no test run.
-test_hotfix_down_merges_main_into_developer() {
-  hotfix_landed
-  local dev0 main1 heads merge
-  dev0="$(remote_sha developer)"
-  main1="$(remote_sha main)"
-  heads="$(remote_heads)"
-  rm -f "$R/validate.log"
-  gate hotfix-down app
-  rc_is 0
-  has "merged down: main ($(git -C "$R/projects/app" rev-parse --short "$main1")) into developer of projects/app"
-  has "pushed: developer"
-  merge="$(remote_sha developer)"
-  eq "local developer is the pushed merge" "$merge" "$(local_sha developer)"
-  eq "first parent: developer" "$dev0" "$(git -C "$REMOTE" rev-parse "$merge^1")"
-  eq "second parent: main" "$main1" "$(git -C "$REMOTE" rev-parse "$merge^2")"
-  eq "two parents" 3 "$(git -C "$REMOTE" rev-list --parents -n 1 "$merge" | wc -w | tr -d ' ')"
-  eq "message" "Merge branch 'main' into developer" "$(git -C "$REMOTE" log -1 --format=%s "$merge")"
-  eq "no new branch" "$heads" "$(remote_heads)"
-  eq "main unchanged" "$main1" "$(remote_sha main)"
-  [ ! -e "$R/validate.log" ]; check "no check run" $?
-  [ -f "$R/projects/app/fix.txt" ] && [ -f "$R/projects/app/unreleased.txt" ]; check "checkout has both" $?
-  eq "checkout clean" "" "$(git -C "$R/projects/app" status --porcelain)"
-  gate hotfix-down app
-  rc_is 0
-  has "nothing to do: main of projects/app is already in developer"
-  gate hotfix-down
-  rc_is 2
-  gate hotfix-down app extra
-  rc_is 2
-}
-
-# hotfix-down, conflict: nothing changes (CHANGELOG.md is the expected conflict).
-test_hotfix_down_conflict_changes_nothing_and_an_ordinary_branch_cannot_carry_main() {
+# The merge lock: an ordinary branch of developer that merges main in carries a commit of main and is refused (the
+# way down of a production fix is a fix-main-<sha>/ branch of /bugfix, never the session's).
+test_an_ordinary_branch_cannot_carry_main() {
   fixture
-  printf '# Changelog\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$R/projects/app/CHANGELOG.md"
-  git -C "$R/projects/app" add -A
-  git -C "$R/projects/app" commit -q -m "changelog"
-  git -C "$R/projects/app" push -q origin developer
-  main_by_hand app
-  printf '# Changelog\n\n## Unreleased\n\n- new feature\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$R/projects/app/CHANGELOG.md"
-  git -C "$R/projects/app" commit -q -am "unreleased entry"
-  git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null >/dev/null 2>&1)
-  printf '# Changelog\n\n## 1.0.1 - 2026-11-17\n\n- login no longer fails on a null name\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$(hc)/CHANGELOG.md"
-  hcommit fix.txt fixed
-  gate gate "$HW/app" --test true
-  gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
-  rc_is 0
-  local dev0 main1
+  developer_ahead unreleased
+  main_fixed fix.txt
+  local rw="2026-11-17-login-null-developer" rc_dir before dev0
   dev0="$(remote_sha developer)"
-  main1="$(remote_sha main)"
-  gate hotfix-down app
-  rc_is 1
-  has "conflict merging main into developer of projects/app; nothing changed"
-  has "  CHANGELOG.md"
-  has "--branch fix/<slug>-developer"
-  has "the Unreleased section of developer stays on top"
-  eq "remote developer unchanged" "$dev0" "$(remote_sha developer)"
-  eq "local developer unchanged" "$dev0" "$(local_sha developer)"
-  eq "main unchanged" "$main1" "$(remote_sha main)"
-  eq "checkout clean" "" "$(git -C "$R/projects/app" status --porcelain)"
-  [ ! -e "$R/projects/app/.git/MERGE_HEAD" ]; check "no merge in progress" $?
-  # An ordinary branch of developer that merges main in meets the merge lock: a branch brings only its own commits
-  # (the way down of a production fix is a fix-main-<sha>/ branch of /bugfix).
-  local rw="2026-11-17-login-null-developer" rc_dir before
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$rw" app --branch fix/login-null-developer >/dev/null 2>&1)
   rc_dir="$R/tmp/work/$rw/app"
   git -C "$rc_dir" fetch -q origin main
   git -C "$rc_dir" merge -q --no-edit origin/main >/dev/null 2>&1
-  printf '# Changelog\n\n## Unreleased\n\n- new feature\n\n## 1.0.1 - 2026-11-17\n\n- login no longer fails on a null name\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$rc_dir/CHANGELOG.md"
-  git -C "$rc_dir" add CHANGELOG.md
-  git -C "$rc_dir" commit -q --no-edit >/dev/null 2>&1
   before="$(git -C "$rc_dir" rev-parse HEAD)"
   gate gate "$rw/app" --test "test -f fix.txt"
   rc_is 1
   has "refused: fix/login-null-developer carries"
   has "commit(s) of main that developer does not have"
   eq "the gate changed nothing in the clone" "$before" "$(git -C "$rc_dir" rev-parse HEAD)"
-  eq "remote developer still unchanged" "$dev0" "$(remote_sha developer)"
+  eq "remote developer unchanged" "$dev0" "$(remote_sha developer)"
   [ ! -f "$R/tmp/work/$rw/.gate-app" ]; check "no record" $?
 }
 
 # The blocking of a pending hotfix is gone (A-14 of git-flow: the way down of /bugfix replaces it): a fix on main not
-# yet down blocks no merge into developer. The old release is gone: production is /promote main.
+# yet down blocks no merge into developer, and phase 2 says the way down is pending. The old release and the hotfix
+# commands are gone: production is /promote main, a fix /bugfix.
 test_a_fix_on_main_not_yet_down_blocks_no_merge_into_developer() {
-  hotfix_fixture
+  fixture
   commit_in feature.txt one
   gate gate "$W/app" --test true
   rc_is 0
-  local sha
+  local sha cmd
   sha="$(git -C "$(c)" rev-parse HEAD)"
-  hcommit fix.txt fixed
-  gate gate "$HW/app" --test true
-  rc_is 0
-  gate gate --merge "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
-  rc_is 0
+  main_fixed fix.txt
   gate gate --merge "$W/app" "$sha"
   rc_is 0
   has "merged: $sha into developer of projects/app"
   hasnt_out "hotfix"
   eq "developer moved" "$sha" "$(remote_sha developer)"
-  gate release app --tag v1.1.0
-  rc_is 2
-  has "unknown command: release"
-  eq "no release tag" none "$(remote_tag v1.1.0)"
-}
-
-# A repo with no remote: the same flow, every step local, and said.
-test_hotfix_without_a_remote_stays_local() {
-  fixture
-  rm -rf "$R/tmp/work"
-  git -C "$R/projects/app" remote remove origin
-  developer_ahead_local() { printf 'u\n' >"$R/projects/app/u.txt"; git -C "$R/projects/app" add -A; git -C "$R/projects/app" commit -q -m unreleased; }
-  developer_ahead_local
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null 2>&1)"
-  has "attention: app has no remote"
-  hcommit fix.txt fixed
-  local sha
-  sha="$(git -C "$(hc)" rev-parse HEAD)"
-  gate gate "$HW/app" --test true
-  rc_is 0
-  gate hotfix "$HW/app" "$sha"
-  rc_is 0
-  has "no remote: main moved locally only"
-  eq "local main" "$sha" "$(local_sha main)"
-  eq "fix branch removed" none "$(local_sha fix-main/login-null)"
-  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh --porcelain app 2>&1)"
-  has "$(printf '\tdeveloper\tyes')"
-  case "$OUT" in *"$(printf '\tyes')") check "hotfix yes" 0 ;; *) check "hotfix yes" 1 ;; esac
-  gate hotfix-tag app v0.1.1
-  rc_is 0
-  has "no remote: v0.1.1 is local only"
-  gate hotfix-down app
-  rc_is 0
-  has "no remote: developer merged locally only"
-  git -C "$R/projects/app" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
+  for cmd in release hotfix hotfix-tag hotfix-down; do
+    gate "$cmd" app v1.1.0
+    rc_is 2
+    has "unknown command: $cmd"
+  done
+  eq "no tag" none "$(remote_tag v1.1.0)"
 }
 
 # --- The person's order: inside Claude Code, phase 2 needs a /merge typed in the session ---------------------------
@@ -2048,13 +1807,10 @@ test_usage() {
   gate --help
   rc_is 0
   has "gate --merge <work>/<clone> <sha>"
-  has "/merge never runs them"
   has "checkpoint <repo>"
   hasnt_out "release <repo>"
-  has "Production is /promote main"
-  has "hotfix <work>/<clone> <sha> [--pr-if-refused]"
-  has "hotfix-tag <repo> vX.Y.Z"
-  has "hotfix-down <repo>"
+  hasnt_out "hotfix"
+  has "bugfix publish <work>"
   gate bring onlyone
   rc_is 2
   gate developer app --bogus

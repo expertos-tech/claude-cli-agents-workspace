@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# The promotions of the git flow developer -> qa -> main (/promote): the only way qa moves by a promotion. It acts on
-# the source repos of projects/ (never in a clone of tmp/work/), from the state of their remote, with the decisions of
-# scripts/flow-promote.py (the plan, the changelog), scripts/flow-version.py (the versions) and scripts/git-flow.py
-# (the flow), scripts/flow-production.py (the production) and the libraries of scripts/lib/ (the lock and log, the
-# closing check, the tags, the production and its cycle close). Called through scripts/aiwp-cmds.sh.
+# The promotions of the git flow developer -> qa -> main (/promote) and the fixes of qa and main (/bugfix): the only
+# ways qa and main move. It acts on the source repos of projects/ (never in a clone of tmp/work/, but the way-down
+# merge of a fix), from the state of their remote, with the decisions of scripts/flow-promote.py (the plan, the
+# changelog), scripts/flow-version.py (the versions) and scripts/git-flow.py (the flow), scripts/flow-production.py (the
+# production), scripts/flow-bugfix.py (the fixes) and the libraries of scripts/lib/ (the lock and log, the closing
+# check, the tags, the commits, the orders, the production and its cycle close, the fix and its way down). Called
+# through scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -15,6 +17,7 @@ Usage: scripts/aiwp-cmds.sh promote qa|main --plan [<project>...]
                                                     [--major <repo>]...
        scripts/aiwp-cmds.sh promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
                                                       [--untested <repo>]... [--lock <repo>=<command>]...
+       scripts/aiwp-cmds.sh bugfix plan|publish|down <work> ...   (bugfix --help)
        (this file: scripts/aiwp-flow.sh)
 
 promote qa --plan [<project>...]
@@ -111,7 +114,8 @@ USAGE
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-production.sh flow-cycle.sh; do
+for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-production.sh flow-cycle.sh \
+  flow-order.sh flow-bugfix.sh flow-down.sh; do
   [ -r "$root/scripts/lib/$lib" ] || {
     echo "error: scripts/lib/$lib not found" >&2
     exit 2
@@ -119,12 +123,6 @@ for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow
   # shellcheck source=/dev/null
   . "$root/scripts/lib/$lib"
 done
-# The person's orders to promote, one file per Claude Code session (scripts/session-title.py), apart from /merge's.
-PROMOTE_ORDERS="$root/.history/merge-orders/promote"
-SESSION_ID_RE='^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$'
-REFUSED_ORDER="refused: a promotion happens only when the person types /promote in this session"
-ORDER_TTL=43200
-ORDER_FILE=""
 LOCKS=()
 TESTS=()
 TAGGED=()
@@ -138,6 +136,7 @@ CLOSED=()
 WORKTREE=""
 SCRATCH=""
 LOG_NAME="promote-qa"
+AGAIN="fix it on developer through a request and /merge, then /promote qa again"
 
 # Prints an error and exits with the given code.
 die() {
@@ -165,47 +164,16 @@ flow_py() {
   python3 -I "$root/scripts/$script" "$@"
 }
 
-# The person's order of a promotion, before anything else. Outside Claude Code (python3 -I scripts/git-flow.py session
-# exits 1) there is nothing to check; inside, the session must have a last "order" line for this environment, younger
-# than ORDER_TTL and with no "promoted" line after it (a promotion that ended spends it). A promotion that stopped did
-# not spend it: the same command again goes on under it.
+# The person's order of a promotion, before anything else (scripts/lib/flow-order.sh): inside Claude Code the session
+# must have a /promote for this environment, younger than its time limit and not spent by a promotion that ended. A
+# promotion that stopped did not spend it: the same command again goes on under it.
 require_promote_order() {
-  local target="$1" id="${CLAUDE_CODE_SESSION_ID:-}" file cutoff verdict rc=0
-  ORDER_FILE=""
-  if [ -z "${CLAUDECODE:-}" ]; then
-    python3 -I "$root/scripts/git-flow.py" session >/dev/null 2>&1 || rc=$?
-    [ "$rc" != 1 ] || return 0
-  fi
-  [ -n "$id" ] || die 1 "$REFUSED_ORDER (no CLAUDE_CODE_SESSION_ID in this environment); never ask the person to let you run it: offer /promote $target"
-  [[ "$id" =~ $SESSION_ID_RE ]] || die 1 "$REFUSED_ORDER (CLAUDE_CODE_SESSION_ID is not a session id)"
-  file="$PROMOTE_ORDERS/$id"
-  { [ -f "$file" ] && [ ! -L "$file" ]; } || die 1 "$REFUSED_ORDER: no /promote from this session yet (a /merge is no order to promote); never ask the person to let you run it: offer /promote $target"
-  cutoff="$(python3 -I -c 'import sys, time; print(time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(time.time() - int(sys.argv[1]))))' "$ORDER_TTL")"
-  verdict="$(awk -F '\t' -v want="$target" -v cutoff="$cutoff" '
-    $1 == "order" { at = $2; kind = $3; used = 0; next }
-    $1 == "promoted" && at != "" { used = 1 }
-    END {
-      if (at == "") print "none"
-      else if (at !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T[0-9][0-9]:[0-9][0-9]:[0-9][0-9]Z$/ || at < cutoff) print "expired " at
-      else if (used) print "used"
-      else if (kind != want) print "other " kind
-      else print "ok"
-    }' "$file")" || die 1 "$REFUSED_ORDER: could not read .history/merge-orders/promote/$id"
-  case "$verdict" in
-    ok) ORDER_FILE="$file" ;;
-    none) die 1 "$REFUSED_ORDER: no /promote from this session yet; offer /promote $target" ;;
-    expired\ *) die 1 "$REFUSED_ORDER: the last /promote (${verdict#expired }) is older than $((ORDER_TTL / 3600)) hours; a promotion now needs a new /promote $target from the person" ;;
-    used) die 1 "$REFUSED_ORDER: the last /promote already ended in a promotion; another one needs a new /promote $target from the person" ;;
-    other\ *) die 1 "$REFUSED_ORDER: the last /promote was for ${verdict#other }, not $target; the person types /promote $target" ;;
-    *) die 1 "$REFUSED_ORDER: could not read .history/merge-orders/promote/$id" ;;
-  esac
+  flow_order_require "$root" promote "$1"
 }
 
 # Records that a promotion ended, which spends the order. A failure is said; the promotion stands.
 record_promoted() {
-  [ -n "$ORDER_FILE" ] || return 0
-  printf 'promoted\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$1" >>"$ORDER_FILE" 2>/dev/null ||
-    echo "attention: could not record this promotion in ${ORDER_FILE#"$root"/}, so the /promote stays open: tell the person"
+  flow_order_note promoted "$1"
 }
 
 # Prints the physical path of a repo of projects/ given relative to the workspace root (projects/<path>).
@@ -230,69 +198,13 @@ fetch_repo() {
     die 1 "could not fetch the branches and tags of $(flow_shown "$src"): ${err%%$'\n'*}; nothing changed"
 }
 
-# Removes the temporary worktree of the tests, if any.
-remove_worktree() {
-  local src="${WORKTREE%%|*}" dir="${WORKTREE#*|}"
-  git -C "$src" worktree remove --force "$dir" >/dev/null 2>&1 || rm -rf "$dir"
-  git -C "$src" worktree prune >/dev/null 2>&1 || true
-  WORKTREE=""
-}
-
-# Runs a command on one commit of a repo, in a temporary worktree of it outside tmp/work/ (tmp/flow/<repo>/), its
-# output on stderr; returns its status, 1 when it changed a tracked file. Never stops the caller.
-worktree_run() {
-  local src="$1" path="$2" sha="$3" command="$4" dir rc=0
-  worktree_add "$src" "$sha" || return 1
-  dir="${WORKTREE#*|}"
-  (cd "$dir" && bash -c "$command" </dev/null) >&2 || rc=$?
-  if [ "$rc" = 0 ] && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]; then
-    echo "the command on $path changed tracked files:" >&2
-    git -C "$dir" status --short --untracked-files=no >&2
-    rc=1
-  fi
-  remove_worktree
-  return "$rc"
-}
-
-# Makes the temporary worktree of a repo at a commit, tmp/flow/<repo>/ (WORKTREE: "<src>|<folder>"); one left by a run
-# that stopped is removed first.
-worktree_add() {
-  local src="$1" sha="$2" dir
-  dir="$root/tmp/flow/$(flow_repo_key "$root" "$src")"
-  mkdir -p "$root/tmp/flow"
-  if [ -e "$dir" ]; then
-    WORKTREE="$src|$dir"
-    remove_worktree
-  fi
-  git -C "$src" worktree add -q --detach "$dir" "$sha" >/dev/null 2>&1 || {
-    echo "error: could not make the worktree of $(flow_shown "$src") at ${sha:0:12} in tmp/flow/" >&2
-    return 1
-  }
-  WORKTREE="$src|$dir"
-}
-
 # Runs the build and unit tests of a repo on one commit (worktree_run); stops when they fail.
 run_tests() {
   local src="$1" path="$2" sha="$3" command="$4" rc=0
   echo "tests: $path at ${sha:0:12}: $command"
   worktree_run "$src" "$path" "$sha" "$command" || rc=$?
-  [ "$rc" = 0 ] || die 1 "the build and unit tests of $path failed on ${sha:0:12} (exit $rc); nothing moved: fix it on developer through a request and /merge, then /promote qa again"
+  [ "$rc" = 0 ] || die 1 "the build and unit tests of $path failed on ${sha:0:12} (exit $rc); nothing moved: $AGAIN"
   echo "tests passed: $path at ${sha:0:12}"
-}
-
-# Prints the tree of a commit with each file given, relative to a folder that holds it, put in it, written through a
-# temporary index: the checkout is never touched.
-tree_with() {
-  local src="$1" rev="$2" dir="$3" index="$SCRATCH/index" f blob mode
-  shift 3
-  rm -f "$index"
-  GIT_INDEX_FILE="$index" git -C "$src" read-tree "$rev" || return 1
-  for f in "$@"; do
-    blob="$(git -C "$src" hash-object -w --no-filters "$dir/$f")" || return 1
-    mode="$(git -C "$src" ls-tree "$rev" -- "$f" | awk '{ print $1 }')"
-    GIT_INDEX_FILE="$index" git -C "$src" update-index --add --cacheinfo "${mode:-100644},$blob,$f" || return 1
-  done
-  GIT_INDEX_FILE="$index" git -C "$src" write-tree
 }
 
 # Makes the version commit of a repo on the tip of developer, without touching its checkout: the CHANGELOG.md of
@@ -308,29 +220,6 @@ version_commit() {
   flow_py flow-promote.py "${args[@]}" >"$dir/CHANGELOG.md" || return 1
   tree="$(tree_with "$src" "$base" "$dir" CHANGELOG.md)" || return 1
   git -C "$src" commit-tree "$tree" -p "$base" -m "chore(release): $tag" -m "[#automatic-agent-commit]"
-}
-
-# Pushes refspecs to the remote in one atomic push; a remote with no atomic push gets them one by one, in order.
-# Prints why on stderr and fails when the remote refuses.
-push_refs() {
-  local src="$1" err spec
-  shift
-  err="$(timeout 120 git -C "$src" push -q --atomic origin "$@" 2>&1)" && return 0
-  case "$err" in
-    *"support --atomic"*) ;;
-    *)
-      printf '%s\n' "$err" >&2
-      return 1
-      ;;
-  esac
-  echo "attention: the remote of $(flow_shown "$src") has no atomic push: one ref at a time"
-  for spec in "$@"; do
-    err="$(timeout 120 git -C "$src" push -q origin "$spec" 2>&1)" || {
-      printf '%s\n' "$err" >&2
-      return 2
-    }
-    echo "pushed: ${spec#*:}"
-  done
 }
 
 # Moves the refs of one repo for its action (promote: developer, qa and the tag; push: qa and the tag; tag: the tag;
@@ -607,6 +496,17 @@ case "$command" in
         ;;
       --help | -h) usage ;;
       *) die 2 "usage: promote qa|main --plan [<project>...] | promote qa|main <project>... (promote --help)" ;;
+    esac
+    ;;
+  bugfix)
+    sub="${1:-}"
+    shift || true
+    case "$sub" in
+      plan) cmd_bugfix_plan "$@" ;;
+      publish) cmd_bugfix_publish "$@" ;;
+      down) cmd_bugfix_down "$@" ;;
+      --help | -h | help) bugfix_usage ;;
+      *) die 2 "usage: bugfix plan|publish|down <work> (bugfix --help)" ;;
     esac
     ;;
   *)

@@ -62,7 +62,7 @@
 #      containers never run it; end to end with the real check and a fake docker .............. test_network_rules
 #  D37 the flow guard (guard_flow.py, git-flow BR-5, BR-7, BR-8): a line that names the release variable -> deny with
 #      a reason that never names it; a git move of a permanent branch or a tag in a clone -> deny; commit -n -> deny;
-#      the steps of the flow (release, hotfix, hotfix-tag, hotfix-down) -> silent ................. test_flow_guard
+#      the steps of the flow (promote, bugfix publish, bugfix down) -> silent ..................... test_flow_guard
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -919,8 +919,8 @@ test_flow_guard() {
   has "the commit on main names the permanent branch" "main is a permanent branch"
   hook_in "git commit -n -m x" "$root/custom" "$root"
   has "commit -n is refused anywhere" "--no-verify (or -n)"
-  for command in "release billing-api" "hotfix w/billing-api abc123" "hotfix-tag billing-api v1.2.1" \
-    "hotfix-down billing-api"; do
+  for command in "promote main acme" "bugfix publish 2026-12-05-total-cents --untested billing-api" \
+    "bugfix down 2026-12-05-total-cents"; do
     hook "bash scripts/aiwp-cmds.sh $command"
     silent "a step of the flow asks nothing: $command"
   done

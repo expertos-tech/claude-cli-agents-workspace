@@ -361,26 +361,20 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIsNone(title.title_for({'hook_event_name': 'Stop', 'session_id': 'x'}, self.root))
         self.assertIsNone(title.title_for({'prompt': ['/request a.md'], 'session_title': 7}, self.root))
 
-    def promote_and_bugfix(self):
-        """Registers a /promote and a /bugfix that name the session, as their skills will (LIFE_COMMANDS): /promote
-        <project> a release, /bugfix <project> <description> a production fix."""
+    def promote_of_a_project(self):
+        """Registers a /promote <project> that names a release after the project typed first (LIFE_COMMANDS)."""
 
         def promote(args, _root, store):
             """The release life of the project typed."""
             words = args.split()
             return title.release_life(store, words[0] if words else '')
 
-        def bugfix(args, root, store):
-            """The fix life of the project and the description typed."""
-            words = args.split()
-            return title.fix_life(root, store, words[0] if words else '', ' '.join(words[1:]))
-
-        return mock.patch.dict(title.LIFE_COMMANDS, {'promote': promote, 'bugfix': bugfix})
+        return mock.patch.dict(title.LIFE_COMMANDS, {'promote': promote})
 
     def test_merge_names_nothing_and_promote_names_a_release(self):
         """BR-10 of git-flow: /merge takes no parameter and keeps the name; /promote <qa|main> [<project>...] names a
         release session after the first project typed, else the environment; /promote alone names nothing."""
-        self.assertEqual(set(title.LIFE_COMMANDS), {'promote'})
+        self.assertEqual(set(title.LIFE_COMMANDS), {'promote', 'bugfix'})
         self.known('me', 'ai-workspace-02')
         for prompt in ('/merge --main billing-api', '/merge --hotfix acme the login fails', '/promote'):
             self.assertIsNone(self.name('me', prompt), prompt)
@@ -393,7 +387,7 @@ class SessionTitleTests(unittest.TestCase):
     def test_the_release_names_the_session_after_its_project(self):
         """AC-6, BR-4 of session-names, through a registered command, typed or expanded; its end through the rename."""
         expanded = '<command-name>/promote</command-name>\n<command-args>acme/Shop-Web/</command-args>'
-        with self.promote_and_bugfix():
+        with self.promote_of_a_project():
             self.assertEqual(self.name('s1', '/promote billing-api'), 'ai-workspace-release-billing-api')
             self.assertEqual(self.name('s2', expanded), 'ai-workspace-release-shop-web')
             self.assertEqual(self.state('s1')['kind'], 'release')
@@ -408,22 +402,24 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.name('s1', 'yes', session_title='ai-workspace-release-billing-api'),
                          'ai-workspace-closed-release-billing-api')  # fmt: skip
 
-    def test_the_hotfix_names_the_session_as_a_request_with_fix(self):
-        """BR-4b of session-names: fix-<words> from the request the person names, else from the description, else the
-        project, through a registered command."""
-        with self.promote_and_bugfix():
-            self.assertEqual(self.name('s1', '/bugfix acme The login fails on Safari'), 'fix-login-fails')
-            self.assertEqual(self.state('s1'), {**self.state('s1'), 'kind': 'fix', 'words': 'login-fails'})
-            self.session('s1', 'fix-login-fails')
-            self.assertEqual(self.name('s2', '/bugfix acme the login fails on Safari'), 'fix-login-fails-safari')
-            self.write('custom/requests/2026-11-20-login.md', REQUEST)
-            self.assertEqual(self.name('s3', '/bugfix acme see 2026-11-20-login.md please'), 'fix-login-sso')
-            self.assertEqual(self.state('s3')['request'], '2026-11-20-login.md')
-            self.assertEqual(self.name('s4', '/bugfix acme/billing-api'), 'fix-billing-api')
-            self.assertEqual(self.name('s5', '/bugfix acme missing.md'), 'fix-missing-md')
-            self.session('s6', 'fix-login-sso')
-            self.session('s7', 'fix-sso-login')
-            output = self.fire('s8', '/bugfix acme 2026-11-20-login.md')['hookSpecificOutput']
+    def test_bugfix_names_the_session_as_a_request_with_fix(self):
+        """BR-4b of session-names, stage 5 of git-flow: /bugfix <qa|main> [<description>] names fix-<words> from the
+        request the person names, else from the description after the environment; with no words, nothing."""
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>qa The total loses cents</command-args>'
+        self.known('s0', 'ai-workspace-03')
+        self.assertIsNone(self.name('s0', '/bugfix main'))
+        self.assertEqual(self.name('s1', '/bugfix main The login fails on Safari'), 'fix-login-fails')
+        self.assertEqual(self.state('s1'), {**self.state('s1'), 'kind': 'fix', 'words': 'login-fails'})
+        self.session('s1', 'fix-login-fails')
+        self.assertEqual(self.name('s2', '/bugfix qa the login fails on Safari'), 'fix-login-fails-safari')
+        self.write('custom/requests/2026-11-20-login.md', REQUEST)
+        self.assertEqual(self.name('s3', '/bugfix main see 2026-11-20-login.md please'), 'fix-login-sso')
+        self.assertEqual(self.state('s3')['request'], '2026-11-20-login.md')
+        self.assertEqual(self.name('s4', expanded), 'fix-total-loses')
+        self.assertEqual(self.name('s5', '/bugfix qa missing.md'), 'fix-missing-md')
+        self.session('s6', 'fix-login-sso')
+        self.session('s7', 'fix-sso-login')
+        output = self.fire('s8', '/bugfix main 2026-11-20-login.md')['hookSpecificOutput']
         self.assertIn('already hold fix-login-sso and fix-sso-login', output['additionalContext'])
         self.assertIn('--kind fix', output['additionalContext'])
 
@@ -715,13 +711,29 @@ class MergeOrderTests(unittest.TestCase):
         )
         self.assertFalse(os.path.exists(os.path.join(self.root, 'target')))
 
-    def promote_orders(self, session_id='s-1'):
-        """Returns the /promote lines recorded for a session, or None when it has no file."""
-        path = os.path.join(self.root, '.history', 'merge-orders', 'promote', session_id)
+    def promote_orders(self, session_id='s-1', kind='promote'):
+        """Returns the /promote (or /bugfix) lines recorded for a session, or None when it has no file."""
+        path = os.path.join(self.root, '.history', 'merge-orders', kind, session_id)
         if not os.path.exists(path):
             return None
         with open(path, encoding='utf-8') as handle:
             return handle.read().splitlines()
+
+    def test_bugfix_is_recorded_apart_from_merge_and_promote(self):
+        """Stage 5 of git-flow: /bugfix records its environment in a file of its own; a /merge or a /promote is no
+        order to fix, and a /bugfix no order to merge or to promote."""
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>main the total</command-args>'
+        for prompt in ('/bugfix qa the total', '/bugfix main', '/bugfix', expanded):
+            self.assertTrue(title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root), prompt)
+        lines = self.promote_orders('s-1', 'bugfix')
+        self.assertEqual([line.split('\t')[2] for line in lines], ['qa', 'main', 'text', 'main'])
+        self.assertIsNone(self.orders())
+        self.assertIsNone(self.promote_orders())
+        for prompt in ('/merge', '/promote qa'):
+            title.record_merge_order({'prompt': prompt, 'session_id': 's-2'}, self.root)
+        self.assertIsNone(self.promote_orders('s-2', 'bugfix'))
+        for prompt in ('/bugfixx qa', 'please /bugfix qa'):
+            self.assertFalse(title.record_merge_order({'prompt': prompt, 'session_id': 's-3'}, self.root))
 
     def test_promote_is_recorded_apart_from_merge(self):
         """A-3 of git-flow: /promote records its environment in a file of its own; a /merge is no order to promote and

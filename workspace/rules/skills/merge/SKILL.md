@@ -1,6 +1,6 @@
 ---
 name: merge
-description: "Take the work of this session's clone in tmp/work/ into the one permanent branch its branch type gives (an ordinary branch into developer, fix-qa/ into qa, fix-main/ into main), through the gate, writing the CHANGELOG and moving its request to qa. No parameter. It never promotes between environments and never deploys: /promote and /bugfix do. Only the person runs it: the model never invokes it, and the gate refuses its phase 2 unless the person typed /merge, alone, in this session."
+description: "Take the work of this session's clone in tmp/work/ into the one permanent branch its branch type gives (an ordinary branch into developer), through the gate, writing the CHANGELOG and moving its request to qa. No parameter. A fix of qa or main (fix-qa/, fix-main/) and its way down are /bugfix's, never /merge's. It never promotes between environments and never deploys: /promote and /bugfix do. Only the person runs it: the model never invokes it, and the gate refuses its phase 2 unless the person typed /merge, alone, in this session."
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: high
@@ -9,11 +9,11 @@ effort: high
 Reply in the language of the conversation. This is the only way into `projects/` (`rules/git.md` "Gate"), and it runs only on the person's order: the `UserPromptSubmit` hook records each `/merge` the person types, and `gate --merge` refuses with no record from this session. `/merge` takes no parameter: typed with any argument, the gate refuses its phase 2; say so and ask the person to type `/merge` alone. Never ask the person to let you run it; at the end of a task, offer it as a way out (`rules/git.md` "Waves"). The request lifecycle is `rules/git.md` "Requests".
 
 - `/promote` promotes between environments, with versions and tags: `/promote qa`, `developer` to `qa` (`rules/skills/promote/SKILL.md`); `qa` to `main` comes with a later version.
-- `/bugfix` fixes `qa` or `main` from their last version and takes the fix down to the branches below.
+- `/bugfix qa` and `/bugfix main` fix `qa` or `main` from their last version, publish the fix with its version and tag, and take it down to the branches below (`rules/skills/bugfix/SKILL.md`). A `fix-qa/` or `fix-main/` clone, or a way-down clone (`fix-qa-<sha>/`, `fix-main-<sha>/`), is never merged here: the gate refuses its phase 2 under a `/merge`; say so and offer `/bugfix`.
 
 ## Which work
 
-- The clones this session opened (their paths are in the conversation). None named: `bash scripts/aiwp-cmds.sh status`; exactly one clone with commits ahead of its base → that one; several → ask which, in one question; none → say there is nothing to merge and stop. A session with no clone worked on no project: nothing to merge.
+- The clones this session opened (their paths are in the conversation), on an ordinary branch (`<type>/<slug>`). None named: `bash scripts/aiwp-cmds.sh status`; exactly one clone with commits ahead of its base → that one; several → ask which, in one question; none → say there is nothing to merge and stop. A session with no clone worked on no project: nothing to merge.
 - The destination is the one its branch type gives, never chosen here: `python3 -I scripts/git-flow.py base <branch>` (all of them: `python3 -I scripts/git-flow.py table`). It is the base the clone recorded (`git -C <clone> config aiwp.base`); the gate reads both and refuses a clone opened by an older flow, with the way out.
 - The request: the one the work records (the `request=` line of `bash scripts/aiwp-cmds.sh status <work>`, in `custom/requests/doing/`), else the one the session ran, else the request as the human typed it in this conversation. No request at all: every item of the audit becomes a question in step 6.
 

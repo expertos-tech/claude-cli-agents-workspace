@@ -1,0 +1,432 @@
+# shellcheck shell=bash disable=SC2154  # root, SCRATCH, TESTS, LOCKS: globals of scripts/aiwp-flow.sh
+# The fixes of qa and main of the git flow (/bugfix): the publication of the fix clones of a work as a new candidate
+# (qa) or a patch (main), with its tag, and then its way down (scripts/lib/flow-down.sh). Sourced by
+# scripts/aiwp-flow.sh, whose helpers and state it uses (die, flow_py, repo_src, fetch_repo, run_tests, test_of,
+# tree_with, push_refs, LOCKS, TESTS, SCRATCH); the versions and texts come from scripts/flow-bugfix.py, the tags from
+# scripts/lib/flow-tag.sh, the person's order from scripts/lib/flow-order.sh.
+#
+# A fix is the clones of one work (tmp/work/<work>/), each on the same fix-qa/<slug> or fix-main/<slug> branch: one
+# unit, published in dependency order. Its record, tmp/work/merges/.fixes/<work> ("<projects/path><TAB><branch><TAB>
+# <qa|main>" per repo, in order), outlives the clones; each step is a line of the log of its branch
+# (tmp/work/merges/<repo>/<branch>.log): version (tag, label, sha, base), tested, published (tag, sha, destination,
+# before), recorded and deleted, so a run that stopped goes on and nothing is made twice.
+
+FIX_WORK=""
+FIX_BRANCH=""
+FIX_TARGET=""
+FIX_PATHS=()
+FIX_CLONES=()
+
+# Prints the reference of the fix commands.
+bugfix_usage() {
+  cat <<'USAGE'
+Usage: scripts/aiwp-cmds.sh bugfix plan <work>
+       scripts/aiwp-cmds.sh bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
+       scripts/aiwp-cmds.sh bugfix down <work>
+       (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
+
+The fix of qa (a homologation candidate) or of main (production), /bugfix qa|main. The session opens the clones of
+one work on the same branch (bash scripts/aiwp-cmds.sh open <work> <repo>... --branch fix-qa/<slug> or
+fix-main/<slug>: each starts from the last version of qa or main), commits the fix with its entry under Unreleased of
+CHANGELOG.md (### Fixed), runs the gate's phase 1 on each clone (bash scripts/aiwp-cmds.sh gate <work>/<clone>
+--test ...) and the review; then these commands publish it and take it down. The clones of the work are one unit:
+an application, a library, an SDK fixed together are published in dependency order (scripts/flow-deps.py).
+plan <work>
+      Read only, after a fetch: per repo, in order, the version its publication makes (qa: the next candidate,
+      X.Y.Z-rc.N+1 of the cycle in QA; main: the patch X.Y.(Z+1) of the version main holds), or that it is published,
+      and each step of its way down (main -> qa -> developer, or qa -> developer) with its state.
+publish <work>
+      Inside a Claude Code session only under the person's /bugfix qa or /bugfix main (the UserPromptSubmit hook,
+      scripts/session-title.py, appends "order" to .history/merge-orders/bugfix/<session id>), the environment of
+      the branch; a /merge or a /promote is no such order. Outside Claude Code it runs as below. Then:
+      1. The lock of each repo (tmp/work/merges/<repo>/, scripts/lib/flow-lock.sh) and the fetch of its branches and
+         tags. Per repo: the gate's phase 1 passed on the clone's HEAD, which is on the remote fix branch; the
+         destination (qa or main) did not move since; the merge lock again (only the fix's own commits: a branch
+         carrying a commit of developer is refused); no way down of an earlier fix pending (a fix ends only when its
+         last step is merged). Anything else stops every repo before anything changes.
+      2. Per repo: the version commit "chore(release): <tag>" on the commit phase 1 judged, made without touching a
+         checkout: its CHANGELOG.md with Unreleased released as the candidate (qa: the cycle in QA renamed in place to
+         rc.N+1; the previous homologation of that version no longer holds) or as the patch [X.Y.Z] (main). Never a
+         major; a version a tag already uses stops (the human decides). Then the build and unit tests of that commit
+         (--test <repo>=<command>, in tmp/flow/<repo>/) or --untested <repo>; every repo before any push.
+      3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
+         push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
+         nothing (a protected main: tell the human). The local refs follow; the shas are recorded in the log before
+         the fix branch leaves the remote.
+      4. The closing check of the publication (the commit on the destination, the tag on it, the fix branch gone),
+         then the first step of the way down (down, below).
+down <work>
+      Under the same /bugfix. Per repo, the next step of the way down of its fix (main -> qa, then qa -> developer;
+      qa -> developer for a qa fix), from the state of the remote: a step is done when the branch below holds the
+      commit it carries. For the first step not done: the clone tmp/work/<work>-to-<lower>/<clone> on the way-down
+      branch fix-<upper>-<sha>/<slug> (created only here, from the tip of the branch below), where <sha> is the commit
+      it carries (the published version; for qa -> developer of a production fix, the commit the step main -> qa put
+      on qa); then the merge of that commit into it (a fast-forward when the branch below is behind it), its
+      CHANGELOG.md rebuilt (the fix's sections put in version order below the newer ones, a candidate of the same
+      version renamed; Unreleased and the newer sections stay: the development version never goes back). A conflict
+      in another file stops, naming it: adapt it in the clone (keep the fix and the newer work), commit, and go on.
+      Then the gate's phase 1 on that clone, the review, and gate --merge under the same /bugfix (the session), then
+      down again. When no step is left: the closing check of the fix (the tag, the version on every branch of the
+      chain, no way down pending, the fix branch gone), "fix done", and the order is spent ("fixed").
+Every command reads the state first and goes on from where one stopped (BR-28 of git-flow): no version made twice,
+no tag duplicated or moved, no branch created twice; a state no step matches stops, naming it. It never deploys.
+Exit: 0 done (or the next step of the way down said); 1 refused or stopped (the reason printed); 2 usage error.
+Example:
+  bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --test billing-api="npm ci && npm test"
+  bash scripts/aiwp-cmds.sh bugfix down 2026-12-05-total-cents
+USAGE
+}
+
+# Prints the index of a repo (projects/<path>) in FIX_PATHS, or fails.
+fix_index() {
+  local i
+  for i in "${!FIX_PATHS[@]}"; do
+    [ "${FIX_PATHS[i]}" != "$1" ] || {
+      echo "$i"
+      return 0
+    }
+  done
+  return 1
+}
+
+# Adds a repo of the fix, with its branch and environment, or checks them against the ones known.
+fix_add() {
+  local path="$1" branch="$2" target="$3" clone="$4" i
+  if [ -z "$FIX_BRANCH" ]; then
+    FIX_BRANCH="$branch"
+    FIX_TARGET="$target"
+  elif [ "$branch" != "$FIX_BRANCH" ]; then
+    die 1 "the fix of $FIX_WORK is $FIX_BRANCH, and $path is on $branch: one fix per work, on one branch"
+  fi
+  if i="$(fix_index "$path")"; then
+    [ -z "$clone" ] || FIX_CLONES[i]="$clone"
+  else
+    FIX_PATHS+=("$path")
+    FIX_CLONES+=("$clone")
+  fi
+}
+
+# Reads the fix of a work: its record (once published) and its clones (tmp/work/<work>/*/). Each clone must be on a
+# fix-qa/ or fix-main/ branch, all on the same one; a repo outside projects/ is refused.
+fix_read() {
+  local work="$1" record clone branch kind src path target
+  FIX_WORK="$work"
+  FIX_BRANCH=""
+  FIX_TARGET=""
+  FIX_PATHS=()
+  FIX_CLONES=()
+  [[ "$work" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$ ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
+  record="$root/tmp/work/merges/.fixes/$work"
+  if [ -f "$record" ]; then
+    while IFS=$'\t' read -r path branch target; do
+      [ -n "$path" ] && fix_add "$path" "$branch" "$target" ""
+    done <"$record"
+  fi
+  for clone in "$root/tmp/work/$work"/*/; do
+    clone="${clone%/}"
+    [ -e "$clone/.git" ] || continue
+    branch="$(git -C "$clone" config --get aiwp.branch 2>/dev/null)" || continue
+    kind="$(flow_cli type "$branch" 2>/dev/null)" || kind=""
+    case "$kind" in
+      fix-qa) target=qa ;;
+      fix-main) target=main ;;
+      *) die 1 "tmp/work/$work/${clone##*/} is on $branch, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /bugfix publishes only those" ;;
+    esac
+    src="$(git -C "$clone" config --get aiwp.source)"
+    case "$src/" in
+      "$root/projects/"*) path="${src#"$root"/}" ;;
+      *) die 1 "tmp/work/$work/${clone##*/} is a clone of ${src##*/}, outside projects/: /bugfix fixes repos of projects/ only" ;;
+    esac
+    fix_add "$path" "$branch" "$target" "$clone"
+  done
+  [ "${#FIX_PATHS[@]}" -gt 0 ] ||
+    die 1 "no fix in tmp/work/$work: open its clones first (bash scripts/aiwp-cmds.sh open $work <repo>... --branch fix-qa/<slug> or fix-main/<slug>)"
+}
+
+# Puts the repos of the fix in publication order (flow-bugfix.py order: dependencies first) and writes its record
+# once.
+fix_order() {
+  local lines path paths=() clones=() i record="$root/tmp/work/merges/.fixes/$FIX_WORK"
+  lines="$(flow_py flow-bugfix.py order --root "$root" "${FIX_PATHS[@]}")" || exit 1
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    i="$(fix_index "$path")"
+    paths+=("$path")
+    clones+=("${FIX_CLONES[i]}")
+  done <<<"$lines"
+  FIX_PATHS=("${paths[@]}")
+  FIX_CLONES=("${clones[@]}")
+  [ ! -f "$record" ] || return 0
+  mkdir -p "${record%/*}" || die 1 "could not create ${record#"$root"/}"
+  for path in "${FIX_PATHS[@]}"; do
+    printf '%s\t%s\t%s\n' "$path" "$FIX_BRANCH" "$FIX_TARGET"
+  done >"$record" || die 1 "could not write ${record#"$root"/}"
+}
+
+# Prints the value of a key of the last line of FLOW_LOG for a step, done, holding every key=value given; nothing when
+# there is none.
+log_value() {
+  local step="$1" key="$2"
+  shift 2
+  [ -n "$FLOW_LOG" ] && [ -f "$FLOW_LOG" ] || return 0
+  awk -F '\t' -v step="$step" -v key="$key" -v want="$*" '
+    $2 == step && $3 == "done" {
+      n = split(want, kv, " "); ok = 1
+      for (i = 1; i <= n; i++) if (!index(" " $4 " ", " " kv[i] " ")) ok = 0
+      if (!ok) next
+      m = split($4, field, " ")
+      for (i = 1; i <= m; i++) if (index(field[i], key "=") == 1) value = substr(field[i], length(key) + 2)
+    }
+    END { if (value != "") print value }' "$FLOW_LOG"
+}
+
+# The state of one repo of the fix, before anything moves (step 1 of publish). Prints
+# "<state> <judged sha> <destination before> <version sha or -> <tag or -> <label or ->", state one of publish (to
+# push), pushed (the remote holds it: the local refs and the record left) or published; dies on anything else.
+fix_state() {
+  local path="$1" clone="$2" src name record sha base_then state v tag label remote_branch pending
+  src="$(repo_src "$path")"
+  flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
+  v="$(log_value published sha "destination=$FIX_TARGET")"
+  if [ -n "$v" ]; then
+    echo "published - - $v $(log_value published tag "sha=$v") -"
+    return 0
+  fi
+  [ -n "$clone" ] || die 1 "$path: the fix is not published and its clone is gone: open it again (bash scripts/aiwp-cmds.sh open $FIX_WORK ${path#projects/} --branch $FIX_BRANCH --resume) and run the gate"
+  name="${clone##*/}"
+  record="$root/tmp/work/$FIX_WORK/.gate-$name"
+  [ -f "$record" ] || die 1 "$path: the gate's phase 1 did not pass for tmp/work/$FIX_WORK/$name: bash scripts/aiwp-cmds.sh gate $FIX_WORK/$name --test \"<its tests>\" first"
+  read -r sha base_then _ <"$record"
+  v="$(log_value version sha "base=$sha")"
+  tag="$(log_value version tag "base=$sha")"
+  label="$(log_value version label "base=$sha")"
+  state="$(flow_merge_state "$src" "$FIX_TARGET" "${v:-$sha}" "$base_then")" || die 1 "could not read $FIX_TARGET of the remote of $path"
+  if [ -n "$v" ] && [ "$state" = merged ]; then
+    echo "pushed $sha $base_then $v $tag $label"
+    return 0
+  fi
+  [ "$state" = pending ] ||
+    die 1 "$path: $FIX_TARGET moved after the gate's phase 1 (it is not at ${base_then:0:12} any more): run the gate again on tmp/work/$FIX_WORK/$name; nothing changed"
+  [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ] && [ -z "$(git -C "$clone" status --porcelain --untracked-files=no)" ] ||
+    die 1 "$path: the clone moved or changed after the gate's phase 1: run the gate again; nothing changed"
+  if flow_has_remote "$src"; then
+    remote_branch="$(timeout 120 git -C "$src" ls-remote origin "refs/heads/$FIX_BRANCH" | awk '{ print $1; exit }')" || remote_branch=""
+    [ "$remote_branch" = "$sha" ] || die 1 "$path: $FIX_BRANCH of the remote is not ${sha:0:12}, the commit the gate judged: push it and run the gate again; nothing changed"
+  fi
+  flow_require_own_commits "$src" "$clone" "$FIX_BRANCH" "$FIX_TARGET" || exit 1
+  pending="$(way_down_pending "$src")" || die 1 "could not read the remote of $path"
+  [ -z "$pending" ] ||
+    die 1 "$path: an earlier fix has not gone down yet ($(printf '%s' "$pending" | tr '\n' ',' | sed 's/,$//; s/ / -> /g')): a fix ends only when its last step is merged; end it first (bash scripts/aiwp-cmds.sh bugfix down <its work>); nothing changed"
+  echo "publish $sha $base_then ${v:--} ${tag:--} ${label:--}"
+}
+
+# Makes the version commit of one repo on the judged sha, without touching a checkout; prints
+# "<sha> <tag> <label>". The version comes from flow-bugfix.py version, the CHANGELOG.md from flow-bugfix.py changelog.
+fix_version_commit() {
+  local src="$1" path="$2" sha="$3" date="$4" found tag label why dir tree commit
+  found="$(flow_py flow-bugfix.py version --repo "$src" --rev "$sha" --target "$FIX_TARGET")" ||
+    die 1 "$path: no version for the fix (above); nothing moved"
+  IFS=$'\t' read -r tag label _ why <<<"$found"
+  dir="$SCRATCH/version"
+  rm -rf "$dir"
+  mkdir -p "$dir"
+  flow_py flow-bugfix.py changelog --repo "$src" --rev "$sha" --target "$FIX_TARGET" --label "$label" \
+    --date "$date" >"$dir/CHANGELOG.md" || die 1 "$path: the CHANGELOG.md of $tag could not be made; nothing moved"
+  tree="$(tree_with "$src" "$sha" "$dir" CHANGELOG.md)" || die 1 "$path: the version commit of $tag could not be made; nothing moved"
+  commit="$(git -C "$src" commit-tree "$tree" -p "$sha" -m "chore(release): $tag" -m "[#automatic-agent-commit]")" ||
+    die 1 "$path: the version commit of $tag could not be made; nothing moved"
+  flow_log version "done" "tag=$tag label=$label sha=$commit base=$sha" || true
+  echo "version: $path: $tag, commit ${commit:0:12} on ${sha:0:12} ($why)" >&2
+  echo "$commit $tag $label"
+}
+
+# Publishes one repo: the destination and the tag in one atomic push, then the local refs, the record and the
+# deletion of the fix branch.
+fix_publish_repo() {
+  local src="$1" path="$2" state="$3" v="$4" tag="$5" base_then="$6" tagobj specs=() rc=0
+  tag_check "$src" "$tag" "$v" "nothing moved" || exit 1
+  if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+    tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
+  else
+    tagobj="$(tag_object "$src" "$tag" "$v")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
+  fi
+  [ "$state" != publish ] || specs+=("$v:refs/heads/$FIX_TARGET")
+  [ -n "$TAG_REMOTE" ] || specs+=("$tagobj:refs/tags/$tag")
+  if flow_has_remote "$src" && [ "${#specs[@]}" -gt 0 ]; then
+    push_refs "$src" "${specs[@]}" || rc=$?
+    case "$rc" in
+      0) ;;
+      1) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected $FIX_TARGET?): nothing moved and nothing is tagged; tell the human (the same command goes on from here once the remote takes it)" ;;
+      *) die 1 "the remote of $path refused a ref (above) after the ones said pushed moved: tell the human, then the same command goes on from here" ;;
+    esac
+  elif ! flow_has_remote "$src"; then
+    [ "$state" != publish ] || flow_local_destination "$src" "$FIX_TARGET" "$v" >&2 ||
+      die 1 "$FIX_TARGET of $path could not move (above); nothing moved"
+  fi
+  flow_log published "done" "tag=$tag sha=$v destination=$FIX_TARGET before=$base_then" || true
+  flow_local_destination "$src" "$FIX_TARGET" "$v" || true
+  git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null ||
+    git -C "$src" update-ref "refs/tags/$tag" "$tagobj" "" ||
+    echo "attention: $tag is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
+  echo "published: $path: $FIX_TARGET at ${v:0:12}, tagged $tag"
+}
+
+# Ends the publication of one repo: the shas recorded before the fix branch leaves the remote (BR-26), the branch
+# deleted, the record of phase 1 removed.
+fix_leave_branch() {
+  local src="$1" v="$2" base_then="$3" clone="$4"
+  if flow_logged recorded "tip=$v" ||
+    flow_log recorded "done" "branch=$FIX_BRANCH tip=$v destination=$FIX_TARGET before=$base_then"; then
+    flow_delete_work_branch "$src" "$FIX_BRANCH" "$FIX_TARGET" "$v"
+  else
+    echo "attention: the shas of the fix could not be recorded under tmp/work/merges/: $FIX_BRANCH stays on the remote"
+  fi
+  [ -z "$clone" ] || rm -f "$root/tmp/work/$FIX_WORK/.gate-${clone##*/}"
+}
+
+# bugfix plan <work>: read only, after a fetch.
+cmd_bugfix_plan() {
+  local work="${1:-}" i path src state sha base_then v tag label found
+  [ $# -eq 1 ] || die 2 "usage: bugfix plan <work>"
+  fix_read "$work"
+  fix_order_read
+  for i in "${!FIX_PATHS[@]}"; do
+    path="${FIX_PATHS[i]}"
+    src="$(repo_src "$path")"
+    fetch_repo "$src"
+    flow_log_open "$root" "$src" "$FIX_BRANCH" || true
+    v="$(log_value published sha "destination=$FIX_TARGET")"
+    if [ -n "$v" ]; then
+      echo "$path: published $(log_value published tag "sha=$v") at ${v:0:12} on $FIX_TARGET"
+      down_plan "$path" "$src" "$v"
+      continue
+    fi
+    state="$root/tmp/work/$FIX_WORK/.gate-${FIX_CLONES[i]##*/}"
+    if [ -z "${FIX_CLONES[i]}" ] || [ ! -f "$state" ]; then
+      echo "$path: to publish on $FIX_TARGET after the gate's phase 1 (not passed yet)"
+      continue
+    fi
+    read -r sha base_then _ <"$state"
+    found="$(flow_py flow-bugfix.py version --repo "$src" --rev "$sha" --target "$FIX_TARGET" 2>&1)" || {
+      echo "$path: STOP: ${found#refused: }"
+      continue
+    }
+    IFS=$'\t' read -r tag label _ _ <<<"$found"
+    echo "$path: publish $tag on $FIX_TARGET from ${sha:0:12} (${found##*$'\t'}); then its way down"
+  done
+}
+
+# Puts the repos in publication order without writing the record (plan is read only).
+fix_order_read() {
+  local lines path paths=() clones=() i
+  lines="$(flow_py flow-bugfix.py order --root "$root" "${FIX_PATHS[@]}")" || exit 1
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    i="$(fix_index "$path")"
+    paths+=("$path")
+    clones+=("${FIX_CLONES[i]}")
+  done <<<"$lines"
+  FIX_PATHS=("${paths[@]}")
+  FIX_CLONES=("${clones[@]}")
+}
+
+# bugfix publish <work>: the publication (bugfix_usage).
+cmd_bugfix_publish() {
+  local work="" untested=" " i path src clone date row state sha base_then v tag label missing=() states=() rows=()
+  TESTS=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --test)
+        [ $# -ge 2 ] && [[ "$2" == ?*=?* ]] || die 2 "--test needs <repo>=<command>"
+        TESTS+=("$2")
+        shift
+        ;;
+      --untested)
+        [ $# -ge 2 ] || die 2 "--untested needs a repo"
+        untested+="$(repo_key "$2") "
+        shift
+        ;;
+      -*) die 2 "unknown option: $1" ;;
+      *)
+        [ -z "$work" ] || die 2 "bugfix publish takes one <work>"
+        work="$1"
+        ;;
+    esac
+    shift
+  done
+  [ -n "$work" ] || die 2 "usage: bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]..."
+  fix_read "$work"
+  flow_order_require "$root" bugfix "$FIX_TARGET"
+  trap cleanup EXIT
+  SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
+  fix_order_read
+  # 1. The lock and fetch of each repo, then its state; anything wrong stops every repo before anything changes.
+  for path in "${FIX_PATHS[@]}"; do
+    flow_lock "$root" "$(repo_src "$path")" "bugfix $FIX_TARGET" "$FIX_BRANCH" || exit 1
+    LOCKS+=("$FLOW_LOCK")
+    FLOW_LOCK=""
+  done
+  for path in "${FIX_PATHS[@]}"; do fetch_repo "$(repo_src "$path")"; done
+  for i in "${!FIX_PATHS[@]}"; do
+    row="$(fix_state "${FIX_PATHS[i]}" "${FIX_CLONES[i]}")" || exit 1
+    states+=("$row")
+    read -r state sha _ v _ <<<"$row"
+    [ "$state" = publish ] && [ "$v" = - ] || continue
+    path="${FIX_PATHS[i]}"
+    test_of "$path" >/dev/null || [[ "$untested" == *" $path "* ]] || missing+=("$path")
+  done
+  [ "${#missing[@]}" -eq 0 ] || die 2 "the build and unit tests of each repo to publish: --test <repo>=<command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
+  fix_order
+  # 2. The version commit of each repo, and its tests: every repo before any push.
+  date="$(date -u +%Y-%m-%d)"
+  for i in "${!FIX_PATHS[@]}"; do
+    read -r state sha base_then v tag label <<<"${states[i]}"
+    path="${FIX_PATHS[i]}"
+    src="$(repo_src "$path")"
+    flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
+    if [ "$state" = publish ] && [ "$v" = - ]; then
+      read -r v tag label <<<"$(fix_version_commit "$src" "$path" "$sha" "$date")"
+      [ -n "$v" ] || exit 1
+    fi
+    rows+=("$state $sha $base_then $v $tag $label")
+    [ "$state" = publish ] || continue
+    if flow_logged tested "sha=$v"; then
+      echo "tests: $path at ${v:0:12}: passed before this run (its log)"
+    elif test_of "$path" >/dev/null; then
+      # shellcheck disable=SC2034 # read by run_tests of aiwp-flow.sh
+      AGAIN="fix it in the clone, run the gate again, then the same command"
+      run_tests "$src" "$path" "$v" "$(test_of "$path")"
+      flow_log tested "done" "sha=$v" || true
+    else
+      echo "tests: $path: none (--untested: the repo has no build nor unit tests)"
+      flow_log tested "done" "sha=$v untested=1" || true
+    fi
+  done
+  # 3. The pushes, dependencies first; then the record and the deletion of the fix branch.
+  for i in "${!FIX_PATHS[@]}"; do
+    read -r state sha base_then v tag label <<<"${rows[i]}"
+    path="${FIX_PATHS[i]}"
+    src="$(repo_src "$path")"
+    flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
+    [ "$state" = published ] || fix_publish_repo "$src" "$path" "$state" "$v" "$tag" "$base_then"
+    fix_leave_branch "$src" "$v" "$(log_value published before "sha=$v")" "${FIX_CLONES[i]}"
+  done
+  # 4. The closing check of the publication, then the way down.
+  missing=()
+  for path in "${FIX_PATHS[@]}"; do
+    src="$(repo_src "$path")"
+    flow_log_open "$root" "$src" "$FIX_BRANCH" || true
+    v="$(log_value published sha "destination=$FIX_TARGET")"
+    tag="$(log_value published tag "sha=$v")"
+    flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" --tag "$tag=$v" >"$SCRATCH/close" ||
+      missing+=("$path")
+    grep '^pending:' "$SCRATCH/close" | sed "s|^pending: |pending: $path: |" || true
+  done
+  [ "${#missing[@]}" -eq 0 ] || die 1 "the publication stands, but its closing check found what is pending (above) in ${missing[*]}: settle it, and the same command goes on from where it stopped"
+  echo "publication: passed"
+  for i in "${!FIX_PATHS[@]}"; do
+    read -r _ _ _ v tag _ <<<"${rows[i]}"
+    echo "  ${FIX_PATHS[i]}: $tag at $v"
+  done
+  fix_down
+}

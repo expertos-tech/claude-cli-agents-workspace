@@ -1,0 +1,201 @@
+# shellcheck shell=bash disable=SC2154  # root and the FIX_* state: globals of scripts/aiwp-flow.sh and flow-bugfix.sh
+# The way down of a fix of qa or main (/bugfix, BR-24 of git-flow): main -> qa -> developer for a production fix,
+# qa -> developer for a qa fix, one step at a time, so main stays in qa and qa in developer (A-14). Sourced by
+# scripts/aiwp-flow.sh after scripts/lib/flow-bugfix.sh (the fix of a work: FIX_WORK, FIX_BRANCH, FIX_TARGET,
+# FIX_PATHS, fix_read, log_value). Each step is a way-down branch fix-<upper>-<sha>/<slug> that carries the commit
+# <sha> of <upper> into <lower>: its clone is opened here only (aiwp-cmds.sh _open-way-down, which checks the order
+# and the flow's creation lock), the merge is made here, a conflict is adapted by the session in the clone, and the
+# branch enters <lower> through the gate (phase 1, the review, gate --merge under the same /bugfix). A step is done
+# when <lower> of the remote holds the commit it carries; the next step carries the commit the gate recorded as
+# merged (its log: "recorded ... tip=<sha>").
+
+DOWN_LEFT=0
+DOWN_CONFLICT=0
+
+# Prints the steps of the way down of the fix, "<upper> <lower>" per line, in order.
+down_chain() {
+  if [ "$FIX_TARGET" = main ]; then printf 'main qa\nqa developer\n'; else printf 'qa developer\n'; fi
+}
+
+# Prints the way-down branch of a step: fix-<upper>-<12 hex of the carried sha>/<slug of the fix>.
+down_branch() {
+  printf 'fix-%s-%s/%s\n' "$1" "${2:0:12}" "${FIX_BRANCH#*/}"
+}
+
+# Prints the commit the next step carries after a step done: the tip the gate recorded when it merged the step's
+# branch (its log), else the commit the step carried (the branch below already held it).
+down_next_sha() {
+  local src="$1" branch="$2" carried="$3" log tip
+  log="$root/tmp/work/merges/$(flow_repo_key "$root" "$src")/${branch//\//_}.log"
+  tip="$(awk -F '\t' '$2 == "recorded" && $3 == "done" && match(" " $4 " ", / tip=[0-9a-f]+ /) {
+    t = substr(" " $4 " ", RSTART + 5, RLENGTH - 6) } END { print t }' "$log" 2>/dev/null)"
+  printf '%s\n' "${tip:-$carried}"
+}
+
+# Prints the first step of the way down of a repo not done yet, "<upper> <lower> <carried sha>", or nothing when every
+# step is done. A step whose branch is missing in the repo is left out. Dies when the remote cannot be read.
+down_pending_step() {
+  local src="$1" v="$2" carried="$2" upper lower low
+  while read -r upper lower; do
+    low="$(flow_permanent_sha "$src" "$lower")" || die 1 "could not read $lower of the remote of $(flow_shown "$src")"
+    [ -n "$low" ] || continue
+    if git -C "$src" merge-base --is-ancestor "$carried" "$low" 2>/dev/null; then
+      carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
+      continue
+    fi
+    echo "$upper $lower $carried"
+    return 0
+  done < <(down_chain)
+}
+
+# The plan of the way down of a published repo (plan): each step, done or to do.
+down_plan() {
+  local path="$1" src="$2" v="$3" step
+  step="$(down_pending_step "$src" "$v")"
+  if [ -z "$step" ]; then
+    echo "  way down: done"
+  else
+    read -r upper lower carried <<<"$step"
+    echo "  way down: next $upper -> $lower, $(down_branch "$upper" "$carried") carrying ${carried:0:12}"
+  fi
+}
+
+# Prints the way-down clone of a repo for a branch, in tmp/work/<work>-to-<lower>/, or nothing.
+down_clone() {
+  local src="$1" branch="$2" dwork="$3" clone
+  for clone in "$root/tmp/work/$dwork"/*/; do
+    clone="${clone%/}"
+    [ -e "$clone/.git" ] || continue
+    [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] &&
+      [ "$(git -C "$clone" config --get aiwp.branch 2>/dev/null)" = "$branch" ] || continue
+    echo "$clone"
+    return 0
+  done
+}
+
+# Merges the carried commit into the way-down clone: a fast-forward when its branch is behind it, else a merge
+# commit whose CHANGELOG.md is rebuilt (flow-bugfix.py down-changelog). A conflict in another file is left for the
+# session: returns 1, naming it.
+down_merge() {
+  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" ours theirs files rel
+  rel="${clone#"$root"/}"
+  if git -C "$clone" merge-base --is-ancestor HEAD "$carried"; then
+    git -C "$clone" merge -q --ff-only "$carried" || die 1 "the fast-forward of $rel to ${carried:0:12} failed"
+    echo "way down: $rel fast-forwarded to ${carried:0:12}"
+    return 0
+  fi
+  git -C "$clone" merge -q --no-ff --no-commit "$carried" >/dev/null 2>&1 || true
+  git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null ||
+    die 1 "the merge of ${carried:0:12} into $rel did not start (git merge failed): tell the human"
+  if git -C "$clone" cat-file -e "$carried:CHANGELOG.md" 2>/dev/null; then
+    ours="$SCRATCH/ours.md"
+    theirs="$SCRATCH/theirs.md"
+    git -C "$clone" show "$carried:CHANGELOG.md" >"$theirs"
+    git -C "$clone" show "HEAD:CHANGELOG.md" >"$ours" 2>/dev/null || cp "$theirs" "$ours"
+    flow_py flow-bugfix.py down-changelog "$ours" "$theirs" >"$clone/CHANGELOG.md" ||
+      die 1 "the CHANGELOG.md of the way down could not be made in $rel (above): the merge is left there; tell the human"
+    git -C "$clone" add -- CHANGELOG.md
+  fi
+  files="$(git -C "$clone" diff --name-only --diff-filter=U)"
+  if [ -n "$files" ]; then
+    echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
+    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#tmp/work/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    DOWN_CONFLICT=1
+    return 1
+  fi
+  git -C "$clone" commit -q -m "chore(release): take $tag down to $lower" \
+    -m "Merges $upper at ${carried:0:12} into $lower: the way down of $FIX_BRANCH." -m "[#automatic-agent-commit]" ||
+    die 1 "the merge commit of the way down could not be made in $rel (above): tell the human"
+  echo "way down: merged ${carried:0:12} of $upper into $rel"
+}
+
+# The next step of the way down of one repo (down): opens its clone and merges, or says what the session does next.
+# Adds 1 to DOWN_LEFT when a step is left.
+down_repo() {
+  local path="$1" src v tag step upper lower carried branch dwork clone out args
+  src="$(repo_src "$path")"
+  flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
+  v="$(log_value published sha "destination=$FIX_TARGET")"
+  [ -n "$v" ] || die 1 "$path: the fix of $FIX_WORK is not published yet: bash scripts/aiwp-cmds.sh bugfix publish $FIX_WORK first"
+  tag="$(log_value published tag "sha=$v")"
+  out="$(flow_permanent_sha "$src" "$FIX_TARGET")" || die 1 "could not read $FIX_TARGET of the remote of $path"
+  if [ -z "$out" ] || ! git -C "$src" merge-base --is-ancestor "$v" "$out"; then
+    die 1 "$path: $FIX_TARGET of the remote no longer holds ${v:0:12}, the published $tag: a state no step matches; tell the human"
+  fi
+  step="$(down_pending_step "$src" "$v")"
+  [ -n "$step" ] || return 0
+  DOWN_LEFT=$((DOWN_LEFT + 1))
+  read -r upper lower carried <<<"$step"
+  branch="$(down_branch "$upper" "$carried")"
+  dwork="$FIX_WORK-to-$lower"
+  clone="$(down_clone "$src" "$branch" "$dwork")"
+  if [ -z "$clone" ]; then
+    args=(_open-way-down "$dwork" "${path#projects/}" --branch "$branch" --fix "$FIX_WORK")
+    ! timeout 60 git -C "$src" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1 || args+=(--resume)
+    bash "$root/scripts/aiwp-cmds.sh" "${args[@]}" || die 1 "$path: the way-down clone of $branch could not be opened (above)"
+    clone="$(down_clone "$src" "$branch" "$dwork")"
+    [ -n "$clone" ] || die 1 "$path: the way-down clone of $branch is not in tmp/work/$dwork"
+  fi
+  if git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+    echo "conflict: the way down of $tag into $lower, in ${clone#"$root"/}, is not committed yet: $(git -C "$clone" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    echo "next: adapt each file, git add, git commit in the clone; then the gate, the review, gate --merge, and bugfix down $FIX_WORK again"
+    DOWN_CONFLICT=1
+    return 0
+  fi
+  if ! git -C "$clone" merge-base --is-ancestor "$carried" HEAD; then
+    down_merge "$clone" "$carried" "$upper" "$lower" "$tag" || return 0
+  fi
+  echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<its tests>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
+}
+
+# The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the
+# chain, no way down pending, the fix branch gone. Prints the pending items; fails when any.
+down_close_repo() {
+  local path="$1" src v tag out lower rc=0
+  src="$(repo_src "$path")"
+  flow_log_open "$root" "$src" "$FIX_BRANCH" || true
+  v="$(log_value published sha "destination=$FIX_TARGET")"
+  tag="$(log_value published tag "sha=$v")"
+  out="$(flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" --tag "$tag=$v" --down)" || rc=1
+  while read -r _ lower; do
+    out+=$'\n'"$(flow_close_check "$src" "$lower" "$v")" || rc=1
+  done < <(down_chain)
+  if [ "$rc" = 0 ]; then
+    flow_log close passed "sha=$v" || true
+    return 0
+  fi
+  printf '%s\n' "$out" | grep '^pending:' | sed "s|^pending: |pending: $path: |"
+  flow_log close failed "sha=$v" || true
+  return 1
+}
+
+# The way down of the fix read by fix_read: the next step of each repo, then, with none left, the closing check of
+# the fix and the order spent.
+fix_down() {
+  local path missing=()
+  DOWN_LEFT=0
+  DOWN_CONFLICT=0
+  for path in "${FIX_PATHS[@]}"; do down_repo "$path"; done
+  if [ "$DOWN_LEFT" -gt 0 ]; then
+    echo "fix not done: $DOWN_LEFT way-down step(s) left; it ends when the last one is merged"
+    [ "$DOWN_CONFLICT" = 0 ] || die 1 "stopped: a conflict of the way down to adapt in its clone (above)"
+    return 0
+  fi
+  for path in "${FIX_PATHS[@]}"; do down_close_repo "$path" || missing+=("$path"); done
+  [ "${#missing[@]}" -eq 0 ] || die 1 "the fix stands, but its closing check found what is pending (above) in ${missing[*]}: settle it, and bugfix down $FIX_WORK again ends it"
+  echo "closing check: passed"
+  echo "fix done: $FIX_BRANCH on ${FIX_PATHS[*]}"
+  flow_order_note fixed "$FIX_WORK"
+}
+
+# bugfix down <work> (bugfix_usage).
+cmd_bugfix_down() {
+  [ $# -eq 1 ] || die 2 "usage: bugfix down <work>"
+  [ -f "$root/tmp/work/merges/.fixes/$1" ] ||
+    die 1 "no fix of $1 published: bash scripts/aiwp-cmds.sh bugfix publish $1 first"
+  fix_read "$1"
+  flow_order_require "$root" bugfix "$FIX_TARGET"
+  trap cleanup EXIT
+  SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
+  fix_down
+}

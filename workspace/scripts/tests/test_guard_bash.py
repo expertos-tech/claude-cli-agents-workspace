@@ -556,10 +556,10 @@ class WorkspaceCommandTests(unittest.TestCase):
             'sh /w/scripts/aiwp-cmds.sh promote main acme', 'cd /w && bash scripts/aiwp-cmds.sh promote main acme',
             'bash -c "bash scripts/aiwp-cmds.sh promote main acme"',
             'bash scripts/aiwp-cmds.sh promote main acme --rc acme/api=v1.2.0-rc.1 --lock "acme/api=npm i"',
-            'bash scripts/aiwp-cmds.sh hotfix 2026-11-17-hotfix-login/app abc123',
-            'bash scripts/aiwp-gate.sh hotfix w/a x',
-            'bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'bash scripts/aiwp-gate.sh hotfix-tag app v1.2.1',
-            'bash scripts/aiwp-cmds.sh hotfix-down app', 'bash -c "bash scripts/aiwp-cmds.sh hotfix-down app"',
+            'bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --untested app',
+            'bash scripts/aiwp-flow.sh bugfix publish w --test "app=npm test"',
+            'bash scripts/aiwp-cmds.sh bugfix down 2026-12-05-total-cents',
+            'bash -c "bash scripts/aiwp-cmds.sh bugfix down w"', 'bash scripts/aiwp-cmds.sh bugfix plan w',
             'bash scripts/aiwp-cmds.sh promote qa --plan',
             'bash scripts/aiwp-cmds.sh promote qa acme --test "a=npm test"',
             'bash scripts/aiwp-flow.sh promote qa acme --untested acme',
@@ -567,7 +567,7 @@ class WorkspaceCommandTests(unittest.TestCase):
             self.assertIsNone(verdict(command), command)
 
     def test_every_other_way_to_move_main_or_write_developer_in_projects_is_denied(self):
-        # Only aiwp-cmds.sh promote, the gate and the hotfix commands move main or write developer of a project.
+        # Only aiwp-cmds.sh promote, bugfix and the gate move main or write developer of a project.
         for command in (
             'git -C projects/p push origin HEAD:main', 'git -C projects/p push origin abc123:refs/heads/main',
             'git -C projects/p merge main', 'git -C projects/p merge --no-ff main',
@@ -591,8 +591,8 @@ class WorkspaceCommandTests(unittest.TestCase):
             'python3 -I -B scripts/workspace-import.py scan /old',
             'python3 -I -B scripts/workspace-import.py answer B-1 app --title "Export invoices"',
             'python3 -I -B scripts/workspace-import.py apply --yes',
-            'bash scripts/aiwp-cmds.sh checkpoint --help', 'bash scripts/aiwp-cmds.sh hotfix --help',
-            'bash scripts/aiwp-cmds.sh open 2026-11-17-hotfix-login app --branch fix-main/login',
+            'bash scripts/aiwp-cmds.sh checkpoint --help', 'bash scripts/aiwp-cmds.sh bugfix --help',
+            'bash scripts/aiwp-cmds.sh open 2026-11-17-total-cents app --branch fix-main/total-cents',
             'aiwp-cmds.sh', 'bash scripts/other.sh release', 'bash scripts/aiwp-gate.sh',
             'bash -n scripts/aiwp-cmds.sh',
         ):  # fmt: skip

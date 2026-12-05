@@ -1174,8 +1174,8 @@ test_open_names_a_nested_repo_after_its_path() {
   rc_is 2
 }
 
-# AC-1: a hotfix clone (a fix-main/ branch) starts from main of the remote (production), never from developer nor from
-# a local main behind the remote, and records the base main.
+# AC-1: a fix-main/ clone (/bugfix main) starts from main of the remote (production), never from developer nor from
+# a local main behind the remote, and records the base main; the hotfix bridge is gone.
 test_open_fix_main_starts_from_the_remote_main() {
   fixture
   local hw="2026-11-17-hotfix-login-null" remote="$BASE/remote.$CURRENT.git" c
@@ -1191,7 +1191,7 @@ test_open_fix_main_starts_from_the_remote_main() {
   git -C "$BASE/other" push -q origin main
   run open "$hw" app --branch fix-main/login-null
   rc_is 0
-  has "hotfix: fix-main/login-null starts from main"
+  hasnt "hotfix:"
   has "start: fix-main/login-null starts from the tip of main, which has no version tag yet"
   has "pushed: fix-main/login-null"
   has "path: tmp/work/$hw/app"
@@ -1200,9 +1200,9 @@ test_open_fix_main_starts_from_the_remote_main() {
   eq "starts at the remote main" "$(remote_sha main)" "$(git -C "$c" rev-parse HEAD)"
   if git -C "$c" merge-base --is-ancestor "$(remote_sha developer)" HEAD; then check "no commit of developer" 1; fi
   eq "base recorded" main "$(git -C "$c" config aiwp.base)"
-  eq "hotfix recorded" 1 "$(git -C "$c" config aiwp.hotfix)"
+  eq "no hotfix mark" "" "$(git -C "$c" config --get aiwp.hotfix)"
   # Regression: git clone --local copied the checked-out developer as a local branch, which close saw as commits off
-  # the remote; a hotfix clone holds only its fix branch.
+  # the remote; a fix clone holds only its fix branch.
   eq "only the fix branch" fix-main/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
   run close "$hw"
   rc_is 1
@@ -1216,17 +1216,17 @@ test_open_fix_main_starts_from_the_remote_main() {
   has "(already open)"
   run open "$hw" app
   rc_is 1
-  has "is open already as a hotfix clone"
+  has "tmp/work/$hw/app is open already on fix-main/login-null, not feat/hotfix-login-null: use another <work>"
   run open "$W" app
   run open "$W" app --branch fix-main/login-null
   rc_is 1
-  has "is open already from its base"
+  has "is open already on feat/sample-change, not fix-main/login-null"
   run open 2026-11-17-other-fix app --branch fix-main/session-expiry
   rc_is 0
   has "pushed: fix-main/session-expiry"
 }
 
-# Regression: projects/<repo> cloned with developer as its default branch has no local main; a hotfix open read
+# Regression: projects/<repo> cloned with developer as its default branch has no local main; a fix-main/ open read
 # refs/heads/main, exited 128 and left a half-made clone behind.
 test_open_fix_main_without_a_local_main() {
   fixture
@@ -1241,7 +1241,8 @@ test_open_fix_main_without_a_local_main() {
   eq "projects/app still has no local main" "" "$(git -C "$R/projects/app" branch --list main)"
 }
 
-# AC-8: a repo with no main, or with no developer, stops the hotfix with a warning, and nothing is created for any repo.
+# AC-8: a repo with no main stops a fix-main/ open with a warning, and nothing is created for any repo; a repo with no
+# developer (before the adoption) is no reason to stop any more: the bridge that needed it is gone.
 test_open_fix_main_refuses_a_repo_without_main_or_developer() {
   fixture
   local hw="2026-11-17-hotfix-login-null" remote="$BASE/remote.$CURRENT.git"
@@ -1256,14 +1257,9 @@ test_open_fix_main_refuses_a_repo_without_main_or_developer() {
   run open "$hw" solo --branch fix-main/login-null
   rc_is 1
   has "solo has no main: a fix-main/ branch starts from the last version of main"
-  git init -q -b main "$R/projects/mainonly"
-  git -C "$R/projects/mainonly" commit -q --allow-empty -m base
-  run open "$hw" mainonly --branch fix-main/login-null
-  rc_is 1
-  has "mainonly has no developer: its base is main, and the normal flow already works from it (open with a <type>/<slug> branch)"
   # Several repos: one refused, none created.
   local_repo good
-  run open "$hw" good mainonly --branch fix-main/login-null
+  run open "$hw" good solo --branch fix-main/login-null
   rc_is 1
   [ ! -e "$R/tmp/work/$hw" ]; check "nothing created for the good repo either" $?
   # Regression: a repo that does not exist stops the check of the others, never passes as an empty folder.
@@ -1642,7 +1638,9 @@ test_usage() {
   has "Usage: scripts/aiwp-cmds.sh"
   has "open <work> <repo>... [--branch <branch>] [--request <file>] [--resume]"
   has "close <work> [--discard [--start-over]]"
-  has "gate, hotfix, hotfix-tag, hotfix-down, apply"
+  has "gate, apply, developer, checkpoint, bring, bring-branch"
+  has "bugfix plan <work> | bugfix publish <work>"
+  hasnt "hotfix"
   has "promote main --plan [<project>...] | promote main <project>..."
   has "up <work>/<clone> [-- <docker compose options>...]"
   has "down <work>/<clone>"

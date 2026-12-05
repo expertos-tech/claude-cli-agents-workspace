@@ -9,13 +9,18 @@
 # SC2034 do not apply.
 # shellcheck disable=SC2319,SC2034
 
-# The workspace of fixture plus what the gate needs: aiwp-gate.sh and its libraries, the state script, VERSION, a
-# validate.sh that passes every check, and a docker first on PATH that answers nothing (the merge destroys the clone's
-# Docker copies: none here).
+# The workspace of fixture plus what the gate needs (merge_tools).
 merge_fixture() {
   fixture
+  merge_tools
+}
+# What the gate needs in the workspace R: aiwp-gate.sh and its libraries, the state script, VERSION, a validate.sh
+# that passes every check, and a docker first on PATH that answers nothing (the merge destroys the clone's Docker
+# copies: none here).
+merge_tools() {
   cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
+    "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   mkdir -p "$R/migrations" "$BASE/bin"
   printf '#!/usr/bin/env bash\necho "PASS every check"\n' >"$R/scripts/validate.sh"
@@ -87,10 +92,11 @@ test_merge_an_ordinary_branch_moves_only_developer() {
   [ ! -e "$R/tmp/work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
 }
 
-# AC-2 (merge): fix-qa/ enters qa only and fix-main/ main only, the base and the destination given by the script; the
-# checkout of projects/<repo> stays on developer, which never moves; the way down is left to /bugfix, and said.
-test_merge_each_fix_type_enters_only_its_destination() {
-  local type lower w c sha before
+# AC-2 (merge), stage 5: phase 1 judges fix-qa/ against qa and fix-main/ against main, the base given by the script,
+# the checkout of projects/<repo> staying on developer; phase 2 never takes them in, under a /merge or a /bugfix:
+# a fix enters qa or main only with its version and tag (bugfix publish). Nothing moves.
+test_merge_a_fix_of_qa_or_main_never_enters_through_the_gate() {
+  local type w c sha before
   for type in qa main; do
     merge_fixture
     w="2026-12-05-$type-fix"
@@ -99,26 +105,20 @@ test_merge_each_fix_type_enters_only_its_destination() {
     c="$(clone billing-api "$w")"
     commit_as in_session "$c" fix.txt fixed
     eq "the base of fix-$type/ is the script's" "$type" "$(python3 -I "$R/scripts/git-flow.py" base "fix-$type/login-null")"
-    before="$(remote_sha developer) $(remote_sha qa) $(remote_sha main)"
     merge_gate gate "$w/billing-api" --test "test -f fix.txt"
     rc_is 0
     has "== 1/6 base: $type of projects/billing-api (the checkout stays on developer)"
     sha="$(git -C "$c" rev-parse HEAD)"
+    before="$(merge_heads) $(remote_sha developer) $(remote_sha qa) $(remote_sha main)"
     merge_order
+    mkdir -p "$R/.history/merge-orders/bugfix"
+    printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$type" >>"$R/.history/merge-orders/bugfix/sess-merge"
     merge_gate gate --merge "$w/billing-api" "$sha"
-    rc_is 0
-    has "merged: $sha into $type of projects/billing-api"
-    has "closing check: passed"
-    if [ "$type" = qa ]; then lower=developer; else lower=qa; fi
-    has "attention: way down pending: $type is not in $lower; /bugfix takes the fix down"
-    eq "$type moved" "$sha" "$(remote_sha "$type")"
-    eq "the local $type too" "$sha" "$(git -C "$R/projects/billing-api" rev-parse "$type")"
-    case "$type" in
-      qa) eq "developer and main untouched" "$(echo "$before" | cut -d' ' -f1,3)" "$(remote_sha developer) $(remote_sha main)" ;;
-      main) eq "developer and qa untouched" "$(echo "$before" | cut -d' ' -f1,2)" "$(remote_sha developer) $(remote_sha qa)" ;;
-    esac
+    rc_is 1
+    has "refused: fix-$type/login-null is a fix of $type: it enters $type only with its version and tag"
+    has "bash scripts/aiwp-cmds.sh bugfix publish $w"
+    eq "nothing moved" "$before" "$(merge_heads) $(remote_sha developer) $(remote_sha qa) $(remote_sha main)"
     eq "the checkout stays on developer" developer "$(git -C "$R/projects/billing-api" symbolic-ref --short HEAD)"
-    eq "the fix branch left the remote" none "$(remote_sha "refs/heads/fix-$type/login-null")"
   done
 }
 
@@ -156,33 +156,6 @@ test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit() {
   rc_is 1
   has "refused: feat/login-null carries 1 commit(s) of qa that developer does not have"
   eq "developer unchanged" "$dev0" "$(remote_sha developer)"
-}
-
-# AC-2 (merge lock, phase 2): phase 2 judges the sha again; a commit of the branch that reached developer after
-# phase 1 is refused there, and qa does not move.
-test_merge_phase_two_judges_the_merge_lock_again() {
-  merge_fixture
-  local w=2026-12-05-qa-fix c sha fix qa0 other="$BASE/other.$CURRENT"
-  run open "$w" billing-api --branch fix-qa/login-null
-  c="$(clone billing-api "$w")"
-  commit_as in_session "$c" fix.txt fixed
-  fix="$(git -C "$c" rev-parse HEAD)"
-  merge_gate gate "$w/billing-api" --test true
-  rc_is 0
-  sha="$(git -C "$c" rev-parse HEAD)"
-  qa0="$(remote_sha qa)"
-  rm -rf "$other"
-  git clone -q -b developer "$REMOTE" "$other"
-  git -C "$other" fetch -q origin fix-qa/login-null
-  git -C "$other" merge -q --no-edit "$fix" >/dev/null 2>&1
-  git -C "$other" push -q origin developer
-  merge_order
-  merge_gate gate --merge "$w/billing-api" "$sha"
-  rc_is 1
-  has "refused: fix-qa/login-null carries 1 commit(s) of developer that qa does not have"
-  eq "qa unchanged" "$qa0" "$(remote_sha qa)"
-  eq "the branch stays on the remote" "$sha" "$(remote_sha refs/heads/fix-qa/login-null)"
-  [ ! -e "$R/tmp/work/merges/billing-api/.lock" ]; check "the lock is freed after a refusal" $?
 }
 
 # AC-10: the closing check passes only with nothing pending, and fails naming each item otherwise: a commit not on the

@@ -146,16 +146,16 @@ test_locks_open_starts_each_type_from_the_flow() {
   eq "fix-qa/ base" qa "$(git -C "$c" config aiwp.base)"
   eq "fix-qa/ holds only its branch" fix-qa/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
   eq "the clone has the remote's tags only" "" "$(git -C "$c" tag --list v1.1.0-rc.9)"
-  eq "fix-qa/ is no hotfix clone" "" "$(git -C "$c" config --get aiwp.hotfix)"
   eq "fix-qa/ pushed" "$SHA_RC1" "$(remote_sha refs/heads/fix-qa/login-null)"
   run open 2026-12-05-prod-fix billing-api --branch fix-main/login-null
   rc_is 0
   has "start: fix-main/login-null starts from the last version of main, v1.0.0"
-  has "hotfix: fix-main/login-null starts from main"
+  hasnt "hotfix:"
   c="$(clone billing-api 2026-12-05-prod-fix)"
   eq "fix-main/ from the last version of main" "$SHA_V1" "$(git -C "$c" rev-parse HEAD)"
   eq "fix-main/ base" main "$(git -C "$c" config aiwp.base)"
-  eq "fix-main/ is the hotfix clone of the gate (bridge)" 1 "$(git -C "$c" config aiwp.hotfix)"
+  eq "fix-main/ holds only its branch" fix-main/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
+  eq "no hotfix mark any more (the bridge is gone)" "" "$(git -C "$c" config --get aiwp.hotfix)"
 }
 
 # AC-2, creation: the way-down names and the names the flow does not know are refused by open, nothing created.

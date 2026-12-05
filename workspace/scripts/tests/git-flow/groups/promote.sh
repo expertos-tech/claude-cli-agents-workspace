@@ -46,16 +46,26 @@ PY
 }
 promote_remote() { echo "$BASE/remotes.$CURRENT/${1//\//-}.git"; }
 
+# The scripts of the promotions and the fixes (scripts/aiwp-flow.sh, its Python and its libraries) in the workspace R.
+promote_tools() {
+  local f
+  mkdir -p "$R/scripts/lib"
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix; do
+    cp "$SCRIPTS/$f.py" "$R/scripts/"
+  done
+  for f in projects flow-merge flow-lock flow-close flow-tag flow-production flow-cycle flow-commit flow-order flow-bugfix \
+    flow-down; do
+    cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
+  done
+}
+
 # The workspace: the scripts of the promotion and the three projects.
 promote_fixture() {
   R="$BASE/ws.$CURRENT"
   rm -rf "$R" "$BASE/remotes.$CURRENT" "$BASE/tests.$CURRENT.log"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$BASE/remotes.$CURRENT"
-  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
-    "$SCRIPTS/flow-projects.py" "$SCRIPTS/flow-deps.py" "$SCRIPTS/flow-version.py" "$SCRIPTS/flow-promote.py" \
-    "$SCRIPTS/flow-production.py" "$SCRIPTS/flow-refs.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" \
-    "$SCRIPTS/lib/flow-tag.sh" "$SCRIPTS/lib/flow-production.sh" "$SCRIPTS/lib/flow-cycle.sh" "$R/scripts/lib/"
+  promote_tools
   mkdir -p "$R/projects/billing-sdk"
   printf '{"name": "@acme/billing-sdk", "version": "1.0.0"}\n' >"$R/projects/billing-sdk/package.json"
   promote_repo billing-sdk
