@@ -278,7 +278,7 @@ class TestSession(unittest.TestCase):
             """A reader that fails."""
             raise ValueError(pid)
 
-        with contextlib.redirect_stdout(io.StringIO()) as out:
+        with mock.patch.object(gf.os, 'getppid', return_value=30), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(gf.cmd_session({}, broken), gf.EXIT_OK)
         self.assertIn('cannot tell', out.getvalue())
         with mock.patch.object(gf, 'cmd_session', return_value=gf.EXIT_REFUSED) as called:
@@ -715,6 +715,7 @@ class TestRealGit(unittest.TestCase):
                 gf.Git(self.path)
 
 
+@unittest.skipUnless(shutil.which('git'), 'needs git')
 class TestContent(unittest.TestCase):
     """The content half of the merge lock, on throwaway repositories: main at v1.0.0, qa one candidate ahead, developer
     two commits ahead of qa (app.txt and lib.txt, three changed lines each)."""
