@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook for the Bash tool: the human confirms a destructive or outward command, alone in its
 # call; a commit that carries a secret, a change to the read-only core of an installed workspace and a way around the
-# person's merge order are refused, and so are a change to the machine's network and a Docker network created while
-# scripts/docker-network.py check reports a conflict; a line that stays in one clone of tmp/work/ (Docker in the task's
-# own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
+# person's merge order are refused, and so are a move of the git flow a session may not make (guard_flow.py), a change
+# to the machine's network and a Docker network created while scripts/docker-network.py check reports a conflict; a
+# line that stays in one clone of tmp/work/ (Docker in the task's own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
 set -euo pipefail
 
 # Prints the command reference.
@@ -18,12 +18,31 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         into a local branch, diff --output... Reads run (status, log, diff, show, fetch, branch -a, stash list...).
         The repo is the one git writes: --git-dir/GIT_DIR, else the one found from where git runs (inside .git too),
         plus the work tree and the local paths a push, fetch, clone, init, config --file or worktree names.
-        projects/ and the core change only through scripts/aiwp-cmds.sh gate, release, apply and the steps of
-        /normalize-projects (developer, checkpoint, bring). A git command whose
+        projects/ and the core change only through scripts/aiwp-cmds.sh gate, the steps of the git flow, apply and
+        the steps of /normalize-projects (developer, checkpoint, bring). A git command whose
         repo cannot be told (git -C "$VAR") asks.
   deny  terraform or tofu apply, destroy, import, taint, untaint, force-unlock, refresh, test, state rm/mv/push and
         workspace delete, anywhere: only scripts/aiwp-cmds.sh apply runs them, from main of projects/<repo>.
-  deny  git push --no-verify, or any prefix git accepts for it (it would skip the clone's pre-push secret scan).
+  deny  git push --no-verify and git commit --no-verify, or any prefix git accepts for them, git commit -n, git merge
+        --no-verify and git pull --no-verify, anywhere: they skip the hooks of the clone (the commit lock of the git
+        flow, the pre-push secret scan).
+  deny  the git flow (git-flow BR-5, BR-7; the logic in guard_flow.py, next to this file):
+        - a line that names the variable reserved to the checks of the git flow, which only the person sets, in any
+          spelling the line shows (its words in any case, quotes, escapes, spaces or a concatenation between them):
+          an assignment before a command, export, env, bash -c, a heredoc or a file the line writes (and runs or
+          not), interpreter code (python3 -c and its subprocess); unless every command of the line only reads (cat,
+          grep, ls, echo... or a git read, no assignment, wrapper or redirection into a file). The reason never
+          names it. scripts/guard-write.sh refuses it in what the Write, Edit and NotebookEdit tools write;
+        - in a clone of tmp/work/, a git command that would move a permanent branch (developer, qa, main, master; the
+          table: python3 -I scripts/git-flow.py table) or a tag, with the reason of git-flow.py check-ref: a commit,
+          merge, cherry-pick, revert, am, pull, rebase, reset to another commit or filter-branch on one (HEAD read in
+          the clone, or the permanent branch a checkout or switch earlier on the line moved to); git branch creating,
+          forcing, renaming or copying one; checkout, switch or worktree add -b, -B, -c, -C or --orphan of one;
+          update-ref of one (or HEAD on one) or of a tag, and update-ref --stdin; a fetch into one; a push to one
+          (named, HEAD:, no refspec on one, :<it>) or of a tag (named, refs/tags/, a deletion), --all, --branches,
+          --mirror, --tags, --follow-tags, --prune, a wildcard; git tag creating or moving one; git config of
+          core.hooksPath. An alias of the repository is followed. Deleting a local branch or tag of the clone runs.
+          scripts/facade/git refuses the same at run time, inside a session (scripts/setup-claude.sh puts it on PATH).
   deny  a git commit in custom/ that carries a file named .env or local.settings.json, or a secret that
         scripts/validate.sh --only secrets finds in its files; asks when that scan cannot run. Commits in the clones
         of tmp/work/ are checked by their pre-push hook instead (scripts/aiwp-cmds.sh --help).
@@ -81,8 +100,9 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         that holds it, whatever the rest of the line is and wherever it runs, an approved clone included: rm, rmdir,
         mv, shred, truncate, find -delete or -exec rm, rsync --delete, cp, dd, sed -i or a redirection into it, xargs
         fed by a find, interpreter code, a Docker mount (-v <it>:/d, --mount source=<it>,...) or ssh that names it.
-  ask   scripts/aiwp-cmds.sh release, hotfix (pushes a fix to main), hotfix-tag (pushes a release tag), hotfix-down
-        (merges main into developer and pushes it), apply --apply and close --discard (run, by a shell, or by source).
+  ask   scripts/aiwp-cmds.sh apply --apply and close --discard (run, by a shell, or by source). The steps of the git
+        flow (release, hotfix, hotfix-tag, hotfix-down) ask nothing (git-flow BR-8): they run under the person's
+        order and the locks of the flow.
   warn  scripts/aiwp-cmds.sh deploy (updates the final stack of a project from a branch), checkpoint (pushes the
         checkpoint tags), developer --create (creates developer on the remote) and gate --untested (a normalization
         without its tests), run, by a shell or by source: no hard rule, so no question. It prints

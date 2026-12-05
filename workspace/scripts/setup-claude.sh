@@ -19,8 +19,9 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in tmp/work/, the
                                 aiwp-cmds.sh commands open, status, push, up and down, exactly the three
-                                pilot-mode.sh commands of /pilot (show, set auto, set assisted), and the rename of
-                                the session (scripts/session-rename.py); deny and ask still win)
+                                pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
+                                the session (scripts/session-rename.py) and the reads of the git flow
+                                (python3 -I scripts/git-flow.py); deny and ask still win)
   rules/skills/<name>/**     -> .claude/skills/<name>/** (stale files removed)
   rules/*.md with `paths:`   -> .claude/rules/*.md    (path-scoped rules; a rule that loses its
                                 front matter or is deleted makes its copy stale)
@@ -37,6 +38,10 @@ custom/ is the custom layer: a git repo of its own, ignored by the workspace rep
 one company and its projects. Name no rule of rules/ custom-*.md: that prefix is the custom layer's.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
 mode of the installation (scripts/pilot-mode.sh), is never touched either.
+The session's environment (git-flow BR-6, BR-7): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
+before each command of the session, the person's ! commands included), the run appends, once per file, the unset of
+the release variable of the git flow (one inherited from the terminal that started claude never reaches the
+session) and the git facade (scripts/facade/git, next to this script) first on PATH. Not with --check.
 Where deletion is not allowed (Cowork folders), stale files move to .claude/.removed/.
 
 Options:
@@ -61,7 +66,8 @@ USAGE
 # the three exact pilot-mode.sh commands below, never a wildcard: anything else (set manual included) still asks. The
 # skills rename the session with scripts/session-rename.py, whose workspace is always the folder above its scripts/ (it
 # has no option to name another): whatever the arguments, it writes only .history/session-names/ of this workspace
-# and reads a request file only inside it.
+# and reads a request file only inside it. scripts/git-flow.py, which the skills and the session ask for the flow (the
+# type and base of a branch, its table), only reads.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -74,6 +80,7 @@ core_allow=(
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"
   "Bash(python3 -I -B scripts/session-rename.py *)"
+  "Bash(python3 -I scripts/git-flow.py *)"
 )
 
 check=0
@@ -453,6 +460,27 @@ PY_REGISTER
 }
 
 install_user_mod fable-alert "Fable alert" "$root/tools/fable-alert/plugin"
+
+# The session's environment (BR-6 and BR-7 of git-flow): Claude Code sources CLAUDE_ENV_FILE before every command of
+# the session, ! commands included, and recreates it on startup, clear and resume. Appends, once per file: the unset of
+# the release of the flow locks, so one inherited from the terminal never reaches the session (the person still sets
+# it on a ! command of their own); and the git facade first on PATH, which only a session has. A missing facade warns.
+write_session_env() {
+  local file="${CLAUDE_ENV_FILE:-}" facade marker="# aiwp: the git flow of the session (scripts/setup-claude.sh)"
+  [ -n "$file" ] && [ "$check" -eq 0 ] || return 0
+  ! grep -qxF "$marker" "$file" 2>/dev/null || return 0
+  facade="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/facade"
+  {
+    printf '%s\n' "$marker" "unset GIT_GATE_OVERRIDE"
+    if [ -x "$facade/git" ]; then
+      # shellcheck disable=SC2016  # $PATH is expanded by the session's shell when it sources the file
+      printf 'case ":$PATH:" in *:%q:*) ;; *) export PATH=%q:"$PATH" ;; esac\n' "$facade" "$facade"
+    fi
+  } >>"$file" || { echo "warning: could not write the session environment to CLAUDE_ENV_FILE ($file)" >&2; return 0; }
+  [ -x "$facade/git" ] || echo "warning: the git facade is missing ($facade/git): the session's git runs without it" >&2
+}
+
+write_session_env
 
 if [ "$check" -eq 1 ] && [ "$drift" -eq 1 ]; then
   echo "result: .claude/ out of sync; run scripts/setup-claude.sh"

@@ -7,10 +7,13 @@ substitution, ssh, heredocs), and it refuses a commit that carries a local secre
 In an installed workspace it refuses chmod, chown, chgrp, git init and git clone that reach the read-only core, and
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
-running scripts/session-title.py. It asks before deleting, moving or emptying Grafana's data (tools/observability/
-.data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard): a command that changes
-an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's network configuration
-(the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and dockerd, are free),
+running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies a line that names the variable
+reserved to the checks of the git flow (unless it only reads), git commit, push, merge or pull that skip the hooks,
+and, in a clone of tmp/work/, a git command that would move a permanent branch or a tag. It asks before deleting, moving
+or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this machine's network (BR-8 of
+docker-network-guard): a command that changes an interface, a route, the firewall, DNS or the network service, or writes
+the files of Docker's network configuration (the commands of the Docker engine itself, systemctl/service of docker or
+containerd, colima and dockerd, are free),
 and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
 while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
 aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
@@ -31,6 +34,7 @@ Usage: python3 -I -B guard-bash.py <workspace-root>
 
 import fnmatch
 import glob
+import importlib.util
 import itertools
 import json
 import os
@@ -40,6 +44,14 @@ import signal
 import subprocess
 import sys
 import tempfile
+
+# The flow guard (git-flow stage 2b): the release variable of the person, the hooks a git command skips, and the moves
+# of a permanent branch or a tag in a clone. Its logic lives in guard_flow.py, next to this file (the same release).
+_FLOW_SPEC = importlib.util.spec_from_file_location(
+    'guard_flow', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'guard_flow.py')
+)
+FLOW = importlib.util.module_from_spec(_FLOW_SPEC)
+_FLOW_SPEC.loader.exec_module(FLOW)
 
 ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
 VARIABLE = re.compile(r'\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))')
@@ -111,11 +123,6 @@ BRANCH_VALUE_OPTIONS = {'--sort', '--format', '--contains', '--no-contains', '--
 TAG_VALUE_OPTIONS = BRANCH_VALUE_OPTIONS | {
     '-m', '--message', '-F', '--file', '-u', '--local-user', '--cleanup', '--trailer',
 }  # fmt: skip
-COMMIT_VALUE_OPTIONS = {
-    '-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '--fixup', '--squash',
-    '--author', '--date', '-t', '--template', '--cleanup', '--pathspec-from-file', '--trailer',
-}  # fmt: skip
-COMMIT_ATTACHED_OPTIONS = {'-u', '-S'}
 DOCKER_VALUE_OPTIONS = {'--context', '-c', '--config', '-H', '--host', '-l', '--log-level'}
 COMPOSE_VALUE_OPTIONS = {
     '-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory', '--ansi', '--progress',
@@ -716,31 +723,8 @@ def repo_folder(parts, cwd):
     return base
 
 
-def commit_options(args):
-    """Returns (the option names of a git commit, its pathspecs), skipping the values of -m, -F and the like."""
-    flags, paths, i = set(), [], 0
-    while i < len(args):
-        word = args[i]
-        if word == '--':
-            paths.extend(args[i + 1 :])
-            break
-        if word.startswith('--'):
-            name, _, attached = word.partition('=')
-            flags.add(name)
-            i += 2 if name in COMMIT_VALUE_OPTIONS and not attached else 1
-        elif word.startswith('-') and len(word) > 1:
-            i += 1
-            for position, letter in enumerate(word[1:], start=2):
-                flags.add('-' + letter)
-                if '-' + letter in COMMIT_ATTACHED_OPTIONS:
-                    break
-                if '-' + letter in COMMIT_VALUE_OPTIONS:
-                    i += 0 if word[position:] else 1
-                    break
-        else:
-            paths.append(word)
-            i += 1
-    return flags, paths
+# (the option names of a git commit, its pathspecs): one reader, shared with the flow guard.
+commit_options = FLOW.commit_options
 
 
 def exists_in(folder, name):
@@ -911,11 +895,9 @@ def git_verdict(parts, folder, root, run, start=None):
         )
     if not sub or HELP_OPTIONS & set(args) or '-h' in args:
         return None
-    if sub == 'push' and any(len(a) >= 6 and '--no-verify'.startswith(a) for a in args):
-        return (
-            'deny',
-            'git push --no-verify skips the secret scan the clone runs before each push. Run it without that flag',
-        )
+    skipped = FLOW.skips_hooks(sub, args)
+    if skipped:
+        return 'deny', skipped
     if git_reads(sub, args):
         return None
     # The repo git writes: the one --git-dir or GIT_DIR names, else the one it finds from where it runs; the files it
@@ -982,37 +964,18 @@ def warning(seen, why, action):
 
 
 def aiwp_verdict(argv):
-    """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (release, the hotfix
-    commands, apply --apply, close --discard), ('warn', warning) for the ones that are no hard rule and run with no
-    question from this hook (deploy, checkpoint, developer --create, gate --untested), or None."""
+    """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
+    --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
+    checkpoint, developer --create, gate --untested), or None. The steps of the flow (release, hotfix, hotfix-tag,
+    hotfix-down) ask nothing (git-flow BR-8): they run under the person's order and the locks of the flow."""
     words = argv[1:]
     sub = words[0] if words else ''
-    if sub == 'release':
-        return 'ask', (
-            'aiwp-cmds.sh release takes developer into main and pushes main to the remote; with --tag it also creates '
-            'and pushes a release tag'
-        )
     if sub == 'deploy':
         return 'warn', warning(
             'aiwp-cmds.sh deploy',
             'it updates the final stack of a project, the one the person uses, from a branch',
             'expected only after /docker-deploy; not asked: bash scripts/aiwp-cmds.sh rollback <repo> returns to the '
             'images before it',
-        )
-    if sub == 'hotfix':
-        return 'ask', (
-            'aiwp-cmds.sh hotfix moves production: it pushes the checked fix to main of the remote (with '
-            '--pr-if-refused it may open a pull request into main instead); confirm only after the review with no '
-            "BLOCKER and the human's OK"
-        )
-    if sub == 'hotfix-tag':
-        return (
-            'ask',
-            'aiwp-cmds.sh hotfix-tag creates and pushes a release tag on main; only when the human says publish',
-        )
-    if sub == 'hotfix-down':
-        return 'ask', (
-            'aiwp-cmds.sh hotfix-down writes developer of the project: it merges main into developer and pushes it'
         )
     if sub == 'checkpoint':
         return 'warn', warning(
@@ -3521,17 +3484,55 @@ def emit_warnings(warnings):
     print(json.dumps({'systemMessage': '\n'.join(warnings)}))
 
 
+def only_reads(entries):
+    """True when every command of a line only reads, so a word it holds reaches no environment, file or process: a
+    reader (cat, grep, ls, echo...; not printf, whose -v sets a variable) or a git read, with no assignment, wrapper or
+    redirection into a file, run here."""
+    for entry in entries:
+        if 'argv' not in entry or entry.get('bare') or entry['env'] or entry['wrappers'] or entry['remote']:
+            return False
+        if any(target not in SAFE_TARGETS and not (operator.endswith('&') and (target.isdigit() or target == '-'))
+               for operator, target in entry['redirects'] if '>' in operator):  # fmt: skip
+            return False
+        name = os.path.basename(entry['argv'][0])
+        if name == 'git':
+            parts = git_parts(entry['argv'])
+            if parts['hidden'] or not git_reads(parts['sub'], parts['args']):
+                return False
+        elif name not in READERS or name == 'printf':
+            return False
+    return True
+
+
+def flow_verdict(parts, folder, root, run, switched):
+    """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of tmp/work/
+    (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier on the line
+    moved HEAD to, so a later merge or commit of the same line is judged on it."""
+    if folder is None or repo_kind(run, root, folder) != 'clone':
+        return None
+    key = os.path.normpath(folder)
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key))
+    reason = FLOW.verdict(parts['sub'], parts['args'], reader)
+    moved = FLOW.switched_to(parts['sub'], parts['args'])
+    if moved:
+        switched[key] = moved
+    return ('deny', 'Refused: ' + reason.rstrip('.') + '.') if reason else None
+
+
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
-    or in the core, Terraform that changes the cloud, git push --no-verify, a commit with a local secret file or a
-    secret, chmod, chown, chgrp, git init or git clone in the read-only core of an installed workspace, aiwp update,
-    rollback and repair; a line that gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID
-    changed, .history/merge-orders/ written, scripts/session-title.py run); a change to this machine's network or to
+    or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
+    commit with a local secret file or a secret; the flow guard (guard_flow.py): a line that names the variable
+    reserved to the checks of the git flow unless every command only reads (only_reads), and, in a clone of tmp/work/,
+    a git command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone
+    in the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
+    person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
+    scripts/session-title.py run); a change to this machine's network or to
     its configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
     (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in
     time). Asks: deleting a database (but in the
-    task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh release, hotfix, hotfix-tag,
-    hotfix-down, apply --apply and close --discard; a line that would ask and holds other top-level commands too is
+    task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh apply --apply and close
+    --discard; a line that would ask and holds other top-level commands too is
     denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
     assignment travels with the asked command). Warns, with no permission decision: aiwp-cmds.sh deploy, checkpoint,
     developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and
@@ -3547,9 +3548,15 @@ def decide(data, root, run=subprocess.run):
     try:
         entries = list(walk(command, cwd, shared=shared))
     except ValueError:
-        if GUARDED_WORD.search(command):
+        if FLOW.names_release(command):
+            emit('deny', FLOW.LINE_REASON)
+        elif GUARDED_WORD.search(command):
             emit('ask', UNREADABLE + '. Confirm.')
         return
+    if FLOW.names_release(command) and not only_reads(entries):
+        emit('deny', FLOW.LINE_REASON)  # BR-7 of git-flow: the release is the person's, never the session's
+        return
+    switched = {}
     asks, asked, staging, created, warnings = [], set(), [], [], []
     core = CoreGuard(root, cwd, run, entries)
     docker = DockerGroups(root, run)
@@ -3577,6 +3584,8 @@ def decide(data, root, run=subprocess.run):
                 unknown = entry['folder'] is None or '$' in parts['folder'] + parts['git_dir'] + parts['work_tree']
                 start = None if unknown else os.path.join(entry['folder'], parts['folder'])
                 verdict = git_verdict(parts, folder, root, run, start) or mine
+                if verdict is None and not (unknown or parts['hidden']):
+                    verdict = flow_verdict(parts, folder, root, run, switched)
                 if verdict is None and parts['sub'] == 'commit' and not parts['hidden']:
                     if repo_kind(run, root, folder) == 'custom':
                         verdict = commit_decision(parts, folder, root, run, staging, created)
