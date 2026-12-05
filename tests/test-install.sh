@@ -169,6 +169,12 @@ check "the hook warns about a project without the marker" $?
 # session's workspace, so the check runs as from a terminal.
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" repair 2>&1)" && case "$out" in *"nothing to repair"*) true ;; *) false ;; esac
 check "aiwp repair finds nothing to repair" $?
+# The question format hook lives only in the workspace's own settings: install and update leave the user settings
+# without it (the copy in hooks/ and its registrations are the maintainer's choice of tests/caw-ask-question-format.py).
+grep -q 'scripts/ask-question-format.py" check' "$ws/.claude/settings.json" &&
+  [ ! -e "$HOME/.claude/hooks/ask-question-format.py" ] &&
+  ! grep -rqs 'ask-question-format' "$HOME/.claude"
+check "the question format hook is in the workspace settings and nowhere in ~/.claude" $?
 
 # A session opened in the installation must see only the product: this repository's own CLAUDE.md and .claude/ sit
 # above it and would load as instructions. settings.local.json is the person's file, which setup-claude.sh never
