@@ -417,7 +417,54 @@ class FacadeTests(unittest.TestCase):
         ):  # fmt: skip
             self.assertEqual(self.facade(line, env=env), gf.HOOKS_REASON, line)
         self.assertIsNone(self.facade('-c core.hooksPath=/dev/null status'))
-        self.assertIsNone(self.facade('-c core.hooksPath=x commit -m x', self.clone_run(where='/w/projects/p/.git')))
+
+    def test_the_hooks_of_the_clones_taken_away_from_outside_them_are_refused(self):
+        # A residual of stage 2b: from outside a clone, a session's git could set the hooks every repository reads (the
+        # global or system configuration), or carry a hooks folder into a hooked command anywhere.
+        elsewhere = self.clone_run(where='/w/projects/p/.git')
+        for line in ('-c core.hooksPath=x commit -m x', '-C /tmp/x -c core.hooksPath=/dev/null push',
+                     '--config-env=core.hooksPath=H rebase main'):  # fmt: skip
+            self.assertEqual(self.facade(line, elsewhere), gf.HOOKS_REASON, line)
+        for env in ({'GIT_CONFIG_COUNT': '1', 'GIT_CONFIG_KEY_0': 'core.hooksPath'},
+                    {'GIT_CONFIG_PARAMETERS': "'core.hookspath'='/dev/null'"}):  # fmt: skip
+            self.assertEqual(self.facade('commit -m x', elsewhere, env=env), gf.HOOKS_REASON, env)
+        for line in ('config --global core.hooksPath /dev/null', 'config --system core.hookspath x',
+                     'config --global hook.pre-commit.command true', 'config --global include.path /tmp/x',
+                     'config --global --edit', 'config --system -e', 'config set --global core.hooksPath x',
+                     'config --global --unset core.hooksPath', 'config --file /h/.gitconfig core.hooksPath x',
+                     'config -f /h/.config/git/config core.hooksPath x',
+                     'config --file=/etc/gitconfig hook.x.y z'):  # fmt: skip
+            self.assertEqual(self.facade(line, FakeRun(), env={'HOME': '/h'}), gf.GLOBAL_HOOKS_REASON, line)
+            neutral(self, gf.GLOBAL_HOOKS_REASON)
+        for line in ('config --global user.name x', 'config --global --get core.hooksPath', 'config --global -l',
+                     'config --global core.hooksPath', 'config --file /h/other core.hooksPath x'):  # fmt: skip
+            self.assertIsNone(self.facade(line, FakeRun(), env={'HOME': '/h'}), line)
+        named = {'HOME': '/h', 'XDG_CONFIG_HOME': '/x', 'GIT_CONFIG_GLOBAL': '/g/config'}
+        for line in ('config --file /x/git/config core.hooksPath x', 'config --file /g/config core.hooksPath x'):
+            self.assertEqual(self.facade(line, FakeRun(), env=named), gf.GLOBAL_HOOKS_REASON, line)
+        # A file the environment puts in place of the global configuration: read for a hooked command only.
+        run = FakeRun({'config': (0, '/dev/null\n'), 'rev-parse': (0, '/w/projects/p/.git\n')})
+        self.assertEqual(self.facade('commit -m x', run, env={'GIT_CONFIG_GLOBAL': '/tmp/hooks.cfg'}), gf.HOOKS_REASON)
+        self.assertIn(['/usr/bin/git', 'config', '--file', '/tmp/hooks.cfg', '--includes', '--get', 'core.hooksPath'],
+                      run.calls)  # fmt: skip
+        run = FakeRun({'config': (1, ''), 'rev-parse': (0, '/w/projects/p/.git\n')})
+        self.assertIsNone(self.facade('commit -m x', run, env={'GIT_CONFIG_SYSTEM': '/tmp/plain.cfg'}))
+        run = FakeRun({'config': (0, '/dev/null\n')})
+        self.assertIsNone(self.facade('commit -m x', run, env={'GIT_CONFIG_GLOBAL': os.devnull}))
+        self.assertIsNone(self.facade('status', run, env={'GIT_CONFIG_GLOBAL': '/tmp/hooks.cfg'}))
+        self.assertEqual(run.calls, [['/usr/bin/git', 'rev-parse', '--path-format=absolute', '--git-common-dir']])
+        # Outside a session nothing is judged.
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', 'config --global core.hooksPath x'.split(), {}, '/w',
+                                            FakeRun(), root='/w', in_session=lambda: False))  # fmt: skip
+
+    def test_the_line_refuses_the_global_hooks_anywhere(self):
+        # The Bash guard asks skips_hooks of every git command, wherever it runs.
+        self.assertEqual(gf.skips_hooks('config', ['--global', 'core.hooksPath', 'x'], {'HOME': '/h'}),
+                         gf.GLOBAL_HOOKS_REASON)  # fmt: skip
+        self.assertIsNone(gf.skips_hooks('config', ['core.hooksPath', 'x'], {'HOME': '/h'}))
+        with mock.patch.dict(os.environ, {'HOME': '/h'}):
+            self.assertEqual(gf.skips_hooks('config', ['--file', '/h/.gitconfig', 'include.path', 'y']),
+                             gf.GLOBAL_HOOKS_REASON)  # fmt: skip
 
     def test_b3_the_session_test_is_asked_only_for_what_needs_judging(self):
         # qa of stage 2b, B-3: a command started with CLAUDECODE removed still comes from the session; the facade

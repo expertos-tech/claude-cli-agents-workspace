@@ -47,9 +47,16 @@ check-commit <branch> <recorded-base>
 check-merge <branch> <destination>
                      The destination is the type's own, and the branch brings only its own commits: no commit of
                      git rev-list <destination>..<branch> may be reachable from another permanent branch (a fix-qa/
-                     carrying a commit of developer is refused). A way down must hold <sha>, a commit of its upper
-                     permanent branch (qa for fix-qa-<sha>/, main for fix-main-<sha>/); the commits reachable from
-                     <sha> are its fix and pass. A permanent branch the repository lacks is left out.
+                     carrying a commit of developer is refused), nor carry by its content a commit such a branch has
+                     and the destination lacks: a cherry-pick (the same git patch-id --stable, or the same change
+                     blocks), or a squash (git merge --squash): a commit of the branch that holds every change block
+                     of a commit of at least 3 changed lines of that branch, in the same file and in order (a change
+                     block: the added and removed lines between two context lines, whitespace left out, as patch-id
+                     does). A squash that rewrites the content (a later commit changing the lines of an earlier one,
+                     changes on adjacent lines, an edited result) and the resolution of a merge commit are not
+                     detected. A way down must hold <sha>, a commit of its upper permanent branch (qa for
+                     fix-qa-<sha>/, main for fix-main-<sha>/); the commits reachable from <sha> are its fix and pass,
+                     by sha and by content. A permanent branch the repository lacks is left out.
 check-ref <ref> <old-sha> <new-sha>
                      A direct move of a ref (all zeros: none): creating, moving or deleting a permanent branch is
                      refused; creating a tag is refused (only the flow tags); moving or deleting a tag is always
@@ -73,6 +80,7 @@ Example: python3 -I scripts/git-flow.py start --repo tmp/work/2026-12-05-login/b
 """
 
 import argparse
+import collections
 import json
 import os
 import re
@@ -96,6 +104,14 @@ JS_RUNTIMES = ('node', 'nodejs', 'bun', 'deno')
 SCRIPT_FILE = re.compile(r'[^\s\'"()`;=-][^\s\'"()`;]*\.[cm]?js')
 CLAUDE_BUILD = '/claude/versions/'
 PS_TIMEOUT = 5
+# The content half of the merge lock: a squash must hold a commit of at least this many changed lines; the log of
+# patches it reads, with every setting that would change its shape fixed.
+SQUASH_MIN_LINES = 3
+COMMIT_LINE = re.compile(r'commit ([0-9a-f]{40}|[0-9a-f]{64})')
+PATCH_LOG = (
+    'log', '--format=commit %H', '-p', '--binary', '--no-renames', '--no-color', '--no-ext-diff', '--no-textconv',
+    '--no-notes', '--no-show-signature', '--src-prefix=a/', '--dst-prefix=b/',
+)  # fmt: skip
 
 
 class Refused(Exception):
@@ -182,12 +198,13 @@ class Git:
         if self.run('rev-parse', '--git-dir')[0] != 0:
             raise Usage(f'--repo is not a git repository: {repo}')
 
-    def run(self, *args):
-        """Runs git in the repository; returns (exit code, stdout)."""
+    def run(self, *args, data=None):
+        """Runs git in the repository, data on its stdin (none: nothing); returns (exit code, stdout)."""
+        feed = {'stdin': subprocess.DEVNULL} if data is None else {'input': data}
         try:
             done = subprocess.run(
-                ['git', '-C', self.repo, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                check=False, timeout=GIT_TIMEOUT,
+                ['git', '-C', self.repo, *args], capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT,
+                errors='replace', **feed,
             )  # fmt: skip
         except (OSError, subprocess.TimeoutExpired) as error:
             raise Refused(f'git could not run in {self.repo}: {error}') from error
@@ -217,6 +234,36 @@ class Git:
     def is_ancestor(self, older, newer):
         """True when older is an ancestor of newer (or the same commit)."""
         return self.run('merge-base', '--is-ancestor', older, newer)[0] == 0
+
+    def read(self, *args, data=None):
+        """The stdout of a git read; raises Refused when git fails."""
+        code, out = self.run(*args, data=data)
+        if code != 0:
+            raise Refused(f'git {args[0]} failed in {self.repo}')
+        return out
+
+    def changed_files(self, *revs):
+        """{sha: frozenset of the paths it changes} of the commits the revisions select, merges left out."""
+        out = self.read('log', '--no-merges', '--no-renames', '--format=commit %H', '--name-only', *revs, '--')
+        files, sha = {}, None
+        for line in out.splitlines():
+            match = COMMIT_LINE.fullmatch(line)
+            if match:
+                sha = match.group(1)
+                files[sha] = set()
+            elif line and sha:
+                files[sha].add(line)
+        return {sha: frozenset(paths) for sha, paths in files.items()}
+
+    def patches(self, shas):
+        """The text of git log -p of exactly those commits (PATCH_LOG), and {sha: its git patch-id --stable}."""
+        text = self.read(*PATCH_LOG, '--no-walk=unsorted', '--stdin', data=''.join(f'{s}\n' for s in shas))
+        ids = {}
+        for line in self.read('patch-id', '--stable', data=text).splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                ids[parts[1]] = parts[0]
+        return text, ids
 
 
 def short(sha):
@@ -370,6 +417,92 @@ def branch_tip(git, remote, branch):
     raise Refused(f'{branch} is not a branch of this repository: nothing to judge')
 
 
+def change_blocks(text):
+    """{sha: [(file, block), ...]} of a PATCH_LOG text: a block is the tuple of the added and removed lines between two
+    context lines of one file, each its sign and its text with the whitespace left out (as git patch-id does; a line
+    left empty is skipped); each part of the data of a binary patch is a block, kept as it is."""
+    commits, blocks, block, file, mode = {}, [], [], '', ''
+
+    def close():
+        """Ends the current block."""
+        if block:
+            blocks.append((file, tuple(block)))
+            block.clear()
+
+    for line in text.splitlines():
+        match = COMMIT_LINE.fullmatch(line)
+        if match or line.startswith('diff --git '):
+            close()
+            mode = ''
+            if match:
+                blocks = commits.setdefault(match.group(1), [])
+            else:
+                file = line
+        elif mode == 'binary' and line:
+            block.append('~' + line)
+        elif mode == 'binary':
+            close()
+        elif mode == 'hunk' and line[:1] in ('+', '-'):
+            kept = ''.join(line[1:].split())
+            if kept:
+                block.append(line[0] + kept)
+        elif mode == 'hunk' and line[:1] != '\\':
+            close()
+        elif line.startswith('@@'):
+            mode = 'hunk'
+        elif line == 'GIT binary patch':
+            mode = 'binary'
+    close()
+    return commits
+
+
+def holds(mine, theirs):
+    """How the change blocks of a branch commit carry those of a commit of another branch: 'is the same change as'
+    (the same blocks), 'holds the whole change of' (each of its blocks, of SQUASH_MIN_LINES lines in all, is a run of a
+    block of the same file), or ''."""
+    if not theirs:
+        return ''
+    if collections.Counter(mine) == collections.Counter(theirs):
+        return 'is the same change as'
+    if sum(len(block) for _, block in theirs) < SQUASH_MIN_LINES:
+        return ''
+    for file, block in theirs:
+        size = len(block)
+        if not any(
+            name == file and any(found[i : i + size] == block for i in range(len(found) - size + 1))
+            for name, found in mine
+        ):
+            return ''
+    return 'holds the whole change of'
+
+
+def carried_content(git, tip, stop, others):
+    """The (other branch, [(branch commit, its commit, how)]) of the first other permanent branch whose commits the
+    branch carries by content (a cherry-pick or a squash), or None. stop: the revisions the ranges leave out (the
+    destination, the fix of a way down); others: the (name, sha) of the other permanent branches present. Only the
+    commits of the other ranges that change no file the branch commit leaves alone are read in full."""
+    mine = git.changed_files(tip, *stop)
+    ranges = [(name, git.changed_files(sha, *stop)) for name, sha in others] if mine else []
+    wanted = {
+        o for _, files in ranges for o, paths in files.items() if paths and any(paths <= m for m in mine.values())
+    }
+    if not wanted:
+        return None
+    text, ids = git.patches(list(mine) + sorted(wanted - set(mine)))
+    blocks = change_blocks(text)
+    for name, files in ranges:
+        found = []
+        for commit, paths in mine.items():
+            for other in (o for o in files if o in wanted and files[o] <= paths):
+                same = ids.get(commit) is not None and ids.get(commit) == ids.get(other)
+                how = 'is the same change as' if same else holds(blocks.get(commit, []), blocks.get(other, []))
+                if how:
+                    found.append((commit, other, how))
+        if found:
+            return name, found
+    return None
+
+
 def cmd_check_merge(flow, args):
     """Checks the destination and that the branch brings only its own commits."""
     kind = work_branch(flow, args.branch, 'it enters another branch only by /promote')
@@ -400,6 +533,18 @@ def cmd_check_merge(flow, args):
             raise Refused(f'{args.branch} carries {len(foreign)} commit(s) of {other} that {destination} does not have '
                           f'({listed}): a {kind.spec["name"]} branch brings only its own commits; start it again from '
                           f'git-flow.py start and bring only its own changes (git cherry-pick)')  # fmt: skip
+    present = [(name, permanent_tip(git, args.remote, name)) for name in flow.reserved if name != destination]
+    stop = [f'^{target[1]}'] + ([f'^{fix}'] if fix else [])
+    carried = carried_content(git, tip, stop, [(name, found[1]) for name, found in present if found])
+    if carried:
+        other, pairs = carried
+        commit, theirs, how = pairs[0]
+        count = len({pair[1] for pair in pairs})
+        raise Refused(f'{args.branch} carries {count} commit(s) of {other} that {destination} does not have, by their '
+                      f'content (a cherry-pick or a squash): its commit {short(commit)} {how} {short(theirs)} of '
+                      f'{other}; a {kind.spec["name"]} branch brings only its own commits; start it again from '
+                      f'git-flow.py start and bring only its own changes (git cherry-pick of its own '
+                      f'commits)')  # fmt: skip
     print(f'ok: {args.branch} into {destination}, {len(own)} commit(s) of its own')
     return EXIT_OK
 

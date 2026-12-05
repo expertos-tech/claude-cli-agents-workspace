@@ -100,6 +100,11 @@ class FakeGit:
         """True when older is reachable from newer."""
         return older in self.repo.ancestors(newer)
 
+    def changed_files(self, *revs):
+        """The fake commits change no file: the content half of the merge lock finds nothing (TestContent reads it
+        on real repositories)."""
+        return {}
+
 
 class Base(unittest.TestCase):
     """main in-process, with Git replaced by the fake repository."""
@@ -708,6 +713,180 @@ class TestRealGit(unittest.TestCase):
         with mock.patch.object(gf.subprocess, 'run', side_effect=OSError('no git')):
             with self.assertRaises(gf.Refused):
                 gf.Git(self.path)
+
+
+class TestContent(unittest.TestCase):
+    """The content half of the merge lock, on throwaway repositories: main at v1.0.0, qa one candidate ahead, developer
+    two commits ahead of qa (app.txt and lib.txt, three changed lines each)."""
+
+    def setUp(self):
+        """The repository, with git isolated from the machine's configuration."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, 'billing-api')
+        env = {'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', 'GIT_AUTHOR_NAME': 't',
+               'GIT_AUTHOR_EMAIL': 't@example.com', 'GIT_COMMITTER_NAME': 't',
+               'GIT_COMMITTER_EMAIL': 't@example.com'}  # fmt: skip
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        subprocess.run(['git', 'init', '-q', '-b', 'main', self.path], check=True, capture_output=True)
+        lines = [f'line {n}' for n in range(1, 21)]
+        self.commit('base', {'app.txt': lines, 'lib.txt': lines, 'notes.txt': lines})
+        self.git('tag', '-a', '-m', 'v1.0.0', 'v1.0.0')
+        self.git('switch', '-q', '-c', 'qa')
+        self.commit('rc', {'rc.txt': ['rc']})
+        self.git('tag', 'v1.1.0-rc.1')
+        self.git('switch', '-q', '-c', 'developer')
+        self.d1 = self.commit('dev app', {'app.txt': self.edit(lines, 3, 'app')})
+        self.d2 = self.commit('dev lib', {'lib.txt': self.edit(lines, 12, 'lib')})
+
+    def git(self, *args):
+        """Runs git in the repository; returns its stdout, stripped."""
+        done = subprocess.run(['git', '-C', self.path, *args], check=True, capture_output=True, text=True)
+        return done.stdout.strip()
+
+    @staticmethod
+    def edit(lines, at, word):
+        """The lines with three of them, from at, rewritten with word."""
+        return lines[:at] + [f'{word} {n}' for n in range(3)] + lines[at + 3 :]
+
+    def read(self, name):
+        """The lines of a file of the working tree."""
+        return Path(self.path, name).read_text(encoding='utf-8').splitlines()
+
+    def commit(self, message, files):
+        """Writes the files and commits them; returns the sha."""
+        for name, lines in files.items():
+            Path(self.path, name).write_text(''.join(f'{line}\n' for line in lines), encoding='utf-8')
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', message)
+        return self.git('rev-parse', 'HEAD')
+
+    def branch(self, name, start):
+        """Creates a branch at start and switches to it."""
+        self.git('switch', '-q', '-c', name, start)
+
+    def check(self, branch, destination):
+        """check-merge of the branch: (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gf.main(['check-merge', '--repo', self.path, branch, destination])
+        return code, out.getvalue().strip(), err.getvalue().strip()
+
+    def assert_carries(self, branch, destination, *parts):
+        """The branch is refused with each part in the one-line reason."""
+        code, out, err = self.check(branch, destination)
+        self.assertEqual((code, out), (gf.EXIT_REFUSED, ''), err)
+        self.assertEqual(len(err.splitlines()), 1, err)
+        for part in parts:
+            self.assertIn(part, err)
+
+    def assert_passes(self, branch, destination):
+        """The branch enters its destination."""
+        code, out, err = self.check(branch, destination)
+        self.assertEqual(code, gf.EXIT_OK, err)
+        self.assertIn(f'ok: {branch} into {destination}', out)
+
+    def test_a_cherry_pick_of_developer_into_a_qa_fix_is_refused(self):
+        """The same change as developer's commit, under another sha: refused, naming both commits and the way out."""
+        self.branch('fix-qa/login-null', 'qa')
+        self.commit('own fix', {'notes.txt': self.edit(self.read('notes.txt'), 0, 'fix')})
+        self.git('cherry-pick', self.d1)
+        self.assert_carries('fix-qa/login-null', 'qa', 'carries 1 commit(s) of developer that qa does not have',
+                            'by their content', f'is the same change as {self.d1[:12]} of developer',
+                            'start it again from git-flow.py start', 'git cherry-pick of its own commits')  # fmt: skip
+
+    def test_a_cherry_pick_with_other_spaces_and_context_is_refused(self):
+        """Whitespace and the lines around the change do not hide it (patch-id or the same change blocks)."""
+        self.branch('fix-qa/login-null', 'qa')
+        lines = self.read('app.txt')
+        lines[0], lines[10] = 'other context', 'more context'
+        self.commit('own', {'app.txt': lines})
+        changed = self.edit(lines, 3, 'app')
+        changed[3] = '  app   0'
+        self.commit('by hand', {'app.txt': changed})
+        self.assert_carries('fix-qa/login-null', 'qa', f'is the same change as {self.d1[:12]} of developer')
+
+    def test_a_cherry_pick_of_main_into_an_ordinary_branch_is_refused(self):
+        """A production fix that has not gone down, cherry-picked into feat/: refused as a commit of main."""
+        self.git('switch', '-q', 'main')
+        fix = self.commit('prod fix', {'notes.txt': self.edit(self.read('notes.txt'), 15, 'prod')})
+        self.branch('feat/login-null', 'developer')
+        self.git('cherry-pick', fix)
+        self.assert_carries('feat/login-null', 'developer', 'carries 1 commit(s) of main that developer does not have',
+                            f'is the same change as {fix[:12]} of main')  # fmt: skip
+
+    def test_a_squash_of_two_developer_commits_into_a_qa_fix_is_refused(self):
+        """git merge --squash developer and one commit: it holds the whole change of both."""
+        self.branch('fix-qa/login-null', 'qa')
+        self.git('merge', '-q', '--squash', 'developer')
+        self.git('commit', '-q', '-m', 'squashed')
+        self.assert_carries('fix-qa/login-null', 'qa', 'carries 2 commit(s) of developer', 'holds the whole change of')
+        self.git('reset', '-q', '--hard', 'qa')
+        self.git('merge', '-q', '--squash', 'developer')
+        self.commit('squashed with more', {'notes.txt': self.edit(self.read('notes.txt'), 6, 'more')})
+        self.assert_carries('fix-qa/login-null', 'qa', 'holds the whole change of')
+
+    def test_the_branchs_own_commits_cherry_picked_on_a_fresh_start_pass(self):
+        """The way out of a refusal: start again and cherry-pick only the branch's own commits."""
+        self.branch('fix-qa/old', 'qa')
+        own = [self.commit('fix 1', {'notes.txt': self.edit(self.read('notes.txt'), 0, 'fix')}),
+               self.commit('fix 2', {'app.txt': self.edit(self.read('app.txt'), 15, 'fix')})]  # fmt: skip
+        self.git('cherry-pick', self.d1)
+        self.assert_carries('fix-qa/old', 'qa', 'by their content')
+        self.branch('fix-qa/login-null', 'qa')
+        self.git('cherry-pick', *own)
+        self.assert_passes('fix-qa/login-null', 'qa')
+        self.branch('feat/login-null', 'developer')
+        self.git('cherry-pick', *own)
+        self.assert_passes('feat/login-null', 'developer')
+
+    def test_a_small_change_that_matches_by_chance_passes(self):
+        """A commit of fewer than three changed lines only counts as the same change, never inside a larger one."""
+        self.git('switch', '-q', 'developer')
+        small = self.commit('one line', {'notes.txt': self.read('notes.txt') + ['import os']})
+        self.branch('fix-qa/login-null', 'qa')
+        self.commit('own', {'notes.txt': self.edit(self.read('notes.txt'), 4, 'own') + ['import os']})
+        self.assert_passes('fix-qa/login-null', 'qa')
+        self.branch('fix-qa/other', 'qa')
+        self.git('cherry-pick', small)
+        self.assert_carries('fix-qa/other', 'qa', f'is the same change as {small[:12]}')
+
+    def test_a_way_down_carrying_exactly_its_fix_passes(self):
+        """fix-qa-<sha>/ holds the qa fix (its range is left out of both sides, so its own commit is no copy of qa's)
+        and an adjustment of its own; a later qa fix cherry-picked in is refused."""
+        self.git('switch', '-q', 'qa')
+        fix = self.commit('qa fix', {'notes.txt': self.edit(self.read('notes.txt'), 8, 'qafix')})
+        later = self.commit('later qa fix', {'rc.txt': ['rc', 'later', 'qa', 'fix']})
+        branch = f'fix-qa-{fix[:7]}/login-null'
+        self.branch(branch, 'developer')
+        self.git('merge', '-q', '--no-edit', fix)
+        self.assert_passes(branch, 'developer')
+        self.commit('adjust', {'notes.txt': self.edit(self.read('notes.txt'), 8, 'adjusted')})
+        self.assert_passes(branch, 'developer')
+        self.git('cherry-pick', later)
+        self.assert_carries(branch, 'developer', 'carries 1 commit(s) of qa', f'{later[:12]} of qa')
+
+    def test_change_blocks_and_holds(self):
+        """The blocks of a log text, a binary patch included; holds by runs of a block of the same file."""
+        text = '\n'.join([
+            'commit ' + ONE, '', 'diff --git a/x b/x', '--- a/x', '+++ b/x', '@@ -1,3 +1,3 @@', ' a', '-b', '+B  b',
+            '\\ No newline at end of file', '+  ', ' c', '-d', 'diff --git a/y b/y', 'GIT binary patch', 'literal 3',
+            'abc', '', 'literal 0', 'commit ' + TWO, '',
+        ])  # fmt: skip
+        blocks = gf.change_blocks(text)
+        self.assertEqual(blocks[ONE], [('diff --git a/x b/x', ('-b', '+Bb')), ('diff --git a/x b/x', ('-d',)),
+                                       ('diff --git a/y b/y', ('~literal 3', '~abc')),
+                                       ('diff --git a/y b/y', ('~literal 0',))])  # fmt: skip
+        self.assertEqual(blocks[TWO], [])
+        big = [('f', ('-a', '-b', '+c', '+d', '+e')), ('g', ('+z',))]
+        self.assertEqual(gf.holds(big, [('f', ('-b', '+c', '+d'))]), 'holds the whole change of')
+        self.assertEqual(gf.holds(big, [('g', ('-b', '+c', '+d'))]), '')
+        self.assertEqual(gf.holds(big, [('f', ('-a', '+c', '+d'))]), '')
+        self.assertEqual(gf.holds(big, [('f', ('+c', '+d'))]), '')
+        self.assertEqual(gf.holds(big, list(reversed(big))), 'is the same change as')
+        self.assertEqual(gf.holds(big, []), '')
 
 
 if __name__ == '__main__':

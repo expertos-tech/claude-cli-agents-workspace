@@ -1617,7 +1617,7 @@ test_a_fix_main_clone_is_judged_against_main_and_merged_into_main_only() {
 }
 
 # AC-2 (merge lock): a fix-main/ branch that brought developer work in (a merge commit, a reset) is refused before
-# anything changes; a cherry-pick of the fix passes.
+# anything changes; a cherry-pick of developer is refused by its content; the branch's own fix passes.
 test_hotfix_gate_refuses_unreleased_developer_work() {
   hotfix_fixture
   local before
@@ -1639,8 +1639,17 @@ test_hotfix_gate_refuses_unreleased_developer_work() {
   has "commit(s) of developer that main does not have"
   git -C "$(hc)" reset -q --hard origin/main
   # -x: a new commit even within the same second (onto the same parent, a plain cherry-pick can be the very commit).
+  # Its content is developer's: the lock refuses it by its content (BR-5).
   git -C "$(hc)" cherry-pick -x "$(git -C "$R/projects/app" rev-parse developer)" >/dev/null 2>&1
   gate gate "$HW/app" --test "test -f unreleased.txt"
+  rc_is 1
+  has "by their content"
+  # The branch's own fix passes.
+  git -C "$(hc)" reset -q --hard origin/main
+  printf 'fixed\n' >"$(hc)/hotfix.txt"
+  git -C "$(hc)" add hotfix.txt
+  git -C "$(hc)" commit -q -m "fix: the login null case"
+  gate gate "$HW/app" --test "test -f hotfix.txt"
   rc_is 0
   has "gate: checks passed for"
 }

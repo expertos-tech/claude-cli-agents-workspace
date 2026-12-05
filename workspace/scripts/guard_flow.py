@@ -3,7 +3,9 @@
 
 - scripts/guard-bash.py (PreToolUse, Bash) imports it: a line that names the variable reserved to the checks of the
   flow, in any spelling the line shows, is refused unless every command of the line only reads (names_release); git
-  commit, push, merge and pull that skip the hooks (--no-verify, -n on commit) are refused anywhere (skips_hooks); in
+  commit, push, merge and pull that skip the hooks (--no-verify, -n on commit), and a git config that sets what runs
+  as the hooks in the configuration of every repository (--global, --system, or --file of those files), are refused
+  anywhere (skips_hooks); in
   a clone of tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge,
   is refused (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
@@ -16,17 +18,20 @@
 
 A move of a permanent branch (developer, qa, main, master) in a clone: a commit, merge, cherry-pick, revert, am, pull,
 rebase, reset to another commit or filter-branch while on it; git branch creating, forcing, renaming or copying it;
-checkout, switch or worktree add with -b, -B, -c, -C or --orphan of it; update-ref of refs/heads/<it> (or HEAD on it);
-a fetch into it; a push to it (named, HEAD on it, no refspec on it, --all, --branches, --mirror, a wildcard). A tag:
-git tag creating or moving one, update-ref of refs/tags/*, a push of a tag (named, refs/tags/, --tags,
---follow-tags, a deletion). Deleting a local branch or tag of a clone is not refused: the clone is disposable, open
-clears its tags, and the remote keeps the published ones. update-ref --stdin is refused (its refs are not on the
-line); a hooks folder set in a clone (git config core.hooksPath, hook.*, include.* or includeIf.*, git config --edit;
--c core.hooksPath on a hooked command, by the facade) is refused. Default deny: a subcommand this module does not
-know to leave every branch and tag alone is refused in a clone (send-pack, http-push, receive-pack, fast-import,
-for-each-repo, subtree, the remote-* helpers, and any other), as is a shell alias (!...), whose commands it cannot
-read; an alias of the repository is followed. The reasons come from git-flow.py check-ref and never name the variable
-or suggest a way around the locks.
+checkout, switch or worktree add with -b, -B, -c, -C or --orphan of it; update-ref of refs/heads/<it> (or HEAD on it); a
+fetch into it; a push to it (named, HEAD on it, no refspec on it, --all, --branches, --mirror, a wildcard). A tag: git
+tag creating or moving one, update-ref of refs/tags/*, a push of a tag (named, refs/tags/, --tags, --follow-tags, a
+deletion). Deleting a local branch or tag of a clone is not refused: the clone is disposable, open clears its tags, and
+the remote keeps the published ones. update-ref --stdin is refused (its refs are not on the line); a hooks folder set in
+a clone (git config core.hooksPath, hook.*, include.* or includeIf.*, git config --edit; -c core.hooksPath on a hooked
+command, by the facade) is refused. Anywhere, in a session, the facade also refuses what would take the hooks away from
+the clones from outside them: a git config of core.hooksPath, hook.*, include.* or includeIf.* (or --edit) in the global
+or system configuration, and a hooked command (commit, push, merge, pull, rebase, cherry-pick, revert, am) whose
+core.hooksPath comes from -c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS, or the file GIT_CONFIG_GLOBAL or
+GIT_CONFIG_SYSTEM names. Default deny: a subcommand this module does not know to leave every branch and tag alone is
+refused in a clone (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree, the remote-* helpers, and
+any other), as is a shell alias (!...), whose commands it cannot read; an alias of the repository is followed. The
+reasons come from git-flow.py check-ref and never name the variable or suggest a way around the locks.
 
 Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...]
        python3 -I -B scripts/guard_flow.py write          (the hook JSON of Write, Edit or NotebookEdit on stdin)
@@ -72,9 +77,15 @@ WRITE_REASON = (
     'passes on or writes into a file. Permanent branches and tags move only through /merge, /promote and /bugfix '
     '(python3 -I scripts/git-flow.py table).'
 )
+GLOBAL_HOOKS_REASON = (
+    'this git config sets what runs as the hooks of every repository (the global or system configuration), which '
+    'would take the hooks of the clones away, and with them the commit lock of the git flow and the scans before each '
+    'push; leave the global and system configuration as they are'
+)
 HOOKS_REASON = (
-    'this git runs without the hooks of the clone (a hooks folder set on the command line or in the environment), '
-    'which hold the commit lock of the git flow and the scans before each push; run it without that setting'
+    'this git runs without the hooks of its repository (a hooks folder set on the command line, in the environment '
+    'or in a configuration file the environment names), which in a clone hold the commit lock of the git flow and the '
+    'scans before each push; run it without that setting'
 )
 CONFIG_HOOKS_REASON = (
     'core.hooksPath would take the hooks of the clone away, which hold the commit lock of the git flow and the scans '
@@ -155,6 +166,9 @@ CONFIG_VALUES = {'--file', '-f', '--blob', '--type', '--default', '--comment', '
 CONFIG_SUBCOMMANDS = {'set': 1, 'unset': 1, 'rename-section': 2, 'remove-section': 1}
 # The options of the old form that write with one word (git config --unset <key>); with none, one word reads.
 CONFIG_ONE_WORD_WRITES = {'--unset', '--unset-all', '--remove-section', '--rename-section', '--edit', '-e'}
+# The configuration files every repository reads, and the variables that name the global and system ones instead.
+GLOBAL_FILES = ('~/.gitconfig', '/etc/gitconfig')
+GLOBAL_FILE_VARIABLES = ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM')
 # Keys a session never writes in a clone: what runs as its hooks or brings other configuration in; and, on the line,
 # the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
 HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
@@ -240,9 +254,12 @@ def options(args, values=frozenset(), keep=frozenset()):
     return flags, words, kept
 
 
-def skips_hooks(sub, args):
+def skips_hooks(sub, args, env=None):
     """Returns why a git commit, push, merge or pull that skips the hooks is refused, or None: --no-verify (and any
-    prefix git accepts for it on commit and push), -n on commit."""
+    prefix git accepts for it on commit and push), -n on commit; and a git config that sets the hooks of every
+    repository (global_hooks; env: the environment, default this process's)."""
+    if sub == 'config':
+        return global_hooks(args, os.environ if env is None else env)
     if sub in ('commit', 'push'):
         prefixed = any(len(a) >= 6 and '--no-verify'.startswith(a) for a in args)
         if sub == 'push' and prefixed:
@@ -257,6 +274,33 @@ def skips_hooks(sub, args):
     if sub in ('merge', 'pull') and '--no-verify' in args:
         return f'git {sub} --no-verify skips the hooks of the clone. Run it without that flag'
     return None
+
+
+def global_files(env):
+    """The real paths of the configuration files every repository reads: ~/.gitconfig, the XDG one, /etc/gitconfig
+    and the files GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM name."""
+    home = env.get('HOME') or os.path.expanduser('~')
+    xdg = env.get('XDG_CONFIG_HOME') or os.path.join(home, '.config')
+    paths = [os.path.join(home, p[2:]) if p.startswith('~/') else p for p in GLOBAL_FILES]
+    paths += [os.path.join(xdg, 'git', 'config')] + [env[name] for name in GLOBAL_FILE_VARIABLES if env.get(name)]
+    return {os.path.realpath(p) for p in paths}
+
+
+def global_hooks(args, env):
+    """Why a git config that writes what runs as the hooks (core.hooksPath, hook.*, include.*, includeIf.*), or opens
+    the configuration in an editor, in the global or system configuration is refused (--global, --system, or --file of
+    one of global_files), or None."""
+    flags, words, kept = options(args, CONFIG_VALUES, {'--file', '-f'})
+    scoped = flags & {'--global', '--system'} or any(
+        os.path.realpath(os.path.expanduser(value)) in global_files(env) for value in kept.values() if value
+    )
+    if not scoped or flags & CONFIG_READS or words[:1] in (['get'], ['list']):
+        return None
+    if flags & {'-e', '--edit'} or words[:1] == ['edit']:
+        return GLOBAL_HOOKS_REASON
+    if len(words) == 1 and words[0] not in CONFIG_SUBCOMMANDS and not flags & CONFIG_ONE_WORD_WRITES:
+        return None  # git config --global <key>: a read
+    return GLOBAL_HOOKS_REASON if any(HOOK_KEYS.match(key.lower()) for key in config_keys(flags, words)) else None
 
 
 # --- The flow table -------------------------------------------------------------------------------------------------
@@ -685,11 +729,20 @@ def facade_folder(location, cwd):
     return folder
 
 
+def file_hooks(repo, env):
+    """True when a configuration file the environment puts in place of the global or system one (GIT_CONFIG_GLOBAL,
+    GIT_CONFIG_SYSTEM; not the null device) sets core.hooksPath, its includes followed."""
+    files = [env[name] for name in GLOBAL_FILE_VARIABLES if env.get(name) and env[name] != os.devnull]
+    return any(repo.read('config', '--file', path, '--includes', '--get', 'core.hooksPath') for path in files)
+
+
 def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None):
-    """Returns why the facade refuses a git command of a session, or None. Only a clone of the work trail is judged:
-    projects/, the custom layer and the core are where the flow's own scripts move the permanent branches, and the
-    guard already refuses a session's git that writes there. in_session: asked only when the command needs judging
-    (None: it comes from a session)."""
+    """Returns why the facade refuses a git command of a session, or None. Anywhere: what takes the hooks of the
+    clones away (a git config of the hooks in the global or system configuration; a hooked command whose
+    core.hooksPath comes from the line, the environment or a file it names). The moves are judged only in a clone of
+    the work trail: projects/, the custom layer and the core are where the flow's own scripts move the permanent
+    branches, and the guard already refuses a session's git that writes there. in_session: asked only when the command
+    needs judging (None: it comes from a session)."""
     location, keys, sub, rest = split_global(args)
     if not sub or asks_help(sub, rest):
         return None
@@ -699,10 +752,13 @@ def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_sessi
     if in_session is not None and not in_session():
         return None
     repo = GitReader([real, *location], facade_folder(location, cwd), run)
+    if hooks_off or (sub in HOOKED and file_hooks(repo, env)):
+        return HOOKS_REASON
+    reason = global_hooks(rest, env) if sub == 'config' else None
+    if reason:
+        return reason
     if not in_clone(repo.common_dir(), root):
         return None
-    if hooks_off:
-        return HOOKS_REASON
     return verdict(sub, rest, repo)
 
 
