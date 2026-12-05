@@ -247,7 +247,7 @@ class SessionTitleTests(unittest.TestCase):
             contextlib.redirect_stdout(io.StringIO()),
             contextlib.redirect_stderr(io.StringIO()),
         ):
-            return rename.main(['--root', self.root, *argv])
+            return rename.main(list(argv), root=self.root)
 
     def test_a_name_given_when_both_suggestions_are_held_follows_the_request_to_its_merge(self):
         """AC-3, AC-5, BR-2, BR-3: both suggestions held, the person names the session (text); its done and a closed
@@ -269,6 +269,38 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(rename.request_life(self.root, 'custom/requests/a.md'), ('rq', 'login-v2'))
         self.assertEqual(self.rename_as('merger', 'closed', '--request', 'a.md'), 0)
         self.assertEqual(self.state('merger')['wanted'], 'rq-closed-login-v2')
+
+    def test_request_in_the_expanded_form_names_the_session(self):
+        """W-4: /request as Claude Code may pass it (<command-name>/request</command-name> first, the file in
+        <command-args>) names the session as the typed form does."""
+        self.write('custom/requests/a.md', REQUEST)
+        self.write('tmp/request.md', '# Scratch\n')
+        expanded = '<command-message>request</command-message>\n<command-name>/request</command-name>\n'
+        self.assertEqual(self.name('s1', expanded + '<command-args>a.md</command-args>'), 'rq-login-sso')
+        self.assertEqual(self.state('s1')['request'], 'a.md')
+        self.session('s1', 'rq-login-sso')
+        self.assertEqual(self.name('s2', '/request a.md'), 'rq-sso-login')
+        self.assertEqual(self.name('s3', expanded + '<command-args></command-args>'), 'rq-request')
+        self.known('me', 'ai-workspace-02')
+        for prompt in (
+            expanded + '<command-args>a.md and more</command-args>',
+            'see <command-name>/request</command-name><command-args>a.md</command-args>',
+            '<command-name>/requestx</command-name><command-args>a.md</command-args>',
+        ):
+            self.assertIsNone(self.name('me', prompt), prompt)
+
+    def test_slash_command_reads_the_typed_and_the_expanded_form(self):
+        """W-4: one parser for every slash command the hook recognises."""
+        self.assertEqual(title.slash_command('/request a.md', 'request'), ' a.md')
+        self.assertEqual(title.slash_command('  /merge', 'merge'), '')
+        self.assertEqual(title.slash_command('<command-name>/merge</command-name>', 'merge'), '')
+        self.assertEqual(
+            title.slash_command('<command-name>/request</command-name><command-args> b.md </command-args>', 'request'),
+            ' b.md ',
+        )
+        for prompt in ('/requestx a.md', '/merge-x', 'run /merge', None, '<command-name>/merge</command-name>'):
+            self.assertIsNone(title.slash_command(prompt, 'request'), prompt)
+        self.assertIsNone(title.slash_command('/mergex', 'merge'))
 
     def test_a_session_that_already_has_a_suggestion_keeps_it(self):
         self.write('custom/requests/a.md', REQUEST)
@@ -335,6 +367,9 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.state('s1')['kind'], 'release')
         self.session('s1', 'ai-workspace-release-billing-api')
         self.assertEqual(self.name('s3', '/merge --main billing-api'), 'ai-workspace-release-billing-api-02')
+        self.assertEqual(self.state('s3')['words'], 'billing-api-02')
+        self.assertEqual(self.rename_as('s3', 'closed'), 0)
+        self.assertEqual(self.state('s3')['wanted'], 'ai-workspace-closed-release-billing-api-02')
         self.assertEqual(self.want('s1', rename.end_name('closed', 'release', 'billing-api'))[0], 'ok')
         self.assertEqual(self.name('s1', 'yes', session_title='ai-workspace-release-billing-api'),
                          'ai-workspace-closed-release-billing-api')  # fmt: skip
@@ -381,6 +416,38 @@ class SessionTitleTests(unittest.TestCase):
         self.want('s1', 'rq-done-login-sso', {'kind': 'rq', 'words': 'login-sso'})
         self.session('s2', 'rq-done-login-sso')
         self.assertEqual(self.name('s1', 'ok'), 'rq-done-login-sso-02')
+        self.assertEqual(self.state('s1')['words'], 'login-sso-02')
+        self.session('s1', 'rq-done-login-sso-02')
+        self.assertEqual(self.rename_as('s1', 'closed'), 0)
+        self.assertEqual(self.name('s1', 'merged', session_title='rq-done-login-sso-02'), 'rq-closed-login-sso-02')
+
+    def test_the_suffix_of_a_given_name_stays_to_the_end_of_the_session(self):
+        """W-2: a name given with text takes -02 when held; done and closed keep it, through the hook."""
+        self.session('other', 'rq-ajuste-do-login-sso')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-01')
+        self.session('s1', 'ai-workspace-01')
+        self.assertEqual(self.rename_as('s1', 'text', 'Ajuste do Login SSO'), 0)
+        self.assertEqual(self.name('s1', 'go', session_title='ai-workspace-01'), 'rq-ajuste-do-login-sso-02')
+        self.session('s1', 'rq-ajuste-do-login-sso-02')
+        self.assertEqual(self.rename_as('s1', 'done'), 0)
+        self.assertEqual(self.name('s1', 'ok', session_title='rq-ajuste-do-login-sso-02'),
+                         'rq-done-ajuste-do-login-sso-02')  # fmt: skip
+        self.session('s1', 'rq-done-ajuste-do-login-sso-02')
+        self.assertEqual(self.rename_as('s1', 'closed'), 0)
+        self.assertEqual(self.name('s1', 'ok', session_title='rq-done-ajuste-do-login-sso-02'),
+                         'rq-closed-ajuste-do-login-sso-02')  # fmt: skip
+
+    def test_a_session_renamed_to_another_topic_leaves_its_request(self):
+        """W-3: /request a.md, then a name of another topic: a /merge of a.md from another session gives a.md's
+        words, never the other topic."""
+        self.write('custom/requests/a.md', REQUEST)
+        self.assertEqual(self.name('s1', '/request a.md'), 'rq-login-sso')
+        self.session('s1', 'rq-login-sso')
+        self.assertEqual(self.rename_as('s1', 'text', 'other topic'), 0)
+        self.assertEqual(self.name('s1', 'go', session_title='rq-login-sso'), 'rq-other-topic')
+        self.assertNotIn('request', self.state('s1'))
+        self.assertEqual(self.rename_as('merger', 'closed', '--request', 'a.md'), 0)
+        self.assertEqual(self.state('merger')['wanted'], 'rq-closed-login-sso')
 
     def test_a_wanted_name_of_another_session_counts_as_held(self):
         self.session('s2', 'ai-workspace-01')
@@ -745,6 +812,8 @@ class ProjectWarningTests(unittest.TestCase):
         self.assertIn('/normalize-projects custom/pocs/cache-test', self.warning('see custom/pocs/cache-test'))
         self.write('custom/requests/a.md', '# A\n\n**Project:** ledger-app\n')
         self.assertIn('`/normalize-projects ledger-app`', self.warning('/request a.md'))
+        expanded = '<command-name>/request</command-name>\n<command-args>a.md</command-args>'
+        self.assertIn('`/normalize-projects ledger-app`', self.warning(expanded))
         self.assertIn('`/normalize-projects ledger-app`', self.warning('**Project:** `ledger-app`'))
 
     def test_normalize_command_own_repository_and_up_to_date_stay_silent(self):

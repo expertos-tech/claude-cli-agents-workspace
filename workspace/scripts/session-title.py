@@ -15,16 +15,18 @@ registry plus that store; a name the workspace gives is never the name of anothe
   another running session holds (a fork) is numbered, any other name is kept. compact: nothing changes.
 - A prompt of a session id with no state at all (a new id after /clear, a session older than this hook) is numbered,
   higher than the name it has.
-- /request <file>: rq-<words>, with the first of the two suggestions of the request's "**Session:** rq-<a>-<b> |
-  rq-<c>-<d>" line that no running session holds (the one the session already has first), else the second; a file
-  without that line gives its words from its file name (the first two words, then the first three, the date left
-  out). Every suggestion held: no rename, the request recorded for the session with no words, and the context asks
-  the model to tell the person and ask for a new name (session-rename.py text, which keeps that request).
+- /request <file>, typed or in the expanded form (as /merge below): rq-<words>, with the first of the two suggestions
+  of the request's "**Session:** rq-<a>-<b> | rq-<c>-<d>" line that no running session holds (the one the session
+  already has first), else the second; a file without that line gives its words from its file name (the first two
+  words, then the first three, the date left out). Every suggestion held: no rename, the request recorded for the
+  session with no words, and the context asks the model to tell the person and ask for a new name (session-rename.py
+  text, which keeps that request).
   The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
   name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
   root.
 - /merge --main <project>: ai-workspace-release-<project>. /merge --hotfix <project> <description>: fix-<words>, as a
-  request: from the request file the description names (a word ending in .md), else from the description.
+  request: from the request file the description names (a word ending in .md), else from the description. A suffix
+  a name takes (-02, -03...) stays in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
   ai-workspace-closed-release-, /rename-workspace) is applied at the next firing; a /rename title is never touched
   until then.
@@ -61,7 +63,6 @@ import subprocess
 import sys
 import time
 
-REQUEST_COMMAND = re.compile(r'^\s*/request(?:\s+(\S+))?\s*$')
 PROJECT_LINE = re.compile(r'^\s*\*\*Project:\*\*\s*`?([^`\s]+)`?\s*$', re.M)
 PROJECT_PATH = re.compile(r'(?<![\w./-])projects/((?:[a-z0-9]+(?:-[a-z0-9]+)*/)*[a-z0-9]+(?:-[a-z0-9]+)*)')
 MAX_READ = 200_000
@@ -80,8 +81,9 @@ MAX_NAMED = 5
 # plain name (api, web, docs) is named only by a path or the **Project:** line, never by an ordinary word.
 MIN_PLAIN_NAME = 7
 STATE_TIMEOUT_SECONDS = 4
-# The person's order to merge: /merge as typed, or the expanded form of a slash command (its first <command-name>).
-MERGE_COMMAND = re.compile(r'^\s*/merge(?:\s|$)')
+# A slash command the person runs (/merge, /request): typed as is, or the expanded form Claude Code may pass (it starts
+# with a <command-...> tag, the command is its first <command-name>, the arguments its <command-args>).
+TYPED_COMMAND = re.compile(r'^\s*/([a-z][a-z0-9-]*)(?:\s|$)')
 COMMAND_NAME = re.compile(r'<command-name>\s*(\S*?)\s*</command-name>')
 COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 # The target of a /merge: <work> or <work>/<clone>, or a project of projects/ after --main or --hotfix.
@@ -124,11 +126,21 @@ def read_request(root, argument):
         return path, handle.read(MAX_READ)
 
 
+def request_argument(prompt):
+    """Returns the file argument of a prompt that runs /request (typed or expanded, slash_command): '' with no
+    argument (tmp/request.md); None for another prompt or more than one argument."""
+    args = slash_command(prompt, 'request')
+    words = args.split() if args is not None else []
+    if args is None or len(words) > 1:
+        return None
+    return words[0] if words else ''
+
+
 def request_life(prompt, root, store):
     """For /request <file>: returns ('rq', [the words of each suggestion], the request's file name); None for another
     prompt or a request file that cannot be read."""
-    command = REQUEST_COMMAND.match(prompt)
-    found = read_request(root, command.group(1)) if command else None
+    argument = request_argument(prompt)
+    found = read_request(root, argument) if argument is not None else None
     if not found:
         return None
     return 'rq', store.request_suggestions(*found), os.path.basename(found[0])
@@ -249,7 +261,8 @@ class Naming:
         if wanted == self.store.NUMBERED_WANTED:
             return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
         life = {key: self.state.get(key) for key in ('kind', 'words', 'request')}
-        return self.apply(self.store.with_suffix(wanted, self.taken), life)
+        name = self.store.with_suffix(wanted, self.taken)
+        return self.apply(name, self.store.suffixed_life(life, wanted, name))
 
     def at_start(self):
         """SessionStart: startup and fork are named ai-workspace-NN at once (a startup that already has one keeps it);
@@ -294,8 +307,10 @@ class Naming:
             if not suggestions:
                 return None
             if kind == 'release':
-                name = self.store.with_suffix(name_of(kind, suggestions[0]), self.taken)
-                return self.apply(name, {'kind': kind, 'words': suggestions[0]})
+                given = name_of(kind, suggestions[0])
+                name = self.store.with_suffix(given, self.taken)
+                life = self.store.suffixed_life({'kind': kind, 'words': suggestions[0]}, given, name)
+                return self.apply(name, life)
             options = [(name_of(kind, words), words) for words in suggestions]
             mine = (self.current, (self.state or {}).get('applied'))
             free = [option for option in options if option[0] not in self.taken]
@@ -331,23 +346,31 @@ def title_for(data, root):
     return Naming(names(), root, data).run()
 
 
-def runs_merge(prompt):
-    """True when a prompt runs /merge: it starts with /merge followed by its end or a space, or it is the expanded form
-    of a slash command (it starts with a <command-...> tag) whose first command name is /merge."""
+def slash_command(prompt, name):
+    """Returns the arguments of a prompt that runs the slash command /<name>, as the person typed them ('' with none),
+    or None when it runs no such command. Typed: the prompt starts with /<name> followed by its end or a space.
+    Expanded: the prompt starts with a <command-...> tag and its first <command-name> is /<name>; the arguments are
+    its <command-args>."""
     if not isinstance(prompt, str):
-        return False
-    if MERGE_COMMAND.match(prompt):
-        return True
+        return None
+    typed = TYPED_COMMAND.match(prompt)
+    if typed:
+        return prompt[typed.end(1) :] if typed.group(1) == name else None
     found = COMMAND_NAME.search(prompt[:MAX_READ])
-    return bool(found) and prompt.lstrip().startswith('<command-') and found.group(1) == '/merge'
+    if not found or not prompt.lstrip().startswith('<command-') or found.group(1) != '/' + name:
+        return None
+    args = COMMAND_ARGS.search(prompt[:MAX_READ])
+    return args.group(1) if args else ''
+
+
+def runs_merge(prompt):
+    """True when a prompt runs /merge, typed or in the expanded form (slash_command)."""
+    return slash_command(prompt, 'merge') is not None
 
 
 def merge_args(prompt):
     """Returns the text the person typed after /merge, as typed or from the <command-args> of the expanded form."""
-    if MERGE_COMMAND.match(prompt):
-        return prompt.lstrip()[len('/merge') :]
-    found = COMMAND_ARGS.search(prompt[:MAX_READ])
-    return found.group(1) if found else ''
+    return slash_command(prompt, 'merge') or ''
 
 
 def merge_target(prompt):
@@ -543,9 +566,9 @@ def project_warning(data, root):
     if not isinstance(prompt, str) or NORMALIZE_COMMAND.match(prompt):
         return None
     text = prompt[:MAX_READ]
-    command = REQUEST_COMMAND.match(prompt)
-    if command:
-        found = read_request(root, command.group(1))
+    argument = request_argument(prompt)
+    if argument is not None:
+        found = read_request(root, argument)
         if found:
             text += '\n' + found[1]
     targets = named_targets(text, workspace_projects(root))

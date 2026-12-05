@@ -59,7 +59,9 @@ USAGE
 # mandatory core that no configuration removes; a deny or ask rule still wins (Claude Code checks deny, ask, allow).
 # close stays out on purpose: a wildcard cannot leave out --discard. /pilot reads and writes the default pilot mode with
 # the three exact pilot-mode.sh commands below, never a wildcard: anything else (set manual included) still asks. The
-# skills rename the session with scripts/session-rename.py, which writes only .history/session-names/.
+# skills rename the session with scripts/session-rename.py, whose workspace is always the folder above its scripts/ (it
+# has no option to name another): whatever the arguments, it writes only .history/session-names/ of this workspace
+# and reads a request file only inside it.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"

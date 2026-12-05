@@ -51,5 +51,5 @@ Every closing board of this request renames the session `rq-done-<words>`, the w
     (2) Use the suffix 02 in this session
   ```
 
-  At the person's answer: (1) run `done` again; still exit 3: ask once more, and at the next (1) run `done --suffix`. (2): `done --suffix` (it takes `-02`, or `-03`... when that one is held too).
+  At the person's answer: (1) run `done` again; still exit 3: ask once more, and at the next (1) run `done --suffix`. (2): `done --suffix` (it takes `-02`, or `-03`... when that one is held too; the next names of the session keep it: `rq-closed-<words>-02`).
 - Exit 1 (this session ran no request the hook named, for example one opened before the hook existed): no rename, nothing to say.

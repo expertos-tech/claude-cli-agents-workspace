@@ -18,19 +18,24 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
                             the request this session runs (a release session: ai-workspace-closed-release-<project>)
   text [--kind rq|fix] <text>  rq-<text normalized> (lowercase ASCII, no accents, words joined by hyphens), with
                             -02, -03... when a running session holds it: /rename-workspace, and the new name the
-                            person gives when both suggestions of a request are held (the session keeps the request
-                            it runs, so done and closed --request take these words)
+                            person gives when both suggestions of a request are held (only then the session keeps
+                            that request, so done and closed --request take these words; any other text leaves the
+                            request the session ran before, which is no longer its topic)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
-nothing and exits 3, so the skill asks the person first (close that session, or the suffix).
+nothing and exits 3, so the skill asks the person first (close that session, or the suffix). A suffix a name takes, by
+any path (text, --suffix, the hook), becomes part of the session's words, so every next name keeps it:
+rq-ajuste-02, then rq-done-ajuste-02, then rq-closed-ajuste-02.
+The workspace is always the folder above this script's scripts/: there is no option to name another one, so the allow
+rule of setup-claude.sh lets it write only .history/session-names/ of its own workspace.
 
 The store, shared with the hook: one file per session id in the git-ignored .history/session-names/<id>.json
 ({"applied": the name the hook gave, "wanted": the name to apply at the next firing, "kind": rq, fix or release,
-"words": the words of that life (none yet while every suggestion of its request is held and the person has not given
-a name), "request": the file name of its request, "time": the last write}), written under the lock
-.history/session-names/.lock. The running sessions are Claude Code's registry of running sessions (one file per
-session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: the ones opened at the workspace root with a live
-process), plus the names of this store for the sessions the registry does not show yet (written in the last two
-minutes; with no registry at all, in the last 12 hours).
+"words": the words of that life, with the suffix its name took (none yet while every suggestion of its request is
+held and the person has not given a name), "request": the file name of its request, "time": the last write}), written
+under the lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions
+(one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: the ones opened at the workspace root
+with a live process), plus the names of this store for the sessions the registry does not show yet (written in the
+last two minutes; with no registry at all, in the last 12 hours).
 
 Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, the store not writable),
 2 a usage error, 3 the name is held by another running session (nothing recorded).
@@ -49,6 +54,8 @@ import time
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# The workspace: always the folder above scripts/ (the tests give main another root, never the command line).
+ROOT = os.path.dirname(HERE)
 # A name the workspace gives: lowercase kebab, never longer than this.
 NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 MAX_NAME = 80
@@ -253,6 +260,14 @@ def with_suffix(name, taken):
     return f'{name}-{number:02d}'
 
 
+def suffixed_life(life, given, name):
+    """Returns the life (kind, words, request) of a name given that became name (with_suffix): the suffix it took
+    added to the words, so every next name of the session (done, closed) keeps it; the life as it is otherwise."""
+    if name == given or not life.get('words') or not name.startswith(given):
+        return life
+    return {**life, 'words': life['words'] + name[len(given) :]}
+
+
 def words_of(text, limit=MAX_WORDS):
     """Returns the text normalized: lowercase ASCII with no accents, its words joined by hyphens, cut at a word to at
     most limit characters ('' when nothing is left)."""
@@ -324,17 +339,23 @@ def end_name(stage, kind, words):
 
 
 def record(root, session_id, name, life, suffix=False):
-    """Records the wanted name of a session, with its life (kind, words, request), over the applied name and the life
-    the session already has (so a name given with text keeps the request the session runs). Returns ('ok', name), or
-    ('held', name) when another running session holds it and suffix is False (nothing recorded)."""
+    """Records the wanted name of a session, with its life (kind, words with the suffix the name took, request), over
+    the applied name and the life the session already has. The request the session had stays only in the held case
+    (a kind and no words: the hook held every suggestion of that request, so the name given now is its name) or for a
+    life with no words; a life with words carries its own request (done and closed) or none (text). Returns
+    ('ok', name), or ('held', name) when another running session holds it and suffix is False (nothing recorded)."""
     with locked(root):
         taken = running_names(root, session_id)
+        given = name
         if name in taken:
             if not suffix:
                 return 'held', name
             name = with_suffix(name, taken)
-        kept = ('applied', 'kind', 'words', 'request')
-        state = {key: value for key, value in (read_state(root, session_id) or {}).items() if key in kept}
+        life = suffixed_life(life, given, name)
+        before = read_state(root, session_id) or {}
+        held = bool(before.get('kind')) and not before.get('words')
+        kept = ('applied', 'kind', 'words', 'request') if held or not life.get('words') else ('applied', 'kind')
+        state = {key: value for key, value in before.items() if key in kept}
         state.update({key: value for key, value in life.items() if value})
         state['wanted'] = name
         write_state(root, session_id, state)
@@ -380,7 +401,10 @@ def parse(argv):
     """Returns the parsed command line; a usage error exits 2."""
     parser = argparse.ArgumentParser(
         prog='session-rename.py',
-        description='Records the name the current session takes at the next firing of scripts/session-title.py.',
+        description=(
+            'Records the name the current session takes at the next firing of scripts/session-title.py, in '
+            ".history/session-names/ of the workspace above this script's scripts/ (no option names another)."
+        ),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=(
             'Exit codes: 0 recorded, 1 could not (no session id, no request in this session, the store not '
@@ -392,7 +416,6 @@ def parse(argv):
             "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'"
         ),
     )
-    parser.add_argument('--root', default=os.path.dirname(HERE), help='the workspace root (default: above scripts/)')
     commands = parser.add_subparsers(dest='command', required=True)
     done = commands.add_parser('done', help='<kind>-done-<words> of the request this session runs')
     done.add_argument('--suffix', action='store_true', help='take -02, -03... when the name is held')
@@ -423,8 +446,9 @@ def wanted_of(args, root, session_id):
     return end_name(args.command, kind, words), {'kind': kind, 'words': words, 'request': request}, args.suffix
 
 
-def main(argv=None):
-    """Entry point: records the wanted name and prints it; returns the exit code."""
+def main(argv=None, root=None):
+    """Entry point: records the wanted name and prints it; returns the exit code. root: the workspace, ROOT unless a
+    test gives another one (never from the command line)."""
     args = parse(sys.argv[1:] if argv is None else argv)
     session_id = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
     if not valid_id(session_id):
@@ -432,7 +456,7 @@ def main(argv=None):
             'session-rename: no session id (CLAUDE_CODE_SESSION_ID): run it from a Claude Code session', file=sys.stderr
         )
         return 1
-    root = os.path.abspath(args.root)
+    root = os.path.abspath(ROOT if root is None else root)
     name, life, suffix = wanted_of(args, root, session_id)
     if name is None:
         print(life, file=sys.stderr)

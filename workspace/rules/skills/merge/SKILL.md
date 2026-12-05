@@ -127,6 +127,6 @@ The hook `scripts/session-title.py` names the session when the person types `/me
     (2) Use the suffix 02 in this session
   ```
 
-  At the person's answer: (1) run the same command again; still exit 3: ask once more, and at the next (1) add `--suffix`. (2): the same command with `--suffix` (`-02`, or `-03`... when that one is held too).
+  At the person's answer: (1) run the same command again; still exit 3: ask once more, and at the next (1) add `--suffix`. (2): the same command with `--suffix` (`-02`, or `-03`... when that one is held too; the next names of the session keep it: `fix-done-<words>-02`, then `fix-closed-<words>-02`).
 - Exit 1 (no request for this session, a name it cannot give): no rename, nothing to say.
 - `fix-<words>` held by other running sessions at the start: the hook keeps the name and says so; tell the person and ask for a new one; with the answer, `python3 -I -B scripts/session-rename.py text --kind fix '<the answer>'`.

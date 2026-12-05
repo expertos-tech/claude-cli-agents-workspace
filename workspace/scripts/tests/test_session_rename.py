@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 import time
@@ -66,7 +67,7 @@ class SessionRenameTests(unittest.TestCase):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = rename.main(['--root', self.root, *argv])
+                code = rename.main(list(argv), root=self.root)
             except SystemExit as stop:
                 code = stop.code
         return code, out.getvalue(), err.getvalue()
@@ -91,7 +92,7 @@ class SessionRenameTests(unittest.TestCase):
 
     def test_closed_of_a_release_and_its_held_name(self):
         """AC-6, BR-4, BR-4a: ai-workspace-closed-release-<project>; held by an open session: exit 3 and nothing
-        recorded, so the skill asks first; with --suffix, -02."""
+        recorded, so the skill asks first; with --suffix, -02, which the session keeps (W-2): held again, -02-02."""
         self.known('me', applied='ai-workspace-release-billing-api', kind='release', words='billing-api')
         self.session('other', 'ai-workspace-closed-release-billing-api')
         code, out, _ = self.run_main('closed')
@@ -102,7 +103,7 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.wanted(), 'ai-workspace-closed-release-billing-api-02')
         self.session('third', 'ai-workspace-closed-release-billing-api-02')
         self.assertEqual(self.run_main('done', '--suffix')[0], 0)
-        self.assertEqual(self.wanted(), 'ai-workspace-closed-release-billing-api-03')
+        self.assertEqual(self.wanted(), 'ai-workspace-closed-release-billing-api-02-02')
 
     def test_closed_takes_the_words_the_request_used(self):
         """AC-5, BR-3: a merge in a session that did not run the request takes the words its /request used, else the
@@ -134,13 +135,13 @@ class SessionRenameTests(unittest.TestCase):
 
     def test_text_is_normalized_and_takes_a_suffix_when_held(self):
         """AC-7, BR-7: lowercase ASCII, no accents, words joined by hyphens; -02, -03 when a running session holds
-        it; the session's life becomes that name."""
+        it; the session's life becomes that name, its suffix included."""
         self.session('other', 'rq-ajuste-do-login-sso')
         code, out, _ = self.run_main('text', 'Ajuste do Login SSO')
         self.assertEqual(code, 0)
         self.assertIn('rq-ajuste-do-login-sso-02', out)
         state = rename.read_state(self.root, 'me')
-        self.assertEqual((state['kind'], state['words']), ('rq', 'ajuste-do-login-sso'))
+        self.assertEqual((state['kind'], state['words']), ('rq', 'ajuste-do-login-sso-02'))
         self.session('me', 'rq-ajuste-do-login-sso-02')
         self.assertEqual(self.run_main('text', 'Ação', 'Rápida!', 'já')[0], 0)
         self.assertEqual(self.wanted(), 'rq-acao-rapida-ja')
@@ -165,6 +166,61 @@ class SessionRenameTests(unittest.TestCase):
         with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': 'merger'}):
             self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
         self.assertEqual(self.wanted('merger'), 'rq-closed-login-v2')
+
+    def test_a_suffix_stays_in_every_next_name_of_the_session(self):
+        """W-2: the suffix a name takes is part of the session's words, so done and closed keep it: from text, from
+        done --suffix and from a release's closed --suffix."""
+        self.session('other', 'rq-ajuste-do-login-sso')
+        self.assertEqual(self.run_main('text', 'Ajuste do Login SSO')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-ajuste-do-login-sso-02')
+        self.assertEqual(rename.read_state(self.root, 'me')['words'], 'ajuste-do-login-sso-02')
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-done-ajuste-do-login-sso-02')
+        self.assertEqual(self.run_main('closed')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-ajuste-do-login-sso-02')
+        self.known('me', applied='fix-login-fails', kind='fix', words='login-fails')
+        self.session('third', 'fix-done-login-fails')
+        self.assertEqual(self.run_main('done', '--suffix')[0], 0)
+        self.assertEqual(self.wanted(), 'fix-done-login-fails-02')
+        self.assertEqual(self.run_main('closed')[0], 0)
+        self.assertEqual(self.wanted(), 'fix-closed-login-fails-02')
+        self.known('me', applied='ai-workspace-release-shop', kind='release', words='shop')
+        self.session('fourth', 'ai-workspace-closed-release-shop')
+        self.assertEqual(self.run_main('closed', '--suffix')[0], 0)
+        self.assertEqual(rename.read_state(self.root, 'me')['words'], 'shop-02')
+
+    def test_text_drops_the_request_the_session_ran_before(self):
+        """W-3: a session that ran /request a.md and is then renamed to another topic no longer answers for a.md: a
+        closed --request a.md from another session takes a.md's own words, never the other topic."""
+        self.write('custom/requests/qa/billing/a.md', REQUEST)
+        self.known('me', applied='rq-login-sso', kind='rq', words='login-sso', request='a.md')
+        self.assertEqual(self.run_main('text', 'other topic')[0], 0)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['words'], state.get('request')), ('other-topic', None))
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': 'merger'}):
+            self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
+        self.assertEqual(self.wanted('merger'), 'rq-closed-login-sso')
+
+    def test_root_is_no_option(self):
+        """W-1: the root is always the folder above the script's scripts/; --root, before or after the command, is a
+        usage error (exit 2) and writes nothing, there or in the workspace."""
+        workspace = os.path.join(self.root, 'ws')
+        other = os.path.join(self.root, 'elsewhere')
+        os.makedirs(os.path.join(workspace, 'scripts'))
+        os.makedirs(other)
+        script = os.path.join(workspace, 'scripts', 'session-rename.py')
+        shutil.copy(MODULE_PATH, script)
+        env = {**os.environ, 'CLAUDE_CODE_SESSION_ID': 'abc-123'}
+        for argv in (['--root', other, 'text', 'x'], ['text', '--root', other, 'x'], [f'--root={other}', 'done']):
+            done = subprocess.run(['python3', '-I', '-B', script, *argv], capture_output=True, text=True, env=env,
+                                  check=False)  # fmt: skip
+            self.assertEqual(done.returncode, 2, argv)
+            self.assertEqual(os.listdir(other), [], argv)
+            self.assertFalse(os.path.exists(os.path.join(workspace, '.history')), argv)
+        done = subprocess.run(['python3', '-I', '-B', script, 'text', 'x'], capture_output=True, text=True, env=env,
+                              check=False)  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(rename.read_state(workspace, 'abc-123')['wanted'], 'rq-x')
 
     def test_usage_errors_and_missing_session(self):
         self.assertEqual(self.run_main()[0], 2)
@@ -233,9 +289,13 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.record(self.root, 'me', 'rq-a-b', {}), ('ok', 'rq-a-b'))
 
     def test_it_runs_as_a_script_with_python_isolated(self):
-        """The command the skills run, from a Claude Code session (CLAUDE_CODE_SESSION_ID set)."""
+        """The command the skills run, from a Claude Code session (CLAUDE_CODE_SESSION_ID set), in the workspace above
+        the script's scripts/."""
+        os.makedirs(os.path.join(self.root, 'scripts'))
+        script = os.path.join(self.root, 'scripts', 'session-rename.py')
+        shutil.copy(MODULE_PATH, script)
         done = subprocess.run(
-            ['python3', '-I', '-B', str(MODULE_PATH), '--root', self.root, 'text', 'Ajuste do Login SSO'],
+            ['python3', '-I', '-B', script, 'text', 'Ajuste do Login SSO'],
             capture_output=True,
             text=True,
             env={**os.environ, 'CLAUDE_CODE_SESSION_ID': 'abc-123'},
