@@ -98,7 +98,7 @@ Every request says the reasoning effort each step asks for, so the human can set
 
 ## Request format
 
-By size ("Size"). Right below the title, in every size: the line `**Project:** <name>` (the last folder of the target repo in `projects/`, e.g. `billing-api`; the POC name for a POC; the name of a new project), then the template's line "This prompt is a development environment; our only concern is the security of the data.". `/request` names the session `<name>-<n>` from that line (`scripts/session-title.py`), so it is never left out; unknown target: it is a blocking doubt (Flow).
+By size ("Size"). Right below the title, in every size: the line `**Project:** <name>` (the last folder of the target repo in `projects/`, e.g. `billing-api`; the POC name for a POC; the name of a new project), then the line `**Session:** rq-<a>-<b> | rq-<c>-<d>`, then the template's line "This prompt is a development environment; our only concern is the security of the data.". The project line names the project the workspace checks and merges, so it is never left out; unknown target: it is a blocking doubt (Flow). The session line holds two suggestions for the name of the session that runs the request, each `rq-` and two words that say what it changes, lowercase ASCII with no accents (`rq-login-sso | rq-sso-session`), the second different from the first: `/request` names the session with the first one no running session holds, else the second (`scripts/session-title.py`); its end gives `rq-done-<a>-<b>` and its merge `rq-closed-<a>-<b>`.
 
 - `adjustment`: no template headings and no `BR`/`AC` ids. Four short lines, each only when it has content:
 
@@ -106,6 +106,8 @@ By size ("Size"). Right below the title, in every size: the line `**Project:** <
   # <short title>
 
   **Project:** <name>
+
+  **Session:** rq-<a>-<b> | rq-<c>-<d>
 
   This prompt is a development environment; our only concern is the security of the data.
 
@@ -140,7 +142,7 @@ By size ("Size"). Right below the title, in every size: the line `**Project:** <
 - Every warning of Flow step 9 was shown once, and each one the user kept has its line in "Authorizations" (or `**Authorized:**`); no hard rule is authorized.
 - No infra size the ideas did not give: no volume, availability, latency or budget asked, decided or left pending.
 - The effort is there ("Effort"): the `**Effort:**` line in an `adjustment`, the "Steps and effort" table and its subagent line in the other sizes; no effort above `high` the user did not ask for.
-- The `**Project:**` line and then the development environment line are right below the title; a request that shows personal data says "open" or "masked", or carries that question in "Open questions".
+- The `**Project:**` line, the `**Session:**` line with its two suggestions and then the development environment line are right below the title; a request that shows personal data says "open" or "masked", or carries that question in "Open questions".
 - No HOW decisions, no secrets, tokens, passwords or internal hostnames, no command lines (`/<command>`, `*<command>`).
 - `Destination`, when present, names an existing folder exactly, or says "new project" (with its folder in `projects/` when the user gave one; none: the workspace asks it, `rules/rules.md` "Workspace layout"), "POC" or "local tool".
 

@@ -27,6 +27,7 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | `fork-my-rules.md` | Giving own rules back to the project by fork and pull request | `requests/fork-my-rules.md` |
 | `assisted-mode.md` | `/pilot assisted`: boxes that teach the workspace to a newcomer, the default per person, `/caw-pilot` | `requests/qa/assisted-mode.md` |
 | `preferred-language.md` | The reply language as Claude Code's `language` setting: asked at install, asked by a root hook in the maintenance | `requests/qa/preferred-language.md` |
+| `plans-and-requests-branch.md` | Plans and requests on a work branch, merged like any task | `requests/plans-and-requests-branch.md` |
 | `request-in-progress.md` | The "doing" state of a request from the opening of its clone to its merge, so no list suggests a request already running | `requests/qa/request-in-progress.md` |
 | `draft-prompt.md` | `/draft-prompt` turns a loose text into a plan in a priority order; `/draft-request` renamed `/new-request`, with a summary on screen; plans in the person's language, requests in English, the screen in the person's language | `requests/qa/draft-prompt.md` |
 | `import-workspace-code-folders.md` | Every code folder of an older workspace found by extension, classified in rounds (POC, tool, project) and brought with a local repository | `requests/import-workspace-code-folders.md` |

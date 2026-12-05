@@ -27,6 +27,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`). `main`, the tag and the GitHu
 - Step 6 of "Merge into developer" for a base that publishes to production: `developer` publishes nothing here.
 - The review of the product's skill: here `.claude/rules/review.md` (the same three questions, the same effort by
   base: `medium` into `developer`, `high` into `main`, and this repository's hard rules).
+- "The session name" and the renames of steps 10 and 11 of "Merge into developer" and "Release" and steps 8 and 14
+  of "Hotfix": the hook `session-title.py` and `session-rename.py` do not run here.
 - The product's "Hotfix" steps 1, 3, 9, 10, 12 and 13 (`aiwp-cmds.sh open --from-main`, `hotfix`, `hotfix-tag`,
   `hotfix-down`, the project's repos, the request in `qa/` marked pending): here "Hotfix", below, with plain git.
 

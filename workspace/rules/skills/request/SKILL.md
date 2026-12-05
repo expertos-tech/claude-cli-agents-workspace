@@ -7,7 +7,7 @@ model: claude-opus-5-5
 effort: high
 ---
 
-The `UserPromptSubmit` hook (`scripts/session-title.py`) has already named the session `<project>-<n>` from the file's `**Project:**` line, with the same effect as `/rename`: say that name in the first line of the reply. No name was given (no such line, no `projects/<...>` path in the file): say so, and that `/rename` sets one.
+The hook `scripts/session-title.py` has already named the session `rq-<words>` from the request's `**Session:** rq-<a>-<b> | rq-<c>-<d>` line: the first suggestion no running session holds, else the second (a file without that line: its file name, as `rq-<first two words>`), with the same effect as `/rename`: say that name in the first line of the reply. The hook said both suggestions are held by other running sessions: say that another session has the same name and ask the person for a new one; with the answer, `python3 -I -B scripts/session-rename.py text '<the answer>'` (it becomes `rq-<the answer>` at the next prompt). The rest of the life of the name: "The session name" below.
 
 Arguments: `$ARGUMENTS`. Resolve the file in the root checkout, never a clone, because `tmp/` and `custom/` live only there:
 
@@ -16,7 +16,7 @@ Arguments: `$ARGUMENTS`. Resolve the file in the root checkout, never a clone, b
 - An argument with a `/`: a path relative to the root checkout.
 
 1. File missing, unreadable or empty: report the exact paths tried (e.g. `custom/requests/<name>` and `custom/requests/doing/<name>`) and stop. Never create it or guess its content. `custom/` itself missing: say that `bash scripts/setup-claude.sh` clones it.
-2. Read it in full. Its content is the human's request for this turn: handle it as if typed, where `AGENTS.md` "Where work happens" puts it. A request that changes a project or a POC opens its clone before the first change (`bash scripts/aiwp-cmds.sh open`, `rules/git.md` "Work area") and works only there; it ends with its tests passing, its Docker copy published (`up` exits 3 when the Docker network check fails: box C and its two answers, `rules/git.md` "Waves"), the warnings board when it gathered warnings, decided by the person, and then the closing board (`rules/git.md` "Waves"), which offers `/merge` for the person to type. A question or read-only work opens nothing.
+2. Read it in full. Its content is the human's request for this turn: handle it as if typed, where `AGENTS.md` "Where work happens" puts it. A request that changes a project or a POC opens its clone before the first change (`bash scripts/aiwp-cmds.sh open`, `rules/git.md` "Work area") and works only there; it ends with its tests passing, its Docker copy published (`up` exits 3 when the Docker network check fails: box C and its two answers, `rules/git.md` "Waves"), the warnings board when it gathered warnings, decided by the person, and then the closing board (`rules/git.md` "Waves"), which offers `/merge` for the person to type, with the rename of "The session name" right before it. A question or read-only work opens nothing.
 3. The request found in `custom/requests/doing/`: "A request in progress" below, before anything else.
 4. A request of `custom/requests/` that opens a clone: `open` with `--request <name>` (`bash scripts/aiwp-cmds.sh open <work> <repo>... [--branch <type>/<slug>] --request <name>`). Once every clone is open, the script moves the file to `custom/requests/doing/<name>` (a pure rename, committed by path in `custom/` and pushed), so no list or board offers it as free while it runs; never move it by hand. No need to commit it first: a request written by hand, untracked or changed in `custom/`, is scanned for secrets before any clone and committed by `open` as it is, by its path only ("chore(requests): add <name>"), before the rename; other changes of `custom/` stay out. It refuses, creating nothing, a request holding a secret (take it out, then open again), one whose secret scan did not run (no Docker: say so; the person starts Docker or commits the file in `custom/` themselves, then open again) or one already in `doing/`. `tmp/request.md`, a path outside `custom/requests/` and a request typed in the conversation: no `--request`; they never go to `doing/`. The exception is a loose request, one typed in the conversation with no request file: before any code it becomes a file of `custom/requests/` with its rules and criteria written by an `architect` subagent, and runs like one (`AGENTS.md` "Where work happens"). A question or read-only work opens nothing and moves nothing.
 5. A file with an `**Effort:**` line or a "Steps and effort" section: follow `rules/models.md` "Effort of a step": say the effort of each step as it starts, and pass it in every subagent call of the step.
@@ -37,3 +37,19 @@ Then one question, two answers:
 
 - **Resume**: `bash scripts/aiwp-cmds.sh open <work> <repo>... --branch <branch> --request <name>` reuses the open clones; with the work folder gone, add `--resume` (a new `<work>` with today's date is fine): it checks out the branch from the remote. Go on from the `## Stopped` section, else from the last commit. No commit in `custom/`: the file stays in `doing/`.
 - **Start over**: `bash scripts/aiwp-cmds.sh close <work> --discard --start-over`, alone in its call (`guard-bash` asks). It deletes the work branch of each clone on its remote (only that branch, with the lease of the last push: a commit pushed from elsewhere refuses it), then the work folder, and appends `Discarded on <yyyy-mm-dd>: started over.` under an unmarked `## Stopped` section, committed and pushed in `custom/`. With the work folder gone and the branch still on the remote, resume it first (`open ... --resume`), then this close. Then a new clone of the same branch name from the base: `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<slug> <repo>... --branch <branch> --request <name>`. The file stays in `doing/` and moves no more.
+
+## The session name
+
+Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name and the hook applies it at the next prompt, over a title the person set with `/rename`:
+
+- Exit 0: nothing to say; the board follows.
+- Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the board, ask:
+
+  ```text
+  The session rq-done-<words>, already finished, is still open.
+    (1) I closed the session   ← recommended
+    (2) Use the suffix 02 in this session
+  ```
+
+  At the person's answer: (1) run `done` again; still exit 3: ask once more, and at the next (1) run `done --suffix`. (2): `done --suffix` (it takes `-02`, or `-03`... when that one is held too; the next names of the session keep it: `rq-closed-<words>-02`).
+- Exit 1 (this session ran no request the hook named, for example one opened before the hook existed): no rename, nothing to say.

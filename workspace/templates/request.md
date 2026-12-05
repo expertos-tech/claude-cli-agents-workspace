@@ -1,6 +1,8 @@
 # Functional request
 
-**Project:** the repository folder name in `projects/` (for example `billing-api`), or the POC name. It names the session that runs the request: `<name>-<n>`.
+**Project:** the repository folder name in `projects/` (for example `billing-api`), or the POC name.
+
+**Session:** rq-<a>-<b> | rq-<c>-<d>: two suggestions for the name of the session that runs the request, each `rq-` and two words (for example `rq-login-sso | rq-sso-session`). `/request` takes the first one no running session holds, else the second; without this line, the first words of the file name.
 
 This prompt is a development environment; our only concern is the security of the data.
 

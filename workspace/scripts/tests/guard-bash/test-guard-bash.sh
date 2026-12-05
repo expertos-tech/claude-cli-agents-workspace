@@ -832,6 +832,8 @@ chmod 777 /nonexistent-dir-for-guard-bash/x
 bash scripts/pilot-mode.sh set auto
 bash scripts/pilot-mode.sh set assisted
 bash scripts/pilot-mode.sh show
+python3 -I -B scripts/session-rename.py done --suffix
+python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'
 CASES
   hook_in "ls | xargs chmod u+w" "$ws/tmp/work/y" "$ws"
   silent "xargs in a writable folder is silent"

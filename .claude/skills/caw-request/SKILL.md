@@ -15,7 +15,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- The session name from the `**Project:**` line (the `session-title.py` hook does not run here).
+- The session name: the paragraph of the hook at the top and "The session name" (the hook `session-title.py` and
+  `session-rename.py` do not run here).
 - Resolving a bare name only in `custom/requests/` and `custom/requests/doing/`: here the lookup is the one of "CAW
   rules".
 - `custom/` and its commit and push; the move to `doing/` after the clones open (here `start` moves it before, "CAW

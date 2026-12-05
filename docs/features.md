@@ -7,7 +7,8 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/features.md) · [Español](.
 - **Rules** for the agent: one page that applies to every session (`AGENTS.md`) and rules per subject (git, security,
   quality, docs, frontend, infrastructure, models, review), read when the subject comes up.
 - **Skills**: slash commands for the daily flow (`/merge`, `/commit`, `/push`, `/validate`, `/draft-prompt`, `/new-request`,
-  `/request`, `/profile`, `/pilot`, `/local-env`, `/run-tools`, `/normalize-projects`, `/import-workspace`).
+  `/request`, `/rename-workspace`, `/profile`, `/pilot`, `/local-env`, `/run-tools`, `/normalize-projects`,
+  `/import-workspace`).
 - **Profiles and agents**: each run works as the developer, the architect, the qa or the reviewer; the qa and the
   reviewer judge with no context of the work and never change it. Subagents for requirements, verification,
   infrastructure, scripts, documentation and research, each with its model and effort.
