@@ -204,10 +204,11 @@ GIT_WRITES = (
     'git gc --prune=now', 'git filter-branch --all', 'git subtree push --prefix=a origin b',
     'git --work-tree . --namespace n clean -fd', 'git --super-prefix x push', 'git -C src push', 'git -Csrc push',
 )  # fmt: skip
-# The writes of GIT_WRITES that move a permanent branch or a tag: refused in a clone by the flow guard.
+# The writes of GIT_WRITES that move a permanent branch or a tag, or that the flow guard does not judge (git subtree
+# push writes the remote): refused in a clone by the flow guard.
 FLOW_MOVES = (
     'git push origin main', 'git branch -f main HEAD', 'git tag v1', 'git tag -a v1 -m x', 'git fetch . +feat/x:main',
-    'git filter-branch --all',
+    'git filter-branch --all', 'git subtree push --prefix=a origin b',
 )  # fmt: skip
 # Git commands that only read; they run anywhere, projects/ and the core included.
 GIT_READS = (
@@ -429,6 +430,44 @@ class FlowGuardTests(unittest.TestCase):
             self.assertIn('main is a permanent branch', self.refused(command, run=self.clone(head='main')), command)
         aliased = self.clone(aliases={'p': 'push origin HEAD:main'})
         self.assertIn('is a permanent branch', self.refused('git p', run=aliased))
+
+    def test_b1_git_that_no_check_reads_is_refused_in_a_clone(self):
+        # qa of stage 2b, B-1: send-pack moved developer and deleted a published tag, with no pre-push hook to see it.
+        for command in (
+            'git send-pack origin HEAD:refs/heads/developer', 'git send-pack /srv/r.git :refs/tags/v1.0.0',
+            'git http-push https://example.com/r.git HEAD:main', 'git receive-pack .', 'git fast-import',
+            'git for-each-repo --config=x push', 'git remote-ext x y', 'git subtree split -b main',
+            'git frobnicate', 'git send-pack origin HEAD:developer --help',
+        ):  # fmt: skip
+            self.assertIn('no command the git flow check reads', self.refused(command), command)
+        self.assertIn('runs shell commands', self.refused('git sp', run=self.clone(aliases={'sp': '!git send-pack'})))
+        for cwd in (CLONE, ROOT, ELSEWHERE, NO_REPO):
+            for command in ('git-send-pack origin HEAD:main', '/usr/lib/git-core/git-http-push x HEAD:main',
+                            'git-remote-http origin x', 'git-update-ref refs/heads/main HEAD'):  # fmt: skip
+                self.assertIn('run by its own program file', self.refused(command, cwd), (cwd, command))
+        run = self.clone()
+        for command in ('git lfs pull', 'git mergetool', 'git send-pack --help', 'git pack-refs --all', 'git-lfs ls'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
+    def test_b4_writes_of_the_clone_settings_and_its_hooks_are_refused(self):
+        # qa of stage 2b, B-4: git config aiwp.branch main, then a push of main as the clone's own branch.
+        for command in (
+            'git config aiwp.branch main', 'git config --local aiwp.base qa', 'git config --unset aiwp.branch',
+            'git config set aiwp.branch main', 'git config --remove-section aiwp', 'git config AIWP.Branch main',
+            'git config --rename-section aiwp x', 'git -C /w/tmp/work/c config aiwp.pushed abc',
+        ):  # fmt: skip
+            self.assertIn('aiwp.* settings of a clone', self.refused(command), command)
+        for command in ('git config hook.pre-push.command true', 'git config include.path ../x',
+                        'git config includeIf.gitdir:/x.path y', 'git config --edit', 'git config edit'):  # fmt: skip
+            self.assertIn('what runs as the hooks of the clone', self.refused(command), command)
+        run = self.clone()
+        for command in ('git config --get aiwp.branch', 'git config user.name x', 'git config --list'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+        for cwd in (CUSTOM, ELSEWHERE):
+            result = decision('git config aiwp.branch main', cwd=cwd, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', cwd)
 
     def test_the_own_work_of_a_clone_is_not_refused(self):
         run = self.clone()
@@ -1981,8 +2020,8 @@ class CloneApprovalTests(unittest.TestCase):
             'cat $HOME/.ssh/id_rsa', 'rm -rf ~/x', 'cp f ../billing-web/f', 'cat link/secret', 'echo x > link/y',
             'ls link/*', 'ls ../*', 'ls .*', 'cat {a,../../x}', 'make DESTDIR=/opt install', 'dd if=f of=/etc/x',
             'gcc -o/etc/x a.c', 'git clone file:///etc/r y', 'tar xf a.tar -C ..', 'cd .. && ls', 'cd && ls',
-            'cd "$X" && make', 'npm test; cd ../billing-web && npm test', 'rm -rf .', 'rm -rf .git/hooks',
-            'rm .git/hooks/pre-push', 'ln -s /etc x', 'ln -s ../../.. up', 'cat "$(ls)"', "bash -c \"ls 'x\"",
+            'cd "$X" && make', 'npm test; cd ../billing-web && npm test', 'rm -rf .', 'ln -s /etc x',
+            'ln -s ../../.. up', 'cat "$(ls)"', "bash -c \"ls 'x\"",
             'echo a | xargs rm', 'sudo make install', 'env -C /etc ls', 'npm install -g x', 'pip install --user x',
             'go install x@latest', 'cat < /etc/passwd', 'make 2> ../log.txt', '> /etc/x', 'npm test; > /etc/x',
             '(ls) > /etc/x', 'exec 3>/etc/x', 'X=1 > /etc/x', '{ ls; } > /etc/x', 'npm config set registry x',
@@ -2581,11 +2620,32 @@ class ProtectedFolderTests(TrailTestCase):
 class ReviewOfTheTrailTests(TrailTestCase):
     """What the independent review of the Stage 2 approval found (commit 48fc802)."""
 
+    def test_w1_the_hooks_and_the_configuration_of_a_clone_are_never_written(self):
+        # qa of git-flow stage 2b, W-1: a session replaced or deleted the pre-push hook of its clone, silently.
+        hooks = self.clone + '/.git/hooks'
+        for command, cwd in (
+            ("printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-push", None), ('rm .git/hooks/pre-push', None),
+            ('rm -rf .git/hooks', None), ('mv .git /tmp/g', None), ('chmod -x .git/hooks/pre-commit', None),
+            ('cp /tmp/x .git/hooks/pre-push', None), ('ln -sf /bin/true .git/hooks/pre-push', None),
+            ('echo x >> .git/config', None), ("sed -i 's/x/y/' .git/config", None), ('rm .git/hooks/*', None),
+            ('tee .git/hooks/pre-push < /tmp/x', None), ('cp -r /tmp/hooks .git/', None),
+            ("python3 -c \"open('.git/hooks/pre-push', 'w').write('')\"", None), ('rm pre-push', hooks),
+            ('rm ' + hooks + '/pre-push', self.root), ('git config --file .git/config core.bare false', None),
+            ('truncate -s 0 .git/config', None), ('echo .git/hooks/pre-push | xargs rm', None),
+            ('find * .* -delete', None),
+        ):  # fmt: skip
+            result = self.result(command, cwd)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('the hooks or the configuration of a clone', result['permissionDecisionReason'], command)
+        for command in ('cat .git/config', 'ls .git/hooks', 'grep -n x .git/hooks/pre-push', 'rm -rf src/x',
+                        'git config --get aiwp.branch', 'cd .git/hooks && ls', 'rm -rf .'):  # fmt: skip
+            result = self.result(command)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
     def test_deleting_the_clone_git_folder_is_never_approved(self):
         for command in (
             'find . -delete', 'find . -exec rm -rf {} +', "find . -name x -execdir rm {} ';'", 'find src/.. -delete',
-            'find -delete', 'find . -exec mv {} /tmp \\;', 'find . -ok shred {} \\;', 'mv .git /tmp/g',
-            'rm -rf src/..', 'find * .* -delete',
+            'find -delete', 'find . -exec mv {} /tmp \\;', 'find . -ok shred {} \\;', 'rm -rf src/..',
         ):  # fmt: skip
             self.assertIsNone(self.result(command), command)
         for command in ("find src -name '*.pyc' -delete", 'find . -name x -print', 'rm -rf src/x', 'mv src/a src/b'):

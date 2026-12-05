@@ -180,13 +180,16 @@ Git hooks of a clone (written by open; never part of any repo):
                              branch is refused.
   pre-push                   reads every ref line first. Inside a Claude Code session (the flow locks): refuses, before
                              any scan, every ref but the clone's own branch (refs/heads/<branch>, its deletion
-                             included): a permanent branch, a tag, another branch or any other ref. Always: for each
-                             pushed sha, takes the commits the remote does not have (git ls-remote) and refuses one
-                             that adds or renames to .env or local.settings.json (merges included) and a secret found
-                             by gitleaks. Docker down or the remote unreadable: the push is refused, the commit stays
-                             in the clone.
-  The flow locks hold for a command run inside a Claude Code session; outside one they are skipped at once, and the
-  scans still run.
+                             included): a permanent branch, a tag, another branch or any other ref. A permanent branch
+                             or a tag is refused whatever the clone's configuration names as its own branch, read
+                             from the clone's configuration file only and always a work branch of the flow. Always:
+                             for each pushed sha, takes the commits the remote does not have (git ls-remote) and
+                             refuses one that adds or renames to .env or local.settings.json (merges included) and a
+                             secret found by gitleaks. Docker down or the remote unreadable: the push is refused, the
+                             commit stays in the clone.
+  The flow locks hold for a command run inside a Claude Code session: CLAUDECODE set, or Claude Code among the
+  processes above it (python3 -I scripts/git-flow.py session; when that test cannot answer, they hold); outside one
+  they are skipped, and the scans still run.
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
@@ -230,13 +233,19 @@ flow() {
   python3 -I "$root/scripts/git-flow.py" "$@"
 }
 
-# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session (CLAUDECODE
-# set) and the human did not release it (GIT_GATE_OVERRIDE=human). Outside a session the hooks skip the locks at once
-# (BR-6), and the scans still run. A ! command the human types inside a session also has CLAUDECODE=1 (tested in a
-# pty on Claude Code 2.1.337), so only the release tells the human apart; the guard denies the session ever setting
-# it (stage 2b of git-flow), and no refusal names it.
+# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session and the human
+# did not release it (GIT_GATE_OVERRIDE=human). From a session: CLAUDECODE set, or Claude Code among the processes
+# above the hook (python3 -I scripts/git-flow.py session, the one test the facade shares), so a process the session
+# starts with CLAUDECODE removed is still one; when that test cannot answer, the locks hold. Outside a session the
+# hooks skip the locks (BR-6), and the scans still run. A ! command the human types inside a session also comes from
+# it (tested in a pty on Claude Code 2.1.337), so only the release tells the human apart; the guard denies the
+# session ever setting it (stage 2b of git-flow), and no refusal names it.
 flow_locks_apply() {
-  [ -n "${CLAUDECODE:-}" ] && [ "${GIT_GATE_OVERRIDE:-}" != human ]
+  local rc=0
+  [ "${GIT_GATE_OVERRIDE:-}" != human ] || return 1
+  [ -z "${CLAUDECODE:-}" ] || return 0
+  flow session >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
 }
 
 # Prints the physical path of a folder, or fails.
@@ -423,15 +432,12 @@ cmd_prepush() {
 }
 
 # The ref lock of pre-push inside a session: returns 0 for the clone's own branch (its deletion included), else prints
-# why and returns 1. A permanent branch or a tag: the reason of git-flow.py check-ref; any other ref: only the own
-# branch leaves a clone.
+# why and returns 1. git-flow.py check-ref judges every ref first, so a permanent branch or a tag never passes, whatever
+# the clone's configuration says; the own branch is aiwp.branch of the clone's own configuration file (--local: no -c
+# or GIT_CONFIG_* of the command reaches it), and only when git-flow.py type gives it a work-branch type (never
+# permanent). Any other ref: only the own branch leaves a clone.
 prepush_ref_allowed() {
-  local clone="$1" ref="$2" old="$3" new="$4" branch why
-  branch="$(git -C "$clone" config --get aiwp.branch)" || {
-    echo "aiwp: refused: not a clone made by open, so it has no branch of its own to push" >&2
-    return 1
-  }
-  [ "$ref" != "refs/heads/$branch" ] || return 0
+  local clone="$1" ref="$2" old="$3" new="$4" branch why kind
   if ! why="$(flow check-ref "$ref" "$old" "$new" 2>&1 >/dev/null)"; then
     case "$ref" in
       refs/heads/*) echo "aiwp: refused: a clone never pushes to ${ref#refs/heads/}: ${why#refused: }" >&2 ;;
@@ -439,21 +445,34 @@ prepush_ref_allowed() {
     esac
     return 1
   fi
+  branch="$(git -C "$clone" config --local --get aiwp.branch)" || {
+    echo "aiwp: refused: not a clone made by open, so it has no branch of its own to push" >&2
+    return 1
+  }
+  kind="$(flow type "$branch" 2>/dev/null)" || kind=""
+  case "$kind" in
+    "" | permanent)
+      echo "aiwp: refused: the clone's own branch ($branch) is no work branch of the flow, so nothing leaves; open a clone with bash scripts/aiwp-cmds.sh open" >&2
+      return 1
+      ;;
+  esac
+  [ "$ref" != "refs/heads/$branch" ] || return 0
   echo "aiwp: refused: a clone pushes only its own branch $branch, never $ref; another branch is another clone (bash scripts/aiwp-cmds.sh open)" >&2
   return 1
 }
 
 # pre-commit, the commit lock of the flow inside a session (flow_locks_apply): the commit is on the clone's branch
 # (aiwp.branch; a rebase of it, whose HEAD is detached, included) and git-flow.py check-commit accepts that branch on the
-# base the clone recorded (aiwp.base). Outside a session it returns at once.
+# base the clone recorded (aiwp.base), both read from the clone's own configuration file. Outside a session it returns
+# at once.
 cmd_precommit() {
   local clone="$1" branch base current head_name why
   flow_locks_apply || return 0
-  branch="$(git -C "$clone" config --get aiwp.branch)" || {
+  branch="$(git -C "$clone" config --local --get aiwp.branch)" || {
     echo "aiwp: refused: not a clone made by open: commit in a clone of bash scripts/aiwp-cmds.sh open" >&2
     return 1
   }
-  base="$(git -C "$clone" config --get aiwp.base)" || {
+  base="$(git -C "$clone" config --local --get aiwp.base)" || {
     echo "aiwp: refused: the clone records no base: open it again (bash scripts/aiwp-cmds.sh open)" >&2
     return 1
   }

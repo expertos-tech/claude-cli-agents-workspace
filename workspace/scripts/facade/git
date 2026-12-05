@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # The git facade of the git flow (git-flow BR-5, BR-6, BR-7). It is on the PATH only through Claude Code's
 # environment: scripts/setup-claude.sh, the SessionStart hook, writes this folder first on PATH into CLAUDE_ENV_FILE.
-# Inside a session (CLAUDECODE set) and without the person's release, it asks scripts/guard_flow.py facade, which
-# refuses, in a clone of tmp/work/, a git command that would move a permanent branch (developer, qa, main) or a tag, or
-# run without the clone's hooks (python3 -I -B scripts/guard_flow.py --help); otherwise, and for everything else, it
-# runs the real git: the first git on PATH that is not this file nor another facade folder, never itself. Outside a
-# session it is a pure pass-through. No lock depends only on it: the guard and the hooks of the clone hold the same.
+# Without the person's release it asks scripts/guard_flow.py facade, which, for a command from a session (CLAUDECODE
+# set, or Claude Code among the processes above it: python3 -I scripts/git-flow.py session), refuses in a clone of
+# tmp/work/ a git command that would move a permanent branch (developer, qa, main) or a tag, write a remote or a ref it
+# cannot judge, or run without the clone's hooks (python3 -I -B scripts/guard_flow.py --help); otherwise, and for
+# everything else, it runs the real git: the first git on PATH that is not this file nor another facade folder, never
+# itself. Outside a session it changes nothing. No lock depends only on it: the guard and the hooks of the clone hold
+# the same.
 # Its options are git's (git --help passes through).
 # Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), or the check could not run; 127 no git.
 set -uo pipefail
@@ -27,7 +29,7 @@ for entry in "${entries[@]}"; do
 done
 [ -n "$real" ] || { echo "git: not found on PATH (the git facade of $here skips itself)" >&2; exit 127; }
 
-if [ -z "${CLAUDECODE:-}" ] || [ "${GIT_GATE_OVERRIDE:-}" = human ]; then
+if [ "${GIT_GATE_OVERRIDE:-}" = human ]; then
   exec "$real" "$@"
 fi
 python3 -I -B "$here/../guard_flow.py" facade "$real" "$@" </dev/null

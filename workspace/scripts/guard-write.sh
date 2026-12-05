@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Claude Code PreToolUse hook for Write, Edit and NotebookEdit (git-flow BR-7, AC-4): refuses content that names the
+# Claude Code PreToolUse hook for Write, Edit and NotebookEdit (git-flow BR-7, AC-4): refuses a path inside a .git
+# folder (the hooks and the configuration of a clone hold the locks of the git flow), and content that names the
 # variable reserved to the checks of the git flow, which a session never sets, passes on or writes into a file that a
 # later command reads (an env file, a profile, a configuration, a script). The decision logic lives in guard_flow.py,
 # next to this file.
@@ -11,6 +12,8 @@ usage() {
 Usage: scripts/guard-write.sh [--help]
 
 PreToolUse hook (matcher: Write|Edit|NotebookEdit). Reads the hook JSON on stdin.
+  deny  a file_path or notebook_path inside a .git folder, or a .git file, as given or with its links resolved: the
+        hooks, the configuration and the refs of a repository, written only by git and the scripts of the git flow.
   deny  content written by Write (content), Edit (new_string), MultiEdit (each new_string) or NotebookEdit
         (new_source) that names the variable reserved to the checks of the git flow, in any spelling the text shows:
         its words in any case, with quotes, escapes, spaces or a concatenation between them; and an edit that

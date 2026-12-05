@@ -223,6 +223,95 @@ class TestUsage(Base):
             self.assertTrue(err.startswith('error: '), err)
 
 
+class TestSession(unittest.TestCase):
+    """The one test of whether a command comes from a Claude Code session (B-3 of the qa of stage 2b): CLAUDECODE, or
+    Claude Code among the processes above the caller, whatever the environment says."""
+
+    @staticmethod
+    def tree(*processes):
+        """A reader of a process tree: processes are (pid, parent, comm, args[, exe])."""
+        table = {p[0]: (p[1], p[2], list(p[3]), p[4] if len(p) > 4 else '') for p in processes}
+        return table.get
+
+    def test_claudecode_or_an_ancestor(self):
+        shell = (30, 20, 'bash', ['bash'])
+        for claude in (
+            (20, 10, 'claude', ['claude', '--resume', 'x']),
+            (20, 10, '2.1.337', ['/opt/x/2.1.337'], '/home/u/.local/share/claude/versions/2.1.337'),
+            (20, 10, 'node', ['node', '/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js']),
+            (20, 10, 'MainThread', ['/usr/local/bin/claude']),
+        ):  # fmt: skip
+            read = self.tree(shell, claude, (10, 1, 'systemd', ['systemd']))
+            self.assertIn('is Claude Code', gf.session_reason({}, pid=30, read=read), claude)
+        self.assertEqual(gf.session_reason({'CLAUDECODE': '1'}, pid=30, read=self.tree()), 'CLAUDECODE is set')
+
+    def test_a_terminal_has_no_claude_above_it(self):
+        for tree in (
+            [(30, 20, 'bash', ['bash']), (20, 10, 'tmux', ['tmux']), (10, 1, 'systemd', ['systemd'])],
+            [(30, 20, 'bash', ['bash', '-c', 'echo /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js claude'])],
+            [(30, 20, 'node', ['node', '-e', 'require("/@anthropic-ai/claude-code/cli.js")']), (20, 30, 'b', ['b'])],
+            [(30, 1, 'node', ['node', '--require=/x/@anthropic-ai/claude-code/cli.js', 'app.js'])],
+            [(30, 1, 'claudette', ['claudette'])],
+        ):  # fmt: skip
+            self.assertEqual(gf.session_reason({}, pid=30, read=self.tree(*tree)), '', tree)
+        self.assertEqual(gf.session_reason({'CLAUDECODE': ''}, pid=1, read=self.tree()), '')
+        many = [(pid, pid + 1, 'bash', ['bash']) for pid in range(2, 200)] + [(200, 1, 'claude', ['claude'])]
+        self.assertEqual(gf.session_reason({}, pid=2, read=self.tree(*many)), '', 'past the depth it reads')
+
+    def test_the_command(self):
+        tree = self.tree((30, 20, 'bash', ['bash']), (20, 1, 'claude', ['claude']))
+        for env, read, code, said in (
+            ({}, tree, gf.EXIT_OK, 'session: process 20 (claude) is Claude Code'),
+            ({}, self.tree(), gf.EXIT_REFUSED, 'no session'),
+            ({'CLAUDECODE': '1'}, self.tree(), gf.EXIT_OK, 'session: CLAUDECODE is set'),
+        ):
+            with mock.patch.object(gf.os, 'getppid', return_value=30), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(gf.cmd_session(env, read), code)
+            self.assertEqual(out.getvalue().strip(), said)
+
+        def broken(pid):
+            """A reader that fails."""
+            raise ValueError(pid)
+
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(gf.cmd_session({}, broken), gf.EXIT_OK)
+        self.assertIn('cannot tell', out.getvalue())
+        with mock.patch.object(gf, 'cmd_session', return_value=gf.EXIT_REFUSED) as called:
+            self.assertEqual(gf.main(['session']), gf.EXIT_REFUSED)
+        called.assert_called_once_with()
+        with mock.patch.object(gf, 'load_flow', side_effect=AssertionError('the table is never read')):
+            with contextlib.redirect_stdout(io.StringIO()):
+                gf.main(['session'])
+
+    def test_the_readers(self):
+        info = gf.proc_info(os.getpid()) if os.path.isdir('/proc/self') else None
+        if info is not None:
+            self.assertEqual(info[0], os.getppid())
+            self.assertTrue(info[2])
+        self.assertIsNone(gf.proc_info(-1))
+        answers = {'ppid=': Completed(0, '  41 /Applications/Claude Code.app/claude\n'), 'args=': Completed(0, 'a b\n')}
+
+        def ps(cmd, **kwargs):
+            """A fake ps: answers by the field it asks."""
+            return next(answer for field, answer in answers.items() if field in cmd)
+
+        self.assertEqual(gf.ps_info(7, run=ps), (41, '/Applications/Claude Code.app/claude', ['a', 'b'], ''))
+        answers['ppid='] = Completed(1, '')
+        self.assertIsNone(gf.ps_info(7, run=ps))
+        self.assertIsNone(gf.ps_info(7, run=mock.Mock(side_effect=OSError)))
+        with mock.patch.object(gf.os.path, 'isdir', return_value=False), mock.patch.object(gf, 'ps_info') as fake:
+            gf.process_info(7)
+        fake.assert_called_once_with(7)
+
+
+class Completed:
+    """What a fake run answers: an exit code and a stdout."""
+
+    def __init__(self, returncode, stdout):
+        """Keeps the answer."""
+        self.returncode, self.stdout = returncode, stdout
+
+
 class TestType(Base):
     """The type comes from the name only."""
 

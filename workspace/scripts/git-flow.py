@@ -1,7 +1,8 @@
 """The git flow developer -> qa -> main, read from its one source of truth, scripts/git-flow.json: the type of a branch
 by its name, the permanent branch it starts from and enters, the commit it starts from, and the three locks of the
-flow (creation, commit, merge), plus the check of a direct move of a ref. Rules and skills cite `table`; scripts and
-hooks ask the other commands; nothing copies the table.
+flow (creation, commit, merge), plus the check of a direct move of a ref and the one test of whether a command comes
+from a Claude Code session. Rules and skills cite `table`; scripts and hooks ask the other commands; nothing copies the
+table.
 
 Usage: python3 -I scripts/git-flow.py type <branch>
        python3 -I scripts/git-flow.py base [--repo <path> [--remote <name>]] <branch>
@@ -12,6 +13,7 @@ Usage: python3 -I scripts/git-flow.py type <branch>
        python3 -I scripts/git-flow.py check-merge --repo <path> [--remote <name>] <branch> <destination>
        python3 -I scripts/git-flow.py check-ref <ref> <old-sha> <new-sha>
        python3 -I scripts/git-flow.py table
+       python3 -I scripts/git-flow.py session
        python3 -I scripts/git-flow.py --help
 
 The permanent branches are developer, qa and main (master is protected like one). The type of any other branch comes
@@ -53,10 +55,18 @@ check-ref <ref> <old-sha> <new-sha>
                      refused; creating a tag is refused (only the flow tags); moving or deleting a tag is always
                      refused (a published tag never moves). Any other branch or ref is allowed.
 table                Prints the table of the flow in Markdown, for rules and skills to cite.
+session              Whether the caller comes from a Claude Code session, the one test the git facade and the hooks
+                     of the clones share: CLAUDECODE is set, or a process above the caller (its parent, the parent of
+                     that one, and on) is Claude Code: named claude (its command name or the program it runs), its
+                     native build (.../claude/versions/<version>), or a program running @anthropic-ai/claude-code.
+                     So a process the session starts with CLAUDECODE removed still comes from it; a terminal outside
+                     Claude Code has no such process above it. Read from /proc on Linux, from ps elsewhere. Prints
+                     "session: <why>" and exits 0, or "no session" and exits 1; when it cannot tell (an internal
+                     failure) it prints why and exits 0, so the locks hold. It never reads the table.
 
 Exit codes: 0 allowed, or the answer printed; 1 refused, one line on stderr saying why and what to do instead (also
 a source of truth that cannot be read, or a git that fails); 2 usage error (a --repo that is not a git repository
-included).
+included). session: 0 a session (or it cannot tell), 1 none.
 Example: python3 -I scripts/git-flow.py start --repo tmp/work/2026-12-05-login/billing-api fix-qa/login-null
          python3 -I scripts/git-flow.py check-ref refs/tags/v1.2.0 0000000000000000000000000000000000000000 \\
              4b825dc642cb6eb9a060e54bf8d69288fbee4904
@@ -78,6 +88,14 @@ SHA_RE = re.compile(r'[0-9a-f]{4,64}')
 GIT_TIMEOUT = 120
 TYPE_KEYS = ('name', 'pattern', 'base', 'start', 'destination', 'created_by', 'creator')
 STARTS = ('tip', 'last-version')
+# The session test: how far up the process tree it looks, and how Claude Code shows in it.
+MAX_ANCESTORS = 64
+CLAUDE_NAME = 'claude'
+CLAUDE_PACKAGE = '/@anthropic-ai/claude-code/'
+JS_RUNTIMES = ('node', 'nodejs', 'bun', 'deno')
+SCRIPT_FILE = re.compile(r'[^\s\'"()`;=-][^\s\'"()`;]*\.[cm]?js')
+CLAUDE_BUILD = '/claude/versions/'
+PS_TIMEOUT = 5
 
 
 class Refused(Exception):
@@ -441,6 +459,92 @@ def cmd_table(flow, args):
     return EXIT_OK
 
 
+# --- The session test -----------------------------------------------------------------------------------------------
+
+
+def is_claude(comm, args, exe=''):
+    """True when a process is Claude Code: its command name or the program it runs is claude, its executable is the
+    native build (.../claude/versions/<version>), or a JavaScript runtime runs a file of the package (node
+    .../@anthropic-ai/claude-code/cli.js). Text a shell runs (-c) that names the package is no process of it."""
+    program = os.path.basename(args[0]) if args else ''
+    if CLAUDE_NAME in (os.path.basename(comm), program) or CLAUDE_BUILD in exe:
+        return True
+    runtime = (os.path.basename(comm), program)
+    return any(name.startswith(JS_RUNTIMES) for name in runtime) and any(
+        CLAUDE_PACKAGE in arg and SCRIPT_FILE.fullmatch(arg) for arg in args[1:]
+    )
+
+
+def proc_info(pid):
+    """(parent pid, command name, arguments, executable) of a process read from /proc (Linux), or None."""
+    try:
+        with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as handle:
+            stat = handle.read()
+        with open(f'/proc/{pid}/cmdline', 'rb') as handle:
+            args = [arg.decode('utf-8', 'replace') for arg in handle.read().split(b'\0') if arg]
+    except OSError:
+        return None
+    comm, _, rest = stat[stat.find('(') + 1 :].rpartition(')')
+    fields = rest.split()
+    if len(fields) < 2 or not fields[1].isdigit():
+        return None
+    try:
+        exe = os.readlink(f'/proc/{pid}/exe')
+    except OSError:
+        exe = ''
+    return int(fields[1]), comm, args, exe
+
+
+def ps_info(pid, run=subprocess.run):
+    """(parent pid, command name, arguments, '') of a process read with ps (macOS and other systems), or None."""
+    try:
+        head = run(['ps', '-o', 'ppid=', '-o', 'comm=', '-p', str(pid)], capture_output=True, text=True,
+                   check=False, timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+        line = run(['ps', '-o', 'args=', '-p', str(pid)], capture_output=True, text=True, check=False,
+                   timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parent, _, comm = head.stdout.strip().partition(' ')
+    if head.returncode != 0 or not parent.isdigit():
+        return None
+    return int(parent), comm.strip(), line.stdout.split(), ''
+
+
+def process_info(pid):
+    """(parent pid, command name, arguments, executable) of a process, or None when it cannot be read."""
+    return proc_info(pid) if os.path.isdir('/proc/self') else ps_info(pid)
+
+
+def session_reason(env, pid=None, read=process_info):
+    """Why the caller comes from a Claude Code session ('' when it does not): CLAUDECODE is set, or a process above
+    pid (default: the caller of this process) is Claude Code. The walk stops at pid 1, a loop or a process it cannot
+    read."""
+    if env.get('CLAUDECODE'):
+        return 'CLAUDECODE is set'
+    pid, seen = (os.getppid() if pid is None else pid), set()
+    while pid > 1 and pid not in seen and len(seen) < MAX_ANCESTORS:
+        seen.add(pid)
+        info = read(pid)
+        if info is None:
+            break
+        parent, comm, args, exe = info
+        if is_claude(comm, args, exe):
+            return f'process {pid} ({os.path.basename(comm) or "?"}) is Claude Code'
+        pid = parent
+    return ''
+
+
+def cmd_session(env=None, read=process_info):
+    """Prints whether the caller comes from a Claude Code session; returns 0 (a session, or it cannot tell) or 1."""
+    try:
+        reason = session_reason(os.environ if env is None else env, read=read)
+    except Exception as error:  # noqa: BLE001 - whatever fails, the locks must hold
+        print(f'session: cannot tell ({type(error).__name__}), the locks hold')
+        return EXIT_OK
+    print(f'session: {reason}' if reason else 'no session')
+    return EXIT_OK if reason else EXIT_REFUSED
+
+
 def parse_args(argv):
     """The parsed command line."""
     parser = Parser(prog='git-flow.py', add_help=False)
@@ -486,6 +590,8 @@ def main(argv=None, flow_file=FLOW_FILE):
     if not argv or argv[0] in ('--help', '-h') or '--help' in argv[1:]:
         print(__doc__, file=sys.stdout if argv else sys.stderr)
         return EXIT_OK if argv else EXIT_USAGE
+    if argv == ['session']:
+        return cmd_session()
     try:
         args = parse_args(argv)
         return COMMANDS[args.command](load_flow(flow_file), args)

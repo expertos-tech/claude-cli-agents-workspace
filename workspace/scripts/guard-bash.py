@@ -2526,11 +2526,77 @@ def runs_order_script(entry, root, alone=False):
     return name not in READERS or not alone or bool(entry['redirects'])
 
 
+# git-flow stage 2b: what a session never writes in a clone of tmp/work/, the files its hooks and their settings live
+# in; and git's own programs run by their file (git-send-pack), which the flow guard reads only as git <sub>.
+CLONE_GIT_FILES = (os.path.join('.git', 'hooks'), os.path.join('.git', 'config'))
+CLONE_GIT_REASON = (
+    'Refused: this line writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/, '
+    '.git/config), which hold the commit lock of the git flow and the scans before each push; only bash '
+    'scripts/aiwp-cmds.sh open writes them. Change the files of the clone and commit them.'
+)
+DASHED_GIT = {
+    'send-pack', 'http-push', 'receive-pack', 'update-ref', 'fast-import', 'push', 'for-each-repo', 'subtree', 'tag',
+    'branch', 'commit', 'merge', 'reset', 'rebase', 'fetch', 'pull', 'am', 'cherry-pick', 'revert', 'filter-branch',
+    'symbolic-ref', 'fetch-pack', 'http-fetch', 'config', 'checkout', 'switch', 'worktree',
+}  # fmt: skip
+DASHED_REASON = (
+    'Refused: {name} is git {sub} run by its own program file, which the checks of the git flow do not read; run it '
+    'as git {sub}.'
+)
+
+
+def dashed_git(entry):
+    """The (program, subcommand) of git's own program run by its file (git-send-pack, git-remote-http), or None."""
+    name = os.path.basename(entry['argv'][0])
+    sub = name[len('git-') :] if name.startswith('git-') else ''
+    return (name, sub) if sub in DASHED_GIT or sub.startswith('remote-') else None
+
+
+def clone_git_hit(entry, root):
+    """True when one command writes, moves or deletes the hooks or the configuration of a clone (CLONE_GIT_FILES), by
+    a path it names (read from its folder, links resolved; a wildcard that may match them included), a redirection, the
+    files xargs hands it, or interpreter code: any command but a reader and a git read counts as writing what it names.
+    Naming the clone's folder itself, or one above it, is not: the clone may go whole."""
+    argv, folder = entry['argv'], entry['folder']
+    name = os.path.basename(argv[0])
+    if entry['remote']:
+        return False
+    if name == 'git':
+        parts = git_parts(argv, entry['env'])
+        if git_reads(parts['sub'], parts['args']):
+            return False
+    found = touches(argv, entry['redirects'])
+    if entry['wrappers'] & {'xargs', 'parallel'} and (found or name in DELETERS | PLACERS | {'rm'}):
+        found += [('remove', word, ()) for word in fed_words(entry)]
+    if name not in READERS and not (name == 'find' and not any(a in FIND_WRITES for a in argv)):
+        for word in argv[1:]:
+            found += [('write', piece, ()) for piece in (word, word.partition('=')[2], word[2:]) if piece]
+    found += [('write', token, ()) for token in code_tokens(argv) if token]
+    for mode, word, sources in found:
+        place = word_place(word, folder, root, entry.get('vars'))
+        clone = clone_of(root, place[0]) if place else None
+        if clone is None:
+            continue
+        git_dir = os.path.join(clone, '.git')
+        if place[1] is None and place[0] != git_dir and not strictly_under(place[0], git_dir):
+            continue
+        if any(reaches_path(place, os.path.join(clone, files), mode, sources) for files in CLONE_GIT_FILES):
+            return True
+    return False
+
+
 def protection_verdict(entry, root, alone=False):
     """Returns ('deny', reason) for a command that gets around the person's merge order (BR-13): it changes the
-    session's variables, writes .history/merge-orders/ or runs the hook that writes it; ('ask', reason) for one that
-    deletes, moves or empties Grafana's data (BR-9), wherever it runs and whatever the rest of the line is; else
-    None. alone: the command is the only one of the line."""
+    session's variables, writes .history/merge-orders/ or runs the hook that writes it; for one that gets around the
+    locks of the git flow (stage 2b): git's own program run by its file (git-send-pack), or a write of the hooks or
+    the configuration of a clone (clone_git_hit); ('ask', reason) for one that deletes, moves or empties Grafana's data
+    (BR-9), wherever it runs and whatever the rest of the line is; else None. alone: the command is the only one of
+    the line."""
+    dashed = dashed_git(entry)
+    if dashed:
+        return 'deny', DASHED_REASON.format(name=dashed[0], sub=dashed[1])
+    if clone_git_hit(entry, root):
+        return 'deny', CLONE_GIT_REASON
     if session_change(entry):
         return 'deny', SESSION_REASON
     if runs_order_script(entry, root, alone):
@@ -3512,7 +3578,7 @@ def flow_verdict(parts, folder, root, run, switched):
         return None
     key = os.path.normpath(folder)
     reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key))
-    reason = FLOW.verdict(parts['sub'], parts['args'], reader)
+    reason = FLOW.verdict(parts['sub'], parts['args'], reader, line=True)
     moved = FLOW.switched_to(parts['sub'], parts['args'])
     if moved:
         switched[key] = moved

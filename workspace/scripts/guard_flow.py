@@ -4,14 +4,15 @@
 - scripts/guard-bash.py (PreToolUse, Bash) imports it: a line that names the variable reserved to the checks of the
   flow, in any spelling the line shows, is refused unless every command of the line only reads (names_release); git
   commit, push, merge and pull that skip the hooks (--no-verify, -n on commit) are refused anywhere (skips_hooks); in
-  a clone of tmp/work/, a git command that would move a permanent branch or a tag is refused (verdict).
-- scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: inside a
-  session it refuses at run time, in a clone of tmp/work/, the same moves the guard reads on the line, what a script
-  or an interpreter builds included; anywhere else, outside a session, or released by the person, it is a pure
-  pass-through.
-- scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: content that names that variable, or an
-  edit that completes its name in the file, is refused (a file a later command reads: an env file, a profile, a
-  script).
+  a clone of tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge,
+  is refused (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
+- scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
+  from a session (CLAUDECODE set, or Claude Code among the processes above it: git-flow.py session) it refuses at run
+  time, in a clone of tmp/work/, the same moves the guard reads on the line, what a script or an interpreter builds
+  included; anywhere else, outside a session, or released by the person, it is a pure pass-through.
+- scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
+  the configuration, the refs of a repository) is refused, and so is content that names that variable, or an edit
+  that completes its name in the file (a file a later command reads: an env file, a profile, a script).
 
 A move of a permanent branch (developer, qa, main, master) in a clone: a commit, merge, cherry-pick, revert, am, pull,
 rebase, reset to another commit or filter-branch while on it; git branch creating, forcing, renaming or copying it;
@@ -20,9 +21,12 @@ a fetch into it; a push to it (named, HEAD on it, no refspec on it, --all, --bra
 git tag creating or moving one, update-ref of refs/tags/*, a push of a tag (named, refs/tags/, --tags,
 --follow-tags, a deletion). Deleting a local branch or tag of a clone is not refused: the clone is disposable, open
 clears its tags, and the remote keeps the published ones. update-ref --stdin is refused (its refs are not on the
-line); a hooks folder set in a clone (git config core.hooksPath; -c core.hooksPath on a hooked command, by the
-facade) is refused. An alias of the repository is followed (a shell alias, !..., runs git again, through the facade).
-The reasons come from git-flow.py check-ref and never name the variable or suggest a way around the locks.
+line); a hooks folder set in a clone (git config core.hooksPath, hook.*, include.* or includeIf.*, git config --edit;
+-c core.hooksPath on a hooked command, by the facade) is refused. Default deny: a subcommand this module does not
+know to leave every branch and tag alone is refused in a clone (send-pack, http-push, receive-pack, fast-import,
+for-each-repo, subtree, the remote-* helpers, and any other), as is a shell alias (!...), whose commands it cannot
+read; an alias of the repository is followed. The reasons come from git-flow.py check-ref and never name the variable
+or suggest a way around the locks.
 
 Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...]
        python3 -I -B scripts/guard_flow.py write          (the hook JSON of Write, Edit or NotebookEdit on stdin)
@@ -76,6 +80,30 @@ CONFIG_HOOKS_REASON = (
     'core.hooksPath would take the hooks of the clone away, which hold the commit lock of the git flow and the scans '
     'before each push; keep the hooks open wrote'
 )
+CONFIG_HOOKS_OTHER_REASON = (
+    'this git config sets what runs as the hooks of the clone, or brings in configuration this check cannot read, '
+    'which could take away the commit lock of the git flow and the scans before each push; keep the configuration '
+    'open wrote'
+)
+CONFIG_CLONE_REASON = (
+    "the aiwp.* settings of a clone are written only by bash scripts/aiwp-cmds.sh open, and its hooks read the clone's "
+    'own branch and base there; work on the branch the clone was opened with'
+)
+SHELL_ALIAS_REASON = (
+    'the alias {sub} runs shell commands (!...) that this check cannot read in a clone; run the commands it stands for '
+    'directly'
+)
+ALIAS_DEPTH_REASON = 'the alias {sub} leads to more aliases than this check follows; run the git command it stands for'
+UNJUDGED_REASON = (
+    'git {sub} is no command the git flow check reads in a clone, so it could write a remote, a permanent branch or a '
+    'tag with no hook to see it; commit on the branch of the clone (its hooks push it) or push it with git push '
+    'origin HEAD'
+)
+GIT_FOLDER_REASON = (
+    'Refused: this path is inside a .git folder (the hooks, the configuration and the refs of a repository), which '
+    'only git and the scripts of the git flow write; the hooks of a clone hold the commit lock of the flow and the '
+    'scans before each push. Change the files of the working tree and commit them.'
+)
 
 # git commit options that take the next word as their value, and those whose value is glued to them.
 COMMIT_VALUE_OPTIONS = {
@@ -95,6 +123,10 @@ NEVER_MOVES = {
     'read-tree', 'checkout-index', 'update-index', 'notes', 'remote', 'submodule', 'gc', 'prune', 'repack', 'reflog',
     'maintenance', 'format-patch', 'bundle', 'mailinfo', 'interpret-trailers', 'merge-tree', 'merge-file',
     'symbolic-ref', 'sparse-checkout', 'bisect', 'credential', 'check-ref-format', 'column', 'config-get',
+    'mergetool', 'difftool', 'rerere', 'pack-refs', 'commit-graph', 'multi-pack-index', 'check-mailmap', 'patch-id',
+    'stripspace', 'mailsplit', 'fmt-merge-msg', 'request-pull', 'bugreport', 'diagnose', 'show-index', 'verify-pack',
+    'index-pack', 'pack-objects', 'unpack-objects', 'prune-packed', 'unpack-file', 'get-tar-commit-id', 'mktag',
+    'fast-export', 'hook', 'lfs',
 }  # fmt: skip
 # The subcommands whose hooks hold the flow (pre-commit, pre-push) or its scans.
 HOOKED = {'commit', 'push', 'merge', 'pull', 'rebase', 'cherry-pick', 'revert', 'am'}
@@ -118,6 +150,15 @@ TAG_VALUES = BRANCH_VALUES - {'-u', '--set-upstream-to'} | {
 REBASE_VALUES = {'--onto', '-s', '--strategy', '-X', '--strategy-option', '-x', '--exec'}
 NEW_BRANCH = {'-b', '-B', '-c', '-C', '--orphan'}
 CONFIG_READS = {'--get', '--get-all', '--get-regexp', '-l', '--list', '--get-urlmatch', '--get-color'}
+CONFIG_VALUES = {'--file', '-f', '--blob', '--type', '--default', '--comment', '--value'}
+# git config subcommands (git 2.46 and later) whose next word is a key, or two (rename-section).
+CONFIG_SUBCOMMANDS = {'set': 1, 'unset': 1, 'rename-section': 2, 'remove-section': 1}
+# The options of the old form that write with one word (git config --unset <key>); with none, one word reads.
+CONFIG_ONE_WORD_WRITES = {'--unset', '--unset-all', '--remove-section', '--rename-section', '--edit', '-e'}
+# Keys a session never writes in a clone: what runs as its hooks or brings other configuration in; and, on the line,
+# the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
+HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
+CLONE_KEYS = re.compile(r'^aiwp(\..*)?$')
 
 
 # --- The release (BR-7) -------------------------------------------------------------------------------------------
@@ -493,13 +534,32 @@ def judge_fetch(args, repo):
     return None
 
 
-def judge_config(args, repo):
-    """git config that sets or unsets the hooks folder of the clone."""
-    flags, words, _ = options(args, {'--file', '-f', '--blob', '--type', '--default', '--comment', '--value'})
+def config_keys(flags, words):
+    """The keys (or section names) a git config command line writes, in the old form (git config <key> <value>,
+    --unset, --rename-section) and the new one (git config set <key> <value>, unset, rename-section)."""
+    if words[:1] and words[0] in CONFIG_SUBCOMMANDS:
+        return words[1 : 1 + CONFIG_SUBCOMMANDS[words[0]]]
+    return words[:2] if '--rename-section' in flags else words[:1]
+
+
+def judge_config(args, repo=None, line=False):
+    """git config that writes what runs as the hooks of the clone (core.hooksPath, hook.*), brings other configuration
+    in (include.*, includeIf.*) or opens the configuration in an editor; with line (the Bash guard), also one that
+    writes the clone's own settings (aiwp.*), which only the flow's scripts write, through the facade."""
+    flags, words, _ = options(args, CONFIG_VALUES)
     if flags & CONFIG_READS or words[:1] in (['get'], ['list']):
         return None
-    if any(word.lower() == 'core.hookspath' for word in words):
-        return CONFIG_HOOKS_REASON
+    if len(words) == 1 and words[0] not in {*CONFIG_SUBCOMMANDS, 'edit'} and not flags & CONFIG_ONE_WORD_WRITES:
+        return None  # git config <key>: a read
+    if flags & {'-e', '--edit'} or words[:1] == ['edit']:
+        return CONFIG_HOOKS_OTHER_REASON
+    for key in (word.lower() for word in config_keys(flags, words)):
+        if key == 'core.hookspath':
+            return CONFIG_HOOKS_REASON
+        if HOOK_KEYS.match(key):
+            return CONFIG_HOOKS_OTHER_REASON
+        if line and CLONE_KEYS.match(key):
+            return CONFIG_CLONE_REASON
     return None
 
 
@@ -520,32 +580,53 @@ JUDGES = {
     'reset': judge_reset,
     'rebase': judge_rebase,
     'filter-branch': judge_filter_branch,
-    'config': judge_config,
 }
 
 
-def verdict(sub, args, repo, depth=0):
-    """Returns why a git command in a clone is refused (it would move a permanent branch or a tag, or skip the hooks),
-    or None. An alias of the repository is followed; a shell alias (!...) is left to the facade, which sees its git."""
-    if '--help' in args:
+def known(sub):
+    """True when this module judges a subcommand, or knows it leaves every branch and tag alone."""
+    return sub == 'config' or sub in JUDGES or sub in HEAD_MOVERS or sub in NEVER_MOVES
+
+
+def asks_help(sub, args):
+    """True when a git command only shows its help: --help before any --, for a subcommand this module knows (its
+    options parser stops there); for any other, only as its first word (git turns that into git help <sub>)."""
+    if args[:1] == ['--help']:
+        return True
+    return known(sub) and '--help' in (args[: args.index('--')] if '--' in args else args)
+
+
+def verdict(sub, args, repo, depth=0, line=False):
+    """Returns why a git command in a clone is refused, or None: it would move a permanent branch or a tag, skip or
+    replace the hooks, or it is a subcommand this module does not judge (default deny: send-pack, http-push, a remote
+    helper, anything unknown). An alias of the repository is followed; a shell alias (!...) is refused, its commands
+    unread. line: the command is read on the Bash tool's line (the guard), where a write of the clone's own settings is
+    refused too."""
+    if asks_help(sub, args):
         return None
     reason = skips_hooks(sub, args)
     if reason:
         return reason
+    if sub == 'config':
+        return judge_config(args, repo, line)
     if sub in JUDGES:
         return JUDGES[sub](args, repo)
     if sub in HEAD_MOVERS:
         return on_head(sub, args, repo)
-    if not sub or sub in NEVER_MOVES or depth >= MAX_ALIASES:
+    if not sub or sub in NEVER_MOVES:
         return None
+    if depth >= MAX_ALIASES:
+        return ALIAS_DEPTH_REASON.format(sub=sub)
     expansion = repo.alias(sub)
-    if not expansion or expansion.startswith('!'):
-        return None
+    if not expansion:
+        return UNJUDGED_REASON.format(sub=sub)
+    if expansion.startswith('!'):
+        return SHELL_ALIAS_REASON.format(sub=sub)
     try:
         words = shlex.split(expansion)
     except ValueError:
         return f'the alias {sub} cannot be read; run the git command it stands for'
-    return verdict(words[0], words[1:] + list(args), repo, depth + 1) if words else None
+    return verdict(words[0], words[1:] + list(args), repo, depth + 1, line) if words else None
 
 
 def switched_to(sub, args):
@@ -604,15 +685,18 @@ def facade_folder(location, cwd):
     return folder
 
 
-def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT):
+def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None):
     """Returns why the facade refuses a git command of a session, or None. Only a clone of the work trail is judged:
     projects/, the custom layer and the core are where the flow's own scripts move the permanent branches, and the
-    guard already refuses a session's git that writes there."""
+    guard already refuses a session's git that writes there. in_session: asked only when the command needs judging
+    (None: it comes from a session)."""
     location, keys, sub, rest = split_global(args)
-    if not sub or '--help' in rest:
+    if not sub or asks_help(sub, rest):
         return None
     hooks_off = sub in HOOKED and 'core.hookspath' in keys + environment_keys(env)
     if sub in NEVER_MOVES and not hooks_off:
+        return None
+    if in_session is not None and not in_session():
         return None
     repo = GitReader([real, *location], facade_folder(location, cwd), run)
     if not in_clone(repo.common_dir(), root):
@@ -627,7 +711,10 @@ def cmd_facade(argv):
     if not argv:
         print('error: facade needs the real git and its arguments', file=sys.stderr)
         return EXIT_USAGE
-    reason = facade_verdict(argv[0], argv[1:], dict(os.environ), os.getcwd())
+    env = dict(os.environ)
+    reason = facade_verdict(
+        argv[0], argv[1:], env, os.getcwd(), in_session=lambda: bool(Flow.load()[0].session_reason(env))
+    )
     if reason:
         print(f'git: refused: {reason}', file=sys.stderr)
         return EXIT_REFUSED
@@ -670,12 +757,24 @@ def edited_text(path, edits):
     return before, after
 
 
+# The fields of the tools that name the file they write.
+PATH_FIELDS = ('file_path', 'notebook_path')
+
+
+def in_git_folder(path):
+    """True when a path, as given or with its links resolved, lies inside a .git folder or is a .git file."""
+    forms = {os.path.normpath(path), os.path.realpath(path)}
+    return any('.git' in form.split(os.sep) for form in forms)
+
+
 def write_verdict(data):
-    """Returns the reason to refuse a Write, Edit, MultiEdit or NotebookEdit, or None: the text written names the
-    variable of the release, or the edit completes its name in the file."""
+    """Returns the reason to refuse a Write, Edit, MultiEdit or NotebookEdit, or None: the path is inside a .git
+    folder, the text written names the variable of the release, or the edit completes its name in the file."""
     tool_input = data.get('tool_input')
     if not isinstance(tool_input, dict):
         raise TypeError('tool_input is not an object')
+    if any(isinstance(tool_input.get(key), str) and in_git_folder(tool_input[key]) for key in PATH_FIELDS):
+        return GIT_FOLDER_REASON
     if any(names_release(text) for key in WRITTEN_FIELDS & set(tool_input) for text in written_texts(tool_input[key])):
         return WRITE_REASON
     edits = tool_input.get('edits') if isinstance(tool_input.get('edits'), list) else [tool_input]

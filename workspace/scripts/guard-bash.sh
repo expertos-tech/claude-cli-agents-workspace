@@ -41,8 +41,20 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
           update-ref of one (or HEAD on one) or of a tag, and update-ref --stdin; a fetch into one; a push to one
           (named, HEAD:, no refspec on one, :<it>) or of a tag (named, refs/tags/, a deletion), --all, --branches,
           --mirror, --tags, --follow-tags, --prune, a wildcard; git tag creating or moving one; git config of
-          core.hooksPath. An alias of the repository is followed. Deleting a local branch or tag of the clone runs.
-          scripts/facade/git refuses the same at run time, inside a session (scripts/setup-claude.sh puts it on PATH).
+          core.hooksPath, hook.*, include.*, includeIf.* or --edit, and of the clone's own settings (aiwp.*, which
+          its hooks read). Default deny: a git subcommand the flow guard does not judge, which could write a remote
+          or a ref with no hook to see it (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree,
+          the remote-* helpers, any unknown one), and a shell alias (!...). An alias of the repository is followed.
+          Deleting a local branch or tag of the clone runs. scripts/facade/git refuses the same at run time (but the
+          aiwp.* settings, which the flow's scripts write) for a command from a session: CLAUDECODE set, or Claude
+          Code among the processes above it (scripts/setup-claude.sh puts it on PATH);
+        - anywhere, git's own program run by its file (git-send-pack, git-http-push, git-update-ref, git-remote-*...),
+          which the flow guard reads only as git <subcommand>;
+        - a line that writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/,
+          .git/config, or the .git folder that holds them), by a path it names (links resolved, a wildcard that may
+          match them, a redirection, what xargs gets, interpreter code): any command but a reader (cat, ls, grep...)
+          and a git read counts. Naming the clone's folder itself does not. scripts/guard-write.sh refuses a Write,
+          Edit or NotebookEdit of any path inside a .git folder.
   deny  a git commit in custom/ that carries a file named .env or local.settings.json, or a secret that
         scripts/validate.sh --only secrets finds in its files; asks when that scan cannot run. Commits in the clones
         of tmp/work/ are checked by their pre-push hook instead (scripts/aiwp-cmds.sh --help).

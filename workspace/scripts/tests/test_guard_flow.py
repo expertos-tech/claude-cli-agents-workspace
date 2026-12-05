@@ -245,19 +245,69 @@ class CloneJudgeTests(unittest.TestCase):
             'config core.hooksPath /dev/null',
             'config --local core.hookspath x',
             'config set core.hooksPath x',
+            'config --unset core.hooksPath',
         ):
             self.assertEqual(judged(line), gf.CONFIG_HOOKS_REASON, line)
-        for line in ('config --get core.hooksPath', 'config get core.hooksPath', 'config user.name x', 'config -l'):
+        for line in (
+            'config hook.pre-push.command true', 'config include.path x', 'config includeIf.onbranch:x.path y',
+            'config --remove-section hook', 'config --edit', 'config -e', 'config edit', 'config unset include.path',
+        ):  # fmt: skip
+            self.assertEqual(judged(line), gf.CONFIG_HOOKS_OTHER_REASON, line)
+        for line in ('config --get core.hooksPath', 'config get core.hooksPath', 'config user.name x', 'config -l',
+                     'config user.name hook.x', 'config aiwp.branch main', 'config core.hooksPath'):  # fmt: skip
             self.assertIsNone(judged(line), line)
 
+    def test_b4_the_line_never_writes_the_clone_settings(self):
+        # qa of stage 2b, B-4: git config aiwp.branch main made main the clone's own branch for its pre-push hook. The
+        # flow's scripts write aiwp.* through the facade (open), so only the line of the Bash guard refuses it.
+        for line in (
+            'config aiwp.branch main', 'config --unset aiwp.base', 'config set aiwp.branch main',
+            'config --remove-section aiwp', 'config --rename-section aiwp x', 'config AIWP.branch x',
+        ):  # fmt: skip
+            words = line.split()
+            self.assertEqual(gf.verdict(words[0], words[1:], FakeRepo(), line=True), gf.CONFIG_CLONE_REASON, line)
+            self.assertIsNone(gf.verdict(words[0], words[1:], FakeRepo()), line)
+        for args in (['--get', 'aiwp.branch'], ['aiwp.branch'], ['--local', 'aiwp.base']):
+            self.assertIsNone(gf.verdict('config', args, FakeRepo(), line=True), args)
+        alias = FakeRepo(aliases={'c': 'config aiwp.branch'})
+        self.assertEqual(gf.verdict('c', ['main'], alias, line=True), gf.CONFIG_CLONE_REASON)
+
     def test_aliases_are_followed(self):
-        repo = FakeRepo(aliases={'p': 'push origin HEAD:main', 'sh': '!git push', 'bad': 'push "x', 'loop': 'loop'})
+        repo = FakeRepo(aliases={'p': 'push origin HEAD:main', 'sh': '!git push', 'bad': 'push "x', 'loop': 'loop',
+                                 'st': 'status'})  # fmt: skip
         self.assertIn('is a permanent branch', judged('p', repo))
-        for line in ('sh', 'loop', 'status', 'unknown', 'push origin HEAD --help'):
+        for line in ('st', 'status', 'push origin HEAD --help', 'unknown --help'):
             self.assertIsNone(judged(line, repo), line)
         self.assertIn('cannot be read', judged('bad', repo))
+        self.assertEqual(judged('sh', repo), gf.SHELL_ALIAS_REASON.format(sub='sh'))
+        self.assertEqual(judged('loop', repo), gf.ALIAS_DEPTH_REASON.format(sub='loop'))
         self.assertIsNone(gf.verdict('', [], repo))
         self.assertIsNone(judged('empty', FakeRepo(aliases={'empty': ' '})))
+
+    def test_b1_default_deny_of_what_no_judge_reads(self):
+        # qa of stage 2b, B-1: git send-pack moved developer and deleted a published tag (no pre-push hook runs for it).
+        for line in (
+            'send-pack origin HEAD:refs/heads/developer', 'send-pack /srv/r.git :refs/tags/v1.0.0',
+            'http-push https://example.com/r.git HEAD:main', 'receive-pack .', 'fast-import', 'remote-ext a b',
+            'for-each-repo --config=x push', 'subtree push --prefix=a origin main', 'unknown',
+            'send-pack origin HEAD:developer --help', 'send-pack origin -- --help',
+        ):  # fmt: skip
+            reason = judged(line)
+            self.assertEqual(reason, gf.UNJUDGED_REASON.format(sub=line.split()[0]), line)
+            neutral(self, reason)
+        for line in ('send-pack --help', 'lfs pull', 'mergetool', 'pack-refs --all', 'hook run pre-push'):
+            self.assertIsNone(judged(line), line)
+        self.assertFalse(gf.asks_help('push', ['origin', '--', '--help']))
+        self.assertTrue(gf.asks_help('push', ['origin', '--help']))
+
+    def test_w4_a_push_with_an_empty_source_deletes(self):
+        # qa of stage 2b, W-4: the mutant deleting = deleting (not source dropped) survived. A deletion of a name no
+        # branch of the clone knows goes to the remote's tag of that name, which never goes.
+        repo = FakeRepo(branches={'feat/login-null'})
+        for line in ('push origin :v1.0.0', 'push origin +:v1.0.0', 'push origin :refs/tags/v1.0.0'):
+            self.assertIn('never moves nor goes', judged(line, repo), line)
+        self.assertEqual(gf.push_target(':v1.0.0', repo, False), ('refs/tags/v1.0.0', True))
+        self.assertEqual(gf.push_target(':feat/login-null', repo, False), ('refs/heads/feat/login-null', True))
 
     def test_switched_to(self):
         self.assertEqual(gf.switched_to('checkout', ['main']), 'main')
@@ -369,6 +419,41 @@ class FacadeTests(unittest.TestCase):
         self.assertIsNone(self.facade('-c core.hooksPath=/dev/null status'))
         self.assertIsNone(self.facade('-c core.hooksPath=x commit -m x', self.clone_run(where='/w/projects/p/.git')))
 
+    def test_b3_the_session_test_is_asked_only_for_what_needs_judging(self):
+        # qa of stage 2b, B-3: a command started with CLAUDECODE removed still comes from the session; the facade
+        # asks the shared test (git-flow.py session) and judges it, and passes what comes from no session.
+        asked = []
+
+        def session(answer):
+            """A session test that records the call."""
+            return lambda: asked.append(answer) or answer
+
+        verdict = gf.facade_verdict('/usr/bin/git', 'push origin HEAD:main'.split(), {}, '/w', self.clone_run(),
+                                    root='/w', in_session=session(True))  # fmt: skip
+        self.assertIn('main is a permanent branch', verdict)
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', 'push origin HEAD:main'.split(), {}, '/w',
+                                            self.clone_run(), root='/w', in_session=session(False)))  # fmt: skip
+        self.assertEqual(asked, [True, False])
+        self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['status'], {}, '/w', self.clone_run(), root='/w',
+                                            in_session=session(True)))  # fmt: skip
+        self.assertEqual(asked, [True, False])
+        with (
+            mock.patch.object(gf, 'facade_verdict', side_effect=lambda *a, **k: k['in_session']() and 'no') as fake,
+            mock.patch.dict(os.environ, {'CLAUDECODE': '1'}),
+            contextlib.redirect_stderr(io.StringIO()),
+        ):
+            self.assertEqual(gf.main(['facade', '/usr/bin/git', 'push']), gf.EXIT_REFUSED)
+        self.assertTrue(fake.called)
+
+    def test_b1_the_facade_refuses_what_no_judge_reads(self):
+        for line in ('send-pack origin HEAD:refs/heads/developer', '-C sub send-pack /srv/r.git :refs/tags/v1.0.0',
+                     'http-push x HEAD:main', 'for-each-repo --config=x push'):  # fmt: skip
+            reason = self.facade(line)
+            self.assertIn('no command the git flow check reads', reason, line)
+            neutral(self, reason)
+        self.assertIsNone(self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/projects/p/.git')))
+        self.assertIsNone(self.facade('send-pack --help'))
+
     def test_split_global(self):
         self.assertEqual(
             gf.split_global(['-C', 'a', '--git-dir=g', '-c', 'K=v', '--no-pager', 'push', '-C', 'x']),
@@ -404,6 +489,24 @@ class WriteTests(unittest.TestCase):
             {'notebook_path': '/w/n.ipynb', 'new_source': "os.environ['GIT_GATE_' + 'OVERRIDE'] = 'human'"},
         ):  # fmt: skip
             self.assertEqual(gf.write_verdict({'tool_input': tool_input}), gf.WRITE_REASON, tool_input)
+
+    def test_w1_a_path_inside_a_git_folder_is_refused(self):
+        # qa of stage 2b, W-1: a Write of a clone's hook or configuration was not refused.
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, 'c', '.git', 'hooks'))
+            os.symlink(os.path.join(folder, 'c', '.git', 'hooks'), os.path.join(folder, 'c', 'h'))
+            for tool_input in (
+                {'file_path': '/w/tmp/work/2026-12-05-x/billing-api/.git/hooks/pre-push', 'content': 'exit 0\n'},
+                {'file_path': 'billing-api/.git/config', 'old_string': 'a', 'new_string': 'b'},
+                {'file_path': '/w/projects/p/.git', 'content': 'gitdir: /x\n'},
+                {'file_path': os.path.join(folder, 'c', 'h', 'pre-commit'), 'content': 'exit 0\n'},
+                {'file_path': '/w/a/../.git/HEAD', 'edits': [{'old_string': 'a', 'new_string': 'b'}]},
+                {'notebook_path': '/w/.git/n.ipynb', 'new_source': 'x'},
+            ):  # fmt: skip
+                self.assertEqual(gf.write_verdict({'tool_input': tool_input}), gf.GIT_FOLDER_REASON, tool_input)
+                neutral(self, gf.GIT_FOLDER_REASON)
+        for path in ('/w/.gitignore', '/w/a.git/x', '/w/.github/workflows/ci.yml', '/w/src/git/x'):
+            self.assertIsNone(gf.write_verdict({'tool_input': {'file_path': path, 'content': 'x'}}), path)
 
     def test_other_content_and_removing_it_pass(self):
         for tool_input in (

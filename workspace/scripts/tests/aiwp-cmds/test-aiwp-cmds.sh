@@ -6,6 +6,37 @@
 # shellcheck disable=SC2319
 set -uo pipefail
 
+# A command of these tests with no CLAUDECODE is a terminal's. The hooks of a clone also tell a session by Claude Code
+# among the processes above a command (python3 -I scripts/git-flow.py session), so when the suite runs inside a session
+# (an agent, a person's !) it runs itself once more detached from its caller: in a grandchild whose parent has exited
+# (a double fork), its output where the caller's goes and its exit code passed back. AIWP_TEST_DETACHED only marks
+# that second run; it relaxes no lock.
+if [ -z "${AIWP_TEST_DETACHED:-}" ]; then
+  AIWP_TEST_DETACHED=1 exec python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' bash "${BASH_SOURCE[0]}" "$@"
+fi
+
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_DIR="$(cd "$HERE/../.." && pwd)"
 SCRIPT="$SCRIPT_DIR/aiwp-cmds.sh"
