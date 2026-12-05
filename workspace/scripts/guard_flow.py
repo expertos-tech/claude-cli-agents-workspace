@@ -1,20 +1,19 @@
 """The flow guard of a Claude Code session: what keeps the session inside the git flow developer -> qa -> main
 (scripts/git-flow.py), read by three callers.
 
-- scripts/guard-bash.py (PreToolUse, Bash) imports it: a line that names the variable reserved to the checks of the
-  flow, in any spelling the line shows, is refused unless every command of the line only reads (names_release); git
-  commit, push, merge and pull that skip the hooks (--no-verify, -n on commit), and a git config that sets what runs
-  as the hooks in the configuration of every repository (--global, --system, or --file of those files), are refused
-  anywhere (skips_hooks); in
-  a clone of tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge,
-  is refused (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
+- scripts/guard-bash.py (PreToolUse, Bash) imports it: git commit, push, merge and pull that skip the hooks
+  (--no-verify, -n on commit), and a git config that sets what runs as the hooks in the configuration of every
+  repository (--global, --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of
+  tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge, is refused
+  (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
-  from a session (CLAUDECODE set, or Claude Code among the processes above it: git-flow.py session) it refuses at run
-  time, in a clone of tmp/work/, the same moves the guard reads on the line, what a script or an interpreter builds
-  included; anywhere else, outside a session, or released by the person, it is a pure pass-through.
+  from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
+  session) it refuses at run time, in a clone of tmp/work/, the same moves the guard reads on the line, what a script
+  or an interpreter builds included; anywhere else, or outside a session, it is a pure pass-through. Nothing releases
+  it inside a session, a ! command the person types included: an exceptional operation runs from a terminal outside
+  Claude Code.
 - scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
-  the configuration, the refs of a repository) is refused, and so is content that names that variable, or an edit
-  that completes its name in the file (a file a later command reads: an env file, a profile, a script).
+  the configuration, the refs of a repository) is refused.
 
 A move of a permanent branch (developer, qa, main, master) in a clone: a commit, merge, cherry-pick, revert, am, pull,
 rebase, reset to another commit or filter-branch while on it; git branch creating, forcing, renaming or copying it;
@@ -31,7 +30,7 @@ core.hooksPath comes from -c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAM
 GIT_CONFIG_SYSTEM names. Default deny: a subcommand this module does not know to leave every branch and tag alone is
 refused in a clone (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree, the remote-* helpers, and
 any other), as is a shell alias (!...), whose commands it cannot read; an alias of the repository is followed. The
-reasons come from git-flow.py check-ref and never name the variable or suggest a way around the locks.
+reasons come from git-flow.py check-ref and never suggest a way around the locks.
 
 Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...]
        python3 -I -B scripts/guard_flow.py write          (the hook JSON of Write, Edit or NotebookEdit on stdin)
@@ -57,26 +56,11 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 GIT_TIMEOUT = 30
-MAX_FILE_BYTES = 4 * 1024 * 1024
 MAX_ALIASES = 5
 ZERO = '0' * 40
 SOME = 'f' * 40
 OTHER = 'e' * 40
 
-# The variable of the person's release of the flow locks, in any spelling the text shows: the letters of its name,
-# whatever case, quotes, escapes, spaces or concatenation stand between its words.
-RELEASE_TEXT = re.compile(r'git_*gate_*override', re.I)
-NOT_A_NAME = re.compile(r'[^A-Za-z0-9_]')
-LINE_REASON = (
-    'Refused: this line sets, passes on or writes a variable reserved to the checks of the git flow, which a session '
-    'never touches. Permanent branches and tags move only through /merge, /promote and /bugfix '
-    '(python3 -I scripts/git-flow.py table); work on the branch of your clone.'
-)
-WRITE_REASON = (
-    'Refused: this content names a variable reserved to the checks of the git flow, which a session never sets, '
-    'passes on or writes into a file. Permanent branches and tags move only through /merge, /promote and /bugfix '
-    '(python3 -I scripts/git-flow.py table).'
-)
 GLOBAL_HOOKS_REASON = (
     'this git config sets what runs as the hooks of every repository (the global or system configuration), which '
     'would take the hooks of the clones away, and with them the commit lock of the git flow and the scans before each '
@@ -173,19 +157,6 @@ GLOBAL_FILE_VARIABLES = ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM')
 # the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
 HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
 CLONE_KEYS = re.compile(r'^aiwp(\..*)?$')
-
-
-# --- The release (BR-7) -------------------------------------------------------------------------------------------
-
-
-def release_count(text):
-    """The number of times a text names the variable of the release, in any spelling it shows."""
-    return len(RELEASE_TEXT.findall(NOT_A_NAME.sub('', text)))
-
-
-def names_release(text):
-    """True when a text names the variable of the release, in any spelling it shows."""
-    return release_count(text) > 0
 
 
 # --- Options --------------------------------------------------------------------------------------------------------
@@ -779,40 +750,6 @@ def cmd_facade(argv):
 
 # --- The write hook -------------------------------------------------------------------------------------------------
 
-# The fields of Write, Edit, MultiEdit and NotebookEdit that hold the text written; the rest (paths, old text) is not.
-WRITTEN_FIELDS = {'content', 'new_string', 'new_source', 'edits'}
-
-
-def written_texts(value):
-    """Yields the strings of a tool input field, nested lists and objects included."""
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, list):
-        for item in value:
-            yield from written_texts(item)
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            if key in WRITTEN_FIELDS:
-                yield from written_texts(item)
-
-
-def edited_text(path, edits):
-    """The (text before, text after) of a file the edits change, or None when it cannot be read."""
-    try:
-        if os.path.getsize(path) > MAX_FILE_BYTES:
-            return None
-        with open(path, encoding='utf-8', errors='replace') as handle:
-            before = handle.read()
-    except OSError:
-        return None
-    after = before
-    for edit in edits:
-        old, new = edit.get('old_string'), edit.get('new_string')
-        if isinstance(old, str) and isinstance(new, str) and old:
-            after = after.replace(old, new) if edit.get('replace_all') else after.replace(old, new, 1)
-    return before, after
-
-
 # The fields of the tools that name the file they write.
 PATH_FIELDS = ('file_path', 'notebook_path')
 
@@ -825,20 +762,12 @@ def in_git_folder(path):
 
 def write_verdict(data):
     """Returns the reason to refuse a Write, Edit, MultiEdit or NotebookEdit, or None: the path is inside a .git
-    folder, the text written names the variable of the release, or the edit completes its name in the file."""
+    folder."""
     tool_input = data.get('tool_input')
     if not isinstance(tool_input, dict):
         raise TypeError('tool_input is not an object')
     if any(isinstance(tool_input.get(key), str) and in_git_folder(tool_input[key]) for key in PATH_FIELDS):
         return GIT_FOLDER_REASON
-    if any(names_release(text) for key in WRITTEN_FIELDS & set(tool_input) for text in written_texts(tool_input[key])):
-        return WRITE_REASON
-    edits = tool_input.get('edits') if isinstance(tool_input.get('edits'), list) else [tool_input]
-    path = tool_input.get('file_path')
-    if isinstance(path, str) and any(isinstance(edit, dict) and 'old_string' in edit for edit in edits):
-        found = edited_text(path, [edit for edit in edits if isinstance(edit, dict)])
-        if found and release_count(found[1]) > release_count(found[0]):
-            return WRITE_REASON
     return None
 
 

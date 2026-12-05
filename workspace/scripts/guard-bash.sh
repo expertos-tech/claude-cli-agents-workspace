@@ -27,12 +27,6 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         --no-verify and git pull --no-verify, anywhere: they skip the hooks of the clone (the commit lock of the git
         flow, the pre-push secret scan).
   deny  the git flow (git-flow BR-5, BR-7; the logic in guard_flow.py, next to this file):
-        - a line that names the variable reserved to the checks of the git flow, which only the person sets, in any
-          spelling the line shows (its words in any case, quotes, escapes, spaces or a concatenation between them):
-          an assignment before a command, export, env, bash -c, a heredoc or a file the line writes (and runs or
-          not), interpreter code (python3 -c and its subprocess); unless every command of the line only reads (cat,
-          grep, ls, echo... or a git read, no assignment, wrapper or redirection into a file). The reason never
-          names it. scripts/guard-write.sh refuses it in what the Write, Edit and NotebookEdit tools write;
         - in a clone of tmp/work/, a git command that would move a permanent branch (developer, qa, main, master; the
           table: python3 -I scripts/git-flow.py table) or a tag, with the reason of git-flow.py check-ref: a commit,
           merge, cherry-pick, revert, am, pull, rebase, reset to another commit or filter-branch on one (HEAD read in
@@ -47,7 +41,8 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
           the remote-* helpers, any unknown one), and a shell alias (!...). An alias of the repository is followed.
           Deleting a local branch or tag of the clone runs. scripts/facade/git refuses the same at run time (but the
           aiwp.* settings, which the flow's scripts write) for a command from a session: CLAUDECODE set, or Claude
-          Code among the processes above it (scripts/setup-claude.sh puts it on PATH);
+          Code among the processes above it, or that cannot be told (scripts/setup-claude.sh puts it on PATH).
+          Nothing releases these locks inside a session, a ! command the person types included;
         - anywhere, git's own program run by its file (git-send-pack, git-http-push, git-update-ref, git-remote-*...),
           which the flow guard reads only as git <subcommand>;
         - a line that writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/,

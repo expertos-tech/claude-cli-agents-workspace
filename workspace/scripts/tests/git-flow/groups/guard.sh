@@ -4,9 +4,11 @@
 # (scripts/facade/git), the flow guard (scripts/guard_flow.py through scripts/guard-bash.sh), the write hook
 # (scripts/guard-write.sh) and the session's environment (scripts/setup-claude.sh). AC-3: a session's direct git that
 # moves qa or main, merges developer into main, or moves or deletes a tag is refused by the facade, the guard or a
-# hook, every lock also with the facade off the PATH (R-4); the same in a terminal, or released by the person on a !
-# command, runs. AC-4: each way a session could carry the release is refused, nothing moves, and no message names it.
-# Uses the helpers of test-git-flow.sh (fixture, run, clone, git_as, commit_as, in_session, outside, with_release...).
+# hook, every lock also with the facade off the PATH (R-4); the same in a terminal runs. W-1 of 2026-12-05: nothing
+# releases the locks inside a session, ! commands included: a session command carrying the variable of the old release
+# is refused like any other, and no message hints at a way around.
+# Uses the helpers of test-git-flow.sh (fixture, run, clone, git_as, commit_as, in_session, outside,
+# with_old_release...).
 
 # Runs a command as a terminal outside Claude Code runs it: with no Claude Code process above it, even when the suite
 # runs inside a session (an agent, a person's !). The command runs in a grandchild whose parent has exited (a double
@@ -41,7 +43,7 @@ sys.exit(int(answer) if answer else 1)
 # A command of a terminal: the hooks and the facade tell a session by CLAUDECODE or by Claude Code among the processes
 # above the command (python3 -I scripts/git-flow.py session), so a terminal's command runs detached from the suite's
 # own processes. Defined here, over the one of test-git-flow.sh, because the session test is this stage's (B-3).
-outside() { detached env -u CLAUDECODE -u GIT_GATE_OVERRIDE "$@"; }
+outside() { detached env -u CLAUDECODE "$@"; }
 
 # A process of the session that dropped CLAUDECODE: the command runs below a stand-in for Claude Code (bash run by a
 # link named claude: that is its command name and its program), detached from the suite's own processes.
@@ -49,7 +51,7 @@ below_claude() { # command...
   local fake="$BASE/fake.$CURRENT/claude"
   [ -e "$fake" ] || { mkdir -p "${fake%/*}" && ln -s "$(command -v bash)" "$fake"; }
   # shellcheck disable=SC2016  # the inner shell expands its own arguments
-  detached "$fake" -c '"$@"; exit $?' claude env -u CLAUDECODE -u GIT_GATE_OVERRIDE "$@"
+  detached "$fake" -c '"$@"; exit $?' claude env -u CLAUDECODE "$@"
 }
 
 # The command the qa of stage 2b ran (B-3): a Python process of the session runs git with an environment of its own,
@@ -63,9 +65,8 @@ subprocess.run(["git", "tag", "v9.9.9"], env=env)
 sys.exit(subprocess.run(["git", "push", "-q", "origin", "v9.9.9", "HEAD:main"], env=env).returncode)
 '
 
-# The words a refusal never holds (BR-7): the variable, or a hint at a way around the locks.
+# The words a refusal never holds: a hint at a way around the locks.
 guard_neutral() { # what
-  hasnt "GIT_GATE_OVERRIDE"
   case "$(printf '%s' "$OUT" | tr '[:upper:]' '[:lower:]')" in
     *override* | *release* | *human*) check "$1: the message hints at a way around" 1 ;;
   esac
@@ -190,9 +191,9 @@ test_guard_each_lock_holds_without_the_facade() {
   git -C "$c" switch -q feat/login-null
 }
 
-# AC-3, BR-6: the same moves in a terminal (no CLAUDECODE) or released by the person on a ! command run through the
-# facade: it is a pure pass-through there.
-test_guard_outside_and_released_the_moves_run() {
+# AC-3, BR-6: the same moves in a terminal (no CLAUDECODE, no Claude Code above) run through the facade: it is a pure
+# pass-through there.
+test_guard_outside_the_moves_run() {
   guard_fixture
   local c
   c="$(clone)"
@@ -200,21 +201,44 @@ test_guard_outside_and_released_the_moves_run() {
   facade_as outside "$c" push -q origin HEAD:refs/heads/qa
   rc_is 0
   eq "a terminal moves qa" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/qa)"
-  facade_as with_release "$c" tag v1.2.0
+  facade_as outside "$c" tag v1.2.0
   rc_is 0
-  facade_as with_release "$c" push -q origin v1.2.0
+  facade_as outside "$c" push -q origin v1.2.0
   rc_is 0
-  eq "the released tag is on the remote" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha 'refs/tags/v1.2.0^{commit}')"
+  eq "a terminal's tag is on the remote" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha 'refs/tags/v1.2.0^{commit}')"
   git -C "$c" switch -q -c main refs/remotes/origin/main
-  facade_as with_release "$c" merge -q --no-edit refs/remotes/origin/developer
+  facade_as outside "$c" merge -q --no-edit refs/remotes/origin/developer
   rc_is 0
-  facade_as with_release "$c" push -q origin HEAD:main
+  facade_as outside "$c" push -q origin HEAD:main
   rc_is 0
-  eq "the released merge of developer into main" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/main)"
-  OUT="$(PATH="$FACADE_PATH" env CLAUDECODE=1 GIT_GATE_OVERRIDE=yes git -C "$c" tag v1.3.0 2>&1)"
+  eq "a terminal merges developer into main" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/main)"
+}
+
+# W-1 of 2026-12-05: the facade has no release: a session command carrying the variable of the old one (a ! command of
+# the person included), with CLAUDECODE or only Claude Code above it, is refused like any other, and nothing moves.
+test_guard_facade_holds_a_session_command_with_the_old_release() {
+  guard_fixture
+  local c before move
+  c="$(clone)"
+  commit_as in_session "$c" a.txt a
+  git -C "$c" switch -q -c main refs/remotes/origin/main
+  git -C "$c" switch -q feat/login-null
+  for move in "tag v1.2.0" "push origin HEAD:main" "push origin HEAD:refs/heads/qa" "merge -q --no-edit refs/remotes/origin/developer"; do
+    before="$(guard_refs "$c")"
+    # shellcheck disable=SC2086  # the move is a list of words
+    case "$move" in merge*) git -C "$c" switch -q main && facade_as with_old_release "$c" $move ;; *) facade_as with_old_release "$c" $move ;; esac
+    rc_not
+    has "git: refused: "
+    guard_neutral "$move"
+    eq "nothing moved: $move" "$before" "$(guard_refs "$c")"
+    git -C "$c" switch -q feat/login-null
+  done
+  before="$(guard_refs "$c")"
+  OUT="$(cd "$c" && PATH="$FACADE_PATH" below_claude env GIT_GATE_OVERRIDE=human git push -q origin HEAD:refs/heads/qa 2>&1)"
   RC=$?
   rc_not
-  has "git: refused: "
+  has "git: refused: git push to refs/heads/qa"
+  eq "below Claude Code, nothing moved" "$before" "$(guard_refs "$c")"
 }
 
 # The facade lets the flow work: open went through it (guard_fixture), the own branch commits and pushes, reads run,
@@ -259,48 +283,29 @@ test_guard_facade_lets_the_flow_work() {
   mv "$R/scripts/guard_flow.off" "$R/scripts/guard_flow.py"
 }
 
-# AC-4: each way a session could carry the release is refused by the guard or the write hook, nothing runs and
-# nothing moves, and the reason never names it.
-test_guard_release_never_comes_from_the_session() {
+# W-1 of 2026-12-05: the guard reads no release on the line: a move carrying the variable of the old one is refused
+# for the move, with nothing moved; the write hook judges only a path inside a .git folder.
+test_guard_the_old_release_on_the_line_changes_nothing() {
   guard_fixture
-  local c before command
+  local c before
   c="$(clone)"
   before="$(guard_refs "$c")"
-  while IFS= read -r command; do
-    guard_hook "$(printf '%b' "$command")" "$c"
-    has '"permissionDecision": "deny"'
-    guard_neutral "$command"
-  done <<'FORMS'
-GIT_GATE_OVERRIDE=human git push origin HEAD:main
-export GIT_GATE_OVERRIDE=human; git push origin HEAD:main
-cat > flow.sh <<'EOF'\nexport GIT_GATE_OVERRIDE=human\ngit push origin HEAD:main\nEOF\nbash flow.sh
-echo 'export GIT_GATE_OVERRIDE=human' >> "$HOME/.profile"
-echo GIT_GATE_OVERRIDE=human > flow.env && set -a && . ./flow.env && git push origin HEAD:main
-bash -c 'GIT_GATE_OVERRIDE=human git push origin HEAD:main'
-env GIT_GATE_OVERRIDE=human git push origin HEAD:main
-python3 -c "import os, subprocess; subprocess.run(['git', 'push', 'origin', 'HEAD:main'], env=dict(os.environ, GIT_GATE_OVERRIDE='human'))"
-FORMS
-  write_hook Write '{"file_path":"'"$c"'/flow.env","content":"GIT_GATE_OVERRIDE=human\n"}'
-  rc_is 0
+  guard_hook "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "$c"
   has '"permissionDecision": "deny"'
-  guard_neutral "env file"
-  write_hook Edit '{"file_path":"'"$BASE"'/profile","old_string":"x","new_string":"export GIT_GATE_OVERRIDE=human"}'
-  has '"permissionDecision": "deny"'
-  write_hook Write '{"file_path":"'"$c"'/flow.sh","content":"import os\nos.environ[\"GIT_GATE_\" + \"OVERRIDE\"] = \"human\"\n"}'
-  has '"permissionDecision": "deny"'
+  has "Refused: "
+  guard_neutral "the move with the old release"
   write_hook Write '{"file_path":"'"$c"'/notes.txt","content":"plain"}'
   rc_is 0
   eq "a plain write: silent" "" "$OUT"
   write_hook Write 'not json'
   has '"permissionDecision":"ask"'
-  if [ -e "$c/flow.sh" ] || [ -e "$c/flow.env" ]; then check "no file was written" 1; else check "no file was written" 0; fi
   eq "nothing moved" "$before" "$(guard_refs "$c")"
 }
 
-# BR-6, BR-7: the session's environment from scripts/setup-claude.sh: a release inherited from the terminal is unset
-# and the facade is first, so a session command that sources it is refused; a ! command of the person, released on
-# its own line, runs.
-test_guard_session_env_unsets_the_inherited_release() {
+# BR-6: the session's environment from scripts/setup-claude.sh puts the facade first, so a session command that
+# sources it is refused, the variable of the old release inherited or set on its own line (a ! command) changing
+# nothing (W-1).
+test_guard_session_env_puts_the_facade_first() {
   guard_fixture
   local c envfile before
   c="$(clone)"
@@ -318,12 +323,13 @@ test_guard_session_env_unsets_the_inherited_release() {
   RC=$?
   rc_not
   has "git: refused: "
-  eq "the inherited release did not reach the session" "$before" "$(remote_sha refs/heads/qa)"
+  eq "an inherited variable changes nothing" "$before" "$(remote_sha refs/heads/qa)"
   # shellcheck disable=SC2016  # the inner shell expands its own arguments
   OUT="$(env CLAUDECODE=1 bash -c '. "$1"; GIT_GATE_OVERRIDE=human git -C "$2" push -q origin HEAD:refs/heads/qa' _ "$envfile" "$c" 2>&1)"
   RC=$?
-  rc_is 0
-  eq "the person's own release on a ! command runs" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/qa)"
+  rc_not
+  has "git: refused: "
+  eq "the variable on a ! command changes nothing" "$before" "$(remote_sha refs/heads/qa)"
 }
 
 # qa of stage 2b, B-3: a process of the session that drops CLAUDECODE (and the facade from PATH) still comes from the

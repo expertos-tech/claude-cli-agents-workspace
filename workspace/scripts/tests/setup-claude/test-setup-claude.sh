@@ -729,8 +729,8 @@ test_config_script_failure_loads_the_whole_core() {
   cmp -s "$BASE/root/AGENTS.md" "$BASE/root/.claude/AGENTS.md"; check "AGENTS.md as it is" $?
 }
 
-# The session's environment (BR-6, BR-7 of git-flow): with CLAUDE_ENV_FILE, the facade first on PATH and the release
-# unset, once per file; never with --check, nothing without the variable.
+# The session's environment (BR-6 of git-flow): with CLAUDE_ENV_FILE, the facade first on PATH, once per file, and
+# nothing else (W-1 of 2026-12-05: no release to unset); never with --check, nothing without the variable.
 env_run() { # env file, setup arguments...
   local file="$1"
   shift
@@ -739,15 +739,16 @@ env_run() { # env file, setup arguments...
 }
 FACADE="$(cd "$(dirname "$SCRIPT")" && pwd -P)/facade"
 
-test_session_env_puts_the_facade_first_and_unsets_the_release() {
+test_session_env_puts_the_facade_first() {
   fixture
   local file="$BASE/env.sh" got
   : >"$file"
   env_run "$file" --quiet
   rc_is 0
-  same "$(grep -c 'unset GIT_GATE_OVERRIDE' "$file")" 1 "the release unset once"
-  got="$(env -i HOME="$BASE/home" PATH=/usr/bin:/bin GIT_GATE_OVERRIDE=human bash -c '. "$1"; printf "%s|%s" "${GIT_GATE_OVERRIDE-unset}" "$PATH"' _ "$file")"
-  same "$got" "unset|$FACADE:/usr/bin:/bin" "sourced: released variable gone, the facade first"
+  same "$(grep -c . "$file")" 2 "the marker and the PATH line only"
+  same "$(grep -c 'unset' "$file")" 0 "nothing unset"
+  got="$(env -i HOME="$BASE/home" PATH=/usr/bin:/bin bash -c '. "$1"; printf "%s" "$PATH"' _ "$file")"
+  same "$got" "$FACADE:/usr/bin:/bin" "sourced: the facade first"
   got="$(env -i HOME="$BASE/home" PATH="$FACADE:/usr/bin" bash -c '. "$1"; printf "%s" "$PATH"' _ "$file")"
   same "$got" "$FACADE:/usr/bin" "sourced again with the facade already there: not added twice"
   env_run "$file"
@@ -771,7 +772,7 @@ test_session_env_with_check_or_without_the_variable_writes_nothing() {
   has "warning: could not write the session environment to CLAUDE_ENV_FILE"
 }
 
-# A copy of the script with no facade next to it: the release is still unset, the PATH untouched, with a warning.
+# A copy of the script with no facade next to it: the marker only, the PATH untouched, with a warning.
 test_session_env_without_the_facade_warns() {
   fixture
   local file="$BASE/env.sh"
@@ -782,7 +783,7 @@ test_session_env_without_the_facade_warns() {
   RC=$?
   rc_is 0
   has "warning: the git facade is missing"
-  same "$(grep -c 'unset GIT_GATE_OVERRIDE' "$file")" 1 "the release unset"
+  same "$(grep -c . "$file")" 1 "the marker only"
   same "$(grep -c 'PATH' "$file")" 0 "no PATH line"
   rm -rf "${BASE:?}/bin"
 }

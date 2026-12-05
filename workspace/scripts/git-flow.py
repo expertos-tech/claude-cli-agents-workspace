@@ -66,10 +66,17 @@ session              Whether the caller comes from a Claude Code session, the on
                      of the clones share: CLAUDECODE is set, or a process above the caller (its parent, the parent of
                      that one, and on) is Claude Code: named claude (its command name or the program it runs), its
                      native build (.../claude/versions/<version>), or a program running @anthropic-ai/claude-code.
-                     So a process the session starts with CLAUDECODE removed still comes from it; a terminal outside
-                     Claude Code has no such process above it. Read from /proc on Linux, from ps elsewhere. Prints
-                     "session: <why>" and exits 0, or "no session" and exits 1; when it cannot tell (an internal
-                     failure) it prints why and exits 0, so the locks hold. It never reads the table.
+                     So a process the session starts with CLAUDECODE removed still comes from it, a ! command the
+                     person types in the session included; a terminal outside Claude Code has no such process above
+                     it. Read from /proc on Linux, from ps elsewhere. Prints "session: <why>" and exits 0, or "no
+                     session" and exits 1, only when the walk reaches pid 1 (or 0) with no Claude Code on the way.
+                     When it cannot tell (a loop in the parent chain; a process it cannot read: its stat or command
+                     line, or either ps; a parent that is no number; more than 64 processes above; an internal
+                     failure) it prints "session: cannot tell (<why>), the locks hold" and exits 0: an inconclusive
+                     answer never turns the locks off. An executable the kernel does not show (systemd --user above
+                     a desktop terminal, a process of another user) only leaves out the check of the native build
+                     by its path. There is no release of the locks inside a session, ! commands included: an
+                     exceptional operation runs from a terminal outside Claude Code. It never reads the table.
 
 Exit codes: 0 allowed, or the answer printed; 1 refused, one line on stderr saying why and what to do instead (also
 a source of truth that cannot be read, or a git that fails); 2 usage error (a --repo that is not a git repository
@@ -621,7 +628,10 @@ def is_claude(comm, args, exe=''):
 
 
 def proc_info(pid):
-    """(parent pid, command name, arguments, executable) of a process read from /proc (Linux), or None."""
+    """(parent pid, command name, arguments, executable) of a process read from /proc (Linux), or None when its stat
+    or its command line cannot be read, or its parent is no number. An executable the kernel does not show (a process
+    that forbids it, as systemd --user above every desktop terminal does, or one of another user) is '': only the
+    check of the native build by its path is left out, the command name and the arguments still tell Claude Code."""
     try:
         with open(f'/proc/{pid}/stat', encoding='utf-8', errors='replace') as handle:
             stat = handle.read()
@@ -641,7 +651,8 @@ def proc_info(pid):
 
 
 def ps_info(pid, run=subprocess.run):
-    """(parent pid, command name, arguments, '') of a process read with ps (macOS and other systems), or None."""
+    """(parent pid, command name, arguments, '') of a process read with ps (macOS and other systems), or None when
+    either ps fails, hangs or gives a parent that is no number."""
     try:
         head = run(['ps', '-o', 'ppid=', '-o', 'comm=', '-p', str(pid)], capture_output=True, text=True,
                    check=False, timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
@@ -650,7 +661,7 @@ def ps_info(pid, run=subprocess.run):
     except (OSError, subprocess.SubprocessError):
         return None
     parent, _, comm = head.stdout.strip().partition(' ')
-    if head.returncode != 0 or not parent.isdigit():
+    if head.returncode != 0 or line.returncode != 0 or not parent.isdigit():
         return None
     return int(parent), comm.strip(), line.stdout.split(), ''
 
@@ -661,17 +672,25 @@ def process_info(pid):
 
 
 def session_reason(env, pid=None, read=process_info):
-    """Why the caller comes from a Claude Code session ('' when it does not): CLAUDECODE is set, or a process above
-    pid (default: the caller of this process) is Claude Code. The walk stops at pid 1, a loop or a process it cannot
-    read."""
+    """Why the caller comes from a Claude Code session, or may ('' only when it surely does not): CLAUDECODE is set,
+    or a process above pid (default: the caller of this process) is Claude Code. '' only when the walk reaches pid 1
+    (or 0) with no Claude Code on the way; a loop in the parent chain, a process it cannot read, a pid that is no
+    process number or more than MAX_ANCESTORS processes give "cannot tell (<why>), the locks hold": an inconclusive
+    walk never turns the locks off."""
     if env.get('CLAUDECODE'):
         return 'CLAUDECODE is set'
     pid, seen = (os.getppid() if pid is None else pid), set()
-    while pid > 1 and pid not in seen and len(seen) < MAX_ANCESTORS:
+    while pid not in (0, 1):
+        if pid in seen:
+            return f'cannot tell (a loop in the parent chain at process {pid}), the locks hold'
+        if pid < 0:
+            return f'cannot tell ({pid} is no process number), the locks hold'
+        if len(seen) >= MAX_ANCESTORS:
+            return f'cannot tell (more than {MAX_ANCESTORS} processes above), the locks hold'
         seen.add(pid)
         info = read(pid)
         if info is None:
-            break
+            return f'cannot tell (process {pid} cannot be read), the locks hold'
         parent, comm, args, exe = info
         if is_claude(comm, args, exe):
             return f'process {pid} ({os.path.basename(comm) or "?"}) is Claude Code'
@@ -680,7 +699,8 @@ def session_reason(env, pid=None, read=process_info):
 
 
 def cmd_session(env=None, read=process_info):
-    """Prints whether the caller comes from a Claude Code session; returns 0 (a session, or it cannot tell) or 1."""
+    """Prints whether the caller comes from a Claude Code session; returns 0 (a session, or it cannot tell) or 1 (the
+    walk reached pid 1 with no Claude Code)."""
     try:
         reason = session_reason(os.environ if env is None else env, read=read)
     except Exception as error:  # noqa: BLE001 - whatever fails, the locks must hold

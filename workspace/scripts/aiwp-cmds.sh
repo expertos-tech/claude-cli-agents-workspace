@@ -187,9 +187,10 @@ Git hooks of a clone (written by open; never part of any repo):
                              refuses one that adds or renames to .env or local.settings.json (merges included) and a
                              secret found by gitleaks. Docker down or the remote unreadable: the push is refused, the
                              commit stays in the clone.
-  The flow locks hold for a command run inside a Claude Code session: CLAUDECODE set, or Claude Code among the
-  processes above it (python3 -I scripts/git-flow.py session; when that test cannot answer, they hold); outside one
-  they are skipped, and the scans still run.
+  The flow locks hold for a command run inside a Claude Code session, a ! command the person types included:
+  CLAUDECODE set, or Claude Code among the processes above it (python3 -I scripts/git-flow.py session; when that test
+  cannot tell, they hold); outside one they are skipped, and the scans still run. Nothing releases them inside a
+  session: an exceptional operation runs from a terminal outside Claude Code.
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
@@ -233,16 +234,15 @@ flow() {
   python3 -I "$root/scripts/git-flow.py" "$@"
 }
 
-# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session and the human
-# did not release it (GIT_GATE_OVERRIDE=human). From a session: CLAUDECODE set, or Claude Code among the processes
-# above the hook (python3 -I scripts/git-flow.py session, the one test the facade shares), so a process the session
-# starts with CLAUDECODE removed is still one; when that test cannot answer, the locks hold. Outside a session the
-# hooks skip the locks (BR-6), and the scans still run. A ! command the human types inside a session also comes from
-# it (tested in a pty on Claude Code 2.1.337), so only the release tells the human apart; the guard denies the
-# session ever setting it (stage 2b of git-flow), and no refusal names it.
+# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session, or that cannot
+# be told. From a session: CLAUDECODE set, or Claude Code among the processes above the hook (python3 -I
+# scripts/git-flow.py session, the one test the facade shares), so a process the session starts with CLAUDECODE
+# removed is still one; only its "no session" (exit 1) skips the locks, any other answer keeps them. Outside a session
+# the hooks skip the locks (BR-6), and the scans still run. A ! command the person types inside a session also comes
+# from it (tested in a pty on Claude Code 2.1.337) and is held the same: nothing releases the locks inside a session;
+# an exceptional operation runs from a terminal outside Claude Code.
 flow_locks_apply() {
   local rc=0
-  [ "${GIT_GATE_OVERRIDE:-}" != human ] || return 1
   [ -z "${CLAUDECODE:-}" ] || return 0
   flow session >/dev/null 2>&1 || rc=$?
   [ "$rc" -ne 1 ]

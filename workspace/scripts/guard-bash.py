@@ -7,13 +7,12 @@ substitution, ssh, heredocs), and it refuses a commit that carries a local secre
 In an installed workspace it refuses chmod, chown, chgrp, git init and git clone that reach the read-only core, and
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
-running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies a line that names the variable
-reserved to the checks of the git flow (unless it only reads), git commit, push, merge or pull that skip the hooks,
-and, in a clone of tmp/work/, a git command that would move a permanent branch or a tag. It asks before deleting, moving
-or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this machine's network (BR-8 of
-docker-network-guard): a command that changes an interface, a route, the firewall, DNS or the network service, or writes
-the files of Docker's network configuration (the commands of the Docker engine itself, systemctl/service of docker or
-containerd, colima and dockerd, are free),
+running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull
+that skip the hooks, and, in a clone of tmp/work/, a git command that would move a permanent branch or a tag. It asks
+before deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this
+machine's network (BR-8 of docker-network-guard): a command that changes an interface, a route, the firewall, DNS or
+the network service, or writes the files of Docker's network configuration (the commands of the Docker engine itself,
+systemctl/service of docker or containerd, colima and dockerd, are free),
 and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
 while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
 aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
@@ -45,8 +44,8 @@ import subprocess
 import sys
 import tempfile
 
-# The flow guard (git-flow stage 2b): the release variable of the person, the hooks a git command skips, and the moves
-# of a permanent branch or a tag in a clone. Its logic lives in guard_flow.py, next to this file (the same release).
+# The flow guard (git-flow stage 2b): the hooks a git command skips, and the moves of a permanent branch or a tag in a
+# clone. Its logic lives in guard_flow.py, next to this file (the same release).
 _FLOW_SPEC = importlib.util.spec_from_file_location(
     'guard_flow', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'guard_flow.py')
 )
@@ -3550,26 +3549,6 @@ def emit_warnings(warnings):
     print(json.dumps({'systemMessage': '\n'.join(warnings)}))
 
 
-def only_reads(entries):
-    """True when every command of a line only reads, so a word it holds reaches no environment, file or process: a
-    reader (cat, grep, ls, echo...; not printf, whose -v sets a variable) or a git read, with no assignment, wrapper or
-    redirection into a file, run here."""
-    for entry in entries:
-        if 'argv' not in entry or entry.get('bare') or entry['env'] or entry['wrappers'] or entry['remote']:
-            return False
-        if any(target not in SAFE_TARGETS and not (operator.endswith('&') and (target.isdigit() or target == '-'))
-               for operator, target in entry['redirects'] if '>' in operator):  # fmt: skip
-            return False
-        name = os.path.basename(entry['argv'][0])
-        if name == 'git':
-            parts = git_parts(entry['argv'])
-            if parts['hidden'] or not git_reads(parts['sub'], parts['args']):
-                return False
-        elif name not in READERS or name == 'printf':
-            return False
-    return True
-
-
 def flow_verdict(parts, folder, root, run, switched):
     """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of tmp/work/
     (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier on the line
@@ -3588,10 +3567,9 @@ def flow_verdict(parts, folder, root, run, switched):
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
     or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
-    commit with a local secret file or a secret; the flow guard (guard_flow.py): a line that names the variable
-    reserved to the checks of the git flow unless every command only reads (only_reads), and, in a clone of tmp/work/,
-    a git command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone
-    in the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
+    commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of tmp/work/, a git
+    command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone in
+    the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
     person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
     scripts/session-title.py run); a change to this machine's network or to
     its configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
@@ -3614,13 +3592,8 @@ def decide(data, root, run=subprocess.run):
     try:
         entries = list(walk(command, cwd, shared=shared))
     except ValueError:
-        if FLOW.names_release(command):
-            emit('deny', FLOW.LINE_REASON)
-        elif GUARDED_WORD.search(command):
+        if GUARDED_WORD.search(command):
             emit('ask', UNREADABLE + '. Confirm.')
-        return
-    if FLOW.names_release(command) and not only_reads(entries):
-        emit('deny', FLOW.LINE_REASON)  # BR-7 of git-flow: the release is the person's, never the session's
         return
     switched = {}
     asks, asked, staging, created, warnings = [], set(), [], [], []

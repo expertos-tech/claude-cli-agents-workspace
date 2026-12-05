@@ -251,23 +251,37 @@ class TestSession(unittest.TestCase):
         self.assertEqual(gf.session_reason({'CLAUDECODE': '1'}, pid=30, read=self.tree()), 'CLAUDECODE is set')
 
     def test_a_terminal_has_no_claude_above_it(self):
+        """No session only when the walk reaches pid 1 (or 0) with no Claude Code on the way."""
         for tree in (
             [(30, 20, 'bash', ['bash']), (20, 10, 'tmux', ['tmux']), (10, 1, 'systemd', ['systemd'])],
-            [(30, 20, 'bash', ['bash', '-c', 'echo /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js claude'])],
-            [(30, 20, 'node', ['node', '-e', 'require("/@anthropic-ai/claude-code/cli.js")']), (20, 30, 'b', ['b'])],
+            [(30, 1, 'bash', ['bash', '-c', 'echo /usr/lib/node_modules/@anthropic-ai/claude-code/cli.js claude'])],
+            [(30, 0, 'node', ['node', '-e', 'require("/@anthropic-ai/claude-code/cli.js")'])],
             [(30, 1, 'node', ['node', '--require=/x/@anthropic-ai/claude-code/cli.js', 'app.js'])],
             [(30, 1, 'claudette', ['claudette'])],
         ):  # fmt: skip
             self.assertEqual(gf.session_reason({}, pid=30, read=self.tree(*tree)), '', tree)
         self.assertEqual(gf.session_reason({'CLAUDECODE': ''}, pid=1, read=self.tree()), '')
+        self.assertEqual(gf.session_reason({}, pid=0, read=self.tree()), '')
+
+    def test_w3_an_inconclusive_walk_keeps_the_locks(self):
+        """W-3 of 2026-12-05: a loop, a process it cannot read, a pid that is no process number, or a walk longer than
+        it reads is "cannot tell", which every caller takes for a session; never "no session"."""
         many = [(pid, pid + 1, 'bash', ['bash']) for pid in range(2, 200)] + [(200, 1, 'claude', ['claude'])]
-        self.assertEqual(gf.session_reason({}, pid=2, read=self.tree(*many)), '', 'past the depth it reads')
+        for pid, tree, why in (
+            (30, [(30, 20, 'node', ['node']), (20, 30, 'b', ['b'])], 'a loop in the parent chain at process 30'),
+            (30, [(30, 20, 'bash', ['bash'])], 'process 20 cannot be read'),
+            (30, [(30, -4, 'bash', ['bash'])], '-4 is no process number'),
+            (2, many, 'more than 64 processes above'),
+        ):  # fmt: skip
+            self.assertEqual(gf.session_reason({}, pid=pid, read=self.tree(*tree)),
+                             f'cannot tell ({why}), the locks hold', tree[:2])  # fmt: skip
 
     def test_the_command(self):
         tree = self.tree((30, 20, 'bash', ['bash']), (20, 1, 'claude', ['claude']))
         for env, read, code, said in (
             ({}, tree, gf.EXIT_OK, 'session: process 20 (claude) is Claude Code'),
-            ({}, self.tree(), gf.EXIT_REFUSED, 'no session'),
+            ({}, self.tree((30, 1, 'bash', ['bash'])), gf.EXIT_REFUSED, 'no session'),
+            ({}, self.tree(), gf.EXIT_OK, 'session: cannot tell (process 30 cannot be read), the locks hold'),
             ({'CLAUDECODE': '1'}, self.tree(), gf.EXIT_OK, 'session: CLAUDECODE is set'),
         ):
             with mock.patch.object(gf.os, 'getppid', return_value=30), contextlib.redirect_stdout(io.StringIO()) as out:

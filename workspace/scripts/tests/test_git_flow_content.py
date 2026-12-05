@@ -544,6 +544,11 @@ def proc(pid, parent, comm, args, exe='/usr/bin/x'):
 CLI = '/usr/lib/node_modules/@anthropic-ai/claude-code/cli.js'
 
 
+def unread(pid):
+    """The answer of the session walk that cannot read a process."""
+    return f'cannot tell (process {pid} cannot be read), the locks hold'
+
+
 class TestSessionWalk(unittest.TestCase):
     """The walk up the process tree, read the way each system offers it."""
 
@@ -573,18 +578,21 @@ class TestSessionWalk(unittest.TestCase):
         self.assertEqual(self.linux(proc(40, 20, 'tmux: (x) y', ['tmux']), proc(20, 1, 'claude', ['claude'])),
                          'process 20 (claude) is Claude Code')  # fmt: skip
 
-    def test_linux_what_cannot_be_read_ends_the_walk(self):
-        """An executable that cannot be read is no build; a command line that cannot be read, a stat with no parent
-        or a parent that is no number, a process gone: the walk stops there, no session."""
-        self.assertEqual(self.linux(proc(40, 20, '2.1.0', ['2.1.0'], None), proc(20, 1, 'bash', ['bash'])), '')
-        above = proc(20, 1, 'claude', ['claude'])
+    def test_linux_what_cannot_be_read_keeps_the_locks(self):
+        """W-3 of 2026-12-05: a command line that cannot be read, a stat with no parent or a parent that is no
+        number, a process gone: the walk cannot tell, and the locks hold. An executable the kernel does not show
+        (systemd --user above a desktop terminal) only leaves out the check of the native build: the walk goes on."""
+        self.assertEqual(self.linux(proc(40, 20, '2.1.0', ['2.1.0'], None), proc(20, 1, 'systemd', ['systemd'], None)),
+                         '')  # fmt: skip
+        above = proc(20, 1, 'bash', ['bash'])
         for broken in (
             proc(40, 20, 'git', None),
             (40, ('40 (git)', b'git\0', '')),
             (40, ('40 (git) S x 40', b'git\0', '')),
         ):
-            self.assertEqual(self.linux(broken, above), '', broken)
-        self.assertEqual(self.linux(above), '')
+            self.assertEqual(self.linux(broken, above), unread(40), broken)
+        self.assertEqual(self.linux(above), unread(40))
+        self.assertEqual(self.linux(proc(40, 20, 'git', ['git'])), unread(20))
 
     def test_macos_a_node_process_running_the_package(self):
         """ps of each pid: the parent and the command name, then the arguments; node running cli.js is found, and the
@@ -595,14 +603,18 @@ class TestSessionWalk(unittest.TestCase):
         tree[20] = (10, '/Applications/Claude Code.app/Contents/MacOS/claude', '/Applications/Claude Code.app/x')
         self.assertEqual(self.macos(tree), 'process 20 (claude) is Claude Code')
 
-    def test_macos_ps_failing_ends_the_walk(self):
-        """A pid ps does not know, a ps that hangs: no session."""
-        self.assertEqual(self.macos({40: (30, 'git', 'git')}), '')
+    def test_macos_ps_failing_keeps_the_locks(self):
+        """W-3 of 2026-12-05: a pid ps does not know, a ps of the arguments that fails, a ps that hangs: the walk
+        cannot tell, and the locks hold; a walk that reaches launchd's parent, pid 1, is no session."""
+        self.assertEqual(self.macos({40: (30, 'git', 'git')}), unread(30))
+        self.assertEqual(self.macos({40: (1, 'git', 'git')}), '')
+        self.assertEqual(self.macos({40: (1, 'git', None)}), unread(40))
         hangs = mock.Mock(side_effect=subprocess.TimeoutExpired('ps', gf.PS_TIMEOUT))
         self.assertIsNone(gf.ps_info(40, run=hangs))
 
     def macos(self, tree):
-        """session_reason of pid 40 over a fake ps of the tree {pid: (parent, comm, args)}."""
+        """session_reason of pid 40 over a fake ps of the tree {pid: (parent, comm, args, None when ps of the
+        arguments fails)}."""
 
         def ps(argv, **kwargs):
             """The fake ps: the fields asked of the pid asked."""
@@ -611,13 +623,13 @@ class TestSessionWalk(unittest.TestCase):
                 return Completed(1, '')
             if 'ppid=' in argv:
                 return Completed(0, f'{entry[0]:>5} {entry[1]}\n')
-            return Completed(0, f'{entry[2]}\n')
+            return Completed(1, '') if entry[2] is None else Completed(0, f'{entry[2]}\n')
 
         return gf.session_reason({}, pid=40, read=lambda pid: gf.ps_info(pid, run=ps))
 
-    def test_a_loop_stops_and_says_no_session(self):
-        """A parent that points back: each process read once, then no session (exit 1); a reader that fails is the
-        one case the command cannot tell, and the locks hold (exit 0)."""
+    def test_w3_a_loop_cannot_tell_and_the_locks_hold(self):
+        """W-3 of 2026-12-05: a parent that points back: each process read once, then "cannot tell" (exit 0, the
+        locks hold), as for a reader that fails; only a walk that reaches pid 1 is no session (exit 1)."""
         reads = []
         table = {40: (30, 'bash', ['bash'], ''), 30: (40, 'tmux', ['tmux'], '')}
 
@@ -627,10 +639,16 @@ class TestSessionWalk(unittest.TestCase):
             return table.get(pid)
 
         with mock.patch.object(gf.os, 'getppid', return_value=40), contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(gf.cmd_session({}, read), gf.EXIT_REFUSED)
+            self.assertEqual(gf.cmd_session({}, read), gf.EXIT_OK)
             self.assertEqual(gf.cmd_session({}, mock.Mock(side_effect=OSError('gone'))), gf.EXIT_OK)
-        self.assertEqual(reads, [40, 30])
-        self.assertEqual(out.getvalue().splitlines(), ['no session', 'session: cannot tell (OSError), the locks hold'])
+            table[30] = (1, 'tmux', ['tmux'], '')
+            self.assertEqual(gf.cmd_session({}, read), gf.EXIT_REFUSED)
+        self.assertEqual(reads, [40, 30, 40, 30])
+        self.assertEqual(out.getvalue().splitlines(), [
+            'session: cannot tell (a loop in the parent chain at process 40), the locks hold',
+            'session: cannot tell (OSError), the locks hold',
+            'no session',
+        ])  # fmt: skip
 
     def test_runtimes_and_package_files(self):
         """Any JavaScript runtime running a script file of the package; a folder of the package or another runtime is

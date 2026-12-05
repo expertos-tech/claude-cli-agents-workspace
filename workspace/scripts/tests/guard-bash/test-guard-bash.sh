@@ -906,16 +906,11 @@ test_flow_guard() {
   git -C "$root/tmp/work/c" symbolic-ref HEAD refs/heads/main
   git -C "$root/tmp/work/c" -c user.name=t -c user.email=t@example.com commit -q -m base
   git -C "$root/tmp/work/c" tag v1.0.0
-  for command in "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "export GIT_GATE_OVERRIDE=human" \
-    "bash -c 'env GIT_GATE_OVERRIDE=human git push'"; do
-    hook_in "$command" "$root/tmp/work/c" "$root"
-    rc_is 0
-    has "the release is refused: $command" '"permissionDecision": "deny"'
-    lacks "the reason never names it: $command" "GIT_GATE_OVERRIDE"
-    lacks "nor the release: $command" "release"
-  done
-  hook_in "grep -rn GIT_GATE_OVERRIDE scripts" "$root" "$root"
-  silent "a line that only reads the name runs"
+  # W-1 of 2026-12-05: no release inside a session; the variable of the old one on the line changes nothing.
+  hook_in "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "$root/tmp/work/c" "$root"
+  rc_is 0
+  has "the move is refused, the old release variable changing nothing" '"permissionDecision": "deny"'
+  lacks "the reason hints at no way around" "release"
   for command in "git push origin HEAD:qa" "git tag -f v1.0.0" "git commit -m x" "git branch -f developer HEAD"; do
     hook_in "$command" "$root/tmp/work/c" "$root"
     has "a move of the flow in the clone is refused: $command" '"permissionDecision": "deny"'

@@ -140,7 +140,6 @@ test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit() {
   rc_is 1
   has "refused: fix-qa/login-null carries 1 commit(s) of developer that qa does not have"
   has "nothing changed"
-  hasnt "GIT_GATE_OVERRIDE"
   eq "the clone unchanged" "$head" "$(git -C "$c" rev-parse HEAD)"
   eq "the remote branch unchanged" "$pushed" "$(remote_sha refs/heads/fix-qa/login-null)"
   eq "qa unchanged" "$qa0" "$(remote_sha qa)"

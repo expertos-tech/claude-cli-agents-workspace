@@ -38,10 +38,9 @@ custom/ is the custom layer: a git repo of its own, ignored by the workspace rep
 one company and its projects. Name no rule of rules/ custom-*.md: that prefix is the custom layer's.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
 mode of the installation (scripts/pilot-mode.sh), is never touched either.
-The session's environment (git-flow BR-6, BR-7): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
-before each command of the session, the person's ! commands included), the run appends, once per file, the unset of
-the release variable of the git flow (one inherited from the terminal that started claude never reaches the
-session) and the git facade (scripts/facade/git, next to this script) first on PATH. Not with --check.
+The session's environment (git-flow BR-6): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
+before each command of the session, the person's ! commands included), the run appends, once per file, the git
+facade (scripts/facade/git, next to this script) first on PATH. Not with --check.
 Where deletion is not allowed (Cowork folders), stale files move to .claude/.removed/.
 
 Options:
@@ -461,17 +460,16 @@ PY_REGISTER
 
 install_user_mod fable-alert "Fable alert" "$root/tools/fable-alert/plugin"
 
-# The session's environment (BR-6 and BR-7 of git-flow): Claude Code sources CLAUDE_ENV_FILE before every command of
-# the session, ! commands included, and recreates it on startup, clear and resume. Appends, once per file: the unset of
-# the release of the flow locks, so one inherited from the terminal never reaches the session (the person still sets
-# it on a ! command of their own); and the git facade first on PATH, which only a session has. A missing facade warns.
+# The session's environment (BR-6 of git-flow): Claude Code sources CLAUDE_ENV_FILE before every command of the
+# session, ! commands included, and recreates it on startup, clear and resume. Appends, once per file, the git facade
+# first on PATH, which only a session has. A missing facade warns.
 write_session_env() {
   local file="${CLAUDE_ENV_FILE:-}" facade marker="# aiwp: the git flow of the session (scripts/setup-claude.sh)"
   [ -n "$file" ] && [ "$check" -eq 0 ] || return 0
   ! grep -qxF "$marker" "$file" 2>/dev/null || return 0
   facade="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/facade"
   {
-    printf '%s\n' "$marker" "unset GIT_GATE_OVERRIDE"
+    printf '%s\n' "$marker"
     if [ -x "$facade/git" ]; then
       # shellcheck disable=SC2016  # $PATH is expanded by the session's shell when it sources the file
       printf 'case ":$PATH:" in *:%q:*) ;; *) export PATH=%q:"$PATH" ;; esac\n' "$facade" "$facade"

@@ -18,7 +18,7 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # The suite may run from a Claude Code session: every scenario says whether its command is a session's (in_session) or
 # a terminal's (outside), never inheriting it.
-unset CLAUDECODE GIT_GATE_OVERRIDE
+unset CLAUDECODE
 FAILED=0
 COUNT=0
 OUT=""
@@ -42,10 +42,12 @@ rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
 rc_not() { [ "$RC" -ne 0 ]; check "refused" $?; }
 eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
 
-# A command of a Claude Code session, and one of a terminal; with_release: a session command the human released.
-in_session() { env -u GIT_GATE_OVERRIDE CLAUDECODE=1 "$@"; }
-outside() { env -u CLAUDECODE -u GIT_GATE_OVERRIDE "$@"; }
-with_release() { env CLAUDECODE=1 GIT_GATE_OVERRIDE=human "$@"; }
+# A command of a Claude Code session, and one of a terminal; with_old_release: a session command (a ! command the
+# person types included) carrying GIT_GATE_OVERRIDE=human, the variable of the release the flow had before W-1 of
+# 2026-12-05: nothing releases the locks inside a session, so it is held like any session command.
+in_session() { env CLAUDECODE=1 "$@"; }
+outside() { env -u CLAUDECODE "$@"; }
+with_old_release() { env CLAUDECODE=1 GIT_GATE_OVERRIDE=human "$@"; }
 
 # Fresh workspace: projects/billing-api, its bare remote with main (v1.0.0), qa (v1.1.0-rc.1, then a commit and a
 # checkpoint tag after it) and developer ahead of qa; a tag only in projects/billing-api (v1.1.0-rc.9, never pushed),
@@ -102,7 +104,7 @@ run() {
 clone() { echo "$R/tmp/work/${2:-$W}/${1:-billing-api}"; }
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "$1" 2>/dev/null || echo none; }
 scans() { grep -c . "$SCAN_LOG" || true; }
-# Runs a git command in a clone through one of in_session, outside, with_release; output in OUT, status in RC.
+# Runs a git command in a clone through one of in_session, outside, with_old_release; output in OUT, status in RC.
 git_as() { # mode, clone, git args...
   local mode="$1" c="$2"
   shift 2
@@ -199,8 +201,8 @@ test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base() {
   eq "a commit on the pre-adoption base is allowed" "$(git -C "$(clone)" rev-parse HEAD)" "$(remote_sha refs/heads/feat/login-null)"
 }
 
-# AC-2, commit: in a session a commit goes only on the clone's branch, whose name must match the recorded base;
-# outside a session, or released by the human, it is never blocked.
+# AC-2, commit: in a session a commit goes only on the clone's branch, whose name must match the recorded base, and
+# the variable of the old release changes nothing (W-1); outside a session it is never blocked.
 test_locks_commit_lock() {
   fixture
   run open "$W" billing-api --branch feat/login-null
@@ -214,25 +216,20 @@ test_locks_commit_lock() {
   commit_as in_session "$c" x.txt x
   rc_not
   has "a commit in this clone goes only on feat/login-null, its own branch, never on fix-qa/other"
-  hasnt "GIT_GATE_OVERRIDE"
   eq "nothing committed" "$head" "$(git -C "$c" rev-parse HEAD)"
   # A session that also rewrote the clone's branch: the name is judged against the recorded base.
   git -C "$c" config aiwp.branch fix-qa/other
   commit_as in_session "$c" x.txt x
   rc_not
   has "fix-qa/other is a fix-qa/<slug> branch, based on qa, but this clone was opened from developer"
-  hasnt "GIT_GATE_OVERRIDE"
   eq "still nothing committed" "$head" "$(git -C "$c" rev-parse HEAD)"
-  OUT="$(env CLAUDECODE=1 GIT_GATE_OVERRIDE=Human git -C "$c" commit -q -m x 2>&1)"
-  RC=$?
+  commit_as with_old_release "$c" z.txt z
   rc_not
+  has "fix-qa/other is a fix-qa/<slug> branch"
+  eq "W-1: the pre-commit hook holds a session command carrying the old release" "$head" "$(git -C "$c" rev-parse HEAD)"
   commit_as outside "$c" y.txt y
   rc_is 0
   [ "$(git -C "$c" rev-parse HEAD)" != "$head" ]; check "a terminal commits" $?
-  head="$(git -C "$c" rev-parse HEAD)"
-  commit_as with_release "$c" z.txt z
-  rc_is 0
-  [ "$(git -C "$c" rev-parse HEAD)" != "$head" ]; check "the human's release commits" $?
   # A detached HEAD is no branch of the clone; a rebase of the clone's branch is.
   git -C "$c" config aiwp.branch feat/login-null
   git -C "$c" switch -q feat/login-null
@@ -299,7 +296,6 @@ test_locks_push_lock_in_a_session() {
   git_as in_session "$c" push origin HEAD:refs/heads/feat/login-null HEAD:refs/heads/qa
   rc_not
   eq "the own branch did not leave either" "$before" "$(remote_sha refs/heads/feat/login-null)"
-  hasnt "GIT_GATE_OVERRIDE"
   eq "no scan ran for a refused ref" 0 "$(scans)"
   git_as in_session "$c" push origin HEAD:refs/heads/feat/login-null
   rc_is 0
@@ -309,7 +305,8 @@ test_locks_push_lock_in_a_session() {
   eq "its deletion works" none "$(remote_sha refs/heads/feat/login-null)"
 }
 
-# BR-6: outside a session, or released by the human, the hooks skip the flow locks at once; the secret scan still runs.
+# BR-6: outside a session the hooks skip the flow locks at once; the secret scan still runs. W-1: a session command
+# carrying the variable of the old release is held by the pre-push hook like any session command.
 test_locks_outside_a_session_only_the_scans_hold() {
   fixture
   run open "$W" billing-api --branch feat/login-null
@@ -323,18 +320,21 @@ test_locks_outside_a_session_only_the_scans_hold() {
   eq "a terminal moves qa" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha refs/heads/qa)"
   [ "$(scans)" -ge 1 ]; check "the scan ran" $?
   git -C "$c" tag v1.2.0
-  git_as with_release "$c" push origin v1.2.0
-  rc_is 0
-  eq "the released push of a tag" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha 'refs/tags/v1.2.0^{commit}')"
+  git_as with_old_release "$c" push origin v1.2.0
+  rc_not
+  has "a tag (v1.2.0) is created only by the flow"
+  eq "W-1: no tag pushed from a session" none "$(remote_sha refs/tags/v1.2.0)"
+  before="$(remote_sha refs/heads/main)"
+  git_as with_old_release "$c" push origin HEAD:refs/heads/main
+  rc_not
+  has "a clone never pushes to main"
+  eq "W-1: main untouched from a session" "$before" "$(remote_sha refs/heads/main)"
   quiet_commit "$c" s.txt "token LEAKED"
   before="$(remote_sha refs/heads/main)"
   git_as outside "$c" push origin HEAD:refs/heads/main
   rc_not
   has "a secret in the commits above"
   eq "the scan still refuses outside a session" "$before" "$(remote_sha refs/heads/main)"
-  git_as with_release "$c" push origin HEAD:refs/heads/main
-  rc_not
-  has "a secret in the commits above"
 }
 
 test_usage() {

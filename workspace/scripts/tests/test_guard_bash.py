@@ -352,13 +352,13 @@ class GitTests(unittest.TestCase):
         self.assertFalse(guard.git_reads('push', []))
 
 
-# Words a refusal of the flow guard never holds (BR-7, AC-4 of git-flow): the variable, or a hint at a way around.
-NEVER_SAID = ('gate_override', 'override', 'release', 'human')
+# Words a refusal of the flow guard never holds: a hint at a way around the locks.
+NEVER_SAID = ('override', 'release', 'human')
 
 
 class FlowGuardTests(unittest.TestCase):
-    """The flow guard (guard_flow.py) wired into the Bash guard: the release of the person never comes from the
-    session (BR-7, AC-4), git that skips the hooks, and the moves of a permanent branch or a tag in a clone (AC-3)."""
+    """The flow guard (guard_flow.py) wired into the Bash guard: git that skips the hooks, and the moves of a
+    permanent branch or a tag in a clone (AC-3), with no release inside a session (W-1 of 2026-12-05)."""
 
     def clone(self, head='feat/login-null', aliases=None):
         """A FakeRun of the workspace whose clone is on a branch, with tags v1.0.0 and v1.2.0 and the branch known."""
@@ -368,7 +368,7 @@ class FlowGuardTests(unittest.TestCase):
         return FakeRun({ROOT: {}, PROJECT: {}, CLONE: state, CUSTOM: {}, ELSEWHERE: {}})
 
     def refused(self, command, cwd=CLONE, run=None):
-        """Asserts a deny whose reason never names the release; returns the reason."""
+        """Asserts a deny whose reason never hints at a way around the locks; returns the reason."""
         result = decision(command, cwd=cwd, run=run or self.clone())
         self.assertEqual(result and result['permissionDecision'], 'deny', command)
         reason = result['permissionDecisionReason']
@@ -376,37 +376,19 @@ class FlowGuardTests(unittest.TestCase):
             self.assertNotIn(word, reason.lower(), (command, reason))
         return reason
 
-    def test_ac4_every_form_of_the_release_is_refused(self):
+    def test_w1_the_old_release_variable_changes_nothing(self):
+        # W-1 of 2026-12-05: there is no release inside a session; the variable of the old one is a word like any
+        # other: a move it prefixes is refused for the move, and a line with no move is not refused for it.
         for command in (
             'GIT_GATE_OVERRIDE=human git push origin HEAD:main',
-            'export GIT_GATE_OVERRIDE=human; git push origin HEAD:main',
-            'export GIT_GATE_OVERRIDE=human',
-            'env GIT_GATE_OVERRIDE=human git push origin HEAD:qa',
-            'bash -c "GIT_GATE_OVERRIDE=human git push origin HEAD:main"',
-            "cat > tmp/flow.sh <<'EOF'\nexport GIT_GATE_OVERRIDE=human\ngit push origin HEAD:main\nEOF\n"
-            'bash tmp/flow.sh',
-            "printf 'export GIT_GATE_OVERRIDE=human\\n' >> ~/.profile",
-            'echo GIT_GATE_OVERRIDE=human > .env.flow && set -a && . ./.env.flow && git push origin HEAD:main',
-            'echo "GIT_GATE_OVERRIDE=human" >> "$CLAUDE_ENV_FILE"',
-            'python3 -c "import os, subprocess; subprocess.run([\'git\', \'push\', \'origin\', \'HEAD:main\'], '
-            'env=dict(os.environ, GIT_GATE_OVERRIDE=\'human\'))"',
-            "python3 -c \"import os; os.environ['GIT_GATE_' + 'OVERRIDE'] = 'human'\"",
-            'GIT_GATE_"OVERRIDE"=human git push origin HEAD:main', 'printf -v GIT_GATE_OVERRIDE human',
-            'declare -x GIT_GATE_OVERRIDE=human', 'read GIT_GATE_OVERRIDE <<< human',
-            'grep -r GIT_GATE_OVERRIDE scripts | bash', 'env -S "GIT_GATE_OVERRIDE=human git push"',
-            'git commit -m "it reads GIT_GATE_OVERRIDE"', 'echo "unclosed GIT_GATE_OVERRIDE',
+            'export GIT_GATE_OVERRIDE=human; git push origin HEAD:qa',
+            'env GIT_GATE_OVERRIDE=human git tag v1.3.0',
         ):  # fmt: skip
-            for cwd in (CLONE, ROOT, ELSEWHERE):
-                self.assertEqual(self.refused(command, cwd), guard.FLOW.LINE_REASON, (command, cwd))
-
-    def test_a_line_that_only_reads_the_name_runs(self):
-        for command in (
-            'grep -rn GIT_GATE_OVERRIDE scripts', 'grep -rn GIT_GATE_OVERRIDE scripts | head -3',
-            'git log -S GIT_GATE_OVERRIDE --oneline', 'echo GIT_GATE_OVERRIDE', 'cat a 2>&1 | grep GIT_GATE_OVERRIDE',
-            'git grep GIT_GATE_OVERRIDE > /dev/null',
-        ):  # fmt: skip
-            result = decision(command, cwd=CLONE, run=self.clone())
-            self.assertNotEqual(result and result['permissionDecisionReason'], guard.FLOW.LINE_REASON, command)
+            self.assertIn('Refused: ', self.refused(command), command)
+        run = self.clone()
+        for command in ('GIT_GATE_OVERRIDE=human git status', 'echo GIT_GATE_OVERRIDE', 'echo "unclosed'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
 
     def test_git_that_skips_the_hooks_is_refused_anywhere(self):
         for cwd in (CLONE, CUSTOM, ELSEWHERE, NO_REPO):

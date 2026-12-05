@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent
@@ -20,8 +21,8 @@ SPEC = importlib.util.spec_from_file_location('guard_flow_under_test', SCRIPTS /
 gf = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(gf)
 
-# Words a refusal must never hold (BR-7, AC-4): the variable, or a hint at a way around the locks.
-NEVER_SAID = ('gate_override', 'override', 'release', 'human')
+# Words a refusal must never hold: a hint at a way around the locks.
+NEVER_SAID = ('override', 'release', 'human')
 
 
 class FakeRepo:
@@ -66,21 +67,12 @@ def neutral(test, reason):
         test.assertNotIn(word, reason.lower(), reason)
 
 
-class ReleaseTextTests(unittest.TestCase):
-    def test_every_spelling_of_the_name_is_seen(self):
-        for text in (
-            'GIT_GATE_OVERRIDE=human git push', 'export GIT_GATE_OVERRIDE=human', 'env GIT_GATE_OVERRIDE=human git',
-            'git_gate_override', 'GIT_GATE_"OVERRIDE"=human', "GIT_GATE_\\OVERRIDE=human",
-            "os.environ['GIT_GATE_' + 'OVERRIDE'] = 'human'", 'GIT GATE OVERRIDE',
-        ):  # fmt: skip
-            self.assertTrue(gf.names_release(text), text)
-        for text in ('GIT_GATE', 'OVERRIDE', 'git push origin feat/x', 'GATE_OVERRIDE', ''):
-            self.assertFalse(gf.names_release(text), text)
-        self.assertEqual(gf.release_count('GIT_GATE_OVERRIDE a GIT_GATE_OVERRIDE'), 2)
-
+class ReasonTests(unittest.TestCase):
     def test_the_reasons_are_neutral(self):
-        for reason in (gf.LINE_REASON, gf.WRITE_REASON, gf.HOOKS_REASON, gf.CONFIG_HOOKS_REASON):
+        for reason in (gf.HOOKS_REASON, gf.CONFIG_HOOKS_REASON, gf.CONFIG_HOOKS_OTHER_REASON, gf.GLOBAL_HOOKS_REASON,
+                       gf.CONFIG_CLONE_REASON, gf.GIT_FOLDER_REASON):  # fmt: skip
             neutral(self, reason)
+        self.assertFalse(hasattr(gf, 'names_release'), 'no text is read for a release: there is none')
 
 
 class OptionTests(unittest.TestCase):
@@ -492,6 +484,28 @@ class FacadeTests(unittest.TestCase):
             self.assertEqual(gf.main(['facade', '/usr/bin/git', 'push']), gf.EXIT_REFUSED)
         self.assertTrue(fake.called)
 
+    def test_w1_w3_nothing_inside_a_session_turns_the_facade_off(self):
+        # W-1 of 2026-12-05: no release inside a session, whatever the environment holds; W-3: a session test that
+        # cannot tell is a session.
+        answers = []
+
+        def judged_in_session(*args, **kwargs):
+            """The verdict of a move, recording whether the facade took the command for a session's."""
+            answers.append(kwargs['in_session']())
+            return 'main is a permanent branch' if answers[-1] else None
+
+        cannot = SimpleNamespace(session_reason=lambda env: 'cannot tell (process 30 cannot be read), the locks hold')
+        with (
+            mock.patch.object(gf, 'facade_verdict', side_effect=judged_in_session),
+            contextlib.redirect_stderr(io.StringIO()) as err,
+        ):
+            with mock.patch.dict(os.environ, {'CLAUDECODE': '1', 'GIT_GATE_OVERRIDE': 'human'}):
+                self.assertEqual(gf.main(['facade', '/usr/bin/git', 'push', 'origin', 'HEAD:main']), gf.EXIT_REFUSED)
+            with mock.patch.object(gf.Flow, 'load', return_value=(cannot, None)):
+                self.assertEqual(gf.main(['facade', '/usr/bin/git', 'push', 'origin', 'HEAD:main']), gf.EXIT_REFUSED)
+        self.assertEqual(answers, [True, True])
+        neutral(self, err.getvalue())
+
     def test_b1_the_facade_refuses_what_no_judge_reads(self):
         for line in ('send-pack origin HEAD:refs/heads/developer', '-C sub send-pack /srv/r.git :refs/tags/v1.0.0',
                      'http-push x HEAD:main', 'for-each-repo --config=x push'):  # fmt: skip
@@ -525,17 +539,8 @@ class FacadeTests(unittest.TestCase):
 
 
 class WriteTests(unittest.TestCase):
-    """BR-7, AC-4: a file the session writes and a later command reads never carries the release."""
-
-    def test_written_content_that_names_it_is_refused(self):
-        for tool_input in (
-            {'file_path': '/w/custom/env/flow.env', 'content': 'GIT_GATE_OVERRIDE=human\n'},
-            {'file_path': '/home/u/.profile', 'old_string': 'x', 'new_string': 'export GIT_GATE_OVERRIDE=human'},
-            {'file_path': '/w/a.sh', 'edits': [{'old_string': 'a', 'new_string': 'b'},
-                                               {'old_string': 'c', 'new_string': "GIT_GATE_'OVERRIDE'=human"}]},
-            {'notebook_path': '/w/n.ipynb', 'new_source': "os.environ['GIT_GATE_' + 'OVERRIDE'] = 'human'"},
-        ):  # fmt: skip
-            self.assertEqual(gf.write_verdict({'tool_input': tool_input}), gf.WRITE_REASON, tool_input)
+    """The write hook refuses a path inside a .git folder; what a file holds is not judged (W-1 of 2026-12-05: the
+    locks need no secret word kept away from the session)."""
 
     def test_w1_a_path_inside_a_git_folder_is_refused(self):
         # qa of stage 2b, W-1: a Write of a clone's hook or configuration was not refused.
@@ -555,26 +560,14 @@ class WriteTests(unittest.TestCase):
         for path in ('/w/.gitignore', '/w/a.git/x', '/w/.github/workflows/ci.yml', '/w/src/git/x'):
             self.assertIsNone(gf.write_verdict({'tool_input': {'file_path': path, 'content': 'x'}}), path)
 
-    def test_other_content_and_removing_it_pass(self):
+    def test_any_content_elsewhere_passes(self):
         for tool_input in (
             {'file_path': '/w/a.txt', 'content': 'hello'},
-            {'file_path': '/nonexistent/a.sh', 'old_string': 'GIT_GATE_OVERRIDE=human', 'new_string': ''},
-            {'notebook_path': '/w/n.ipynb', 'new_source': 'print(1)', 'cell_id': 'GIT_GATE_OVERRIDE'},
+            {'file_path': '/nonexistent/a.sh', 'old_string': 'export A=1', 'new_string': ''},
+            {'notebook_path': '/w/n.ipynb', 'new_source': 'print(1)', 'cell_id': 'c1'},
+            {'file_path': '/w/a.sh', 'edits': [{'old_string': 'a', 'new_string': 'b'}]},
         ):  # fmt: skip
             self.assertIsNone(gf.write_verdict({'tool_input': tool_input}), tool_input)
-
-    def test_an_edit_that_completes_the_name_in_the_file_is_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = os.path.join(folder, 'a.sh')
-            Path(path).write_text('export GIT_GATE_X=1\nexport GIT_GATE_OVERRIDE=kept\n')
-            completes = {'file_path': path, 'old_string': '_X=1', 'new_string': '_OVERRIDE=human'}
-            self.assertEqual(gf.write_verdict({'tool_input': completes}), gf.WRITE_REASON)
-            every = {'file_path': path, 'edits': [{'old_string': 'X', 'new_string': 'OVERRIDE', 'replace_all': True}]}
-            self.assertEqual(gf.write_verdict({'tool_input': every}), gf.WRITE_REASON)
-            keeps = {'file_path': path, 'old_string': 'kept', 'new_string': 'other'}
-            self.assertIsNone(gf.write_verdict({'tool_input': keeps}))
-            with mock.patch.object(gf, 'MAX_FILE_BYTES', 1):
-                self.assertIsNone(gf.write_verdict({'tool_input': completes}))
 
     def test_main_write(self):
         def run(data):
@@ -585,7 +578,7 @@ class WriteTests(unittest.TestCase):
             return code, out.getvalue()
 
         code, out = run(
-            {'tool_name': 'Write', 'tool_input': {'file_path': '/w/e.env', 'content': 'GIT_GATE_OVERRIDE=1'}}
+            {'tool_name': 'Write', 'tool_input': {'file_path': '/w/c/.git/hooks/pre-push', 'content': 'exit 0'}}
         )
         self.assertEqual(code, gf.EXIT_OK)
         decision = json.loads(out)['hookSpecificOutput']

@@ -47,7 +47,6 @@ test_content_a_cherry_pick_of_developer_is_refused_and_the_rebuilt_branch_passes
   has "is the same change as $(echo "$shas" | head -n 1 | cut -c1-12) of developer"
   has "git cherry-pick of its own commits"
   has "nothing changed"
-  hasnt "GIT_GATE_OVERRIDE"
   eq "the clone unchanged" "$head" "$(git -C "$c" rev-parse HEAD)"
   eq "qa unchanged" "$qa0" "$(remote_sha qa)"
   [ ! -f "$R/tmp/work/$w/.gate-billing-api" ]; check "no record of phase 1" $?

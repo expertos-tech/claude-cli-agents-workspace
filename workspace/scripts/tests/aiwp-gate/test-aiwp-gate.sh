@@ -2059,6 +2059,27 @@ test_gate_merge_without_claudecode_below_claude_code_needs_the_order() {
   has "merged: $sha into developer"
 }
 
+# W-1 of 2026-12-05: nothing releases the order inside a session: a phase 2 of the session carrying the variable of
+# the old release (a ! command of the person included), with CLAUDECODE or only Claude Code above it, still needs the
+# person's /merge; nothing moves.
+test_gate_merge_order_holds_a_session_with_the_old_release() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" sha dev0
+  checked "$W" app one.txt
+  sha="$(git -C "$(c)" rev-parse HEAD)"
+  dev0="$(remote_sha developer)"
+  OUT="$(cd "$R" && CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-1 GIT_GATE_OVERRIDE=human bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "$refused: no /merge from this session yet"
+  OUT="$(cd "$R" && below_claude env CLAUDE_CODE_SESSION_ID=sess-1 GIT_GATE_OVERRIDE=human bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "$refused: no /merge from this session yet"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  [ -f "$R/tmp/work/$W/.gate-app" ]; check "the phase 1 record stays" $?
+}
+
 # The person in a terminal: no Claude Code above, no order needed.
 test_gate_merge_from_a_terminal_needs_no_order() {
   fixture
