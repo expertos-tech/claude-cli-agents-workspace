@@ -77,3 +77,38 @@ release rename a session; Claude Code's `/rename` stays Claude Code's.
 | 1. The hook, the rename, the skills and the request's session line, with `/caw-test-install` | high | a hook of the mandatory core |
 
 The subagents of each step run with the step's effort, passed in the call.
+
+## Execution — 2026-12-04, merged into developer
+
+- **Done:** step 1: `session-title.py` also registered on `SessionStart` (`startup|resume|fork|clear|compact`), with
+  a state per session id in `.history/session-names/<id>.json` and the running names from Claude Code's registry plus
+  the recent state; the new `scripts/session-rename.py` (`done`, `closed [--request <file>]`, `text`, `--suffix`;
+  exit 3 when another running session holds the name) records the rename the skills ask for, applied at the hook's
+  next firing; a core allow rule for it in `setup-claude.sh` (b21c2d5). The skills `request`, `merge`, `new-request`
+  and the new `rename-workspace`, the `**Session:** rq-<a>-<b> | rq-<c>-<d>` line of `templates/request.md` and
+  `rules/request-writing.md` (5df563b); docs (9d7a7bb); the `caw-` layers skip the product renames (7f24e83); the
+  dependency recorded in `git-flow` (ca9fcf4); changelogs (51f9af3).
+- **Decisions:** the rename is a sibling script, not a mode of `session-title.py`, which `guard-bash` keeps out of
+  reach because it writes the merge orders; the hook loads it lazily, so its failure loses only the naming. The
+  second suggestion taken from a file name or a hotfix description is its first three words. `fix-done-` is applied
+  at hotfix step 8 (the owner's OK), the hotfix having no closing board. `rq-done-` is applied at every closing board;
+  a `/request` that resumes the request goes back to `rq-<words>`. The adaptation of the names to `/promote` and
+  `/bugfix` belongs to `git-flow` (the owner, 2026-12-04).
+- **Deviations:** none.
+- **Done when:** AC-1, AC-3, AC-4 (the rename; the board as the last thing of the reply is skill text), AC-5, AC-6,
+  AC-7 (the normalization and `-02`; the message and "opens nothing" are skill text) and AC-8 by the scenarios of
+  `test_session_title.py` and `test_session_rename.py` (61 tests). In real headless sessions of a test installation:
+  startup → `ai-workspace-01`, `/request` → `rq-billing-totals`, `session-rename.py done` → `rq-done-billing-totals`
+  at the next prompt, a fork (`--fork-session`) → a new number, two sessions started together → `ai-workspace-02` and
+  `ai-workspace-03`; the registry `~/.claude/sessions` lists interactive sessions with their title in `name`. AC-2
+  (`/clear`) only by its scenario: no interactive session could be driven (no tmux or expect), and no driver was
+  built for it, as the owner decided.
+- **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending`: pass (repo-terms skipped: no terms list);
+  `bash tests/test-install.sh`: all PASS.
+- **Warnings:** the stage's board: W-1 (a core allow rule for `scripts/session-rename.py`) accept, its reach checked
+  by the merge review; W-2 (`/clear`, fork and the registry not proven in real sessions) fix: fork and simultaneous
+  sessions proven in real headless sessions, `/clear` not (no interactive driver); W-3 (the interpretations above)
+  accept; W-4 (a session open during an update is numbered at its next prompt, over a `/rename` title) accept; W-5
+  (`rules/request-writing.md` changed: a separate project that writes requests needs its instructions again) accept,
+  the owner updates them.
+- **Left:** nothing.
