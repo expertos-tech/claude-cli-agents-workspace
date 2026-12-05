@@ -12,7 +12,7 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 
 | # | Plan | Criticality | Summary |
 | --- | --- | --- | --- |
-| 1 | `index-json.md` | medium | An `index.json` per collection folder as the one source (requests, plans, archive), written only by a product script, no file index in any `.md`; request status and folder `to-do`, `doing`, `dev`, `qa`, `main`; plans `draft`, `planned`, `promoted`; `maintainers/archive/` and `/archive`; `/request --status`; after `git-flow` |
+| 1 | `index-json.md` | medium | An `index.json` per collection folder as the one source (requests, plans, archive), written only by a product script, no file index in any `.md`; request status and folder `to-do`, `doing`, `dev`, `qa`, `main`; plans `planning`, `promoted`; transition commits on the source branch (start, put back, drop, archive, before each promotion); structured three-way merge of the index; `maintainers/archive/` and `/archive`; `/request --status`; its request written only after `git-flow` is on `developer` |
 | 2 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
 | 3 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
 
