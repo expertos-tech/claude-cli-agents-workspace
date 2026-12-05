@@ -625,6 +625,23 @@ O plano foi aprovado, com A-1 a A-13 e W-3 (a sessão nunca integra sem o `/merg
 - E-8: entram no núcleo obrigatório `promote`, `bugfix`, `git-flow.json`, `git-flow.py`, `aiwp-flow.sh`, a facade e o
   hook de escrita.
 
+#### Decisões do dono no quadro de avisos das etapas 2b, 3 e 4a (2026-12-05)
+
+- W-1: a E-4 muda para a opção (2). Não há liberação humana dentro do Claude Code, nem por comandos `!`; uma operação
+  excepcional o dono roda num terminal externo. Não se investe em heurísticas novas de leitura textual da variável de
+  liberação: o código que só existia para ela sai. Diverge da BR-6 ("com `!` ... pela liberação humana") e da BR-7,
+  que perdem o objeto, por decisão do dono.
+- W-2: aceito. O risco residual da execução sob o mesmo usuário do sistema operacional fica documentado (estágio 6),
+  com as travas atuais e a O-7.
+- W-3: a origem inconclusiva de um processo mantém as travas; nunca as desliga.
+- W-4: a convenção de versão existente fica, e as demais decisões assumidas do 4a valem; a IA só incrementa patch e
+  minor; o major exige pedido explícito do humano, e um breaking change não o autoriza sozinho.
+- W-5: a heurística de conteúdo da trava de merge fica como proteção complementar, não como garantia de origem.
+- W-6, W-7: aceitos.
+- W-8: pedido `split-guard-flow` (separar as responsabilidades de `guard_flow.py`, comportamento intacto).
+- Fora deste pedido: `new-request-split-parts` (o `/new-request` propõe dividir um pedido em partes encadeadas, pelo
+  `index-json`), registrado como pedido; não entra na entrega do git flow.
+
 #### Decisões assumidas (o dono pode derrubar)
 
 - A-1: Um `/caw-merge` só, no fim; as etapas são commits da mesma branch.
