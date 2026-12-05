@@ -44,6 +44,7 @@ fixture() {
   cp "$SCRIPT" "$R/scripts/aiwp-cmds.sh"
   cp "$(dirname "$SCRIPT")/lib/projects.sh" "$R/scripts/lib/"
   cp "$(dirname "$SCRIPT")/agent-copy.py" "$(dirname "$SCRIPT")/docker-network.py" "$R/scripts/"
+  cp "$(dirname "$SCRIPT")/git-flow.py" "$(dirname "$SCRIPT")/git-flow.json" "$R/scripts/"
   # The network check reads the docker of PATH (the stub, or the real one) unless a test gives it the fake engine.
   unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE FAKE_DOCKER_LOG UP_STATE
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
@@ -175,7 +176,8 @@ test_prepush_refuses_bases_env_files_and_secrets() {
   c="$(clone)"
   before="$(remote_sha developer)"
   commit_in "$c" n.txt new
-  OUT="$(git -C "$c" push origin HEAD:developer 2>&1)"
+  # Inside a Claude Code session (the flow locks); outside one, scripts/tests/git-flow/test-git-flow.sh.
+  OUT="$(CLAUDECODE=1 git -C "$c" push origin HEAD:developer 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "push to developer refused" $?
   has "a clone never pushes to developer"
@@ -291,6 +293,7 @@ test_open_custom_for_a_poc() {
   local c
   c="$(clone custom)"
   eq "base of a repo with no developer" main "$(git -C "$c" config aiwp.base)"
+  hasnt "the git flow is not adopted"
   commit_in "$c" pocs.md poc
   eq "pushed to custom itself" "$(git -C "$c" rev-parse HEAD)" "$(git -C "$R/custom" rev-parse refs/heads/poc/sample)"
 }
@@ -973,7 +976,7 @@ test_prepush_reads_every_ref_before_the_scanner() {
   before="$(remote_sha main)"
   commit_in "$c" a.txt a
   export SCAN_EAT_STDIN=1
-  OUT="$(git -C "$c" push origin HEAD:refs/heads/feat/sample-change HEAD:refs/heads/main 2>&1)"
+  OUT="$(CLAUDECODE=1 git -C "$c" push origin HEAD:refs/heads/feat/sample-change HEAD:refs/heads/main 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "a second ref to main is still refused" $?
   eq "main untouched" "$before" "$(remote_sha main)"
@@ -1140,9 +1143,9 @@ test_open_names_a_nested_repo_after_its_path() {
   rc_is 2
 }
 
-# AC-1: a hotfix clone starts from main of the remote (production), never from developer nor from a local main behind
-# the remote, and records the base main.
-test_open_from_main_starts_from_the_remote_main() {
+# AC-1: a hotfix clone (a fix-main/ branch) starts from main of the remote (production), never from developer nor from
+# a local main behind the remote, and records the base main.
+test_open_fix_main_starts_from_the_remote_main() {
   fixture
   local hw="2026-11-17-hotfix-login-null" remote="$BASE/remote.$CURRENT.git" c
   printf 'unreleased\n' >"$R/projects/app/unreleased.txt"
@@ -1155,95 +1158,97 @@ test_open_from_main_starts_from_the_remote_main() {
   git -C "$BASE/other" add released.txt
   git -C "$BASE/other" commit -q -m "released by another release"
   git -C "$BASE/other" push -q origin main
-  run open "$hw" app --from-main
+  run open "$hw" app --branch fix-main/login-null
   rc_is 0
-  has "hotfix: fix/login-null starts from main"
-  has "pushed: fix/login-null"
+  has "hotfix: fix-main/login-null starts from main"
+  has "start: fix-main/login-null starts from the tip of main, which has no version tag yet"
+  has "pushed: fix-main/login-null"
   has "path: tmp/work/$hw/app"
   c="$R/tmp/work/$hw/app"
-  eq "branch" fix/login-null "$(git -C "$c" symbolic-ref --short HEAD)"
+  eq "branch" fix-main/login-null "$(git -C "$c" symbolic-ref --short HEAD)"
   eq "starts at the remote main" "$(remote_sha main)" "$(git -C "$c" rev-parse HEAD)"
   if git -C "$c" merge-base --is-ancestor "$(remote_sha developer)" HEAD; then check "no commit of developer" 1; fi
   eq "base recorded" main "$(git -C "$c" config aiwp.base)"
   eq "hotfix recorded" 1 "$(git -C "$c" config aiwp.hotfix)"
   # Regression: git clone --local copied the checked-out developer as a local branch, which close saw as commits off
   # the remote; a hotfix clone holds only its fix branch.
-  eq "only the fix branch" fix/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
+  eq "only the fix branch" fix-main/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
   run close "$hw"
   rc_is 1
-  has "fix/login-null is not in main"
+  has "fix-main/login-null is not in main"
   hasnt "commits not on the remote"
   eq "projects/app untouched" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
   run status "$hw"
-  has "branch=fix/login-null base=main ahead=0"
-  run open "$hw" app --from-main
+  has "branch=fix-main/login-null base=main ahead=0"
+  run open "$hw" app --branch fix-main/login-null
   rc_is 0
   has "(already open)"
   run open "$hw" app
   rc_is 1
   has "is open already as a hotfix clone"
   run open "$W" app
-  run open "$W" app --from-main
+  run open "$W" app --branch fix-main/login-null
   rc_is 1
   has "is open already from its base"
-  run open 2026-11-17-other-fix app --from-main --branch fix/session-expiry
+  run open 2026-11-17-other-fix app --branch fix-main/session-expiry
   rc_is 0
-  has "pushed: fix/session-expiry"
+  has "pushed: fix-main/session-expiry"
 }
 
-# Regression: projects/<repo> cloned with developer as its default branch has no local main; open --from-main read
+# Regression: projects/<repo> cloned with developer as its default branch has no local main; a hotfix open read
 # refs/heads/main, exited 128 and left a half-made clone behind.
-test_open_from_main_without_a_local_main() {
+test_open_fix_main_without_a_local_main() {
   fixture
   local hw="2026-11-17-hotfix-no-local-main" c
   git -C "$R/projects/app" branch -q -D main
-  run open "$hw" app --from-main
+  run open "$hw" app --branch fix-main/no-local-main
   rc_is 0
-  has "pushed: fix/no-local-main"
+  has "pushed: fix-main/no-local-main"
   c="$R/tmp/work/$hw/app"
-  eq "branch" fix/no-local-main "$(git -C "$c" symbolic-ref --short HEAD)"
+  eq "branch" fix-main/no-local-main "$(git -C "$c" symbolic-ref --short HEAD)"
   eq "starts at the remote main" "$(remote_sha main)" "$(git -C "$c" rev-parse HEAD)"
   eq "projects/app still has no local main" "" "$(git -C "$R/projects/app" branch --list main)"
 }
 
 # AC-8: a repo with no main, or with no developer, stops the hotfix with a warning, and nothing is created for any repo.
-test_open_from_main_refuses_a_repo_without_main_or_developer() {
+test_open_fix_main_refuses_a_repo_without_main_or_developer() {
   fixture
   local hw="2026-11-17-hotfix-login-null" remote="$BASE/remote.$CURRENT.git"
   git -C "$remote" update-ref -d refs/heads/main
-  run open "$hw" app --from-main
+  run open "$hw" app --branch fix-main/login-null
   rc_is 1
-  has "app has no main on its remote: a hotfix starts from main (production); nothing was created"
+  has "app has no main on its remote: a fix-main/ branch starts from the last version of main; nothing was created"
   [ ! -e "$R/tmp/work/$hw" ]; check "no clone folder" $?
-  eq "no branch on the remote" none "$(remote_sha fix/login-null)"
+  eq "no branch on the remote" none "$(remote_sha fix-main/login-null)"
   local_repo solo
   git -C "$R/projects/solo" branch -q -D main
-  run open "$hw" solo --from-main
+  run open "$hw" solo --branch fix-main/login-null
   rc_is 1
-  has "solo has no main: a hotfix starts from main (production)"
+  has "solo has no main: a fix-main/ branch starts from the last version of main"
   git init -q -b main "$R/projects/mainonly"
   git -C "$R/projects/mainonly" commit -q --allow-empty -m base
-  run open "$hw" mainonly --from-main
+  run open "$hw" mainonly --branch fix-main/login-null
   rc_is 1
-  has "mainonly has no developer: its base is main, and the normal flow already works from it (open without --from-main)"
+  has "mainonly has no developer: its base is main, and the normal flow already works from it (open with a <type>/<slug> branch)"
   # Several repos: one refused, none created.
   local_repo good
-  run open "$hw" good mainonly --from-main
+  run open "$hw" good mainonly --branch fix-main/login-null
   rc_is 1
   [ ! -e "$R/tmp/work/$hw" ]; check "nothing created for the good repo either" $?
   # Regression: a repo that does not exist stops the check of the others, never passes as an empty folder.
-  run open "$hw" good missing --from-main
+  run open "$hw" good missing --branch fix-main/login-null
   rc_is 1
   has "repo not found: missing"
   hasnt "missing has no main"
   [ ! -e "$R/tmp/work/$hw" ]; check "nothing created with a missing repo" $?
-  run open "$hw" good --from-main --branch feat/x
-  rc_is 2
-  has "--from-main needs a branch fix/<kebab-slug>"
-  run open "$hw" good --from-main --branch fix/main
-  rc_is 2
-  [ ! -e "$R/tmp/work/$hw" ]; check "still nothing created" $?
   run open "$hw" good --from-main
+  rc_is 2
+  has "unknown option: --from-main"
+  run open "$hw" good --branch fix-main/main
+  rc_is 2
+  has "the slug cannot be a base (main)"
+  [ ! -e "$R/tmp/work/$hw" ]; check "still nothing created" $?
+  run open "$hw" good --branch fix-main/login-null
   rc_is 0
   has "attention: good has no remote"
   eq "no remote: from the local main" "$(git -C "$R/projects/good" rev-parse main)" "$(git -C "$R/tmp/work/$hw/good" rev-parse HEAD)"
@@ -1604,7 +1609,7 @@ test_usage() {
   run --help
   rc_is 0
   has "Usage: scripts/aiwp-cmds.sh"
-  has "open <work> <repo>... [--branch <type>/<slug>] [--from-main] [--request <file>] [--resume]"
+  has "open <work> <repo>... [--branch <branch>] [--request <file>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "gate, release, hotfix, hotfix-tag, hotfix-down, apply"
   has "up <work>/<clone> [-- <docker compose options>...]"

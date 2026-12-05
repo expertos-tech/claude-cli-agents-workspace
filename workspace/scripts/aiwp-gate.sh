@@ -30,7 +30,7 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       While a hotfix on main waits to be merged into developer (the remote main is not in the remote developer), the
       gate of a clone of developer refuses and says so, unless the branch holds that main: it is the merge of main
       into developer (fix/<slug>-developer), which clears the wait.
-      A hotfix clone (open --from-main; base main, branch fix/<slug>) is judged against main: projects/<repo> stays
+      A hotfix clone (open --branch fix-main/<slug>; base main) is judged against main: projects/<repo> stays
       clean on developer, main is fast-forwarded to the remote, the updated main is merged into the branch, and a
       branch that holds a commit of the remote developer that main does not have (a merge or a reset that brought
       unreleased work in) is refused; a cherry-pick of the fix passes. Same tests, validate, secrets and audit; it
@@ -497,7 +497,9 @@ cmd_gate_check() {
   [ "$(git -C "$clone" symbolic-ref -q --short HEAD)" = "$branch" ] || die 1 "the clone is not on $branch"
   if [ "$hotfix" = 1 ]; then
     # A hotfix clone is judged against main; projects/<repo> stays on developer and main is only a ref there.
-    [ "$base" = main ] && [[ "$branch" =~ ^fix/ ]] || die 1 "a hotfix clone has the base main and a fix/ branch: open it again with open --from-main"
+    # Bridge until stage 5 of git-flow: open --branch fix-main/<slug> makes the hotfix clone; fix/ is a clone opened
+    # before it, by the open --from-main of old.
+    [ "$base" = main ] && [[ "$branch" =~ ^(fix|fix-main)/ ]] || die 1 "a hotfix clone has the base main and a fix-main/ branch: open it again with open --branch fix-main/<slug>"
     require_clean_on "$src" developer
     echo "== 1/6 base: main of $(shown "$src") (hotfix: the checkout stays on developer)"
     sync_branch "$src" main
@@ -872,7 +874,7 @@ cmd_hotfix() {
   name="$(basename "$clone")"
   rel="${src#"$root"/projects/}"
   [ "$(git -C "$clone" config --get aiwp.hotfix || true)" = 1 ] && [ "$(git -C "$clone" config --get aiwp.base)" = main ] ||
-    die 1 "$work/$name is not a hotfix clone (open --from-main): its work goes into developer by gate --merge"
+    die 1 "$work/$name is not a hotfix clone (open --branch fix-main/<slug>): its work goes into developer by gate --merge"
   record="$work_root/$work/.gate-$name"
   [ -f "$record" ] || die 1 "the gate did not pass for this clone: run bash scripts/aiwp-cmds.sh gate $work/$name first; main is unchanged"
   read -r sha base_then _ <"$record"

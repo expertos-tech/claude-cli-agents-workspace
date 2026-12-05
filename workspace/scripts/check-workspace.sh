@@ -19,6 +19,7 @@ tests/attempts/test-attempts.sh
 tests/heavy-run/test-heavy-run.sh
 tests/aiwp-cmds/test-aiwp-cmds.sh
 tests/aiwp-gate/test-aiwp-gate.sh
+tests/git-flow/test-git-flow.sh
 tests/aiwp-project-state/test-aiwp-project-state.sh
 tests/aiwp/test-aiwp.sh
 tests/aiwp-update/test-aiwp-update.sh
@@ -529,8 +530,9 @@ suite_inputs() {
     tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json" ;;
     tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
-    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh agent-copy.py docker-network.py lib/projects.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
-    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate" ;;
+    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
+    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate" ;;
+    tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json aiwp-cmds.sh lib/projects.sh tests/git-flow tests/test_git_flow.py" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
     tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
     tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update" ;;

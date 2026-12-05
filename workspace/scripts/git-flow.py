@@ -1,0 +1,501 @@
+"""The git flow developer -> qa -> main, read from its one source of truth, scripts/git-flow.json: the type of a branch
+by its name, the permanent branch it starts from and enters, the commit it starts from, and the three locks of the
+flow (creation, commit, merge), plus the check of a direct move of a ref. Rules and skills cite `table`; scripts and
+hooks ask the other commands; nothing copies the table.
+
+Usage: python3 -I scripts/git-flow.py type <branch>
+       python3 -I scripts/git-flow.py base [--repo <path> [--remote <name>]] <branch>
+       python3 -I scripts/git-flow.py start --repo <path> [--remote <name>] <branch>
+       python3 -I scripts/git-flow.py check-create [--repo <path> [--remote <name>]] [--by open|flow] <branch>
+                                                   [<start-sha>]
+       python3 -I scripts/git-flow.py check-commit --repo <path> [--remote <name>] <branch> <recorded-base>
+       python3 -I scripts/git-flow.py check-merge --repo <path> [--remote <name>] <branch> <destination>
+       python3 -I scripts/git-flow.py check-ref <ref> <old-sha> <new-sha>
+       python3 -I scripts/git-flow.py table
+       python3 -I scripts/git-flow.py --help
+
+The permanent branches are developer, qa and main (master is protected like one). The type of any other branch comes
+from its name: <type>/<kebab-slug> (feat/, fix/, docs/..., any lower-case type but a permanent name) starts from the
+tip of developer and enters developer; fix-qa/<slug> starts from the last version of qa and enters qa; fix-main/<slug>
+from the last version of main into main; fix-qa-<sha>/<slug> (the way down of a qa fix merged on qa at <sha>, 7 to 40
+lower-case hex) from the tip of developer into developer; fix-main-<sha>/<slug> (the way down of a production fix
+merged on main at <sha>) from the tip of qa into qa. A slug equal to a permanent name is refused.
+
+The last version of a permanent branch is the newest tag git describe reaches from it (git describe --tags --abbrev=0),
+leaving out the checkpoint tags of a normalization (ai-workspace-migration/*), peeled to its commit; no tag reachable:
+its tip. A permanent branch is read from the remote-tracking ref refs/remotes/<remote>/<name> when it exists (--remote,
+default origin; --remote '' reads only local branches), else from the local branch. Before a repository adopts the
+flow (it has no developer), an ordinary branch has the base main.
+
+type <branch>        Prints the type: ordinary, fix-qa, fix-main, fix-qa-down, fix-main-down, or permanent.
+base <branch>        Prints the permanent branch the branch starts from and is judged against; with --repo, the
+                     pre-adoption base main when the repository has no developer.
+start <branch>       Prints "<base> <sha> <from>": the commit the branch must start from, computed here, never chosen
+                     by the caller. <from> is tip, tag=<tag> (the last version) or pre-adoption (the tip of main in a
+                     repository with no developer). A permanent branch the type needs and the repository lacks
+                     (no qa for fix-qa/): refused, naming it.
+check-create <branch> [<start-sha>]
+                     The type may be created by the caller (--by, default open: the way-down types are created only
+                     by the flow scripts) and, with --repo and <start-sha>, the start is what start computes; for a
+                     way down, <sha> is on the upper permanent branch.
+check-commit <branch> <recorded-base>
+                     A commit on the branch: its base equals the base the clone recorded (aiwp.base; the pre-adoption
+                     base main counts only while the repository has no developer). A commit on a permanent branch is
+                     refused.
+check-merge <branch> <destination>
+                     The destination is the type's own, and the branch brings only its own commits: no commit of
+                     git rev-list <destination>..<branch> may be reachable from another permanent branch (a fix-qa/
+                     carrying a commit of developer is refused). A way down must hold <sha>, a commit of its upper
+                     permanent branch (qa for fix-qa-<sha>/, main for fix-main-<sha>/); the commits reachable from
+                     <sha> are its fix and pass. A permanent branch the repository lacks is left out.
+check-ref <ref> <old-sha> <new-sha>
+                     A direct move of a ref (all zeros: none): creating, moving or deleting a permanent branch is
+                     refused; creating a tag is refused (only the flow tags); moving or deleting a tag is always
+                     refused (a published tag never moves). Any other branch or ref is allowed.
+table                Prints the table of the flow in Markdown, for rules and skills to cite.
+
+Exit codes: 0 allowed, or the answer printed; 1 refused, one line on stderr saying why and what to do instead (also
+a source of truth that cannot be read, or a git that fails); 2 usage error (a --repo that is not a git repository
+included).
+Example: python3 -I scripts/git-flow.py start --repo tmp/work/2026-12-05-login/billing-api fix-qa/login-null
+         python3 -I scripts/git-flow.py check-ref refs/tags/v1.2.0 0000000000000000000000000000000000000000 \\
+             4b825dc642cb6eb9a060e54bf8d69288fbee4904
+"""
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+FLOW_FILE = os.path.join(HERE, 'git-flow.json')
+EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
+PERMANENT = 'permanent'
+CREATORS = ('open', 'flow')
+SHA_RE = re.compile(r'[0-9a-f]{4,64}')
+GIT_TIMEOUT = 120
+TYPE_KEYS = ('name', 'pattern', 'base', 'start', 'destination', 'created_by', 'creator')
+STARTS = ('tip', 'last-version')
+
+
+class Refused(Exception):
+    """A refusal of the flow, or a failure that stops the answer: exit 1."""
+
+
+class Usage(Exception):
+    """A usage error: exit 2."""
+
+
+class Parser(argparse.ArgumentParser):
+    """An argument parser whose errors are Usage, so main prints them in the script's form."""
+
+    def error(self, message):
+        """Raises Usage with the message."""
+        raise Usage(message)
+
+
+class Kind:
+    """The type of one branch name: its key, its entry of the table, its slug and the sha of a way down."""
+
+    def __init__(self, key, spec=None, slug=None, sha=None):
+        """Keeps the parts."""
+        self.key, self.spec, self.slug, self.sha = key, spec or {}, slug, sha
+
+
+class Flow:
+    """The table of git-flow.json, checked once when loaded."""
+
+    def __init__(self, data):
+        """Checks the shape of the data and compiles the patterns; raises Refused when it is not the table."""
+        try:
+            self.permanents = list(data['permanents'])
+            self.protected = list(data['protected'])
+            self.types = dict(data['types'])
+            self.versions = dict(data['versions'])
+            self.scope = data['scope']
+            self.not_versions = list(self.versions['not_versions'])
+            self.patterns = {}
+            for key, spec in self.types.items():
+                missing = [k for k in TYPE_KEYS if k not in spec]
+                if missing or spec['start'] not in STARTS:
+                    raise ValueError(f'type {key}: {", ".join(missing) or "start"} missing or wrong')
+                self.patterns[key] = re.compile(spec['pattern'])
+        except (KeyError, TypeError, ValueError, re.error) as error:
+            raise Refused(f'scripts/git-flow.json is not the table of the flow: {error}') from error
+        self.reserved = self.permanents + self.protected
+
+    def classify(self, branch):
+        """Returns the Kind of a branch name; raises Refused when the name matches no type."""
+        if branch in self.reserved:
+            return Kind(PERMANENT)
+        for key, pattern in self.patterns.items():
+            match = pattern.fullmatch(branch)
+            if not match:
+                continue
+            groups = match.groupdict()
+            if groups.get('type') in self.reserved:
+                raise Refused(f'{branch}: a branch type cannot be a permanent branch ({groups["type"]}/); '
+                              'name it <type>/<kebab-slug> with feat, fix, docs...')  # fmt: skip
+            if groups['slug'] in self.reserved:
+                raise Refused(f'{branch}: the slug cannot be a base ({groups["slug"]}); choose another slug')
+            return Kind(key, self.types[key], groups['slug'], groups.get('sha'))
+        raise Refused(f'{branch} matches no branch type of the flow: name it <type>/<kebab-slug> (feat/, fix/, '
+                      'docs/...), fix-qa/<slug> or fix-main/<slug> (python3 -I scripts/git-flow.py table)')  # fmt: skip
+
+
+def load_flow(path=FLOW_FILE):
+    """Reads and checks git-flow.json; raises Refused when it cannot be read."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as error:
+        raise Refused(f'scripts/git-flow.json cannot be read: {error}') from error
+    return Flow(data)
+
+
+class Git:
+    """Reads one repository through git, never the caller's current folder."""
+
+    def __init__(self, repo):
+        """Keeps the folder; raises Usage when it is not a git repository."""
+        self.repo = repo
+        if self.run('rev-parse', '--git-dir')[0] != 0:
+            raise Usage(f'--repo is not a git repository: {repo}')
+
+    def run(self, *args):
+        """Runs git in the repository; returns (exit code, stdout)."""
+        try:
+            done = subprocess.run(
+                ['git', '-C', self.repo, *args], stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                check=False, timeout=GIT_TIMEOUT,
+            )  # fmt: skip
+        except (OSError, subprocess.TimeoutExpired) as error:
+            raise Refused(f'git could not run in {self.repo}: {error}') from error
+        return done.returncode, done.stdout
+
+    def commit(self, rev):
+        """The full sha of the commit a revision names, or None."""
+        code, out = self.run('rev-parse', '-q', '--verify', '--end-of-options', f'{rev}^{{commit}}')
+        return out.strip() if code == 0 and out.strip() else None
+
+    def last_tag(self, rev, excludes):
+        """The newest tag git describe reaches from the revision, the excluded patterns left out, or None."""
+        args = ['describe', '--tags', '--abbrev=0']
+        for pattern in excludes:
+            args += ['--exclude', pattern]
+        code, out = self.run(*args, rev)
+        return out.strip() if code == 0 and out.strip() else None
+
+    def rev_list(self, tip, exclude=None):
+        """The commits reachable from tip and not from exclude; raises Refused when git fails."""
+        args = ['rev-list', tip] + ([f'^{exclude}'] if exclude else [])
+        code, out = self.run(*args)
+        if code != 0:
+            raise Refused(f'git rev-list failed in {self.repo}')
+        return out.split()
+
+    def is_ancestor(self, older, newer):
+        """True when older is an ancestor of newer (or the same commit)."""
+        return self.run('merge-base', '--is-ancestor', older, newer)[0] == 0
+
+
+def short(sha):
+    """The short form of a sha, for messages."""
+    return sha[:12]
+
+
+def permanent_tip(git, remote, name):
+    """The (ref, sha) of a permanent branch: the remote-tracking ref when present, else the local branch; or None."""
+    refs = ([f'refs/remotes/{remote}/{name}'] if remote else []) + [f'refs/heads/{name}']
+    for ref in refs:
+        sha = git.commit(ref)
+        if sha:
+            return ref, sha
+    return None
+
+
+def missing(branch, base):
+    """The refusal of a branch whose base the repository lacks."""
+    return Refused(f'the repository has no {base}, the base of {branch}: adopt the flow there first (it creates '
+                   f'{base}), or choose another branch type')  # fmt: skip
+
+
+def effective_base(git, remote, branch, kind):
+    """The (base, sha of its tip, pre-adoption) of a branch in a repository: the type's base, or for an ordinary
+    branch in a repository with no developer, main; raises Refused when neither exists."""
+    base = kind.spec['base']
+    found = permanent_tip(git, remote, base)
+    if found:
+        return base, found[1], False
+    fallback = kind.spec.get('fallback_base')
+    found = permanent_tip(git, remote, fallback) if fallback else None
+    if found:
+        return fallback, found[1], True
+    raise missing(branch, base)
+
+
+def way_down_source(git, remote, branch, kind):
+    """For a way down, the full sha of its fix, which must be a commit of the upper permanent branch; else None."""
+    upper = kind.spec.get('way_down_of')
+    if not upper:
+        return None
+    tip = permanent_tip(git, remote, upper)
+    if not tip:
+        raise missing(branch, upper)
+    sha = git.commit(kind.sha)
+    if not sha or not git.is_ancestor(sha, tip[1]):
+        raise Refused(f'{branch}: {kind.sha} is not a commit of {upper}; a way down carries a fix merged on {upper}, '
+                      f'named by its sha there')  # fmt: skip
+    return sha
+
+
+def compute_start(flow, git, remote, branch, kind):
+    """The (base, sha, from) a branch must start from."""
+    way_down_source(git, remote, branch, kind)
+    base, tip, pre = effective_base(git, remote, branch, kind)
+    if pre:
+        return base, tip, 'pre-adoption'
+    if kind.spec['start'] == 'last-version':
+        tag = git.last_tag(tip, flow.not_versions)
+        sha = git.commit(f'refs/tags/{tag}') if tag else None
+        if sha:
+            return base, sha, f'tag={tag}'
+    return base, tip, 'tip'
+
+
+def work_branch(flow, branch, what):
+    """The Kind of a branch that is not permanent; raises Refused for a permanent branch."""
+    kind = flow.classify(branch)
+    if kind.key == PERMANENT:
+        raise Refused(f'{branch} is a permanent branch: {what}')
+    return kind
+
+
+def cmd_type(flow, args):
+    """Prints the type of the branch."""
+    print(flow.classify(args.branch).key)
+    return EXIT_OK
+
+
+def cmd_base(flow, args):
+    """Prints the base of the branch, the pre-adoption base with --repo."""
+    kind = work_branch(flow, args.branch, 'it has no base; only /promote and /bugfix move it')
+    if args.repo is None:
+        print(kind.spec['base'])
+    else:
+        print(effective_base(Git(args.repo), args.remote, args.branch, kind)[0])
+    return EXIT_OK
+
+
+def cmd_start(flow, args):
+    """Prints the base, the sha and where the start comes from."""
+    kind = work_branch(flow, args.branch, 'only the adoption of the flow creates it')
+    print(' '.join(compute_start(flow, Git(args.repo), args.remote, args.branch, kind)))
+    return EXIT_OK
+
+
+def cmd_check_create(flow, args):
+    """Checks that the caller may create the branch and, with a repository, that it starts where it must."""
+    if args.by not in CREATORS:
+        raise Usage(f'--by is open or flow, not {args.by}')
+    if (args.repo is None) != (args.start_sha is None):
+        raise Usage('check-create takes --repo and <start-sha> together, or neither')
+    kind = work_branch(flow, args.branch, 'only the adoption of the flow creates it')
+    if args.by not in kind.spec['created_by']:
+        raise Refused(f'{args.branch}: a {kind.spec["name"]} branch is created only by {kind.spec["creator"]}, '
+                      f'never by {args.by}')  # fmt: skip
+    if args.repo is None:
+        print(f'ok: {args.branch} may be created by {args.by}')
+        return EXIT_OK
+    git = Git(args.repo)
+    base, sha, origin = compute_start(flow, git, args.remote, args.branch, kind)
+    given = git.commit(args.start_sha)
+    if given != sha:
+        raise Refused(f'{args.branch} must start from {base} at {short(sha)} ({origin}), as git-flow.py start '
+                      f'computes it, not from {args.start_sha}')  # fmt: skip
+    print(f'ok: {args.branch} starts from {base} at {short(sha)} ({origin})')
+    return EXIT_OK
+
+
+def cmd_check_commit(flow, args):
+    """Checks that the branch's base is the base the clone recorded."""
+    kind = work_branch(flow, args.branch, 'nothing is committed on it; work on a branch of its own (aiwp-cmds.sh open)')
+    git = Git(args.repo)
+    base = kind.spec['base']
+    recorded = args.recorded_base
+    allowed = recorded == base
+    if not allowed and recorded == kind.spec.get('fallback_base'):
+        allowed = permanent_tip(git, args.remote, base) is None
+    if not allowed:
+        raise Refused(f'{args.branch} is a {kind.spec["name"]} branch, based on {base}, but this clone was opened '
+                      f'from {recorded}: commit on the branch the clone was opened with, or open a clone for '
+                      f'{args.branch} (aiwp-cmds.sh open --branch)')  # fmt: skip
+    print(f'ok: {args.branch} on {recorded}')
+    return EXIT_OK
+
+
+def destination_of(git, remote, branch, kind):
+    """The destination of a branch: the type's own, main for an ordinary branch before the adoption."""
+    if kind.spec.get('fallback_base') and not permanent_tip(git, remote, kind.spec['destination']):
+        return kind.spec['fallback_base']
+    return kind.spec['destination']
+
+
+def branch_tip(git, remote, branch):
+    """The sha of the branch: its local branch, else its remote-tracking ref; raises Refused when neither exists."""
+    for ref in [f'refs/heads/{branch}'] + ([f'refs/remotes/{remote}/{branch}'] if remote else []):
+        sha = git.commit(ref)
+        if sha:
+            return sha
+    raise Refused(f'{branch} is not a branch of this repository: nothing to judge')
+
+
+def cmd_check_merge(flow, args):
+    """Checks the destination and that the branch brings only its own commits."""
+    kind = work_branch(flow, args.branch, 'it enters another branch only by /promote')
+    git = Git(args.repo)
+    destination = destination_of(git, args.remote, args.branch, kind)
+    if args.destination != destination:
+        raise Refused(f'{args.branch} enters {destination} only, never {args.destination}: /merge takes it there, '
+                      f'and a change for {args.destination} is a branch of its type (python3 -I scripts/git-flow.py '
+                      f'table)')  # fmt: skip
+    target = permanent_tip(git, args.remote, destination)
+    if not target:
+        raise missing(args.branch, destination)
+    tip = branch_tip(git, args.remote, args.branch)
+    fix = way_down_source(git, args.remote, args.branch, kind)
+    if fix and not git.is_ancestor(fix, tip):
+        raise Refused(f'{args.branch} does not hold {kind.sha}, the fix it takes down from {kind.spec["way_down_of"]}: '
+                      f'merge that commit into the branch')  # fmt: skip
+    own = git.rev_list(tip, target[1])
+    allowed = set(git.rev_list(fix, target[1])) if fix else set()
+    for other in flow.reserved:
+        found = permanent_tip(git, args.remote, other) if other != destination else None
+        if not found:
+            continue
+        theirs = set(git.rev_list(found[1], target[1]))
+        foreign = [c for c in own if c not in allowed and c in theirs]
+        if foreign:
+            listed = ', '.join(short(c) for c in foreign[:3]) + (' ...' if len(foreign) > 3 else '')
+            raise Refused(f'{args.branch} carries {len(foreign)} commit(s) of {other} that {destination} does not have '
+                          f'({listed}): a {kind.spec["name"]} branch brings only its own commits; start it again from '
+                          f'git-flow.py start and bring only its own changes (git cherry-pick)')  # fmt: skip
+    print(f'ok: {args.branch} into {destination}, {len(own)} commit(s) of its own')
+    return EXIT_OK
+
+
+def cmd_check_ref(flow, args):
+    """Checks a direct move of a ref."""
+    ref, old, new = args.ref, args.old_sha, args.new_sha
+    if not ref.startswith('refs/') or not SHA_RE.fullmatch(old) or not SHA_RE.fullmatch(new):
+        raise Usage('check-ref <ref> <old-sha> <new-sha>: a full ref name (refs/...) and two hex shas (zeros: none)')
+    old_none, new_none = set(old) == {'0'}, set(new) == {'0'}
+    if ref.startswith('refs/heads/') and ref[len('refs/heads/') :] in flow.reserved:
+        name = ref[len('refs/heads/') :]
+        raise Refused(f'{name} is a permanent branch: only /merge, /promote and /bugfix move it; work on a branch of '
+                      f'your own and take it there with /merge')  # fmt: skip
+    if ref.startswith('refs/tags/'):
+        tag = ref[len('refs/tags/') :]
+        if not old_none:
+            raise Refused(f'{tag} is a published tag, and a published tag never moves nor goes: a new publication '
+                          f'gets a new version')  # fmt: skip
+        if not new_none:
+            raise Refused(f'a tag ({tag}) is created only by the flow: /promote and /bugfix tag the versions')
+    print(f'ok: {ref}')
+    return EXIT_OK
+
+
+def start_text(spec):
+    """How the start of a type reads in the table."""
+    if spec['start'] == 'last-version':
+        return f'the last version of `{spec["base"]}`'
+    text = f'the tip of `{spec["base"]}`'
+    if spec.get('fallback_base'):
+        text += f' (`{spec["fallback_base"]}` before the adoption)'
+    return text
+
+
+def cmd_table(flow, args):
+    """Prints the table of the flow in Markdown."""
+    lines = ['| Branch | Type | Starts from | Enters | Created by |', '| --- | --- | --- | --- | --- |']
+    names = ', '.join(f'`{p}`' for p in flow.permanents)
+    lines.append(
+        f'| {names} | {PERMANENT} | the adoption | moved only by /merge, /promote and /bugfix | the adoption |'
+    )
+    for key, spec in flow.types.items():
+        lines.append(f'| `{spec["name"]}` | {key} | {start_text(spec)} | `{spec["destination"]}` | {spec["creator"]} |')
+    protected = ', '.join(f'`{p}`' for p in flow.protected)
+    lines += [
+        '',
+        f'{protected} is protected like a permanent branch. A type is any lower-case word but a permanent name; a '
+        'slug is kebab-case and never a permanent name.',
+        f'Versions: candidate `{flow.versions["candidate"]}`, final `{flow.versions["final"]}`. '
+        f'{flow.versions["rule"]} The last version is the newest tag reachable, never '
+        + ', '.join(f'`{p}`' for p in flow.not_versions)
+        + '.',
+        f'Scope: {flow.scope}',
+    ]
+    print('\n'.join(lines))
+    return EXIT_OK
+
+
+def parse_args(argv):
+    """The parsed command line."""
+    parser = Parser(prog='git-flow.py', add_help=False)
+    commands = parser.add_subparsers(dest='command', required=True, parser_class=Parser)
+    commands.add_parser('type', add_help=False).add_argument('branch')
+    commands.add_parser('table', add_help=False)
+    with_repo = {
+        'base': (False, ['branch']),
+        'start': (True, ['branch']),
+        'check-create': (False, ['branch', 'start_sha']),
+        'check-commit': (True, ['branch', 'recorded_base']),
+        'check-merge': (True, ['branch', 'destination']),
+    }
+    for name, (required, positionals) in with_repo.items():
+        sub = commands.add_parser(name, add_help=False)
+        sub.add_argument('--repo', required=required)
+        sub.add_argument('--remote', default='origin')
+        for positional in positionals:
+            sub.add_argument(positional, nargs='?' if positional == 'start_sha' else None)
+        if name == 'check-create':
+            sub.add_argument('--by', default='open')
+    ref = commands.add_parser('check-ref', add_help=False)
+    for positional in ('ref', 'old_sha', 'new_sha'):
+        ref.add_argument(positional)
+    return parser.parse_args(argv)
+
+
+COMMANDS = {
+    'type': cmd_type,
+    'base': cmd_base,
+    'start': cmd_start,
+    'check-create': cmd_check_create,
+    'check-commit': cmd_check_commit,
+    'check-merge': cmd_check_merge,
+    'check-ref': cmd_check_ref,
+    'table': cmd_table,
+}
+
+
+def main(argv=None, flow_file=FLOW_FILE):
+    """Runs one command; returns the exit code."""
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ('--help', '-h') or '--help' in argv[1:]:
+        print(__doc__, file=sys.stdout if argv else sys.stderr)
+        return EXIT_OK if argv else EXIT_USAGE
+    try:
+        args = parse_args(argv)
+        return COMMANDS[args.command](load_flow(flow_file), args)
+    except Usage as error:
+        print(f'error: {error}', file=sys.stderr)
+        return EXIT_USAGE
+    except Refused as error:
+        print(f'refused: {error}', file=sys.stderr)
+        return EXIT_REFUSED
+
+
+if __name__ == '__main__':
+    sys.exit(main())

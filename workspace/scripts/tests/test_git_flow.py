@@ -1,0 +1,625 @@
+"""Unit tests of scripts/git-flow.py, in-process so the coverage gate measures them.
+
+The decisions run on an in-memory repository (FakeRepo), so they are measured where git is not installed; the class
+that reads a real repository is proven on throwaway repositories when git is on the machine. The end-to-end scenarios
+of the locks are scripts/tests/git-flow/test-git-flow.sh. Names are invented (billing-api).
+"""
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from fnmatch import fnmatch
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+SPEC = importlib.util.spec_from_file_location('git_flow', SCRIPTS / 'git-flow.py')
+gf = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(gf)
+
+ZERO = '0' * 40
+ONE = '1' * 40
+TWO = '2' * 40
+
+
+class FakeRepo:
+    """An in-memory repository: commits with their parents, and refs (branches, remote-tracking refs, tags)."""
+
+    def __init__(self):
+        """An empty repository."""
+        self.parents = {}
+        self.order = []
+        self.refs = {}
+
+    def commit(self, *parents):
+        """Adds a commit with the given parents; returns its sha."""
+        sha = hashlib.sha1(str(len(self.order)).encode()).hexdigest()
+        self.parents[sha] = list(parents)
+        self.order.append(sha)
+        return sha
+
+    def chain(self, start, count):
+        """Adds count commits in a line after start; returns the shas, oldest first."""
+        shas = []
+        for _ in range(count):
+            start = self.commit(start)
+            shas.append(start)
+        return shas
+
+    def ancestors(self, sha):
+        """The commits reachable from sha, itself included."""
+        seen, todo = set(), [sha]
+        while todo:
+            current = todo.pop()
+            if current not in seen:
+                seen.add(current)
+                todo.extend(self.parents[current])
+        return seen
+
+
+class FakeGit:
+    """The reads of git-flow.py's Git, answered from a FakeRepo."""
+
+    def __init__(self, repo):
+        """Binds the fake repository."""
+        self.repo = repo
+
+    def commit(self, rev):
+        """The sha a full ref or a sha prefix names, or None."""
+        if rev in self.repo.refs:
+            return self.repo.refs[rev]
+        found = [s for s in self.repo.order if s.startswith(rev)]
+        return found[0] if len(found) == 1 else None
+
+    def last_tag(self, rev, excludes):
+        """The nearest tag reachable from rev, by distance, the excluded patterns left out."""
+        tags = {sha: ref[len('refs/tags/') :] for ref, sha in self.repo.refs.items() if ref.startswith('refs/tags/')}
+        level, seen = [rev], set()
+        while level:
+            for sha in level:
+                name = tags.get(sha)
+                if name and not any(fnmatch(name, p) for p in excludes):
+                    return name
+            seen.update(level)
+            level = [p for sha in level for p in self.repo.parents[sha] if p not in seen]
+        return None
+
+    def rev_list(self, tip, exclude=None):
+        """The commits reachable from tip and not from exclude, newest first."""
+        keep = self.repo.ancestors(tip) - (self.repo.ancestors(exclude) if exclude else set())
+        return [s for s in reversed(self.repo.order) if s in keep]
+
+    def is_ancestor(self, older, newer):
+        """True when older is reachable from newer."""
+        return older in self.repo.ancestors(newer)
+
+
+class Base(unittest.TestCase):
+    """main in-process, with Git replaced by the fake repository."""
+
+    def setUp(self):
+        """A repository with developer one commit ahead of qa and main, which are on the same commit."""
+        self.repo = FakeRepo()
+        self.root = self.repo.commit()
+        self.dev = self.repo.commit(self.root)
+        self.set('developer', self.dev)
+        self.set('qa', self.root)
+        self.set('main', self.root)
+        patcher = mock.patch.object(gf, 'Git', lambda path: FakeGit(self.repo))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def set(self, name, sha, kind='refs/heads/'):
+        """Points a ref at a commit."""
+        self.repo.refs[kind + name] = sha
+
+    def drop(self, name, kind='refs/heads/'):
+        """Removes a ref."""
+        del self.repo.refs[kind + name]
+
+    def run_main(self, *argv, flow_file=gf.FLOW_FILE):
+        """Runs main in-process; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = gf.main(list(argv), flow_file=flow_file)
+        return code, out.getvalue().strip(), err.getvalue().strip()
+
+    def assert_refused(self, argv, *parts):
+        """Asserts exit 1 with each part in the one-line reason, and nothing printed."""
+        code, out, err = self.run_main(*argv)
+        self.assertEqual(code, gf.EXIT_REFUSED, err)
+        self.assertEqual(out, '')
+        self.assertTrue(err.startswith('refused: '), err)
+        self.assertEqual(len(err.splitlines()), 1, err)
+        self.assertNotIn('OVERRIDE', err)
+        for part in parts:
+            self.assertIn(part, err)
+
+    def answer(self, *argv):
+        """The printed answer of an allowed command."""
+        code, out, err = self.run_main(*argv)
+        self.assertEqual(code, gf.EXIT_OK, err)
+        return out
+
+
+class TestFlowFile(Base):
+    """The source of truth is read and checked once."""
+
+    def write(self, data):
+        """A flow file with the given content; returns its path."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, 'git-flow.json')
+        Path(path).write_text(data if isinstance(data, str) else json.dumps(data))
+        return path
+
+    def table(self):
+        """The real table, as data."""
+        return json.loads(Path(gf.FLOW_FILE).read_text())
+
+    def test_the_real_table_loads(self):
+        """The permanents, the protected master and the five types."""
+        flow = gf.load_flow()
+        self.assertEqual(flow.permanents, ['developer', 'qa', 'main'])
+        self.assertEqual(flow.reserved, ['developer', 'qa', 'main', 'master'])
+        self.assertEqual(set(flow.types), {'ordinary', 'fix-qa', 'fix-main', 'fix-qa-down', 'fix-main-down'})
+        self.assertNotIn('deploy', json.dumps(self.table()))
+
+    def test_a_missing_or_broken_file_refuses(self):
+        """No file, no JSON: exit 1, never a guess."""
+        code, _, err = self.run_main('type', 'feat/x', flow_file='/nonexistent/git-flow.json')
+        self.assertEqual(code, gf.EXIT_REFUSED)
+        self.assertIn('cannot be read', err)
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write('{not json'))
+        self.assertEqual(code, gf.EXIT_REFUSED)
+
+    def test_a_table_of_the_wrong_shape_refuses(self):
+        """A missing key, a type without its fields, a start of no kind, a pattern that does not compile."""
+        data = self.table()
+        del data['protected']
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write(data))
+        self.assertEqual(code, gf.EXIT_REFUSED)
+        self.assertIn('not the table of the flow', err)
+        data = self.table()
+        del data['types']['fix-qa']['base']
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write(data))
+        self.assertIn('type fix-qa: base missing or wrong', err)
+        data = self.table()
+        data['types']['fix-qa']['start'] = 'anywhere'
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write(data))
+        self.assertIn('type fix-qa: start missing or wrong', err)
+        data = self.table()
+        data['types']['fix-qa']['pattern'] = '('
+        code, _, err = self.run_main('type', 'feat/x', flow_file=self.write(data))
+        self.assertEqual(code, gf.EXIT_REFUSED)
+
+
+class TestUsage(Base):
+    """Help and usage errors."""
+
+    def test_help_and_no_arguments(self):
+        """--help prints the docstring (exit 0); nothing at all is a usage error on stderr."""
+        code, out, _ = self.run_main('--help')
+        self.assertEqual(code, gf.EXIT_OK)
+        self.assertIn('check-merge <branch> <destination>', out)
+        code, _, _ = self.run_main('type', '--help')
+        self.assertEqual(code, gf.EXIT_OK)
+        code, out, err = self.run_main()
+        self.assertEqual(code, gf.EXIT_USAGE)
+        self.assertIn('Usage:', err)
+
+    def test_unknown_command_or_missing_arguments(self):
+        """argparse errors are usage errors in the script's form."""
+        for argv in (['nope'], ['type'], ['start', 'feat/x'], ['check-ref', 'refs/heads/x', ONE]):
+            code, _, err = self.run_main(*argv)
+            self.assertEqual(code, gf.EXIT_USAGE, argv)
+            self.assertTrue(err.startswith('error: '), err)
+
+
+class TestType(Base):
+    """The type comes from the name only."""
+
+    def test_each_type_by_name(self):
+        """Every row of the table, and the permanents."""
+        cases = {
+            'feat/login-null': 'ordinary',
+            'docs/x': 'ordinary',
+            'style/x2': 'ordinary',
+            'fix-qa/login-null': 'fix-qa',
+            'fix-main/login-null': 'fix-main',
+            'fix-qa-abcdef1/login-null': 'fix-qa-down',
+            'fix-main-' + 'a' * 40 + '/login-null': 'fix-main-down',
+            'developer': 'permanent',
+            'qa': 'permanent',
+            'main': 'permanent',
+            'master': 'permanent',
+        }
+        for branch, key in cases.items():
+            self.assertEqual(self.answer('type', branch), key, branch)
+
+    def test_names_the_flow_does_not_know(self):
+        """Upper case, no slug, deeper paths, a short or long or upper sha, a hyphen in the type."""
+        for branch in ('Feat/x', 'feat', 'feat/x/y', 'feat/X', 'fix-qa-abc/x', 'fix-qa-' + 'a' * 41 + '/x',
+                       'fix-main-ABCDEF1/x', 'deploy-qa/v1', 'feat/-x', 'feat/x--y'):  # fmt: skip
+            self.assert_refused(['type', branch], 'matches no branch type', 'git-flow.py table')
+
+    def test_a_permanent_name_as_type_or_slug(self):
+        """qa/x would collide with the ref of qa; feat/main is refused like a base."""
+        self.assert_refused(['type', 'qa/x'], 'a branch type cannot be a permanent branch (qa/)')
+        self.assert_refused(['type', 'master/x'], '(master/)')
+        self.assert_refused(['type', 'feat/main'], 'the slug cannot be a base (main)')
+        self.assert_refused(['type', 'fix-qa/developer'], 'the slug cannot be a base (developer)')
+        self.assert_refused(['type', 'fix-main-abcdef1/qa'], 'the slug cannot be a base (qa)')
+
+
+class TestBase(Base):
+    """The base of a branch."""
+
+    def test_the_base_of_each_type(self):
+        """Without a repository: the table's base."""
+        self.assertEqual(self.answer('base', 'feat/x'), 'developer')
+        self.assertEqual(self.answer('base', 'fix-qa/x'), 'qa')
+        self.assertEqual(self.answer('base', 'fix-main/x'), 'main')
+        self.assertEqual(self.answer('base', 'fix-qa-abcdef1/x'), 'developer')
+        self.assertEqual(self.answer('base', 'fix-main-abcdef1/x'), 'qa')
+        self.assert_refused(['base', 'qa'], 'qa is a permanent branch')
+
+    def test_the_pre_adoption_base_with_a_repository(self):
+        """No developer: an ordinary branch has the base main; with neither, refused."""
+        self.assertEqual(self.answer('base', '--repo', '.', 'feat/x'), 'developer')
+        self.drop('developer')
+        self.assertEqual(self.answer('base', '--repo', '.', 'feat/x'), 'main')
+        self.drop('main')
+        self.assert_refused(['base', '--repo', '.', 'feat/x'], 'the repository has no developer')
+
+
+class TestStart(Base):
+    """The commit a branch starts from, computed here."""
+
+    def test_an_ordinary_branch_starts_from_the_tip_of_developer(self):
+        """The tip, from the remote-tracking ref when there is one, else the local branch."""
+        self.assertEqual(self.answer('start', '--repo', '.', 'feat/x'), f'developer {self.dev} tip')
+        newer = self.repo.commit(self.dev)
+        self.set('origin/developer', newer, 'refs/remotes/')
+        self.assertEqual(self.answer('start', '--repo', '.', 'feat/x'), f'developer {newer} tip')
+        self.assertEqual(self.answer('start', '--repo', '.', '--remote', '', 'feat/x'), f'developer {self.dev} tip')
+        self.assertEqual(self.answer('start', '--repo', '.', '--remote', 'up', 'feat/x'), f'developer {self.dev} tip')
+
+    def test_before_the_adoption_an_ordinary_branch_starts_from_main(self):
+        """No developer: main, said; neither: refused."""
+        self.drop('developer')
+        self.assertEqual(self.answer('start', '--repo', '.', 'feat/x'), f'main {self.root} pre-adoption')
+        self.drop('main')
+        self.assert_refused(['start', '--repo', '.', 'feat/x'], 'has no developer, the base of feat/x')
+
+    def test_a_qa_fix_starts_from_the_last_version_of_qa(self):
+        """The newest tag reachable from qa, even when qa moved on after it; the checkpoint tags never count."""
+        rc1, rc2, after = self.repo.chain(self.root, 3)
+        self.set('qa', after)
+        self.set('v1.1.0-rc.1', rc1, 'refs/tags/')
+        self.set('v1.1.0-rc.2', rc2, 'refs/tags/')
+        self.set('ai-workspace-migration/0.2.0', after, 'refs/tags/')
+        self.assertEqual(self.answer('start', '--repo', '.', 'fix-qa/x'), f'qa {rc2} tag=v1.1.0-rc.2')
+
+    def test_with_no_version_tag_a_fix_starts_from_the_tip(self):
+        """Only a checkpoint tag, or none: the tip of the permanent branch."""
+        self.set('ai-workspace-migration/0.2.0', self.root, 'refs/tags/')
+        self.assertEqual(self.answer('start', '--repo', '.', 'fix-main/x'), f'main {self.root} tip')
+
+    def test_a_production_fix_starts_from_the_last_version_of_main(self):
+        """A tag of developer only is not a version of main."""
+        self.set('v1.0.0', self.root, 'refs/tags/')
+        self.set('v1.1.0-rc.1', self.dev, 'refs/tags/')
+        self.assertEqual(self.answer('start', '--repo', '.', 'fix-main/x'), f'main {self.root} tag=v1.0.0')
+
+    def test_a_missing_permanent_branch_is_named(self):
+        """No qa for fix-qa/: refused, naming qa, with what to do."""
+        self.drop('qa')
+        self.assert_refused(['start', '--repo', '.', 'fix-qa/x'], 'the repository has no qa', 'adopt the flow')
+
+    def test_a_way_down_starts_from_the_tip_of_the_lower_branch(self):
+        """fix-qa-<sha>/ from the tip of developer, fix-main-<sha>/ from the tip of qa; <sha> on the upper branch."""
+        fix = self.repo.commit(self.root)
+        self.set('qa', fix)
+        self.assertEqual(self.answer('start', '--repo', '.', f'fix-qa-{fix[:7]}/x'), f'developer {self.dev} tip')
+        self.set('main', fix)
+        self.assertEqual(self.answer('start', '--repo', '.', f'fix-main-{fix}/x'), f'qa {fix} tip')
+
+    def test_a_way_down_of_a_commit_off_the_upper_branch_is_refused(self):
+        """A sha of developer is not a fix of qa; an unknown sha neither; no qa at all is named."""
+        self.assert_refused(
+            ['start', '--repo', '.', f'fix-qa-{self.dev[:9]}/x'], f'{self.dev[:9]} is not a commit of qa'
+        )
+        self.assert_refused(['start', '--repo', '.', 'fix-qa-abcdef1/x'], 'abcdef1 is not a commit of qa')
+        self.drop('qa')
+        self.assert_refused(['start', '--repo', '.', f'fix-qa-{self.root[:7]}/x'], 'the repository has no qa')
+
+    def test_a_permanent_branch_has_no_start(self):
+        """Only the adoption creates a permanent branch."""
+        self.assert_refused(['start', '--repo', '.', 'qa'], 'only the adoption of the flow creates it')
+
+
+class TestCheckCreate(Base):
+    """The creation lock."""
+
+    def test_the_caller(self):
+        """open creates the ordinary and fix types; the way downs only the flow; a permanent, nobody."""
+        self.assertIn('may be created by open', self.answer('check-create', 'fix-qa/x'))
+        self.assertIn('may be created by flow', self.answer('check-create', '--by', 'flow', 'fix-qa-abcdef1/x'))
+        self.assert_refused(['check-create', 'fix-qa-abcdef1/x'], 'created only by the way down of /bugfix qa',
+                            'never by open')  # fmt: skip
+        self.assert_refused(['check-create', '--by', 'open', 'fix-main-abcdef1/x'], 'the way down of /bugfix main')
+        self.assert_refused(['check-create', 'main'], 'main is a permanent branch')
+
+    def test_usage_errors(self):
+        """--by of another kind; --repo without the start, or the start without --repo."""
+        for argv in (['--by', 'human', 'feat/x'], ['--repo', '.', 'feat/x'], ['feat/x', self.dev]):
+            code, _, _ = self.run_main('check-create', *argv)
+            self.assertEqual(code, gf.EXIT_USAGE, argv)
+
+    def test_the_start_must_be_the_computed_one(self):
+        """The computed start passes (a short sha too); another commit or an unknown one is refused."""
+        self.assertIn('starts from developer', self.answer('check-create', '--repo', '.', 'feat/x', self.dev))
+        self.assertIn('ok:', self.answer('check-create', '--repo', '.', 'feat/x', self.dev[:10]))
+        self.assert_refused(['check-create', '--repo', '.', 'feat/x', self.root],
+                            f'must start from developer at {self.dev[:12]} (tip)', 'git-flow.py start')  # fmt: skip
+        self.assert_refused(['check-create', '--repo', '.', 'fix-main/x', 'deadbeef'], 'not from deadbeef')
+
+    def test_a_way_down_created_by_the_flow(self):
+        """The flow creates fix-main-<sha>/ at the tip of qa, when <sha> is on main."""
+        fix = self.repo.commit(self.root)
+        self.set('main', fix)
+        branch = f'fix-main-{fix[:7]}/x'
+        self.assertIn('ok:', self.answer('check-create', '--by', 'flow', '--repo', '.', branch, self.root))
+        self.assert_refused(['check-create', '--by', 'flow', '--repo', '.', branch, fix], 'must start from qa')
+
+
+class TestCheckCommit(Base):
+    """The commit lock."""
+
+    def test_the_branch_on_its_recorded_base(self):
+        """Each type on its own base passes."""
+        for branch, base in (('feat/x', 'developer'), ('fix-qa/x', 'qa'), ('fix-main/x', 'main'),
+                             ('fix-qa-abcdef1/x', 'developer'), ('fix-main-abcdef1/x', 'qa')):  # fmt: skip
+            self.assertIn('ok:', self.answer('check-commit', '--repo', '.', branch, base))
+
+    def test_a_name_of_another_base_is_refused(self):
+        """A clone of developer whose branch became fix-qa/, and the other way round."""
+        self.assert_refused(['check-commit', '--repo', '.', 'fix-qa/x', 'developer'],
+                            'fix-qa/x is a fix-qa/<slug> branch, based on qa, but this clone was opened from '
+                            'developer')  # fmt: skip
+        self.assert_refused(['check-commit', '--repo', '.', 'feat/x', 'main'], 'based on developer')
+
+    def test_the_pre_adoption_base_counts_only_without_developer(self):
+        """main recorded for an ordinary branch: allowed while the repository has no developer."""
+        self.drop('developer')
+        self.assertIn('ok:', self.answer('check-commit', '--repo', '.', 'feat/x', 'main'))
+        self.assert_refused(['check-commit', '--repo', '.', 'fix-qa/x', 'main'], 'based on qa')
+
+    def test_a_commit_on_a_permanent_branch_is_refused(self):
+        """developer, qa, main, master."""
+        for branch in ('developer', 'qa', 'main', 'master'):
+            self.assert_refused(['check-commit', '--repo', '.', branch, 'developer'], f'{branch} is a permanent')
+
+    def test_an_unknown_name_is_refused(self):
+        """The name must be of the flow."""
+        self.assert_refused(['check-commit', '--repo', '.', 'Feat/x', 'developer'], 'matches no branch type')
+
+
+class TestCheckMerge(Base):
+    """The merge lock: the destination and only the branch's own commits."""
+
+    def test_an_ordinary_branch_into_developer(self):
+        """Its own commits pass."""
+        work = self.repo.chain(self.dev, 2)[-1]
+        self.set('feat/x', work)
+        self.assertIn('2 commit(s) of its own', self.answer('check-merge', '--repo', '.', 'feat/x', 'developer'))
+
+    def test_the_branch_is_read_from_the_remote_when_not_local(self):
+        """A branch only on the remote-tracking ref is judged too; none at all is refused."""
+        self.set('origin/feat/x', self.repo.commit(self.dev), 'refs/remotes/')
+        self.assertIn('ok:', self.answer('check-merge', '--repo', '.', 'feat/x', 'developer'))
+        self.assert_refused(['check-merge', '--repo', '.', 'feat/y', 'developer'], 'feat/y is not a branch')
+        self.assert_refused(['check-merge', '--repo', '.', '--remote', '', 'feat/x', 'developer'], 'not a branch')
+
+    def test_another_destination_is_refused(self):
+        """feat/ never enters qa; fix-qa/ never enters developer; a permanent never merges as work."""
+        self.set('feat/x', self.dev)
+        self.assert_refused(['check-merge', '--repo', '.', 'feat/x', 'qa'], 'feat/x enters developer only, never qa')
+        self.assert_refused(['check-merge', '--repo', '.', 'fix-qa/x', 'developer'], 'enters qa only')
+        self.assert_refused(['check-merge', '--repo', '.', 'developer', 'main'], 'only by /promote')
+
+    def test_before_the_adoption_an_ordinary_branch_enters_main(self):
+        """No developer: main is the destination."""
+        self.drop('developer')
+        self.drop('qa')
+        self.set('feat/x', self.repo.commit(self.root))
+        self.assertIn('into main', self.answer('check-merge', '--repo', '.', 'feat/x', 'main'))
+        self.assert_refused(['check-merge', '--repo', '.', 'feat/x', 'developer'], 'enters main only')
+
+    def test_a_missing_destination_is_named(self):
+        """fix-qa/ in a repository with no qa."""
+        self.drop('qa')
+        self.assert_refused(['check-merge', '--repo', '.', 'fix-qa/x', 'qa'], 'the repository has no qa')
+
+    def test_a_qa_fix_carrying_a_commit_of_developer_is_refused(self):
+        """The fix made on developer by mistake brings developer's work into qa."""
+        fix = self.repo.commit(self.dev)
+        self.set('fix-qa/x', fix)
+        self.assert_refused(['check-merge', '--repo', '.', 'fix-qa/x', 'qa'],
+                            f'carries 1 commit(s) of developer that qa does not have ({self.dev[:12]})',
+                            'git cherry-pick')  # fmt: skip
+        clean = self.repo.commit(self.root)
+        self.set('fix-qa/x', clean)
+        self.assertIn('1 commit(s) of its own', self.answer('check-merge', '--repo', '.', 'fix-qa/x', 'qa'))
+
+    def test_many_foreign_commits_are_listed_short(self):
+        """Three shown, the rest as ..."""
+        many = self.repo.chain(self.dev, 4)
+        self.set('developer', many[-1])
+        self.set('fix-main/x', self.repo.commit(many[-1]))
+        self.assert_refused(['check-merge', '--repo', '.', 'fix-main/x', 'main'], 'carries 5 commit(s) of developer',
+                            ' ...)')  # fmt: skip
+
+    def test_master_counts_like_a_permanent_when_present(self):
+        """A commit of master in an ordinary branch is foreign; an absent master is left out."""
+        other = self.repo.commit(self.root)
+        self.set('master', other)
+        self.set('feat/x', self.repo.commit(self.dev, other))
+        self.assert_refused(['check-merge', '--repo', '.', 'feat/x', 'developer'], 'of master')
+
+    def test_a_way_down_brings_its_fix_and_nothing_else_of_the_upper_branch(self):
+        """fix-qa-<sha>/: the commits reachable from <sha> pass; a later qa commit is refused; <sha> must be held."""
+        fix = self.repo.commit(self.root)
+        later = self.repo.commit(fix)
+        self.set('qa', later)
+        branch = f'fix-qa-{fix[:7]}/x'
+        self.set(branch, self.repo.commit(self.dev, fix))
+        self.assertIn('into developer', self.answer('check-merge', '--repo', '.', branch, 'developer'))
+        self.set(branch, self.repo.commit(self.dev, later))
+        self.assert_refused(['check-merge', '--repo', '.', branch, 'developer'], 'carries 1 commit(s) of qa')
+        self.set(branch, self.repo.commit(self.dev))
+        self.assert_refused(['check-merge', '--repo', '.', branch, 'developer'], f'does not hold {fix[:7]}',
+                            'the fix it takes down from qa')  # fmt: skip
+
+    def test_a_production_fix_way_down_into_qa(self):
+        """fix-main-<sha>/ into qa: the fix of main passes, developer's work does not."""
+        fix = self.repo.commit(self.root)
+        self.set('main', fix)
+        branch = f'fix-main-{fix[:8]}/x'
+        self.set(branch, self.repo.commit(self.root, fix))
+        self.assertIn('into qa', self.answer('check-merge', '--repo', '.', branch, 'qa'))
+        self.set(branch, self.repo.commit(fix, self.dev))
+        self.assert_refused(['check-merge', '--repo', '.', branch, 'qa'], 'of developer')
+
+
+class TestCheckRef(Base):
+    """A direct move of a ref."""
+
+    def test_permanent_branches_never_move_directly(self):
+        """Creation, move and deletion of developer, qa, main, master."""
+        for name in ('developer', 'qa', 'main', 'master'):
+            for old, new in ((ZERO, ONE), (ONE, TWO), (ONE, ZERO)):
+                self.assert_refused(['check-ref', f'refs/heads/{name}', old, new], f'{name} is a permanent branch',
+                                    'only /merge, /promote and /bugfix move it')  # fmt: skip
+
+    def test_tags(self):
+        """A new tag: only the flow; a move or a deletion: never."""
+        self.assert_refused(['check-ref', 'refs/tags/v1.2.0', ZERO, ONE], 'is created only by the flow')
+        self.assert_refused(['check-ref', 'refs/tags/v1.2.0', ONE, TWO], 'a published tag never moves')
+        self.assert_refused(['check-ref', 'refs/tags/v1.2.0', ONE, ZERO], 'never moves nor goes')
+
+    def test_other_refs_are_allowed(self):
+        """A work branch, a remote-tracking ref, a short sha."""
+        self.assertEqual(self.answer('check-ref', 'refs/heads/feat/x', ZERO, ONE), 'ok: refs/heads/feat/x')
+        self.assertIn('ok:', self.answer('check-ref', 'refs/heads/qa/x', 'abcd', ZERO))
+        self.assertIn('ok:', self.answer('check-ref', 'refs/remotes/origin/main', ONE, TWO))
+
+    def test_usage_errors(self):
+        """A short ref name, a sha that is not hex, a nothing."""
+        for argv in (['qa', ONE, TWO], ['refs/heads/x', 'xyz', TWO], ['refs/heads/x', ONE, '']):
+            code, _, _ = self.run_main('check-ref', *argv)
+            self.assertEqual(code, gf.EXIT_USAGE, argv)
+
+
+class TestTable(Base):
+    """The readable table."""
+
+    def test_the_table_lists_every_type(self):
+        """One row per type, the permanents, the versions and the scope."""
+        out = self.answer('table')
+        self.assertIn('| `developer`, `qa`, `main` | permanent |', out)
+        self.assertIn('| `fix-qa/<slug>` | fix-qa | the last version of `qa` | `qa` |', out)
+        self.assertIn('the tip of `developer` (`main` before the adoption)', out)
+        self.assertIn('| `fix-main-<sha>/<slug>` | fix-main-down | the tip of `qa` | `qa` |', out)
+        self.assertIn('`vX.Y.Z-rc.N`', out)
+        self.assertIn('never `ai-workspace-migration/*`', out)
+        self.assertIn('never custom/', out)
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs git')
+class TestRealGit(unittest.TestCase):
+    """The class that reads a real repository, on a throwaway one."""
+
+    def setUp(self):
+        """A repository with main tagged v1.0.0, qa one candidate ahead, developer one more."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.path = os.path.join(self.tmp.name, 'billing-api')
+        env = {
+            'GIT_CONFIG_GLOBAL': os.devnull,
+            'GIT_CONFIG_NOSYSTEM': '1',
+            'GIT_AUTHOR_NAME': 't',
+            'GIT_AUTHOR_EMAIL': 't@example.com',
+            'GIT_COMMITTER_NAME': 't',
+            'GIT_COMMITTER_EMAIL': 't@example.com',
+        }
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.git('init', '-q', '-b', 'main', self.path)
+        self.git('-C', self.path, 'commit', '-q', '--allow-empty', '-m', 'base')
+        self.git('-C', self.path, 'tag', '-a', '-m', 'v1.0.0', 'v1.0.0')
+        self.git('-C', self.path, 'switch', '-q', '-c', 'qa')
+        self.git('-C', self.path, 'commit', '-q', '--allow-empty', '-m', 'rc')
+        self.git('-C', self.path, 'tag', 'v1.1.0-rc.1')
+        self.git('-C', self.path, 'tag', 'ai-workspace-migration/0.2.0')
+        self.git('-C', self.path, 'switch', '-q', '-c', 'developer')
+        self.git('-C', self.path, 'commit', '-q', '--allow-empty', '-m', 'work')
+
+    def git(self, *args):
+        """Runs git; returns its stdout, stripped."""
+        return subprocess.run(['git', *args], check=True, capture_output=True, text=True).stdout.strip()
+
+    def sha(self, rev):
+        """The commit of a revision."""
+        return self.git('-C', self.path, 'rev-parse', f'{rev}^{{commit}}')
+
+    def test_the_reads(self):
+        """commit, last_tag (annotated and lightweight, excluded patterns), rev_list, is_ancestor."""
+        repo = gf.Git(self.path)
+        self.assertEqual(repo.commit('refs/heads/qa'), self.sha('qa'))
+        self.assertIsNone(repo.commit('refs/heads/nope'))
+        self.assertEqual(repo.commit('refs/tags/v1.0.0'), self.sha('main'))
+        self.assertEqual(repo.last_tag('qa', ['ai-workspace-migration/*']), 'v1.1.0-rc.1')
+        self.assertEqual(repo.last_tag('main', []), 'v1.0.0')
+        self.git('-C', self.path, 'tag', '-d', 'v1.0.0')
+        self.assertIsNone(repo.last_tag('main', []))
+        self.assertEqual(
+            repo.rev_list(self.sha('developer'), self.sha('main')), [self.sha('developer'), self.sha('qa')]
+        )
+        self.assertEqual(len(repo.rev_list(self.sha('developer'))), 3)
+        self.assertTrue(repo.is_ancestor(self.sha('main'), self.sha('developer')))
+        self.assertFalse(repo.is_ancestor(self.sha('developer'), self.sha('main')))
+        with self.assertRaises(gf.Refused):
+            repo.rev_list('nope')
+
+    def test_start_on_a_real_repository(self):
+        """fix-qa/ from the candidate, the checkpoint tag left out; fix-main/ from the annotated tag's commit."""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(gf.main(['start', '--repo', self.path, 'fix-qa/x']), gf.EXIT_OK)
+            self.assertEqual(gf.main(['start', '--repo', self.path, 'fix-main/x']), gf.EXIT_OK)
+        self.assertEqual(out.getvalue().splitlines(),
+                         [f'qa {self.sha("qa")} tag=v1.1.0-rc.1', f'main {self.sha("main")} tag=v1.0.0'])  # fmt: skip
+
+    def test_not_a_repository_or_no_git(self):
+        """--repo of a plain folder is a usage error; git that cannot start is a refusal."""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(gf.main(['start', '--repo', self.tmp.name, 'feat/x']), gf.EXIT_USAGE)
+        self.assertIn('--repo is not a git repository', err.getvalue())
+        with mock.patch.object(gf.subprocess, 'run', side_effect=OSError('no git')):
+            with self.assertRaises(gf.Refused):
+                gf.Git(self.path)
+
+
+if __name__ == '__main__':
+    unittest.main()

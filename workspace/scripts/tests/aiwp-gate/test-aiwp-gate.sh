@@ -81,6 +81,7 @@ fixture() {
   rm -rf "$R" "$REMOTE"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$R/migrations"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
+  cp "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
   rm -rf "$DSTUB"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
@@ -1522,7 +1523,7 @@ hcommit() { # file, content
 hotfix_fixture() {
   fixture
   developer_ahead unreleased
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --from-main >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null >/dev/null 2>&1)
 }
 # The fixture with a fix already in main of the remote, not merged into developer.
 hotfix_landed() {
@@ -1560,7 +1561,7 @@ test_hotfix_gate_against_main_then_into_main() {
   rc_is 0
   has "into main: $sha of projects/app"
   has "pushed: main"
-  has "deleted from the remote: fix/login-null"
+  has "deleted from the remote: fix-main/login-null"
   has "bash scripts/aiwp-cmds.sh hotfix-tag app vX.Y.Z"
   has "bash scripts/aiwp-cmds.sh hotfix-down app"
   eq "remote main" "$sha" "$(remote_sha main)"
@@ -1645,7 +1646,7 @@ test_hotfix_into_main_refuses_what_the_gate_did_not_check() {
   eq "local main is the remote's" "$other" "$(local_sha main)"
   gate hotfix "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
   rc_is 1
-  has "is not a hotfix clone (open --from-main)"
+  has "is not a hotfix clone (open --branch fix-main/<slug>)"
   gate hotfix "$HW/app"
   rc_is 2
   gate hotfix "$HW/app" "$sha" --bogus
@@ -1678,10 +1679,10 @@ test_hotfix_refused_by_a_protected_main_opens_a_pull_request() {
   has "pull request: https://example.com/acme/app/pull/2"
   has "no tag yet: the tag waits for the merge of the pull request (a known limit: no command tags it yet"
   hasnt_out "hotfix-tag"
-  grep -q "gh pr create --base main --head fix/login-null" "$BASE/gh.log"; check "gh opened fix -> main" $?
+  grep -q "gh pr create --base main --head fix-main/login-null" "$BASE/gh.log"; check "gh opened fix -> main" $?
   grep -q "@ $R/projects/app" "$BASE/gh.log"; check "from the project folder" $?
   eq "local main still unchanged" "$main0" "$(local_sha main)"
-  eq "fix branch kept for the pull request" "$sha" "$(remote_sha fix/login-null)"
+  eq "fix branch kept for the pull request" "$sha" "$(remote_sha fix-main/login-null)"
   printf '#!/usr/bin/env bash\nexit 1\n' >"$BASE/gh.sh"
   AIWP_GH="$BASE/gh.sh" gate hotfix "$HW/app" "$sha" --pr-if-refused
   rc_is 1
@@ -1784,7 +1785,7 @@ test_hotfix_down_conflict_changes_nothing_and_the_resolution_clone_clears_it() {
   printf '# Changelog\n\n## Unreleased\n\n- new feature\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$R/projects/app/CHANGELOG.md"
   git -C "$R/projects/app" commit -q -am "unreleased entry"
   git -C "$R/projects/app" push -q origin developer
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --from-main >/dev/null 2>&1)
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null >/dev/null 2>&1)
   printf '# Changelog\n\n## 1.0.1 - 2026-11-17\n\n- login no longer fails on a null name\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$(hc)/CHANGELOG.md"
   hcommit fix.txt fixed
   gate gate "$HW/app" --test true
@@ -1881,7 +1882,7 @@ test_hotfix_without_a_remote_stays_local() {
   git -C "$R/projects/app" remote remove origin
   developer_ahead_local() { printf 'u\n' >"$R/projects/app/u.txt"; git -C "$R/projects/app" add -A; git -C "$R/projects/app" commit -q -m unreleased; }
   developer_ahead_local
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --from-main 2>&1)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$HW" app --branch fix-main/login-null 2>&1)"
   has "attention: app has no remote"
   hcommit fix.txt fixed
   local sha
@@ -1892,7 +1893,7 @@ test_hotfix_without_a_remote_stays_local() {
   rc_is 0
   has "no remote: main moved locally only"
   eq "local main" "$sha" "$(local_sha main)"
-  eq "fix branch removed" none "$(local_sha fix/login-null)"
+  eq "fix branch removed" none "$(local_sha fix-main/login-null)"
   OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh --porcelain app 2>&1)"
   has "$(printf '\tdeveloper\tyes')"
   case "$OUT" in *"$(printf '\tyes')") check "hotfix yes" 0 ;; *) check "hotfix yes" 1 ;; esac
