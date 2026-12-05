@@ -656,3 +656,16 @@ O plano foi aprovado, com A-1 a A-13 e W-3 (a sessão nunca integra sem o `/merg
 - W-3: a tabela de usuários do pedido diz que a sessão "integra (`/merge`)"; a lista fechada exige `/merge` digitado
   pelo humano (`rules/security.md:21`), e as Autorizações não mudam isso: o plano mantém a ordem (A-3). Risco `MEDIUM`
   se o dono quis outra coisa.
+
+### 8. Resultado do teste de R-3 e R-4 (etapa 2a, 2026-12-05)
+
+Sessão interativa do Claude Code 2.1.337 num pty, numa pasta descartável com hooks `PreToolUse`, `PostToolUse`,
+`UserPromptSubmit` e `SessionStart` que só registram o que recebem; o `SessionStart` escreve uma marca no
+`CLAUDE_ENV_FILE`.
+
+- R-3: um comando `!` não dispara `PreToolUse`, `PostToolUse` nem `UserPromptSubmit`: o guard só vê comandos da
+  sessão. Pela E-4 vale a opção (1), a liberação humana como a BR-6 diz. O comando `!` roda com `CLAUDECODE=1`: a facade
+  e os hooks dos clones não distinguem o humano por essa variável, só por `GIT_GATE_OVERRIDE=human`, e quem impede a
+  sessão de usá-la é o guard (etapa 2b).
+- R-4: o `CLAUDE_ENV_FILE` vale para os comandos `!` e é recriado em `startup`, `clear` e `resume` (um `SessionStart` com
+  o `source` de cada um). A regra continua: nenhuma trava depende só da facade.
