@@ -1,6 +1,6 @@
 # Scripts sem cópia entre o produto e a manutenção
 
-Status: planning (2026-12-05). Criticality: low.
+Status: draft (2026-12-05). Criticality: low.
 
 ## O que precisa evoluir
 

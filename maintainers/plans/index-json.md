@@ -29,7 +29,8 @@ Não se discutem; o desenho abaixo tem de ser coerente com eles.
   ou status.
 - Nenhuma instrução manda listar as pastas ou ler um `index.json` inteiro: pergunta-se ao script.
 - Produto primeiro; as skills e regras `caw-` são camadas (`@` + Mapping) sobre as do produto.
-- Nenhuma regra rígida de `.claude/rules/security.md` é enfraquecida.
+- Nenhuma regra rígida de `.claude/rules/security.md` é enfraquecida, exceto a ampliação da exceção aprovada pelo dono
+  em D-13.
 - Arquivos em inglês, planos em português, repositório público.
 - Premissas: uma implementação por responsabilidade; uma fonte de verdade por informação; o git como persistência,
   histórico e integração; JSON como estado estruturado; Markdown como conteúdo funcional; scripts para as operações
@@ -85,9 +86,10 @@ A regra é uma só:
 
 - **Conteúdo novo ou alterado** (escrever ou editar um plano ou request, código, o bloco "Execution", o estado das
   etapas) vai numa branch de trabalho e entra pelo merge, como qualquer tarefa (request `plans-and-requests-branch`).
-- **Mover um arquivo que já existe, sem tocar no conteúdo dele** (e os ajustes de planejamento que só mudam campos do
-  índice) é um **commit de transição**: o script o faz na hora, direto na **branch de origem** do movimento, com push
-  fast-forward, e só depois a operação segue (abrir a branch, promover).
+- **Mover um arquivo que já existe, sem tocar no conteúdo dele, e atualizar o status dele** é um **commit de
+  transição**: o script o faz na hora, direto na **branch de origem** do movimento, com push fast-forward, e só depois
+  a operação segue (abrir a branch, promover). Só isso: todo o resto (outro campo, um texto, uma referência) vai numa
+  branch de trabalho.
 
 | Transição | Operação | Onde |
 | --- | --- | --- |
@@ -101,15 +103,16 @@ A regra é uma só:
 | Etapa `pending → doing → done`, subida de esforço | `/request` | na branch de trabalho |
 | Plano `planning` ou request `to-do` → `dropped` | `/draft-prompt --drop`, `/request --drop` | commit de transição em `developer` |
 | `main` ou `promoted` antigos → arquivo | `/archive` | commit de transição em `developer` |
-| `priority`, `round`, `ready`, `after`, `notWith`, `criticality`, `keywords`, `summary` | `set` | commit de transição em `developer` |
+| `priority`, `round`, `ready`, `after`, `notWith`, `criticality`, `keywords`, `summary` | `set` | branch de trabalho; entra pelo merge |
 
 - `/bugfix` não é promoção e não move nada.
 - Vale só para requests, planos e os `index.json` deles, e só para as operações da tabela. Não é uma autorização para
   editar o `index.json` nem para commitar numa branch permanente: a autorização é da operação e da diferença que ela
   pode produzir. Nenhum outro arquivo, coleção ou componente do workspace entra num commit de transição.
 - Forma conferida pelo script antes do push, como o `start` de hoje: no commit, só renomeações puras (conteúdo 100%
-  igual) dos itens da operação e, nos `index.json`, só as entradas desses itens e só os campos que aquela operação
-  grava, comparados campo a campo; qualquer outra diferença recusa o commit e nada é enviado.
+  igual) dos itens da operação e, nos `index.json`, só as entradas desses itens e só os campos do movimento (`status`,
+  `path`, `since` e uma entrada nova de `history`), comparados campo a campo; qualquer outra diferença recusa o commit
+  e nada é enviado.
 - Pré-condições, como hoje: a branch de origem sem nada pendente e igual ao remoto depois de um fetch; o arquivo do
   item já no remoto; a elegibilidade revalidada no estado buscado (para o `start`: `ready`, as `required` satisfeitas,
   nenhum `notWith` em `doing` nos dois sentidos, o item ainda em `to-do`); push fast-forward. O remoto andou: busca,
@@ -119,7 +122,7 @@ A regra é uma só:
   merge.
 - Mensagens: `chore(requests): start <name>`, `chore(requests): put back <name>`, `chore(requests): drop <name>`,
   `chore(requests): promote <n> requests to qa`, `chore(requests): promote <n> requests to main`,
-  `chore(archive): archive <n> requests and <m> plans`, `chore(plans): set <field> of <name>`.
+  `chore(archive): archive <n> requests and <m> plans`.
 - O commit em `qa` antes do `/promote main` move só requests (planos não passam por `qa`) e muda só o índice; é um
   movimento novo de uma permanente: entra na tabela do git flow (`workspace/scripts/git-flow.json`) como operação que
   `qa` aceita, feita só pelo script. A promoção o leva para `main` junto com a `rc` homologada, e a descida que o
@@ -159,16 +162,17 @@ A regra é uma só:
   do `git-flow`, lido pelo `flow-projects.py`); nenhuma definição nova. Na manutenção, o único repositório é este, e
   `repos` não aparece.
 - Quem decide a composição de uma promoção é o git flow, pelo git, sem lista paralela: um request entra numa promoção
-  de um repositório quando o commit que o merge dele registrou é ancestral do commit promovido. O script do índice só
-  registra o resultado: a tag de cada repositório, que preserva a história quando uma `rc` vira final ou o ciclo
-  fecha.
+  de um repositório quando o commit que o merge dele registrou é ancestral do commit promovido. O índice guarda, por
+  repositório, só o sha que o merge registrou, gravado com o merge (na branch); a tag não é gravada: `show` e
+  `--done` a tiram do git (a tag mais antiga que contém o sha), o que preserva a história quando uma `rc` vira final
+  ou o ciclo fecha, e o commit de transição da promoção continua só movimento e status.
 - O status geral só avança quando todos os repositórios que a transição exige chegaram lá; `show` diz quais faltam.
   Nada de uma segunda estrutura de releases: versões, tags e o fechamento do ciclo continuam no git flow.
 - O índice acompanha o ciclo de vida dos requests no git, nunca o deploy: as tags identificam as versões promovidas e
   servem de referência para o arquivamento; nenhum registro de publicação é criado; as decisões E-5 e E-6 do
   `git-flow` ficam como estão (D-24).
 - As linhas `Published in qa vX.Y.Z-rc.N` (BR-39 do `git-flow`), `Released in ...` e `Merge into developer pending.`
-  saem dos `.md`: a tag fica no índice; o estado de cada critério de aceite continua no `.md`, que é conteúdo.
+  saem dos `.md`: a tag vem do git; o estado de cada critério de aceite continua no `.md`, que é conteúdo.
 
 ### Responsabilidades: quem faz o quê com o índice
 
@@ -269,7 +273,7 @@ No produto, um request do projeto lógico `billing` que toca dois repositórios:
 
 ```json
 {"kind": "request", "name": "invoice-export", "focus": "billing", "status": "qa",
- "repos": [{"name": "billing-api", "tag": "v1.4.0-rc.2"}, {"name": "billing-sdk", "tag": "v2.1.0-rc.1"}]}
+ "repos": [{"name": "billing-api", "sha": "3f9c2e1"}, {"name": "billing-sdk", "sha": "a71d0b4"}]}
 ```
 
 - O arquivo é indentado, um campo por linha, com as entradas ordenadas por `kind` e `name`: legível no diff da
@@ -285,7 +289,7 @@ No produto, um request do projeto lógico `billing` que toca dois repositórios:
   `suggested`; o `/new-request` pergunta o tipo e escreve no request o motivo de uma `required` ("Depends on").
 - Uma `required` está satisfeita com o outro em `dev` ou além, e continua satisfeita depois que ele for arquivado; um
   request descartado nunca a satisfaz. Um request absorvido ou substituído reconcilia as referências que apontavam para
-  ele, explicitamente, no mesmo `drop` (`--by`).
+  ele, explicitamente, pelo `--by` do `--drop` (numa branch, "Descartar: `--drop`").
 - `notWith` (não rodar ao mesmo tempo) vale nos dois sentidos, seja qual for o lado que o declarou: é colisão de
   arquivos, sempre obrigatória.
 - Um marco que não é request ("depois da primeira release", "a primeira instalação") vai para `round` ou fica em prosa
@@ -444,12 +448,14 @@ move. Cada dado diz de onde vem.
 - `/draft-prompt --drop <name> [motivo] [--by <name>]` para um plano e `/request --drop <name> [motivo] [--by <name>]`
   para um request. O motivo e o `--by` (absorvido ou substituído por outro) são opcionais; a skill não pergunta nada.
 - Um commit de transição em `developer` (D-13): o arquivo vai para `archive/dropped/` e a entrada para o índice do
-  arquivo, com `from` e, quando dados, `reason` e `by`.
+  arquivo, só com o movimento e o status (o `from` está no `history`).
+- O motivo, o `--by` e a reconciliação das referências não entram no commit de transição: o script os grava numa
+  branch de trabalho, que entra pelo merge, como todo o resto.
 - Pode: um plano em `planning`; um request em `to-do`. Recusa: um request em `doing` com o clone aberto (antes o
   `close --discard`: um drop nunca apaga o trabalho de outra sessão); um request em `dev`, `qa` ou `main` (o código já
   entrou); um plano `promoted` (vai ao arquivo pelo `/archive`).
 - Nunca bloqueia por dependentes. Mostra quem tem o item em `after` ou `notWith`: com `--by`, as referências passam
-  para o substituto no mesmo commit; sem `--by`, ficam, e um request com uma `required` no descartado fica fora do
+  para o substituto, na branch; sem `--by`, ficam, e um request com uma `required` no descartado fica fora do
   `next` até o dono mudá-lo (um descartado nunca satisfaz uma `required`).
 
 ### Migração
@@ -494,7 +500,7 @@ O request `git-flow` segue como está (D-14). O deste plano é escrito sobre o c
 ## Próximos passos (fora deste plano)
 
 - `index-everywhere`: o padrão no resto da manutenção e do produto (o índice da sessão, as listas de skills, scripts,
-  ferramentas e documentos), depois que este estiver em `main`.
+  ferramentas e documentos), com este em `dev` ou além.
 - `scripts-no-copy`: a unificação de `tests/caw-work.sh` e `workspace/scripts/aiwp-cmds.sh`.
 
 ## Instruções para o `/caw-new-request`
@@ -564,8 +570,10 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   para `sonnet` ou `haiku`, com justificativa e confirmação do dono; `haiku` nunca para código; `models.md` adaptado
   para valer por etapa, com os pisos, a escada e o Fable só pelo dono.
 - **D-13.** (2026-12-05) Commits de transição, exclusivos para requests, planos e os índices deles: mover um arquivo
-  existente sem mudar o conteúdo, ou mudar só campos de planejamento, é um commit feito pelo script direto na branch
-  de origem, com push, imediatamente antes da operação; conteúdo funcional vai em branch e passa pela revisão.
+  existente sem mudar o conteúdo e atualizar o status dele (`status`, `path`, `since`, uma entrada de `history`) é um
+  commit feito pelo script direto na branch de origem, com push, imediatamente antes da operação; todo o resto (os
+  campos de planejamento, `summary`, `keywords`, o motivo e o `--by` de um descarte, o conteúdo) vai em branch e passa
+  pela revisão. Vale igual para o `/promote qa` e o `/promote main`.
   `dev → qa` em `developer` antes do `/promote qa`; `qa → main` em `qa` antes do `/promote main`; `/bugfix` não move
   nada. A exceção da regra rígida passa a ser essa lista fechada de operações: a autorização é da operação e da
   diferença que ela pode produzir, conferida campo a campo, nunca uma edição genérica do índice ou um commit numa
@@ -582,11 +590,11 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   independentes preservadas, incompatíveis ao humano, `check` antes de confirmar; o modelo nunca resolve conflito do
   JSON; sem trava, fila ou banco novos. O mecanismo é do request.
 - **D-18.** (2026-12-05) A composição das promoções vem do git (ancestralidade do commit do merge de cada request
-  em relação ao commit promovido); o índice guarda só a tag. Toda mudança antes dos commits e pushes; dois commits não
+  em relação ao commit promovido); o índice guarda o sha do merge por repositório, e a tag vem do git. Toda mudança antes dos commits e pushes; dois commits não
   são obrigatórios: na mesma operação lógica, juntos; quando o git flow exige commits distintos, todos na mesma
   operação; nenhum fluxo termina com arquivo, commit, push ou integração pendente; retomada garantida.
 - **D-19.** (2026-12-05) Um request pertence a um projeto lógico (`focus`) e pode tocar vários repositórios
-  (`repos`), cada um com a sua tag; o status avança quando todos chegaram.
+  (`repos`), cada um com o sha do seu merge; o status avança quando todos chegaram.
 - **D-20.** (2026-12-05) Sem analisador semântico nos `.md`: o `check` confere só os invariantes objetivos.
 - **D-21.** (2026-12-05) `work` sai do índice (estado local); identidade por `kind` + `name`.
 - **D-22.** (2026-12-05) Não há instalações: nenhuma migração no produto; só a migração única da manutenção.
@@ -601,13 +609,13 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   sessão em atividade, com o percentual pelo esforço feito e o que falta, o tempo em execução e a previsão para o que
   falta, pelo `history` com data e hora.
 - **D-26.** (2026-12-05) `/draft-prompt --drop <name>` e `/request --drop <name>` descartam um plano ou um request
-  por um commit de transição; o motivo e o `--by` são opcionais, e a skill não pergunta nada.
+  por um commit de transição; o motivo e o `--by` são opcionais, a skill não pergunta nada, e os dois vão numa branch.
 
 ## Decisões assumidas (o dono pode reverter)
 
 - Um `all` da manutenção entra no grupo `prod` do `next`.
 - `name` sem `.md`; os comandos aceitam as duas formas.
-- A tag por projeto no índice é a única referência de versão guardada.
+- O índice não guarda tag nem versão: o sha do merge por repositório basta, e o git dá a tag.
 - O JSON indentado, um campo por linha, entradas ordenadas por `kind` e `name`.
 - O esquema é lido pelo próprio script, só com a biblioteca padrão.
 - `bash tests/caw-work.sh index ...` como o wrapper da manutenção, sem nova regra `allow`.

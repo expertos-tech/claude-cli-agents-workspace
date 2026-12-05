@@ -1,6 +1,6 @@
 # O padrão `index.json` no projeto inteiro: manutenção e produto
 
-Status: planning (2026-12-05). Criticality: low.
+Status: draft (2026-12-05). Criticality: low.
 
 ## O que precisa evoluir
 
