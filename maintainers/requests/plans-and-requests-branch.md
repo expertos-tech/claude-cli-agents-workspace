@@ -12,7 +12,7 @@ This prompt is a development environment; our only concern is the security of th
 
 Writing a plan or a request follows the same flow as any task: a work branch named from its context, commits there,
 and the merge by the review. No action of the maintenance or of the product leaves a file uncommitted or off the
-remote at a root on `developer`, `qa` or `main`.
+remote at a root on `developer` or `main` (and `qa`, once `git-flow` exists).
 
 ## 3. Business rules
 

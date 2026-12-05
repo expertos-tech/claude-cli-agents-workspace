@@ -1,6 +1,6 @@
 # plans-and-requests-branch.md
 
-Status: draft (2026-12-04). Criticality: high.
+Status: request: maintainers/requests/plans-and-requests-branch.md (2026-12-04). Criticality: high.
 
 Decidido pelo dono (2026-12-04): D-1 a D-6. Request: `maintainers/requests/plans-and-requests-branch.md`.
 
@@ -19,7 +19,7 @@ Decidido pelo dono (2026-12-04): D-1 a D-6. Request: `maintainers/requests/plans
 ## Objetivo
 
 Nenhuma ação do workspace, seja manutenção ou produto, deixa arquivo não commitado ou fora do remoto na raiz em
-`developer`, `qa` ou `main`.
+`developer` ou `main` (e `qa`, quando o `git-flow` existir).
 
 ## Decisão D-1 (do dono)
 
