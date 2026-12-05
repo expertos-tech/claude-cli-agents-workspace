@@ -340,6 +340,14 @@ The subagents of each step run with the step's effort, passed in the call.
 - Authorized: POCs and tools of `custom/` moved into repositories of their own in installed workspaces. Reason: the
   owner, "Caso isso ainda não aconteça, adequar a estrutura", preserving code, history and configuration.
 
+## Dependencies on other requests
+
+- `session-names` (owner, 2026-12-04): its session names follow `/merge --main` (`ai-workspace-release-<project>`,
+  then `ai-workspace-closed-release-<project>`) and `/merge --hotfix` (`fix-<words>`, `fix-done-<words>`,
+  `fix-closed-<words>`), in `workspace/scripts/session-title.py`, `workspace/scripts/session-rename.py` and the
+  skills `request`, `merge`. When `/promote` and `/bugfix` replace those forms, this request adapts the session names
+  to them; `session-names` does not.
+
 ---
 
 ## Stopped — 2026-12-04

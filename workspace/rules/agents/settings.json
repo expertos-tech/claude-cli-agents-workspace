@@ -111,6 +111,16 @@
             "timeout": 15
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|fork|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [

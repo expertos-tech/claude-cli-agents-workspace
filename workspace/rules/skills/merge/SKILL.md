@@ -35,7 +35,7 @@ Warnings a wave of this work closed with and the human has not decided (its warn
 7. Phase 2, with the sha phase 1 printed: `bash scripts/aiwp-cmds.sh gate --merge <work>/<clone> <sha>`. "moved after phase 1": go back to step 4.
 8. The request to qa (`rules/git.md` "Requests"): append its `## Execution` block (done by step with the commits, decisions taken while running, deviations, each acceptance criterion proven / pending / failed, checks, the decision of each warning of the waves and of step 6, left), then move it to `custom/requests/qa/<project>/` (`git -C custom mv`), from `custom/requests/doing/` where `/request` put it, or from `custom/requests/` for one that never went through `doing/` (a request with no file: write `qa/<project>/<yyyy-mm-dd>-<kebab-slug>.md` with "Requested" and "Execution"). `<project>` is the project the release will name: the top repo of the clone's source in `projects/`. Commit and push `custom/` by path (both paths of the move). It is no longer in `doing/`, so `status` never lists it as stale once the work closes.
 9. `bash scripts/aiwp-cmds.sh close <work>` when the work folder has nothing else open.
-10. Summary: what entered `developer` (sha), the version and the CHANGELOG entries, the tests and checks with their results, the audit items with their classification, the human's answers, the qa file, whether the qa profile ran and why or why not, and "Warnings": the decision of each warning of the delivery, those of the waves' boards and of step 6, as the closing board's `Warnings:` line (`W-1 accept, W-2 fix in <sha>, W-3 request <file>`), or none. A next request it suggests is a pending one of `custom/requests/`; one of `custom/requests/doing/` is never offered to run: it is named `<file>.md in progress: <work>`, the words `in progress:` in English (`rules/git.md` "Waves").
+10. Right before the summary, the session name `rq-closed-<words>` ("The session name"). Summary: what entered `developer` (sha), the version and the CHANGELOG entries, the tests and checks with their results, the audit items with their classification, the human's answers, the qa file, whether the qa profile ran and why or why not, and "Warnings": the decision of each warning of the delivery, those of the waves' boards and of step 6, as the closing board's `Warnings:` line (`W-1 accept, W-2 fix in <sha>, W-3 request <file>`), or none. A next request it suggests is a pending one of `custom/requests/`; one of `custom/requests/doing/` is never offered to run: it is named `<file>.md in progress: <work>`, the words `in progress:` in English (`rules/git.md` "Waves").
 
 ## Release
 
@@ -75,7 +75,7 @@ Warnings a wave of this work closed with and the human has not decided (its warn
 8. **Into `main`**, the human having asked by running `--main`: for each repo, the internal ones first and the root repo last, `bash scripts/aiwp-cmds.sh release <repo> --tag vX.Y.Z` (`guard-bash` asks). The remote refuses the push of `main` (a protected branch): `--pr-if-refused`, and say that the tag is not created: after that pull request is merged, the human tags its merge commit on `main` (no command does it yet).
 9. **Requests to done:** each file of `custom/requests/qa/<project>/` the release covers moves to `custom/requests/done/<project>/`, with the line `Released in <project> vX.Y.Z (<repo> vA.B.C, ...)`; commit and push `custom/`.
 10. `bash scripts/aiwp-cmds.sh close <yyyy-mm-dd>-release-<project>`.
-11. Summary: the project version and each repo's, what entered `main` (sha), the tags, the inventory of the final review with its classification, whether the qa profile ran (mutation, Bruno, Sonar, screens) and why or why not, the findings and what was done with each, the requests created, the checks with their results.
+11. Right before the summary, the session name `ai-workspace-closed-release-<project>` ("The session name"). Summary: the project version and each repo's, what entered `main` (sha), the tags, the inventory of the final review with its classification, whether the qa profile ran (mutation, Bruno, Sonar, screens) and why or why not, the findings and what was done with each, the requests created, the checks with their results.
 
 ## Hotfix
 
@@ -90,7 +90,7 @@ Warnings a wave of this work closed with and the human has not decided (its warn
 7. **Review of the fix against `main`** (`rules/review.md`): everything since the last tag of the repo, widened to what the reviewer judges necessary; one `reviewer` subagent with effort `high`. Brief: the error as the human described it (the request), the audit, the range phase 1 printed, what phase 1 verified, and the authorizations. The three questions of `rules/review.md` "How"; for question 2 every change beyond the error is a BLOCKER, even when it is right, and so is a cherry-picked commit (cherry picked from ...) that depends on anything not on `main` (a function, a schema, a configuration, an API).
 
    A BLOCKER: fix it in the clone (a cherry-pick that depends on unreleased work: write the fix again from `main`), go back to step 6, then the return review (`rules/review.md` "The return review"). A WARNING: in the warnings board of `rules/git.md` "Waves", in the reply of the OK of step 8, answered `request` (a `ready` request in `custom/requests/`) or `accept`; a fix beyond the error waits for the next release.
-8. **The human's OK**, in one round, with no BLOCKER open: what goes into `main` (sha, version, the fix). And how `main` publishes (`rules/git.md` "Waves"): a pipeline of the repo deploys from it, or its docs say so → `main` publishes by itself, and the same round asks "publish to production with the fix?". No OK, or no to publishing: `main` does not change and receives no push; the fix waits on its branch (on the remote), the request stays pending with where it stopped (`rules/git.md` "Waves" step 3), and the flow stops here.
+8. **The human's OK**, in one round, with no BLOCKER open: what goes into `main` (sha, version, the fix). This round is the hotfix's closing board: right before it, the session name `fix-done-<words>` ("The session name"). And how `main` publishes (`rules/git.md` "Waves"): a pipeline of the repo deploys from it, or its docs say so → `main` publishes by itself, and the same round asks "publish to production with the fix?". No OK, or no to publishing: `main` does not change and receives no push; the fix waits on its branch (on the remote), the request stays pending with where it stopped (`rules/git.md` "Waves" step 3), and the flow stops here.
 9. **Into `main`:** `bash scripts/aiwp-cmds.sh hotfix <work>/<clone> <sha>` with the sha phase 1 printed (`guard-bash` asks): the fast-forward of the remote `main`, then the local one. "moved after phase 1": back to step 6. A protected `main` refuses the push: `--pr-if-refused` opens a pull request `fix/<slug>` → `main`, and the tag waits for its merge (no command does it yet: never `hotfix-tag`). After the merge, go on from step 10 without `hotfix-tag` (the human tags the commit of `main` by hand, if publishing), then steps 11 and 12.
 10. **The publication:**
     - `main` publishes by itself (the human said yes in step 8): the push was the publication; now `bash scripts/aiwp-cmds.sh hotfix-tag <repo> vX.Y.Z` (`guard-bash` asks).
@@ -102,8 +102,31 @@ Warnings a wave of this work closed with and the human has not decided (its warn
 
     Never a rebase or a force push; `main` and its tag never change on the way down, and no other branch is touched: every work branch gets the fix through its own `/merge`, whose step 1 merges the updated `developer`.
 13. **The request to done:** once `developer` holds `main` (the merge pushed), move it to `custom/requests/done/<project>/` with `Released in <project> vX.Y.(Z+1)` (or `Not published: vX.Y.(Z+1) on main without a tag`), replacing `Merge into developer pending.`; commit and push `custom/`. `bash scripts/aiwp-cmds.sh close <work>`.
-14. Summary: the version, what entered `main` (sha) and `developer` (sha, clean or resolved), the tag and the publication, the review with its classification, the checks with their results, the request file.
+14. Right before the summary, the session name `fix-closed-<words>` ("The session name"). Summary: the version, what entered `main` (sha) and `developer` (sha, clean or resolved), the tag and the publication, the review with its classification, the checks with their results, the request file.
 
 A cancel, a crash or another session between steps 9 and 12 leaves the repo blocked, computed from git: every `/merge` into its `developer` and its release are refused until step 12 is done.
 
 Never merge with a failing check or an open BLOCKER. Never move `developer` or `main` by any other command. `main` moves only by `bash scripts/aiwp-cmds.sh release <repo>` and `hotfix`, `developer` is written outside the gate only by `hotfix-down`, and Terraform applies only by `bash scripts/aiwp-cmds.sh apply`, each on the human's explicit request.
+
+## The session name
+
+The hook `scripts/session-title.py` names the session when the person types `/merge --main <project>` (`ai-workspace-release-<project>`) or `/merge --hotfix <project> <description>` (`fix-<words>`: from the session line of the request the description names, a file name ending in `.md`, else from the words of the description), and tells you the name; `/merge` into `developer` keeps the name it has. The end of each flow renames it with `scripts/session-rename.py`, run in the same reply right before the summary (or the round of the hotfix's step 8), which stays the last thing of the reply; the hook applies the name at the next prompt:
+
+| Flow | When | Command | Name |
+| --- | --- | --- | --- |
+| Into `developer` | step 10 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `rq-closed-<words>`, the words its `/request` used (also from a session that did not run it), else the first suggestion of its `**Session:**` line, else its file name; no request file: `closed` alone, the request of this session |
+| Release | step 11 | `python3 -I -B scripts/session-rename.py closed` | `ai-workspace-closed-release-<project>` |
+| Hotfix | step 8 | `python3 -I -B scripts/session-rename.py done` | `fix-done-<words>` |
+| Hotfix | step 14 | `python3 -I -B scripts/session-rename.py closed` | `fix-closed-<words>` |
+
+- Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the summary, ask:
+
+  ```text
+  The session ai-workspace-closed-release-billing-api, already finished, is still open.
+    (1) I closed the session   ← recommended
+    (2) Use the suffix 02 in this session
+  ```
+
+  At the person's answer: (1) run the same command again; still exit 3: ask once more, and at the next (1) add `--suffix`. (2): the same command with `--suffix` (`-02`, or `-03`... when that one is held too; the next names of the session keep it: `fix-done-<words>-02`, then `fix-closed-<words>-02`).
+- Exit 1 (no request for this session, a name it cannot give): no rename, nothing to say.
+- `fix-<words>` held by other running sessions at the start: the hook keeps the name and says so; tell the person and ask for a new one; with the answer, `python3 -I -B scripts/session-rename.py text --kind fix '<the answer>'`.

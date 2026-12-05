@@ -33,14 +33,16 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
 
 0. **Round 0, before the first installation and the first release** (`/caw-merge --main`):
    0. `docker-network-guard`, first and alone, is in qa.
-   1. Each request in its own session, never chained in one: `session-names` (`draft-prompt`, which changed the same
-      files, is in qa) runs before or after `release-main-sha-check`, never at the same time (both change
-      `workspace/rules/skills/merge/SKILL.md`); without `release-main-sha-check`, the first `--main` runs with a known defect.
+   1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check`
+      runs in its own session (it changes `workspace/rules/skills/merge/SKILL.md`, as `session-names` did); without
+      it, the first `--main` runs with a known defect.
       `merge-main-all-projects` is absorbed into `git-flow` (round 1) and does not run.
       `release-developer-moved` is in qa.
-   2. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
+   2. `plans-and-requests-branch`, after `session-names` and never at the same time as `release-main-sha-check`
+      (all change `/caw-merge`); before `merge-queue` and `git-flow`, which build on a `/caw-merge` with no root mode.
+   3. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
-   3. The first installation, then `/caw-merge --main`.
+   4. The first installation, then `/caw-merge --main`.
 1. **Round 1, the next release:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
    first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
@@ -56,7 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `session-names.md` | doing | Session names that follow the life of a request (`ai-workspace-NN`, `rq-`, `rq-done-`, `rq-closed-`, the release session), `/rename-workspace`; after `draft-prompt` (same files); design: `plans/session-names.md` |
+| 0 | `plans-and-requests-branch.md` | pending | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
@@ -93,6 +95,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/session-names.md` | this merge | AC-1, AC-3 to AC-8 proven by scenario tests, AC-1, AC-3 and AC-4 also in real headless sessions of a test installation (with a fork and two sessions started together); AC-2 (`/clear`) by its scenario only |
 | `qa/attempts-counter.md` | this merge | All proven by the suites: AC-1 to AC-3 by `attempts`, AC-4 and AC-5 by the close tests of `aiwp-cmds` and `caw-work` |
 | `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |
 | `qa/profiles.md` | this merge | All met: AC-1, AC-3 to AC-5 and AC-7 by headless runs in a test installation, AC-2, AC-6, AC-8 to AC-10 by the suites; AC-2's subagent brief by the rule text only |

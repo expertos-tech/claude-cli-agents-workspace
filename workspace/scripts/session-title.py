@@ -1,16 +1,35 @@
-"""UserPromptSubmit hook: names the session <project>-<n> when the human runs /request, records the human's /merge (the
-order the gate needs to merge), and warns when a message names a project that is not a workspace project, is out of
-date, or has a hotfix on main not merged into developer yet.
+"""UserPromptSubmit and SessionStart hook: names the session after the life of the request it runs, records the human's
+/merge (the order the gate needs to merge), and warns when a message names a project that is not a workspace project,
+is out of date, or has a hotfix on main not merged into developer yet.
 
-The model cannot run /rename, so the title comes from here, with the same effect (hookSpecificOutput.sessionTitle).
-The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file name
-(custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the root. The
-project is the "**Project:** <name>" line of that file (written by /new-request); a file without it gives the repo
-that holds the first projects/<path> it names: the nearest folder of that path, itself included, that holds a .git (any
-folder at any depth of projects/ may be a repo, inside another one too), else the last folder of the path. <n> is one
-more than the highest <project>-<n> among the running sessions of the workspace (Claude Code's registry of running
-sessions, plus the claims this hook keeps under the git-ignored .history/session-numbers/, for the names the registry
-does not show yet). A session already named <project>-<n> keeps its name.
+The model cannot run /rename, so the title comes from here, with the same effect (hookSpecificOutput.sessionTitle,
+which Claude Code applies for UserPromptSubmit and for SessionStart startup, resume and fork, never clear or compact).
+Each rename also tells the model the name, in one context line. The names (scripts/session-rename.py keeps the store,
+one state per session id under the git-ignored .history/session-names/, and the running sessions: Claude Code's
+registry plus that store; a name the workspace gives is never the name of another running session):
+- SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the running sessions (two
+  digits, three after 99). clear: the next ai-workspace-NN is recorded as wanted for the session id it receives, with
+  the name the session had (its title, else the name the registry shows for it, else the state's), and the first
+  prompt of that id applies it, a number higher than that name's: Claude Code rewrites the registry file of the
+  process to the new id, so the name before is held by no one any more. resume: a wanted name is applied, a name
+  another running session holds (a fork) is numbered, any other name is kept. compact: nothing changes.
+- A prompt of a session id with no state at all (a new id after /clear, a session older than this hook) is numbered,
+  higher than the name it has.
+- /request <file>, typed or in the expanded form (as /merge below): rq-<words>, with the first of the two suggestions
+  of the request's "**Session:** rq-<a>-<b> | rq-<c>-<d>" line that no running session holds (the one the session
+  already has first), else the second; a file without that line gives its words from its file name (the first two
+  words, then the first three, the date left out). Every suggestion held: no rename, the request recorded for the
+  session with no words, and the context asks the model to tell the person and ask for a new name (session-rename.py
+  text, which keeps that request).
+  The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
+  name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
+  root.
+- /merge --main <project>: ai-workspace-release-<project>. /merge --hotfix <project> <description>: fix-<words>, as a
+  request: from the request file the description names (a word ending in .md), else from the description. A suffix
+  a name takes (-02, -03...) stays in the session's words, so every next name keeps it.
+- Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
+  ai-workspace-closed-release-, /rename-workspace) is applied at the next firing; a /rename title is never touched
+  until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
 tmp/work/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
@@ -35,6 +54,8 @@ Usage: python3 -I session-title.py <workspace-root>   (hook JSON on stdin)
 
 import collections
 import fcntl
+import functools
+import importlib.util
 import json
 import os
 import re
@@ -42,10 +63,8 @@ import subprocess
 import sys
 import time
 
-REQUEST_COMMAND = re.compile(r'^\s*/request(?:\s+(\S+))?\s*$')
 PROJECT_LINE = re.compile(r'^\s*\*\*Project:\*\*\s*`?([^`\s]+)`?\s*$', re.M)
 PROJECT_PATH = re.compile(r'(?<![\w./-])projects/((?:[a-z0-9]+(?:-[a-z0-9]+)*/)*[a-z0-9]+(?:-[a-z0-9]+)*)')
-KEBAB = re.compile(r'^[a-z0-9]+(?:-[a-z0-9]+)*$')
 MAX_READ = 200_000
 NORMALIZE_COMMAND = re.compile(r'^\s*/normalize-projects\b')
 POC_PATH = re.compile(r'(?<![\w./-])custom/pocs/([a-z0-9]+(?:-[a-z0-9]+)*)')
@@ -62,10 +81,9 @@ MAX_NAMED = 5
 # plain name (api, web, docs) is named only by a path or the **Project:** line, never by an ordinary word.
 MIN_PLAIN_NAME = 7
 STATE_TIMEOUT_SECONDS = 4
-# Without the session registry, a claim counts for this long.
-CLAIM_TTL_SECONDS = 12 * 3600
-# The person's order to merge: /merge as typed, or the expanded form of a slash command (its first <command-name>).
-MERGE_COMMAND = re.compile(r'^\s*/merge(?:\s|$)')
+# A slash command the person runs (/merge, /request): typed as is, or the expanded form Claude Code may pass (it starts
+# with a <command-...> tag, the command is its first <command-name>, the arguments its <command-args>).
+TYPED_COMMAND = re.compile(r'^\s*/([a-z][a-z0-9-]*)(?:\s|$)')
 COMMAND_NAME = re.compile(r'<command-name>\s*(\S*?)\s*</command-name>')
 COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 # The target of a /merge: <work> or <work>/<clone>, or a project of projects/ after --main or --hotfix.
@@ -87,153 +105,279 @@ def request_file(root, argument):
     return os.path.join(root, argument)
 
 
-def nearest_repo(root, path):
-    """Returns the folder of projects/ that holds projects/<path>: the nearest one, the path itself included, with a
-    .git entry; None when none has one (or there is no root)."""
-    parts = path.split('/')
-    for end in range(len(parts), 0, -1):
-        folder = '/'.join(parts[:end])
-        if root and os.path.lexists(os.path.join(root, 'projects', folder, '.git')):
-            return folder
-    return None
+@functools.lru_cache(maxsize=1)
+def names():
+    """Returns scripts/session-rename.py loaded as a module: the store of the session names, shared with the rename
+    the skills run. Loaded when first needed, so a failure there never touches the merge order or the warning."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'session-rename.py')
+    spec = importlib.util.spec_from_file_location('aiwp_session_rename', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-def project_of(text, root=None):
-    """Returns the project name of a request text, or None: the **Project:** line, else the repo that holds the first
-    projects/<path> it names (the nearest .git under root), else the last folder of that path."""
-    found = PROJECT_LINE.search(text)
-    if found:
-        name = found.group(1).strip().rstrip('/').split('/')[-1].lower()
-        return name if KEBAB.match(name) else None
-    found = PROJECT_PATH.search(text)
-    if not found:
-        return None
-    return (nearest_repo(root, found.group(1)) or found.group(1)).split('/')[-1]
-
-
-def registry_folder():
-    """Returns the folder where Claude Code keeps one file per running session (not a documented interface)."""
-    base = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.claude')
-    return os.path.join(base, 'sessions')
-
-
-def pid_alive(pid):
-    """True when a process with that pid runs."""
-    try:
-        os.kill(int(pid), 0)
-    except (OSError, ValueError, TypeError):
-        return False
-    return True
-
-
-def active_sessions(root):
-    """Returns {session id: name} of the running Claude Code sessions opened in the workspace, or None when the
-    registry cannot be read."""
-    folder = registry_folder()
-    if not os.path.isdir(folder):
-        return None
-    base = os.path.realpath(root)
-    sessions = {}
-    for entry in os.listdir(folder):
-        if not entry.endswith('.json'):
-            continue
-        try:
-            with open(os.path.join(folder, entry), encoding='utf-8') as handle:
-                info = json.load(handle)
-        except (OSError, ValueError):
-            continue
-        if not isinstance(info, dict) or not pid_alive(info.get('pid')):
-            continue
-        if os.path.realpath(str(info.get('cwd') or '')) != base:
-            continue
-        sessions[str(info.get('sessionId') or '')] = str(info.get('name') or '')
-    return sessions
-
-
-def numbers_of(project, names):
-    """Returns the numbers n of the names that are exactly <project>-<n>."""
-    pattern = re.compile(re.escape(project) + r'-(\d+)')
-    return {int(found.group(1)) for found in map(pattern.fullmatch, names) if found}
-
-
-def next_number(root, project, session_id):
-    """Returns the next number of a project: one more than the highest in use among the running sessions of the
-    workspace, counting the names this hook gave that the registry may not show yet. Records the claim under a lock,
-    so two sessions starting together get different numbers."""
-    folder = os.path.join(root, '.history', 'session-numbers')
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, project + '.json'), 'a+', encoding='utf-8') as handle:
-        fcntl.flock(handle, fcntl.LOCK_EX)
-        handle.seek(0)
-        try:
-            claims = json.loads(handle.read() or '{}')
-        except ValueError:
-            claims = {}
-        claims = claims if isinstance(claims, dict) else {}
-        active = active_sessions(root)
-        now = time.time()
-        if active is None:
-            # No registry: a claim counts while it is younger than the longest a session is expected to run.
-            claims = {k: v for k, v in claims.items() if isinstance(v, list) and now - v[1] < CLAIM_TTL_SECONDS}
-        else:
-            claims = {k: v for k, v in claims.items() if k in active and k != session_id and isinstance(v, list)}
-        taken = {v[0] for v in claims.values() if isinstance(v[0], int)}
-        if active:
-            taken |= numbers_of(project, [name for key, name in active.items() if key != session_id])
-        number = max(taken, default=0) + 1
-        claims[session_id or f'unknown-{now}'] = [number, now]
-        handle.seek(0)
-        handle.truncate()
-        json.dump(claims, handle)
-    return number
-
-
-def title_for(data, root):
-    """Returns the hook output for one UserPromptSubmit input, or None to leave the title as it is."""
-    command = REQUEST_COMMAND.match(data.get('prompt') or '')
-    if not command:
-        return None
-    path = os.path.realpath(request_file(root, command.group(1)))
+def read_request(root, argument):
+    """Returns (path, text) of the request file /request reads for an argument, or None when it is outside the root or
+    is no file."""
+    path = os.path.realpath(request_file(root, argument))
     if not path.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(path):
         return None
     with open(path, encoding='utf-8', errors='replace') as handle:
-        project = project_of(handle.read(MAX_READ), root)
-    if not project:
+        return path, handle.read(MAX_READ)
+
+
+def request_argument(prompt):
+    """Returns the file argument of a prompt that runs /request (typed or expanded, slash_command): '' with no
+    argument (tmp/request.md); None for another prompt or more than one argument."""
+    args = slash_command(prompt, 'request')
+    words = args.split() if args is not None else []
+    if args is None or len(words) > 1:
         return None
-    current = data.get('session_title') or ''
-    if re.fullmatch(re.escape(project) + r'-\d+', current):
+    return words[0] if words else ''
+
+
+def request_life(prompt, root, store):
+    """For /request <file>: returns ('rq', [the words of each suggestion], the request's file name); None for another
+    prompt or a request file that cannot be read."""
+    argument = request_argument(prompt)
+    found = read_request(root, argument) if argument is not None else None
+    if not found:
         return None
-    name = f'{project}-{next_number(root, project, str(data.get("session_id") or ""))}'
+    return 'rq', store.request_suggestions(*found), os.path.basename(found[0])
+
+
+def merge_life(prompt, root, store):
+    """For /merge --main <project>: ('release', [<project>], None). For /merge --hotfix <project> <description>:
+    ('fix', [the words of each suggestion], the request's file name or None): from the request file the description
+    names (a word ending in .md, read as /request reads it), else from the description, else the project. None for
+    another prompt."""
+    if not runs_merge(prompt):
+        return None
+    kind, project = merge_target(prompt)
+    project = store.words_of(project.split('/')[-1])
+    if kind not in ('main', 'hotfix') or not project:
+        return None
+    if kind == 'main':
+        return 'release', [project], None
+    rest = merge_args(prompt).split()[2:]
+    for word in rest:
+        found = read_request(root, word) if word.endswith('.md') else None
+        if found:
+            return 'fix', store.request_suggestions(*found), os.path.basename(found[0])
+    return 'fix', store.description_suggestions(' '.join(rest)) or [project], None
+
+
+def name_of(kind, words):
+    """Returns the start name of a life: rq-<words>, fix-<words> or ai-workspace-release-<project>."""
+    return f'ai-workspace-release-{words}' if kind == 'release' else f'{kind}-{words}'
+
+
+def renamed(event, name):
+    """Returns the hook output that renames the session and tells the model its name."""
     return {
         'hookSpecificOutput': {
-            'hookEventName': 'UserPromptSubmit',
+            'hookEventName': event,
             'sessionTitle': name,
             'additionalContext': f'session-title: this session is now named {name} (set by the hook, like /rename).',
         }
     }
 
 
-def runs_merge(prompt):
-    """True when a prompt runs /merge: it starts with /merge followed by its end or a space, or it is the expanded form
-    of a slash command (it starts with a <command-...> tag) whose first command name is /merge."""
+def held_note(names_held, current):
+    """Returns the hook output for a request whose suggestions every one is held by another running session."""
+    kind = names_held[0].split('-', 1)[0]
+    return {
+        'hookSpecificOutput': {
+            'hookEventName': 'UserPromptSubmit',
+            'additionalContext': (
+                f'session-title: other running sessions already hold {" and ".join(names_held)}, the session names '
+                f'of this request, so this session keeps its name{" " + current if current else ""}. Tell the person '
+                'that another session has the same name and ask for a new one; with the answer, run '
+                f"`python3 -I -B scripts/session-rename.py text --kind {kind} '<the answer>'` (it becomes "
+                f'{kind}-<the answer>, applied at the next prompt).'
+            ),
+        }
+    }
+
+
+class Naming:
+    """One firing of the hook for the name of a session: what it read under the lock of the store, and what it
+    writes."""
+
+    def __init__(self, store, root, data):
+        """Reads the input of the hook; the store is read later, under its lock (run)."""
+        self.store, self.root = store, root
+        self.event = data.get('hook_event_name') or 'UserPromptSubmit'
+        self.source = data.get('source')
+        session_id = str(data.get('session_id') or '')
+        self.session_id = session_id if store.valid_id(session_id) else ''
+        title = data.get('session_title')
+        self.current = title if isinstance(title, str) else ''
+        prompt = data.get('prompt')
+        self.prompt = prompt if isinstance(prompt, str) else ''
+        self.state, self.taken, self.active = None, set(), None
+
+    def run(self):
+        """Returns the hook output for the name of the session, or None to leave it as it is."""
+        life = None
+        if self.event == 'UserPromptSubmit':
+            life = request_life(self.prompt, self.root, self.store) or merge_life(self.prompt, self.root, self.store)
+        with self.store.locked(self.root):
+            self.active = self.store.active_sessions(self.root)
+            if self.event == 'SessionStart' and self.source == 'startup':
+                self.store.forget_ended(self.root, self.active)
+            self.state = self.store.read_state(self.root, self.session_id) if self.session_id else None
+            self.taken = self.store.running_names(self.root, self.session_id, self.active)
+            if self.event == 'SessionStart':
+                return self.at_start()
+            return self.at_prompt(life)
+
+    def apply(self, name, life):
+        """Records the name as applied, with its life (kind, words, request; none for a numbered name), and returns
+        the output that renames the session; None at a prompt when the session already has that name."""
+        state = self.state or {}
+        unchanged = self.current == name or (
+            not self.current and state.get('applied') == name and not state.get('wanted')
+        )
+        if self.session_id:
+            self.store.write_state(
+                self.root, self.session_id, {'applied': name, **{k: v for k, v in life.items() if v}}
+            )
+        if unchanged and self.event == 'UserPromptSubmit':
+            return None
+        return renamed(self.event, name)
+
+    def previous_names(self):
+        """Returns the names this session has had, valid or not: its title, the name the registry shows for its id
+        (after /clear, the name before, until a hook renames it) and the name its state applied."""
+        own = (self.active or {}).get(self.session_id) if self.session_id else None
+        return [self.current, own or '', (self.state or {}).get('applied') or '']
+
+    def apply_wanted(self):
+        """Applies the wanted name of the state: the next ai-workspace-NN after a /clear (higher than the name the
+        session had), else the name the rename recorded (with -02, -03... when another running session took it
+        meanwhile)."""
+        wanted = self.state['wanted']
+        if wanted == self.store.NUMBERED_WANTED:
+            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
+        life = {key: self.state.get(key) for key in ('kind', 'words', 'request')}
+        name = self.store.with_suffix(wanted, self.taken)
+        return self.apply(name, self.store.suffixed_life(life, wanted, name))
+
+    def at_start(self):
+        """SessionStart: startup and fork are named ai-workspace-NN at once (a startup that already has one keeps it);
+        clear records the next number as wanted, with the name the session had as applied (so the number is higher),
+        applied by the first prompt (a title returned there is ignored);
+        resume applies a wanted name, or numbers a session whose name another running session holds (a fork resumed),
+        and otherwise keeps the name; compact keeps everything."""
+        state = self.state or {}
+        if self.source in ('startup', 'fork'):
+            own = state.get('applied') or ''
+            keep = (
+                self.source == 'startup'
+                and self.store.NUMBERED.fullmatch(own)
+                and own not in self.taken
+                and not state.get('wanted')
+            )
+            return self.apply(own if keep else self.store.numbered_name(self.taken), {})
+        if self.source == 'clear':
+            if self.session_id:
+                before = next(filter(self.store.valid_name, self.previous_names()), None)
+                kept = {'applied': before} if before else {}
+                self.store.write_state(self.root, self.session_id, {**kept, 'wanted': self.store.NUMBERED_WANTED})
+            return None
+        if self.source == 'resume':
+            if state.get('wanted'):
+                return self.apply_wanted()
+            if self.current and self.current in self.taken:
+                return self.apply(self.store.numbered_name(self.taken), {})
+            if self.state is None and self.session_id:
+                kept = {'applied': self.current} if self.store.valid_name(self.current) else {}
+                self.store.write_state(self.root, self.session_id, kept)
+        return None
+
+    def at_prompt(self, life):
+        """UserPromptSubmit: /request, /merge --main and /merge --hotfix name the session after their life (the first
+        suggestion no other running session holds, the one the session already has first; every one held: no
+        rename, the request recorded with no words, and the model asks the person for a new name); else the wanted
+        name of the state; else a session id with no state at all (a new id after /clear, a session older than this
+        hook) is numbered, higher than the name it has."""
+        if life:
+            kind, suggestions, request = life
+            if not suggestions:
+                return None
+            if kind == 'release':
+                given = name_of(kind, suggestions[0])
+                name = self.store.with_suffix(given, self.taken)
+                life = self.store.suffixed_life({'kind': kind, 'words': suggestions[0]}, given, name)
+                return self.apply(name, life)
+            options = [(name_of(kind, words), words) for words in suggestions]
+            mine = (self.current, (self.state or {}).get('applied'))
+            free = [option for option in options if option[0] not in self.taken]
+            free = [option for option in free if option[0] in mine] + free
+            if not free:
+                self.hold(kind, request)
+                return held_note([name for name, _ in options], self.current)
+            name, words = free[0]
+            return self.apply(name, {'kind': kind, 'words': words, 'request': request})
+        if not self.session_id:
+            return None
+        if self.state is None:
+            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
+        if self.state.get('wanted'):
+            return self.apply_wanted()
+        return None
+
+    def hold(self, kind, request):
+        """Records the request of a life whose every suggestion another running session holds, with no words and no
+        name applied: the name the person gives next (session-rename.py text) keeps it, so the done and the closed
+        --request of that request find the words the session really used. The name the session has stays."""
+        if not self.session_id:
+            return
+        state = {'applied': (self.state or {}).get('applied'), 'kind': kind, 'request': request}
+        self.store.write_state(self.root, self.session_id, {key: value for key, value in state.items() if value})
+
+
+def title_for(data, root):
+    """Returns the hook output for the name of the session (UserPromptSubmit or SessionStart), or None to leave the
+    title as it is."""
+    if (data.get('hook_event_name') or 'UserPromptSubmit') not in ('UserPromptSubmit', 'SessionStart'):
+        return None
+    return Naming(names(), root, data).run()
+
+
+def slash_command(prompt, name):
+    """Returns the arguments of a prompt that runs the slash command /<name>, as the person typed them ('' with none),
+    or None when it runs no such command. Typed: the prompt starts with /<name> followed by its end or a space.
+    Expanded: the prompt starts with a <command-...> tag and its first <command-name> is /<name>; the arguments are
+    its <command-args>."""
     if not isinstance(prompt, str):
-        return False
-    if MERGE_COMMAND.match(prompt):
-        return True
+        return None
+    typed = TYPED_COMMAND.match(prompt)
+    if typed:
+        return prompt[typed.end(1) :] if typed.group(1) == name else None
     found = COMMAND_NAME.search(prompt[:MAX_READ])
-    return bool(found) and prompt.lstrip().startswith('<command-') and found.group(1) == '/merge'
+    if not found or not prompt.lstrip().startswith('<command-') or found.group(1) != '/' + name:
+        return None
+    args = COMMAND_ARGS.search(prompt[:MAX_READ])
+    return args.group(1) if args else ''
+
+
+def runs_merge(prompt):
+    """True when a prompt runs /merge, typed or in the expanded form (slash_command)."""
+    return slash_command(prompt, 'merge') is not None
+
+
+def merge_args(prompt):
+    """Returns the text the person typed after /merge, as typed or from the <command-args> of the expanded form."""
+    return slash_command(prompt, 'merge') or ''
 
 
 def merge_target(prompt):
     """Returns the target the person typed with /merge as (kind, value): ('work', <work>) for <work>[/<clone>],
     ('main' or 'hotfix', <project>) for --main or --hotfix <project>, ('', '') for no argument (any work), and
     ('text', '-') for an argument that names neither, which the gate refuses."""
-    if MERGE_COMMAND.match(prompt):
-        args = prompt.lstrip()[len('/merge') :]
-    else:
-        found = COMMAND_ARGS.search(prompt[:MAX_READ])
-        args = found.group(1) if found else ''
-    words = args.split()
+    words = merge_args(prompt).split()
     if words and words[0] in ('--main', '--hotfix'):
         project = words[1] if len(words) > 1 else ''
         if MERGE_PROJECT.fullmatch(project) and '..' not in project.split('/'):
@@ -422,19 +566,23 @@ def project_warning(data, root):
     if not isinstance(prompt, str) or NORMALIZE_COMMAND.match(prompt):
         return None
     text = prompt[:MAX_READ]
-    command = REQUEST_COMMAND.match(prompt)
-    if command:
-        path = os.path.realpath(request_file(root, command.group(1)))
-        if path.startswith(os.path.realpath(root) + os.sep) and os.path.isfile(path):
-            with open(path, encoding='utf-8', errors='replace') as handle:
-                text += '\n' + handle.read(MAX_READ)
+    argument = request_argument(prompt)
+    if argument is not None:
+        found = read_request(root, argument)
+        if found:
+            text += '\n' + found[1]
     targets = named_targets(text, workspace_projects(root))
     return warning_text(project_states(root, targets)) if targets else None
 
 
 def hook_output(data, root):
-    """Returns the hook output: the session title and the project warning, each one left out when it fails. Records
-    the person's /merge first, silently."""
+    """Returns the hook output: the session title and, at a prompt, the project warning, each one left out when it
+    fails. At a prompt, records the person's /merge first, silently. SessionStart gives the title only."""
+    if data.get('hook_event_name') == 'SessionStart':
+        try:
+            return title_for(data, root)
+        except Exception:  # noqa: BLE001 - a naming failure must never stop the session
+            return None
     try:
         record_merge_order(data, root)
     except Exception:  # noqa: BLE001 - a record failure must never stop the human's prompt
