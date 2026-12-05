@@ -1,0 +1,669 @@
+"""Versions and changelogs of the git flow, computed and never written: the version format a repository already uses,
+its last final and candidate versions, the next candidate of a promotion, the transformations of its CHANGELOG.md, and
+whether a dependency is unchanged since its version in use. Read only: no model, no git that writes; a transformation
+reads a changelog and prints the new text, and the caller writes it.
+
+Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
+       python3 -I scripts/flow-version.py tags [--json] (--repo <path> | --tags-file <file|->)
+       python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] (--repo <path> | --tags-file <file|->)
+                                               --changelog <file|->
+       python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> <changelog|->
+       python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> <changelog|->
+       python3 -I scripts/flow-version.py unchanged --repo <path> [--tag <tag>] [--source <branch>] [--remote <name>]
+                                                    [-- <path>...]
+       python3 -I scripts/flow-version.py --help
+
+Tags. A version tag is <prefix>X.Y.Z (final) or <prefix>X.Y.Z<marker>N (candidate), the marker one of -rc. -rc .rc.
+rc. rc (any case). A repository keeps its own format: the prefix most of its version tags use (a tie: the prefix of
+the highest version), and the marker most of its candidates use; with none, the defaults of scripts/git-flow.json
+"versions" (vX.Y.Z and vX.Y.Z-rc.N). The checkpoint tags it lists as not versions never count.
+
+Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## [Unreleased]", and the old numbered
+"## [X.Y.Z] - Unreleased" is read as Unreleased too; a transformation writes only "## [Unreleased]". Entries are the
+list items ("- " or "* " at the start of a line) of the categories ("### Added", "### Fixed"...).
+
+parse       The sections, each with its kind (unreleased, candidate, final, other), version, date and the entries of
+            each category.
+tags        The format and the last final and candidate tags of a repository (or of a list of tags, one per line).
+next        The next candidate. X.Y.Z is --version when given (above the last final, never a final tag that exists),
+            else proposed, with its reason, from the last final version (its tag, else the newest final section of
+            the changelog, else 0.0.0) bumped by the categories of what is released (the Unreleased entries and, in a
+            candidate cycle still open, its candidate section): Removed or an entry with "BREAKING" -> major; any
+            other category than Fixed, Security, Deprecated -> minor; only those -> patch. A cycle in QA (a candidate
+            above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes back. N is one
+            more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is never reused.
+to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unreleased]" on top; when the section right
+            below Unreleased is a candidate (the cycle in QA), it is renamed in place and the Unreleased entries join
+            it, first in each category. Already done (the label exists and Unreleased is empty): the text, normalized.
+to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
+            final section exists): the text, normalized.
+unchanged   A dependency is unchanged when no commit of the source branch (origin/<source>, else the local branch;
+            default developer) after the tag touches the repository's paths (or the paths given). The tag defaults
+            to the highest version tag of the repository's format that the source holds.
+
+Exit codes: 0 done (unchanged: the dependency is unchanged); 1 nothing to release, a version or label already used,
+a version that goes back, a changed dependency (unchanged), a git that fails; 2 usage error.
+Examples:
+  python3 -I scripts/flow-version.py next --repo projects/acme/billing-api --changelog CHANGELOG.md
+  python3 -I scripts/flow-version.py to-rc --label 1.3.0-rc.1 --date 2026-12-05 CHANGELOG.md > /tmp/CHANGELOG.md
+  python3 -I scripts/flow-version.py unchanged --repo projects/acme/billing-sdk --tag v1.2.0
+"""
+
+import datetime
+import fnmatch
+import importlib.util
+import json
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_sibling(file_name):
+    """Loads a script of this folder as a module (its name has a hyphen, so it cannot be imported)."""
+    spec = importlib.util.spec_from_file_location(file_name[:-3].replace('-', '_'), os.path.join(HERE, file_name))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+gf = load_sibling('git-flow.py')
+Refused, Usage, Parser = gf.Refused, gf.Usage, gf.Parser
+EXIT_OK, EXIT_REFUSED, EXIT_USAGE = gf.EXIT_OK, gf.EXIT_REFUSED, gf.EXIT_USAGE
+
+TAG_RE = re.compile(
+    r'(?P<prefix>.*?)(?P<x>0|[1-9][0-9]*)\.(?P<y>0|[1-9][0-9]*)\.(?P<z>0|[1-9][0-9]*)'
+    r'(?:(?P<marker>[-.]?[rR][cC][-.]?)(?P<n>[0-9]+))?'
+)
+SEMVER_RE = re.compile(r'(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)')
+DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
+HEADING_RE = re.compile(r'## +\[(?P<label>[^\]]+)\](?: *- *(?P<date>.*?))? *')
+BARE_UNRELEASED_RE = re.compile(r'## +unreleased *', re.IGNORECASE)
+CATEGORY_RE = re.compile(r'### +(?P<name>.+?) *')
+ENTRY_RE = re.compile(r'[-*] +\S')
+UNRELEASED = 'Unreleased'
+KEEP_ORDER = ('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
+PATCH_ONLY = {'Fixed', 'Security', 'Deprecated'}
+BUMPS = ('patch', 'minor', 'major')
+
+
+# ----- versions and tags -----
+
+
+class Tag:
+    """One version tag: its name, prefix, X.Y.Z, and for a candidate its marker and number."""
+
+    def __init__(self, name, prefix, version, marker=None, number=None):
+        """Keeps the parts."""
+        self.name, self.prefix, self.version, self.marker, self.number = name, prefix, version, marker, number
+
+    @property
+    def candidate(self):
+        """True for a candidate (rc) tag."""
+        return self.number is not None
+
+    def key(self):
+        """The sort key: version, then a final above its candidates, then the candidate number."""
+        return self.version, self.number is None, self.number or 0
+
+
+def parse_version(text):
+    """The (x, y, z) of an X.Y.Z text, or None."""
+    match = SEMVER_RE.fullmatch(text or '')
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def show_version(version):
+    """The X.Y.Z text of a version tuple."""
+    return '.'.join(str(part) for part in version)
+
+
+def parse_tag(name):
+    """The Tag of a tag name, or None when it is not a version."""
+    match = TAG_RE.fullmatch(name)
+    if not match or match['prefix'][-1:].isdigit():
+        return None
+    version = (int(match['x']), int(match['y']), int(match['z']))
+    number = int(match['n']) if match['n'] is not None else None
+    return Tag(name, match['prefix'], version, match['marker'], number)
+
+
+def split_template(template):
+    """The (prefix, marker) of a template of git-flow.json (vX.Y.Z, vX.Y.Z-rc.N); raises Refused when malformed."""
+    prefix, found, rest = template.partition('X.Y.Z')
+    if not found or (rest and not rest.endswith('N')):
+        raise Refused(f'scripts/git-flow.json: the version template {template!r} is not <prefix>X.Y.Z[<marker>N]')
+    return prefix, rest[:-1] or None
+
+
+class Format:
+    """The version format of a repository: its prefix and candidate marker, and its version tags."""
+
+    def __init__(self, prefix, marker, tags, source):
+        """Keeps the parts; source says where the format comes from (tags or defaults)."""
+        self.prefix, self.marker, self.tags, self.source = prefix, marker, tags, source
+
+    def final_tag(self, version):
+        """The final tag name of a version."""
+        return f'{self.prefix}{show_version(version)}'
+
+    def candidate_tag(self, version, number):
+        """The candidate tag name of a version and number."""
+        return f'{self.final_tag(version)}{self.marker}{number}'
+
+    def candidate_label(self, version, number):
+        """The changelog label of a candidate: its tag without the prefix."""
+        return f'{show_version(version)}{self.marker}{number}'
+
+    def last(self, candidate):
+        """The highest final (candidate False) or candidate (True) tag, or None."""
+        found = [t for t in self.tags if t.candidate == candidate]
+        return max(found, key=Tag.key) if found else None
+
+    def describe(self):
+        """The format, the last final and candidate tags and the open cycle, as a dict."""
+        final, rc = self.last(False), self.last(True)
+        open_cycle = rc if rc and (not final or rc.version > final.version) else None
+        return {
+            'format': {'final': f'{self.prefix}X.Y.Z', 'candidate': f'{self.prefix}X.Y.Z{self.marker}N'},
+            'format_from': self.source,
+            'last_final': final.name if final else None,
+            'last_candidate': rc.name if rc else None,
+            'open_cycle': show_version(open_cycle.version) if open_cycle else None,
+        }
+
+
+def most_common(values, tie_key):
+    """The most frequent value; a tie is broken by the highest tie_key(value), then the smallest value."""
+    counts = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    return sorted(counts, key=lambda v: (-counts[v], tuple(-p for p in tie_key(v)), v))[0]
+
+
+def tag_format(names, versions):
+    """The Format of a repository from its tag names, with the defaults of the flow's "versions" table."""
+    prefix, marker = split_template(versions['final'])[0], split_template(versions['candidate'])[1] or '-rc.'
+    excluded = versions.get('not_versions', [])
+    tags = [
+        t for t in (parse_tag(n) for n in sorted(names)) if t and not any(fnmatch.fnmatch(t.name, p) for p in excluded)
+    ]
+    if not tags:
+        return Format(prefix, marker, [], 'defaults')
+    highest = {}
+    for tag in tags:
+        highest[tag.prefix] = max(highest.get(tag.prefix, (0, 0, 0)), tag.version)
+    chosen = most_common([t.prefix for t in tags], lambda p: highest[p])
+    own = [t for t in tags if t.prefix == chosen]
+    markers = [t.marker for t in own if t.candidate]
+    if markers:
+        marker = most_common(markers, lambda m: (0,))
+    return Format(chosen, marker, own, 'tags')
+
+
+def bump(version, level):
+    """The version bumped by level (patch, minor, major)."""
+    x, y, z = version
+    if level == 'major':
+        return x + 1, 0, 0
+    if level == 'minor':
+        return x, y + 1, 0
+    return x, y, z + 1
+
+
+# ----- changelog -----
+
+
+class Section:
+    """One "## " section of a changelog: its line range, label, date, kind and version."""
+
+    def __init__(self, start, end, label, date):
+        """Keeps the range [start, end) of lines and classifies the heading."""
+        self.start, self.end, self.label, self.date = start, end, label, date
+        tag = parse_tag(label) if label else None
+        self.version = tag.version if tag and tag.prefix in ('', 'v') else None
+        if label is None or label.lower() == 'unreleased' or (date or '').lower() == 'unreleased':
+            self.kind = 'unreleased'
+        elif self.version and tag.candidate:
+            self.kind = 'candidate'
+        elif self.version:
+            self.kind = 'final'
+        else:
+            self.kind = 'other'
+
+
+class Changelog:
+    """A changelog's lines and sections."""
+
+    def __init__(self, text):
+        """Splits the text into lines and finds the sections."""
+        self.lines = text.splitlines(keepends=True)
+        self.newline = '\r\n' if self.lines and self.lines[0].endswith('\r\n') else '\n'
+        self.sections = []
+        for index, line in enumerate(self.lines):
+            heading = line.rstrip('\r\n')
+            match = HEADING_RE.fullmatch(heading)
+            if match or BARE_UNRELEASED_RE.fullmatch(heading):
+                if self.sections:
+                    self.sections[-1].end = index
+                label = match['label'] if match else None
+                self.sections.append(Section(index, len(self.lines), label, match['date'] if match else None))
+
+    def body(self, section):
+        """The lines of a section below its heading."""
+        return self.lines[section.start + 1 : section.end]
+
+    def unreleased(self):
+        """The first Unreleased section, or None."""
+        return next((s for s in self.sections if s.kind == 'unreleased'), None)
+
+    def below_unreleased(self):
+        """The first section that is not Unreleased, or None."""
+        return next((s for s in self.sections if s.kind != 'unreleased'), None)
+
+    def find(self, kind, label=None, version=None):
+        """The first section of a kind, with that label or version when given, or None."""
+        for section in self.sections:
+            if section.kind == kind and label in (None, section.label) and version in (None, section.version):
+                return section
+        return None
+
+
+def categories(lines):
+    """The categories of a section body, in order: a list of (name, entry texts); entries before any "### " are
+    under the name ''."""
+    found, name = [], ''
+    for line in lines:
+        text = line.rstrip('\r\n')
+        heading = CATEGORY_RE.fullmatch(text)
+        if heading:
+            name = heading['name']
+            found.append([name, []])
+        elif ENTRY_RE.match(text):
+            if not found or found[-1][0] != name:
+                found.append([name, []])
+            found[-1][1].append(text)
+        elif found and found[-1][1] and text.startswith((' ', '\t')) and text.strip():
+            found[-1][1][-1] += '\n' + text
+    return [(n, entries) for n, entries in found if entries]
+
+
+def bump_of(cats):
+    """The (level, reason) of a release from its categories."""
+    names = sorted({n or '(no category)' for n, _ in cats})
+    if 'Removed' in names or any('BREAKING' in e for _, entries in cats for e in entries):
+        return 'major', 'Removed or a BREAKING entry'
+    if any(n not in PATCH_ONLY for n in names):
+        return 'minor', ', '.join(n for n in names if n not in PATCH_ONLY)
+    return 'patch', 'only ' + ', '.join(names)
+
+
+def parse_changelog(text):
+    """The sections of a changelog as dicts."""
+    log = Changelog(text)
+    out = []
+    for section in log.sections:
+        cats = categories(log.body(section))
+        out.append({
+            'heading': log.lines[section.start].rstrip('\r\n'),
+            'kind': section.kind,
+            'version': show_version(section.version) if section.version else None,
+            'date': section.date if section.kind != 'unreleased' else None,
+            'entries': {n or '(no category)': len(e) for n, e in cats},
+        })  # fmt: skip
+    return out
+
+
+def merged_body(newer, older, newline):
+    """The body of a section holding the categories of newer and older, newer first in each category, in the Keep a
+    Changelog order and then the others in the order they appear."""
+    merged = {}
+    for name, entries in list(newer) + list(older):
+        merged.setdefault(name, []).extend(entries)
+    order = [n for n in KEEP_ORDER if n in merged] + [n for n in merged if n not in KEEP_ORDER]
+    lines = [newline]
+    for name in order:
+        if name:
+            lines += [f'### {name}{newline}', newline]
+        lines += [entry.replace('\n', newline) + newline for entry in merged[name]] + [newline]
+    return lines
+
+
+def rewrite(log, replaced=(), new_lines=(), keep_unreleased=False):
+    """The changelog text with "## [Unreleased]" first of the sections (holding the entries of the first Unreleased
+    when keep_unreleased, else empty, added when missing), the sections whose indexes are in replaced dropped, and
+    new_lines put where the first of them was. Every other line stays as it is."""
+    nl = log.newline
+    first_unreleased = log.unreleased()
+    body = [nl]
+    if keep_unreleased and first_unreleased and categories(log.body(first_unreleased)):
+        body = log.body(first_unreleased)
+        if body[-1].strip():
+            body = body + [nl]
+    out = log.lines[: log.sections[0].start] if log.sections else list(log.lines)
+    if out and out[-1].strip():
+        out.append(nl)
+    out += [f'## [{UNRELEASED}]{nl}'] + body
+    first = min(replaced) if replaced else None
+    for index, section in enumerate(log.sections):
+        if index == first:
+            out += list(new_lines)
+        if index not in replaced and section is not first_unreleased:
+            out += log.lines[section.start : section.end]
+    return ''.join(out)
+
+
+def check_date(date):
+    """Raises Usage unless date is a real YYYY-MM-DD."""
+    try:
+        if not DATE_RE.fullmatch(date):
+            raise ValueError
+        datetime.date.fromisoformat(date)
+    except ValueError as error:
+        raise Usage(f'--date must be YYYY-MM-DD, not {date}') from error
+
+
+def heading(label, date, newline):
+    """A section heading line."""
+    return f'## [{label}] - {date}{newline}'
+
+
+def to_rc(text, label, date):
+    """The changelog with Unreleased released as the candidate label; returns (text, note)."""
+    check_date(date)
+    tag = parse_tag(label)
+    if not tag or not tag.candidate or tag.prefix:
+        raise Usage(f'--label must be X.Y.Z<marker>N (1.3.0-rc.1), not {label}')
+    log = Changelog(text)
+    unreleased = log.unreleased()
+    entries = categories(log.body(unreleased)) if unreleased else []
+    if log.find('candidate', label=label) or log.find('final', label=label):
+        if entries:
+            raise Refused(f'[{label}] is already a section of the changelog: a new publication gets a new rc number')
+        return rewrite(log), f'already done: [{label}] exists and Unreleased is empty'
+    if not entries:
+        raise Refused('nothing to release: the Unreleased section has no entries')
+    cycle = log.below_unreleased()
+    nl = log.newline
+    indexes = {log.sections.index(unreleased)}
+    if cycle and cycle.kind == 'candidate':
+        indexes.add(log.sections.index(cycle))
+        new = [heading(label, date, nl)] + merged_body(entries, categories(log.body(cycle)), nl)
+        return rewrite(log, indexes, new), f'[{cycle.label}] renamed in place to [{label}], Unreleased joined it'
+    new = [heading(label, date, nl)] + log.body(unreleased)
+    if new[-1].strip():
+        new.append(nl)
+    return rewrite(log, indexes, new), f'Unreleased released as [{label}]'
+
+
+def to_final(text, version, date):
+    """The changelog with the candidate section of version made final; returns (text, note)."""
+    check_date(date)
+    parsed = parse_version(version)
+    if not parsed:
+        raise Usage(f'--version must be X.Y.Z, not {version}')
+    log = Changelog(text)
+    if log.find('final', version=parsed):
+        return rewrite(log, keep_unreleased=True), f'already done: [{version}] exists'
+    candidate = log.find('candidate', version=parsed)
+    if not candidate:
+        raise Refused(f'nothing to release: no candidate section of {version} in the changelog')
+    index = log.sections.index(candidate)
+    new = [heading(version, date, log.newline)] + log.body(candidate)
+    return rewrite(log, {index}, new, keep_unreleased=True), f'[{candidate.label}] made final as [{version}]'
+
+
+def last_final_version(fmt, log):
+    """The (version, where) of the last final version: its tag, else the newest final section, else 0.0.0."""
+    tag = fmt.last(False)
+    if tag:
+        return tag.version, f'last final tag {tag.name}'
+    section = log.find('final')
+    if section:
+        return section.version, f'newest final section [{section.label}] (no final tag)'
+    return (0, 0, 0), 'no final version yet (0.0.0)'
+
+
+def propose(text, fmt, explicit=None):
+    """The next candidate as a dict: version, reason, rc number, tags and label; raises Refused when nothing is to
+    release or the version goes back."""
+    log = Changelog(text)
+    unreleased = log.unreleased()
+    entries = categories(log.body(unreleased)) if unreleased else []
+    if not entries:
+        raise Refused('nothing to release: the Unreleased section has no entries')
+    base, where = last_final_version(fmt, log)
+    cycle_section = log.below_unreleased()
+    released = list(entries)
+    cycle = None
+    if cycle_section and cycle_section.kind == 'candidate' and cycle_section.version > base:
+        cycle = cycle_section.version
+        released += categories(log.body(cycle_section))
+    rc = fmt.last(True)
+    if rc and rc.version > base:
+        cycle = max(cycle or rc.version, rc.version)
+    level, why = bump_of(released)
+    if explicit:
+        version = parse_version(explicit)
+        if not version:
+            raise Usage(f'--version must be X.Y.Z, not {explicit}')
+        if version <= base or (cycle and version < cycle):
+            above = (
+                f'the cycle in QA ({show_version(cycle)})' if version > base else f'the last final version ({where})'
+            )
+            raise Refused(f'{explicit} does not reach {above}: a version never goes back')
+        reason = f'given (--version); the changes alone would make a {level} ({why}) from {where}'
+    else:
+        version = bump(base, level)
+        reason = f'{level} of {where}: {why}'
+        if cycle and cycle >= version:
+            version = cycle
+            reason += f'; the cycle in QA keeps {show_version(cycle)}'
+    # The version is above every final tag (the last final is the highest), so its final tag never exists; the
+    # number is above every candidate of the version, so a published tag is never reused (BR-15).
+    final = fmt.final_tag(version)
+    number = max((t.number for t in fmt.tags if t.candidate and t.version == version), default=0) + 1
+    return {
+        'version': show_version(version),
+        'reason': reason,
+        'bump': level,
+        'cycle': 'same' if cycle == version else 'new',
+        'rc': number,
+        'candidate_tag': fmt.candidate_tag(version, number),
+        'candidate_label': fmt.candidate_label(version, number),
+        'final_tag': final,
+    }
+
+
+# ----- reading a repository -----
+
+
+class Reader(gf.Git):
+    """Reads one repository through git, read only (no optional locks)."""
+
+    def tags(self):
+        """The tag names of the repository, sorted."""
+        code, out = self.run('--no-optional-locks', 'tag', '--list')
+        if code != 0:
+            raise Refused(f'git tag --list failed in {self.repo}')
+        return sorted(out.split())
+
+    def count(self, tip, exclude=None, paths=()):
+        """The number of commits reachable from tip and not from exclude, touching paths when given."""
+        args = ['--no-optional-locks', 'rev-list', '--count', tip] + ([f'^{exclude}'] if exclude else [])
+        code, out = self.run(*args, '--', *paths)
+        if code != 0:
+            raise Refused(f'git rev-list failed in {self.repo}')
+        return int(out.strip() or 0)
+
+
+def read_lines(source):
+    """The text of a file, or of stdin for '-'; raises Usage when it cannot be read."""
+    try:
+        if source == '-':
+            return sys.stdin.read()
+        with open(source, encoding='utf-8') as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError) as error:
+        raise Usage(f'cannot read {source}: {error}') from error
+
+
+def format_of(args, reader_class=Reader):
+    """The Format of --repo or --tags-file."""
+    if (args.repo is None) == (args.tags_file is None):
+        raise Usage('give --repo <path> or --tags-file <file|->, one of them')
+    versions = gf.load_flow(args.flow_file).versions
+    names = reader_class(args.repo).tags() if args.repo else read_lines(args.tags_file).split()
+    return tag_format(names, versions)
+
+
+def unchanged(reader, fmt, tag, source, remote, paths):
+    """The (unchanged, message) of a dependency: no commit of the source after the tag in the paths."""
+    found = gf.permanent_tip(reader, remote, source)
+    if not found:
+        raise Refused(f'{source} is not a branch of {reader.repo}: nothing to compare')
+    ref, tip = found
+    if tag is None:
+        held = [t for t in fmt.tags if reader.is_ancestor(f'refs/tags/{t.name}', tip)]
+        if not held:
+            raise Refused(f'{ref} holds no version tag: no version in use to reuse')
+        tag = max(held, key=Tag.key).name
+    sha = reader.commit(f'refs/tags/{tag}')
+    if not sha:
+        raise Refused(f'no tag {tag} in {reader.repo}')
+    if not reader.is_ancestor(sha, tip):
+        return False, f'changed: {tag} is not in the history of {ref}'
+    count = reader.count(tip, sha, paths)
+    where = f' in {", ".join(paths)}' if paths else ''
+    if count:
+        return False, f'changed: {count} commit(s) on {ref} after {tag}{where}'
+    return True, f'unchanged: no commit on {ref} after {tag}{where}; reuse {tag}'
+
+
+# ----- command line -----
+
+
+def emit(data, as_json, lines):
+    """Prints data as JSON or the readable lines."""
+    print(json.dumps(data, indent=2, sort_keys=True) if as_json else '\n'.join(lines))
+
+
+def cmd_parse(args):
+    """Prints the sections of a changelog."""
+    sections = parse_changelog(read_lines(args.changelog))
+    lines = []
+    for s in sections:
+        counts = ', '.join(f'{n} {c}' for n, c in s['entries'].items()) or 'no entries'
+        lines.append(f'{s["heading"]}: {s["kind"]}; {counts}')
+    emit(sections, args.json, lines or ['no sections'])
+    return EXIT_OK
+
+
+def cmd_tags(args):
+    """Prints the format and the last tags."""
+    data = format_of(args).describe()
+    lines = [f'{k}: {v}' for k, v in sorted(data.items()) if k != 'format']
+    lines.insert(0, f'format: {data["format"]["final"]}, {data["format"]["candidate"]}')
+    emit(data, args.json, lines)
+    return EXIT_OK
+
+
+def cmd_next(args):
+    """Prints the next candidate."""
+    fmt = format_of(args)
+    data = propose(read_lines(args.changelog), fmt, args.version)
+    data['last_final'] = fmt.describe()['last_final']
+    lines = [
+        f'version {data["version"]} ({data["reason"]})',
+        f'candidate {data["candidate_tag"]} (section [{data["candidate_label"]}], {data["cycle"]} cycle)',
+        f'final {data["final_tag"]}',
+    ]
+    emit(data, args.json, lines)
+    return EXIT_OK
+
+
+def cmd_to_rc(args):
+    """Prints the changelog with Unreleased released as a candidate."""
+    text, note = to_rc(read_lines(args.changelog), args.label, args.date)
+    sys.stdout.write(text)
+    print(note, file=sys.stderr)
+    return EXIT_OK
+
+
+def cmd_to_final(args):
+    """Prints the changelog with the candidate made final."""
+    text, note = to_final(read_lines(args.changelog), args.version, args.date)
+    sys.stdout.write(text)
+    print(note, file=sys.stderr)
+    return EXIT_OK
+
+
+def cmd_unchanged(args):
+    """Says whether a dependency is unchanged since its tag."""
+    reader = Reader(args.repo)
+    fmt = tag_format(reader.tags(), gf.load_flow(args.flow_file).versions)
+    same, message = unchanged(reader, fmt, args.tag, args.source, args.remote, args.paths)
+    print(message)
+    return EXIT_OK if same else EXIT_REFUSED
+
+
+def parse_args(argv):
+    """The parsed command line."""
+    parser = Parser(prog='flow-version.py', add_help=False)
+    commands = parser.add_subparsers(dest='command', required=True, parser_class=Parser)
+    sub = commands.add_parser('parse', add_help=False)
+    sub.add_argument('--json', action='store_true')
+    sub.add_argument('changelog')
+    for name in ('tags', 'next'):
+        sub = commands.add_parser(name, add_help=False)
+        sub.add_argument('--json', action='store_true')
+        sub.add_argument('--repo')
+        sub.add_argument('--tags-file')
+        if name == 'next':
+            sub.add_argument('--version')
+            sub.add_argument('--changelog', required=True)
+    for name, option in (('to-rc', '--label'), ('to-final', '--version')):
+        sub = commands.add_parser(name, add_help=False)
+        sub.add_argument(option, required=True)
+        sub.add_argument('--date', required=True)
+        sub.add_argument('changelog')
+    sub = commands.add_parser('unchanged', add_help=False)
+    sub.add_argument('--repo', required=True)
+    sub.add_argument('--tag')
+    sub.add_argument('--source', default='developer')
+    sub.add_argument('--remote', default='origin')
+    sub.add_argument('paths', nargs='*')
+    return parser.parse_args(argv)
+
+
+COMMANDS = {
+    'parse': cmd_parse,
+    'tags': cmd_tags,
+    'next': cmd_next,
+    'to-rc': cmd_to_rc,
+    'to-final': cmd_to_final,
+    'unchanged': cmd_unchanged,
+}
+
+
+def main(argv=None, flow_file=gf.FLOW_FILE):
+    """Runs one command; returns the exit code."""
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ('--help', '-h') or '--help' in argv[1:]:
+        print(__doc__, file=sys.stdout if argv else sys.stderr)
+        return EXIT_OK if argv else EXIT_USAGE
+    try:
+        args = parse_args(argv)
+        args.flow_file = flow_file
+        return COMMANDS[args.command](args)
+    except Usage as error:
+        print(f'error: {error}', file=sys.stderr)
+        return EXIT_USAGE
+    except Refused as error:
+        print(f'refused: {error}', file=sys.stderr)
+        return EXIT_REFUSED
+
+
+if __name__ == '__main__':
+    sys.exit(main())
