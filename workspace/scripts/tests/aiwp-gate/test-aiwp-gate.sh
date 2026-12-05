@@ -86,7 +86,7 @@ fixture() {
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN
-  cp "$SCRIPTS/lib/projects.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   printf '# 0.1.0\n' >"$R/migrations/0.1.0.md"
   cat >"$R/scripts/validate.sh" <<STUB
@@ -831,9 +831,13 @@ test_normalization_end_to_end_on_a_local_bare_remote() {
   sha="$(git -C "$(c)" rev-parse HEAD)"
   gate gate --merge "$W/app" "$sha"
   rc_is 0
-  has "kept on the remote: feat/ai-workspace-migration"
+  has "recorded: feat/ai-workspace-migration at $sha into developer"
+  has "deleted from the remote: feat/ai-workspace-migration"
   eq "developer on the remote" "$sha" "$(remote_sha developer)"
-  eq "the branch stays on the remote" "$sha" "$(remote_sha feat/ai-workspace-migration)"
+  eq "the branch leaves the remote (E-7)" none "$(remote_sha feat/ai-workspace-migration)"
+  grep -q "	recorded	done	branch=feat/ai-workspace-migration tip=$sha destination=developer" \
+    "$R/tmp/work/merges/app/feat_ai-workspace-migration.log"; check "its sha recorded in the log" $?
+  eq "the checkpoint tags stay" "$main0" "$(git -C "$REMOTE" rev-parse 'refs/tags/ai-workspace-migration/2026-11-16/main^{commit}')"
   gate release app
   rc_is 0
   eq "main on the remote" "$sha" "$(remote_sha main)"
@@ -1533,7 +1537,9 @@ hotfix_landed() {
   gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
 }
 
-test_hotfix_gate_against_main_then_into_main() {
+# AC-2 (merge): a fix-main/ clone is judged against main and /merge takes it into main only; developer, its checkout
+# and the tags stay as they were.
+test_a_fix_main_clone_is_judged_against_main_and_merged_into_main_only() {
   hotfix_fixture
   local dev0 main0 sha
   dev0="$(local_sha developer)"
@@ -1543,31 +1549,27 @@ test_hotfix_gate_against_main_then_into_main() {
   sha="$(git -C "$(hc)" rev-parse HEAD)"
   gate gate "$HW/app" --test "test -f fix.txt && test ! -f unreleased.txt"
   rc_is 0
-  has "== 1/6 base: main of projects/app (hotfix: the checkout stays on developer)"
+  has "== 1/6 base: main of projects/app (the checkout stays on developer)"
+  has "merge lock: fix-main/login-null brings only its own commits into main"
   has "gate: checks passed for $sha"
-  has "bash scripts/aiwp-cmds.sh hotfix $HW/app $sha"
-  hasnt_out "gate --merge"
+  has "bash scripts/aiwp-cmds.sh gate --merge $HW/app $sha"
   [ -f "$R/tmp/work/$HW/gate-app.md" ]; check "audit written" $?
   grep -q "Range: \`$main0..$sha\`" "$R/tmp/work/$HW/gate-app.md"; check "audit of main..fix" $?
   eq "checkout still on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
   eq "developer untouched" "$dev0" "$(local_sha developer)"
-  eq "main untouched by the gate" "$main0" "$(remote_sha main)"
+  eq "main untouched by phase 1" "$main0" "$(remote_sha main)"
   gate gate --merge "$HW/app" "$sha"
-  rc_is 1
-  has "is a hotfix clone: its fix goes into main by bash scripts/aiwp-cmds.sh hotfix"
-  eq "gate --merge left main" "$main0" "$(remote_sha main)"
-  eq "gate --merge left developer" "$dev0" "$(remote_sha developer)"
-  gate hotfix "$HW/app" "$sha"
   rc_is 0
-  has "into main: $sha of projects/app"
+  has "merged: $sha into main of projects/app"
   has "pushed: main"
   has "deleted from the remote: fix-main/login-null"
-  has "bash scripts/aiwp-cmds.sh hotfix-tag app vX.Y.Z"
-  has "bash scripts/aiwp-cmds.sh hotfix-down app"
+  has "closing check: passed"
   eq "remote main" "$sha" "$(remote_sha main)"
   eq "local main" "$sha" "$(local_sha main)"
   eq "remote developer untouched" "$dev0" "$(remote_sha developer)"
+  eq "local developer untouched" "$dev0" "$(local_sha developer)"
   eq "checkout on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
+  eq "checkout clean" "" "$(git -C "$R/projects/app" status --porcelain)"
   eq "no tag" "" "$(git -C "$REMOTE" tag)"
   [ ! -f "$R/tmp/work/$HW/.gate-app" ]; check "record removed" $?
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$HW" 2>&1)"
@@ -1575,17 +1577,22 @@ test_hotfix_gate_against_main_then_into_main() {
   rc_is 0
 }
 
-# AC-1: a branch that brought developer work in (a merge, a reset) is refused; a cherry-pick of the fix passes.
+# AC-2 (merge lock): a fix-main/ branch that brought developer work in (a merge commit, a reset) is refused before
+# anything changes; a cherry-pick of the fix passes.
 test_hotfix_gate_refuses_unreleased_developer_work() {
   hotfix_fixture
+  local before
   git -C "$(hc)" fetch -q origin developer
   git -C "$(hc)" merge -q --no-edit FETCH_HEAD >/dev/null 2>&1
+  before="$(git -C "$(hc)" rev-parse HEAD)"
   gate gate "$HW/app" --test true
   rc_is 1
-  has "refused: the branch holds 1 commit(s) of developer that main does not have"
-  has "add unreleased"
+  has "refused: fix-main/login-null carries 1 commit(s) of developer that main does not have"
+  has "nothing changed"
+  eq "the gate changed nothing in the clone" "$before" "$(git -C "$(hc)" rev-parse HEAD)"
   [ ! -f "$R/tmp/work/$HW/.gate-app" ]; check "no record" $?
   git -C "$(hc)" reset -q --hard origin/main
+  git -C "$(hc)" fetch -q origin developer
   git -C "$(hc)" reset -q --soft FETCH_HEAD
   git -C "$(hc)" reset -q --hard FETCH_HEAD
   gate gate "$HW/app" --test true
@@ -1773,9 +1780,8 @@ test_hotfix_down_merges_main_into_developer() {
   rc_is 2
 }
 
-# AC-6, conflict: nothing changes and the way out is a fix/<slug>-developer clone through /merge; CHANGELOG.md is the
-# expected conflict. That clone passes the gate while the hotfix waits, and its merge clears the wait (AC-7).
-test_hotfix_down_conflict_changes_nothing_and_the_resolution_clone_clears_it() {
+# hotfix-down, conflict: nothing changes (CHANGELOG.md is the expected conflict).
+test_hotfix_down_conflict_changes_nothing_and_an_ordinary_branch_cannot_carry_main() {
   fixture
   printf '# Changelog\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$R/projects/app/CHANGELOG.md"
   git -C "$R/projects/app" add -A
@@ -1805,8 +1811,9 @@ test_hotfix_down_conflict_changes_nothing_and_the_resolution_clone_clears_it() {
   eq "main unchanged" "$main1" "$(remote_sha main)"
   eq "checkout clean" "" "$(git -C "$R/projects/app" status --porcelain)"
   [ ! -e "$R/projects/app/.git/MERGE_HEAD" ]; check "no merge in progress" $?
-  # The resolution: a clone of developer on fix/login-null-developer merges origin/main and resolves the conflict.
-  local rw="2026-11-17-login-null-developer" rc_dir sha
+  # An ordinary branch of developer that merges main in meets the merge lock: a branch brings only its own commits
+  # (the way down of a production fix is a fix-main-<sha>/ branch of /bugfix).
+  local rw="2026-11-17-login-null-developer" rc_dir before
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$rw" app --branch fix/login-null-developer >/dev/null 2>&1)
   rc_dir="$R/tmp/work/$rw/app"
   git -C "$rc_dir" fetch -q origin main
@@ -1814,65 +1821,38 @@ test_hotfix_down_conflict_changes_nothing_and_the_resolution_clone_clears_it() {
   printf '# Changelog\n\n## Unreleased\n\n- new feature\n\n## 1.0.1 - 2026-11-17\n\n- login no longer fails on a null name\n\n## 1.0.0 - 2026-11-01\n\n- first\n' >"$rc_dir/CHANGELOG.md"
   git -C "$rc_dir" add CHANGELOG.md
   git -C "$rc_dir" commit -q --no-edit >/dev/null 2>&1
+  before="$(git -C "$rc_dir" rev-parse HEAD)"
   gate gate "$rw/app" --test "test -f fix.txt"
-  rc_is 0
-  has "hotfix pending: fix/login-null-developer holds main"
-  sha="$(git -C "$rc_dir" rev-parse HEAD)"
-  gate gate --merge "$rw/app" "$sha"
-  rc_is 0
-  git -C "$REMOTE" merge-base --is-ancestor "$main1" developer; check "developer holds main" $?
-  eq "Unreleased stays on top" "## Unreleased" "$(git -C "$REMOTE" show developer:CHANGELOG.md | grep -m 1 '^## ')"
-  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh app 2>&1)"
-  hasnt_out "hotfix pending"
-  gate hotfix-down app
-  rc_is 0
-  has "nothing to do"
+  rc_is 1
+  has "refused: fix/login-null-developer carries"
+  has "commit(s) of main that developer does not have"
+  eq "the gate changed nothing in the clone" "$before" "$(git -C "$rc_dir" rev-parse HEAD)"
+  eq "remote developer still unchanged" "$dev0" "$(remote_sha developer)"
+  [ ! -f "$R/tmp/work/$rw/.gate-app" ]; check "no record" $?
 }
 
-# AC-7: while main waits to be merged into developer, the gate of a clone of developer and the release refuse with the
-# reason; once hotfix-down pushed the merge, both work again.
-test_a_pending_hotfix_blocks_developer_merges_and_the_release() {
+# The blocking of a pending hotfix is gone (A-14 of git-flow: the way down of /bugfix replaces it): a fix on main not
+# yet down blocks no merge into developer. release, kept until /promote replaces it, still needs main in developer.
+test_a_fix_on_main_not_yet_down_blocks_no_merge_into_developer() {
   hotfix_fixture
   commit_in feature.txt one
   gate gate "$W/app" --test true
   rc_is 0
-  local sha dev0
+  local sha
   sha="$(git -C "$(c)" rev-parse HEAD)"
-  dev0="$(remote_sha developer)"
   hcommit fix.txt fixed
   gate gate "$HW/app" --test true
-  gate hotfix "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
+  rc_is 0
+  gate gate --merge "$HW/app" "$(git -C "$(hc)" rev-parse HEAD)"
   rc_is 0
   gate gate --merge "$W/app" "$sha"
-  rc_is 1
-  has "refused: a hotfix on main of projects/app is not merged into developer yet"
-  has "bash scripts/aiwp-cmds.sh hotfix-down app"
-  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
-  gate gate "$W/app" --test true
-  rc_is 1
-  has "attention: projects/app has a hotfix on main not merged into developer yet"
-  has "refused: a hotfix on main of projects/app is not merged into developer yet"
-  [ ! -f "$R/tmp/work/$W/.gate-app" ] || [ "$(cut -d' ' -f1 "$R/tmp/work/$W/.gate-app")" = "$sha" ]; check "no new record" $?
+  rc_is 0
+  has "merged: $sha into developer of projects/app"
+  hasnt_out "hotfix"
+  eq "developer moved" "$sha" "$(remote_sha developer)"
   gate release app --tag v1.1.0
   rc_is 1
-  has "refused: a hotfix on main of projects/app is not merged into developer yet"
   eq "no release tag" none "$(remote_tag v1.1.0)"
-  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh app 2>&1)"
-  has "hotfix pending: main is not merged into developer"
-  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-11-17-next-change app 2>&1)"
-  has "attention: projects/app has a hotfix on main not merged into developer yet"
-  gate hotfix-down app
-  rc_is 0
-  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh app 2>&1)"
-  hasnt_out "hotfix pending"
-  gate gate "$W/app" --test "test -f fix.txt"
-  rc_is 0
-  hasnt_out "attention: projects/app has a hotfix"
-  gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
-  rc_is 0
-  gate release app
-  rc_is 0
-  eq "released" "$(remote_sha developer)" "$(remote_sha main)"
 }
 
 # A repo with no remote: the same flow, every step local, and said.
@@ -1958,8 +1938,8 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   eq "developer unchanged while refused" "$dev0" "$(remote_sha developer)"
   [ -f "$R/tmp/work/$W/.gate-app" ]; check "the phase 1 record stays while refused" $?
 
-  typed sess-1 "/merge $W/app"
-  grep -qE "^order	[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z	work	$W\$" "$orders"; check "the hook recorded the order and its work" $?
+  typed sess-1 "/merge"
+  grep -qE "^order	[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$orders"; check "the hook recorded the order, with no target" $?
   in_session sess-1 gate --merge "$W/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
@@ -1975,19 +1955,19 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   sha="$(git -C "$R/tmp/work/$w2/app" rev-parse HEAD)"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 1
-  has "$refused: the last /merge was for the work $W, not $w2/app"
+  has "$refused: the last /merge took in the work $W; $w2 is another work"
   typed sess-1 "<command-message>merge</command-message>\\n<command-name>/merge</command-name>\\n<command-args></command-args>"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
 
-  # One /merge takes in every clone of one work (the repos of one request, of one release), each once.
+  # One /merge takes in every clone of one work (the repos of one request), each once.
   nested_project web
   w3="2026-11-18-two-repos"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w3" app web --branch feat/two-repos >/dev/null 2>&1)
   checked "$w3" app three.txt
   checked "$w3" web three.txt
-  typed sess-1 "/merge $w3"
+  typed sess-1 "/merge"
   in_session sess-1 gate --merge "$w3/app" "$(git -C "$R/tmp/work/$w3/app" rev-parse HEAD)"
   rc_is 0
   in_session sess-1 gate --merge "$w3/web" "$(git -C "$R/tmp/work/$w3/web" rev-parse HEAD)"
@@ -2005,40 +1985,29 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   eq "nothing recorded outside Claude Code" 0 "$(grep -c "	$sha\$" "$orders")"
 }
 
-# The review finding on BR-13: an order the gate never used must not stay valid for any work, hours later.
-test_the_order_is_for_the_target_typed_and_expires() {
+# BR-10 of git-flow: /merge takes no parameter, so an order typed with one never merges; an order older than its time
+# limit is spent.
+test_an_order_with_a_parameter_is_refused_and_an_order_expires() {
   fixture
-  local refused="refused: the merge happens only when the person types /merge in this session" orders w2 sha2 sha
+  local refused="refused: the merge happens only when the person types /merge in this session" orders sha prompt
   orders="$R/.history/merge-orders/sess-1"
-  w2="2026-11-18-other-change"
   checked "$W" app one.txt
   sha="$(git -C "$(c)" rev-parse HEAD)"
-  (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/other-change >/dev/null 2>&1)
-  checked "$w2" app two.txt
-  sha2="$(git -C "$R/tmp/work/$w2/app" rev-parse HEAD)"
-  # A /merge of one work (declined or failed at phase 1) never merges another one.
-  typed sess-1 "/merge $w2/app"
-  in_session sess-1 gate --merge "$W/app" "$sha"
-  rc_is 1
-  has "$refused: the last /merge was for the work $w2, not $W/app"
+  for prompt in "/merge $W/app" "/merge $W" "/merge --main app" "/merge --hotfix app the login fails" "/merge the login fix" \
+    "<command-name>/merge</command-name>\\n<command-args>$W</command-args>"; do
+    typed sess-1 "$prompt"
+    in_session sess-1 gate --merge "$W/app" "$sha"
+    rc_is 1
+    has "$refused: the last /merge was typed with a parameter, and /merge takes none"
+  done
   eq "developer unchanged" "$(git -C "$R/projects/app" rev-parse developer)" "$(remote_sha developer)"
-  # The expanded form names it too.
-  typed sess-1 "<command-name>/merge</command-name>\\n<command-args>$w2</command-args>"
+  # The target lines of an older hook are an order with a parameter too.
+  printf 'order\t%s\twork\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$W" >>"$orders"
   in_session sess-1 gate --merge "$W/app" "$sha"
   rc_is 1
-  has "the last /merge was for the work $w2"
-  # An argument that names no work or project is refused.
-  typed sess-1 "/merge the login fix"
-  in_session sess-1 gate --merge "$W/app" "$sha"
-  rc_is 1
-  has "$refused: the last /merge named neither a work nor a project"
-  # A release or hotfix order covers the repos of its project only.
-  typed sess-1 "/merge --hotfix acme"
-  in_session sess-1 gate --merge "$W/app" "$sha"
-  rc_is 1
-  has "$refused: the last /merge was for the project acme, not $W/app"
+  has "/merge takes none"
   # An order older than 12 hours is spent.
-  printf 'order\t2026-01-01T00:00:00Z\twork\t%s\n' "$W" >>"$orders"
+  printf 'order\t2026-01-01T00:00:00Z\n' >>"$orders"
   in_session sess-1 gate --merge "$W/app" "$sha"
   rc_is 1
   has "$refused: the last /merge (2026-01-01T00:00:00Z) is older than 12 hours"
@@ -2046,21 +2015,14 @@ test_the_order_is_for_the_target_typed_and_expires() {
   in_session sess-1 gate --merge "$W/app" "$sha"
   rc_is 1
   has "is older than 12 hours"
-  # The work typed: merged.
-  typed sess-1 "/merge $W"
+  typed sess-1 "/merge"
   in_session sess-1 gate --merge "$W/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
-  # A project typed: the order lets its repo through (here phase 1 is stale, so the gate stops after the order).
-  typed sess-1 "/merge --main app"
-  in_session sess-1 gate --merge "$w2/app" "$sha2"
-  rc_is 1
-  has "developer moved after phase 1: run the gate again"
 }
 
-# The review finding on the project target: aiwp.source is a physical path, and a project, or projects/ itself, may be
-# a link to a folder elsewhere; the order of its project must still let it through, and only it.
-test_a_project_order_holds_for_a_linked_project_or_projects_folder() {
+# A project, or projects/ itself, may be a link to a folder elsewhere: the plain order still merges its clone.
+test_a_plain_order_holds_for_a_linked_project_or_projects_folder() {
   local sha w2=2026-11-18-linked-app
   fixture
   mv "$R/projects/app" "$BASE/linked-app.$CURRENT"
@@ -2068,11 +2030,7 @@ test_a_project_order_holds_for_a_linked_project_or_projects_folder() {
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
   checked "$w2" app one.txt
   sha="$(git -C "$R/tmp/work/$w2/app" rev-parse HEAD)"
-  typed sess-1 "/merge --main billing"
-  in_session sess-1 gate --merge "$w2/app" "$sha"
-  rc_is 1
-  has "the last /merge was for the project billing, not $w2/app"
-  typed sess-1 "/merge --hotfix app"
+  typed sess-1 "/merge"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
@@ -2082,13 +2040,13 @@ test_a_project_order_holds_for_a_linked_project_or_projects_folder() {
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
   checked "$w2" app one.txt
   sha="$(git -C "$R/tmp/work/$w2/app" rev-parse HEAD)"
-  typed sess-1 "/merge --main app"
+  typed sess-1 "/merge"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
 }
 
-test_an_order_without_a_target_or_for_the_project_still_works() {
+test_a_plain_order_binds_to_the_first_work_it_merges() {
   fixture
   local sha
   checked "$W" app one.txt
@@ -2104,19 +2062,70 @@ test_an_order_without_a_target_or_for_the_project_still_works() {
   in_session sess-1 gate --merge 2026-11-18-other-change/app "$(git -C "$R/tmp/work/2026-11-18-other-change/app" rev-parse HEAD)"
   rc_is 1
   has "the last /merge took in the work $W; 2026-11-18-other-change is another work"
+}
+
+# R-8 of git-flow: a clone opened by an older flow (its recorded base is not the one its type gives) is refused with the
+# way out, in both phases, and nothing changes.
+test_a_clone_of_an_older_flow_is_refused_with_the_way_out() {
   fixture
-  checked "$W" app one.txt
-  sha="$(git -C "$(c)" rev-parse HEAD)"
-  typed sess-1 "/merge --hotfix app"
-  in_session sess-1 gate --merge "$W/app" "$sha"
+  commit_in feature.txt one
+  local head dev0
+  head="$(git -C "$(c)" rev-parse HEAD)"
+  dev0="$(remote_sha developer)"
+  git -C "$(c)" config aiwp.base main
+  gate gate "$W/app" --test true
+  rc_is 1
+  has "refused: feat/sample-change enters developer (python3 -I scripts/git-flow.py table), but this clone was opened from main by an older flow"
+  has "bash scripts/aiwp-cmds.sh close $W --discard"
+  eq "the clone unchanged" "$head" "$(git -C "$(c)" rev-parse HEAD)"
+  git -C "$(c)" config aiwp.base developer
+  gate gate "$W/app" --test true
   rc_is 0
+  git -C "$(c)" config aiwp.base main
+  gate gate --merge "$W/app" "$(git -C "$(c)" rev-parse HEAD)"
+  rc_is 1
+  has "by an older flow"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+}
+
+# E-2 of git-flow: one operation at a time per repository. A phase 2 while another operation holds the lock of the
+# repository is refused, naming it, and changes nothing; a lock whose process is gone is taken over, and said; the
+# log of the merge has a line per step.
+test_one_operation_at_a_time_per_repository() {
+  fixture
+  commit_in feature.txt one
+  gate gate "$W/app" --test true
+  rc_is 0
+  local sha dev0 holder lock="$R/tmp/work/merges/app/.lock"
+  sha="$(git -C "$(c)" rev-parse HEAD)"
+  dev0="$(remote_sha developer)"
+  sleep 60 &
+  holder=$!
+  mkdir -p "$lock"
+  printf 'pid=%s session=other operation=merge into developer branch=feat/other since=2026-12-05T10:00:00Z\n' "$holder" >"$lock/owner"
+  gate gate --merge "$W/app" "$sha"
+  rc_is 1
+  has "refused: another operation is writing a base of this repository: pid=$holder session=other operation=merge into developer branch=feat/other"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  eq "the other lock stays" "pid=$holder" "$(cut -d' ' -f1 "$lock/owner")"
+  kill "$holder" 2>/dev/null
+  wait "$holder" 2>/dev/null
+  gate gate --merge "$W/app" "$sha"
+  rc_is 0
+  has "attention: took over the lock of a gone operation (pid=$holder"
   has "merged: $sha into developer"
+  has "closing check: passed"
+  [ ! -e "$lock" ]; check "the lock is freed at the end" $?
+  eq "a line per step" "phase1 done;phase2 started;merged done;recorded done;deleted done;close passed;" \
+    "$(awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/tmp/work/merges/app/feat_sample-change.log")"
 }
 
 test_usage() {
   fixture
   gate --help
   rc_is 0
+  has "gate --merge <work>/<clone> <sha>"
+  has "/merge never runs them"
   has "checkpoint <repo>"
   has "release <repo> [--pr-if-refused] [--tag vX.Y.Z]"
   has "hotfix <work>/<clone> <sha> [--pr-if-refused]"

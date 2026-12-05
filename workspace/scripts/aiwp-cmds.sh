@@ -38,7 +38,7 @@ Commands:
         flow does not know, a slug or type that is a permanent branch (developer, qa, main, master), and the
         way-down names fix-qa-<sha>/ and fix-main-<sha>/ (created only by /bugfix's way down) are refused. A
         fix-qa/ or fix-main/ clone holds only its branch locally. Until /bugfix replaces it, a fix-main/ clone is
-        also a hotfix clone (aiwp.hotfix), which reaches main only by gate and hotfix (scripts/aiwp-gate.sh --help).
+        also marked a hotfix clone (aiwp.hotfix), for the hotfix command; the gate merges it into main.
         --request <file>: the request the work runs (/request): a bare name is custom/requests/<name>, else
         custom/requests/doing/<name>; a path must be one of the two. A pending request written by hand may be
         untracked or changed in custom/: before any clone it is scanned for secrets (scripts/validate.sh --only
@@ -167,7 +167,8 @@ Commands:
         and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
         ports=<service>:<port>,...", with each address and what was left out for one target.
   gate, release, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
-        The only ways into projects/: scripts/aiwp-gate.sh --help.
+        The only ways into projects/: scripts/aiwp-gate.sh --help. gate merges a clone into the permanent branch its
+        type gives (developer, qa for fix-qa/, main for fix-main/); /merge never runs release or the hotfix commands.
 
 Git hooks of a clone (written by open; never part of any repo):
   post-commit, post-rewrite, post-merge
@@ -188,8 +189,8 @@ Git hooks of a clone (written by open; never part of any repo):
   scans still run.
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
-<base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a hotfix
-waiting to be merged into developer included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
+<base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
+down pending included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
 of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge).
@@ -478,12 +479,13 @@ cmd_precommit() {
 # Prints the state of a repo of projects/ (relative path) and, with no marker or out of date, the attention line that
 # asks for authorization to normalize it. Never fails: the state only warns.
 state_note() {
-  local rel="$1" line kind state marker version pending hotfix
+  local rel="$1" line kind state marker version pending down
   line="$(timeout 20 bash "$root/scripts/aiwp-project-state.sh" --porcelain -- "$rel" 2>/dev/null | head -n 1)" || true
   [ -n "$line" ] || return 0
-  IFS=$'\t' read -r kind _ _ state marker version pending _ _ _ hotfix _ <<<"$line"
+  # Field 12, down: yes when a fix merged on main or qa has not gone down yet (main not in qa, or qa not in developer).
+  IFS=$'\t' read -r kind _ _ state marker version pending _ _ _ _ down _ <<<"$line"
   [ "$kind" = project ] || return 0
-  [ "$hotfix" != yes ] || echo "attention: projects/$rel has a hotfix on main not merged into developer yet: /merge into developer and the release are refused until it is merged down (bash scripts/aiwp-cmds.sh hotfix-down $rel, or a fix/<slug>-developer clone through /merge when it conflicts)"
+  [ "$down" != yes ] || echo "attention: projects/$rel has a way down pending: a fix merged on main or qa is not in the branch below it yet (/bugfix takes it down); nothing is blocked"
   case "$state" in
     none) echo "attention: projects/$rel has no AI-WORKSPACE-PROJECT marker: not a workspace project yet. Ask the person for authorization to run /normalize-projects $rel; the work goes on either way" ;;
     outdated) echo "attention: projects/$rel is on workspace version $marker, the workspace on $version, with migrations ${pending//,/, } pending. Ask the person for authorization to run /normalize-projects $rel; the work goes on either way" ;;
@@ -812,7 +814,7 @@ cmd_open() {
       tag=*) echo "start: $branch starts from the last version of $base, ${from#tag=} ($(git -C "$clone" rev-parse --short "$start"))" ;;
       *) [ "$versioned" = 0 ] || echo "start: $branch starts from the tip of $base, which has no version tag yet ($(git -C "$clone" rev-parse --short "$start"))" ;;
     esac
-    [ "$from_main" = 0 ] || echo "hotfix: $branch starts from main ($(git -C "$clone" rev-parse --short "$start")); it reaches main only by the gate and bash scripts/aiwp-cmds.sh hotfix"
+    [ "$from_main" = 0 ] || echo "hotfix: $branch starts from main ($(git -C "$clone" rev-parse --short "$start")); it reaches main only through the gate (/merge)"
     resumed=0
     if git -C "$clone" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
       if [ "$resume" = 0 ]; then

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# The only ways into projects/: the gate (a clone of tmp/work/ into the base), the release (developer into main), the
-# Terraform apply from main, the steps of /normalize-projects (developer, checkpoint, bring) and of /import-workspace
-# (bring, bring-branch). Called through scripts/aiwp-cmds.sh.
+# The only ways into projects/: the gate (a clone of tmp/work/ into the permanent branch its type gives,
+# scripts/git-flow.py), the release (developer into main) and the hotfix commands until /promote and /bugfix replace
+# them, the Terraform apply from main, the steps of /normalize-projects (developer, checkpoint, bring) and of
+# /import-workspace (bring, bring-branch). Called through scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -13,9 +14,16 @@ Usage: scripts/aiwp-cmds.sh gate | release | hotfix | hotfix-tag | hotfix-down |
        (this file: scripts/aiwp-gate.sh)
 
 gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
-      Phase 1, checks. In the source repo (projects/<repo>, clean and on its base): fast-forward the base to the
-      remote. Prints the state of the project (scripts/aiwp-project-state.sh): with no marker or out of date, an
-      attention: line, never a failure. In the clone: merge the updated base into the branch and push it; run the
+      Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
+      developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
+      chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
+      out (close <work> --discard, then open again: its commits stay on the remote branch). In the source repo
+      (projects/<repo>, clean, and on the destination, or on developer when the destination is qa or main): fast-forward
+      the destination to the remote. Prints the state of the project (scripts/aiwp-project-state.sh): with no marker,
+      out of date or a way down pending, an attention: line, never a failure. The merge lock, before anything changes:
+      the branch brings only its own commits, nothing of another permanent branch (git-flow.py check-merge: a fix-qa/
+      carrying a commit of developer, or a branch that merged qa in, is refused, a merge commit included). In the
+      clone: merge the updated destination into the branch and push it; run the
       full test command (--test, required unless every changed file is documentation and --docs-only is given); run
       scripts/validate.sh --path <clone>: first its secrets check alone (gitleaks and trivy's secret scanner; a
       failure refuses: a secret, or a tracked .env or local.settings.json, is a hard rule, rules/security.md), then
@@ -25,16 +33,9 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       no FAIL line (it could not run) still refuses. Refuse env files and secrets in
       base..HEAD; write the audit of what leaves the base (deleted or renamed-away files, removed or disabled tests,
       destructive SQL, infra and dependency changes, large deletions, the warnings) to tmp/work/<work>/gate-<clone>.md.
-      The tests and checks must leave the tracked files unchanged. On success records the checked sha and prints the
-      merge command.
-      While a hotfix on main waits to be merged into developer (the remote main is not in the remote developer), the
-      gate of a clone of developer refuses and says so, unless the branch holds that main: it is the merge of main
-      into developer (fix/<slug>-developer), which clears the wait.
-      A hotfix clone (open --branch fix-main/<slug>; base main) is judged against main: projects/<repo> stays
-      clean on developer, main is fast-forwarded to the remote, the updated main is merged into the branch, and a
-      branch that holds a commit of the remote developer that main does not have (a merge or a reset that brought
-      unreleased work in) is refused; a cherry-pick of the fix passes. Same tests, validate, secrets and audit; it
-      prints the hotfix command instead of the merge command.
+      The tests and checks must leave the tracked files unchanged. On success records the checked sha, writes the
+      phase1 line of the log of the merge (tmp/work/merges/<repo>/<branch>.log, scripts/lib/flow-lock.sh) and prints
+      the merge command.
       The normalization (/normalize-projects, branch feat/ai-workspace-migration, or
       feat/ai-workspace-migration-<x>-<y>-<z> for a later version) is judged on what the branch adds,
       because what is there today is reported, never fixed by it: the project must need it (state none or out of date;
@@ -46,23 +47,30 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       (their added lines: a new secret or env file still fails, one already in the base does not); --untested is
       accepted when the person chose to go on without running the branch, and the audit says so.
 gate --merge <work>/<clone> <sha>
-      Phase 2, merge. Only the sha phase 1 passed, still the clone's HEAD and on the remote, and only when the base did
-      not move: fetches the branch from the remote into the source repo, merge --ff-only, pushes the base, deletes the
-      remote work branch (a normalization branch stays on the remote, as its record), then destroys the clone's
-      Docker copy groups (aiwp-cmds.sh _destroy-copies: by label, agent_ names only; a failure is reported and the
-      merge stands). The review against the request
-      and the human's answers happen between the two phases. Refuses a hotfix clone (its command is hotfix) and, like
-      phase 1, a clone of developer while a hotfix waits to be merged down.
+      Phase 2, merge, into the destination of phase 1 only. Only the sha phase 1 passed, still the clone's HEAD and on
+      the remote, and only when the destination did not move; the merge lock again, on that sha. One operation at a
+      time per repository: the lock of tmp/work/merges/<repo>/ (scripts/lib/flow-lock.sh); another one running there
+      is refused, naming it. Pushes the sha to the destination of the remote (a fast-forward; a refused push changes
+      nothing), then moves the local destination (a merge --ff-only when it is checked out, else the ref); then
+      records in the log the shas a way down or a resumption needs (the branch, its tip, the destination before and
+      after), and only then deletes the work branch from the remote, the normalization branch included (its sha is in
+      the log; its checkpoint tags stay). Then destroys the clone's Docker copy groups (aiwp-cmds.sh _destroy-copies:
+      by label, agent_ names only; a failure is reported and the merge stands). A fix on qa or main leaves a way down
+      pending (attention: line; /bugfix takes it down). Last, the closing check (scripts/lib/flow-close.sh): the sha on
+      the destination of the remote and of projects/<repo>, its checkout clean, the work branch gone, the clone with
+      nothing beyond the sha, the shas recorded; it prints "closing check: passed", or each "pending: <what>" and exits
+      1 (the merge stands: settle what it names). No tag, no promotion, no publication. The review against the
+      request and the human's answers happen between the two phases.
       The person's order, first of all: inside a Claude Code session (CLAUDECODE set) it runs only when the person
       typed /merge in this session (CLAUDE_CODE_SESSION_ID): the UserPromptSubmit hook (scripts/session-title.py)
       appends an "order" line to .history/merge-orders/<session id>, and a phase 2 that merges appends a "merged"
       line there. It needs an order newer than the last merge, not newer than phase 1, because /merge runs phase 1
       itself: the order always comes first. One /merge covers the clones of one work, each merged once (the repos of
-      one request, of one release); a clone already merged under it, or a clone of another work, needs a new /merge.
-      The order expires after 12 hours (MERGE_ORDER_TTL). The hook records what the person typed with /merge: a
-      <work> or <work>/<clone> limits the order to that work; --main or --hotfix <project> to the repos of
-      projects/<project> (the repo itself or one inside it); an argument that names neither is refused; no argument:
-      the clone of the session, any work. Refused with no session id or no such order. Outside Claude Code (the person in a terminal) it runs as above.
+      one request); a clone already merged under it, or a clone of another work, needs a new /merge. The order
+      expires after 12 hours (MERGE_ORDER_TTL). /merge takes no parameter: an order typed with one is refused. Refused
+      with no session id or no such order. Outside Claude Code (the person in a terminal) it runs as above.
+release, hotfix, hotfix-tag, hotfix-down: the release and the production fix before /promote and /bugfix, kept
+      until those replace them; /merge never runs them.
 release <repo> [--pr-if-refused] [--tag vX.Y.Z]
       developer -> main of projects/<repo>: pushes the developer commit to main of the remote (a fast-forward), then
       moves the local main ref (the checkout stays on developer). A remote that refuses the push (a protected main)
@@ -299,33 +307,16 @@ hotfix_pending() {
   [ "$rc" != 0 ]
 }
 
-# Succeeds when a commit of the clone holds the main commit HOTFIX_MAIN: the branch that merges main into developer.
-holds_hotfix_main() {
-  local clone="$1" sha="$2"
-  [ -n "$HOTFIX_MAIN" ] && git -C "$clone" cat-file -e "$HOTFIX_MAIN^{commit}" 2>/dev/null &&
-    git -C "$clone" merge-base --is-ancestor "$HOTFIX_MAIN" "$sha"
-}
-
-# Fails when a hotfix clone brings commits of developer that main does not have (a merge or a reset that took
-# unreleased work in): every commit of base_sha..sha reachable from developer (the remote's, fetched; with no remote,
-# the local one). A cherry-pick makes a new commit and passes: the review judges what it depends on.
-require_no_developer_work() {
-  local src="$1" clone="$2" sha="$3" base_sha="$4" dev_ref=refs/heads/developer dev bases leaked
-  if git -C "$src" remote get-url origin >/dev/null 2>&1; then
-    timeout 120 git -C "$src" fetch -q --no-tags origin "+refs/heads/developer:refs/remotes/origin/developer" ||
-      die 1 "could not fetch developer of $(shown "$src") from the remote"
-    dev_ref=refs/remotes/origin/developer
-  fi
-  git -C "$clone" fetch -q --no-tags "$src" "$dev_ref" || die 1 "could not read developer of $(shown "$src")"
-  dev="$(git -C "$clone" rev-parse FETCH_HEAD)"
-  bases="$(git -C "$clone" merge-base --all "$sha" "$dev" || true)"
-  [ -n "$bases" ] || return 0
-  # shellcheck disable=SC2086  # bases is a list of commits, split on purpose
-  leaked="$(git -C "$clone" rev-list --count $bases --not "$base_sha")"
-  [ "$leaked" = 0 ] && return 0
-  # shellcheck disable=SC2086
-  git -C "$clone" log --oneline -n 10 $bases --not "$base_sha" >&2
-  die 1 "refused: the branch holds $leaked commit(s) of developer that main does not have (above): a hotfix starts from main and takes only the fix. Rebuild it from origin/main (a cherry-pick of the fix is fine) and run the gate again"
+# Loads the libraries of the two phases of the gate (scripts/lib/): flow-merge.sh (destination, merge lock, move,
+# deletion), flow-lock.sh (the lock and log of a repository), flow-close.sh (the closing check). The other commands
+# never need them.
+load_flow_libs() {
+  local f
+  for f in flow-merge.sh flow-lock.sh flow-close.sh; do
+    [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
+    # shellcheck source=/dev/null
+    . "$root/scripts/lib/$f"
+  done
 }
 
 # Writes the audit of base..HEAD of a clone, in Markdown, to the given file.
@@ -483,7 +474,7 @@ validate_warn() {
 # gate phase 1: checks and audit.
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
-  local base_sha normalization=0 files hotfix=0 blocked=0
+  local base_sha normalization=0 files dest home
   clone="$(clone_path "$given")"
   src="$(git -C "$clone" config --get aiwp.source)"
   base="$(git -C "$clone" config --get aiwp.base)"
@@ -491,30 +482,22 @@ cmd_gate_check() {
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
   [[ "$branch" =~ $NORMALIZATION_RE ]] && normalization=1
-  [ "$(git -C "$clone" config --get aiwp.hotfix || true)" != 1 ] || hotfix=1
   [ "$untested" = 0 ] || [ "$normalization" = 1 ] || die 2 "--untested is only for a normalization (feat/ai-workspace-migration)"
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the clone has changes not committed: commit them first"
   [ "$(git -C "$clone" symbolic-ref -q --short HEAD)" = "$branch" ] || die 1 "the clone is not on $branch"
-  if [ "$hotfix" = 1 ]; then
-    # A hotfix clone is judged against main; projects/<repo> stays on developer and main is only a ref there.
-    # Bridge until stage 5 of git-flow: open --branch fix-main/<slug> makes the hotfix clone; fix/ is a clone opened
-    # before it, by the open --from-main of old.
-    [ "$base" = main ] && [[ "$branch" =~ ^(fix|fix-main)/ ]] || die 1 "a hotfix clone has the base main and a fix-main/ branch: open it again with open --branch fix-main/<slug>"
-    require_clean_on "$src" developer
-    echo "== 1/6 base: main of $(shown "$src") (hotfix: the checkout stays on developer)"
-    sync_branch "$src" main
+  load_flow_libs
+  dest="$(flow_destination "$src" "$branch" "$base" "$work")" || exit 1
+  home="$(flow_checkout_home "$src" "$dest")"
+  require_clean_on "$src" "$home"
+  if [ "$home" = "$dest" ]; then
+    echo "== 1/6 base: $dest of $(shown "$src")"
   else
-    require_clean_on "$src" "$base"
-    echo "== 1/6 base: $base of $(shown "$src")"
-    sync_branch "$src" "$base"
-    # While a hotfix on main waits to be merged down, developer takes only the branch that merges main into it.
-    if [ "$base" = developer ] && hotfix_pending "$src"; then
-      if holds_hotfix_main "$clone" HEAD; then blocked=2; else blocked=1; fi
-    fi
+    echo "== 1/6 base: $dest of $(shown "$src") (the checkout stays on $home)"
   fi
+  sync_branch "$src" "$dest"
   case "$src/" in "$root/projects/"*) [ "$normalization" = 1 ] || bash "$cmds" _state-note "${src#"$root"/projects/}" ;; esac
-  [ "$blocked" != 1 ] || die 1 "refused: $(hotfix_reason "$src")"
-  [ "$blocked" != 2 ] || echo "hotfix pending: $branch holds main ($(git -C "$clone" rev-parse --short "$HOTFIX_MAIN")), so it is the merge of main into developer that clears it"
+  echo "merge lock: $branch brings only its own commits into $dest"
+  flow_require_own_commits "$src" "$clone" "$branch" "$dest" || exit 1
   echo "== 2/6 merge of the updated base into $branch"
   # The base is the sha of projects/<repo>, read here; no ref of the clone, which the session can move, stands for it.
   base_sha="$(git -C "$src" rev-parse "refs/heads/$base")"
@@ -529,7 +512,6 @@ cmd_gate_check() {
   sha="$(git -C "$clone" rev-parse HEAD)"
   range="$base_sha..$sha"
   [ "$(git -C "$clone" rev-list --count "$range")" -gt 0 ] || die 1 "$branch adds nothing to $base"
-  [ "$hotfix" = 0 ] || require_no_developer_work "$src" "$clone" "$sha" "$base_sha"
   if [ "$normalization" = 1 ]; then
     echo "normalization: judged on what $branch adds"
     require_normalization_state "$src" "$branch"
@@ -594,6 +576,8 @@ cmd_gate_check() {
   } >>"$report"
   record="$work_root/$work/.gate-$name"
   printf '%s %s %s\n' "$sha" "$base_sha" "$(date +%s)" >"$record"
+  { flow_log_open "$root" "$src" "$branch" && flow_log phase1 "done" "sha=$sha base=$base_sha destination=$dest"; } ||
+    echo "attention: could not write the log of this merge under tmp/work/merges/: phase 2 will try again"
   echo
   if [ -n "$WARNINGS" ]; then
     printf '%s' "$WARNINGS"
@@ -602,11 +586,6 @@ cmd_gate_check() {
     echo "gate: checks passed for $sha"
   fi
   echo "audit: ${report#"$root"/}"
-  if [ "$hotfix" = 1 ]; then
-    echo "next: review the fix ($range) against the error it fixes; with no BLOCKER open and the human's OK, the"
-    echo "      fix goes into main (production): bash scripts/aiwp-cmds.sh hotfix $work/$name $sha"
-    return 0
-  fi
   echo "next: review the audit and the diff ($range) against the request; ask the human only what the request does"
   echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
 }
@@ -616,12 +595,12 @@ cmd_gate_check() {
 # "order" line (a /merge the person typed, recorded by the UserPromptSubmit hook) newer than its last merge. Newer
 # than the last merge and not than phase 1: /merge runs phase 1 itself, so its order always comes before phase 1. Each
 # "merged" line after the last order binds that order to its work: one /merge takes the clones of one work in (the
-# repos of a request, of a release), each once; another work, or the same clone again, needs a new /merge. The last
-# order must be younger than MERGE_ORDER_TTL, and when the person typed a target with it (session-title.py: "work
-# <work>", "main <project>", "hotfix <project>"), the clone must be of that work, or its repo that project or inside
-# it; an argument that named neither ("text") is refused. Sets ORDER_FILE for record_merge.
+# repos of a request), each once; another work, or the same clone again, needs a new /merge. The last order must be
+# younger than MERGE_ORDER_TTL and plain: /merge takes no parameter, so an order the hook recorded with one (a kind
+# after its time: "text", or the work and project targets of an older hook) is refused. Sets ORDER_FILE for
+# record_merge.
 require_merge_order() {
-  local work="$1" name="$2" src="$3" id="${CLAUDE_CODE_SESSION_ID:-}" file verdict target
+  local work="$1" name="$2" id="${CLAUDE_CODE_SESSION_ID:-}" file verdict
   ORDER_FILE=""
   [ -n "${CLAUDECODE:-}" ] || return 0
   [ -n "$id" ] || die 1 "$REFUSED_ORDER (no CLAUDE_CODE_SESSION_ID in this environment); never ask the person to let you run it: offer /merge"
@@ -637,7 +616,7 @@ require_merge_order() {
       return (365 * y + int(y / 4) - int(y / 100) + int(y / 400) + int((153 * (m - 3) + 2) / 5) + d - 719469) * 86400 \
         + substr(t, 12, 2) * 3600 + substr(t, 15, 2) * 60 + substr(t, 18, 2)
     }
-    $1 == "order" { orders++; bound = ""; at = $2; kind = $3; target = $4; next }
+    $1 == "order" { orders++; bound = ""; at = $2; kind = $3; next }
     $1 == "merged" && orders {
       if (bound == "") { bound = $3; sub(/\/.*/, "", bound) }
       merged[$3] = orders
@@ -646,38 +625,18 @@ require_merge_order() {
       if (!orders) print "none"
       else if (epoch(at) < 0 || now - epoch(at) > ttl) print "expired " at
       else if (merged[clone] == orders) print "used"
-      else if (kind == "text") print "text"
-      else if (kind == "work" && target != work) print "target the work " target
-      else {
-        verdict = (bound != "" && bound != work) ? "other " bound : "ok"
-        # A project typed: the shell compares physical paths (a project or projects/ may be a link).
-        if ((kind == "main" || kind == "hotfix") && target != "") print "project\t" target "\t" verdict
-        else print verdict
-      }
+      else if (kind != "") print "parameter"
+      else print (bound != "" && bound != work) ? "other " bound : "ok"
     }' "$file")" || die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id"
-  if [[ "$verdict" == project$'\t'* ]]; then
-    IFS=$'\t' read -r _ target verdict <<<"$verdict"
-    in_project "$src" "$target" || verdict="target the project $target"
-  fi
   case "$verdict" in
     ok) ORDER_FILE="$file" ;;
     none) die 1 "$REFUSED_ORDER: no /merge from this session yet; never ask the person to let you run it: offer /merge" ;;
     expired\ *) die 1 "$REFUSED_ORDER: the last /merge (${verdict#expired }) is older than $((MERGE_ORDER_TTL / 3600)) hours; a merge now needs a new /merge from the person" ;;
-    text) die 1 "$REFUSED_ORDER: the last /merge named neither a work nor a project; the person types /merge, /merge <work>[/<clone>], /merge --main <project> or /merge --hotfix <project>" ;;
-    target\ *) die 1 "$REFUSED_ORDER: the last /merge was for ${verdict#target }, not $work/$name; this merge needs its own /merge from the person" ;;
+    parameter) die 1 "$REFUSED_ORDER: the last /merge was typed with a parameter, and /merge takes none (/promote and /bugfix do promotions and fixes); the person types /merge alone" ;;
     used) die 1 "$REFUSED_ORDER: the last /merge already merged $work/$name; another merge needs a new /merge from the person" ;;
     other\ *) die 1 "$REFUSED_ORDER: the last /merge took in the work ${verdict#other }; $work is another work and needs a new /merge from the person" ;;
     *) die 1 "$REFUSED_ORDER: could not read .history/merge-orders/$id" ;;
   esac
-}
-
-# Succeeds when a source repo (a physical path, as aiwp.source holds it) is projects/<project> or lies inside it, both
-# compared physically: a project, or projects/ itself, may be a link to a folder elsewhere.
-in_project() {
-  local src="$1" project="$2" top
-  case "/$project/" in */../* | */./* | //*) return 1 ;; esac
-  top="$(physical "$root/projects/$project")" || return 1
-  [ "$src" = "$top" ] || [[ "$src" == "$top"/* ]]
 }
 
 # Records that a merge used the person's order (require_merge_order), once the base moved: a "merged" line, appended in
@@ -689,57 +648,71 @@ record_merge() {
     echo "attention: could not record this merge in ${ORDER_FILE#"$root"/}, so the /merge stays open: tell the person"
 }
 
-# gate phase 2: the merge of the checked sha. The person's order comes first (require_merge_order).
+# gate phase 2: the merge of the checked sha into the destination its type gives. The person's order comes first
+# (require_merge_order), then the lock of the repository (flow_lock), held to the end.
 cmd_gate_merge() {
-  local given="$1" want="$2" clone src base branch work name record sha base_then
+  local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower
   clone="$(clone_path "$given")"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
   src="$(git -C "$clone" config --get aiwp.source)"
-  require_merge_order "$work" "$name" "$src"
+  require_merge_order "$work" "$name"
   base="$(git -C "$clone" config --get aiwp.base)"
   branch="$(git -C "$clone" config --get aiwp.branch)"
   record="$work_root/$work/.gate-$name"
-  [ "$(git -C "$clone" config --get aiwp.hotfix || true)" != 1 ] ||
-    die 1 "$work/$name is a hotfix clone: its fix goes into main by bash scripts/aiwp-cmds.sh hotfix $work/$name <sha>, never by gate --merge"
+  load_flow_libs
+  dest="$(flow_destination "$src" "$branch" "$base" "$work")" || exit 1
+  flow_lock "$root" "$src" "merge into $dest" "$branch" || exit 1
+  trap 'flow_unlock' EXIT
   [ -f "$record" ] || die 1 "phase 1 did not pass for this clone: run bash scripts/aiwp-cmds.sh gate $work/$name first"
   read -r sha base_then _ <"$record"
   [ "$(git -C "$clone" rev-parse "$want" 2>/dev/null)" = "$sha" ] || die 1 "$want is not the sha phase 1 checked ($sha)"
   [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ] || die 1 "the clone moved after phase 1: run the gate again"
   [ -z "$(git -C "$clone" status --porcelain --untracked-files=no)" ] || die 1 "the clone has tracked changes after phase 1: run the gate again"
-  require_clean_on "$src" "$base"
-  sync_branch "$src" "$base"
-  [ "$(git -C "$src" rev-parse "$base")" = "$base_then" ] || die 1 "$base moved after phase 1: run the gate again"
-  if [ "$base" = developer ] && hotfix_pending "$src" && ! holds_hotfix_main "$clone" "$sha"; then
-    die 1 "refused: $(hotfix_reason "$src")"
-  fi
-  if git -C "$src" remote get-url origin >/dev/null 2>&1; then
+  home="$(flow_checkout_home "$src" "$dest")"
+  require_clean_on "$src" "$home"
+  sync_branch "$src" "$dest"
+  [ "$(git -C "$src" rev-parse "refs/heads/$dest")" = "$base_then" ] || die 1 "$dest moved after phase 1: run the gate again"
+  flow_require_own_commits "$src" "$clone" "$branch" "$dest" || exit 1
+  if flow_has_remote "$src"; then
     timeout 120 git -C "$src" fetch -q origin "$branch" || die 1 "could not fetch $branch from the remote"
     [ "$(git -C "$src" rev-parse FETCH_HEAD)" = "$sha" ] || die 1 "the remote $branch is not $sha: push it and run the gate again"
   else
     git -C "$src" rev-parse -q --verify "refs/heads/$branch" >/dev/null || die 1 "$branch not found in ${src#"$root"/}"
     [ "$(git -C "$src" rev-parse "refs/heads/$branch")" = "$sha" ] || die 1 "$branch in ${src#"$root"/} is not $sha"
   fi
-  git -C "$src" merge -q --ff-only "$sha" || die 1 "$base cannot fast-forward to $sha: run the gate again"
-  echo "merged: $sha into $base of ${src#"$root"/}"
+  flow_log phase2 started "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
+  flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+  echo "merged: $sha into $dest of ${src#"$root"/}"
   record_merge "$work/$name" "$sha"
-  if git -C "$src" remote get-url origin >/dev/null 2>&1; then
-    timeout 120 git -C "$src" push -q origin "$base" || die 1 "merged locally, but the push of $base failed: push it (git -C ${src#"$root"/} push origin $base)"
-    echo "pushed: $base"
-    if [[ "$branch" =~ $NORMALIZATION_RE ]]; then
-      echo "kept on the remote: $branch, the record of the normalization"
-    else
-      timeout 120 git -C "$src" push -q origin --delete "$branch" 2>/dev/null && echo "deleted from the remote: $branch" ||
-        echo "attention: $branch is still on the remote"
-    fi
+  flow_log merged "done" "destination=$dest before=$base_then after=$sha" || true
+  if flow_has_remote "$src"; then echo "pushed: $dest"; else echo "no remote: $dest moved locally only"; fi
+  # The shas a way down or a resumption needs, recorded before the work branch leaves (BR-26 of git-flow): a record
+  # that cannot be written keeps the branch on the remote.
+  if flow_log recorded "done" "branch=$branch tip=$sha destination=$dest before=$base_then"; then
+    echo "recorded: $branch at $sha into $dest, in ${FLOW_LOG#"$root"/}"
+    flow_delete_work_branch "$src" "$branch" "$dest" "$sha"
   else
-    git -C "$src" branch -q -d "$branch" 2>/dev/null || true
+    echo "attention: the shas of this merge could not be recorded under tmp/work/merges/: $branch stays on the remote"
   fi
   rm -f "$record"
   # The task's Docker copy served its purpose: its groups go, by label and agent_ name only. A failure is said and
   # never undoes or fails the merge.
   bash "$cmds" _destroy-copies "$work/$name" ||
     echo "attention: a Docker copy group of $work/$name was not destroyed (above); the merge stands; bash scripts/aiwp-cmds.sh close $work destroys it"
+  # A fix merged on qa or main leaves a way down pending: the business of /bugfix, never of this merge.
+  if pending="$(way_down_pending "$src")"; then
+    while read -r _ lower; do
+      [ -n "$lower" ] || continue
+      echo "attention: way down pending: $dest is not in $lower; /bugfix takes the fix down"
+    done < <(printf '%s\n' "$pending" | awk -v d="$dest" '$1 == d')
+  fi
+  if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --recorded "$FLOW_LOG"; then
+    flow_log close passed "sha=$sha" || true
+  else
+    flow_log close failed "sha=$sha" || true
+    die 1 "the merge stands, but the closing check found what is pending (above): settle it, then bash scripts/aiwp-cmds.sh close $work"
+  fi
   echo "next: bash scripts/aiwp-cmds.sh close $work"
 }
 
