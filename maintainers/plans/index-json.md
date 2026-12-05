@@ -224,7 +224,7 @@ Comuns a todo item:
 Dos requests: `ready`, `type` (os tipos do Conventional Commits do repositório mais `security`, que propõe o prefixo
 `fix/`), `round`, `after`, `notWith`, `branch` (em `doing`; está no remoto), `plan`, `repos` (no produto) e
 `steps`. Dos planos: `request` (em `promoted`). Do arquivo: os campos que o item tinha, mais `archived` e, em
-`dropped`, `reason`, `by` e `from`.
+`dropped`, `from` e, opcionais, `reason` e `by`.
 
 Fora do índice: o caminho do clone (`tmp/work/...`), que é estado local; o `list` e os `--status` o cruzam na hora com
 o `status` de `caw-work.sh` (no produto, `aiwp-cmds.sh`). O hash do commit de cada movimento e a data do push, que o
@@ -441,15 +441,16 @@ move. Cada dado diz de onde vem.
 
 ### Descartar: `--drop`
 
-- `/draft-prompt --drop <name> [motivo]` para um plano e `/request --drop <name> [motivo]` para um request, com
-  `--by <name>` quando foi absorvido ou substituído. Sem motivo, a skill o pergunta uma vez, em uma linha.
+- `/draft-prompt --drop <name> [motivo] [--by <name>]` para um plano e `/request --drop <name> [motivo] [--by <name>]`
+  para um request. O motivo e o `--by` (absorvido ou substituído por outro) são opcionais; a skill não pergunta nada.
 - Um commit de transição em `developer` (D-13): o arquivo vai para `archive/dropped/` e a entrada para o índice do
-  arquivo, com `reason`, `by` e `from`.
+  arquivo, com `from` e, quando dados, `reason` e `by`.
 - Pode: um plano em `planning`; um request em `to-do`. Recusa: um request em `doing` com o clone aberto (antes o
   `close --discard`: um drop nunca apaga o trabalho de outra sessão); um request em `dev`, `qa` ou `main` (o código já
   entrou); um plano `promoted` (vai ao arquivo pelo `/archive`).
-- Antes de mover, mostra quem tem o item em `after` ou `notWith`. Com `--by`, as referências passam para o substituto
-  no mesmo commit; sem `--by`, uma `required` de um request vivo bloqueia o drop até o dono decidir.
+- Nunca bloqueia por dependentes. Mostra quem tem o item em `after` ou `notWith`: com `--by`, as referências passam
+  para o substituto no mesmo commit; sem `--by`, ficam, e um request com uma `required` no descartado fica fora do
+  `next` até o dono mudá-lo (um descartado nunca satisfaz uma `required`).
 
 ### Migração
 
@@ -600,7 +601,7 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   sessão em atividade, com o percentual pelo esforço feito e o que falta, o tempo em execução e a previsão para o que
   falta, pelo `history` com data e hora.
 - **D-26.** (2026-12-05) `/draft-prompt --drop <name>` e `/request --drop <name>` descartam um plano ou um request
-  por um commit de transição.
+  por um commit de transição; o motivo e o `--by` são opcionais, e a skill não pergunta nada.
 
 ## Decisões assumidas (o dono pode reverter)
 
