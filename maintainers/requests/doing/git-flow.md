@@ -361,3 +361,17 @@ The subagents of each step run with the step's effort, passed in the call.
 - Next: stage 2a (effort high), from its pty test of `!` and `PreToolUse` and of `CLAUDE_ENV_FILE`; then 2b, 3 and 4a
   in parallel on disjoint paths; 4b, 4c, 5, 6; 7 and 8 in parallel; one `/caw-merge` at the end. Merge
   `origin/developer` into the branch (with `-m`) before each stage's tests; `session-names` changes the same files.
+
+## Stopped — 2026-12-05
+
+- Done: stage 2a (`59b67bc`): `workspace/scripts/git-flow.json` and `git-flow.py` (the CLI: `type`, `base`, `start`,
+  `check-create`, `check-commit`, `check-merge`, `check-ref`, `table`), the creation lock in `open` (`--from-main` gives
+  way to `--branch fix-main/<slug>`, with a bridge `aiwp.hotfix 1` until stage 5), the `pre-commit` lock, the `pre-push`
+  that lets a session push only its own branch; the flow locks step aside outside a session and with
+  `GIT_GATE_OVERRIDE=human`. The pty test (plan, section 8): `!` fires no `PreToolUse` and runs with `CLAUDECODE=1`;
+  `CLAUDE_ENV_FILE` holds on startup, clear and resume: E-4 option (1).
+- Carried to the next stages: 2b denies `--no-verify` on commit and push in a session and fixes the `--from-main`
+  string of `tests/test_guard_bash.py:457`; 3 covers a merge commit (no `pre-commit` runs) by the merge lock, and phase 1
+  of the gate for a `fix-qa/` clone (base `qa`), with 5.
+- Next: 2b, 3 and 4a in parallel on disjoint paths (effort high); then 4b, 4c, 5, 6; 7 and 8 in parallel; one
+  `/caw-merge` at the end. Merge `origin/developer` (with `-m`) before each stage's tests.
