@@ -796,7 +796,7 @@ GATE_HINT = (
 TARGET_SUBS = {'push', 'fetch', 'pull', 'clone', 'init', 'remote', 'worktree', 'submodule', 'config', 'bundle'}
 TF_CHANGES = {'apply', 'destroy', 'import', 'taint', 'untaint', 'force-unlock', 'refresh', 'test'}
 TF_STATE_CHANGES = {'rm', 'mv', 'push', 'replace-provider'}
-AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh')
+AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh', 'aiwp-flow.sh')
 DATA_FILE = re.compile(r'(^|/)\.data(/|$)|\.(db|sqlite3?|mdf|ldf)$')
 
 

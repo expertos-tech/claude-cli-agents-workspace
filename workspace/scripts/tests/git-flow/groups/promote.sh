@@ -1,0 +1,438 @@
+# shellcheck shell=bash
+# The group "promote" of scripts/tests/git-flow/test-git-flow.sh, sourced by it (its helpers: run, has, hasnt, rc_is,
+# rc_not, eq, check, in_session, outside; and merge_fixture, merge_gate, merge_order of the group "merge"): /promote qa
+# (scripts/aiwp-flow.sh promote, through scripts/aiwp-cmds.sh) in a throwaway workspace of three projects, each repo
+# with a bare remote of the test: billing-sdk (a plain repo, unchanged since v1.0.0), acme (a root repo holding
+# acme/billing-api, which depends on the SDK by its package.json) and globex (a plain folder holding globex/shop-web).
+# Nothing is published: the remotes are folders, the tests are commands of the test.
+# Run: bash scripts/tests/git-flow/test-git-flow.sh --group promote
+# check takes the status of the test right before it, and OUT and RC are read by the helpers of the suite: SC2319 and
+# SC2034 do not apply.
+# shellcheck disable=SC2319,SC2034
+
+PSESSION="sess-promote"
+
+# A repo of projects/<1> with its bare remote $BASE/remotes.$CURRENT/<1 with / as ->.git: main, qa and developer at
+# v1.0.0 (its CHANGELOG.md with the final section [1.0.0]), then on developer the commits of the extra file <2> with
+# the Unreleased entry <3> (none: developer stays at qa). The checkout stays on developer.
+promote_repo() { # path, file, entry ("### Added|- Login.")
+  local p="$R/projects/$1" remote
+  remote="$(promote_remote "$1")"
+  mkdir -p "$p"
+  git init -q --bare -b main "$remote"
+  git init -q -b main "$p"
+  printf '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- First release.\n' >"$p/CHANGELOG.md"
+  [ ! -f "$p/.gitignore.pending" ] || mv "$p/.gitignore.pending" "$p/.gitignore"
+  git -C "$p" add -A
+  git -C "$p" commit -q -m "feat: first release"
+  git -C "$p" tag -a -m v1.0.0 v1.0.0
+  git -C "$p" branch -q qa
+  git -C "$p" switch -q -c developer
+  if [ -n "${2:-}" ]; then
+    printf '%s\n' "$2" >"$p/$2"
+    python3 - "$p/CHANGELOG.md" "${3%%|*}" "${3#*|}" <<'PY'
+import sys
+path, category, entry = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+text = text.replace('## [Unreleased]\n', f'## [Unreleased]\n\n{category}\n\n{entry}\n', 1)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+    git -C "$p" add -A
+    git -C "$p" commit -q -m "feat: $2"
+  fi
+  git -C "$p" remote add origin "$remote"
+  git -C "$p" push -q origin main qa developer v1.0.0
+  git -C "$p" fetch -q origin
+}
+promote_remote() { echo "$BASE/remotes.$CURRENT/${1//\//-}.git"; }
+
+# The workspace: the scripts of the promotion and the three projects.
+promote_fixture() {
+  R="$BASE/ws.$CURRENT"
+  rm -rf "$R" "$BASE/remotes.$CURRENT" "$BASE/tests.$CURRENT.log"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$BASE/remotes.$CURRENT"
+  cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" \
+    "$SCRIPTS/flow-projects.py" "$SCRIPTS/flow-deps.py" "$SCRIPTS/flow-version.py" "$SCRIPTS/flow-promote.py" "$R/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" \
+    "$SCRIPTS/lib/flow-tag.sh" "$R/scripts/lib/"
+  mkdir -p "$R/projects/billing-sdk"
+  printf '{"name": "@acme/billing-sdk", "version": "1.0.0"}\n' >"$R/projects/billing-sdk/package.json"
+  promote_repo billing-sdk
+  mkdir -p "$R/projects/acme"
+  printf 'billing-api/\n' >"$R/projects/acme/.gitignore.pending"
+  promote_repo acme
+  mkdir -p "$R/projects/acme/billing-api"
+  printf '{"name": "billing-api", "dependencies": {"@acme/billing-sdk": "^1.0.0"}}\n' >"$R/projects/acme/billing-api/package.json"
+  promote_repo acme/billing-api login.txt "### Added|- Login with a one-time code."
+  promote_repo globex/shop-web cart.txt "### Fixed|- The cart keeps its items."
+}
+
+# aiwp-cmds.sh promote as the session runs it; output in OUT, status in RC.
+promote() {
+  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID="$PSESSION" bash "$R/scripts/aiwp-cmds.sh" promote "$@" 2>&1)"
+  RC=$?
+}
+# The person's /promote <environment> in that session, as the UserPromptSubmit hook records it.
+promote_order() {
+  mkdir -p "$R/.history/merge-orders/promote"
+  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${1:-qa}" >>"$R/.history/merge-orders/promote/$PSESSION"
+}
+# The test command of a repo: records the commit it ran on, and needs the file the repo adds.
+promote_test() { # repo, file
+  printf '%s=git rev-parse HEAD >>%s && test -f %s' "$1" "$BASE/tests.$CURRENT.log" "${2:-CHANGELOG.md}"
+}
+promote_all() {
+  promote qa acme globex --test "$(promote_test acme/billing-api login.txt)" --test "$(promote_test globex/shop-web cart.txt)" \
+    --untested acme
+}
+# A ref of the remote of a repo (peeled for a tag), or none.
+rsha() { git -C "$(promote_remote "$1")" rev-parse -q --verify "$2^{commit}" 2>/dev/null || echo none; }
+# A file as committed on a ref of the remote of a repo.
+rshow() { git -C "$(promote_remote "$1")" show "$2:$3" 2>/dev/null; }
+# The heads and tags of the remote of a repo, one line.
+rrefs() { git -C "$(promote_remote "$1")" for-each-ref --format='%(refname) %(objectname)' | tr '\n' ' '; }
+# A commit pushed to a branch of the remote of a repo from elsewhere (another session's merge), outside any session.
+promote_push_elsewhere() { # repo, branch, file, changelog entry or none
+  local other="$BASE/other.$CURRENT"
+  rm -rf "$other"
+  git clone -q -b "$2" "$(promote_remote "$1")" "$other"
+  printf '%s\n' "$3" >"$other/$3"
+  if [ -n "${4:-}" ]; then
+    python3 - "$other/CHANGELOG.md" "$4" <<'PY'
+import sys
+path, entry = sys.argv[1:]
+text = open(path, encoding='utf-8').read()
+text = text.replace('## [Unreleased]\n', f'## [Unreleased]\n\n### Fixed\n\n{entry}\n', 1)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+  fi
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "fix: $3"
+  git -C "$other" push -q origin "$2"
+  git -C "$other" rev-parse HEAD
+}
+# A server hook of the remote of a repo that refuses the refs matching a pattern (a protected branch); none: removed.
+promote_refuse() { # repo, pattern
+  local hook
+  hook="$(promote_remote "$1")/hooks/update"
+  if [ -z "${2:-}" ]; then
+    rm -f "$hook"
+    return
+  fi
+  # shellcheck disable=SC2016  # the hook's own $1, expanded when it runs
+  printf '#!/usr/bin/env bash\ncase "$1" in %s) echo "protected: $1" >&2; exit 1 ;; esac\nexit 0\n' "$2" >"$hook"
+  chmod +x "$hook"
+}
+
+# AC-5: two projects, one of them depending on an unchanged SDK: only the build and unit tests ran, on the commit that
+# was tagged; each changed repo has its rc section and its tag on its qa commit; the SDK reuses its tag and none of its
+# branches moved; the project root repo gets its version with the Components table; the output names fixed commits.
+test_promote_qa_two_projects_and_an_unchanged_sdk() {
+  promote_fixture
+  local sdk0 api web root
+  sdk0="$(rrefs billing-sdk)"
+  promote qa --plan
+  rc_is 0
+  has "to promote: 2 project(s)"
+  has "billing-sdk: qa already holds developer"
+  promote qa --plan acme globex
+  rc_is 0
+  has "joins: billing-sdk (projects/acme/billing-api -> projects/billing-sdk"
+  has "projects/billing-sdk (joined): reuse v1.0.0"
+  has "projects/acme/billing-api (selected): promote v1.1.0-rc.1"
+  has "projects/globex/shop-web (selected): promote v1.0.1-rc.1"
+  has "projects/acme (selected): promote v1.1.0-rc.1"
+  eq "the plan moves nothing" "$sdk0" "$(rrefs billing-sdk)"
+  promote_order
+  promote_all
+  rc_is 0
+  has "promotion done"
+  has "closing check: passed"
+  api="$(rsha acme/billing-api v1.1.0-rc.1)"
+  web="$(rsha globex/shop-web v1.0.1-rc.1)"
+  root="$(rsha acme v1.1.0-rc.1)"
+  has "projects/acme/billing-api: v1.1.0-rc.1 at $api"
+  has "projects/globex/shop-web: v1.0.1-rc.1 at $web"
+  has "projects/acme: v1.1.0-rc.1 at $root"
+  has "projects/billing-sdk: reused v1.0.0 at $(rsha billing-sdk v1.0.0)"
+  eq "the SDK: no branch moved, no tag made" "$sdk0" "$(rrefs billing-sdk)"
+  for repo in acme/billing-api globex/shop-web acme; do
+    case "$repo" in acme/billing-api) sha="$api" ;; globex/shop-web) sha="$web" ;; *) sha="$root" ;; esac
+    eq "$repo: qa at the tagged commit" "$sha" "$(rsha "$repo" qa)"
+    eq "$repo: developer at the same commit" "$sha" "$(rsha "$repo" developer)"
+    eq "$repo: main untouched" "$(rsha "$repo" v1.0.0)" "$(rsha "$repo" main)"
+    eq "$repo: the version commit" "chore(release): $(git -C "$(promote_remote "$repo")" describe --tags --exact-match "$sha")" \
+      "$(git -C "$(promote_remote "$repo")" log -1 --format=%s "$sha")"
+    eq "$repo: an annotated tag" tag "$(git -C "$(promote_remote "$repo")" cat-file -t "refs/tags/$(git -C "$(promote_remote "$repo")" describe --tags --exact-match "$sha")")"
+    eq "$repo: the local qa follows" "$sha" "$(git -C "$R/projects/$repo" rev-parse qa)"
+    eq "$repo: the checkout on developer, clean" "developer " "$(git -C "$R/projects/$repo" symbolic-ref --short HEAD) $(git -C "$R/projects/$repo" status --porcelain --untracked-files=no)"
+  done
+  rshow acme/billing-api qa CHANGELOG.md | grep -q '^## \[1.1.0-rc.1\] - [0-9-]*$'
+  check "billing-api: the rc section" $?
+  rshow acme/billing-api qa CHANGELOG.md | grep -q '^## \[Unreleased\]$'
+  check "billing-api: an empty Unreleased on top" $?
+  rshow globex/shop-web qa CHANGELOG.md | grep -q '^## \[1.0.1-rc.1\]'
+  check "shop-web: a patch candidate" $?
+  rshow acme qa CHANGELOG.md | grep -q '^| billing-api | 1.1.0-rc.1 | \[changelog\](billing-api/CHANGELOG.md) |$'
+  check "acme: the Components table" $?
+  rshow acme qa CHANGELOG.md | grep -q '^- Components: billing-api 1.1.0-rc.1.$'
+  check "acme: its entry" $?
+  # Only the build and unit tests given ran, each once, on the commit that was then tagged.
+  eq "the tests ran on the tagged commits" "$(printf '%s\n' "$api" "$web" | sort)" "$(sort "$BASE/tests.$CURRENT.log")"
+  [ ! -e "$R/tmp/flow/acme--billing-api" ]
+  check "the worktree of the tests is gone" $?
+  [ ! -e "$R/tmp/work/merges/acme--billing-api/.lock" ]
+  check "the lock is freed" $?
+  grep -q "	tagged	done	tag=v1.1.0-rc.1 sha=$api" "$R/tmp/work/merges/acme--billing-api/promote-qa.log"
+  check "the log" $?
+}
+
+# AC-6: two promotions in one cycle with merges in between: the merges do not reach qa before the second promotion,
+# rc.1 stays on its commit, and the rc section is renamed in place.
+test_promote_qa_twice_in_one_cycle() {
+  promote_fixture
+  local rc1 merged log
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 0
+  rc1="$(rsha globex/shop-web v1.0.1-rc.1)"
+  merged="$(promote_push_elsewhere globex/shop-web developer pay.txt "- Payment retries once.")"
+  eq "a merge into developer does not reach qa" "$rc1" "$(rsha globex/shop-web qa)"
+  promote qa globex --test "$(promote_test globex/shop-web pay.txt)"
+  rc_is 1
+  has "the last /promote already ended in a promotion"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web pay.txt)"
+  rc_is 0
+  has "projects/globex/shop-web: v1.0.1-rc.2 at"
+  eq "rc.1 still on its commit" "$rc1" "$(rsha globex/shop-web v1.0.1-rc.1)"
+  eq "qa at rc.2" "$(rsha globex/shop-web v1.0.1-rc.2)" "$(rsha globex/shop-web qa)"
+  git -C "$(promote_remote globex/shop-web)" merge-base --is-ancestor "$merged" qa
+  check "the merge reached qa with rc.2" $?
+  log="$(rshow globex/shop-web qa CHANGELOG.md)"
+  eq "one candidate section, renamed in place" "## [1.0.1-rc.2]" "$(printf '%s\n' "$log" | grep '^## \[1' | grep -v '1.0.0' | cut -d' ' -f1-2)"
+  printf '%s\n' "$log" | grep -q '^- Payment retries once.$'
+  check "the new entry" $?
+  printf '%s\n' "$log" | grep -q '^- The cart keeps its items.$'
+  check "the entry of rc.1 kept" $?
+  # A project root repo: its version follows its repos, its Components table renamed in place with them.
+  local root1
+  promote_order
+  promote qa acme --test "$(promote_test acme/billing-api login.txt)" --untested acme
+  rc_is 0
+  root1="$(rsha acme v1.1.0-rc.1)"
+  promote_push_elsewhere acme/billing-api developer otp.txt "- One-time codes expire." >/dev/null
+  promote_order
+  promote qa acme --test "$(promote_test acme/billing-api otp.txt)" --untested acme
+  rc_is 0
+  has "projects/acme: v1.1.0-rc.2 at"
+  has "projects/billing-sdk: reused v1.0.0"
+  log="$(rshow acme qa CHANGELOG.md)"
+  eq "acme: one candidate section" "## [1.1.0-rc.2]" "$(printf '%s\n' "$log" | grep '^## \[1' | grep -v '1.0.0' | cut -d' ' -f1-2)"
+  eq "acme: one Components table, with the new version" "1 | billing-api | 1.1.0-rc.2 | [changelog](billing-api/CHANGELOG.md) |" \
+    "$(printf '%s\n' "$log" | grep -c '^### Components$') $(printf '%s\n' "$log" | grep '^| billing-api')"
+  eq "acme rc.1 still on its commit" "$root1" "$(rsha acme v1.1.0-rc.1)"
+  eq "acme qa at rc.2" "$(rsha acme v1.1.0-rc.2)" "$(rsha acme qa)"
+}
+
+# AC-9 (the qa promotion): interrupted after each step and run again under the same /promote: it goes on from where it
+# stopped, with no tag duplicated, no version changed twice, no test run twice; the requests of qa/ get one line.
+test_promote_qa_resumes_after_each_step() {
+  promote_fixture
+  local remote v dev0 qa0
+  remote="$(promote_remote globex/shop-web)"
+  mkdir -p "$R/custom/requests/qa/globex"
+  git -C "$R/custom" init -q -b main
+  printf '# Cart\n\nRequested.\n' >"$R/custom/requests/qa/globex/2026-12-01-cart.md"
+  printf '# Old\n\nPublished in qa v0.9.0-rc.1\n' >"$R/custom/requests/qa/globex/2026-11-01-old.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "requests"
+  dev0="$(rsha globex/shop-web developer)"
+  qa0="$(rsha globex/shop-web qa)"
+  # 1. A remote with no atomic push that refuses qa: developer takes the version commit, qa does not, no tag.
+  git -C "$remote" config receive.advertiseAtomic false
+  promote_refuse globex/shop-web "refs/heads/qa"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "no atomic push"
+  v="$(rsha globex/shop-web developer)"
+  [ "$v" != "$dev0" ]
+  check "developer took the version commit" $?
+  eq "qa did not move" "$qa0" "$(rsha globex/shop-web qa)"
+  eq "no tag on the remote" none "$(rsha globex/shop-web v1.0.1-rc.1)"
+  eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list v1.0.1-rc.1)"
+  # 2. Again, with qa taken and the tags refused: qa moves to the same commit, no new version commit, no test again.
+  promote_refuse globex/shop-web "refs/tags/*"
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "passed before this run"
+  eq "developer: no second version commit" "$v" "$(rsha globex/shop-web developer)"
+  eq "qa at the version commit" "$v" "$(rsha globex/shop-web qa)"
+  eq "still no tag" none "$(rsha globex/shop-web v1.0.1-rc.1)"
+  eq "the tests ran once" 1 "$(grep -c . "$BASE/tests.$CURRENT.log")"
+  # 3. Again, everything taken: the tag on that commit; the requests get their line.
+  promote_refuse globex/shop-web
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 0
+  has "promotion done"
+  eq "the tag on the version commit" "$v" "$(rsha globex/shop-web v1.0.1-rc.1)"
+  eq "one rc section" 1 "$(rshow globex/shop-web qa CHANGELOG.md | grep -c '^## \[1.0.1-rc')"
+  eq "the request records its candidate" 1 "$(grep -c '^Published in qa v1.0.1-rc.1$' "$R/custom/requests/qa/globex/2026-12-01-cart.md")"
+  eq "a request that had its line keeps it alone" 1 "$(grep -c '^Published in qa' "$R/custom/requests/qa/globex/2026-11-01-old.md")"
+  eq "committed in custom/" "" "$(git -C "$R/custom" status --porcelain)"
+  # 4. The remote done, the local refs not (a stop before they followed): a new /promote ends it, nothing new made.
+  git -C "$R/projects/globex/shop-web" update-ref refs/heads/qa "$qa0"
+  git -C "$R/projects/globex/shop-web" tag -d v1.0.1-rc.1 >/dev/null
+  # And a request a run marked and did not commit (a stop between the two).
+  printf '# Pay\n' >"$R/custom/requests/qa/globex/2026-12-02-pay.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "pay"
+  printf '\nPublished in qa v1.0.1-rc.1\n' >>"$R/custom/requests/qa/globex/2026-12-02-pay.md"
+  promote_order
+  promote qa globex
+  rc_is 0
+  eq "the request marked before is committed now, marked once" "1 " \
+    "$(grep -c '^Published in qa' "$R/custom/requests/qa/globex/2026-12-02-pay.md") $(git -C "$R/custom" status --porcelain)"
+  has "projects/globex/shop-web: v1.0.1-rc.1 at $v"
+  eq "the local qa follows" "$v" "$(git -C "$R/projects/globex/shop-web" rev-parse qa)"
+  eq "the local tag is the remote's" "$(git -C "$remote" rev-parse v1.0.1-rc.1)" "$(git -C "$R/projects/globex/shop-web" rev-parse v1.0.1-rc.1)"
+  eq "still one line per request" 1 "$(grep -c '^Published in qa' "$R/custom/requests/qa/globex/2026-12-01-cart.md")"
+  eq "the tests did not run again" 1 "$(grep -c . "$BASE/tests.$CURRENT.log")"
+  # 5. An incoherent state: qa holds a commit developer lacks; nothing moves.
+  promote_push_elsewhere globex/shop-web qa hot.txt >/dev/null
+  promote_push_elsewhere globex/shop-web developer more.txt "- More." >/dev/null
+  dev0="$(rrefs globex/shop-web)"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web more.txt)"
+  rc_is 1
+  has "qa is not in developer: qa cannot fast-forward"
+  has "the promotion stops before anything changes"
+  eq "nothing moved" "$dev0" "$(rrefs globex/shop-web)"
+}
+
+# AC-16: a selected project with a change not committed on developer stops the whole promotion before anything
+# changes, naming the project and the change; the plan says the same.
+test_promote_qa_stops_on_pending_work() {
+  promote_fixture
+  local before
+  before="$(rrefs acme/billing-api) $(rrefs globex/shop-web)"
+  printf 'draft\n' >>"$R/projects/globex/shop-web/cart.txt"
+  promote qa --plan acme globex
+  rc_is 1
+  has "globex: projects/globex/shop-web: change not committed:  M cart.txt"
+  promote_order
+  promote_all
+  rc_is 1
+  has "globex: projects/globex/shop-web: change not committed:  M cart.txt"
+  has "the promotion stops before anything changes"
+  hasnt "promotion done"
+  eq "nothing moved in any project" "$before" "$(rrefs acme/billing-api) $(rrefs globex/shop-web)"
+  [ ! -e "$BASE/tests.$CURRENT.log" ]
+  check "no test ran" $?
+}
+
+# BR-35: a protected qa (the remote refuses the push) moves nothing and tags nothing: developer, qa and the tag go in
+# one atomic push.
+test_promote_qa_a_refused_qa_tags_nothing() {
+  promote_fixture
+  local before
+  before="$(rrefs globex/shop-web)"
+  promote_refuse globex/shop-web "refs/heads/qa"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "refused the push"
+  has "nothing moved and nothing is tagged"
+  eq "the remote unchanged" "$before" "$(rrefs globex/shop-web)"
+  eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list 'v1.0.1*')"
+  eq "the local developer unchanged" "$(rsha globex/shop-web developer)" "$(git -C "$R/projects/globex/shop-web" rev-parse developer)"
+}
+
+# BR-15, BR-28: the tag of the version commit already on another commit is refused before anything moves; a test
+# command missing, or a failing test, moves nothing either.
+test_promote_qa_refuses_a_tag_on_another_commit() {
+  promote_fixture
+  local remote before
+  remote="$(promote_remote globex/shop-web)"
+  git -C "$remote" config receive.advertiseAtomic false
+  promote_refuse globex/shop-web "refs/heads/qa"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  promote_refuse globex/shop-web
+  git -C "$remote" tag -a -m elsewhere v1.0.1-rc.1 "v1.0.0^{commit}"
+  before="$(rrefs globex/shop-web)"
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "v1.0.1-rc.1 exists on another commit"
+  has "the promotion stops before anything changes"
+  eq "nothing moved" "$before" "$(rrefs globex/shop-web)"
+  # A fresh repo: no test command, then a failing one.
+  promote_fixture
+  before="$(rrefs globex/shop-web)"
+  promote_order
+  promote qa globex
+  rc_is 2
+  has "--test <repo>=<command> (or --untested <repo> when it has none) for: projects/globex/shop-web; nothing changed"
+  promote qa globex --test "globex/shop-web=false"
+  rc_is 1
+  has "the build and unit tests of projects/globex/shop-web failed"
+  has "nothing moved"
+  eq "nothing moved after a failing test" "$before" "$(rrefs globex/shop-web)"
+}
+
+# A-3: inside a session the promotion needs the person's /promote qa, recorded by the hook; a /merge is no such order,
+# nor a /promote main; outside a session it runs. promote main is not available yet.
+test_promote_qa_needs_the_promote_order() {
+  promote_fixture
+  local before
+  before="$(rrefs globex/shop-web)"
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "a promotion happens only when the person types /promote in this session: no /promote from this session yet"
+  mkdir -p "$R/.history/merge-orders"
+  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$R/.history/merge-orders/$PSESSION"
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "a /merge is no order to promote"
+  promote_order main
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "the last /promote was for main, not qa"
+  printf 'order\t2026-01-01T00:00:00Z\tqa\n' >>"$R/.history/merge-orders/promote/$PSESSION"
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 1
+  has "older than 12 hours"
+  eq "nothing moved" "$before" "$(rrefs globex/shop-web)"
+  promote main globex
+  rc_is 1
+  has "promote main is not available yet"
+  OUT="$(cd "$R" && outside bash "$R/scripts/aiwp-cmds.sh" promote qa globex --test "$(promote_test globex/shop-web cart.txt)" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "promotion done"
+}
+
+# A-3, the reverse: a /promote is no order to merge; the gate's phase 2 still needs /merge.
+test_promote_qa_a_promote_order_is_no_merge_order() {
+  merge_fixture
+  local c sha dev0
+  run open "$W" billing-api --branch feat/login-null
+  c="$(clone)"
+  commit_as in_session "$c" login.txt fixed
+  merge_gate gate "$W/billing-api" --test "test -f login.txt"
+  rc_is 0
+  sha="$(git -C "$c" rev-parse HEAD)"
+  dev0="$(remote_sha developer)"
+  mkdir -p "$R/.history/merge-orders/promote"
+  printf 'order\t%s\tqa\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$R/.history/merge-orders/promote/sess-merge"
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 1
+  has "no /merge from this session yet"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  merge_order
+  merge_gate gate --merge "$W/billing-api" "$sha"
+  rc_is 0
+  has "closing check: passed"
+}

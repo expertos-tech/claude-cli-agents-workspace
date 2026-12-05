@@ -169,6 +169,11 @@ Commands:
   gate, release, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/: scripts/aiwp-gate.sh --help. gate merges a clone into the permanent branch its
         type gives (developer, qa for fix-qa/, main for fix-main/); /merge never runs release or the hotfix commands.
+  promote qa --plan [<project>...] | promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]...
+        [--major <repo>]...
+        The promotion of developer to qa (/promote qa): the plan, read only, then the version commit, the build and
+        unit tests, qa moved by a fast-forward and the candidate tag, on one commit per repo, under the person's
+        /promote: scripts/aiwp-flow.sh --help.
 
 Git hooks of a clone (written by open; never part of any repo):
   post-commit, post-rewrite, post-merge
@@ -1533,6 +1538,7 @@ case "$command" in
     exit "$rc"
     ;;
   gate | release | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
+  promote) exec bash "$root/scripts/aiwp-flow.sh" promote "$@" ;;
   _autopush)
     # Inside a rebase HEAD is detached and each picked commit fires post-commit: post-rewrite pushes at the end.
     git -C "$1" symbolic-ref -q HEAD >/dev/null || exit 0

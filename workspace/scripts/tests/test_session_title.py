@@ -377,14 +377,18 @@ class SessionTitleTests(unittest.TestCase):
 
         return mock.patch.dict(title.LIFE_COMMANDS, {'promote': promote, 'bugfix': bugfix})
 
-    def test_merge_names_nothing_and_no_command_names_a_release_yet(self):
-        """BR-10 of git-flow: /merge takes no parameter and keeps the name; nothing is registered until /promote and
-        /bugfix come."""
-        self.assertEqual(title.LIFE_COMMANDS, {})
+    def test_merge_names_nothing_and_promote_names_a_release(self):
+        """BR-10 of git-flow: /merge takes no parameter and keeps the name; /promote <qa|main> [<project>...] names a
+        release session after the first project typed, else the environment; /promote alone names nothing."""
+        self.assertEqual(set(title.LIFE_COMMANDS), {'promote'})
         self.known('me', 'ai-workspace-02')
-        for prompt in ('/merge --main billing-api', '/merge --hotfix acme the login fails', '/promote billing-api'):
+        for prompt in ('/merge --main billing-api', '/merge --hotfix acme the login fails', '/promote'):
             self.assertIsNone(self.name('me', prompt), prompt)
         self.assertEqual(self.state('me')['applied'], 'ai-workspace-02')
+        expanded = '<command-name>/promote</command-name>\n<command-args>qa acme/Shop-Web/ globex</command-args>'
+        self.assertEqual(self.name('s1', expanded), 'ai-workspace-release-shop-web')
+        self.assertEqual(self.name('s2', '/promote qa'), 'ai-workspace-release-qa')
+        self.assertEqual(self.state('s2')['kind'], 'release')
 
     def test_the_release_names_the_session_after_its_project(self):
         """AC-6, BR-4 of session-names, through a registered command, typed or expanded; its end through the rename."""
@@ -710,6 +714,33 @@ class MergeOrderTests(unittest.TestCase):
             title.hook_output({'prompt': '/merge', 'session_id': 's-1'}, os.path.join(self.root, 'other'))
         )
         self.assertFalse(os.path.exists(os.path.join(self.root, 'target')))
+
+    def promote_orders(self, session_id='s-1'):
+        """Returns the /promote lines recorded for a session, or None when it has no file."""
+        path = os.path.join(self.root, '.history', 'merge-orders', 'promote', session_id)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding='utf-8') as handle:
+            return handle.read().splitlines()
+
+    def test_promote_is_recorded_apart_from_merge(self):
+        """A-3 of git-flow: /promote records its environment in a file of its own; a /merge is no order to promote and
+        a /promote no order to merge."""
+        expanded = '<command-name>/promote</command-name>\n<command-args>qa acme</command-args>'
+        prompts = ('/promote qa', '/promote main acme', '/promote', '/promote please', expanded)
+        for prompt in prompts:
+            self.assertTrue(title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root), prompt)
+        lines = self.promote_orders()
+        for line in lines:
+            self.assertRegex(line, r'^order\t\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\t(qa|main|text)$')
+        self.assertEqual([line.split('\t')[2] for line in lines], ['qa', 'main', 'text', 'text', 'qa'])
+        self.assertIsNone(self.orders())
+        self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        self.assertEqual(len(self.orders()), 1)
+        self.assertEqual(len(self.promote_orders()), len(prompts))
+        for prompt in ('/promotex qa', 'please /promote qa', '/merge qa'):
+            title.record_merge_order({'prompt': prompt, 'session_id': 's-2'}, self.root)
+        self.assertIsNone(self.promote_orders('s-2'))
 
     def test_orders_from_parallel_prompts_are_whole_lines(self):
         threads = [

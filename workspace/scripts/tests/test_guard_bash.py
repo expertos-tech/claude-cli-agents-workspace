@@ -559,6 +559,9 @@ class WorkspaceCommandTests(unittest.TestCase):
             'bash scripts/aiwp-gate.sh hotfix w/a x',
             'bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'bash scripts/aiwp-gate.sh hotfix-tag app v1.2.1',
             'bash scripts/aiwp-cmds.sh hotfix-down app', 'bash -c "bash scripts/aiwp-cmds.sh hotfix-down app"',
+            'bash scripts/aiwp-cmds.sh promote qa --plan',
+            'bash scripts/aiwp-cmds.sh promote qa acme --test "a=npm test"',
+            'bash scripts/aiwp-flow.sh promote qa acme --untested acme',
         ):  # fmt: skip
             self.assertIsNone(verdict(command), command)
 

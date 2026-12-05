@@ -8,7 +8,7 @@ effort: high
 
 Reply in the language of the conversation. This is the only way into `projects/` (`rules/git.md` "Gate"), and it runs only on the person's order: the `UserPromptSubmit` hook records each `/merge` the person types, and `gate --merge` refuses with no record from this session. `/merge` takes no parameter: typed with any argument, the gate refuses its phase 2; say so and ask the person to type `/merge` alone. Never ask the person to let you run it; at the end of a task, offer it as a way out (`rules/git.md` "Waves"). The request lifecycle is `rules/git.md` "Requests".
 
-- `/promote` promotes between environments (`developer` to `qa`, `qa` to `main`), with versions and tags.
+- `/promote` promotes between environments, with versions and tags: `/promote qa`, `developer` to `qa` (`rules/skills/promote/SKILL.md`); `qa` to `main` comes with a later version.
 - `/bugfix` fixes `qa` or `main` from their last version and takes the fix down to the branches below.
 
 ## Which work

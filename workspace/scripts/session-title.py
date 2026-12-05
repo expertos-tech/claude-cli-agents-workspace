@@ -1,6 +1,7 @@
 """UserPromptSubmit and SessionStart hook: names the session after the life of the request it runs, records the human's
-/merge (the order the gate needs to merge), and warns when a message names a project that is not a workspace project,
-is out of date, or has a way down pending (a fix merged on main or qa not yet in the branch below it).
+/merge and /promote (the orders the gate and the promotion need), and warns when a message names a project that is
+not a workspace project, is out of date, or has a way down pending (a fix merged on main or qa not yet in the branch
+below it).
 
 The model cannot run /rename, so the title comes from here, with the same effect (hookSpecificOutput.sessionTitle,
 which Claude Code applies for UserPromptSubmit and for SessionStart startup, resume and fork, never clear or compact).
@@ -26,7 +27,8 @@ registry plus that store; a name the workspace gives is never the name of anothe
   root.
 - A release or a production fix: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
   its description names, a word ending in .md, else from the description), given by the commands registered in
-  LIFE_COMMANDS (release_life, fix_life): none today; /promote and /bugfix register theirs when they come. /merge
+  LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
+  typed, else the environment (ai-workspace-release-qa); /bugfix registers its own when it comes. /merge
   takes no parameter and names nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
   in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
@@ -46,6 +48,11 @@ argument is recorded as "order<TAB><UTC time><TAB>text<TAB>-", which the gate re
 (scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a plain order newer than the session's last
 merge and younger than its time limit; it appends its own "merged" line there. Only the person's prompt reaches this
 hook, so the model cannot give the order; text that only mentions /merge, or /mergex, is no order.
+The promotion order: a message that runs /promote appends "order<TAB><UTC time><TAB><environment>" to
+.history/merge-orders/promote/<session id> the same way, the environment its first argument (qa or main; anything
+else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
+for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line). The
+two files never mix: a /merge is no order to promote and a /promote no order to merge.
 Any failure stays silent and the time is bounded (a capped walk, a state script with a deadline): the prompt always
 goes on.
 Usage: python3 -I session-title.py <workspace-root>   (hook JSON on stdin)
@@ -87,6 +94,11 @@ COMMAND_NAME = re.compile(r'<command-name>\s*(\S*?)\s*</command-name>')
 COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
 # A session id names the file of its orders: a plain name only (the same pattern as scripts/aiwp-gate.sh).
 SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
+# Where the orders are recorded, relative to the root: /merge's (scripts/aiwp-gate.sh reads them) and /promote's
+# (scripts/aiwp-flow.sh reads them), in a folder of its own so neither is ever read as the other.
+MERGE_ORDERS = os.path.join('.history', 'merge-orders')
+PROMOTE_ORDERS = os.path.join(MERGE_ORDERS, 'promote')
+PROMOTE_TARGETS = ('qa', 'main')
 
 
 def request_file(root, argument):
@@ -163,10 +175,17 @@ def fix_life(root, store, project, description):
     return ('fix', suggestions, None) if suggestions else None
 
 
+def promote_life(args, _root, store):
+    """The life of /promote <qa|main> [<project>...]: a release session, named after the first project typed, else
+    after the environment (ai-workspace-release-qa); None for /promote with no environment."""
+    words = args.split()
+    return release_life(store, words[1] if len(words) > 1 else words[0]) if words else None
+
+
 # The slash commands that name a session after a release or a production fix: {command: function(arguments, root,
-# store) -> a life of release_life or fix_life, or None}. Empty today: /promote and /bugfix register theirs when they
-# come. /merge is never one: it takes no parameter and keeps the name the session has.
-LIFE_COMMANDS = {}
+# store) -> a life of release_life or fix_life, or None}. /bugfix registers its own when it comes. /merge is never one:
+# it takes no parameter and keeps the name the session has.
+LIFE_COMMANDS = {'promote': promote_life}
 
 
 def command_life(prompt, root, store):
@@ -390,26 +409,49 @@ def merge_target(prompt):
     return ('text', '-') if merge_args(prompt).split() else ('', '')
 
 
-def record_merge_order(data, root):
-    """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge (with an
-    argument, 'order<TAB><UTC time><TAB>text<TAB>-', merge_target): one write in append mode, under a lock, never
-    through a link. Returns True when it recorded the order."""
-    session_id = str(data.get('session_id') or '')
-    if not runs_merge(data.get('prompt')) or not SESSION_ID.fullmatch(session_id):
-        return False
-    folder = os.path.join(root, '.history', 'merge-orders')
-    os.makedirs(folder, exist_ok=True)
-    kind, value = merge_target(data['prompt'])
-    target = f'\t{kind}\t{value}' if kind else ''
-    line = f'order\t{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}{target}\n'.encode()
+def append_order(root, folder, session_id, line):
+    """Appends one line to <root>/<folder>/<session id>: one write in append mode, under a lock, never through a
+    link."""
+    path = os.path.join(root, folder)
+    os.makedirs(path, exist_ok=True)
     flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
-    descriptor = os.open(os.path.join(folder, session_id), flags, 0o600)
+    descriptor = os.open(os.path.join(path, session_id), flags, 0o600)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX)
-        os.write(descriptor, line)
+        os.write(descriptor, line.encode())
     finally:
         os.close(descriptor)
+
+
+def record_merge_order(data, root):
+    """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge (with an
+    argument, 'order<TAB><UTC time><TAB>text<TAB>-', merge_target), and 'order<TAB><UTC time><TAB><environment>' to
+    .history/merge-orders/promote/<session id> when it runs /promote (promote_target). Returns True when it recorded
+    an order."""
+    session_id = str(data.get('session_id') or '')
+    if not SESSION_ID.fullmatch(session_id):
+        return False
+    stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    if runs_merge(data.get('prompt')):
+        kind, value = merge_target(data['prompt'])
+        target = f'\t{kind}\t{value}' if kind else ''
+        append_order(root, MERGE_ORDERS, session_id, f'order\t{stamp}{target}\n')
+        return True
+    target = promote_target(data.get('prompt'))
+    if target is None:
+        return False
+    append_order(root, PROMOTE_ORDERS, session_id, f'order\t{stamp}\t{target}\n')
     return True
+
+
+def promote_target(prompt):
+    """The environment of a prompt that runs /promote: qa or main as typed first, else 'text'; None for any other
+    prompt."""
+    args = slash_command(prompt, 'promote')
+    if args is None:
+        return None
+    words = args.split()
+    return words[0] if words and words[0] in PROMOTE_TARGETS else 'text'
 
 
 def workspace_projects(root):
@@ -578,7 +620,7 @@ def project_warning(data, root):
 
 def hook_output(data, root):
     """Returns the hook output: the session title and, at a prompt, the project warning, each one left out when it
-    fails. At a prompt, records the person's /merge first, silently. SessionStart gives the title only."""
+    fails. At a prompt, records the person's /merge or /promote first, silently. SessionStart gives the title only."""
     if data.get('hook_event_name') == 'SessionStart':
         try:
             return title_for(data, root)
