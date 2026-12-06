@@ -52,8 +52,8 @@ promote qa <project>...
       3. Per repo, in order: the tag is checked first (a tag of that name on another commit, here or on the remote:
          refused, nothing moved); then one atomic push of developer and qa to the version commit (fast-forwards) and
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
-         tagged; a remote with no atomic push gets them one by one, developer, qa, then the tag. Then the local
-         developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
+         tagged; a remote with no atomic push is an impediment said to the person: nothing pushed, never one ref at
+         a time. Then the local developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
       4. The requests of the index of custom/ in dev whose sha, in every repository of the git flow of their repos,
          is now in qa move to qa (custom/requests/qa/), in one commit of custom/ "chore(requests): promote <n>
          requests to qa", made from HEAD of custom/ on a temporary git index and checked by index.py shape, HEAD
@@ -105,10 +105,11 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          nothing is tagged while a suite or a document fails; the fix goes by /bugfix qa, then the same production
          again, on the new candidate.
       4. Per repo, dependencies first: the tag checked (a tag of that name on another commit: refused, nothing
-         moved), then one atomic push of main (a fast-forward) and the annotated tag. A remote that refuses main (a
-         protected main): the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or
-         AIWP_GH); nothing is tagged, and the same /promote main after its merge tags main when it holds the tree the
-         proof judged (else it stops).
+         moved), then one atomic push of main (a fast-forward) and the annotated tag, all or none (a remote with no
+         atomic push: the impediment, nothing pushed). A remote that refuses it (a protected main): nothing
+         published, the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or AIWP_GH);
+         nothing is tagged, and the same /promote main after its merge tags main, the tags in one atomic push, when
+         it holds the tree the proof judged (else it stops).
       5. The cycle close of each repo (scripts/lib/flow-cycle.sh): qa and developer take the final commit, by a
          fast-forward or a close commit "chore(release): close <tag>" whose tree is their own with the candidate
          sections made [X.Y.Z] with exactly the published entries (later ones back to Unreleased) and the references
@@ -261,8 +262,8 @@ publish_repo() {
     push_refs "$src" "${specs[@]}" || rc=$?
     case "$rc" in
       0) ;;
-      1) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected qa?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote qa again)" ;;
-      *) die 1 "the remote of $path refused a ref (above) after the ones said pushed moved: nothing is tagged that did not move; tell the human, then /promote qa again goes on from here" ;;
+      3) die 1 "the remote of $path has no atomic push (above): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes atomic pushes: /promote qa again)" ;;
+      *) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected qa?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote qa again)" ;;
     esac
   fi
   flow_log pushed "done" "tag=$tag sha=$sha" || true

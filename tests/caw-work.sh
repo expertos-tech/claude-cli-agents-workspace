@@ -179,16 +179,20 @@ one atomic push.
         final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
         (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
         plan of the proof ("proof:" lines: the product's suites only when it changed since qa, or since its last
-        final for main; the maintenance's only when its own files changed, its records CHANGELOG.md, maintainers/
-        and i18n/ aside; "proof: run in the clone: <commands>") and the path. The session completes the version
-        commit there, one commit "chore(release): <tags>".
+        final for main; the maintenance's only when its own files changed, its records and documents CHANGELOG.md,
+        maintainers/, i18n/, docs/ and README.md aside; with neither, a change of the documents the gate judges
+        (docs/, README.md, the README.md of maintainers/, i18n/) gets the gate's checks alone, no suite; "proof: run
+        in the clone: <commands>") and the path. The session completes the version commit there, one commit
+        "chore(release): <tags>".
   promote qa|main <work> [<sha>]
         The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, and <sha>, the
         commit the checks judged, when given (anything else: refused, nothing moved). qa: developer
         still where the clone opened, the version commit on it, qa inside it; one push of developer and qa to it and
         the tags. main: the newest candidate still the one the clone opened at, HEAD that candidate plus its one
-        version commit, main inside it; the document proof first (workspace/scripts/flow-docs.py check of the
-        documents main gets, the root CHANGELOG.md among them: a finding refuses, nothing moved); one push of main
+        version commit, main inside it; the document proof first, of the documents main gets, the root
+        CHANGELOG.md, docs/ and maintainers/ among them: their place and references (workspace/scripts/flow-docs.py
+        check) and their standard (workspace/scripts/validate.sh --only markdown, on a copy under workspace/tmp/);
+        a finding refuses, nothing moved; one push of main
         (and qa, when qa is the candidate) to it and the tags; then "next: ... down <work>", the cycle close. Prints
         "promotion done: <tags> at <sha>" and the closing check.
   bugfix <work> --version

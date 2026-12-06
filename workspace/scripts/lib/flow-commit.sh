@@ -65,25 +65,19 @@ tree_with() {
   GIT_INDEX_FILE="$index" git -C "$src" write-tree
 }
 
-# Pushes refspecs to the remote in one atomic push; a remote with no atomic push gets them one by one, in order.
-# Prints why on stderr and fails when the remote refuses.
+# Pushes refspecs to the remote in one atomic push: all of them or none, never one at a time. Prints why on stderr and
+# returns 1 when the remote refuses (nothing moved); 3 when the remote has no atomic push: the impediment, nothing
+# pushed.
 push_refs() {
-  local src="$1" err spec
+  local src="$1" err
   shift
   err="$(timeout 120 git -C "$src" push -q --atomic origin "$@" 2>&1)" && return 0
   case "$err" in
-    *"support --atomic"*) ;;
-    *)
-      printf '%s\n' "$err" >&2
-      return 1
+    *"support --atomic"*)
+      echo "impediment: the remote of $(flow_shown "$src") has no atomic push (git push --atomic), and the refs of a publication go in one atomic push or not at all: nothing pushed (${*##*:}); tell the human: the remote must accept atomic pushes" >&2
+      return 3
       ;;
   esac
-  echo "attention: the remote of $(flow_shown "$src") has no atomic push: one ref at a time"
-  for spec in "$@"; do
-    err="$(timeout 120 git -C "$src" push -q origin "$spec" 2>&1)" || {
-      printf '%s\n' "$err" >&2
-      return 2
-    }
-    echo "pushed: ${spec#*:}"
-  done
+  printf '%s\n' "$err" >&2
+  return 1
 }

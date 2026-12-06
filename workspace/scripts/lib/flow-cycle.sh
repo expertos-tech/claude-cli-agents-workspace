@@ -16,9 +16,10 @@
 
 # cycle_close <src> <path> <tag> <label> <maps>
 # Closes the cycle of the version of <tag> in qa and developer of one repo, from the state of its remote: one atomic
-# push of both (a remote that refuses moves none; with no atomic push, qa then developer), then the local branches.
+# push of both (a remote that refuses moves none; one with no atomic push: the impediment, none moved), then the local
+# branches.
 cycle_close() {
-  local src="$1" path="$2" tag="$3" label="$4" maps="$5" final qa dev qa_new dev_new specs=()
+  local src="$1" path="$2" tag="$3" label="$4" maps="$5" final qa dev qa_new dev_new specs=() rc=0
   final="$(git -C "$src" rev-parse "refs/tags/$tag^{commit}")"
   flow_log_open "$root" "$src" "$LOG_NAME" || die 1 "could not open the log of $path"
   if ! qa="$(flow_permanent_sha "$src" qa)" || ! dev="$(flow_permanent_sha "$src" developer)"; then
@@ -31,8 +32,12 @@ cycle_close() {
   [ "$qa_new" = "$qa" ] || specs+=("$qa_new:refs/heads/qa")
   [ "$dev_new" = "$dev" ] || specs+=("$dev_new:refs/heads/developer")
   if [ "${#specs[@]}" -gt 0 ] && flow_has_remote "$src"; then
-    push_refs "$src" "${specs[@]}" ||
-      die 1 "the remote of $path refused the cycle close of $tag (${specs[*]##*:}; a protected qa or developer?): main stands; tell the human, then /promote main again goes on from here"
+    push_refs "$src" "${specs[@]}" || rc=$?
+    case "$rc" in
+      0) ;;
+      3) die 1 "the remote of $path has no atomic push (above): the cycle close of $tag moved nothing, main stands; tell the human, then /promote main again goes on from here" ;;
+      *) die 1 "the remote of $path refused the cycle close of $tag (${specs[*]##*:}; a protected qa or developer?): main stands; tell the human, then /promote main again goes on from here" ;;
+    esac
   fi
   flow_local_destination "$src" qa "$qa_new" || true
   flow_local_destination "$src" developer "$dev_new" || true

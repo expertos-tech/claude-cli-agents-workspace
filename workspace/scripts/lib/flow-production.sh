@@ -150,10 +150,11 @@ production_commit() {
   printf '%s\n' "$sha"
 }
 
-# Moves main of one repo to the commit and tags it: one atomic push of main and the annotated tag (a remote that
-# refuses moves none); main refused alone (a protected main): the version commit pushed to promote-main/<tag> and a
-# pull request of it into main (scripts/lib/flow-pr.sh), nothing tagged: the same /promote main again tags main once it
-# holds that tree, and deletes the branch. Then the local main and tag follow.
+# Moves main of one repo to the commit and tags it: one atomic push of main and the annotated tag, all or none (a
+# remote with no atomic push: the impediment, nothing pushed); that push refused (a protected main): nothing
+# published, the version commit pushed to promote-main/<tag> and a pull request of it into main
+# (scripts/lib/flow-pr.sh), nothing tagged: the same /promote main again tags main once it holds that tree, and deletes
+# the branch. Then the local main and tag follow.
 publish_main() {
   local src="$1" path="$2" tag="$3" sha="$4" tagobj spec=- branch rc=0
   tag_check "$src" "$tag" "$sha" "nothing moved" || exit 1
@@ -176,7 +177,8 @@ publish_main() {
         die 1 "the remote of $path refused the push of main (a protected main): pull request $FLOW_PR_URL opened from $branch; nothing is tagged. Once the person merges it, the same /promote main again tags main (on that tree) and closes the cycle"
         ;;
       5) die 1 "$path: the pull request of $tag ($branch -> main) waits for its merge (above); nothing is tagged" ;;
-      *) die 1 "the remote of $path refused the tag $tag after main moved to ${sha:0:12}: tell the human; the same /promote main again tags it" ;;
+      6) die 1 "the remote of $path has no atomic push (above): nothing moved on main and nothing is tagged; tell the human" ;;
+      *) die 1 "the remote of $path refused the tag $tag (above) with main at ${sha:0:12}: nothing is tagged; tell the human; the same /promote main again tags it" ;;
     esac
   else
     flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above); nothing moved"
@@ -239,8 +241,8 @@ evidence_run() { # step, key
 # The document proof of each repo promoted (BR-5 of git-flow part 2): the documents the production takes to main (the
 # *.md files that differ from main to the version commit, scripts/flow-docs.py list), each in its place and with no
 # reference from it or to it broken (scripts/flow-docs.py check), and each to its standard (scripts/validate.sh --only
-# markdown on those files, in a temporary worktree of the version commit, so a markdownlint config of the repo applies;
-# a failure judged by scripts/flow-docs.py standard). A finding blocks only when this promotion introduced it; the
+# markdown --verbose on those files, in a temporary worktree of the version commit, so a markdownlint config of the
+# repo applies; a failure judged by scripts/flow-docs.py standard on the whole output, every finding). A finding blocks only when this promotion introduced it; the
 # pre-existing ones are printed. Every repo is proven; one line per repo and per finding. Sets DOCS_FAILED, the repos
 # with a finding. A proof an earlier run of this promotion passed, with the same key, is reused and said.
 prove_documents() {
@@ -272,7 +274,7 @@ prove_documents() {
       printf '%s\n' "$list" | awk -v at="$rel/" '{ print at $0 }' >"$SCRATCH/documents.list"
       echo "documents: $path: their standard, scripts/validate.sh --only markdown on $(grep -c . <<<"$list") file(s) (the repo's own markdownlint config when it has one)"
       lrc=0
-      bash "$root/scripts/validate.sh" --path "$rel" --only markdown --files "$SCRATCH/documents.list" >"$SCRATCH/documents.lint" 2>&1 || lrc=$?
+      bash "$root/scripts/validate.sh" --path "$rel" --only markdown --files "$SCRATCH/documents.list" --verbose >"$SCRATCH/documents.lint" 2>&1 || lrc=$?
       if [ "$lrc" = 0 ]; then
         echo "  standard: passed"
       else
