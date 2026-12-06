@@ -85,7 +85,9 @@ Detail in `.claude/rules/process.md`.
 2. **Plan** in `maintainers/plans/`: options, a recommendation and numbered decisions for the owner. A plan the owner
    approves in a session is recorded at once as a pending request in `maintainers/requests/`.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages with
-   effort (`/caw-new-request`).
+   effort (`/caw-new-request`). Plans and requests are written and committed in a work clone (`docs/<slug>`, opened
+   by `/caw-draft-prompt` and `/caw-new-request`) and enter `developer` by `/caw-merge`; a request runs only once
+   there.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `tmp/work/`,
    opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
    with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
@@ -94,7 +96,8 @@ Detail in `.claude/rules/process.md`.
 5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each `/caw-merge`, with the review,
    only what changed (`/caw-check`), never to close a stage; `/caw-promote main` runs it strict from the last final
    tag; `/caw-test-install` whenever the installer, a hook or `setup-claude.sh` changes.
-6. **Close**: commits per the convention below (`/caw-commit`); the work branch of a clone is pushed at each commit;
+6. **Close**: commits per the convention below (`/caw-commit`), only in a clone, whose work branch is pushed at each
+   commit; nothing is committed at the root but the start and put-back commits of `bash tests/caw-work.sh`;
    `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root
    `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). Other
    pushes only when the owner asks, each request covering that push only. The product (`vX.Y.Z`) and the maintenance

@@ -59,6 +59,9 @@ Read that file in full and follow it as the procedure, with the sections below o
   the prompts").
 - Prove each step by the tests of its difference only (`.claude/rules/process.md` step 4), and `/caw-test-install`
   when the installer, a hook or `setup-claude.sh` changed; `/caw-check` runs at `/caw-merge`, never to close a step.
+- A request of `maintainers/requests/` runs only once it is on `origin/developer`, taken there by `/caw-merge` from
+  the clone that wrote it (`/caw-new-request`); `start` refuses it before. Not there yet: say so, with
+  `➜ Next: /caw-merge` from that clone, and start nothing.
 - A request of `maintainers/requests/` that opens a clone moves to `doing/` before the clone opens, once: first
   `bash tests/caw-work.sh start <name> --branch <type>/<slug>` at the root (it moves the file and sets the Status of
   its README row to `doing` in one commit pushed to `developer`, only within its checks; `.claude/rules/git.md`

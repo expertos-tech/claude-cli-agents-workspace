@@ -12,6 +12,10 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 ## 2. Plan
 
+- Plans and requests are written in a work clone, never at the root: `/caw-draft-prompt` and `/caw-new-request` open
+  one (`bash tests/caw-work.sh open docs/<slug>`) before their first write, or reuse the clone of the conversation or
+  of the draft plan they build on, commit each save there by path (the clone's hooks push it), and end with
+  `/caw-merge` from the clone, which takes them into `developer` (`git.md` "Remote").
 - A loose text of the owner (dictated, hurried) starts as a draft plan of `/caw-draft-prompt`: organized, with the
   gaps as questions, `Status: draft`, a criticality and its row in "Pending, by priority" of
   `maintainers/plans/README.md`.
@@ -20,7 +24,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 - Ask only what has no best alternative; list the rest as assumed decisions the owner can overturn.
 - The plan stays the design reference after the request is written; update its status line when the request is built.
 - A plan the owner approves in a session (plan mode) is recorded at once, in English and in the request format, as a
-  pending request `maintainers/requests/<kebab-name>.md` (`**State:** ready`), with its row in the README.
+  pending request `maintainers/requests/<kebab-name>.md` (`**State:** ready`), with its row in the README, in a work
+  clone like any request.
 - A plan is saved in the owner's language, a request in English (`CLAUDE.md` "Language"); both are shown in the
   owner's language, with one line naming the file and the language it is saved in.
 
@@ -30,6 +35,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
   objective, business rules (BR-n), acceptance criteria (AC-n, verifiable), out of scope, and the stages with the
   effort of each.
 - Add the request to the table of `maintainers/requests/README.md`, in the order it runs, with the Status `pending`.
+- A request runs (`/caw-request`) only once it is on `origin/developer`, through `/caw-merge` from the clone that
+  wrote it; `bash tests/caw-work.sh start` refuses it before.
 - `/caw-new-request` writes plans and requests; `requirements-analyst` finds the gaps of a long or ambiguous one.
 - From a draft plan of `/caw-draft-prompt`, `/caw-new-request` first writes into the plan the options, the
   recommendation and the decisions (step 2), with the improvements the owner accepts one by one, then the request;
@@ -72,7 +79,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 ## 6. Close
 
-- Commit per `git.md` (`/caw-commit`), one logical change per commit. Translations are not updated per commit: one
+- Commit per `git.md` (`/caw-commit`), in the work clone, one logical change per commit; nothing is committed at the
+  root but the start and put-back commits of `bash tests/caw-work.sh`. Translations are not updated per commit: one
   agent brings them all up to date at `/caw-promote qa` (`docs.md`).
 - The request lifecycle (`maintainers/requests/README.md`): pending in `requests/` (`idea` or `ready`), `doing/` from
   its start until its merge, `qa/` once `/caw-merge` takes it into `developer` with its "Execution" block, `done/`

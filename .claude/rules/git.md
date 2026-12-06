@@ -62,6 +62,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `down`), which push from the root, after the company-terms scan, the branches and the annotated version tag in one
   atomic push, with no prompt (git-flow BR-8). The promotion follows the owner's order: with no commit off the remote
   and nothing pending at the root it promotes, the maintenance alone too (git-flow part 2, BR-12).
+- Every change is committed in a work clone, on its branch (`bash tests/caw-work.sh open`), plans and requests
+  included (`/caw-draft-prompt`, `/caw-new-request`), and enters `developer` by `/caw-merge`. Nothing is committed at
+  the root: on `developer` it takes only fast-forwards to what the remote holds (`/caw-merge` phase 2, the git flow's
+  publications) and the start and put-back commits of `bash tests/caw-work.sh` (below); `/caw-merge` and
+  `/caw-commit` with no clone refuse. No hook or check warns about files left there.
 - A work clone's git hooks push its branch after each commit, amend, rebase or merge, only after the company-terms
   scan of what leaves passes; in a Claude Code session they refuse `developer`, `qa`, `main`, a tag and anything from
   a promotion clone, and its pre-commit keeps the commits on the clone's own branch and base; outside a session (a
