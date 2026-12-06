@@ -1,4 +1,4 @@
-# shellcheck shell=bash disable=SC2154  # root, work_root, clone_dir, requests: globals of tests/caw-work.sh
+# shellcheck shell=bash disable=SC2154  # root, work_root, clone_dir, requests, request_re, maintenance_repo: globals of tests/caw-work.sh
 # The operations of the git flow developer -> qa -> main in the maintenance (git-flow BR-11, BR-12, BR-24, BR-29):
 # promote qa|main (/caw-promote), bugfix (/caw-bugfix) and down (the way down of a fix and the cycle close of a
 # production). Sourced by tests/caw-work.sh, which defines die, flow, fetch_origin, write_hooks, copy_language,
@@ -9,7 +9,8 @@
 # pull request of a protected qa or main),
 # with this repository as the one source repository: the root. A move happens only in this file, from the root, under
 # the owner's /caw-promote or /caw-bugfix of the session (the order the UserPromptSubmit hook tests/caw-order.py
-# records), after the company-terms scan of what leaves; never forced, never a moved tag.
+# records), after the company-terms scan of what leaves; never forced, never a moved tag. A promotion moves its requests
+# (dev -> qa, qa -> main) in its version commit, never in a commit of their own (index-json part 4, BR-5).
 
 FLOW_LIBS_LOADED=0
 
@@ -225,6 +226,127 @@ next_candidate() {
   printf '%s\n' "$out" | awk '$1 == "candidate" { print $2; exit }'
 }
 
+# The requests a promotion moves (index-json part 4, BR-5, D-28): in its version commit, never in a commit of their own
+# on qa or main. The status before a promotion: dev for qa, qa for main.
+promotion_source() {
+  if [ "$1" = qa ]; then echo dev; else echo qa; fi
+}
+
+# Prints the requests (their names, one per line) of the index of <data root> that index.py reached <qa|main> names as
+# reached at <commit> of <clone> (--at: the commit promoted), and one "stays: request:<name>  <why>" line per request
+# of the status before it that stays; returns 1, saying why on stderr, when the script fails. The repository of their
+# repos is this one, <clone> (maintenance_repo, found under --workspace, the clone's folder).
+promotion_reached() {
+  local data="$1" clone="$2" target="$3" commit="$4" out line
+  out="$(python3 -I -B "$root/workspace/scripts/index.py" --root "$data" reached "$target" \
+    --workspace "$(dirname "$clone")" --at "$maintenance_repo=$commit" 2>&1)" || {
+    printf 'index.py reached %s failed: %s\n' "$target" "$out" >&2
+    return 1
+  }
+  while IFS= read -r line; do
+    case "$line" in
+      "request:"*"  reached $target") line="${line%%  *}"; echo "${line#request:}" ;;
+      "request:"*"  stays: "*) echo "stays: $line" ;;
+    esac
+  done <<<"$out"
+}
+
+# Moves, in the promotion clone, every request of dev (qa, for main) whose recorded sha is in <start>, the commit
+# promoted, to <qa|main> through the index script (index.py move), staged for the version commit that carries them; one
+# that stays is named. No index in the clone: nothing. Returns 1 when a move fails (the clone is then abandoned).
+promote_requests() {
+  local clone="$1" target="$2" start="$3" data="$1/maintainers" source out line names=() name
+  [ -f "$data/requests/index.json" ] || return 0
+  [ -f "$root/workspace/scripts/index.py" ] || { echo "workspace/scripts/index.py not found at the root" >&2; return 1; }
+  source="$(promotion_source "$target")"
+  out="$(promotion_reached "$data" "$clone" "$target" "$start")" || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      "") ;;
+      "stays: "*) line="${line#stays: }"; echo "requests: ${line%%  *} stays in $source: ${line#*  stays: }" ;;
+      *) names+=("$line") ;;
+    esac
+  done <<<"$out"
+  if [ "${#names[@]}" -eq 0 ]; then
+    echo "requests: none of $source reached $target"
+    return 0
+  fi
+  for name in "${names[@]}"; do
+    out="$(python3 -I -B "$root/workspace/scripts/index.py" --root "$data" move "request:$name" "$target" 2>&1)" || {
+      printf 'index.py move request:%s %s refused: %s\n' "$name" "$target" "$out" >&2
+      return 1
+    }
+  done
+  git -C "$clone" add -A -- maintainers/requests || return 1
+  echo "requests: ${#names[@]} moved from $source to $target in the version commit: ${names[*]}"
+}
+
+# Prints, one per line, why what the version commit <start>..<sha> of a promotion clone to <qa|main> does in
+# maintainers/ is not what the maintenance accepts (index-json part 4, BR-5): only requests/index.json and pure renames
+# (content 100% equal) of request files from requests/dev/ to qa/ (qa/ to main/), the index changed by those moves
+# alone (index.py shape on a commit of the version's maintainers/ over <start>, field by field), and exactly the
+# requests index.py reached names at <start>. The rest of the version commit (the changelogs, the translations,
+# workspace/VERSION) is not judged here. Prints nothing when it holds.
+version_requests_problems() {
+  local clone="$1" target="$2" start="$3" sha="$4" source status from to n line names=() reached=() index=0 tmp tree
+  local probe out
+  source="$(promotion_source "$target")"
+  while IFS=$'\t' read -r status from to; do
+    [ -n "$status" ] || continue
+    case "$status:$from" in
+      M:maintainers/requests/index.json) index=1 ;;
+      R100:maintainers/requests/"$source"/*.md)
+        n="${from##*/}"
+        if [ "$to" = "maintainers/requests/$target/$n" ] && [[ "${n%.md}" =~ $request_re ]]; then
+          names+=("${n%.md}")
+        else
+          echo "the version commit renames $from to $to: only requests/$source/<name>.md to requests/$target/<name>.md"
+        fi
+        ;;
+      *) echo "the version commit changes maintainers/ beyond the moves of its requests: $status $from${to:+ -> $to} (only requests/index.json and pure renames from requests/$source/ to requests/$target/)" ;;
+    esac
+  done < <(git -C "$clone" diff --no-color --no-ext-diff --name-status -M100% "$start" "$sha" -- maintainers)
+  [ "$index" -eq 1 ] || [ "${#names[@]}" -eq 0 ] ||
+    echo "the version commit renames request files with no change of requests/index.json: a move is the file and its entry"
+  [ "$index" -eq 0 ] || [ "${#names[@]}" -gt 0 ] ||
+    echo "the version commit changes requests/index.json with no request moved"
+  git -C "$clone" cat-file -e "$start:maintainers/requests/index.json" 2>/dev/null || return 0
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-version.XXXXXX")" || { echo "no temporary folder for the check of the requests"; return 0; }
+  if ! git -C "$clone" archive --format=tar "$start" -- maintainers | tar -x -C "$tmp"; then
+    rm -rf "${tmp:?}"
+    echo "maintainers/ of ${start:0:12} could not be read"
+    return 0
+  fi
+  if ! out="$(promotion_reached "$tmp/maintainers" "$clone" "$target" "$start" 2>&1)"; then
+    rm -rf "${tmp:?}"
+    echo "$out"
+    return 0
+  fi
+  while IFS= read -r line; do
+    case "$line" in "" | "stays: "*) ;; *) reached+=("$line") ;; esac
+  done <<<"$out"
+  for n in ${reached[@]+"${reached[@]}"}; do
+    case " ${names[*]-} " in *" $n "*) ;; *) echo "request:$n reached $target (its sha is in ${start:0:12}) and the version commit does not move it: bash tests/caw-work.sh promote $target --open moves it" ;; esac
+  done
+  for n in ${names[@]+"${names[@]}"}; do
+    case " ${reached[*]-} " in *" $n "*) ;; *) echo "request:$n is moved to $target, but its recorded sha is not in ${start:0:12} (index.py reached $target)" ;; esac
+  done
+  if [ "${#names[@]}" -gt 0 ]; then
+    # The version's maintainers/ over the tree of <start>: a commit of the moves alone, for index.py shape.
+    if GIT_INDEX_FILE="$tmp/index" git -C "$clone" read-tree "$start" &&
+      GIT_INDEX_FILE="$tmp/index" git -C "$clone" rm -r -q -f --cached -- maintainers >/dev/null &&
+      GIT_INDEX_FILE="$tmp/index" git -C "$clone" read-tree --prefix=maintainers/ "$sha:maintainers" &&
+      tree="$(GIT_INDEX_FILE="$tmp/index" git -C "$clone" write-tree)" &&
+      probe="$(echo "the requests of ${sha:0:12}" | git -C "$clone" commit-tree "$tree" -p "$start")"; then
+      out="$(python3 -I -B "$root/workspace/scripts/index.py" --root "$clone/maintainers" shape "$probe" \
+        "${names[@]/#/request:}" --to "$target" 2>&1)" || printf '%s\n' "$out"
+    else
+      echo "the moves of the version commit could not be checked (the probe commit of maintainers/ was not made)"
+    fi
+  fi
+  rm -rf "${tmp:?}"
+}
+
 # promote qa|main --open: the clone of a promotion, on a detached HEAD at what it promotes, with the version files
 # prepared; promote qa|main <work>: its publication.
 cmd_promote() {
@@ -309,6 +431,7 @@ promote_open() {
         --text "$(product_entry "$ptag")" || flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
     fi
   fi
+  promote_requests "$clone" "$target" "$start" || flow_abandon "$clone" "the requests that reached $target could not be moved (above)"
   tags="${ptag:+$ptag }$mtag"
   git -C "$clone" config caw.branch "promote-$target"
   git -C "$clone" config caw.flow "promote-$target"
@@ -551,7 +674,7 @@ flow_documents_standard() {
 
 # Publishes a promotion clone (see usage).
 promote_publish() {
-  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved
+  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved problems
   clone="$(clone_path "$work")"
   [ "$(git -C "$clone" config --get caw.flow)" = "promote-$target" ] ||
     die 1 "tmp/work/$work is no promotion to $target (bash tests/caw-work.sh promote $target --open makes one)"
@@ -589,6 +712,12 @@ promote_publish() {
       die 1 "main is not in the candidate (no fast-forward); tell the owner; nothing moved"
     [ -n "$merged" ] || flow_prove_documents "$clone" "$sha"
     [ -n "$merged" ] || [ "$(git -C "$clone" rev-parse refs/remotes/origin/qa)" != "$start" ] || specs+=("$sha:refs/heads/qa")
+  fi
+  # The requests of its version commit (index-json part 4, BR-5): only their moves, exactly the ones reached.
+  problems="$(version_requests_problems "$clone" "$target" "$start" "$sha")"
+  if [ -n "$problems" ]; then
+    printf '%s\n' "$problems" | sed 's/^/  /' >&2
+    die 1 "the version commit moves its requests otherwise than the promotion does (above): make it again (close $work --discard, then promote $target --open); nothing moved"
   fi
   flow_scan "$clone" "$sha"
   flow_take_to_root "$clone" "$sha"

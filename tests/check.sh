@@ -13,7 +13,10 @@ Runs the gate of the repository, from any cwd:
   1. workspace/scripts/check-workspace.sh with the options given (for example --all, --base <ref>, --floor,
      --i18n-pending: translation findings are reported as pending and pass, until the release),
      judging the product in workspace/ only;
-  2. repo-terms: no file of the repository, tracked or untracked, outside or inside workspace/, matches a line of
+  2. index: python3 -I -B workspace/scripts/index.py --root maintainers check, the invariants of the index of
+     maintainers/ (every entry has its file and every file its entry, the folder of each status, the references, the
+     schema, the transitions), once an index exists there (none yet: SKIP), with --part product too;
+     repo-terms: no file of the repository, tracked or untracked, outside or inside workspace/, matches a line of
      the terms list (extended regex, any case; blank and # lines ignored) the owner has not accepted. Nothing is
      exempt here: no history, no changelog. No terms list prints SKIP. A line the owner kept after the warning of a
      work clone's push (bash tests/caw-work.sh push <work> --accept-terms, recorded in <terms list>.accepted) is
@@ -46,7 +49,7 @@ Runs the gate of the repository, from any cwd:
 
 --part product|maintenance: one of the two projects of this repository, for the proof of a promotion that changed
 only one of them (/caw-promote, git-flow part 2 BR-6; bash tests/caw-work.sh promote ... --open prints which).
-  product      steps 1 and 2 (repo-terms) only: the product gate with the options given; none of the maintenance's
+  product      steps 1 and 2 (index, repo-terms) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
   maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
                checks (i18n of the documents of the repository, decisions, terms, the lint of changed files) still
@@ -136,6 +139,21 @@ rc=$?
 [ "$rc" -eq 0 ] || failed=1
 
 echo "== repository"
+# The index of maintainers/ (index-json part 4, BR-4): index.py check on its data root, once an index exists there; both
+# parts, since a promotion of either moves its requests.
+if [ -f "$repo/maintainers/requests/index.json" ] || [ -f "$repo/maintainers/plans/index.json" ] ||
+  [ -f "$repo/maintainers/archive/index.json" ]; then
+  if idx_out="$(python3 -I -B "$repo/workspace/scripts/index.py" --root "$repo/maintainers" check 2>&1)"; then
+    echo "PASS index"
+  else
+    printf '%s\n' "$idx_out"
+    echo "FAIL index: the index of maintainers/ above (python3 -I -B workspace/scripts/index.py --root maintainers check);" \
+      "a person, never the model, fixes a broken index with the script"
+    failed=1
+  fi
+else
+  echo "SKIP index: maintainers/ has no index yet"
+fi
 # The suites of the maintenance (none with --part product).
 maintenance_suites() {
   if check_caw_layers "$repo"; then

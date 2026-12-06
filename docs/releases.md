@@ -63,7 +63,9 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
    nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
    not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
-3. The requests of `maintainers/requests/qa/` get `Published in qa <tag>`; one commit `chore(release): <tags>`.
+3. The requests: `--open` already moved to `qa`, through `workspace/scripts/index.py`, every request of `dev` whose
+   recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
+   `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
 4. The proof of the difference the plan names (`tests/check.sh --part product|maintenance --base origin/qa
    --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed.
 5. `bash tests/caw-work.sh promote qa <work> <sha>`: `developer` and `qa` to the version commit and its tags, in one
@@ -78,8 +80,9 @@ production yet, `vX.Y.Z`.
    `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
    plan of the proof: the product's full suites only when the product changed since its last final version, the
    maintenance's only when its own files changed since its last final version. The owner confirms the candidate.
-2. The requests the candidates cover: each acceptance criterion recorded as proven, pending or failed, then moved to
-   `maintainers/requests/done/` with `Released in <tag>`; a criterion failed stops the production.
+2. The requests the candidate covers, the ones `--open` moved from `qa` to `main` in the clone (their recorded sha is
+   in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
+   failed stops the production, and they stay in `qa`.
 3. One commit `chore(release): <tags>`, the only commit over the candidate.
 4. The full proof the plan names: `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
    installation for the product, `tests/check.sh --part maintenance --all --base <last vmX.Y.Z>` for the maintenance

@@ -33,15 +33,17 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | the human | the owner |
 | `bash scripts/aiwp-cmds.sh open <work> <repo> [--branch <type>/<slug>]` | `bash tests/caw-work.sh open <type>/<slug>` |
 | `bash scripts/aiwp-cmds.sh run`, `status`, `close` | `bash tests/caw-work.sh run`, `status`, `close` |
-| `bash scripts/aiwp-cmds.sh open ... --request <file>`, the move to `custom/requests/doing/` after the clones open, committed by path in `custom/` | `bash tests/caw-work.sh start <name>` at the root before the clone opens (the start commit, "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>` |
-| `open --resume`, `close <work> --discard`, `close <work> --discard --start-over` | the same options of `bash tests/caw-work.sh`; `--discard` puts the request back by the reverse commit ("Remote") |
-| `custom/requests/doing/` | `maintainers/requests/doing/`, with the Status `doing` of its row in `maintainers/requests/README.md` |
+| `bash scripts/aiwp-cmds.sh open ... --request <file>`, the move to `custom/requests/doing/` after the clones open, committed in `custom/` | `bash tests/caw-work.sh start <name>` at the root before the clone opens (a transition commit, "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>` |
+| `open --resume`, `close <work> --discard`, `close <work> --discard --start-over` | the same options of `bash tests/caw-work.sh`; `--discard` puts the request back by the reverse transition commit ("Remote") |
+| `bash scripts/aiwp-cmds.sh drop`, `archive`, committed in `custom/` | `bash tests/caw-work.sh drop <name>`, `archive`: transition commits on `developer` ("Remote"); the reason and substitute of a drop go in a work branch |
+| `bash scripts/aiwp-cmds.sh merged <work>/<clone>`, after phase 2 in `custom/` | `bash tests/caw-work.sh merged <work>` before phase 1, in the work branch (`.claude/skills/caw-merge/SKILL.md`) |
+| `custom/requests/`, its index and status folders | `maintainers/requests/` and its index (`python3 -I -B workspace/scripts/index.py --root maintainers`) |
 | the secret scan of the commits that leave | the company-terms scan of what leaves (`security.md`) |
 | `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
 | `bash scripts/aiwp-flow.sh`, `bash scripts/aiwp-cmds.sh promote`, `bugfix`, `bugfix down` | `bash tests/caw-work.sh promote`, `bugfix`, `down` (`--help` there) |
 | `python3 -I scripts/git-flow.py` | `python3 -I workspace/scripts/git-flow.py` |
 | `tmp/work/merges/<repo>/` | `tmp/work/merges/<key>/` of the root |
-| `custom/requests/`, `qa/<project>/`, `done/<project>/` | `maintainers/requests/`, `qa/`, `done/` (`process.md` step 6) |
+| the promotion's commit `chore(requests): promote <n> requests to qa\|main` in `custom/`, after its publication | the moves inside the version commit of `/caw-promote qa\|main` (`bash tests/caw-work.sh promote qa\|main --open`), never a commit of their own on `qa` or `main` |
 | `/docker-deploy` | `/caw-docker-deploy` |
 
 ## CAW rules
@@ -70,15 +72,19 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - `/caw-merge` pushes `developer`: running it is the owner's order, and that push is the one prompt of a task
   (`ask: Bash(git push *)`). Any other push by the session's own command only when the owner asks; each request
   covers that push only, never a later one.
-- The one exception to `developer` moving only by `/caw-merge`: the start commit of a request,
-  `chore(requests): start <name>` (`bash tests/caw-work.sh start <name>`), and its reverse,
-  `chore(requests): put back <name>` (`bash tests/caw-work.sh close <work> --discard`). The script makes and pushes
-  them with no suite, review or terms scan and no prompt, because they add nothing new, and only within its checks:
-  the root on `developer`, with nothing uncommitted, equal to `origin/developer` after a fetch; the request file
-  already on `origin/developer`; one commit that is a pure rename of it between `maintainers/requests/` and
-  `maintainers/requests/doing/` plus the Status cell of its README row; a plain fast-forward push (the remote moved
-  meanwhile: fetched and made again once). Anything else is refused with the reason and nothing is pushed. Never by
-  hand.
+- The one exception to `developer` moving only by `/caw-merge` and the git flow: a closed list of transition commits
+  of the index of `maintainers/`, on `developer` only. Start, `chore(requests): start <name>`
+  (`bash tests/caw-work.sh start <name>`); put back, `chore(requests): put back <name>`
+  (`bash tests/caw-work.sh close <work> --discard`); drop, `chore(requests): drop <name>`
+  (`bash tests/caw-work.sh drop <name>`); archive, `chore(archive): archive <n> requests and <m> plans`
+  (`bash tests/caw-work.sh archive`). The script makes and pushes them with no suite, review or terms scan and no
+  prompt, because they add nothing new, and only within its checks: the root on `developer`, with nothing
+  uncommitted, equal to `origin/developer` after a fetch; the items already in the index of `origin/developer`, in
+  a status the operation takes (start: `to-do` and eligible); the move written by `workspace/scripts/index.py`; one
+  commit on `origin/developer` of that operation alone (`index.py shape`: only the renames of its files, their
+  content 100% equal, and in the index only their entries' move fields); a plain fast-forward push (the remote moved
+  meanwhile: fetched and made again once). Anything else is rolled back and refused with the reason, and nothing is
+  pushed. Never by hand, and nothing on `qa` or `main`: a promotion moves its requests inside its version commit.
 - Never rewrite published history: no force push, no rebase or amend of a pushed commit, no moved or deleted tag.
   Starting a request over is not a force push: `bash tests/caw-work.sh close <work> --discard --start-over` deletes
   only that request's own work branch on the remote, with a lease on the sha the clone last pushed (someone pushed

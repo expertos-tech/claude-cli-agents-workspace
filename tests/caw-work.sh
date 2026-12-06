@@ -2,10 +2,11 @@
 # Work clones of the maintenance of this repository: each change is made in a local clone under tmp/work/, on its own
 # branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
-# under tmp/work/, the owner's accepted terms next to the terms list, and one commit on developer at the root for the
-# move of a request to maintainers/requests/doing/ and back (start, close --discard), pushed only after the checks of
-# that one move; the promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move developer, qa, main and
-# the version tags from the root, under the owner's order. Modeled on workspace/scripts/aiwp-cmds.sh.
+# under tmp/work/, the owner's accepted terms next to the terms list, and the transition commits of the index of
+# maintainers/ on developer at the root (start, put back, drop, archive: the closed list), each pushed only after the
+# shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git flow
+# (tests/lib/flow.sh) move developer, qa, main and the version tags from the root, under the owner's order. Modeled on
+# workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -18,28 +19,41 @@ The maintenance works in tmp/work/<work>/claude-cli-agents-workspace/: a local c
 of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
-under tmp/work/; start and close --discard also make one commit on developer at the root, a move of a request, pushed
-to origin/developer only within the checks of start (below); promote, bugfix and down move developer, qa, main and the
-version tags on the remote, from the root, under the owner's order (below).
+under tmp/work/; start, close --discard, drop and archive also make one transition commit of the index on developer at
+the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main
+and the version tags on the remote, from the root, under the owner's order (below).
+
+The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
+(close --discard), drop and archive, the closed list of the commits that move developer outside /caw-merge. Each moves
+files of maintainers/ that origin/developer already holds, and their entries, through the product's script
+(python3 -I -B workspace/scripts/index.py --root maintainers move|drop|archive), and nothing else:
+  - first, refused with every reason, committing and pushing nothing: the root not on developer; a file not
+    committed at the root (untracked included); developer with a commit not on origin/developer, or behind it;
+    origin/developer with no index of maintainers/; what the operation refuses, read from the index of
+    origin/developer (below);
+  - then the operation writes the move at the root, and one commit of maintainers/ holds it, checked before the push:
+    one commit on origin/developer, and index.py shape <commit> <its items>: only the pure renames (content 100%
+    equal) of those items' files and, in the index.json files, only their entries and only the fields of the move
+    (status, path, since, one new history entry), compared field by field. Anything else rolls the commit back (git
+    reset --hard to the base, the tree having been clean; a file something else wrote meanwhile stays, named) and
+    refuses;
+  - then a plain push of developer (never forced, no suite, review or terms scan: its shape is the check). A push
+    refused because origin/developer moved meanwhile: the commit is rolled back, developer fast-forwarded to the new
+    origin/developer, and everything checked and made again, once; a second refusal rolls back and stops. Prints
+    "pushed: developer <sha> <title>".
+The reason and the substitute of a drop, a new request or plan, and every other field go in a work branch, through
+/caw-merge, never in a transition commit.
 
 Commands:
   start <name> [--branch <type>/<slug>]
-        A request starts: run at the root before open. <name> is a file of maintainers/requests/ (no folder, exactly
-        as given). Fetches origin, then refuses, listing every reason, committing and pushing nothing: the root not on
-        developer; a file not committed at the root (untracked included); developer with a commit not on
-        origin/developer, or behind it; maintainers/requests/<name> not on origin/developer, or
-        maintainers/requests/doing/<name> on it already (in progress: /caw-request <name> resumes it or starts
-        over); its row in the pending tables of maintainers/requests/README.md (the section "Pending": the one row
-        whose Request cell is `<name>`) missing, there more than once, or with a Status other than pending.
-        Otherwise one commit "chore(requests): start <name>" (git mv to maintainers/requests/doing/<name>, and the
-        Status cell of its row from pending to doing; --branch names the branch in its body), checked before the
-        push: one commit on origin/developer, a pure rename of that file (100% similar) and one line of the README
-        that differs only in that Status cell; anything else rolls the commit back (git reset --hard to the base,
-        the tree having been clean; a file something else wrote meanwhile stays, named) and refuses. Then a plain
-        push of developer (never forced, no suite, review or terms scan: its shape is the check). A push refused
-        because origin/developer moved meanwhile: the commit is rolled back, developer fast-forwarded to the new
-        origin/developer, and everything checked and made again, once; a second refusal rolls back and stops.
-        Prints "pushed: developer <sha> chore(requests): start <name>".
+        A request starts: run at the root before open. <name> is a request of the index of maintainers/ (its name,
+        with or without .md). Refused besides the checks above: request:<name> not in the index of origin/developer
+        (a file written or committed only here says how to take it there), not in to-do (in doing: in progress,
+        /caw-request <name> resumes it or starts over; dev, qa, main: merged already; the archive), or not eligible
+        (index.py eligible: a required predecessor not in dev or beyond, ready not true, a notWith in doing; a
+        suggested one out of order is a "warning:" line, never a refusal). The transition commit
+        "chore(requests): start <name>" (index.py move request:<name> doing: maintainers/requests/to-do/<name>.md to
+        doing/; --branch names the branch in its body). Then: open <type>/<slug> --request <name>.
   open <type>/<slug> [--request <name>] [--resume]
         <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
         /caw-bugfix); <slug>: kebab-case. Refuses a permanent branch (developer, qa, main, as the name or the slug),
@@ -60,8 +74,9 @@ Commands:
         scripts/index.py' merge-driver %O %A %B %P, which merges the index.json files .gitattributes names
         (maintainers/requests/, plans/, archive/) record by record (python3 -I -B workspace/scripts/index.py --help,
         "The merge driver"). The root checkout is configured by nobody: developer moves only by a fast-forward there.
-        --request <name>: the work runs that request: maintainers/requests/doing/<name> must be on origin/developer
-        (start moved it there, so the new branch holds the move). Recorded in tmp/work/<work>/.request; refused,
+        --request <name>: the work runs that request (its name, with or without .md):
+        maintainers/requests/doing/<name>.md must be on origin/developer (start moved it there, so the new branch
+        holds the move). Recorded in tmp/work/<work>/.request; refused,
         creating nothing, when another work records it or this work records another request.
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
         there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
@@ -141,16 +156,40 @@ Commands:
         the folder goes, the work's Docker copy groups are destroyed: the groups of its agent-*.compose.yaml files
         and the agent_ projects whose compose folder lies in a clone, by the label com.docker.compose.project and only
         when the name matches ^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$; a refused close destroys nothing.
-        The request the work records (open --request): with --discard it goes back to pending first, before anything
-        is deleted: the reverse of start, "chore(requests): put back <name>" (maintainers/requests/doing/<name> to
-        maintainers/requests/<name>, Status cell doing to pending), with every check of start; refused: nothing is
-        deleted. A request no longer in doing/ on origin/developer: an attention: line, nothing moved. Without
-        --discard it never moves (/caw-merge moved it to qa/).
+        The request the work records (open --request): with --discard it goes back to to-do first, before anything
+        is deleted: the reverse of start, the transition commit "chore(requests): put back <name>" (index.py move
+        request:<name> to-do: maintainers/requests/doing/<name>.md to to-do/), refused besides the checks above when
+        request:<name> is not in doing on origin/developer; refused: nothing is deleted. A request no longer in
+        doing/ on origin/developer: an attention: line, nothing moved. Without --discard it never moves (/caw-merge
+        moved it to dev, merged below).
         --start-over (with --discard: start the request again): the work branch of each clone is deleted on the
         remote first (only a work branch, never developer or main; --force-with-lease with the sha the clone pushed
         last, caw.pushed, so a commit pushed there from elsewhere refuses the close and keeps the folder; a clone
         with no caw.pushed refuses it too, never leasing on its tracking ref), then the folder goes;
         the request stays in doing/ and nothing is committed. Then: open <type>/<slug> --request <name>.
+  drop <name>
+        /caw-request --drop and /caw-draft-prompt --drop: a request in to-do or a plan in planning (<name>, plan:<name>
+        or request:<name>; with or without .md) goes to maintainers/archive/dropped/, the transition commit
+        "chore(requests): drop <name>" (index.py drop). Refused besides the checks above: not in the index of
+        origin/developer; a request in doing (close its work first: close <work> --discard), dev, qa or main; a plan
+        promoted (/caw-archive takes it); one in the archive already. No --reason or --by: its reason and substitute
+        go in a work branch after it (index.py set <name> reason=<text> by=<name>, which also moves the references).
+  archive [--plans|--requests] [--days <n>]
+        /caw-archive: the requests in main and the plans promoted for more than <n> days (default 7) go to
+        maintainers/archive/requests/ and plans/, listed, in the transition commit "chore(archive): archive <n>
+        requests and <m> plans" (index.py archive). Nothing old enough: "nothing to archive: nothing committed".
+  merged [<work>] [--request <name>]
+        /caw-merge: the request of the work (the one it records; one that never went through doing: --request
+        <name>) moves to dev in the work branch, with its Execution block, before phase 1: index.py set
+        request:<name> repos=[{"name": "claude-cli-agents-workspace", "sha": <HEAD of the clone>}] (the commit with
+        the work and the changelogs, which phase 1 judges with this one on top: an ancestor of what enters developer,
+        so the promotions find it) and index.py move request:<name> dev, in one commit of the clone,
+        "chore(requests): merged <name> into developer", checked before it is made (index.py shape --to dev --set
+        repos --edited: its file, with the block, and its entry only) and pushed by the clone's hooks. Refused,
+        nothing changed: a fix of qa or main or its way down (/caw-bugfix records its request, never merged); a
+        request not in to-do, doing or dev; any other change not committed in the clone. In dev already with that
+        sha: "already". With no <work>: the root on developer, for a session with no clone (--request needed); the
+        commit stays at the root for /caw-merge's push.
 
 The git flow (git-flow BR-8, BR-11, BR-12, BR-24, BR-29; the decisions are workspace/scripts/git-flow.py and
 flow-version.py, the moves the libraries of workspace/scripts/lib/: the lock and log of the repository, the tag check
@@ -182,8 +221,12 @@ one atomic push.
         final for main; the maintenance's only when its own files changed, its records and documents CHANGELOG.md,
         maintainers/, i18n/, docs/ and README.md aside; with neither, a change of the documents the gate judges
         (docs/, README.md, the README.md of maintainers/, i18n/) gets the gate's checks alone, no suite; "proof: run
-        in the clone: <commands>") and the path. The session completes the version commit there, one commit
-        "chore(release): <tags>".
+        in the clone: <commands>") and the path. With an index of maintainers/, the requests of the promotion are
+        moved there too, staged for the version commit (index-json part 4, BR-5, D-28): every request of dev (qa, for
+        main) whose recorded sha (repos, this repository) is in the commit promoted (index.py reached qa|main --at
+        claude-cli-agents-workspace=<it>) goes to qa (main) through index.py move: "requests: <n> moved from dev to
+        qa in the version commit: <names>", and "requests: request:<name> stays in dev: <why>" for the others. The
+        session completes the version commit there, one commit "chore(release): <tags>".
   promote qa|main <work> [<sha>]
         The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, and <sha>, the
         commit the checks judged, when given (anything else: refused, nothing moved). qa: developer
@@ -195,6 +238,12 @@ one atomic push.
         a finding refuses, nothing moved; one push of main
         (and qa, when qa is the candidate) to it and the tags; then "next: ... down <work>", the cycle close. Prints
         "promotion done: <tags> at <sha>" and the closing check.
+        Both: in maintainers/, the version commit holds only requests/index.json and pure renames (content 100%
+        equal) of request files from requests/dev/ to qa/ (qa/ to main/), the index changed by those moves alone
+        (index.py shape, field by field, on a commit of its maintainers/ over the commit promoted), and exactly the
+        requests index.py reached names there; anything else: refused, nothing moved. The rest of the version commit
+        (the changelogs, the translations, workspace/VERSION) is as before. qa and main never get a commit of their
+        own for a request.
   bugfix <work> --version
         In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
         under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
@@ -266,9 +315,9 @@ session whose order promote, bugfix and down read).
 Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
 Examples:
-  bash tests/caw-work.sh start autonomous-work.md --branch feat/autonomous-work
-  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work.md
-  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work.md --resume
+  bash tests/caw-work.sh start autonomous-work --branch feat/autonomous-work
+  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work
+  bash tests/caw-work.sh open feat/autonomous-work --request autonomous-work --resume
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- git status --short
   bash tests/caw-work.sh run 2026-11-18-autonomous-work -- bash tests/check.sh --base origin/developer --i18n-pending
   bash tests/caw-work.sh push 2026-11-18-autonomous-work
@@ -276,7 +325,8 @@ Examples:
   bash tests/caw-work.sh status
   bash tests/caw-work.sh publish 2026-11-18-autonomous-work
   bash tests/caw-work.sh close 2026-11-18-autonomous-work
-  bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # the request back to pending
+  bash tests/caw-work.sh merged 2026-11-18-autonomous-work                         # under /caw-merge, before phase 1
+  bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # the request back to to-do
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard --start-over   # then open ... --request again
   bash tests/caw-work.sh promote qa --open                                          # under /caw-promote qa
   bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
@@ -284,6 +334,8 @@ Examples:
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
   bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
   bash tests/caw-work.sh down 2026-12-06-login-null
+  bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
+  bash tests/caw-work.sh archive --days 14                                          # /caw-archive
   bash tests/caw-work.sh index next
   bash tests/caw-work.sh index show index-json-part-1
 USAGE
@@ -499,147 +551,31 @@ main()
 PY
 }
 
-# Requests in progress (start, open --request, close --discard): a request moves from maintainers/requests/ to
-# maintainers/requests/doing/ (and back) in one commit on developer at the root, pushed only when it is that move and
-# nothing else (the one exception to "developer moved outside /caw-merge", .claude/rules/security.md).
+# The transition commits of the index on developer (index-json part 4, BR-3, BR-6): start, put back (close --discard),
+# drop and archive, the closed list of the commits that move developer outside /caw-merge (.claude/rules/security.md).
+# Each moves files of maintainers/ that origin/developer holds, and their entries, through the product's script, in one
+# commit at the root checked by index.py shape before a plain push; anything else is rolled back and nothing is pushed.
 
-# Checks or edits the Status cell of the row of a request in the pending tables of maintainers/requests/README.md (the
-# tables of its section "## Pending", by their header cells Request and Status), or verifies that two versions of the
-# README differ only in that cell:
-#   check <readme> <name> <from>            exactly one row of `<name>`, with the Status <from>
-#   edit <readme> <name> <from> <to>        the same, then that cell to <to>, written in place
-#   verify <old> <new> <name> <from> <to>   <new> is <old> with only that cell changed from <from> to <to>
-# Prints the reason and returns 1 when it does not hold; 2 for a usage error.
-readme_status() {
-  python3 -I - "$@" <<'PY'
-import os
-import sys
-import tempfile
+# The data root of this repository and the name its requests record for it in repos (index.py reached finds it as
+# <workspace>/<that name>: a promotion clone, tmp/work/<work>/claude-cli-agents-workspace, with --workspace
+# tmp/work/<work>).
+data_dir=maintainers
+maintenance_repo="$clone_dir"
 
-README = "maintainers/requests/README.md"
+# Runs the product's index script of this checkout on a data root: ix <data root> <command> [args].
+ix() {
+  local data="$1"
+  shift
+  python3 -I -B "$root/workspace/scripts/index.py" --root "$data" "$@"
+}
 
-
-def fail(reason):
-    """Print why the check does not hold and exit 1."""
-    print(reason)
-    sys.exit(1)
-
-
-def read_lines(path):
-    """Return the lines of a file with their line ends, or exit 1 when it cannot be read."""
-    try:
-        with open(path, encoding="utf-8", newline="") as handle:
-            return handle.read().splitlines(keepends=True)
-    except (OSError, UnicodeDecodeError):
-        fail(f"{README} cannot be read")
-
-
-def cells(line):
-    """Return the cells of a table row (the text between its outer pipes), or None for a line that is not one."""
-    text = line.rstrip("\r\n").strip()
-    if len(text) < 2 or not text.startswith("|") or not text.endswith("|"):
-        return None
-    return text[1:-1].split("|")
-
-
-def is_separator(row):
-    """Return True for the separator row of a table (---, :---: cells)."""
-    return all(cell.strip() and set(cell.strip()) <= set("-:") for cell in row)
-
-
-def rows_of(lines, name):
-    """Return (line index, Status cell index or -1) for each row of the pending tables whose Request cell is `name`."""
-    found = []
-    pending = False
-    header = None
-    for index, line in enumerate(lines):
-        if line.startswith("## "):
-            pending = line.rstrip("\r\n").rstrip() == "## Pending"
-            header = None
-            continue
-        row = cells(line)
-        if not pending or row is None:
-            header = None
-            continue
-        if header is None:
-            header = [cell.strip() for cell in row]
-            continue
-        if is_separator(row) or "Request" not in header:
-            continue
-        at = header.index("Request")
-        if at < len(row) and row[at].strip() == "`" + name + "`":
-            status = header.index("Status") if "Status" in header and len(row) == len(header) else -1
-            found.append((index, status))
-    return found
-
-
-def one_row(lines, name, want):
-    """Return (line index, Status cell index) of the one row of `name` whose Status is want, or exit 1 with why not."""
-    found = rows_of(lines, name)
-    if not found:
-        fail(f'no row of `{name}` in the pending tables of {README} (its section "Pending")')
-    if len(found) > 1:
-        fail(f"{len(found)} rows of `{name}` in the pending tables of {README}: keep one")
-    index, status = found[0]
-    if status < 0:
-        fail(f"the row of `{name}` in {README} has no Status cell (its table needs a Status column)")
-    value = cells(lines[index])[status].strip()
-    if value != want:
-        fail(f"the Status of `{name}` in {README} is {value or 'empty'}, not {want}")
-    return index, status
-
-
-def replaced(line, status, value):
-    """Return the table row with its cell number status set to value, the padding and the rest of the line kept."""
-    body = line.rstrip("\r\n")
-    end = line[len(body):]
-    lead = body[: len(body) - len(body.lstrip())]
-    trail = body[len(body.rstrip()):]
-    parts = body.strip()[1:-1].split("|")
-    cell = parts[status]
-    parts[status] = cell[: len(cell) - len(cell.lstrip())] + value + cell[len(cell.rstrip()):]
-    return lead + "|" + "|".join(parts) + "|" + trail + end
-
-
-def write_in_place(path, lines):
-    """Write the lines to path through a temp file of the same folder and a rename, keeping its mode."""
-    folder = os.path.dirname(os.path.abspath(path))
-    mode = os.stat(path).st_mode & 0o777
-    fd, temp = tempfile.mkstemp(dir=folder, prefix=".README.")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
-            handle.write("".join(lines))
-        os.chmod(temp, mode)
-        os.replace(temp, path)
-    except BaseException:
-        if os.path.exists(temp):
-            os.unlink(temp)
-        raise
-
-
-def main():
-    """Run the mode of sys.argv[1] on the arguments that follow it."""
-    args = sys.argv[1:]
-    if len(args) == 4 and args[0] == "check":
-        one_row(read_lines(args[1]), args[2], args[3])
-    elif len(args) == 5 and args[0] == "edit":
-        lines = read_lines(args[1])
-        index, status = one_row(lines, args[2], args[3])
-        lines[index] = replaced(lines[index], status, args[4])
-        write_in_place(args[1], lines)
-    elif len(args) == 6 and args[0] == "verify":
-        old, new = read_lines(args[1]), read_lines(args[2])
-        index, status = one_row(old, args[3], args[4])
-        changed = [i for i in range(max(len(old), len(new))) if i >= len(old) or i >= len(new) or old[i] != new[i]]
-        if changed != [index] or new[index] != replaced(old[index], status, args[5]):
-            fail(f"{README} changes more than the Status cell of `{args[3]}` ({args[4]} to {args[5]})")
-    else:
-        print("usage: check|edit|verify ...")
-        sys.exit(2)
-
-
-main()
-PY
+# Prints the name of a request as the index knows it (start, open --request, close and merged take it with or without
+# .md), or exits 2 for a name that is not one file of maintainers/requests/.
+request_name() {
+  local name="${1%.md}"
+  [[ "$name" =~ $request_re ]] && [ "$name" != README ] ||
+    die 2 "<name> is one request of the index of maintainers/ (its name, with or without .md; no folder, not README): $1"
+  echo "$name"
 }
 
 # Fetches origin at the root. Returns non-zero when it cannot.
@@ -647,10 +583,39 @@ fetch_root() {
   with_timeout 120 git -C "$root" fetch -q origin 2>/dev/null
 }
 
-# Prints, one per line, why the root cannot move <src> to <dst> now (the checks of start, against what origin/developer
-# has after the fetch); prints nothing when it may. <from> is the Status the README row must have.
-move_problems() {
-  local src="$1" dst="$2" name="$3" from="$4" head dirty ahead behind reason dev=refs/remotes/origin/developer
+# Extracts maintainers/ of origin/developer at the root into a new temporary folder and prints it (its data root is
+# <it>/maintainers, absent when origin/developer has none). The caller removes it. Returns 1 when it cannot.
+remote_data() {
+  local tmp
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-index.XXXXXX")" || return 1
+  if git -C "$root" cat-file -e "refs/remotes/origin/developer:$data_dir" 2>/dev/null &&
+    ! git -C "$root" archive --format=tar refs/remotes/origin/developer -- "$data_dir" | tar -x -C "$tmp"; then
+    rm -rf "${tmp:?}"
+    return 1
+  fi
+  echo "$tmp"
+}
+
+# Prints "<kind> <name> <status> <path>" of an item of the index of a data root (index.py show --json). Returns 2 with
+# index.py's message for a name it does not know (or a kind:name it needs), 1 with it for an index it cannot read.
+item_entry() {
+  local data="$1" spec="$2" out rc=0
+  out="$(ix "$data" show "$spec" --json 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    out="${out#error: }"
+    printf '%s\n' "${out#refused: }"
+    return "$rc"
+  fi
+  printf '%s' "$out" | python3 -I -c '
+import json, sys
+item = json.load(sys.stdin)["item"]
+print(item["kind"], item["name"], item["status"], item["path"])'
+}
+
+# Prints, one per line, why the root cannot make a transition commit now (the checks every one has, against what
+# origin/developer has after the fetch); prints nothing when it may.
+root_problems() {
+  local head dirty ahead behind dev=refs/remotes/origin/developer c found=0
   head="$(git -C "$root" symbolic-ref -q --short HEAD || echo 'a detached HEAD')"
   [ "$head" = developer ] || echo "the root is on $head, not developer"
   dirty="$(git -C "$root" status --porcelain | grep -c . || true)"
@@ -664,47 +629,147 @@ move_problems() {
   else
     echo "the root has no developer branch"
   fi
-  if [ "$(git -C "$root" cat-file -t "$dev:$src" 2>/dev/null)" != blob ]; then
-    if [ "$from" != pending ]; then
-      echo "$src is not on origin/developer"
-    elif [ -e "$root/$src" ] && [ -n "$(git -C "$root" status --porcelain -- "$src")" ]; then
-      echo "$src is not on origin/developer, and not committed: a request starts only from origin/developer. Commit it (/caw-commit) on the branch that wrote it, take that branch into developer with /caw-merge, then run start again"
-    elif git -C "$root" cat-file -e "HEAD:$src" 2>/dev/null; then
-      echo "$src is not on origin/developer: committed here only; a request starts only from origin/developer. Take its commit there with /caw-merge, then run start again"
-    else
-      echo "$src is not on origin/developer: a request starts only from there. Written in a work clone: commit it there and take that branch into developer with /caw-merge, then run start again"
-    fi
-  fi
-  if git -C "$root" cat-file -e "$dev:$dst" 2>/dev/null; then
-    if [ "$from" = pending ]; then
-      echo "$dst is on origin/developer already: the request is in progress (/caw-request $name resumes it or starts over)"
-    else
-      echo "$dst is on origin/developer already: rename one of the two first"
-    fi
-  fi
-  reason="$(readme_status check <(git -C "$root" show "$dev:$requests/README.md" 2>/dev/null) "$name" "$from")" ||
-    echo "$reason"
+  for c in requests plans archive; do
+    git -C "$root" cat-file -e "$dev:$data_dir/$c/index.json" 2>/dev/null && found=1
+  done
+  [ "$found" -eq 1 ] ||
+    echo "origin/developer has no index of $data_dir/ (requests/, plans/ or archive/ index.json): its requests move only through the index"
 }
 
-# Prints, one per line, why the commit HEAD of the root is not exactly the move of <src> to <dst> on <base> with the
-# Status cell of its README row from <from> to <to>; prints nothing when it is.
-moved_problems() {
-  local base="$1" src="$2" dst="$3" name="$4" from="$5" to="$6" parents changes expected reason
-  parents="$(git -C "$root" rev-list --parents -n 1 HEAD)"
-  [ "$parents" = "$(git -C "$root" rev-parse HEAD) $base" ] || echo "HEAD is not one commit on origin/developer"
-  changes="$(git -C "$root" diff --no-color --no-ext-diff --name-status -M100% "$base" HEAD | LC_ALL=C sort)"
-  expected="$(printf 'M\t%s\nR100\t%s\t%s\n' "$requests/README.md" "$src" "$dst" | LC_ALL=C sort)"
-  [ "$changes" = "$expected" ] ||
-    echo "the commit changes more than the rename of $src (100% similar) and the README: $(printf '%s' "$changes" | tr '\t\n' ' ;')"
-  reason="$(readme_status verify <(git -C "$root" show "$base:$requests/README.md" 2>/dev/null) \
-    <(git -C "$root" show "HEAD:$requests/README.md" 2>/dev/null) "$name" "$from" "$to")" || echo "$reason"
+# Prints why request:<name> is not in the index of origin/developer, with how to take it there: start <name>.
+not_on_origin() {
+  local name="$1" rel="$requests/to-do/$1.md"
+  if [ -e "$root/$rel" ] && [ -n "$(git -C "$root" status --porcelain -- "$rel")" ]; then
+    echo "request:$name is not on origin/developer, and $rel is not committed: a request starts only from origin/developer. Commit it (/caw-commit) on the branch that wrote it, take that branch into developer with /caw-merge, then run start again"
+  elif git -C "$root" cat-file -e "HEAD:$rel" 2>/dev/null; then
+    echo "request:$name is not on origin/developer: committed here only; a request starts only from origin/developer. Take its commit there with /caw-merge, then run start again"
+  else
+    echo "request:$name is not in the index of origin/developer: a request starts only from there. Written in a work clone: commit it there and take that branch into developer with /caw-merge, then run start again"
+  fi
 }
 
-# Takes the root back to <base>: the commit of a move not pushed is undone (the tree was clean before it), and a
-# doing/ folder it left empty goes.
-rollback_move() {
-  git -C "$root" reset -q --hard "$1"
-  rmdir "${root:?}/${requests:?}/doing" 2>/dev/null || true
+# The checks of start on the index of origin/developer (<data root>): request:<T_NAME> in to-do and eligible (its
+# suggested predecessors out of order: warning: lines on stderr, never a refusal).
+start_problems() {
+  local data="$1" entry status out rc=0
+  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
+  case "$rc" in
+    0) ;;
+    2) not_on_origin "$T_NAME"; return 0 ;;
+    *) echo "the index of origin/developer cannot be read: $entry"; return 0 ;;
+  esac
+  read -r _ _ status _ <<<"$entry"
+  case "$status" in
+    to-do) ;;
+    doing) echo "request:$T_NAME is in doing on origin/developer already: the request is in progress (/caw-request $T_NAME resumes it or starts over)"; return 0 ;;
+    dev | qa | main) echo "request:$T_NAME is in $status on origin/developer: it was merged and does not run again"; return 0 ;;
+    *) echo "request:$T_NAME is $status, in the archive of origin/developer: it does not run"; return 0 ;;
+  esac
+  rc=0
+  out="$(ix "$data" eligible "request:$T_NAME" 2>&1)" || rc=$?
+  printf '%s\n' "$out" | grep '^warning: ' >&2 || true
+  [ "$rc" -eq 0 ] || printf '%s\n' "$out" | { grep -v '^warning: ' || true; }
+}
+
+# The checks of put back on the index of origin/developer: request:<T_NAME> in doing.
+put_back_problems() {
+  local data="$1" entry status rc=0
+  entry="$(item_entry "$data" "request:$T_NAME")" || rc=$?
+  [ "$rc" -eq 0 ] || { echo "request:$T_NAME cannot be put back: $entry"; return 0; }
+  read -r _ _ status _ <<<"$entry"
+  [ "$status" = doing ] || echo "request:$T_NAME is in $status on origin/developer, not doing: nothing to put back"
+}
+
+# The checks of drop on the index of origin/developer: <T_SPEC> a request in to-do or a plan in planning.
+drop_problems() {
+  local data="$1" entry kind name status rc=0
+  entry="$(item_entry "$data" "$T_SPEC")" || rc=$?
+  [ "$rc" -eq 0 ] || { echo "$T_SPEC cannot be dropped: $entry (the index of origin/developer)"; return 0; }
+  read -r kind name status _ <<<"$entry"
+  case "$kind:$status" in
+    request:to-do | plan:planning) ;;
+    request:doing) echo "request:$name is in doing: only a request in to-do drops; a drop never deletes the work of a session: close its work first (bash tests/caw-work.sh close <work> --discard), then drop" ;;
+    request:dev | request:qa | request:main) echo "request:$name is in $status: its code already entered $status" ;;
+    plan:promoted) echo "plan:$name is promoted (its request carries it): it goes to the archive by /caw-archive" ;;
+    *) echo "$kind:$name is $status, in the archive already" ;;
+  esac
+}
+
+# The checks of archive: none besides the root's (index.py archive chooses what goes).
+archive_problems() {
+  :
+}
+
+# The operations: each writes its move at the root through the index script and sets TRANSITION_SHAPE (the items and
+# options of index.py shape), and TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing
+# to move sets TRANSITION_NONE. Each returns 1 when the script refused.
+start_move() {
+  ix "$root/$data_dir" move "request:$T_NAME" doing || return 1
+  TRANSITION_SHAPE=("request:$T_NAME" --to doing)
+}
+
+put_back_move() {
+  ix "$root/$data_dir" move "request:$T_NAME" to-do || return 1
+  TRANSITION_SHAPE=("request:$T_NAME" --to to-do)
+}
+
+drop_move() {
+  local entry kind name
+  entry="$(item_entry "$root/$data_dir" "$T_SPEC")" || { echo "$entry" >&2; return 1; }
+  read -r kind name _ <<<"$entry"
+  ix "$root/$data_dir" drop "$kind:$name" || return 1
+  TRANSITION_SHAPE=("$kind:$name" --to dropped)
+  TRANSITION_BODY="- $kind:$name -> $data_dir/archive/dropped/$name.md; its reason and substitute, if any, go in a work branch"
+}
+
+archive_move() {
+  local out item rel n_requests=0 n_plans=0 body="" items=()
+  out="$(ix "$root/$data_dir" archive ${T_ARGS[@]+"${T_ARGS[@]}"} 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
+  if [ "$out" = "nothing to archive" ]; then
+    echo "nothing to archive: nothing committed"
+    TRANSITION_NONE=1
+    return 0
+  fi
+  printf '%s\n' "$out"
+  while read -r _ item rel; do
+    case "$item" in
+      request:*) n_requests=$((n_requests + 1)) ;;
+      plan:*) n_plans=$((n_plans + 1)) ;;
+      *) continue ;;
+    esac
+    items+=("$item")
+    body+="- $item -> $rel"$'\n'
+  done < <(printf '%s\n' "$out" | grep '^archived: ')
+  [ "${#items[@]}" -gt 0 ] || { echo "index.py archive named nothing it archived" >&2; return 1; }
+  TRANSITION_SHAPE=("${items[@]}" --to archived)
+  TRANSITION_TITLE="chore(archive): archive $n_requests requests and $n_plans plans"
+  TRANSITION_BODY="${body%$'\n'}"
+}
+
+# Prints the folders under maintainers/ at the root, one per line, sorted.
+data_folders() {
+  find "$root/$data_dir" -type d 2>/dev/null | LC_ALL=C sort
+}
+
+# Takes the root back to <base>: the commit of a move not pushed is undone (the tree was clean before it), and a folder
+# under maintainers/ the move made and left empty goes (<folders>: data_folders before it). With "all", what the
+# operation wrote and did not commit goes too (staged first, so the reset removes a file it created).
+rollback_transition() {
+  local base="$1" before="$2" mode="${3:-}" d
+  [ "$mode" != all ] || git -C "$root" add -A -- "$data_dir" 2>/dev/null || true
+  git -C "$root" reset -q --hard "$base"
+  find "$root/$data_dir" -depth -type d -empty 2>/dev/null | while IFS= read -r d; do
+    printf '%s\n' "$before" | grep -qxF -e "$d" || rmdir "$d" 2>/dev/null || true
+  done
+}
+
+# Prints, one per line, why the commit HEAD of the root is not exactly the operation on <base>: one commit on it, and
+# index.py shape HEAD with TRANSITION_SHAPE; prints nothing when it is.
+transition_problems() {
+  local base="$1" out
+  [ "$(git -C "$root" rev-list --parents -n 1 HEAD)" = "$(git -C "$root" rev-parse HEAD) $base" ] ||
+    echo "HEAD is not one commit on origin/developer"
+  out="$(ix "$root/$data_dir" shape HEAD "${TRANSITION_SHAPE[@]}" 2>&1)" || printf '%s\n' "$out"
 }
 
 # Prints a refusal on stderr: its title, then each line of <problems>, indented.
@@ -713,47 +778,57 @@ refuse_lines() {
   printf '%s\n' "$2" | sed 's/^/  /' >&2
 }
 
-# Moves a request at the root in one commit on developer and pushes it: <name> <from: pending|doing> <title> [<body>].
-# The checks of start first (move_problems: refused with every reason, nothing changed); then the commit, checked
-# (moved_problems: rolled back and refused when it is anything but that move); then a plain push, never forced.
-# origin/developer moved meanwhile: rolled back, developer fast-forwarded to it, and everything made again, once.
-move_request() {
-  local name="$1" from="$2" title="$3" body="${4:-}" to=pending src dst problems base msg attempt
-  src="$requests/doing/$name"
-  dst="$requests/$name"
-  if [ "$from" = pending ]; then to=doing; src="$requests/$name"; dst="$requests/doing/$name"; fi
-  msg="$title"
-  [ -z "$body" ] || msg+=$'\n\n'"$body"
-  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+# Makes one transition commit at the root on developer and pushes it: <title> <body> <checks> <operation>. <checks>
+# (start_problems...) reads the index of origin/developer, given as its argument; <operation> (start_move...) writes
+# the move. The checks of the root and of the operation first (refused with every reason, nothing changed); then the
+# operation and the commit of maintainers/ (only what it wrote: the root was clean), checked (transition_problems:
+# rolled back and refused when it is anything but that operation); then a plain push, never forced. origin/developer
+# moved meanwhile: rolled back, developer fast-forwarded to it, and everything made again, once.
+transition_commit() {
+  local title="$1" body="$2" checks="$3" operation="$4" msg problems base attempt tmp folders
   for attempt in 1 2; do
     fetch_root || die 1 "could not fetch origin at the root: nothing was committed or pushed"
-    problems="$(move_problems "$src" "$dst" "$name" "$from")"
+    tmp="$(remote_data)" || die 1 "the index of origin/developer could not be read: nothing was committed or pushed"
+    problems="$(
+      root_problems
+      if [ -d "$tmp/$data_dir" ]; then "$checks" "$tmp/$data_dir"; fi
+    )"
+    rm -rf "${tmp:?}"
     if [ -n "$problems" ]; then
       refuse_lines "$title: nothing was committed or pushed" "$problems"
       exit 1
     fi
     base="$(git -C "$root" rev-parse HEAD)"
-    mkdir -p "$root/${dst%/*}"
-    if ! git -C "$root" mv -- "$src" "$dst" ||
-      ! readme_status edit "$root/$requests/README.md" "$name" "$from" "$to" >&2 ||
-      ! git -C "$root" add -- "$requests/README.md" ||
-      ! git -C "$root" commit -q -m "$msg" -- "$src" "$dst" "$requests/README.md"; then
-      rollback_move "$base"
-      die 1 "the commit of $title failed (above): rolled back; nothing was pushed"
+    folders="$(data_folders)"
+    TRANSITION_SHAPE=()
+    TRANSITION_NONE=0
+    TRANSITION_TITLE="$title"
+    TRANSITION_BODY="$body"
+    if ! "$operation"; then
+      rollback_transition "$base" "$folders" all
+      die 1 "$title was refused by the index script (above): rolled back; nothing was committed or pushed"
     fi
-    problems="$(moved_problems "$base" "$src" "$dst" "$name" "$from" "$to")"
+    [ "$TRANSITION_NONE" -eq 0 ] || return 0
+    msg="$TRANSITION_TITLE"
+    [ -z "$TRANSITION_BODY" ] || msg+=$'\n\n'"$TRANSITION_BODY"
+    [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+    if ! git -C "$root" add -A -- "$data_dir" || ! git -C "$root" commit -q -m "$msg"; then
+      rollback_transition "$base" "$folders" all
+      die 1 "the commit of $TRANSITION_TITLE failed (above): rolled back; nothing was pushed"
+    fi
+    problems="$(transition_problems "$base")"
     if [ -n "$problems" ]; then
-      rollback_move "$base"
-      refuse_lines "the commit is not only the move of $src: rolled back, nothing was pushed" "$problems"
+      rollback_transition "$base" "$folders"
+      refuse_lines "the commit is not only $TRANSITION_TITLE: rolled back, nothing was pushed" "$problems"
       [ -z "$(git -C "$root" status --porcelain)" ] ||
         echo "attention: the root holds files that were not there before (git status): something else wrote them during the commit (a git hook?); nothing deletes them" >&2
       exit 1
     fi
     if with_timeout 120 git -C "$root" push -q origin refs/heads/developer:refs/heads/developer; then
-      echo "pushed: developer $(git -C "$root" rev-parse --short HEAD) $title"
+      echo "pushed: developer $(git -C "$root" rev-parse --short HEAD) $TRANSITION_TITLE"
       return 0
     fi
-    rollback_move "$base"
+    rollback_transition "$base" "$folders"
     fetch_root || die 1 "the push of developer failed and origin cannot be fetched: rolled back; nothing was pushed"
     [ "$(git -C "$root" rev-parse refs/remotes/origin/developer)" != "$base" ] ||
       die 1 "the push of developer was refused (above): rolled back; nothing was pushed"
@@ -766,32 +841,187 @@ move_request() {
   done
 }
 
-# Refuses (exit 2) a <name> that is not one file of maintainers/requests/.
-check_request_name() {
-  [[ "$1" =~ $request_re ]] && [ "$1" != README.md ] ||
-    die 2 "<name> is one file of $requests/ (no folder, not README.md), exactly as given: $1"
-}
-
-# start: the move of a pending request to doing/, before its clone opens.
+# start: the move of a request of to-do to doing/, before its clone opens.
 cmd_start() {
-  local name="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>]"
+  local given="" branch="" body="" usage_line="usage: start <name> [--branch <type>/<slug>]"
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
       -*) die 2 "$usage_line" ;;
-      *) [ -z "$name" ] || die 2 "$usage_line"; name="$1" ;;
+      *) [ -z "$given" ] || die 2 "$usage_line"; given="$1" ;;
     esac
     shift
   done
-  [ -n "$name" ] || die 2 "$usage_line"
-  check_request_name "$name"
+  [ -n "$given" ] || die 2 "$usage_line"
+  T_NAME="$(request_name "$given")" || exit 2
   if [ -n "$branch" ]; then
     [[ "$branch" =~ $branch_re ]] || die 2 "--branch must be <type>/<kebab-slug>: $branch"
     body="- in progress on the branch $branch"
   fi
-  move_request "$name" pending "chore(requests): start $name" "$body"
-  echo "request: $requests/doing/$name (in progress); next: bash tests/caw-work.sh open ${branch:-<type>/<slug>} --request $name"
+  transition_commit "chore(requests): start $T_NAME" "$body" start_problems start_move
+  echo "request: $requests/doing/$T_NAME.md (in progress); next: bash tests/caw-work.sh open ${branch:-<type>/<slug>} --request $T_NAME"
+}
+
+# drop: a request of to-do or a plan in planning to the archive's dropped/, alone (its reason and substitute go in a
+# work branch).
+cmd_drop() {
+  local usage_line="usage: drop <name>"
+  case "${1:-}" in --help | -h) usage; return 0 ;; esac
+  [ $# -eq 1 ] || {
+    case " $* " in *" --reason "* | *" --by "*) die 2 "the reason and the substitute of a drop go in a work branch after it (index.py set <name> reason=<text> by=<name>), never in its transition commit: drop <name> alone" ;; esac
+    die 2 "$usage_line"
+  }
+  case "$1" in -*) die 2 "$usage_line" ;; esac
+  T_SPEC="$1"
+  case "$T_SPEC" in request:* | plan:*) ;; *) T_SPEC="${T_SPEC%.md}" ;; esac
+  [[ "${T_SPEC#*:}" =~ $request_re ]] || die 2 "<name> is a request or plan of the index of maintainers/ (<name>, request:<name> or plan:<name>): $1"
+  transition_commit "chore(requests): drop ${T_SPEC#*:}" "" drop_problems drop_move
+}
+
+# archive: the requests in main and the plans promoted for more than N days to the archive, in one transition commit.
+cmd_archive() {
+  local usage_line="usage: archive [--plans|--requests] [--days <n>]"
+  T_ARGS=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --help | -h) usage; return 0 ;;
+      --plans | --requests) T_ARGS+=("$1") ;;
+      --days) [ $# -ge 2 ] && [[ "$2" =~ ^[0-9]+$ ]] || die 2 "--days needs a number of days"; T_ARGS+=("$1" "$2"); shift ;;
+      *) die 2 "$usage_line" ;;
+    esac
+    shift
+  done
+  transition_commit "chore(archive): archive" "" archive_problems archive_move
+}
+
+# merged [<work>] [--request <name>]: /caw-merge, before phase 1 (index-json part 4, BR-4): the request of the work
+# moves to dev in the work branch, with its Execution block and repos (this repository at the work's HEAD, which phase
+# 1 then judges with this commit on top), in one commit checked by index.py shape before it is made; the clone's
+# hooks push it. With no <work>: at the root on developer, for a session with no clone. The index script is the one
+# of that checkout: the code the merge judges.
+cmd_merged() {
+  local work="" given="" target where branch kind name rel data script entry status from to sha repos msg out probe
+  local tree dirty shape=() merge_paths=() usage_line="usage: merged [<work>] [--request <name>]"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --help | -h) usage; return 0 ;;
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a request name"; given="$2"; shift ;;
+      -*) die 2 "$usage_line" ;;
+      *) [ -z "$work" ] || die 2 "$usage_line"; work="$1" ;;
+    esac
+    shift
+  done
+  if [ -n "$work" ]; then
+    target="$(clone_path "$work")"
+    where="tmp/work/$work"
+    [ -z "$(git -C "$target" config --get caw.flow 2>/dev/null)" ] ||
+      die 1 "refused: $where is a promotion clone: /caw-promote moves its requests; nothing was changed"
+    branch="$(clone_branch "$target")"
+    kind="$(flow type "$branch" 2>/dev/null)" || kind=""
+    case "$kind" in
+      fix-qa | fix-main | fix-qa-down | fix-main-down)
+        die 1 "refused: $branch is a fix of qa or main or its way down: /caw-bugfix records its request, never merged; nothing was changed" ;;
+    esac
+  else
+    target="$root"
+    where="the root"
+    [ "$(git -C "$root" symbolic-ref -q --short HEAD || true)" = developer ] ||
+      die 1 "refused: merged with no <work> runs at the root on developer only (a session with no clone); nothing was changed"
+  fi
+  if [ -n "$given" ]; then
+    name="$(request_name "$given")" || exit 2
+  else
+    [ -n "$work" ] || die 2 "merged with no <work> needs --request <name>"
+    rel="$(work_request "$work")"
+    [ -n "$rel" ] || die 2 "tmp/work/$work records no request: give --request <name> (a request of to-do that never went through doing)"
+    name="$(request_name "${rel#"$requests"/doing/}")" || exit 2
+  fi
+  data="$target/$data_dir"
+  script="$target/workspace/scripts/index.py"
+  [ -f "$script" ] || die 1 "workspace/scripts/index.py not found in $where; nothing was changed"
+  [ -f "$data/requests/index.json" ] || die 1 "$where has no index of $requests/ (requests/index.json): nothing to move; nothing was changed"
+  entry="$(python3 -I -B "$script" --root "$data" show "request:$name" --json 2>&1)" ||
+    die 1 "request:$name in $where: ${entry#error: }; nothing was changed"
+  read -r status from <<<"$(printf '%s' "$entry" | python3 -I -c '
+import json, sys
+item = json.load(sys.stdin)["item"]
+print(item["status"], item["path"])')"
+  case "$status" in
+    to-do | doing | dev) ;;
+    *) die 1 "refused: request:$name is $status: merged records a request in to-do, doing or dev; nothing was changed" ;;
+  esac
+  to="$requests/dev/$name.md"
+  [ -f "$target/$from" ] || die 1 "$from not found in $where (index.py check); nothing was changed"
+  dirty="$(git -C "$target" status --porcelain --untracked-files=all | awk -v f="$from" 'substr($0, 4) != f')"
+  [ -z "$dirty" ] ||
+    die 1 "refused: $where has changes not committed besides $from ($(printf '%s' "$dirty" | tr '\n' ';' | sed 's/;$//')): commit them, or put them away, first; nothing was changed"
+  git -C "$target" ls-files --error-unmatch -- "$from" >/dev/null 2>&1 ||
+    die 1 "$from is not committed in $where: a request is recorded first (index.py add, committed with its file); nothing was changed"
+  sha="$(git -C "$target" rev-parse HEAD)"
+  # Run again right after its own commit (nothing since): that commit is the record.
+  if [ "$status" = dev ] && [ "$(git -C "$target" log -1 --format=%s HEAD)" = "chore(requests): merged $name into developer" ] &&
+    [ "$(printf '%s' "$entry" | python3 -I -c '
+import json, sys
+item = json.load(sys.stdin)["item"]
+print(next((r.get("sha", "") for r in item.get("repos") or [] if isinstance(r, dict) and r.get("name") == sys.argv[1]), ""))
+' "$maintenance_repo")" = "$(git -C "$target" rev-parse -q --verify HEAD^ || true)" ] &&
+    [ -z "$(git -C "$target" status --porcelain -- "$from")" ]; then
+    echo "already: request:$name is in dev with $maintenance_repo at $(git -C "$target" rev-parse --short=12 HEAD^): nothing to commit"
+    return 0
+  fi
+  repos="$(printf '%s' "$entry" | python3 -I -c '
+import json, sys
+item = json.load(sys.stdin)["item"]
+repo, sha = sys.argv[1], sys.argv[2]
+repos = [r for r in item.get("repos") or [] if isinstance(r, dict) and r.get("name") != repo]
+print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["name"]), separators=(",", ":")))
+' "$maintenance_repo" "$sha")" || die 1 "the repos of request:$name could not be read; nothing was changed"
+  merge_paths=("$requests/index.json" "$from")
+  [ "$from" = "$to" ] || merge_paths+=("$to")
+  shape=("request:$name")
+  [ "$status" = dev ] || shape+=(--to dev)
+  shape+=(--set repos --edited)
+  # Puts back what this run wrote and did not commit: the index as HEAD holds it, the file where it was (its content,
+  # the Execution block included, as it is).
+  merged_undo() {
+    git -C "$target" reset -q -- "${merge_paths[@]}" 2>/dev/null || true
+    git -C "$target" checkout -q HEAD -- "$requests/index.json" 2>/dev/null || true
+    if [ "$from" != "$to" ] && [ -f "$target/$to" ] && [ ! -e "$target/$from" ]; then
+      mkdir -p "$(dirname "$target/$from")" && mv -- "$target/$to" "$target/$from"
+      rmdir "$(dirname "$target/$to")" 2>/dev/null || true
+    fi
+  }
+  if [ "$status" != dev ]; then
+    out="$(python3 -I -B "$script" --root "$data" move "request:$name" dev 2>&1)" ||
+      die 1 "index move request:$name dev refused: ${out#refused: }; nothing was changed"
+  fi
+  out="$(python3 -I -B "$script" --root "$data" set "request:$name" "repos=$repos" 2>&1)" || {
+    merged_undo
+    die 1 "index set request:$name repos= refused: ${out#refused: }; nothing was changed"
+  }
+  git -C "$target" add -A -- "${merge_paths[@]}" || { merged_undo; die 1 "git add failed in $where; nothing was changed"; }
+  tree="$(git -C "$target" write-tree)" || { merged_undo; die 1 "the tree could not be written in $where; nothing was changed"; }
+  if [ "$tree" = "$(git -C "$target" rev-parse "HEAD^{tree}")" ]; then
+    echo "already: request:$name is in dev with $maintenance_repo at ${sha:0:12}: nothing to commit"
+    return 0
+  fi
+  msg="chore(requests): merged $name into developer"$'\n\n'"- $maintenance_repo at ${sha:0:12}, the commit phase 1 judges with this one on top"
+  [ "$(git -C "$target" rev-parse -q --verify "HEAD:$to" || true)" = "$(git -C "$target" rev-parse -q --verify ":$to" || true)" ] ||
+    [ "$(git -C "$target" rev-parse -q --verify "HEAD:$from" || true)" = "$(git -C "$target" rev-parse -q --verify ":$to" || true)" ] ||
+    msg+=$'\n'"- the Execution block of the merge"
+  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+  probe="$(printf '%s\n' "$msg" | git -C "$target" commit-tree "$tree" -p HEAD)" ||
+    { merged_undo; die 1 "the commit could not be built in $where; nothing was changed"; }
+  out="$(python3 -I -B "$script" --root "$data" shape "$probe" "${shape[@]}" 2>&1)" || {
+    merged_undo
+    printf '%s\n' "$out" >&2
+    die 1 "the commit of request:$name into dev is not that move alone (above): nothing was committed or pushed; the move written was put back"
+  }
+  git -C "$target" commit -q -m "$msg" ||
+    die 1 "the commit of request:$name into dev failed (above): the move is written and staged in $where, not committed"
+  echo "committed: $(git -C "$target" rev-parse --short HEAD) chore(requests): merged $name into developer"
+  echo "request: $to (dev; $maintenance_repo at ${sha:0:12})"
 }
 
 # Prints the request a work records (maintainers/requests/doing/<name>), or nothing.
@@ -851,7 +1081,7 @@ cmd_open() {
   while [ $# -gt 0 ]; do
     case "$1" in
       --help | -h) usage; return 0 ;;
-      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a file name"; request="$2"; shift ;;
+      --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a request name"; request="$2"; shift ;;
       --resume) resume=1 ;;
       -*) die 2 "$usage_line" ;;
       *) [ -z "$branch" ] || die 2 "$usage_line"; branch="$1" ;;
@@ -866,7 +1096,11 @@ cmd_open() {
   fi
   slug="${branch#*/}"
   ! is_permanent "$slug" || die 2 "refused: $branch would read as the base $slug"
-  [ -z "$request" ] || check_request_name "$request"
+  # The request by its file in doing/ (<name>.md): the record of the work and the checks below read that path.
+  if [ -n "$request" ]; then
+    request="$(request_name "$request")" || exit 2
+    request="$request.md"
+  fi
   ! git -C "$root" show-ref -q --verify "refs/tags/$branch" || die 1 "refused: $branch is the name of a tag"
   for c in "$work_root"/*/"$clone_dir"; do
     found="$(clone_branch "$c")" || continue
@@ -904,7 +1138,7 @@ cmd_open() {
     abandon "could not fetch origin ($url)"
   git -C "$clone" rev-parse -q --verify refs/remotes/origin/developer >/dev/null || abandon "origin has no developer"
   if [ -n "$request" ] && ! git -C "$clone" cat-file -e "refs/remotes/origin/developer:$requests/doing/$request" 2>/dev/null; then
-    abandon "$requests/doing/$request is not on origin/developer: run bash tests/caw-work.sh start $request first"
+    abandon "$requests/doing/$request is not on origin/developer: run bash tests/caw-work.sh start ${request%.md} first"
   fi
   remote_refs="$(with_timeout 60 git -C "$clone" ls-remote origin "refs/tags/$branch" "refs/heads/$branch")" ||
     abandon "could not read origin"
@@ -1466,13 +1700,17 @@ cmd_close() {
   fi
   rel="$(work_request "$work")"
   request="${rel#"$requests"/doing/}"
+  request="${request%.md}"
   if [ -n "$rel" ] && [ "$discard" -eq 1 ] && [ "$start_over" -eq 0 ]; then
-    # The request goes back to pending before anything is deleted: a refusal keeps the work as it is.
+    # The request goes back to to-do before anything is deleted: a refusal keeps the work as it is.
     fetch_root || die 1 "could not fetch origin at the root: $rel was not put back; nothing was deleted"
     if git -C "$root" cat-file -e "refs/remotes/origin/developer:$rel" 2>/dev/null; then
-      (move_request "$request" doing "chore(requests): put back $request" "- tmp/work/$work discarded: the request is pending again") ||
-        die 1 "tmp/work/$work was not deleted: fix what the lines above say and close again"
-      echo "request: $requests/$request (pending again)"
+      (
+        T_NAME="$request"
+        transition_commit "chore(requests): put back $request" "- tmp/work/$work discarded: the request is in to-do again" \
+          put_back_problems put_back_move
+      ) || die 1 "tmp/work/$work was not deleted: fix what the lines above say and close again"
+      echo "request: $requests/to-do/$request.md (to-do again)"
     else
       echo "attention: $rel is not on origin/developer (moved or put back already): no request to move"
     fi
@@ -1510,7 +1748,7 @@ cmd_close() {
     delete_remote_branch "${urls[$i]}" "${branches[$i]}"
   done
   if [ -n "$rel" ] && [ "$discard" -eq 0 ] && [ -f "$root/$rel" ]; then
-    echo "attention: $rel is still in doing/ at the root: /caw-merge moves it to qa/; status lists it as stale until then"
+    echo "attention: $rel is still in doing/ at the root: /caw-merge moves it to dev (bash tests/caw-work.sh merged); status lists it as stale until then"
   fi
   return 0
 }
@@ -1862,6 +2100,9 @@ case "$command" in
   status) cmd_status "$@" ;;
   publish) cmd_publish "$@" ;;
   close) cmd_close "$@" ;;
+  drop) cmd_drop "$@" ;;
+  archive) cmd_archive "$@" ;;
+  merged) cmd_merged "$@" ;;
   push)
     accept=0
     case "$#:${2:-}" in
