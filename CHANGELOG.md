@@ -381,7 +381,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `tests/test-caw-guard.sh` drops every git facade folder from the PATH it inherits: in a session started at the
   root, the root's facade first on PATH made the facade nesting scenario find the real git before the test's
-  wrapper, so the suite failed there.
+  wrapper, so the suite failed there. A new scenario proves the facade skips other facade folders on PATH (another
+  copy's `tests/facade`, a product's `scripts/facade`): the real git runs once, and a tag is still refused.
 - `.claude/rules/process.md` step 4 names the suite `/caw-merge` runs into `developer`
   (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for
   `/caw-promote qa`.
