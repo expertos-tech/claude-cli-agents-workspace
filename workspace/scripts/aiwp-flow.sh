@@ -4,8 +4,8 @@
 # merge of a fix), from the state of their remote, with the decisions of scripts/flow-promote.py (the plan, the
 # changelog), scripts/flow-version.py (the versions) and scripts/git-flow.py (the flow), scripts/flow-production.py (the
 # production), scripts/flow-bugfix.py (the fixes) and the libraries of scripts/lib/ (the lock and log, the closing
-# check, the tags, the commits, the orders, the production and its cycle close, the fix and its way down). Called
-# through scripts/aiwp-cmds.sh.
+# check, the tags, the commits, the orders, the production and its cycle close, the fix and its way down, the
+# adoption of qa: scripts/lib/flow-adopt.sh with scripts/flow-adopt.py). Called through scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -18,6 +18,7 @@ Usage: scripts/aiwp-cmds.sh promote qa|main --plan [<project>...]
        scripts/aiwp-cmds.sh promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
                                                       [--untested <repo>]... [--lock <repo>=<command>]...
        scripts/aiwp-cmds.sh bugfix plan|publish|down <work> ...   (bugfix --help)
+       scripts/aiwp-cmds.sh qa <repo> [--at <revision>] [--create]   (qa --help: the adoption of qa)
        (this file: scripts/aiwp-flow.sh)
 
 promote qa --plan [<project>...]
@@ -115,7 +116,7 @@ USAGE
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-production.sh flow-cycle.sh \
-  flow-order.sh flow-bugfix.sh flow-down.sh; do
+  flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh; do
   [ -r "$root/scripts/lib/$lib" ] || {
     echo "error: scripts/lib/$lib not found" >&2
     exit 2
@@ -509,6 +510,7 @@ case "$command" in
       *) die 2 "usage: bugfix plan|publish|down <work> (bugfix --help)" ;;
     esac
     ;;
+  qa) cmd_qa "$@" ;;
   *)
     echo "error: unknown command: $command" >&2
     usage >&2

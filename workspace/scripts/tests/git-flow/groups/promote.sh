@@ -46,16 +46,16 @@ PY
 }
 promote_remote() { echo "$BASE/remotes.$CURRENT/${1//\//-}.git"; }
 
-# The scripts of the promotions and the fixes (scripts/aiwp-flow.sh, its Python and its libraries) in the workspace R.
+# The scripts of the promotions, the fixes and the adoption (scripts/aiwp-flow.sh, its Python and its libraries) in the workspace R.
 promote_tools() {
   local f
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
-  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix; do
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   for f in projects flow-merge flow-lock flow-close flow-tag flow-production flow-cycle flow-commit flow-order flow-bugfix \
-    flow-down; do
+    flow-down flow-adopt; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
   done
 }

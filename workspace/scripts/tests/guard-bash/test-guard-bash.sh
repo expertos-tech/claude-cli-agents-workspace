@@ -49,8 +49,8 @@
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
 #      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;
 #      the Docker network check first (guard --point test): blocked -> skipped and the suite fails .. test_real_docker
-#  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, gate --untested -> a WARNING (systemMessage) with no
-#      permission decision, no "Run it alone" beside other commands; close --discard, another group's
+#  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create, gate --untested -> a WARNING (systemMessage)
+#      with no permission decision, no "Run it alone" beside other commands; close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
 #  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS or
 #      the network service, or a write of Docker's network configuration files (wrapped too: sudo, bash -c, tee,
@@ -587,7 +587,7 @@ test_aiwp_warnings() {
   root="$(new_root warnings)"
   mkdir -p "$root/tools/observability/.data"
   for command in "deploy billing-api developer" "checkpoint billing-api" "developer billing-api --create" \
-    "gate 2026-11-16-normalize-billing-api/billing-api --untested"; do
+    "qa billing-api --create" "gate 2026-11-16-normalize-billing-api/billing-api --untested"; do
     hook "bash scripts/aiwp-cmds.sh $command"
     rc_is 0
     lacks "$command makes no permission decision" "permissionDecision"

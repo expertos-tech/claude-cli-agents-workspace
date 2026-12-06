@@ -609,11 +609,12 @@ def warned(test, message, seen, why):
     test.assertIn(why, parts[1], message)
 
 
-# The four commands of scripts/aiwp-cmds.sh that are no hard rule (rules/security.md): a warning, never a question.
+# The five commands of scripts/aiwp-cmds.sh that are no hard rule (rules/security.md): a warning, never a question.
 WARNED = (
     ('bash scripts/aiwp-cmds.sh deploy billing-api developer', 'aiwp-cmds.sh deploy', 'updates the final stack'),
     ('bash scripts/aiwp-cmds.sh checkpoint app', 'aiwp-cmds.sh checkpoint', 'pushes them to the remote'),
     ('bash scripts/aiwp-cmds.sh developer app --create', 'aiwp-cmds.sh developer --create', 'creates the developer'),
+    ('bash scripts/aiwp-cmds.sh qa app --create', 'aiwp-cmds.sh qa --create', 'creates the qa branch'),
     (
         'bash scripts/aiwp-cmds.sh gate 2026-11-16-normalize-app/app --untested', 'aiwp-cmds.sh gate --untested',
         'without running its tests',
@@ -622,10 +623,10 @@ WARNED = (
 
 
 class WarningTests(unittest.TestCase):
-    """deploy, checkpoint, developer --create and gate --untested print a WARNING and make no permission decision; a
-    deny or an ask of the same line keeps its decision."""
+    """deploy, checkpoint, developer --create, qa --create and gate --untested print a WARNING and make no permission
+    decision; a deny or an ask of the same line keeps its decision."""
 
-    def test_each_of_the_four_warns_with_no_permission_decision(self):
+    def test_each_of_the_five_warns_with_no_permission_decision(self):
         for command, seen, why in WARNED:
             found = printed(command, cwd=ROOT)
             self.assertEqual(set(found), {'systemMessage'}, command)
@@ -636,6 +637,7 @@ class WarningTests(unittest.TestCase):
             ('aiwp-cmds.sh deploy app main', 'aiwp-cmds.sh deploy'),
             ('bash scripts/aiwp-gate.sh checkpoint app --date 2026-11-16', 'aiwp-cmds.sh checkpoint'),
             ('cd /w && bash scripts/aiwp-cmds.sh developer app --create', 'aiwp-cmds.sh developer --create'),
+            ('bash scripts/aiwp-flow.sh qa acme/billing-api --at v1.1.0-rc.2 --create', 'aiwp-cmds.sh qa --create'),
             ('bash -c "bash scripts/aiwp-cmds.sh gate w/app --untested"', 'aiwp-cmds.sh gate --untested'),
             ('source scripts/aiwp-cmds.sh checkpoint app', 'aiwp-cmds.sh checkpoint'),
         ):

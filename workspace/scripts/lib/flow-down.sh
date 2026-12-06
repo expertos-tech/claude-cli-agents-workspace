@@ -118,6 +118,8 @@ down_repo() {
   v="$(log_value published sha "destination=$FIX_TARGET")"
   [ -n "$v" ] || die 1 "$path: the fix of $FIX_WORK is not published yet: bash scripts/aiwp-cmds.sh bugfix publish $FIX_WORK first"
   tag="$(log_value published tag "sha=$v")"
+  # A way down the adoption recorded (scripts/lib/flow-adopt.sh) may carry a commit no version tag names.
+  case "$tag" in "" | -) tag="$FIX_TARGET at ${v:0:12}" ;; esac
   out="$(flow_permanent_sha "$src" "$FIX_TARGET")" || die 1 "could not read $FIX_TARGET of the remote of $path"
   if [ -z "$out" ] || ! git -C "$src" merge-base --is-ancestor "$v" "$out"; then
     die 1 "$path: $FIX_TARGET of the remote no longer holds ${v:0:12}, the published $tag: a state no step matches; tell the human"
@@ -151,12 +153,14 @@ down_repo() {
 # The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the
 # chain, no way down pending, the fix branch gone. Prints the pending items; fails when any.
 down_close_repo() {
-  local path="$1" src v tag out lower rc=0
+  local path="$1" src v tag out lower rc=0 tags=()
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || true
   v="$(log_value published sha "destination=$FIX_TARGET")"
   tag="$(log_value published tag "sha=$v")"
-  out="$(flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" --tag "$tag=$v" --down)" || rc=1
+  # No tag: a way down the adoption recorded, on a commit no version tag names (scripts/lib/flow-adopt.sh).
+  case "$tag" in "" | -) ;; *) tags=(--tag "$tag=$v") ;; esac
+  out="$(flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" ${tags[@]+"${tags[@]}"} --down)" || rc=1
   while read -r _ lower; do
     out+=$'\n'"$(flow_close_check "$src" "$lower" "$v")" || rc=1
   done < <(down_chain)

@@ -166,7 +166,7 @@ Commands:
         and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
         ports=<service>:<port>,...", with each address and what was left out for one target.
   gate, apply, developer, checkpoint, bring, bring-branch
-        The only ways into projects/ besides promote and bugfix: scripts/aiwp-gate.sh --help. gate merges a clone
+        The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
         into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
         fix-main/ clone enters qa or main only through bugfix publish.
   promote qa --plan [<project>...] | promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]...
@@ -185,6 +185,11 @@ Commands:
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
         moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
         developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+  qa <repo> [--at <revision>] [--create]
+        The adoption of the git flow by projects/<repo> (/normalize-projects, migrations/0.2.0.md): read only, where
+        qa lands on the remote (the code published in QA, found by reading only, else the tip of main) and the way
+        down it leaves pending; --create, after the person confirmed, creates qa there (never moved once there; main
+        never moves) and records that way down for /bugfix: bash scripts/aiwp-cmds.sh qa --help.
 
 Git hooks of a clone (written by open; never part of any repo):
   post-commit, post-rewrite, post-merge
@@ -1560,7 +1565,7 @@ case "$command" in
     exit "$rc"
     ;;
   gate | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
-  promote | bugfix) exec bash "$root/scripts/aiwp-flow.sh" "$command" "$@" ;;
+  promote | bugfix | qa) exec bash "$root/scripts/aiwp-flow.sh" "$command" "$@" ;;
   _open-way-down)
     OPEN_BY=flow
     cmd_open "$@"

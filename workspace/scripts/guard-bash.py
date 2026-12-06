@@ -15,7 +15,7 @@ the network service, or writes the files of Docker's network configuration (the 
 systemctl/service of docker or containerd, colima and dockerd, are free),
 and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
 while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
-aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
+aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create and gate --untested it prints a WARNING and makes no
 permission decision. What it cannot read, it asks about. A line it would ask about that holds other
 top-level commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a
 leading cd or assignment travels with it.
@@ -965,7 +965,7 @@ def warning(seen, why, action):
 def aiwp_verdict(argv):
     """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
     --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
-    checkpoint, developer --create, gate --untested), or None. The steps of the flow (promote, bugfix) ask
+    checkpoint, developer --create, qa --create, gate --untested), or None. The steps of the flow (promote, bugfix) ask
     nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix) and the locks of the flow."""
     words = argv[1:]
     sub = words[0] if words else ''
@@ -994,6 +994,12 @@ def aiwp_verdict(argv):
             'it creates the developer branch on the remote of the project',
             'expected only during /normalize-projects; a project that should not have developer: say so before its '
             'merge',
+        )
+    if sub == 'qa' and '--create' in words:
+        return 'warn', warning(
+            'aiwp-cmds.sh qa --create',
+            'it creates the qa branch on the remote of the project, where the adoption of the git flow puts it',
+            'expected only during /normalize-projects, after you confirmed where qa lands; main never moves',
         )
     if sub == 'apply' and '--apply' in words:
         return 'ask', 'aiwp-cmds.sh apply --apply applies the Terraform plan to the cloud; check the plan shown'

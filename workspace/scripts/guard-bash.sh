@@ -111,8 +111,8 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         flow (promote, bugfix) ask nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix)
         and the locks of the flow.
   warn  scripts/aiwp-cmds.sh deploy (updates the final stack of a project from a branch), checkpoint (pushes the
-        checkpoint tags), developer --create (creates developer on the remote) and gate --untested (a normalization
-        without its tests), run, by a shell or by source: no hard rule, so no question. It prints
+        checkpoint tags), developer --create (creates developer on the remote), qa --create (creates qa on the
+        remote, the adoption of the git flow) and gate --untested (a normalization without its tests), run, by a shell or by source: no hard rule, so no question. It prints
         {"systemMessage":"WARNING: <what was seen> — <why it may be a problem> — <what the human can do>"} with no
         permission decision: Claude Code's own permission mode decides, and no "Run it alone" applies. A deny or an
         ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with it, in the

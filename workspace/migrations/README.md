@@ -17,6 +17,7 @@ What each workspace version asks of the projects and POCs. One file per version 
 
 ## How a file is written
 
+- A file may say it needs no analysis: a project whose pending files all say so skips stage 1 of `/normalize-projects`.
 - Title `# <x.y.z>`, then what a project marked with an earlier version must change, as steps `/normalize-projects`
   can apply: what to look for (described by what it does, never by a fixed list of file names), where it goes, and
   how to check the result.
@@ -25,3 +26,4 @@ What each workspace version asks of the projects and POCs. One file per version 
 | Version | Asks |
 | --- | --- |
 | [0.1.0](0.1.0.md) | The first normalization: the analysis, the custom layer, the documentation, the report and the marker |
+| [0.2.0](0.2.0.md) | The git flow `developer` → `qa` → `main`: `qa` on the remote of each repository, where the code published in QA is, else at `main`; a way down left pending recorded for `/bugfix`; no analysis |
