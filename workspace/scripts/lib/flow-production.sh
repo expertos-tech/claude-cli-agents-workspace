@@ -6,11 +6,17 @@
 # scripts/lib/flow-tag.sh, the cycle close after it from scripts/lib/flow-cycle.sh.
 #
 # A version commit made and not pushed yet is logged ("version done tag=<tag> base=<candidate> main=<main> sha=<it>")
-# and taken again by a run that resumes, with its proof ("proved done tree=<tree>"), so no version is made twice.
+# and taken again by a run that resumes, so no version is made twice. Evidence ("proved done key=<k> result=passed
+# run=<run> ...", "documents done ...") is reused only by a run of the same promotion with the same key (evidence_key);
+# a finished production logs "production done run=<run>" in the log of each repo of its plan, which ends its cycle:
+# no evidence before it is ever read again.
 
 LOCKS_GIVEN=()
 DATE=""
 DOCS_FAILED=()
+UNTESTED=()
+# This run of the promotion, named in the evidence it logs and in a reuse of it.
+RUN_ID=""
 # The route of a finding of the production (rules/skills/promote/SKILL.md "What a promotion finds").
 AGAIN_MAIN="fix it by /bugfix qa (a new candidate of qa), then /promote main again, on that candidate"
 
@@ -186,13 +192,59 @@ publish_main() {
   flow_has_remote "$src" && flow_pr_leave "$src" "$(flow_pr_branch promote-main "$tag")" main || true
 }
 
+# The commit the proof of a row judges (row <i> of the plan): a repo promoted, its version commit; a tag left, the
+# commit of main; else main.
+proof_target() { # action, sha, main, i
+  case "$1" in
+    promote | join) printf '%s\n' "${PRODUCED[$4]}" ;;
+    tag) printf '%s\n' "$2" ;;
+    *) printf '%s\n' "$3" ;;
+  esac
+}
+
+# The composition of this production: one line "<repo>=<tree>" per repo of the plan, the tree of the commit its proof
+# judges. Evidence holds for one composition only, so a dependency that changes invalidates the evidence of every repo
+# proven with it, even when their own trees did not change (W-14).
+composition() {
+  local rows="$1" path action sha main i=0 target
+  while IFS=$'\t' read -r path _ _ action _ _ sha _ main _ <&3; do
+    i=$((i + 1))
+    target="$(proof_target "$action" "$sha" "$main" "$i")"
+    [ -n "$target" ] && [ "$target" != - ] || continue
+    printf '%s=%s\n' "$path" "$(git -C "$(repo_src "$path")" rev-parse "$target^{tree}" 2>/dev/null)"
+  done 3<<<"$rows"
+}
+
+# The key of a piece of evidence: a hash of the repo, what ran on it (the command, or the document proof and its
+# start) and the composition.
+evidence_key() { # path, what, composition
+  printf '%s\n%s\n%s\n' "$1" "$2" "$3" | git hash-object --stdin
+}
+
+# Prints the run of this promotion that logged passed evidence of a step under a key in FLOW_LOG, or nothing. Only the
+# current production cycle counts: a line "production done", which a finished production writes, forgets everything
+# before it. A failed record of the key after a passed one forgets it too; an untested repo is never logged.
+evidence_run() { # step, key
+  [ -n "$FLOW_LOG" ] && [ -f "$FLOW_LOG" ] || return 0
+  awk -F '\t' -v step="$1" -v key="key=$2" '
+    $2 == "production" && $3 == "done" { run = ""; next }
+    $2 == step && index(" " $4 " ", " " key " ") {
+      run = ""
+      f = " " $4 " "
+      if ($3 == "done" && index(f, " result=passed ") && match(f, / run=[^ ]+ /)) run = substr(f, RSTART + 5, RLENGTH - 6)
+    }
+    END { if (run != "") print run }' "$FLOW_LOG"
+}
+
 # The document proof of each repo promoted (BR-5 of git-flow part 2): the documents the production takes to main (the
 # *.md files that differ from main to the version commit, scripts/flow-docs.py list), each in its place and with no
 # reference from it or to it broken (scripts/flow-docs.py check), and each to its standard (scripts/validate.sh --only
-# markdown on those files, in a temporary worktree of the version commit). Every repo is proven; one line per repo and
-# per finding. Sets DOCS_FAILED, the repos with a finding. A tree a run that stopped proved is not proven again.
+# markdown on those files, in a temporary worktree of the version commit, so a markdownlint config of the repo applies;
+# a failure judged by scripts/flow-docs.py standard). A finding blocks only when this promotion introduced it; the
+# pre-existing ones are printed. Every repo is proven; one line per repo and per finding. Sets DOCS_FAILED, the repos
+# with a finding. A proof an earlier run of this promotion passed, with the same key, is reused and said.
 prove_documents() {
-  local rows="$1" path action main i=0 target src tree out list rel rc args
+  local rows="$1" composed="$2" path action main i=0 target src out list rel rc lrc args key run
   DOCS_FAILED=()
   while IFS=$'\t' read -r path _ _ action _ _ _ _ main _ <&3; do
     i=$((i + 1))
@@ -200,9 +252,10 @@ prove_documents() {
     target="${PRODUCED[i]}"
     src="$(repo_src "$path")"
     flow_log_open "$root" "$src" "$LOG_NAME" || die 1 "could not open the log of $path"
-    tree="$(git -C "$src" rev-parse "$target^{tree}")"
-    if flow_logged documents "tree=$tree"; then
-      echo "documents: $path at ${target:0:12}: passed before this run (its log)"
+    key="$(evidence_key "$path" "documents from=$main" "$composed")"
+    run="$(evidence_run documents "$key")"
+    if [ -n "$run" ]; then
+      echo "documents: $path at ${target:0:12}: passed, reused from run $run of this promotion (the same documents, start and composition)"
       continue
     fi
     args=(--repo "$src" --to "$target")
@@ -217,46 +270,56 @@ prove_documents() {
       rel="${WORKTREE#*|}"
       rel="${rel#"$root"/}"
       printf '%s\n' "$list" | awk -v at="$rel/" '{ print at $0 }' >"$SCRATCH/documents.list"
-      echo "documents: $path: their standard, scripts/validate.sh --only markdown on $(grep -c . <<<"$list") file(s)"
-      bash "$root/scripts/validate.sh" --path "$rel" --only markdown --files "$SCRATCH/documents.list" || rc=1
+      echo "documents: $path: their standard, scripts/validate.sh --only markdown on $(grep -c . <<<"$list") file(s) (the repo's own markdownlint config when it has one)"
+      lrc=0
+      bash "$root/scripts/validate.sh" --path "$rel" --only markdown --files "$SCRATCH/documents.list" >"$SCRATCH/documents.lint" 2>&1 || lrc=$?
+      if [ "$lrc" = 0 ]; then
+        echo "  standard: passed"
+      else
+        out="$(flow_py flow-docs.py standard "${args[@]}" --at "$rel" --output "$SCRATCH/documents.lint" 2>&1)" || rc=1
+        printf '%s\n' "$out" | sed 's/^/  /'
+      fi
       remove_worktree
     fi
     if [ "$rc" = 0 ]; then
       echo "documents: $path at ${target:0:12}: passed"
-      flow_log documents "done" "tree=$tree sha=$target" || true
+      flow_log documents "done" "key=$key result=passed run=$RUN_ID sha=$target" || true
     else
       echo "documents: $path at ${target:0:12}: FAILED (above)"
+      flow_log documents "failed" "key=$key result=failed run=$RUN_ID sha=$target" || true
       DOCS_FAILED+=("$path")
     fi
   done 3<<<"$rows"
 }
 
 # Runs the proof of each repo it is due to (the plan's proof column): every suite runs, a failing one does not stop
-# the others, the results are consolidated; then the document proof of each repo promoted (prove_documents); nothing
-# moves while a suite or a document fails. A tree a run that stopped proved is not proven again.
+# the others, the results are consolidated, passed, failed and untested apart; then the document proof of each repo
+# promoted (prove_documents); nothing moves while a suite or a document fails. Evidence is reused only from an earlier
+# run of this same promotion (its resumption) with the same key: the repo, its command and the composition (W-14); a
+# reuse is said with its run. An --untested repo is never logged and never counted passed (W-15). Sets UNTESTED.
 prove_all() {
-  local rows="$1" path project action tag sha main proof i=0 target tree command rc passed=0 failed=() none=()
+  local rows="$1" path action sha main proof i=0 target tree command rc key run passed=0 reused=0 failed=() composed
   local -a results=()
-  while IFS=$'\t' read -r path project _ action tag _ sha _ main proof _ <&3; do
+  UNTESTED=()
+  composed="$(composition "$rows")"
+  while IFS=$'\t' read -r path _ _ action _ _ sha _ main proof _ <&3; do
     i=$((i + 1))
     [ "$proof" = yes ] || continue
-    case "$action" in
-      promote | join) target="${PRODUCED[i]}" ;;
-      tag) target="$sha" ;;
-      *) target="$main" ;;
-    esac
+    target="$(proof_target "$action" "$sha" "$main" "$i")"
     src="$(repo_src "$path")"
     flow_log_open "$root" "$src" "$LOG_NAME" || die 1 "could not open the log of $path"
     tree="$(git -C "$src" rev-parse "$target^{tree}")"
-    if flow_logged proved "tree=$tree"; then
-      results+=("proof: $path at ${target:0:12}: passed before this run (its log)")
-      passed=$((passed + 1))
+    if ! command="$(test_of "$path")"; then
+      results+=("proof: $path at ${target:0:12}: untested, not run (--untested: the repo has no suite)")
+      UNTESTED+=("$path")
       continue
     fi
-    if ! command="$(test_of "$path")"; then
-      results+=("proof: $path: none (--untested: the repo has no suite)")
-      none+=("$path")
-      flow_log proved "done" "tree=$tree untested=1" || true
+    key="$(evidence_key "$path" "suite $command" "$composed")"
+    run="$(evidence_run proved "$key")"
+    if [ -n "$run" ]; then
+      results+=("proof: $path at ${target:0:12}: passed, reused from run $run of this promotion (the same code, dependencies, command and composition)")
+      passed=$((passed + 1))
+      reused=$((reused + 1))
       continue
     fi
     echo "proof: $path at ${target:0:12}: $command"
@@ -265,15 +328,19 @@ prove_all() {
     if [ "$rc" = 0 ]; then
       results+=("proof: $path at ${target:0:12}: passed")
       passed=$((passed + 1))
-      flow_log proved "done" "tree=$tree sha=$target" || true
+      flow_log proved "done" "key=$key result=passed run=$RUN_ID tree=$tree sha=$target" || true
     else
       results+=("proof: $path at ${target:0:12}: FAILED (exit $rc)")
       failed+=("$path")
+      flow_log proved "failed" "key=$key result=failed run=$RUN_ID tree=$tree sha=$target" || true
     fi
   done 3<<<"$rows"
   printf '%s\n' ${results[@]+"${results[@]}"}
-  echo "proof: ${passed} passed, ${#failed[@]} failed, ${#none[@]} untested"
-  prove_documents "$rows"
+  local not_run=""
+  [ "${#UNTESTED[@]}" -eq 0 ] || not_run=" (not run: ${UNTESTED[*]})"
+  echo "proof: ${passed} passed, ${#failed[@]} failed, ${#UNTESTED[@]} untested$not_run"
+  [ "$reused" = 0 ] || echo "proof: $reused of them reused from an earlier run of this promotion (above)"
+  prove_documents "$rows" "$composed"
   local why=""
   [ "${#failed[@]}" -eq 0 ] || why="the full suites of ${failed[*]} failed"
   [ "${#DOCS_FAILED[@]}" -eq 0 ] || why="${why:+$why; }the documents of ${DOCS_FAILED[*]} have findings"
@@ -309,6 +376,8 @@ cmd_main() {
   require_promote_order main
   trap cleanup EXIT
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
+  RUN_ID="$(date -u +%Y%m%dT%H%M%SZ)-$$"
+  UNTESTED=()
   lines="$(flow_py flow-promote.py repos "${projects[@]}")" || exit 1
   # 1. The lock of each repo, its branches and tags, then the plan.
   while IFS= read -r path; do
@@ -340,14 +409,11 @@ cmd_main() {
     PRODUCED[i]="$(production_commit "$src" "$path" "$action" "$tag" "$label" "$sha" "$main" "$maps" "$rc")" ||
       die 1 "the version commit of $tag could not be made in $path (above); nothing moved"
   done 3<<<"$rows"
-  # 3. The proof: a suite per repo it is due to, every one before any push.
-  i=0
-  while IFS=$'\t' read -r path _ _ action _ _ sha _ _ proof _ <&3; do
-    i=$((i + 1))
-    [ "$proof" = yes ] && [ -z "$(test_of "$path")" ] && [[ "$untested" != *" $path "* ]] || continue
-    case "$action" in promote | join) sha="${PRODUCED[i]}" ;; esac
-    flow_log_open "$root" "$(repo_src "$path")" "$LOG_NAME" || continue
-    flow_logged proved "tree=$(git -C "$(repo_src "$path")" rev-parse "$sha^{tree}" 2>/dev/null)" || missing+=("$path")
+  # 3. The proof: a suite per repo it is due to, every one before any push; each run names it again (--test, or
+  # --untested), even when it resumes: evidence is keyed on the command (prove_all).
+  while IFS=$'\t' read -r path _ _ _ _ _ _ _ _ proof _ <&3; do
+    [ "$proof" = yes ] || continue
+    test_of "$path" >/dev/null || [[ "$untested" == *" $path "* ]] || missing+=("$path")
   done 3<<<"$rows"
   [ "${#missing[@]}" -eq 0 ] || die 2 "the full suite of each repo the production changes or affects: --test <repo>=<command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
   prove_all "$rows"
@@ -389,7 +455,12 @@ cmd_main() {
   done
   [ "${#missing[@]}" -eq 0 ] || die 1 "the production stands, but the closing check found what is pending (above) in ${missing[*]}: settle it, and /promote main again goes on from where it stopped"
   echo "closing check: passed"
+  # The end of this production cycle in the log of each repo of the plan: its evidence is never reused again.
+  while IFS=$'\t' read -r path _ <&3; do
+    flow_log_open "$root" "$(repo_src "$path")" "$LOG_NAME" && flow_log production "done" "run=$RUN_ID" || true
+  done 3<<<"$rows"
   echo "promotion done"
+  [ "${#UNTESTED[@]}" -eq 0 ] || echo "  untested, not run (--untested: no suite), never counted passed: ${UNTESTED[*]}"
   printf '%s\n' ${REPORT[@]+"${REPORT[@]}"}
   record_promoted main
 }
