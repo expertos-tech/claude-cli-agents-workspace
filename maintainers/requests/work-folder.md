@@ -24,15 +24,18 @@ existing content once, by a temporary script the owner runs with the other sessi
   `.work/work/`, `tmp/request.md` becomes `.work/request.md`) (assumed decision). The list of paths that move is
   checked against the real use at implementation and again right before the merge; the candidates are in the plan's
   "Desenho" item 3. Paths of the test scenarios that live inside a temporary root stay as they are.
-- BR-3: in the product, `.work` joins the writable folders of an installed workspace and its `.gitignore`; at the
-  root, `.work/` joins the `.gitignore`, and the `claudeMdExcludes`, the clone edit permission of
-  `.claude/settings.json` and the no-prompt trail of `CLAUDE.md` follow the new path.
+- BR-3: in the product, `.work` joins the writable folders of an installed workspace (in `workspace/scripts/aiwp.sh`
+  and in the list of `.claude/rules/product.md`, which must say the same) and its `.gitignore`; at the root, `.work/`
+  joins the `.gitignore`, and the `claudeMdExcludes`, the clone edit permission of `.claude/settings.json` and the
+  no-prompt trail of `CLAUDE.md` follow the new path.
 - BR-4: the root migration is a temporary script, run once by the owner with every other session stopped: it moves to
-  `.work/` what BR-2's list marks, rewrites the hooks path of each moved clone to its new place, checks each clone
-  (status, branch, hooks) and lists what it moved; it deletes nothing and refuses to overwrite a path that exists in
-  `.work/`. It does not stay in the repository after the migration.
-- BR-5: an installed workspace updated to this version gets the same move and the same hooks path rewrite, so its
-  clones and worktrees keep working with their hooks.
+  `.work/` what BR-2's list marks, rewrites the hooks path of each moved clone to its new place, moves each linked
+  worktree with `git worktree move` (or repairs it right after the move with `git worktree repair`) so its main
+  repository still knows it, checks each clone and worktree (status, branch, hooks) and lists what it moved; it
+  deletes nothing and refuses to overwrite a path that exists in `.work/`. It does not stay in the repository after
+  the migration.
+- BR-5: an installed workspace updated to this version gets the same move, the same hooks path rewrite and the same
+  worktree move or repair, so its clones and worktrees keep working with their hooks and their main repositories.
 - BR-6: `/import-workspace` reads the work clones of an older workspace in both places (`tmp/work/` and `.work/work/`)
   (assumed decision); `aiwp remove` reads `.work/`.
 - BR-7: a branch open during this request that is merged after it brings `developer` in before its tests and applies
@@ -48,8 +51,10 @@ existing content once, by a temporary script the owner runs with the other sessi
   it; nothing was deleted.
 - AC-3: Given the root after the migration, when `tmp/` is deleted in full, then `bash tests/caw-work.sh open`,
   `status`, `/caw-merge` and the open clones work, and no work is lost.
-- AC-4: Given a test installation with a work clone in `tmp/work/`, when it is updated to this version, then the clone
-  is in `.work/work/` with working hooks, and deleting `tmp/` loses nothing.
+- AC-4: Given a test installation with a work clone in `tmp/work/` and a worktree in `tmp/worktrees/` holding an
+  uncommitted change, when it is updated to this version, then the clone is in `.work/work/` with working hooks, the
+  worktree is in `.work/worktrees/` with its change and listed by `git worktree list` of its repository, and deleting
+  `tmp/` loses nothing.
 - AC-5: Given an older workspace with clones in `tmp/work/`, when `/import-workspace` reads it, then it finds them.
 
 ## 7. Out of scope
@@ -63,7 +68,7 @@ existing content once, by a temporary script the owner runs with the other sessi
 | Step | Profile | Effort | Why |
 | --- | --- | --- | --- |
 | Product: the criterion, the replacement (guards, `aiwp-cmds.sh`, `/import-workspace`, skills, rules, docs), the writable list, the `.gitignore`, the move at update | developer | high | hooks, guards and the installer |
-| Maintenance: the layers, `tests/`, `.claude/settings.json`, `CLAUDE.md`, `docs/` | developer | high | the root hooks and the session's permissions |
+| Maintenance: the layers, `.claude/rules/product.md`, `tests/`, `.claude/settings.json`, `CLAUDE.md`, `docs/` | developer | high | the root hooks and the session's permissions |
 | The temporary root migration script and its rehearsal on a copy, then the test installation (AC-4) | developer | high | moves clones with unpushed work |
 
 The subagents of each step run with the step's effort, passed in the call.

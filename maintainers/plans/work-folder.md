@@ -100,15 +100,18 @@ só, num script temporário, e depois disso `tmp/` só recebe o que é de fato t
      `tmp/custom-repos/`, `tmp/run-tools/`.
    - Ficam como estão: os caminhos `tmp/...` dos testes, que são pastas de cenário dentro de uma raiz temporária.
 4. **O que acompanha a substituição.** `.work/` no `.gitignore` da raiz e no de `workspace/`; `.work` na lista
-   gravável de `aiwp.sh`; na raiz, `claudeMdExcludes` e a permissão `Edit(/tmp/work/**)` de `.claude/settings.json`
-   e o trilho sem pergunta do `CLAUDE.md` passam para `.work/work/`.
+   gravável de `aiwp.sh` e na mesma lista escrita em `.claude/rules/product.md`; na raiz, `claudeMdExcludes` e a
+   permissão `Edit(/tmp/work/**)` de `.claude/settings.json` e o trilho sem pergunta do `CLAUDE.md` passam para
+   `.work/work/`.
 5. **Migração da raiz: um script temporário, executado uma vez.** O dono pede às outras sessões que parem, executa o
    script e depois avisa todas para usarem `.work/`. O script move para `.work/` o que a lista marcou, reescreve o
-   `core.hooksPath` de cada clone movido para o novo caminho, confere cada clone (status, branch, hooks) e lista o
-   que moveu; não apaga nada. A "limpeza" é só essa mudança de lugar: o que fica em `tmp/` é o descartável. O script
-   não fica no repositório depois da migração.
+   `core.hooksPath` de cada clone movido para o novo caminho, move ou repara cada worktree, confere cada clone
+   (status, branch, hooks) e lista o que moveu; não apaga nada. A "limpeza" é só essa mudança de lugar: o que fica
+   em `tmp/` é o descartável. O script não fica no repositório depois da migração.
 6. **Migração do produto.** Um workspace instalado recebe a mesma mudança de lugar na atualização (`aiwp update`),
-   pela nota de migração da versão (`workspace/migrations/`), com o mesmo ajuste de `core.hooksPath`.
+   pela nota de migração da versão (`workspace/migrations/`), com o mesmo ajuste de `core.hooksPath`; um worktree
+   (`tmp/worktrees/`) muda com `git worktree move`, ou é reparado logo depois com `git worktree repair`, porque o
+   repositório principal guarda o caminho absoluto dele e um `git worktree prune` apagaria um worktree perdido.
    `/import-workspace` lê os dois lugares de um workspace antigo (`tmp/work` e `.work/work`), porque a origem de uma
    importação pode ser anterior à mudança (assumida, D-5).
 7. **Clones abertos durante o pedido.** As outras branches (`index-json`, `plans-and-requests-branch` e a deste
