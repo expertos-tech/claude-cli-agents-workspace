@@ -1,0 +1,75 @@
+{
+  "about": "The one source of truth of the git flow developer -> qa -> main: data only, read by scripts/git-flow.py (python3 -I scripts/git-flow.py table prints it). Changed only by a request.",
+  "scope": "Every repository of projects/ and the maintenance repository of the product; never custom/, a POC or a tool.",
+  "permanents": {
+    "developer": {
+      "holds": "reviewed code in evolution",
+      "accepts": "the merge of an ordinary branch (/merge) and the way down of a qa fix; the cycle close"
+    },
+    "qa": {
+      "holds": "code released for homologation",
+      "accepts": "the promotion of developer (/promote qa) with a candidate tag, the merge of a fix-qa/ branch (/bugfix qa) and the way down of a production fix; the cycle close"
+    },
+    "main": {
+      "holds": "code released for production",
+      "accepts": "the promotion of qa (/promote main) with a final tag, and the merge of a fix-main/ branch (/bugfix main)"
+    }
+  },
+  "protected": ["master"],
+  "types": {
+    "ordinary": {
+      "name": "<type>/<slug>",
+      "pattern": "^(?P<type>[a-z]+)/(?P<slug>[a-z0-9]+(-[a-z0-9]+)*)$",
+      "base": "developer",
+      "fallback_base": "main",
+      "start": "tip",
+      "destination": "developer",
+      "created_by": ["open", "flow"],
+      "creator": "open (aiwp-cmds.sh open)"
+    },
+    "fix-qa": {
+      "name": "fix-qa/<slug>",
+      "pattern": "^fix-qa/(?P<slug>[a-z0-9]+(-[a-z0-9]+)*)$",
+      "base": "qa",
+      "start": "last-version",
+      "destination": "qa",
+      "created_by": ["open", "flow"],
+      "creator": "/bugfix qa, or open --branch fix-qa/<slug>"
+    },
+    "fix-main": {
+      "name": "fix-main/<slug>",
+      "pattern": "^fix-main/(?P<slug>[a-z0-9]+(-[a-z0-9]+)*)$",
+      "base": "main",
+      "start": "last-version",
+      "destination": "main",
+      "created_by": ["open", "flow"],
+      "creator": "/bugfix main, or open --branch fix-main/<slug>"
+    },
+    "fix-qa-down": {
+      "name": "fix-qa-<sha>/<slug>",
+      "pattern": "^fix-qa-(?P<sha>[0-9a-f]{7,40})/(?P<slug>[a-z0-9]+(-[a-z0-9]+)*)$",
+      "base": "developer",
+      "start": "tip",
+      "destination": "developer",
+      "way_down_of": "qa",
+      "created_by": ["flow"],
+      "creator": "the way down of /bugfix qa (a qa fix merged on qa at <sha>)"
+    },
+    "fix-main-down": {
+      "name": "fix-main-<sha>/<slug>",
+      "pattern": "^fix-main-(?P<sha>[0-9a-f]{7,40})/(?P<slug>[a-z0-9]+(-[a-z0-9]+)*)$",
+      "base": "qa",
+      "start": "tip",
+      "destination": "qa",
+      "way_down_of": "main",
+      "created_by": ["flow"],
+      "creator": "the way down of /bugfix main (a production fix merged on main at <sha>)"
+    }
+  },
+  "versions": {
+    "candidate": "vX.Y.Z-rc.N",
+    "final": "vX.Y.Z",
+    "rule": "A project keeps the version format it already uses; these are the defaults where it has none.",
+    "not_versions": ["ai-workspace-migration/*"]
+  }
+}

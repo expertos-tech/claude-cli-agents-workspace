@@ -12,8 +12,9 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 
 | # | Plan | Criticality | Summary |
 | --- | --- | --- | --- |
-| 1 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
-| 2 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
+| 1 | `flow-dry-run.md` | high | Ready, from W-15 of `git-flow`: a `--dry-run` in every command of the flow that moves a branch, a tag or a request, in the same code path as the real run, always run first by the skills; its fixed output (`would:`, `stop:`, `ask:`, `not checked:`) tells the AI what to show before the real command; one rehearsal in a test installation before the first release; after `git-flow`; two decisions for the owner |
+| 2 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
+| 3 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
 
 ## Other plans
 

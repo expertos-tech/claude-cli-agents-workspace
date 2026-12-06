@@ -21,7 +21,7 @@ Never copy `workspace/` by hand to fake an installation: always go through `inst
    from the root, `bash tests/caw-work.sh run <work> -- bash tests/test-install.sh`, so it tests the clone's tree and
    the installation lands in the clone's `tmp/test-install/`. Never a hook-free copy of the branch: the clone's
    pre-push lets the snapshot reach its throwaway repository (a local folder inside the clone's own `tmp/`) and still
-   refuses `main` or `developer` to `origin`, a tag and a force push (`bash tests/caw-work.sh --help`, "pre-push").
+   refuses `developer`, `qa` or `main` to `origin`, a tag and a force push (`bash tests/caw-work.sh --help`, "pre-push").
    It snapshots the current tree (commits and working changes, git-ignored files left out) into a throwaway bare
    repository tagged `v<workspace/VERSION>`, and runs `install.sh` with a temporary HOME and data folder, no terminal
    and `AIWP_WORKSPACE`, so the installer itself creates the workspace (`aiwp new`, a local custom skeleton), all

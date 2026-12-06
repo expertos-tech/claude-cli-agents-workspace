@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook for the Bash tool: the human confirms a destructive or outward command, alone in its
 # call; a commit that carries a secret, a change to the read-only core of an installed workspace and a way around the
-# person's merge order are refused, and so are a change to the machine's network and a Docker network created while
-# scripts/docker-network.py check reports a conflict; a line that stays in one clone of tmp/work/ (Docker in the task's
-# own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
+# person's merge order are refused, and so are a move of the git flow a session may not make (guard_flow.py), a change
+# to the machine's network and a Docker network created while scripts/docker-network.py check reports a conflict; a
+# line that stays in one clone of tmp/work/ (Docker in the task's own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
 set -euo pipefail
 
 # Prints the command reference.
@@ -18,12 +18,38 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         into a local branch, diff --output... Reads run (status, log, diff, show, fetch, branch -a, stash list...).
         The repo is the one git writes: --git-dir/GIT_DIR, else the one found from where git runs (inside .git too),
         plus the work tree and the local paths a push, fetch, clone, init, config --file or worktree names.
-        projects/ and the core change only through scripts/aiwp-cmds.sh gate, release, apply and the steps of
-        /normalize-projects (developer, checkpoint, bring). A git command whose
+        projects/ and the core change only through scripts/aiwp-cmds.sh gate, the steps of the git flow, apply and
+        the steps of /normalize-projects (developer, checkpoint, bring). A git command whose
         repo cannot be told (git -C "$VAR") asks.
   deny  terraform or tofu apply, destroy, import, taint, untaint, force-unlock, refresh, test, state rm/mv/push and
         workspace delete, anywhere: only scripts/aiwp-cmds.sh apply runs them, from main of projects/<repo>.
-  deny  git push --no-verify, or any prefix git accepts for it (it would skip the clone's pre-push secret scan).
+  deny  git push --no-verify and git commit --no-verify, or any prefix git accepts for them, git commit -n, git merge
+        --no-verify and git pull --no-verify, anywhere: they skip the hooks of the clone (the commit lock of the git
+        flow, the pre-push secret scan).
+  deny  the git flow (git-flow BR-5, BR-7; the logic in guard_flow.py, next to this file):
+        - in a clone of tmp/work/, a git command that would move a permanent branch (developer, qa, main, master; the
+          table: python3 -I scripts/git-flow.py table) or a tag, with the reason of git-flow.py check-ref: a commit,
+          merge, cherry-pick, revert, am, pull, rebase, reset to another commit or filter-branch on one (HEAD read in
+          the clone, or the permanent branch a checkout or switch earlier on the line moved to); git branch creating,
+          forcing, renaming or copying one; checkout, switch or worktree add -b, -B, -c, -C or --orphan of one;
+          update-ref of one (or HEAD on one) or of a tag, and update-ref --stdin; a fetch into one; a push to one
+          (named, HEAD:, no refspec on one, :<it>) or of a tag (named, refs/tags/, a deletion), --all, --branches,
+          --mirror, --tags, --follow-tags, --prune, a wildcard; git tag creating or moving one; git config of
+          core.hooksPath, hook.*, include.*, includeIf.* or --edit, and of the clone's own settings (aiwp.*, which
+          its hooks read). Default deny: a git subcommand the flow guard does not judge, which could write a remote
+          or a ref with no hook to see it (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree,
+          the remote-* helpers, any unknown one), and a shell alias (!...). An alias of the repository is followed.
+          Deleting a local branch or tag of the clone runs. scripts/facade/git refuses the same at run time (but the
+          aiwp.* settings, which the flow's scripts write) for a command from a session: CLAUDECODE set, or Claude
+          Code among the processes above it, or that cannot be told (scripts/setup-claude.sh puts it on PATH).
+          Nothing releases these locks inside a session, a ! command the person types included;
+        - anywhere, git's own program run by its file (git-send-pack, git-http-push, git-update-ref, git-remote-*...),
+          which the flow guard reads only as git <subcommand>;
+        - a line that writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/,
+          .git/config, or the .git folder that holds them), by a path it names (links resolved, a wildcard that may
+          match them, a redirection, what xargs gets, interpreter code): any command but a reader (cat, ls, grep...)
+          and a git read counts. Naming the clone's folder itself does not. scripts/guard-write.sh refuses a Write,
+          Edit or NotebookEdit of any path inside a .git folder.
   deny  a git commit in custom/ that carries a file named .env or local.settings.json, or a secret that
         scripts/validate.sh --only secrets finds in its files; asks when that scan cannot run. Commits in the clones
         of tmp/work/ are checked by their pre-push hook instead (scripts/aiwp-cmds.sh --help).
@@ -81,11 +107,12 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         that holds it, whatever the rest of the line is and wherever it runs, an approved clone included: rm, rmdir,
         mv, shred, truncate, find -delete or -exec rm, rsync --delete, cp, dd, sed -i or a redirection into it, xargs
         fed by a find, interpreter code, a Docker mount (-v <it>:/d, --mount source=<it>,...) or ssh that names it.
-  ask   scripts/aiwp-cmds.sh release, hotfix (pushes a fix to main), hotfix-tag (pushes a release tag), hotfix-down
-        (merges main into developer and pushes it), apply --apply and close --discard (run, by a shell, or by source).
+  ask   scripts/aiwp-cmds.sh apply --apply and close --discard (run, by a shell, or by source). The steps of the git
+        flow (promote, bugfix) ask nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix)
+        and the locks of the flow.
   warn  scripts/aiwp-cmds.sh deploy (updates the final stack of a project from a branch), checkpoint (pushes the
-        checkpoint tags), developer --create (creates developer on the remote) and gate --untested (a normalization
-        without its tests), run, by a shell or by source: no hard rule, so no question. It prints
+        checkpoint tags), developer --create (creates developer on the remote), qa --create (creates qa on the
+        remote, the adoption of the git flow) and gate --untested (a normalization without its tests), run, by a shell or by source: no hard rule, so no question. It prints
         {"systemMessage":"WARNING: <what was seen> — <why it may be a problem> — <what the human can do>"} with no
         permission decision: Claude Code's own permission mode decides, and no "Run it alone" applies. A deny or an
         ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with it, in the

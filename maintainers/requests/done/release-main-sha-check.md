@@ -78,3 +78,11 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: the tag after a pull request. Decided: a tag-only step after the merge, the checks run again on the merge
   commit. Reason: the incorporated `release-tag-after-pull-request`.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the ideas bring the rules.
+
+---
+
+Incorporated on 2026-12-05 into `git-flow` (decision E-1 of `maintainers/plans/git-flow.md`); not run on its own.
+BR-1 and BR-2 are kept by the publication of `/caw-promote main` and `/caw-bugfix` (the branch and the tag pushed only
+on the commit the checks judged, with the tag checked first); BR-3 by the flow's refusal of a protected branch, with
+nothing moved or tagged; BR-4 and BR-5 by `.claude/skills/caw-merge/SKILL.md` "Fixes and findings after phase 1"; BR-6
+by the pending requests aligned in text by `git-flow`.

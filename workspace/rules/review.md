@@ -2,7 +2,7 @@
 
 ## Two roles
 
-- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests close each wave.
+- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No full suite closes a wave: the suite of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet.
 - The review runs once per merge, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); the rest reaches the human once, as warnings, in the summary of the merge.
 
 ## When
@@ -11,16 +11,20 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
 
 | Merge | Scope | Effort |
 | --- | --- | --- |
-| Into `developer` | Only the difference that enters: the range phase 1 printed | `medium` |
-| Into `main` (release, hotfix) | Everything since the last tag, widened to what the reviewer judges necessary: callers, dependents, the docs of what changed | `high` |
+| Into `developer` (`/merge`) | Only the difference that enters: the range phase 1 printed | `medium` |
+| A fix of `qa` or `main` (`/bugfix`) | The fix, the range phase 1 printed against its destination, one `reviewer` per project; a step of its way down only when it adapted a conflict (`medium`), only what the step changes beyond the fix | `high` |
+| Into `main` (`/promote main`) | Everything since the last final tag, widened to what the reviewer judges necessary: callers, dependents, the docs of what changed | `high` |
 
+- `/promote main`: the final review runs once per project of the promotion, all in parallel, each its own `reviewer` with effort `high` (git-flow BR-38): its range, each repo of that project from its last final tag to the candidate promoted; its requests, every one of `custom/requests/qa/<project>/` the promotion covers. A conflict between two projects (an API, a contract or a shared configuration one ships and the other uses) is named with its effect and the options, and asked once.
+- `/promote qa` runs no review: what it promotes was reviewed by the merges that brought it into `developer`; its plan names the conflicts between projects, asked once.
+- A finding of a promotion (a failing test or suite, a BLOCKER of the final review) stops it before `qa` or `main` moves, and goes to its warnings board: `rules/skills/promote/SKILL.md` "What a promotion finds".
 - One `reviewer` subagent per merge, with the effort of its base. A range too large for one context is split in parts, each to its own `reviewer` with the same effort, in parallel.
 - A change to an existing script (an installer, a hook): the review covers only its difference. The reviewer reads the rest of the file to understand the difference, never to review the whole script again.
 
 ## How
 
 - The reviewer has a clean context and did not write the code: the `reviewer` subagent (`rules/models.md`), read-only. For a project diff, `/code-review` is an equivalent.
-- Its brief gives: the clone path, the range (its part of it), the audit file phase 1 printed, the request (or requests: at a release every one of `custom/requests/qa/<project>/` with its Execution blocks; at a hotfix the error as the human described it), what phase 1 already verified, and the authorizations: each decision of the human in the request, its plan or the conversation that allows something a validator would flag (an allow rule, an accepted risk, a public push after the warning; each warning answered `accept` or `request` in a warnings board), quoted with where it came from. It asks only these three questions:
+- Its brief gives: the clone path, the range (its part of it), the audit file phase 1 printed, the request (or requests: at `/promote main` every one of `custom/requests/qa/<project>/` it covers, with its Execution blocks, whose acceptance criteria it records each as proven, pending or failed, BR-39; at a `/bugfix` the defect as the human described it), what phase 1 already verified, and the authorizations: each decision of the human in the request, its plan or the conversation that allows something a validator would flag (an allow rule, an accepted risk, a public push after the warning; each warning answered `accept` or `request` in a warnings board), quoted with where it came from. It asks only these three questions:
 
   ```text
   1. What was asked against what was done: for each business rule and acceptance criterion of the request, done and
@@ -35,7 +39,7 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
 
 - The reviewer never edits, and never re-runs a check that passed on the tree it reviews. Nothing with valid evidence for the same state of code, configuration and environment runs again (the check ledger, `rules/scripts.md`).
 - The `qa` of the merge ("QA at the merge") runs before the review; its result goes into the reviewer's brief as evidence, never as a verdict.
-- A release also checks the CHANGELOG against question 1 (an entry with no change behind it, a change a user would notice with no entry). A hotfix goes to production: every change beyond the error described is a BLOCKER, even when it is right, and so is a cherry-picked commit that depends on anything not on `main`.
+- `/promote main` also checks the CHANGELOG against question 1 (an entry with no change behind it, a change a user would notice with no entry), and its brief adds a fourth question, on the documents the range promotes (each Markdown file it adds, changes or renames): "4. For each document promoted, does what it says conflict with another document (of the repo, of the project, or a rule it cites)? Name both, with path:line." A conflict is a finding like any other. Its place, its references and its standard are the script's document proof, never the reviewer's (`rules/skills/promote/SKILL.md`). A fix of `qa` or `main` (`/bugfix`) goes straight to homologation or production: every change beyond the defect described is a BLOCKER, even when it is right, and so is a commit that depends on anything not on its destination.
 
 ## Profiles the reviewer calls
 
@@ -50,7 +54,7 @@ The `qa` profile (`rules/agents/qa.md`) tests with no context: its brief carries
 | Merge | When the qa runs | What it does |
 | --- | --- | --- |
 | Into `developer` | The range changes code with business rules or their tests; never for documentation or configuration only | Reads whether the tests protect the changed rules (the AC-n → test list). No mutation |
-| Into `main` (release) | The release holds such code | Mutation testing on the most important business rules of the release's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
+| Into `main` (`/promote main`) | The production holds such code | Mutation testing on the most important business rules of the production's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
 
 - The summary of the merge says whether the qa ran, and why or why not.
 - What the qa finds follows the levels of "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board.

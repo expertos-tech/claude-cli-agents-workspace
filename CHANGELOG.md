@@ -4,8 +4,10 @@ The history of this repository: the maintenance of the project (`CLAUDE.md`, `.c
 `i18n/`, `docs/`, `README.md`) in detail, and each product change as a summary under "Product". The product's own
 changelog, with the detail, is [`workspace/CHANGELOG.md`](workspace/CHANGELOG.md).
 
-Only the product is released (tags `vX.Y.Z` and GitHub releases). The versions here are never released on their own:
-a section is dated by the product release that ships it, and points to it.
+The versions here are the maintenance's own, apart from the product's: tags `vmX.Y.Z` (candidates `vmX.Y.Z-rc.N`), the
+first `vm0.2.0`, continuing the numbering of the sections below; the product's are `vX.Y.Z` (and its GitHub releases).
+A section records, under "Product", the publication of the product version it ships, when there is one
+([releases](docs/releases.md)).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).

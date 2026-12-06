@@ -8,12 +8,18 @@ The sections below win where they differ; its `paths:` do not limit it here.
 
 - Repos, its first bullet (`custom/`, `projects/`, the installation with no `.git`): the repos here are this
   repository at the root, on `developer`, and its clones in `tmp/work/`.
+- Repos, "The flow": the table holds here as it is, for this repository (`developer`, `qa`, `main`); its adoption is
+  `docs/releases.md` "Adoption", not `/normalize-projects`.
 - Authorization: the bullets of `projects/` and of the custom layer; the clone bullet's amend, rebase and reset of a
-  pushed commit (CAW rules); the tags it lists, but the release tag.
+  pushed commit (CAW rules); the checkpoint tags of `/normalize-projects`, and "only the person completes a
+  publication (the deploy)": nothing deploys here.
+- Work area: a promotion "opens no clone": here `bash tests/caw-work.sh promote qa|main --open` makes the version
+  commit in a promotion clone, and its publication pushes from the root.
 - Work area: `projects/<repo>` on its base, the `.env` files `open` copies, and the normalization.
-- Gate: all of it but "Never merge with a BLOCKER open or a failing check" and the blocked repo, which hold for
-  `developer` and `main` here: the gate is `/caw-merge` (`.claude/skills/caw-merge/SKILL.md`), never a script run by
-  hand.
+- Gate: all of it but "Never merge with a BLOCKER open or a failing check", which holds for `developer`, `qa` and
+  `main` here, the bullet of `/merge` never promoting, of a way down pending, and of one operation at a time: the
+  gate is `/caw-merge` (`.claude/skills/caw-merge/SKILL.md`), never a script run by hand; a protected `qa` or `main`
+  opens no pull request here (the script refuses, nothing moves; the owner decides).
 - Waves: replaced by the stages and the closing board of `process.md` steps 4 and 6; its warnings board (step 2 and
   the board) holds here, through `process.md` step 6.
 - Commits: the hooks that refuse a secret (no product hook runs here); the workspace, custom layer and project scopes
@@ -31,7 +37,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `open --resume`, `close <work> --discard`, `close <work> --discard --start-over` | the same options of `bash tests/caw-work.sh`; `--discard` puts the request back by the reverse commit ("Remote") |
 | `custom/requests/doing/` | `maintainers/requests/doing/`, with the Status `doing` of its row in `maintainers/requests/README.md` |
 | the secret scan of the commits that leave | the company-terms scan of what leaves (`security.md`) |
-| `/merge`, `/merge --main`, `/merge --hotfix` | `/caw-merge`, `/caw-merge --main`, `/caw-merge --hotfix` |
+| `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
+| `bash scripts/aiwp-flow.sh`, `bash scripts/aiwp-cmds.sh promote`, `bugfix`, `bugfix down` | `bash tests/caw-work.sh promote`, `bugfix`, `down` (`--help` there) |
+| `python3 -I scripts/git-flow.py` | `python3 -I workspace/scripts/git-flow.py` |
+| `tmp/work/merges/<repo>/` | `tmp/work/merges/<key>/` of the root |
 | `custom/requests/`, `qa/<project>/`, `done/<project>/` | `maintainers/requests/`, `qa/`, `done/` (`process.md` step 6) |
 | `/docker-deploy` | `/caw-docker-deploy` |
 
@@ -43,17 +52,24 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - No generated-with line either, in commits or pull requests.
 - Types: the product's, plus `style`.
 - Scopes: the product's (`ai`, `agents`, `skills`, `scripts`, `docker`, `docs`, `decisions`, `templates`, a tool
-  name), plus `maintenance` (root `CLAUDE.md`, `.claude/`), `tests`, `plans`, `requests`, `i18n`, `release`.
+  name), plus `maintenance` (root `CLAUDE.md`, `.claude/`), `tests`, `plans`, `requests`, `i18n`, `release` (the
+  version commit `chore(release): <tags>` of the flow, the tags of its publication separated by a space).
 
 ### Remote
 
-- `developer` is the default branch and the base of every change; `main` moves only by `/caw-merge --main`, the
-  release of a product version. Maintenance changes alone are never released: they wait on `developer`.
+- `developer` is the default branch and the base of every change; `qa` and `main` move only by the git flow, on the
+  owner's order: `/caw-promote qa|main` and `/caw-bugfix qa|main` (`bash tests/caw-work.sh promote`, `bugfix`,
+  `down`), which push from the root, after the company-terms scan, the branches and the annotated version tag in one
+  atomic push, with no prompt (git-flow BR-8). The promotion follows the owner's order: with no commit off the remote
+  and nothing pending at the root it promotes, the maintenance alone too (git-flow part 2, BR-12).
 - A work clone's git hooks push its branch after each commit, amend, rebase or merge, only after the company-terms
-  scan of what leaves passes; they refuse `developer`, `main`, a tag and a force push.
+  scan of what leaves passes; in a Claude Code session they refuse `developer`, `qa`, `main`, a tag and anything from
+  a promotion clone, and its pre-commit keeps the commits on the clone's own branch and base; outside a session (a
+  terminal) those locks step aside. A force push is always refused. The root guard (`tests/caw-guard.sh`) and the
+  git facade (`tests/facade/git`) hold the same locks for the session's own commands, at the root and in the clones.
 - `/caw-merge` pushes `developer`: running it is the owner's order, and that push is the one prompt of a task
-  (`ask: Bash(git push *)`). Any other push only when the owner asks; each request covers that push only, never a
-  later one.
+  (`ask: Bash(git push *)`). Any other push by the session's own command only when the owner asks; each request
+  covers that push only, never a later one.
 - The one exception to `developer` moving only by `/caw-merge`: the start commit of a request,
   `chore(requests): start <name>` (`bash tests/caw-work.sh start <name>`), and its reverse,
   `chore(requests): put back <name>` (`bash tests/caw-work.sh close <work> --discard`). The script makes and pushes
@@ -66,5 +82,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Never rewrite published history: no force push, no rebase or amend of a pushed commit, no moved or deleted tag.
   Starting a request over is not a force push: `bash tests/caw-work.sh close <work> --discard --start-over` deletes
   only that request's own work branch on the remote, with a lease on the sha the clone last pushed (someone pushed
-  there since: refused, nothing deleted), never `developer`, `main` or a tag.
-- Tags only through `/caw-merge --main`.
+  there since: refused, nothing deleted), never `developer`, `qa`, `main` or a tag.
+- Tags only through the git flow, in two independent series, each with its own rc counter: the product's `vX.Y.Z`
+  (candidate `vX.Y.Z-rc.N`) and the maintenance's `vmX.Y.Z` (candidate `vmX.Y.Z-rc.N`), the version of the root
+  `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Candidates by `/caw-promote qa` and `/caw-bugfix qa`, finals by
+  `/caw-promote main` and `/caw-bugfix main`. Every publication makes the maintenance's tag, since the root
+  `CHANGELOG.md` records it; one that changes the product (`workspace/`, `install.sh`) also makes the product's, and
+  the root `CHANGELOG.md` records that publication under `### Product`; both tags go in its one atomic push.
+  Annotated, on the commit the checks judged, never moved, deleted or reused.

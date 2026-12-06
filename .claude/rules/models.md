@@ -33,4 +33,4 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
-| The pt-BR and es translations, once per release | `docs-writer`, one call | claude-sonnet-5-5 | medium |
+| The pt-BR and es translations, once per cycle (`/caw-promote qa`) | `docs-writer`, one call | claude-sonnet-5-5 | medium |

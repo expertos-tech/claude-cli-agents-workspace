@@ -18,7 +18,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 ## Ignore from the product rule
 
 - Placement and language, "a change to an English document updates its translations in the same commit": here they
-  are brought up to date once, at the release (CAW rules).
+  are brought up to date once per cycle, at `/caw-promote qa` (CAW rules).
 - The rules of a project, a POC, a component, an SDK and a project root repo: this repository is none of them. Its
   two changelogs are written by `/caw-merge` (`CLAUDE.md` "The maintenance process", step 6).
 
@@ -26,8 +26,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 
 | Product | Here |
 | --- | --- |
-| `/merge`, `/merge --main`, `/merge --hotfix` | `/caw-merge`, `/caw-merge --main`, `/caw-merge --hotfix` |
-| the root `CHANGELOG.md`, the version of the repository | `workspace/CHANGELOG.md`, the product's version, for a product change (`workspace/`, `install.sh`); the root `CHANGELOG.md` for every change, its sections dated by the product release |
+| `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
+| the root `CHANGELOG.md`, the version of the repository | `workspace/CHANGELOG.md`, the product's version, for a product change (`workspace/`, `install.sh`); the root `CHANGELOG.md` for every change, its sections released with the product's by `/caw-promote` and `/caw-bugfix` |
 | Decision records of the workspace (`docs/decisions/`) | `workspace/docs/decisions/` |
 
 ## CAW rules
@@ -39,13 +39,13 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - A translated document outside the product carries, right under its H1, the language links line:
   `English · [Português (Brasil)](<path to i18n/pt-BR/...>) · [Español](<path to i18n/es/...>)`; each translation
   carries the same line with its own language unlinked.
-- Translations are brought up to date once, at the release (`/caw-merge --main`), by one `docs-writer` call with effort
-  `medium`, for every pending one; between releases the suite reports them as pending (`--i18n-pending`). Line 1 of
+- Translations are brought up to date once per cycle, at `/caw-promote qa`, by one `docs-writer` call with effort
+  `medium`, for every pending one; between promotions the suite reports them as pending (`--i18n-pending`). Line 1 of
   each translation is exactly
   `<!-- source: <path from the repository root> sha256:<sha256 of the English file> -->`; recompute it after the last
-  edit (`sha256sum <path>`). The strict suite (the release) fails on a missing, stale or orphan translation.
+  edit (`sha256sum <path>`). The strict suite (`/caw-promote main`) fails on a missing, stale or orphan translation.
 - Links in a translation point to the same-locale translation when it exists, else to the English original, with a
   path relative to the translation (`../../LICENSE`). Check every link you add resolves.
-- The root `docs/` documents the project: how to install and use it, contribute, maintain and release it; the
+- The root `docs/` documents the project: how to install and use it, contribute, maintain and promote it; the
   product's own guide stays in `workspace/docs/`. The root `README.md` stays short and links to `docs/`.
 - `maintainers/` is public: no company names, no personal paths (`security.md`).

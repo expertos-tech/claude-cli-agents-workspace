@@ -13,8 +13,8 @@ The design behind a large one is in `maintainers/plans/`.
 | --- | --- | --- |
 | `requests/` | Pending: `idea` (decisions open) or `ready`; Status `pending` | An approved plan, an idea, or a finding of a review; `bash tests/caw-work.sh close <work> --discard` puts one back |
 | `requests/doing/` | In progress: its work is open in a clone of `tmp/work/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
-| `requests/qa/` | On `developer`, not released; an "Execution" block records each merge | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`) |
-| `requests/done/` | Released; "Released in vX.Y.Z" added | `/caw-merge --main` |
+| `requests/qa/` | On `developer`, not in production; an "Execution" block records each merge, and "Published in qa vX.Y.Z-rc.N" each candidate it entered | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`); `/caw-bugfix qa` for its own request |
+| `requests/done/` | In production; each acceptance criterion's status in its "Execution" block, and "Released in vX.Y.Z" added | `/caw-promote main` (the requests its candidates cover); `/caw-bugfix main` for its own request |
 
 A request moves once, to `doing/`, before its clone opens, and never again while its stages run:
 `bash tests/caw-work.sh start <name>` moves it and sets the Status of its row below to `doing`, in one commit pushed
@@ -31,23 +31,21 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
 
 Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode` and `draft-prompt` are in qa. A running request has the Status `doing`.
 
-0. **Round 0, before the first installation and the first release** (`/caw-merge --main`):
+0. **Round 0, before the first installation and the first production** (`/caw-promote main`):
    0. `docker-network-guard`, first and alone, is in qa.
-   1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check`
-      runs in its own session (it changes `workspace/rules/skills/merge/SKILL.md`, as `session-names` did); without
-      it, the first `--main` runs with a known defect.
-      `merge-main-all-projects` is absorbed into `git-flow` (round 1) and does not run.
+   1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check` and
+      `merge-main-all-projects` are absorbed into `git-flow` and do not run.
       `release-developer-moved` is in qa.
-   2. `plans-and-requests-branch`, after `session-names` and never at the same time as `release-main-sha-check`
-      (all change `/caw-merge`); before `merge-queue` and `git-flow`, which build on a `/caw-merge` with no root mode.
+   2. `plans-and-requests-branch`, after `session-names` (both change `/caw-merge`); before `merge-queue`, which
+      builds on a `/caw-merge` with no root mode.
    3. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
-   4. The first installation, then `/caw-merge --main`.
-1. **Round 1, the next release:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
-   first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
+   4. The first installation, then `/caw-promote qa` and `/caw-promote main`.
+1. **Round 1, the next version:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
+   first real test of `aiwp update` from the first version in production, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
    changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
-   `quality.md`); `git-flow` last (it changes `/merge`, `/caw-merge`, the release and its proof).
+   `quality.md`); `git-flow` is in progress (it changes `/merge`, `/caw-merge`, the promotions and their proof).
    `index-json-part-1` to `-part-5` run in one clone from now, by the owner's exception, and enter `developer` only
    after `git-flow`.
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
@@ -66,22 +64,27 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at the end, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
 | 1 | `git-flow.md` | doing | Last of round 1, after `release-main-sha-check`, `merge-queue` and `test-the-difference` (it changes `/merge`, `/caw-merge`, the release and its proof): the git flow `developer → qa → main` here and in the product, `/merge` with no parameter, `/promote`, `/bugfix`, facade, guard and hooks from one source of truth; absorbs `merge-main-all-projects` and `qa-validation-on-developer`, now in `done/`; design: `plans/git-flow.md` (effort high) |
+| 1 | `git-flow-2.md` | doing | Part 2 of `git-flow`, same clone and branch, merged with it by one `/caw-merge`: the tests of a work session (only the new, the changed and their callers), of `/promote qa` (the difference, once) and of `/promote main` (the only full proof, only of what is published, documents included); a finding of `/promote qa` fixed by `fix/` + `/merge`, of `/promote main` by `/bugfix qa`; the maintenance tags `vmX.Y.Z` beside the product's `vX.Y.Z`; a full end-to-end run before the final warnings board (this request only); effort high |
 | 1 | `index-json-part-1.md` | doing | The index script, its schema and its structured merge; opens the clone of `feat/index-json` from `developer` with `feat/git-flow` merged in, by the owner's exception (plan D-27): it runs before `git-flow` is on `developer`, but its `/caw-merge` only after; parts 1 to 5 run one after the other in that one clone, each in its own session, and enter `developer` together; design: `plans/index-json.md` (effort high) |
 | 1 | `index-json-part-2.md` | pending | The product's requests and plans on the index: `/new-request`, `/request`, steps with model and effort, `--status`, `--drop`, `/archive`; runs only in the clone of `index-json-part-1`, after part 1, moved to `doing/` in its branch, never by `start` (effort high) |
 | 1 | `index-json-part-3.md` | pending | The product's git flow on the index: `open --request`, `/merge`, `/promote qa` and `main`, `custom/` by compare and swap; runs only in the clone of `index-json-part-1`, after part 2, moved to `doing/` in its branch, never by `start` (effort high) |
 | 1 | `index-json-part-4.md` | pending | The maintenance on the index: the migration of `maintainers/`, `caw-work.sh`, `/caw-promote` moving in its version commit, the hard rule's exception, the layers; runs only in the clone of `index-json-part-1`, after part 3, moved to `doing/` in its branch, never by `start` (effort high) |
 | 1 | `index-json-part-5.md` | pending | The proof of the five parts: end-to-end run, maintenance rehearsal, `qa`, the suite, then `/caw-merge` once `git-flow` is on `developer`; runs only in the clone of `index-json-part-1`, after part 4, moved to `doing/` in its branch, never by `start` (effort high) |
+| 1 | `split-guard-flow.md` | pending | After `git-flow`: `guard_flow.py` split by responsibility, behavior unchanged; source: the warnings board of `git-flow` (W-8); effort high |
+| 1 | `projects-pre-push.md` | pending | After `git-flow`: a pre-push hook in every repository of `projects/` that refuses a session's push to `developer`, `qa`, `main` or a tag even when git bypasses the facade; the flow's scripts and the human outside Claude Code still push; a hooks setting written by `git config --file` into another repository's configuration refused from any folder; source: the warnings board of `git-flow` (W-6, W-20); effort high |
+| 1 | `promote-blocker-check.md` | pending | After `git-flow`: a machine-readable record of BLOCKERs and acceptance criteria in the Execution block, written by `/merge`, and a script check that stops `/promote` and `/bugfix` on an open one (BR-36); source: the warnings board of `git-flow` (W-14); effort high |
+| 1 | `fast-suites.md` | pending | After `git-flow`: the five script suites over the 60 s budget of `quality.md` (`aiwp-gate`, `caw-work`, `check-workspace`, `aiwp`, `aiwp-cmds`) brought within it, measured, no scenario dropped or weakened; the bash fast path of the product's git facade shared with `tests/facade/git`, not copied; source: the warnings board of `git-flow` (W-17); effort medium |
+| 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 
 ### Ready: findings of the reviews
 
-Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
+Round 1: `merge-queue`.
 
 | Request | Status | What it fixes |
 | --- | --- | --- |
-| `release-main-sha-check.md` | pending | `main` and the tag only on the sha the checks judged, in the product and the maintenance, the tag after a pull request, the Execution block after fixes, the findings commit of the clone path (incorporates three requests now in `done/`; effort high) |
-| `merge-queue.md` | pending | One merge at a time per git repository (developer and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `--sweep`, product and `caw-` (effort high) |
+| `merge-queue.md` | pending | One merge at a time per git repository (developer, qa and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `/merge-sweep`, product and `caw-` (effort high) |
 
 ### Ideas
 
@@ -145,6 +148,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 | Request | Released in |
 | --- | --- |
 | `done/normalize-projects.md` | v0.1.0; a second test on unseen projects is still worth doing |
+| `done/release-main-sha-check.md` | Not released on its own: incorporated into `git-flow.md` (E-1) |
 | `done/release-tag-after-pull-request.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/execution-block-after-fixes.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/clone-path-findings-loop.md` | Not released on its own: incorporated into `release-main-sha-check.md` |

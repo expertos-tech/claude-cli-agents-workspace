@@ -51,7 +51,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 - Release once per batch of requests, after the final review, not once per request; installed workspaces then get one
   reviewed update.
 - Hooks, the installer, security and risky actions: effort high. The agent is the developer of the stage: it
-  implements, tests what it did, fixes and tests again; the stage closes with its own tests and the suite passing. No
+  implements, tests what it did, fixes and tests again; the stage closes with its own tests of its difference (a work
+  session, `workspace/rules/quality.md` "Tests"), never with the full suite or `tests/check.sh`. No
   independent review runs during the stages, hooks and security included: the one review runs at `/caw-merge`
   (`review.md`). A doubt that is not a hard rule (`security.md`) never stops a stage: it goes to the warnings board
   as a warning (step 6).
@@ -59,20 +60,24 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 ## 5. Prove
 
-- Every change: `bash tests/check.sh --base origin/developer --i18n-pending` (`/caw-check`): only what changed, with
-  the translations left pending. The release runs it strict: `--all --base <last tag>`. A failing check is fixed,
-  never skipped. The release also runs the review fixtures once (`tests/review-fixtures/`): they call the model, so
-  never at each commit; a failing one is a warning of the release.
+- A stage: the tests of its difference only (step 4). Every merge into `developer`:
+  `bash tests/check.sh --base origin/developer --i18n-pending`, run by `/caw-merge` with the review (`/caw-check`
+  when the owner asks): only what changed, with the translations left pending. `/caw-promote qa` runs it from the
+  newest tag with the translations brought up to date; `/caw-promote main` runs it strict:
+  `--all --base <last final tag>`. A failing check is fixed, never skipped.
+  The production also runs the review fixtures once (`tests/review-fixtures/`): they call the model, so never at each
+  commit; a failing one is a warning of the production.
 - A change to the installer, a hook or `workspace/scripts/setup-claude.sh`: `/caw-test-install` too.
 - A claim in a plan, request or doc is checked against the code or a run before it is written.
 
 ## 6. Close
 
 - Commit per `git.md` (`/caw-commit`), one logical change per commit. Translations are not updated per commit: one
-  agent brings them all up to date at the release (`docs.md`).
+  agent brings them all up to date at `/caw-promote qa` (`docs.md`).
 - The request lifecycle (`maintainers/requests/README.md`): pending in `requests/` (`idea` or `ready`), `doing/` from
   its start until its merge, `qa/` once `/caw-merge` takes it into `developer` with its "Execution" block, `done/`
-  once `/caw-merge --main` releases it. A request moves once, to `doing/`, before its clone opens, and never again
+  once `/caw-promote main` puts its candidate in production (a `/caw-bugfix main` request goes straight there). A
+  request moves once, to `doing/`, before its clone opens, and never again
   while its stages run: a stage that stops leaves it there; `bash tests/caw-work.sh close <work> --discard` puts it
   back. There is no backlog: an idea is a request in state `idea`.
 - The closing board, the summary of `/caw-merge` and any "next request" line never offer a request in `doing/` (the
@@ -82,8 +87,11 @@ How the project is maintained. Every change goes through these steps; a typo fix
   offers is always named in the board itself, at the end of `➜ Next` (`; <name> in progress: <work>`), never only in
   the text above it. The one exception is this stage's own request with stages left: `/caw-request <name>` resumes it.
 - `/caw-merge` takes the work into `developer` and writes the root `CHANGELOG.md` and, for a product change,
-  `workspace/CHANGELOG.md`. Other pushes only when the owner asks, each request covering that push only. Only the
-  product is released, through `/caw-merge --main`; the root sections are dated by that release.
+  `workspace/CHANGELOG.md`, under `## [Unreleased]`. Other pushes only when the owner asks, each request covering
+  that push only. The product and the maintenance are versioned by the git flow developer -> qa -> main, each with
+  its own tags (`vX.Y.Z` and `vmX.Y.Z`, the version of the root `CHANGELOG.md`): `/caw-promote qa` (the candidates
+  `-rc.N`), `/caw-promote main` (the finals) and `/caw-bugfix qa|main` (a fix from the last version, then its way
+  down); the product's tag only when the product changed (`docs/releases.md`).
 - A stage that gathered warnings shows first the warnings board of `workspace/rules/git.md` "Waves" (step 2 there:
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
   closing board. `fix` is committed in the clone; `request` is a `ready` request in `maintainers/requests/` with its

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Work clones of the maintenance of this repository: each change is made in a local clone under tmp/work/, on its own
-# branch from origin/developer, and pushed at every commit by the clone's git hooks once the company-terms scan of
+# branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
 # under tmp/work/, the owner's accepted terms next to the terms list, and one commit on developer at the root for the
 # move of a request to maintainers/requests/doing/ and back (start, close --discard), pushed only after the checks of
-# that one move. Modeled on workspace/scripts/aiwp-cmds.sh.
+# that one move; the promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move developer, qa, main and
+# the version tags from the root, under the owner's order. Modeled on workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -14,9 +15,12 @@ usage() {
 Usage: bash tests/caw-work.sh <command> [args] [--help]
 
 The maintenance works in tmp/work/<work>/claude-cli-agents-workspace/: a local clone of this repository on the branch
-of the change, started from origin/developer. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug
-of its branch. The script writes under tmp/work/; start and close --discard also make one commit on developer at the
-root, a move of a request, pushed to origin/developer only within the checks of start (below).
+of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
+workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
+version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
+under tmp/work/; start and close --discard also make one commit on developer at the root, a move of a request, pushed
+to origin/developer only within the checks of start (below); promote, bugfix and down move developer, qa, main and the
+version tags on the remote, from the root, under the owner's order (below).
 
 Commands:
   start <name> [--branch <type>/<slug>]
@@ -37,12 +41,15 @@ Commands:
         origin/developer, and everything checked and made again, once; a second refusal rolls back and stops.
         Prints "pushed: developer <sha> chore(requests): start <name>".
   open <type>/<slug> [--request <name>] [--resume]
-        <type>: feat fix docs refactor test chore perf build ci style; <slug>: kebab-case. Refuses developer, main
-        (as the name or the slug) and the name of a tag, here or on the remote. Clones this repository
-        (git clone --local) into tmp/work/<today>-<slug>/claude-cli-agents-workspace, points its origin at this
-        repository's origin, fetches it, creates the branch from origin/developer (the clone keeps no other local
-        branch), records it (git config caw.branch), writes the clone's git hooks (below) and pushes the branch with
-        its upstream, through those hooks. Prints "path: tmp/work/<work>/claude-cli-agents-workspace". A clone of the
+        <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
+        /caw-bugfix); <slug>: kebab-case. Refuses a permanent branch (developer, qa, main, as the name or the slug),
+        a way-down branch (fix-qa-<sha>/, fix-main-<sha>/: only down makes one) and the name of a tag, here or on the
+        remote. Clones this repository (git clone --local, its hooks folder set there) into
+        tmp/work/<today>-<slug>/claude-cli-agents-workspace, points its origin at this repository's origin, fetches its
+        branches and tags, creates the branch from the commit the flow gives its type (git-flow.py start: the tip of
+        origin/developer; the last version tag of origin/qa or origin/main for a fix), never chosen here (the clone
+        keeps no other local branch), records it and its base (git config caw.branch, caw.base), writes the clone's
+        git hooks (below) and pushes the branch with its upstream, through those hooks. Prints "path: tmp/work/<work>/claude-cli-agents-workspace". A clone of the
         same branch, in any work folder, is reused. Refused: a clone of another branch in the folder, and the branch
         already on the remote with no clone here.
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
@@ -52,7 +59,7 @@ Commands:
         (start moved it there, so the new branch holds the move). Recorded in tmp/work/<work>/.request; refused,
         creating nothing, when another work records it or this work records another request.
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
-        there, nothing pushed) instead of being refused; not on the remote: it starts from origin/developer, with an
+        there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
         attention: line.
   run <work>[/<clone>] -- <command>...
         Runs the command (no shell) with the clone as the current folder, only when it is on run's list; anything else
@@ -91,8 +98,9 @@ Commands:
   status [<work>]
         Per work that records a request: "tmp/work/<work>  request=maintainers/requests/doing/<name>" ("(missing)"
         when the root has no such file). Fetches origin (--prune), then one line per clone: branch, commits ahead of
-        origin/developer, commits not on the remote, files not committed, and whether the branch is in
-        origin/developer; then one "copy:" line per Docker copy group of the clone (state, host ports). Docker not
+        its base (origin/developer, or origin/qa, origin/main for a fix), commits not on the remote, files not
+        committed, and whether the branch is in its base (in-<base>=yes|no); a promotion clone: its flow, tag, HEAD,
+        files not committed and whether HEAD is in what it promoted; then one "copy:" line per Docker copy group of the clone (state, host ports). Docker not
         reachable: one line "Docker: not reachable". Without <work>, last: one "stale: maintainers/requests/doing/
         <name>" line per file of that folder at the root that no work of tmp/work/ records.
   publish <work>[/<clone>]
@@ -113,7 +121,8 @@ Commands:
   close <work> [--discard [--start-over]]
         Fetches origin and refuses, listing what would be lost, when the work folder holds something that is not a clone
         made by open or a file of the work (.request, attempts.json, agent-*), or a clone with files not committed, a
-        stash, commits not on the remote, or its branch not in origin/developer. Otherwise deletes tmp/work/<work>/ and
+        stash, commits not on the remote, or its branch not in its base (a promotion clone: its HEAD not in what it
+        promoted). Otherwise deletes tmp/work/<work>/ and
         then the remote work branch (git push <clone's origin URL> --delete, from this repository). --discard deletes
         the folder anyway and leaves the remote branch. The folder goes first, read-only files included (a test
         installation's: chmod -R u+rwX, no symlink followed); the remote branch only once it is all gone, so a delete
@@ -132,17 +141,85 @@ Commands:
         with no caw.pushed refuses it too, never leasing on its tracking ref), then the folder goes;
         the request stays in doing/ and nothing is committed. Then: open <type>/<slug> --request <name>.
 
+The git flow (git-flow BR-8, BR-11, BR-12, BR-24, BR-29; the decisions are workspace/scripts/git-flow.py and
+flow-version.py, the moves the libraries of workspace/scripts/lib/: the lock and log of the repository, the tag check
+and object, the atomic push, the merge lock, the closing check). Each publication runs only under the owner's order of
+this session when it runs in a Claude Code session (the UserPromptSubmit hook tests/caw-order.py records each
+/caw-promote and /caw-bugfix the owner types in .history/merge-orders/; an order for qa is none for main, and one that
+ended in a publication is spent), takes the lock of this repository (tmp/work/merges/), scans what leaves for company
+terms (a term stops it), and pushes from the root, never forced: the branches and the annotated tag in one atomic
+push, the tag checked first (never moved or reused). Then the root's local branches and tag follow, and the closing
+check runs. Outside a session nothing asks for an order.
+Two tag series (git-flow part 2, BR-10, BR-11), each with its own rc counter (flow-version.py --prefix): the product's
+vX.Y.Z (vX.Y.Z-rc.N) of workspace/CHANGELOG.md, made only when workspace/ or install.sh changed, and the
+maintenance's vmX.Y.Z (vmX.Y.Z-rc.N) of the root CHANGELOG.md, made at every publication (the first continues its
+sections: vm0.2.0); the root CHANGELOG.md records the product's under "### Product". <tags> is the tags of one
+publication, product first, separated by a space: its version commit is "chore(release): <tags>", and they go in its
+one atomic push.
+  promote qa|main --open
+        The clone of a promotion, tmp/work/<today>-promote-<qa|main>/claude-cli-agents-workspace, on a detached HEAD
+        (it pushes nothing: its publication does). qa: at origin/developer; refused when something is pending at the
+        root (a file not committed, a commit of developer origin lacks: BR-12), origin has no qa (not adopted yet), qa
+        holds a fix developer lacks, developer is qa, the product changed with nothing to release in
+        workspace/CHANGELOG.md, or the root CHANGELOG.md has nothing to release; the versions are the next candidates
+        (flow-version.py next, the cycle in QA renamed in place), the changelogs released as them (to-rc). main: at
+        the newest maintenance candidate qa holds (what entered qa after it stays out, said); refused with none, its
+        final already there, or main not inside it (code never homologated: the owner decides); the versions are its
+        final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
+        (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
+        plan of the proof ("proof:" lines: the product's suites only when it changed since qa, or since its last
+        final for main; the maintenance's only when its own files changed, its records CHANGELOG.md, maintainers/
+        and i18n/ aside; "proof: run in the clone: <commands>") and the path. The session completes the version
+        commit there, one commit "chore(release): <tags>".
+  promote qa|main <work> [<sha>]
+        The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, and <sha>, the
+        commit the checks judged, when given (anything else: refused, nothing moved). qa: developer
+        still where the clone opened, the version commit on it, qa inside it; one push of developer and qa to it and
+        the tags. main: the newest candidate still the one the clone opened at, HEAD that candidate plus its one
+        version commit, main inside it; the document proof first (workspace/scripts/flow-docs.py check of the
+        documents main gets, the root CHANGELOG.md among them: a finding refuses, nothing moved); one push of main
+        (and qa, when qa is the candidate) to it and the tags; then "next: ... down <work>", the cycle close. Prints
+        "promotion done: <tags> at <sha>" and the closing check.
+  bugfix <work> --version
+        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
+        under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
+        none yet: of the newest final section of CHANGELOG.md); the product's only when the fix changes workspace/ or
+        install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
+        "version:" line per series.
+  bugfix <work> <tags>
+        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", pushed as it
+        is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
+        permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
+        remote. Then "next: ... down <work>".
+  down <work>
+        The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
+        qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
+        upper one fast-forwards to it; any other gets a way-down clone, tmp/work/<work>-to-<lower>/ on
+        fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
+        pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
+        newer work below (the development version never goes back), git add, git commit. Clean (exit 0): the session
+        proves it. Then the same command publishes it (pushed as it is, holding the upper commit, the merge lock, the
+        lower branch inside it), the way-down branch leaves the remote, and the next step runs. Prints "fix done" or
+        "cycle closed" with the closing check, and spends the order.
+
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
+  pre-commit                 the commit lock of the git flow, in a session only: a commit goes on the clone's own
+                             branch (a detached HEAD refused, a rebase of the branch passes), on the base it recorded
+                             (git-flow.py check-commit). A promotion clone commits on its detached HEAD.
   post-commit, post-merge    push the branch as push does: the terms scan, then git push origin HEAD:refs/heads/
                              <branch>, never forced. Nothing on a detached HEAD, during a rebase, or with another
                              branch checked out.
   post-rewrite               the same at the end of a rebase; an amend is pushed by post-commit.
                              A push not made (a company term's WARNING, or a refusal) says what to do and never fails
                              the commit: the commit stays in the clone.
-  pre-push                   reads every ref line first, then refuses the whole push of developer, main, a tag or any
-                             ref outside refs/heads/, and a push that is not a fast-forward (a force push: an amend or
-                             a rebase of pushed commits). A deletion of another branch passes. To a scratch
+  pre-push                   reads every ref line first, then refuses the whole push of a permanent branch (developer,
+                             qa, main: git-flow.py type), a tag or any ref outside refs/heads/, and anything from a
+                             promotion clone; these locks of the flow hold in a Claude Code session only (CLAUDECODE,
+                             or Claude Code among the processes above: git-flow.py session; when it cannot tell, they
+                             hold), and step aside for a terminal outside it. Always refused: a push that is not a
+                             fast-forward (a force push: an amend or a rebase of pushed commits). A deletion of another
+                             branch passes. To a scratch
                              destination, an absolute path (no named remote, no URL) to a folder inside the clone's
                              own tmp/, links resolved (the throwaway repository of tests/test-install.sh), any
                              branch passes, developer and main included; a tag, a ref outside refs/heads/ and a force
@@ -158,10 +235,12 @@ part of any repository). They call this script by the absolute path it had when 
                              and a remote that cannot be read refuse; no terms list prints
                              "SKIP terms scan: no terms list" and the push goes.
 
-Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (the ref lines on stdin).
+Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (the ref lines on stdin), _precommit
+<clone>.
 
 Environment: AIWP_WORKSPACE (publish: the installed workspace the tools' configuration comes from); CAW_TEST_INSTALL
-replaces bash tests/test-install.sh in publish (tests; it gets the clone as its argument).
+replaces bash tests/test-install.sh in publish (tests; it gets the clone as its argument); CLAUDE_CODE_SESSION_ID (the
+session whose order promote, bugfix and down read).
 
 Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
@@ -178,6 +257,12 @@ Examples:
   bash tests/caw-work.sh close 2026-11-18-autonomous-work
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard                # the request back to pending
   bash tests/caw-work.sh close 2026-11-18-autonomous-work --discard --start-over   # then open ... --request again
+  bash tests/caw-work.sh promote qa --open                                          # under /caw-promote qa
+  bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
+  bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
+  bash tests/caw-work.sh down 2026-12-06-login-null
 USAGE
 }
 
@@ -186,7 +271,10 @@ script="$root/tests/$(basename "${BASH_SOURCE[0]}")"
 work_root="$root/tmp/work"
 clone_dir=claude-cli-agents-workspace
 work_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
-branch_re='^(feat|fix|docs|refactor|test|chore|perf|build|ci|style)/[a-z0-9]+(-[a-z0-9]+)*$'
+# A work branch: an ordinary type, a fix of qa or main (open), or a step of a way down (down); open takes only the first
+# two (python3 -I workspace/scripts/git-flow.py check-create --by open), and the flow decides each one's base.
+branch_re='^(feat|fix|docs|refactor|test|chore|perf|build|ci|style|fix-qa|fix-main|fix-qa-[0-9a-f]{7,40}|fix-main-[0-9a-f]{7,40})/[a-z0-9]+(-[a-z0-9]+)*$'
+ordinary_re='^(feat|fix|docs|refactor|test|chore|perf|build|ci|style|fix-qa|fix-main)/[a-z0-9]+(-[a-z0-9]+)*$'
 zero_re='^0+$'
 requests=maintainers/requests
 # The name of a request file of maintainers/requests/: one file, no folder.
@@ -203,6 +291,36 @@ die() {
 [ -r "$root/tests/lib/terms.sh" ] || die 1 "tests/lib/terms.sh not found"
 # shellcheck source=lib/terms.sh
 . "$root/tests/lib/terms.sh"
+[ -r "$root/tests/lib/flow.sh" ] || die 1 "tests/lib/flow.sh not found"
+# shellcheck source=lib/flow.sh
+. "$root/tests/lib/flow.sh"
+
+# Runs the product's engine of the git flow, the one source of its decisions (python3 -I workspace/scripts/git-flow.py
+# --help): the type, base and start of a branch and the three locks.
+flow() {
+  python3 -I "$root/workspace/scripts/git-flow.py" "$@"
+}
+
+# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session, or that cannot
+# be told (CLAUDECODE set, or Claude Code among the processes above: git-flow.py session). Outside a session they step
+# aside at once (git-flow BR-6); the terms scan never does.
+flow_locks_apply() {
+  local rc=0
+  [ -z "${CLAUDECODE:-}" ] || return 0
+  flow session >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
+}
+
+# Succeeds when a name is a permanent branch of the flow (developer, qa, main, master: git-flow.py type).
+is_permanent() {
+  [ "$(flow type "$1" 2>/dev/null)" = permanent ]
+}
+
+# Prints the permanent branch a clone was opened from and enters (caw.base, recorded by open; a clone opened before the
+# git flow recorded none: developer).
+clone_base() {
+  git -C "$1" config --get caw.base 2>/dev/null || echo developer
+}
 
 # Runs a command under timeout(1) when there is one (macOS has none by default), else as it is.
 with_timeout() {
@@ -249,14 +367,17 @@ clone_path() {
 # shellcheck disable=SC2016
 write_hooks() {
   local clone="$1" hooks
-  hooks="$(git -C "$clone" rev-parse --absolute-git-dir)/hooks"
-  mkdir -p "$hooks"
-  git -C "$clone" config core.hooksPath "$hooks"
+  [ -r "$root/workspace/scripts/lib/flow-hooks.sh" ] || die 1 "workspace/scripts/lib/flow-hooks.sh not found"
+  # shellcheck source=../workspace/scripts/lib/flow-hooks.sh
+  . "$root/workspace/scripts/lib/flow-hooks.sh"
+  # The product's trusted path: the clone's own configuration file, never a git config the facade refuses in a clone.
+  hooks="$(flow_hooks_dir "$clone")" || die 1 "the hooks of $clone could not be written"
+  printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: the commit lock of the git flow in a session.\nexec bash %q _precommit "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/pre-commit"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch after each commit.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-commit"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch after a merge or a pull.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-merge"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch at the end of a rebase.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/post-rewrite"
-  printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: refuses developer, main, tags and force; scans what leaves for company terms.\nexec bash %q _prepush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/pre-push"
-  chmod +x "$hooks/post-commit" "$hooks/post-merge" "$hooks/post-rewrite" "$hooks/pre-push"
+  printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: refuses developer, qa, main, tags and force; scans what leaves for company terms.\nexec bash %q _prepush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/pre-push"
+  chmod +x "$hooks/pre-commit" "$hooks/post-commit" "$hooks/post-merge" "$hooks/post-rewrite" "$hooks/pre-push"
 }
 
 # Gives a clone the owner's preferred language: the "language" of this repository's .claude/settings.local.json (a
@@ -687,10 +808,10 @@ stale_requests() {
   done
 }
 
-# open: the clone, its branch from origin/developer (or, with --resume, from the remote branch), its hooks and the
-# first push; with --request, the request of the work recorded.
+# open: the clone, its branch from the commit the git flow gives its type (or, with --resume, from the remote branch),
+# its hooks and the first push; with --request, the request of the work recorded.
 cmd_open() {
-  local branch="" request="" resume=0 resumed=0 slug work clone url c found remote_refs start
+  local branch="" request="" resume=0 resumed=0 slug work clone url c found remote_refs start base why line
   local usage_line="usage: open <type>/<slug> [--request <name>] [--resume]"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -703,10 +824,13 @@ cmd_open() {
     shift
   done
   [ -n "$branch" ] || die 2 "$usage_line"
-  case "$branch" in developer | main) die 2 "refused: $branch is never a work branch" ;; esac
-  [[ "$branch" =~ $branch_re ]] || die 2 "<type>/<slug> must be one of feat fix docs refactor test chore perf build ci style, a / and a kebab-case slug: $branch"
+  ! is_permanent "$branch" || die 2 "refused: $branch is never a work branch"
+  if [[ ! "$branch" =~ $ordinary_re ]]; then
+    why="$(flow check-create --by open "$branch" 2>&1 >/dev/null)" || die 2 "refused: ${why#refused: }"
+    die 2 "<type>/<slug> must be one of feat fix docs refactor test chore perf build ci style fix-qa fix-main, a / and a kebab-case slug: $branch"
+  fi
   slug="${branch#*/}"
-  case "$slug" in developer | main) die 2 "refused: $branch would read as the base $slug" ;; esac
+  ! is_permanent "$slug" || die 2 "refused: $branch would read as the base $slug"
   [ -z "$request" ] || check_request_name "$request"
   ! git -C "$root" show-ref -q --verify "refs/tags/$branch" || die 1 "refused: $branch is the name of a tag"
   for c in "$work_root"/*/"$clone_dir"; do
@@ -715,6 +839,8 @@ cmd_open() {
       work="$(basename "$(dirname "$c")")"
       [ -z "$request" ] || check_request_record "$work" "$request"
       copy_language "$c"
+      # An old clone, or one whose hooks were removed, gets them back (workspace/scripts/lib/flow-hooks.sh).
+      write_hooks "$c"
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0
@@ -732,21 +858,25 @@ cmd_open() {
     rmdir "$work_root/$work" 2>/dev/null || true
     die 1 "$*; nothing was created"
   }
-  git clone -q --local "$root" "$clone" || abandon "could not clone this repository"
+  git clone -q --local -c "core.hooksPath=$clone/.git/hooks" "$root" "$clone" || abandon "could not clone this repository"
   git -C "$clone" remote set-url origin "$url"
-  # The tracking refs of a local clone are this repository's own branches, not the remote's: drop them, so that "on
-  # the remote" always means what the remote has.
-  git -C "$clone" for-each-ref --format='%(refname)' refs/remotes/origin | while IFS= read -r c; do
+  # The tracking refs and the tags of a local clone are this repository's own, not the remote's: drop them, so that
+  # "on the remote" always means what the remote has, and the last version of qa or main is read from its tags.
+  git -C "$clone" for-each-ref --format='%(refname)' refs/remotes/origin refs/tags | while IFS= read -r c; do
     git -C "$clone" update-ref -d "$c"
   done
-  fetch_origin "$clone" || abandon "could not fetch origin ($url)"
+  { fetch_origin "$clone" && with_timeout 120 git -C "$clone" fetch -q --tags origin 2>/dev/null; } ||
+    abandon "could not fetch origin ($url)"
   git -C "$clone" rev-parse -q --verify refs/remotes/origin/developer >/dev/null || abandon "origin has no developer"
   if [ -n "$request" ] && ! git -C "$clone" cat-file -e "refs/remotes/origin/developer:$requests/doing/$request" 2>/dev/null; then
     abandon "$requests/doing/$request is not on origin/developer: run bash tests/caw-work.sh start $request first"
   fi
   remote_refs="$(with_timeout 60 git -C "$clone" ls-remote origin "refs/tags/$branch" "refs/heads/$branch")" ||
     abandon "could not read origin"
-  start=refs/remotes/origin/developer
+  # The base and the commit to start from are the flow's, never chosen here: the tip of developer for an ordinary
+  # branch, the last version of qa or main for a fix of it (git-flow.py start).
+  line="$(flow start --repo "$clone" "$branch" 2>&1)" || abandon "refused: ${line#refused: }"
+  read -r base start _ <<<"$line"
   case "$remote_refs" in
     *refs/tags/*) abandon "refused: $branch is the name of a tag on origin" ;;
     *refs/heads/*)
@@ -755,13 +885,14 @@ cmd_open() {
       start="refs/remotes/origin/$branch"
       resumed=1
       ;;
-    *) [ "$resume" -eq 0 ] || echo "attention: $branch is not on origin: it starts from origin/developer" ;;
+    *) [ "$resume" -eq 0 ] || echo "attention: $branch is not on origin: it starts from origin/$base" ;;
   esac
   git -C "$clone" switch -q --no-track -c "$branch" "$start"
   git -C "$clone" for-each-ref --format='%(refname:short)' refs/heads | while IFS= read -r c; do
     [ "$c" = "$branch" ] || git -C "$clone" branch -q -D "$c"
   done
   git -C "$clone" config caw.branch "$branch"
+  git -C "$clone" config caw.base "$base"
   write_hooks "$clone"
   copy_language "$clone"
   if [ "$resumed" -eq 1 ]; then
@@ -991,16 +1122,26 @@ cmd_run() {
 
 # Prints the status line of one clone.
 clone_status() {
-  local clone="$1" branch note="" ahead off dirty indev
+  local clone="$1" branch note="" ahead off dirty indev base kind
   branch="$(clone_branch "$clone")" || { echo "${clone#"$root"/}  not a clone made by open"; return 0; }
   fetch_origin "$clone" || note="  (origin not fetched: as of the last fetch)"
-  ahead="$(git -C "$clone" rev-list --count "refs/remotes/origin/developer..refs/heads/$branch" 2>/dev/null || echo '?')"
-  off="$(off_remote "$clone" | grep -c . || true)"
+  base="$(clone_base "$clone")"
   dirty="$(git -C "$clone" status --porcelain | grep -c . || true)"
+  kind="$(git -C "$clone" config --get caw.flow 2>/dev/null || true)"
+  if [ -n "$kind" ]; then
+    indev=no
+    git -C "$clone" merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null && indev=yes
+    printf '%s  flow=%s tag=%s head=%s uncommitted=%s in-%s=%s%s\n' "${clone#"$root"/}" "$kind" \
+      "$(git -C "$clone" config --get caw.tag 2>/dev/null | tr " " "," || echo "?")" "$(git -C "$clone" rev-parse --short HEAD)" "$dirty" \
+      "$base" "$indev" "$note"
+    return 0
+  fi
+  ahead="$(git -C "$clone" rev-list --count "refs/remotes/origin/$base..refs/heads/$branch" 2>/dev/null || echo '?')"
+  off="$(off_remote "$clone" | grep -c . || true)"
   indev=no
-  git -C "$clone" merge-base --is-ancestor "refs/heads/$branch" refs/remotes/origin/developer 2>/dev/null && indev=yes
-  printf '%s  branch=%s ahead=%s not-pushed=%s uncommitted=%s in-developer=%s%s\n' "${clone#"$root"/}" "$branch" \
-    "$ahead" "$off" "$dirty" "$indev" "$note"
+  git -C "$clone" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$base" 2>/dev/null && indev=yes
+  printf '%s  branch=%s ahead=%s not-pushed=%s uncommitted=%s in-%s=%s%s\n' "${clone#"$root"/}" "$branch" \
+    "$ahead" "$off" "$dirty" "$base" "$indev" "$note"
   copies_status "$clone"
 }
 
@@ -1168,7 +1309,7 @@ delete_for_start_over() {
     echo "refused: $branch is not a work branch: never deleted" >&2
     return 1
   fi
-  case "${branch#*/}" in developer | main) echo "refused: $branch reads as a base: never deleted" >&2; return 1 ;; esac
+  if is_permanent "${branch#*/}"; then echo "refused: $branch reads as a base: never deleted" >&2; return 1; fi
   url="$(git -C "$clone" remote get-url origin 2>/dev/null)" || { echo "refused: ${clone#"$root"/} has no origin" >&2; return 1; }
   remote="$(with_timeout 60 git -C "$root" ls-remote "$url" "refs/heads/$branch")" ||
     { echo "refused: origin cannot be read: $branch stays" >&2; return 1; }
@@ -1194,7 +1335,7 @@ delete_for_start_over() {
 # developer; --discard deletes the folder anyway and leaves the remote branches, after putting the request the work
 # records back to pending; --start-over deletes the remote work branches first and keeps the request in doing/.
 cmd_close() {
-  local work="" discard=0 start_over=0 entry name branch url i problems="" gone=() branches=() urls=() rel="" request=""
+  local work="" discard=0 start_over=0 entry name branch base url i problems="" gone=() branches=() urls=() rel="" request=""
   local failed=0 usage_line="usage: close <work> [--discard [--start-over]]"
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -1221,9 +1362,16 @@ cmd_close() {
       fi
       [ -z "$(git -C "$entry" status --porcelain)" ] || problems+="  $name: files changed and not committed"$'\n'
       [ -z "$(git -C "$entry" stash list)" ] || problems+="  $name: a stash"$'\n'
+      base="$(clone_base "$entry")"
+      if [ -n "$(git -C "$entry" config --get caw.flow 2>/dev/null)" ]; then
+        # A promotion clone: its version commit is in what it promoted, and it has no branch on the remote.
+        git -C "$entry" merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null ||
+          problems+="  $name: its version commit is not in origin/$base"$'\n'
+        continue
+      fi
       [ -z "$(off_remote "$entry")" ] || problems+="  $name: commits not on the remote"$'\n'
-      if ! git -C "$entry" merge-base --is-ancestor "refs/heads/$branch" refs/remotes/origin/developer 2>/dev/null; then
-        problems+="  $name: $branch is not in origin/developer"$'\n'
+      if ! git -C "$entry" merge-base --is-ancestor "refs/heads/$branch" "refs/remotes/origin/$base" 2>/dev/null; then
+        problems+="  $name: $branch is not in origin/$base"$'\n'
       elif git -C "$entry" rev-parse -q --verify "refs/remotes/origin/$branch" >/dev/null; then
         gone+=("$entry")
       fi
@@ -1309,9 +1457,9 @@ delete_remote_branch() {
   if [[ ! "$branch" =~ $branch_re ]] || [ -z "$url" ]; then
     echo "attention: $branch was not deleted on origin: not a work branch or no origin URL; delete it by hand"
   elif with_timeout 120 git -C "$root" push -q "$url" --delete "refs/heads/$branch"; then
-    echo "deleted on origin: $branch (it is in developer)"
+    echo "deleted on origin: $branch (it is merged)"
   else
-    echo "attention: could not delete $branch on origin; it is in developer, delete it by hand"
+    echo "attention: could not delete $branch on origin; it is merged, delete it by hand"
   fi
 }
 
@@ -1355,8 +1503,7 @@ push_branch() {
       ;;
   esac
   sha="$(git -C "$clone" rev-parse HEAD)"
-  if with_timeout 120 git -C "$clone" -c "core.hooksPath=$(git -C "$clone" rev-parse --absolute-git-dir)/hooks" \
-    push -q origin "HEAD:refs/heads/$branch"; then
+  if with_timeout 120 git -C "$clone" push -q origin "HEAD:refs/heads/$branch"; then
     # The lease of a start over (close --discard --start-over): the sha this clone pushed last.
     git -C "$clone" config caw.pushed "$sha"
     echo "caw-work: pushed $branch $(git -C "$clone" rev-parse --short "$sha")"
@@ -1373,9 +1520,43 @@ cmd_autopush() {
   [ "$kind" != amend ] || return 0
   # Inside a rebase HEAD is detached and each picked commit fires post-commit: post-rewrite pushes at the end.
   git -C "$clone" symbolic-ref -q HEAD >/dev/null || return 0
+  # A promotion clone pushes nothing: its publication does.
+  [ -z "$(git -C "$clone" config --local --get caw.flow 2>/dev/null)" ] || return 0
   gitdir="$(git -C "$clone" rev-parse --absolute-git-dir)"
   if [ "$kind" != rebase ] && { [ -d "$gitdir/rebase-merge" ] || [ -d "$gitdir/rebase-apply" ]; }; then return 0; fi
   push_branch "$clone" || true
+}
+
+# _precommit: the pre-commit hook, the commit lock of the git flow in a session (flow_locks_apply): a commit of a work
+# clone goes on its own branch (caw.branch; a rebase of it, whose HEAD is detached, included), and git-flow.py
+# check-commit accepts that branch on the base the clone recorded (caw.base). A promotion clone (caw.flow) commits its
+# version on its detached HEAD. Outside a session it returns at once.
+cmd_precommit() {
+  local clone="$1" branch base current head_name why
+  flow_locks_apply || return 0
+  [ -z "$(git -C "$clone" config --local --get caw.flow 2>/dev/null)" ] || return 0
+  branch="$(git -C "$clone" config --local --get caw.branch)" || {
+    echo "caw-work: refused: not a clone made by open: commit in a clone of bash tests/caw-work.sh open" >&2
+    return 1
+  }
+  base="$(git -C "$clone" config --local --get caw.base || echo developer)"
+  current="$(git -C "$clone" symbolic-ref -q HEAD)" || current=""
+  if [ -z "$current" ]; then
+    for head_name in rebase-merge/head-name rebase-apply/head-name; do
+      head_name="$(git -C "$clone" rev-parse --git-path "$head_name")"
+      case "$head_name" in /*) ;; *) head_name="$clone/$head_name" ;; esac
+      [ ! -f "$head_name" ] || current="$(head -n 1 "$head_name")"
+    done
+  fi
+  if [ "$current" != "refs/heads/$branch" ]; then
+    current="${current#refs/heads/}"
+    echo "caw-work: refused: a commit in this clone goes only on $branch, its own branch, never on ${current:-a detached HEAD}: git switch $branch; other work is another clone (bash tests/caw-work.sh open)" >&2
+    return 1
+  fi
+  if ! why="$(flow check-commit --repo "$clone" "$branch" "$base" 2>&1 >/dev/null)"; then
+    echo "caw-work: refused: ${why#refused: }" >&2
+    return 1
+  fi
 }
 
 # Scans what the revisions "<sha> --not <sha>..." bring for company terms: every version of a file their commits add
@@ -1543,28 +1724,36 @@ scratch_destination() {
 # scratch destination (scratch_destination: the throwaway repository of tests/test-install.sh) any branch passes,
 # developer and main included; a tag, a ref outside refs/heads/ and a force push stay refused, and the scan still runs.
 cmd_prepush() {
-  local clone="$1" remote="${2:-origin}" line lines=() i local_sha remote_ref remote_sha sends=0 scratch=0
+  local clone="$1" remote="${2:-origin}" line lines=() i local_sha remote_ref remote_sha sends=0 scratch=0 locks=0
   while IFS= read -r line; do [ -z "$line" ] || lines+=("$line"); done
   ! scratch_destination "$clone" "$remote" || scratch=1
+  ! flow_locks_apply || locks=1
+  if [ "$locks" -eq 1 ] && [ -n "$(git -C "$clone" config --local --get caw.flow 2>/dev/null)" ] && [ "${#lines[@]}" -gt 0 ]; then
+    echo "caw-work: refused: a promotion clone pushes nothing: its publication does (bash tests/caw-work.sh promote qa|main <work>)" >&2
+    return 1
+  fi
   for i in ${lines[@]+"${!lines[@]}"}; do
     read -r _ local_sha remote_ref remote_sha <<<"${lines[$i]}"
-    case "$remote_ref" in
-      refs/heads/developer | refs/heads/main)
-        if [ "$scratch" -eq 0 ]; then
-          echo "caw-work: refused: a work clone never pushes ${remote_ref#refs/heads/}; /caw-merge moves it" >&2
+    # The ref locks of the git flow hold in a session only (BR-6 of git-flow); the force push and the terms scan
+    # below hold always.
+    if [ "$locks" -eq 1 ]; then
+      case "$remote_ref" in
+        refs/heads/*)
+          if [ "$scratch" -eq 0 ] && is_permanent "${remote_ref#refs/heads/}"; then
+            echo "caw-work: refused: a work clone never pushes ${remote_ref#refs/heads/}; /caw-merge, /caw-promote and /caw-bugfix move it" >&2
+            return 1
+          fi
+          ;;
+        refs/tags/*)
+          echo "caw-work: refused: a work clone never pushes a tag ($remote_ref); tags come only from /caw-promote and /caw-bugfix" >&2
           return 1
-        fi
-        ;;
-      refs/tags/*)
-        echo "caw-work: refused: a work clone never pushes a tag ($remote_ref); tags come only from /caw-merge --main" >&2
-        return 1
-        ;;
-      refs/heads/*) ;;
-      *)
-        echo "caw-work: refused: a work clone pushes branches only, not $remote_ref" >&2
-        return 1
-        ;;
-    esac
+          ;;
+        *)
+          echo "caw-work: refused: a work clone pushes branches only, not $remote_ref" >&2
+          return 1
+          ;;
+      esac
+    fi
     [[ "$local_sha" =~ $zero_re ]] && continue
     sends=1
     [[ "$remote_sha" =~ $zero_re ]] && continue
@@ -1616,5 +1805,12 @@ case "$command" in
     [ $# -ge 1 ] || die 2 "usage: _prepush <clone> <remote>"
     cmd_prepush "$1" "${2:-origin}"
     ;;
+  _precommit)
+    [ $# -ge 1 ] || die 2 "usage: _precommit <clone>"
+    cmd_precommit "$1"
+    ;;
+  promote) cmd_promote "$@" ;;
+  bugfix) cmd_bugfix "$@" ;;
+  down) cmd_down "$@" ;;
   *) echo "error: unknown command: $command" >&2; usage >&2; exit 2 ;;
 esac

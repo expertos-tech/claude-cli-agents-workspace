@@ -1,6 +1,7 @@
 """UserPromptSubmit and SessionStart hook: names the session after the life of the request it runs, records the human's
-/merge (the order the gate needs to merge), and warns when a message names a project that is not a workspace project,
-is out of date, or has a hotfix on main not merged into developer yet.
+/merge, /promote and /bugfix (the orders the gate, the promotion and the fix need), and warns when a message names a
+project that is not a workspace project, is out of date, or has a way down pending (a fix merged on main or qa not yet
+in the branch below it).
 
 The model cannot run /rename, so the title comes from here, with the same effect (hookSpecificOutput.sessionTitle,
 which Claude Code applies for UserPromptSubmit and for SessionStart startup, resume and fork, never clear or compact).
@@ -24,9 +25,13 @@ registry plus that store; a name the workspace gives is never the name of anothe
   The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
   name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
   root.
-- /merge --main <project>: ai-workspace-release-<project>. /merge --hotfix <project> <description>: fix-<words>, as a
-  request: from the request file the description names (a word ending in .md), else from the description. A suffix
-  a name takes (-02, -03...) stays in the session's words, so every next name keeps it.
+- A release or a fix of qa or main: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
+  its description names, a word ending in .md, else from the description), given by the commands registered in
+  LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
+  typed, else the environment (ai-workspace-release-qa); /bugfix <qa|main> [<description>] names a fix, fix-<words>,
+  from the words after the environment (a request file among them first). /merge takes no parameter and names
+  nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
+  in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
   ai-workspace-closed-release-, /rename-workspace) is applied at the next firing; a /rename title is never touched
   until then.
@@ -34,19 +39,25 @@ The warning: a message (and, on /request, its request file) that names a repo of
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
 tmp/work/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
 to the context when it has no marker or is out of date, with the order to warn the person and ask for authorization to
-run /normalize-projects, and when a hotfix on main is not merged into developer yet (the gate refuses /merge into
-that developer and the release until it is), with the order to tell the person. It never blocks: the request goes on
-either way. A message that runs /normalize-projects gets no warning.
-The merge order: a message that runs /merge (any form: /merge, /merge <work>/<clone>, /merge --main ..., /merge
---hotfix ...), typed as is or in the expanded form Claude Code may pass (<command-name>/merge</command-name> first),
-appends the line "order<TAB><UTC time>[<TAB><kind><TAB><target>]" to the git-ignored .history/merge-orders/<session
-id>, in one write under a lock. The target is what the person typed: "work<TAB><work>" for /merge <work>[/<clone>],
-"main<TAB><project>" or "hotfix<TAB><project>" for /merge --main|--hotfix <project>, "text<TAB>-" for an argument
-that names neither (the gate refuses it); no argument, no target: the clone of the session, any work. Phase 2 of the
-gate (scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after such an order newer than the session's last
-merge, younger than its time limit, and for a clone of the target typed; it appends its own "merged" line there. Only
-the person's prompt reaches this hook, so the model cannot give the order; text that only mentions /merge, or /mergex,
-is no order.
+run /normalize-projects, and when a way down is pending (the porcelain field down: main not in qa, or qa not in
+developer), with the order to tell the person. It never blocks: the request goes on either way. A message that runs
+/normalize-projects gets no warning.
+The merge order: a message that runs /merge, typed as is or in the expanded form Claude Code may pass
+(<command-name>/merge</command-name> first), appends the line "order<TAB><UTC time>" to the git-ignored
+.history/merge-orders/<session id>, in one write under a lock. /merge takes no parameter: one typed with any
+argument is recorded as "order<TAB><UTC time><TAB>text<TAB>-", which the gate refuses. Phase 2 of the gate
+(scripts/aiwp-gate.sh gate --merge) runs inside Claude Code only after a plain order newer than the session's last
+merge and younger than its time limit; it appends its own "merged" line there. Only the person's prompt reaches this
+hook, so the model cannot give the order; text that only mentions /merge, or /mergex, is no order.
+The promotion order: a message that runs /promote appends "order<TAB><UTC time><TAB><environment>" to
+.history/merge-orders/promote/<session id> the same way, the environment its first argument (qa or main; anything
+else, or none, is recorded as "text"). scripts/aiwp-flow.sh promote runs inside Claude Code only after such an order
+for its environment, younger than its time limit and not spent by a promotion that ended (its "promoted" line).
+The fix order: a message that runs /bugfix appends "order<TAB><UTC time><TAB><environment>" to
+.history/merge-orders/bugfix/<session id> the same way; scripts/aiwp-cmds.sh bugfix (the publication and the way
+down), the way-down merges of the gate and the way-down clones run inside Claude Code only after such an order, not
+spent by a fix that ended (its "fixed" line). The files never mix: a /merge is no order to promote or to fix, a
+/promote no order to merge or to fix, and a /bugfix no order to merge or to promote.
 Any failure stays silent and the time is bounded (a capped walk, a state script with a deadline): the prompt always
 goes on.
 Usage: python3 -I session-title.py <workspace-root>   (hook JSON on stdin)
@@ -86,11 +97,16 @@ STATE_TIMEOUT_SECONDS = 4
 TYPED_COMMAND = re.compile(r'^\s*/([a-z][a-z0-9-]*)(?:\s|$)')
 COMMAND_NAME = re.compile(r'<command-name>\s*(\S*?)\s*</command-name>')
 COMMAND_ARGS = re.compile(r'<command-args>(.*?)</command-args>', re.S)
-# The target of a /merge: <work> or <work>/<clone>, or a project of projects/ after --main or --hotfix.
-MERGE_WORK = re.compile(r'([0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(?:-[a-z0-9]+)*)(?:/[A-Za-z0-9][A-Za-z0-9._-]*)?/?')
-MERGE_PROJECT = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]*(?:/[A-Za-z0-9][A-Za-z0-9._-]*)*/?')
 # A session id names the file of its orders: a plain name only (the same pattern as scripts/aiwp-gate.sh).
 SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
+# Where the orders are recorded, relative to the root: /merge's (scripts/aiwp-gate.sh reads them), /promote's and
+# /bugfix's (scripts/lib/flow-order.sh reads them), each in a folder of its own so none is ever read as another.
+MERGE_ORDERS = os.path.join('.history', 'merge-orders')
+PROMOTE_ORDERS = os.path.join(MERGE_ORDERS, 'promote')
+BUGFIX_ORDERS = os.path.join(MERGE_ORDERS, 'bugfix')
+PROMOTE_TARGETS = ('qa', 'main')
+# The commands whose order names an environment: {command: the folder of its orders}.
+TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
 def request_file(root, argument):
@@ -146,25 +162,56 @@ def request_life(prompt, root, store):
     return 'rq', store.request_suggestions(*found), os.path.basename(found[0])
 
 
-def merge_life(prompt, root, store):
-    """For /merge --main <project>: ('release', [<project>], None). For /merge --hotfix <project> <description>:
-    ('fix', [the words of each suggestion], the request's file name or None): from the request file the description
-    names (a word ending in .md, read as /request reads it), else from the description, else the project. None for
-    another prompt."""
-    if not runs_merge(prompt):
-        return None
-    kind, project = merge_target(prompt)
-    project = store.words_of(project.split('/')[-1])
-    if kind not in ('main', 'hotfix') or not project:
-        return None
-    if kind == 'main':
-        return 'release', [project], None
-    rest = merge_args(prompt).split()[2:]
-    for word in rest:
+def release_life(store, project):
+    """The life of a release session of a project of projects/ (its last folder gives the words): ('release',
+    [<words>], None); None when the project gives no words."""
+    words = store.words_of(project.rstrip('/').split('/')[-1]) if project else ''
+    return ('release', [words], None) if words else None
+
+
+def fix_life(root, store, project, description):
+    """The life of a fix session (/bugfix), as a request: ('fix', [the words of each suggestion], the request's file
+    name or None), from the request file the description names (a word ending in .md, read as /request reads it), else
+    from the description, else the project; None when none gives words."""
+    words = description.split()
+    for word in words:
         found = read_request(root, word) if word.endswith('.md') else None
         if found:
             return 'fix', store.request_suggestions(*found), os.path.basename(found[0])
-    return 'fix', store.description_suggestions(' '.join(rest)) or [project], None
+    fallback = store.words_of(project.rstrip('/').split('/')[-1]) if project else ''
+    suggestions = store.description_suggestions(' '.join(words)) or ([fallback] if fallback else [])
+    return ('fix', suggestions, None) if suggestions else None
+
+
+def promote_life(args, _root, store):
+    """The life of /promote <qa|main> [<project>...]: a release session, named after the first project typed, else
+    after the environment (ai-workspace-release-qa); None for /promote with no environment."""
+    words = args.split()
+    return release_life(store, words[1] if len(words) > 1 else words[0]) if words else None
+
+
+def bugfix_life(args, root, store):
+    """The life of /bugfix <qa|main> [<description>]: a fix session (fix_life) named from the words after the
+    environment; None for /bugfix with nothing that gives words."""
+    words = args.split()
+    if words and words[0] in PROMOTE_TARGETS:
+        words = words[1:]
+    return fix_life(root, store, '', ' '.join(words))
+
+
+# The slash commands that name a session after a release or a fix: {command: function(arguments, root, store) -> a
+# life of release_life or fix_life, or None}. /merge is never one: it takes no parameter and keeps the name the
+# session has.
+LIFE_COMMANDS = {'promote': promote_life, 'bugfix': bugfix_life}
+
+
+def command_life(prompt, root, store):
+    """The life a registered command (LIFE_COMMANDS) gives the prompt that runs it, or None."""
+    for command, life in LIFE_COMMANDS.items():
+        args = slash_command(prompt, command)
+        if args is not None:
+            return life(args, root, store)
+    return None
 
 
 def name_of(kind, words):
@@ -221,7 +268,7 @@ class Naming:
         """Returns the hook output for the name of the session, or None to leave it as it is."""
         life = None
         if self.event == 'UserPromptSubmit':
-            life = request_life(self.prompt, self.root, self.store) or merge_life(self.prompt, self.root, self.store)
+            life = request_life(self.prompt, self.root, self.store) or command_life(self.prompt, self.root, self.store)
         with self.store.locked(self.root):
             self.active = self.store.active_sessions(self.root)
             if self.event == 'SessionStart' and self.source == 'startup':
@@ -297,7 +344,7 @@ class Naming:
         return None
 
     def at_prompt(self, life):
-        """UserPromptSubmit: /request, /merge --main and /merge --hotfix name the session after their life (the first
+        """UserPromptSubmit: /request and the commands of LIFE_COMMANDS name the session after their life (the first
         suggestion no other running session holds, the one the session already has first; every one held: no
         rename, the request recorded with no words, and the model asks the person for a new name); else the wanted
         name of the state; else a session id with no state at all (a new id after /clear, a session older than this
@@ -374,41 +421,55 @@ def merge_args(prompt):
 
 
 def merge_target(prompt):
-    """Returns the target the person typed with /merge as (kind, value): ('work', <work>) for <work>[/<clone>],
-    ('main' or 'hotfix', <project>) for --main or --hotfix <project>, ('', '') for no argument (any work), and
-    ('text', '-') for an argument that names neither, which the gate refuses."""
-    words = merge_args(prompt).split()
-    if words and words[0] in ('--main', '--hotfix'):
-        project = words[1] if len(words) > 1 else ''
-        if MERGE_PROJECT.fullmatch(project) and '..' not in project.split('/'):
-            return words[0][2:], project.rstrip('/')
-        return 'text', '-'
-    if not words:
-        return '', ''
-    found = MERGE_WORK.fullmatch(words[0])
-    return ('work', found.group(1)) if found else ('text', '-')
+    """Returns what the person typed with /merge as (kind, value): ('', '') for /merge alone, the order the gate takes;
+    ('text', '-') for /merge with any argument, which the gate refuses: /merge takes no parameter."""
+    return ('text', '-') if merge_args(prompt).split() else ('', '')
+
+
+def append_order(root, folder, session_id, line):
+    """Appends one line to <root>/<folder>/<session id>: one write in append mode, under a lock, never through a
+    link."""
+    path = os.path.join(root, folder)
+    os.makedirs(path, exist_ok=True)
+    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
+    descriptor = os.open(os.path.join(path, session_id), flags, 0o600)
+    try:
+        fcntl.flock(descriptor, fcntl.LOCK_EX)
+        os.write(descriptor, line.encode())
+    finally:
+        os.close(descriptor)
 
 
 def record_merge_order(data, root):
-    """Appends 'order<TAB><UTC time>[<TAB><kind><TAB><target>]' to .history/merge-orders/<session id> when the prompt
-    runs /merge (merge_target gives the target): one write in append mode, under a lock, never through a link. Returns
-    True when it recorded the order."""
+    """Appends 'order<TAB><UTC time>' to .history/merge-orders/<session id> when the prompt runs /merge (with an
+    argument, 'order<TAB><UTC time><TAB>text<TAB>-', merge_target), and 'order<TAB><UTC time><TAB><environment>' to
+    .history/merge-orders/<promote|bugfix>/<session id> when it runs /promote or /bugfix (order_target). Returns True
+    when it recorded an order."""
     session_id = str(data.get('session_id') or '')
-    if not runs_merge(data.get('prompt')) or not SESSION_ID.fullmatch(session_id):
+    if not SESSION_ID.fullmatch(session_id):
         return False
-    folder = os.path.join(root, '.history', 'merge-orders')
-    os.makedirs(folder, exist_ok=True)
-    kind, value = merge_target(data['prompt'])
-    target = f'\t{kind}\t{value}' if kind else ''
-    line = f'order\t{time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}{target}\n'.encode()
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0)
-    descriptor = os.open(os.path.join(folder, session_id), flags, 0o600)
-    try:
-        fcntl.flock(descriptor, fcntl.LOCK_EX)
-        os.write(descriptor, line)
-    finally:
-        os.close(descriptor)
-    return True
+    stamp = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
+    if runs_merge(data.get('prompt')):
+        kind, value = merge_target(data['prompt'])
+        target = f'\t{kind}\t{value}' if kind else ''
+        append_order(root, MERGE_ORDERS, session_id, f'order\t{stamp}{target}\n')
+        return True
+    for command, folder in TARGET_ORDERS.items():
+        target = order_target(data.get('prompt'), command)
+        if target is not None:
+            append_order(root, folder, session_id, f'order\t{stamp}\t{target}\n')
+            return True
+    return False
+
+
+def order_target(prompt, command='promote'):
+    """The environment of a prompt that runs /<command> (promote, bugfix): qa or main as typed first, else 'text';
+    None for any other prompt."""
+    args = slash_command(prompt, command)
+    if args is None:
+        return None
+    words = args.split()
+    return words[0] if words and words[0] in PROMOTE_TARGETS else 'text'
 
 
 def workspace_projects(root):
@@ -496,35 +557,35 @@ def project_states(root, targets):
         )
     except (OSError, subprocess.SubprocessError):
         return []
-    # Ten fields at least: the script only ever adds fields at the end (hotfix is the eleventh).
+    # Ten fields at least: the script only ever adds fields at the end (hotfix is the eleventh, always - now; down the
+    # twelfth).
     return [line.split('\t') for line in done.stdout.splitlines() if line.count('\t') >= 9]
 
 
-def hotfix_text(rows):
-    """Returns the context to add for the projects with a hotfix on main not merged into developer yet, or None."""
+def down_text(rows):
+    """Returns the context to add for the projects with a way down pending (the twelfth porcelain field, down, is yes:
+    main is not in qa, or qa is not in developer), or None."""
     notes = []
     for kind, name, path, *rest in rows:
-        if kind != 'project' or rest[7:8] != ['yes']:
+        if kind != 'project' or rest[8:9] != ['yes']:
             continue
-        target = path[len('projects/') :]
         notes.append(
-            f'`{name}` ({path}) has a hotfix on main that is not merged into developer yet: /merge into its developer '
-            f'and its release (/merge --main) are refused until `bash scripts/aiwp-cmds.sh hotfix-down {target}` '
-            'merges it down (or, when that conflicts, a fix/<slug>-developer clone of developer through /merge).'
+            f'`{name}` ({path}) has a way down pending: a fix merged on main or qa is not yet in the branch below it '
+            '(main in qa, qa in developer); /bugfix takes it down.'
         )
     if not notes:
         return None
     return (
-        'Hotfix pending (scripts/aiwp-project-state.sh): '
+        'Way down pending (scripts/aiwp-project-state.sh): '
         + ' '.join(notes)
-        + ' If the request is about this project, tell the person this before working on it and offer to merge the '
-        'hotfix down first. Nothing is blocked here; this note comes back at the next message that names the project.'
+        + ' If the request is about this project, tell the person this before working on it. Nothing is blocked '
+        'here; this note comes back at the next message that names the project.'
     )
 
 
 def warning_text(rows):
-    """Returns the context to add for the rows that need normalizing or have a hotfix pending, or None."""
-    parts = [normalize_text(rows), hotfix_text(rows)]
+    """Returns the context to add for the rows that need normalizing or have a way down pending, or None."""
+    parts = [normalize_text(rows), down_text(rows)]
     return '\n'.join(part for part in parts if part) or None
 
 
@@ -577,7 +638,7 @@ def project_warning(data, root):
 
 def hook_output(data, root):
     """Returns the hook output: the session title and, at a prompt, the project warning, each one left out when it
-    fails. At a prompt, records the person's /merge first, silently. SessionStart gives the title only."""
+    fails. At a prompt, records the person's /merge or /promote first, silently. SessionStart gives the title only."""
     if data.get('hook_event_name') == 'SessionStart':
         try:
             return title_for(data, root)

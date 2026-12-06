@@ -52,8 +52,10 @@ use that release to test `aiwp update` on a real installed workspace.
   disk that only grows, the Dock icon, a broken VM and `colima stop --force`). Derived from the product's code; linked
   from the README.
 - BR-12: each change keeps its translations (`i18n/pt-BR`, `i18n/es`) in the same commit when it touches a document.
-- BR-13: release through `/caw-merge --main`: the version is a minor (rules change behaviour), `CHANGELOG.md` lists the
-  eleven items, written by `/caw-merge` as they enter `developer`; tag, push and GitHub release only with the owner's confirmation at each step.
+- BR-13: release through `/caw-promote qa`, then `/caw-promote main` (aligned in text by `git-flow`, which replaced
+  `/caw-merge --main`): the version is a minor (rules change behaviour), `CHANGELOG.md` lists the eleven items, written
+  by `/caw-merge` as they enter `developer`; the pushes and the tag under the owner's `/caw-promote`, the GitHub
+  release only when the owner asks.
 - BR-14: after the release, the owner runs `aiwp update` in a terminal on a dedicated installed workspace with real
   projects (not the main one); the session records the result.
 
