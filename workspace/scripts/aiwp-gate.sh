@@ -64,7 +64,9 @@ gate --merge <work>/<clone> <sha>
       remote already at the sha, it resumes ("resumed:"; the local destination, the shas recorded, the work branch off
       the remote, the closing check, each only if not done yet), under the same order; at the sha and moved past it
       since, it stops and changes nothing (tell the human); moved to anything else, it is refused as moved after phase
-      1. The record of phase 1 stays until the closing check passes. No tag, no promotion, no publication. The review
+      1. The record of phase 1 stays until the closing check passes. No tag, no promotion, no publication. A POC or
+      tool of custom/ (its own repository): an attention: line names each version of its CHANGELOG.md with no tag
+      (bash scripts/custom-repos.sh check; the tag is made by custom-repos.sh tag, never here). The review
       against the request and the human's answers happen between the two phases.
       The person's order, first of all: inside a Claude Code session (CLAUDECODE set, or Claude Code among the
       processes above: python3 -I scripts/git-flow.py session; when that test cannot answer, it is one) it runs only
