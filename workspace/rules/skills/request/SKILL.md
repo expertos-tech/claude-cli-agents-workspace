@@ -42,7 +42,7 @@ Then one question, two answers:
 
 Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name, and the hook applies it over a title the person set with `/rename`:
 
-- Exit 0: nothing to say; the board follows. Right after it, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
+- Exit 0: nothing to say. Right after the rename, before the board, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
 - Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the board, ask:
 
   ```text
