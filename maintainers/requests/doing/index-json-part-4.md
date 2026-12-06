@@ -88,3 +88,32 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: requests that change on `developer` while this work runs. Decided: the migration runs again after each sync
   and right before `/caw-merge` (BR-2). Reason: this work stays open until the git flow is on `developer`.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan gives only the rules.
+
+## Decided at the warnings board (2026-12-06)
+
+The owner's decisions on the warnings of steps 1 to 3. They win over BR-1, BR-2, AC-1 and AC-2 where they differ.
+
+- The migration happens once, on `developer`, run by the owner, never by an agent: it leaves `index.py` for a
+  one-shot script of the maintenance, with `--dry-run`. The work branch keeps `maintainers/` in the old layout (the
+  tables, the folders, the header lines; the content edits of the branch, such as the "Review before running" lines,
+  stay) and enters `developer` with the code and the rules only, through the one `/caw-merge` of part 5.
+- BR-2 (the rerun after each sync, `--theirs`) is dropped: with one run on `developer` right after the merge, there is
+  no sync after the migration. W-1 (the rerun took developer's README) goes with it.
+- The answers the owner gave at the review of the pending requests (2026-12-06: the dependency orders, `none` when the
+  predecessor is delivered, `required` on `index-json-part-5` for `new-request-split-parts`,
+  `guard-merge-driver-config` and `promote-blocker-check`, the `notWith` of the four requests that edit
+  `guard_flow.py` with `split-guard-flow` first, the other `after` set then, and the drops of
+  `repo-terms-skip-stops-merge`, `workflow-agent-session-name` and the plans `distribution` and `terms-list` with their
+  reasons) are an answers file the script reads, committed with it.
+- W-1 to W-5 fix (W-1 by the above), W-6 and W-7 accept.
+
+### step4: the migration on `developer`, by the owner, right after the `/caw-merge` of part 5
+
+1. The owner runs the script with `--dry-run` on `developer` (equal to `origin/developer`, nothing uncommitted) and
+   pastes its log into the session.
+2. The session reviews it with the owner: every move, every index entry, every open question (none expected: the
+   answers file holds them), every problem.
+3. The owner runs the migration: one commit `chore(requests): migrate maintainers to the index` on `developer`,
+   pushed fast-forward, `index check` passing.
+4. The session closes this request, then asks every other active session to merge `origin/developer` into its work
+   branch and reload the new rules.
