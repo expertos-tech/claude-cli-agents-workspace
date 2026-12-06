@@ -33,19 +33,24 @@ def run(*argv):
 class FakeGit:
     """A repository read from the files given ({path: text}, a None text: a submodule) and a diff given."""
 
-    def __init__(self, files, diff='', repo='/nowhere', fail=()):
-        """files: the tree of the commit read; diff: the -z output of git diff --name-status."""
+    def __init__(self, files, diff='', repo='/nowhere', fail=(), base=None, patch=''):
+        """files: the tree of the commit read (base: the one of the commit F, else files); diff: the -z output of git
+        diff --name-status; patch: the output of git diff -U0."""
         self.files, self.diff, self.repo, self.fail = files, diff, repo, set(fail)
+        self.base, self.patch = base, patch
 
     def run(self, *args):
-        """ls-tree and diff, as git prints them; a command of fail exits 1."""
+        """ls-tree and diff, as git prints them; a command of fail exits 1 (diff-U0: only the diff -U0)."""
         command = next(a for a in args if a in ('ls-tree', 'diff'))
+        if command == 'diff' and '-U0' in args:
+            return (1, '') if 'diff-U0' in self.fail else (0, self.patch)
         if command in self.fail:
             return 1, ''
         if command == 'diff':
             return 0, self.diff
+        files = self.base if self.base is not None and args[-1] == 'F' else self.files
         entries = []
-        for path, text in sorted(self.files.items()):
+        for path, text in sorted(files.items()):
             mode, kind = ('160000', 'commit') if text is None else ('100644', 'blob')
             entries.append(f'{mode} {kind} {"0" * 40}\t{path}')
         return 0, '\0'.join(entries) + '\0'
@@ -55,6 +60,16 @@ def tree_of(files, **git):
     """A Tree of the files given, its texts known (no git call to read them)."""
     found = fdoc.Tree(FakeGit(files, **git), 'T')
     found.texts = {p: t for p, t in files.items() if t is not None}
+    return found
+
+
+def range_of(files, diff, base=None, patch=''):
+    """A Range from F to T of a FakeGit, the texts of both trees known."""
+    with mock.patch.object(fdoc.Tree, 'read', lambda self, paths: None):
+        found = fdoc.Range(FakeGit(files, diff=diff, base=base, patch=patch), 'F', 'T')
+    found.tree.texts = {p: t for p, t in files.items() if t is not None}
+    if found.base is not None:
+        found.base.texts = {p: t for p, t in (base if base is not None else files).items() if t is not None}
     return found
 
 
@@ -137,17 +152,34 @@ class TestTree(unittest.TestCase):
         """Added, changed and renamed-in documents are promoted; deleted and renamed-away ones are gone."""
         diff = '\0'.join(['A', 'docs/new.md', 'M', 'README.md', 'M', 'app.py', 'R095', 'docs/old.md', 'docs/howto.md',
                           'D', 'docs/gone.md', 'D', 'img.png', 'C100', 'a.md', 'b.md', '']) + '\0'  # fmt: skip
-        promoted, gone = fdoc.changes(FakeGit({}, diff=diff), 'F', 'T')
+        promoted, gone, whole = fdoc.changes(FakeGit({}, diff=diff), 'F', 'T')
         self.assertEqual(promoted, ['README.md', 'b.md', 'docs/howto.md', 'docs/new.md'])
         self.assertEqual(gone, {'docs/old.md': 'docs/howto.md', 'docs/gone.md': None})
+        self.assertEqual(whole, {'b.md', 'docs/howto.md', 'docs/new.md'})
         with self.assertRaises(fdoc.Refused):
             fdoc.changes(FakeGit({}, fail=['diff']), 'F', 'T')
 
     def test_documents_with_and_without_a_start(self):
-        """No start: every document of the tree; else the promoted ones still in the tree."""
-        git = FakeGit({'README.md': 'x', 'a.py': 'x'}, diff='M\0README.md\0A\0x.md\0')
-        self.assertEqual(fdoc.documents(git, None, 'T')[1:], (['README.md'], {}))
-        self.assertEqual(fdoc.documents(git, 'F', 'T')[1:], (['README.md'], {}))
+        """No start: every document of the tree, whole; else the promoted ones still in the tree, with the lines the
+        range wrote in the ones it changed (a deletion marks the lines around it)."""
+        patch = (
+            'diff --git a/README.md b/README.md\n--- a/README.md\n+++ b/README.md\n@@ -3 +3 @@\n-a\n+b\n'
+            '@@ -7,2 +8,0 @@\n-c\n-d\n@@ -9,0 +10,2 @@\n+e\n+f\n'
+        )
+        git = FakeGit({'README.md': 'x', 'a.py': 'x'}, diff='M\0README.md\0A\0x.md\0', patch=patch)
+        everything = fdoc.documents(git, None, 'T')
+        self.assertEqual((everything.promoted, everything.gone, everything.whole), (['README.md'], {}, {'README.md'}))
+        self.assertTrue(everything.introduced('README.md', 1))
+        self.assertIs(everything.conventions(), everything.tree)
+        changed = fdoc.documents(git, 'F', 'T')
+        self.assertEqual((changed.promoted, changed.gone, changed.whole), (['README.md'], {}, set()))
+        self.assertEqual(changed.lines, {'README.md': {3, 8, 9, 10, 11}})
+        self.assertTrue(changed.introduced('README.md', 3) and not changed.introduced('README.md', 4))
+        self.assertTrue(changed.removed('README.md') and not changed.removed('gone.md'))
+        self.assertIs(changed.conventions(), changed.base)
+        with self.assertRaises(fdoc.Refused):
+            fdoc.changed_lines(FakeGit({}, fail=['diff-U0']), 'F', 'T', ['README.md'])
+        self.assertEqual(fdoc.changed_lines(git, 'F', 'T', []), {})
 
 
 class TestCheck(unittest.TestCase):
@@ -160,7 +192,9 @@ class TestCheck(unittest.TestCase):
             'docs/a.md': '# A\n', 'sdk': None,
         })  # fmt: skip
         found = fdoc.broken_from(tree, 'README.md')
-        self.assertEqual(found, ['broken: README.md:1: docs/missing.md (no docs/missing.md in this version)'])
+        self.assertEqual(
+            found, [(1, 'docs/missing.md', 'broken: README.md:1: docs/missing.md (no docs/missing.md in this version)')]
+        )
 
     def test_broken_to_a_document_gone(self):
         """Another document still pointing at a document deleted or renamed away; none gone: nothing read."""
@@ -176,20 +210,32 @@ class TestCheck(unittest.TestCase):
         self.assertEqual(fdoc.broken_to(tree, [], {}), [])
 
     def test_decision_records(self):
-        """Named NNNN-<kebab-title>.md, the number used once; its README and other folders are not records."""
+        """Named NNNN-<kebab-title>.md, the number used once, where the repository numbers its records (its
+        conventions tree: the folder held, every record numbered); its README and other folders are not records."""
         files = {
             'docs/decisions/README.md': '', 'docs/decisions/0001-one.md': '', 'docs/decisions/0001-two.md': '',
             'docs/decisions/adr.md': '', 'notes/decisions/adr.md': '', 'docs/decisions/0002-Two.md': '',
         }  # fmt: skip
         tree = tree_of(files)
+        numbered = tree_of({'docs/decisions/README.md': '', 'docs/decisions/0001-one.md': ''})
         self.assertEqual(
-            fdoc.record_place(tree, 'docs/decisions/0001-two.md'),
+            fdoc.record_place(tree, 'docs/decisions/0001-two.md', numbered),
             ['place: docs/decisions/0001-two.md: its number 0001 is used by docs/decisions/0001-one.md too'],
         )
         for bad in ('docs/decisions/adr.md', 'docs/decisions/0002-Two.md'):
-            self.assertIn('a decision record is named NNNN-<kebab-title>.md', fdoc.record_place(tree, bad)[0])
+            self.assertIn('a decision record is named NNNN-<kebab-title>.md', fdoc.record_place(tree, bad, numbered)[0])
         for fine in ('docs/decisions/README.md', 'notes/decisions/adr.md'):
-            self.assertEqual(fdoc.record_place(tree, fine), [])
+            self.assertEqual(fdoc.record_place(tree, fine, numbered), [])
+        self.assertTrue(fdoc.numbers_records(tree_of({'docs/decisions/README.md': ''}), 'docs/decisions'))
+
+    def test_a_project_keeps_its_own_records(self):
+        """W-5: a project that names its records another way, or has no docs/decisions/ folder, is never held to the
+        workspace's naming; nor is a tree that is itself out of it."""
+        own = tree_of({'docs/decisions/adr-001.md': '', 'docs/decisions/README.md': ''})
+        none = tree_of({'README.md': ''})
+        new = tree_of({'docs/decisions/adr-retry.md': ''})
+        for conventions in (own, none, None):
+            self.assertEqual(fdoc.record_place(new, 'docs/decisions/adr-retry.md', conventions), [])
 
     def test_the_index_of_the_pages(self):
         """Linked from the README.md of its folder or above, up to docs/; a link to a folder holding it counts; no
@@ -199,21 +245,78 @@ class TestCheck(unittest.TestCase):
             'docs/decisions/0001-x.md': '', 'docs/guides/README.md': '[c](c.md)\n', 'docs/guides/c.md': '',
             'docs/guides/e.md': '', 'tools/x/docs/api.md': '', 'notes/n.md': '',
         })  # fmt: skip
+        kept = tree_of({'docs/README.md': '[a](a.md) [g](guides/)\n', 'docs/a.md': '', 'docs/guides/c.md': ''})
         for fine in ('docs/a.md', 'docs/decisions/0001-x.md', 'docs/guides/c.md', 'tools/x/docs/api.md',
                      'notes/n.md', 'docs/README.md'):  # fmt: skip
-            self.assertEqual(fdoc.index_place(tree, fine), [], fine)
-        self.assertIn('no index of its docs/ folder links it (docs/README.md;', fdoc.index_place(tree, 'docs/b.md')[0])
-        self.assertIn('(docs/guides/README.md, docs/README.md;', fdoc.index_place(tree, 'docs/guides/e.md')[0])
+            self.assertEqual(fdoc.index_place(tree, fine, kept), [], fine)
+        self.assertIn(
+            'no index of its docs/ folder links it (docs/README.md;', fdoc.index_place(tree, 'docs/b.md', kept)[0]
+        )
+        self.assertIn('(docs/guides/README.md, docs/README.md;', fdoc.index_place(tree, 'docs/guides/e.md', kept)[0])
         self.assertEqual(fdoc.docs_root('a/docs/b/c.md'), 'a/docs')
         self.assertIsNone(fdoc.docs_root('docs'))
 
+    def test_the_index_a_project_does_not_keep(self):
+        """W-5: no docs/README.md, or one that leaves pages out, is the project's own convention: a new page there
+        is never held to the workspace's index."""
+        new = tree_of({'docs/README.md': '# Docs\n', 'docs/a.md': '', 'docs/new.md': ''})
+        for conventions in (tree_of({'docs/a.md': ''}), tree_of({'docs/README.md': '# Docs\n', 'docs/a.md': ''})):
+            self.assertEqual(fdoc.index_place(new, 'docs/new.md', conventions), [])
+        self.assertTrue(fdoc.keeps_index(tree_of({'docs/README.md': '[a](a.md)\n', 'docs/a.md': ''}), 'docs'))
+
     def test_check_puts_them_together(self):
         """Place, references from the documents and to the documents gone, in one list."""
-        tree = tree_of({'README.md': '[g](docs/guide.md)\n', 'docs/howto.md': '[x](nope.md)\n'})
-        found = fdoc.check(tree, ['docs/howto.md'], {'docs/guide.md': 'docs/howto.md'})
+        files = {'README.md': '[g](docs/guide.md)\n', 'docs/howto.md': '[x](nope.md)\n'}
+        promotion = range_of(files, 'R090\0docs/guide.md\0docs/howto.md\0', base={'README.md': '', 'docs/guide.md': ''})
+        found, left = fdoc.check(promotion)
         self.assertEqual(len(found), 2)
+        self.assertEqual(left, [])
         self.assertTrue(found[0].startswith('broken: docs/howto.md:1: nope.md'))
         self.assertTrue(found[1].startswith('broken: README.md:1: docs/guide.md'))
+
+    def test_pre_existing_debt_is_left(self):
+        """W-6: in a document the range changes, a broken reference on a line it did not write is pre-existing, and
+        so is the place of a document it did not add; a reference it wrote, or to a path it took away, counts."""
+        base = {
+            'docs/README.md': '[a](a.md) [d](decisions/)\n', 'docs/a.md': '', 'img.png': '',
+            'docs/decisions/0001-x.md': '',
+            'docs/guide.md': 'old [x](missing.md)\nline\n![i](../img.png)\n',
+        }  # fmt: skip
+        files = {
+            'docs/README.md': '[a](a.md) [d](decisions/)\n', 'docs/a.md': '', 'docs/decisions/0001-x.md': '',
+            'docs/guide.md': 'old [x](missing.md)\nnew [y](nope.md)\n![i](../img.png)\n',
+        }  # fmt: skip
+        patch = '+++ b/docs/guide.md\n@@ -2 +2 @@\n-line\n+new [y](nope.md)\n'
+        promotion = range_of(files, 'M\0docs/guide.md\0D\0img.png\0', base=base, patch=patch)
+        found, left = fdoc.check(promotion)
+        self.assertEqual(
+            found,
+            ['broken: docs/guide.md:2: nope.md (no docs/nope.md in this version)',
+             'broken: docs/guide.md:3: ../img.png (no img.png in this version)'],
+        )  # fmt: skip
+        self.assertEqual(left, ['broken: docs/guide.md:1: missing.md (no docs/missing.md in this version)'])
+
+    def test_the_standard_judges_what_the_range_wrote(self):
+        """W-6: a markdownlint finding on a line the range wrote, or in a document it added, counts; one on a line it
+        left is pre-existing; lines of other paths and the tool's own lines are not read."""
+        files = {'docs/a.md': '', 'docs/new.md': ''}
+        patch = '+++ b/docs/a.md\n@@ -4 +4 @@\n-x\n+y\n'
+        promotion = range_of(files, 'M\0docs/a.md\0A\0docs/new.md\0', base={'docs/a.md': ''}, patch=patch)
+        output = (
+            'Finding: /work/tmp/flow/sdk/docs/a.md\n'
+            'tmp/flow/sdk/docs/a.md:2 error MD022/blanks-around-headings Headings\n'
+            'tmp/flow/sdk/docs/a.md:4:3 error MD009/no-trailing-spaces Trailing spaces\n'
+            '/work/tmp/flow/sdk/docs/new.md:1 error MD041/first-line-heading First line\n'
+            'tmp/flow/other/docs/a.md:4 error MD009/no-trailing-spaces Trailing spaces\n'
+        )
+        found, left, read = fdoc.standard(promotion, 'tmp/flow/sdk', output)
+        self.assertEqual(read, 3)
+        self.assertEqual(
+            found,
+            ['standard: docs/a.md:4: error MD009/no-trailing-spaces Trailing spaces',
+             'standard: docs/new.md:1: error MD041/first-line-heading First line'],
+        )  # fmt: skip
+        self.assertEqual(left, ['standard: docs/a.md:2: error MD022/blanks-around-headings Headings'])
 
 
 class TestCommandLine(unittest.TestCase):
@@ -234,15 +337,37 @@ class TestCommandLine(unittest.TestCase):
             self.assertEqual(run('list', '--repo', 'r', '--from', 'nope', '--to', 'HEAD')[0], 2)
             with mock.patch.object(fdoc, 'documents', side_effect=fdoc.Refused('no tree')):
                 self.assertEqual(run('check', '--repo', 'r', '--to', 'HEAD'), (1, '', 'refused: no tree\n'))
-            tree = tree_of({'README.md': '[x](y.md)\n'})
-            with mock.patch.object(fdoc, 'documents', return_value=(tree, ['README.md'], {})):
+            promotion = range_of(
+                {'README.md': '[x](y.md)\n[z](w.md)\n'}, 'M\0README.md\0', patch='+++ b/README.md\n@@ -1 +1 @@\n'
+            )
+            with mock.patch.object(fdoc, 'documents', return_value=promotion):
                 code, out, _ = run('check', '--repo', 'r', '--from', 'v1.0.0', '--to', 'HEAD')
                 self.assertEqual(code, 1)
                 self.assertEqual(
                     out, 'document: README.md\nbroken: README.md:1: y.md (no y.md in this version)\n'
-                    'documents: 1, 1 finding(s)\n',
+                    'pre-existing: broken: README.md:2: w.md (no w.md in this version)\ndocuments: 1, 1 finding(s)\n',
                 )  # fmt: skip
                 self.assertEqual(run('list', '--repo', 'r', '--to', 'HEAD'), (0, 'README.md\n', ''))
+                with tempfile.TemporaryDirectory() as folder:
+                    lint = os.path.join(folder, 'lint.out')
+                    with open(lint, 'w', encoding='utf-8') as handle:
+                        handle.write('tmp/flow/r/README.md:2 error MD009/no-trailing-spaces x\n')
+                    standard = ('standard', '--repo', 'r', '--to', 'HEAD', '--at', 'tmp/flow/r', '--output', lint)
+                    code, out, _ = run(*standard)
+                    self.assertEqual(code, 0)
+                    self.assertIn('pre-existing: standard: README.md:2: error MD009/no-trailing-spaces x\n', out)
+                    self.assertIn('standard: 0 finding(s) of this promotion, 1 pre-existing (not judged)', out)
+                    with open(lint, 'w', encoding='utf-8') as handle:
+                        handle.write('tmp/flow/r/README.md:1 error MD009/no-trailing-spaces x\n')
+                    self.assertEqual(run(*standard)[0], 1)
+                    with open(lint, 'w', encoding='utf-8') as handle:
+                        handle.write('docker: command not found\n')
+                    code, out, _ = run(*standard)
+                    self.assertEqual(code, 1)
+                    self.assertIn(
+                        'names no finding of these documents (its output below)\n  docker: command not found', out
+                    )
+                    self.assertEqual(run(*standard[:-1], os.path.join(folder, 'none'))[0], 2)
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')
@@ -290,6 +415,33 @@ class TestRealRepository(unittest.TestCase):
             code, out, _ = run('list', '--repo', self.repo, '--from', 'v1.0.0', '--to', 'HEAD')
             self.assertEqual(out, 'docs/decisions/adr-retry.md\ndocs/howto.md\n')
             self.assertEqual(run('check', '--repo', self.repo, '--to', 'v1.0.0')[0], 0)
+
+    def test_a_project_of_its_own_layout_and_its_debt(self):
+        """W-5 and W-6: a project with no docs/ index and no docs/decisions/ adds a record named its own way and a
+        page no index links: no place finding; a broken link it already had, on a line the range did not change, is
+        pre-existing and blocks nothing; the one it adds blocks."""
+        with tempfile.TemporaryDirectory() as self.repo:
+            self.git('init', '-q', '-b', 'main')
+            self.write('README.md', '# Billing\n\nSee [the old spec](spec.md).\n\nIntro.\n')
+            self.write('docs/overview.md', '# Overview\n')
+            self.git('add', '-A')
+            self.git('commit', '-q', '-m', 'docs: start')
+            self.git('tag', 'v1.0.0')
+            self.write('README.md', '# Billing\n\nSee [the old spec](spec.md).\n\nIntro, longer.\n')
+            self.write('docs/decisions/adr-retry.md', '# Retry\n')
+            self.write('docs/runbook.md', '# Runbook\n')
+            self.git('add', '-A')
+            self.git('commit', '-q', '-m', 'docs: records')
+            code, out, _ = run('check', '--repo', self.repo, '--from', 'v1.0.0', '--to', 'HEAD')
+            self.assertEqual(code, 0, out)
+            self.assertNotIn('place:', out)
+            self.assertIn('pre-existing: broken: README.md:3: spec.md (no spec.md in this version)', out)
+            self.assertIn('documents: 3, 0 finding(s)', out)
+            self.write('README.md', '# Billing\n\nSee [the old spec](spec.md).\n\nIntro, see [x](x.md).\n')
+            self.git('commit', '-q', '-am', 'docs: a new link')
+            code, out, _ = run('check', '--repo', self.repo, '--from', 'v1.0.0', '--to', 'HEAD')
+            self.assertEqual(code, 1)
+            self.assertIn('broken: README.md:5: x.md (no x.md in this version)', out)
 
 
 if __name__ == '__main__':

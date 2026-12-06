@@ -90,11 +90,15 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          homologated: first a commit with the candidate's tree whose parents are main and the candidate (the trees
          compared), then the version commit on it; no history is rewritten.
       3. The proof: the full suite of each repo due (--test <repo>=<command>, the production proof of a repository,
-         on the exact commit main gets, in tmp/flow/<repo>/), or --untested <repo>. Every suite runs, a failing one
-         does not stop the others, the results are consolidated ("proof: N passed, M failed"). Then the document
-         proof of each repo promoted: the *.md files that differ from main to the version commit, each in its place,
-         with no reference from it or to it broken (scripts/flow-docs.py check), and to its standard
-         (scripts/validate.sh --only markdown on those files, in tmp/flow/<repo>/). Nothing moves on main and
+         on the exact commit main gets, in tmp/flow/<repo>/), or --untested <repo> (no suite: never run, never
+         counted passed), named again by every run. Every suite runs, a failing one does not stop the others, the
+         results are consolidated ("proof: N passed, M failed, K untested"). A suite passed is reused only by a run
+         of the same promotion (its resumption) on the same code, dependencies, command and composition, and said
+         with its run; never from an earlier production. Then the document proof of each repo promoted: the *.md
+         files that differ from main to the version commit, each in its place, with no reference from it or to it
+         broken (scripts/flow-docs.py check), and to its standard (scripts/validate.sh --only markdown on those
+         files, in tmp/flow/<repo>/, the repo's own markdownlint config applying); only what the promotion
+         introduced blocks, the pre-existing debt is said (scripts/flow-docs.py standard). Nothing moves on main and
          nothing is tagged while a suite or a document fails; the fix goes by /bugfix qa, then the same production
          again, on the new candidate.
       4. Per repo, dependencies first: the tag checked (a tag of that name on another commit: refused, nothing
@@ -450,7 +454,7 @@ cmd_promote() {
       flow_log tested "done" "sha=${COMMITS[i]}" || true
     else
       echo "tests: $path: none (--untested: the repo has no build nor unit tests)"
-      flow_log tested "done" "sha=${COMMITS[i]} untested=1" || true
+      flow_log untested "done" "sha=${COMMITS[i]}" || true
     fi
   done 3<<<"$rows"
   # 3. The pushes, in order; then the local refs.

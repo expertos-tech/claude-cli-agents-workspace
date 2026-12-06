@@ -427,7 +427,7 @@ cmd_bugfix_publish() {
       flow_log tested "done" "sha=$v" || true
     else
       echo "tests: $path: none (--untested: the repo has no build nor unit tests)"
-      flow_log tested "done" "sha=$v untested=1" || true
+      flow_log untested "done" "sha=$v" || true
     fi
   done
   # 3. The pushes, dependencies first; then the record and the deletion of the fix branch.

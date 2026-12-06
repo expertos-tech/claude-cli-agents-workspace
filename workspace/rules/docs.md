@@ -13,6 +13,7 @@ paths:
 - The workspace core and its tools: English only. Translations of its documents live in `i18n/<locale>/` of the product repository, each starting with `<!-- source: <path> sha256:<hash of the English file> -->`; a change to an English document updates its translations in the same commit.
 - A project or POC: `docs/`, `README.md` and `CHANGELOG.md` in the language its own rules or `custom/my-rules/` choose; none chosen: English. An `sdk/` meant for external use: English.
 - Each page has one role: reference, explanation or how-to guide.
+- The layout and standard below are the workspace's: its product and its maintenance follow them. A project follows its own documentation conventions when it defines them, and this layout is never imposed on an external or imported project. The document proof of `/promote main` (`scripts/flow-docs.py`) judges the place of a document only by what the repository already follows on `main`: decision records named `NNNN-<kebab-title>.md` where it has a `docs/decisions/` folder whose records are all named so, a page linked from `docs/README.md` where that index links every page; the standard by its own markdownlint config when it has one. It blocks only what the promotion introduced, never pre-existing debt.
 
 ## README.md (every project, component and SDK)
 

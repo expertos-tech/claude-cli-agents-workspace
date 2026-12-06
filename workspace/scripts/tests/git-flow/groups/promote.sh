@@ -55,7 +55,8 @@ promote_tools() {
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
-  # files listed in validate.log, and its markdown check fails on a listed file that holds BADMD.
+  # files listed in validate.log, and its markdown check fails on each line of a listed file that holds BADMD, named
+  # as markdownlint names a finding.
   cat >"$R/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
 ws="$(cd "$(dirname "$0")/.." && pwd)"
@@ -69,10 +70,10 @@ bad=0
 if [ -n "$list" ]; then
   while IFS= read -r f; do
     echo "listed $f" >>"$ws/validate.log"
-    if grep -q BADMD "$ws/$f"; then
-      echo "$f: out of standard"
+    for n in $(grep -n BADMD "$ws/$f" | cut -d: -f1); do
+      echo "$f:$n error MD999/badmd out of standard"
       bad=1
-    fi
+    done
   done <"$list"
 fi
 if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
@@ -515,4 +516,26 @@ test_promote_qa_an_empty_unreleased_is_promoted_as_a_patch() {
   eq "qa at the candidate" "$sha" "$(rsha billing-sdk qa)"
   eq "the section with the commit subject" "## [1.0.1-rc.1]|### Changed|- fix: guide.txt" \
     "$(rshow billing-sdk qa CHANGELOG.md | grep -E '^(## \[1\.0\.1|### |- fix: )' | head -n 3 | sed 's/ - 20.*//' | tr '\n' '|' | sed 's/|$//')"
+}
+
+# W-15 of git-flow part 2: a repo promoted --untested is never read as tested by a run that resumes: the rerun names it
+# again (--untested, or a test), else it stops before anything changes, and it is never "passed before this run".
+test_promote_qa_untested_is_never_passed_on_a_rerun() {
+  promote_fixture
+  local remote
+  remote="$(promote_remote globex/shop-web)"
+  git -C "$remote" config receive.advertiseAtomic false
+  promote_refuse globex/shop-web "refs/heads/qa"
+  promote_order
+  promote qa globex --untested globex/shop-web
+  rc_is 1
+  has "tests: projects/globex/shop-web: none (--untested"
+  promote_refuse globex/shop-web
+  promote qa globex
+  rc_is 2
+  has "(or --untested <repo> when it has none) for: projects/globex/shop-web; nothing changed"
+  promote qa globex --untested globex/shop-web
+  rc_is 0
+  hasnt "passed before this run"
+  has "tests: projects/globex/shop-web: none (--untested"
 }
