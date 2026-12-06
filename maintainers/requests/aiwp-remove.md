@@ -60,6 +60,28 @@ lost, asks, opens the permissions only of that workspace, deletes it and takes i
 - Pushing anything on the person's behalf before deleting.
 - The hub's button (it belongs to `tools-hub`, which can call this command).
 
+## Evidence from use (2026-12-05)
+
+The owner asked whether there is an `aiwp --uninstall`. There is none: the commands are `new`, `list`, `forget`,
+`update`, `rollback`, `repair`, `check` and `version`. Three gaps came out of it, kept here until the decisions below
+are answered:
+
+- **Docker of the workspace.** An installed test workspace, left aside, still had its compose group running two weeks
+  later, with the database volume. Deleting the folder (by hand or by this command as written) leaves its containers,
+  volumes and networks behind. `aiwp remove` should list them among what would be lost (BR-3) and offer to bring them
+  down (`docker compose down`, with the volumes only on a separate confirmation).
+- **A folder it cannot read.** A path inside the workspace without read permission (a tool's data folder written by a
+  container as another user, for example) breaks both the at-risk check and the deletion. The command should name it
+  and say how to free it, never fail halfway in silence (BR-5). To confirm on the real case before the request runs.
+- **Uninstalling `aiwp` itself.** Not even an idea yet. By hand today:
+  - `rm ~/.local/bin/aiwp`, the link `install.sh` creates;
+  - the data folder with the installed version and the registry (`~/.local/share/claude-cli-agents-workspace` on
+    Linux and WSL, `XDG_DATA_HOME` when set; another place on macOS);
+  - the `PATH` line in `~/.bashrc` or `~/.zshrc`, only if the person added it (`install.sh` prints it, never writes
+    it);
+  - Docker's address pools that `install.sh` set in `/etc/docker/daemon.json` (they can stay: other projects may
+    depend on them, and changing them restarts Docker).
+
 ## Decisions for the owner
 
 The owner did not discuss this command directly; it came from the open points of the installer stage ("There is no
@@ -68,8 +90,11 @@ The owner did not discuss this command directly; it came from the open points of
 1. **Build it, or keep the documented `chmod -R u+w && rm -rf`?** Recommended: build it, because the manual line skips
    the check of unpushed work.
 2. **Also `aiwp uninstall`** (data folder, the `aiwp` link, menu items, after every workspace is removed or forgotten)?
-   Recommended: not now; add it with `tools-hub`, which creates the menu items.
-3. **Keep `custom/` on request** (`aiwp remove <folder> --keep-custom`, moving it next to the folder)? Recommended: no;
+   Recommended: not now; add it with `tools-hub`, which creates the menu items. Revisit with the manual list of
+   "Evidence from use": until then, the docs should at least say how to uninstall by hand.
+3. **Docker of the workspace** ("Evidence from use"): list and offer to bring down its compose groups, with the
+   volumes on a separate confirmation? Recommended: yes, it is the part a forgotten workspace keeps costing.
+4. **Keep `custom/` on request** (`aiwp remove <folder> --keep-custom`, moving it next to the folder)? Recommended: no;
    `custom/` is a git repository and the at-risk list already covers it.
 
 ## 11. Stages and effort
