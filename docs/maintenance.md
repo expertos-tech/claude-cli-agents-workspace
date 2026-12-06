@@ -103,9 +103,9 @@ counterpart and are complete skills.
 | Skill | Arguments | What it does |
 | --- | --- | --- |
 | `/caw-check` | `[--base <ref>] [--floor] [extra check.sh options]` | Runs `tests/check.sh` on what changed (`--base origin/developer --i18n-pending`) and explains each failure |
-| `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path; no push, no branch, no tag |
+| `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path, in its work clone (the clone's hooks push it); at the root it refuses |
 | `/caw-draft-prompt` | `[screen] [text \| path] \| --drop <name> [reason] [--by <name>]` | Organizes a loose text into a draft plan in `maintainers/plans/planning/`, in the owner's language, recorded in the index with a criticality and a priority, written and committed in a `docs/<slug>` work clone; `screen` only prints it; `--drop` drops a plan in `planning` |
-| `/caw-new-request` | `[plan \| request] [ideas \| path] \| --status [...]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request recorded in the index, asking only what has no best alternative; a summary on screen; `--status` lists what exists, from the index |
+| `/caw-new-request` | `[plan \| request] [ideas \| path] \| --status [...]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request recorded in the index, written and committed in a `docs/<slug>` work clone for `/caw-merge`, asking only what has no best alternative; a summary on screen; `--status` lists what exists, from the index |
 | `/caw-request` | `[name \| path] \| --status \| --drop <name> [reason] [--by <name>]` | Runs a request written in a file: a bare name is asked of the index (in progress: resume or start over), else looked up in `tmp/requests/`, then `tmp/`; no argument reads `tmp/request.md`; `--status` shows what the session is doing; `--drop` drops a request in `to-do` |
 | `/caw-archive` | `[--plans \| --requests] [--days N]` | Moves the requests in `main` and the plans `promoted` for more than N days (default 7) to `maintainers/archive/`, in one transition commit on `developer` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts |
@@ -165,7 +165,9 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
   `tests/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
   outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
   the owner's `/caw-promote` and `/caw-bugfix`. Outside a session (a terminal) the locks of the flow step aside.
-- **Directly on `developer`:** a session at the root that opened no clone works on `developer`.
+- **Nothing committed at the root:** every change, plans and requests included, is written and committed in a work
+  clone and enters `developer` by `/caw-merge`; the root gets only the fast-forward of `/caw-merge` and the transition
+  commits of `tests/caw-work.sh` (start, put back, drop, archive).
 - **Plans** are saved in the owner's language and **requests** in English; both, and everything else on screen, are
   shown in the owner's language, but code and configuration, shown exactly as they are.
 
@@ -177,8 +179,9 @@ Only when the owner asks. Running it is the owner's order for the pushes it make
   `bash tests/check.sh --base origin/developer --i18n-pending` (and `/caw-test-install` when the installer, a hook or
   `setup-claude.sh` changed), then the review of the difference ([reviews](#reviews)). Only then, at the root, fast-forward `developer`
   to the clone's commit, push it, delete the work branch and the clone.
-- **On developer:** the same gates over the commits since the last changelog commit (`docs(changelog)` or
-  `chore(release)`), then the push.
+- **A clone of plans and requests** (`docs/<slug>`, of `/caw-draft-prompt` or `/caw-new-request`): the same gates,
+  with no qa and no request moved to `dev`; the requests stay in `to-do` for `/caw-request`.
+- **No clone:** it refuses and commits nothing.
 - **Not here:** a promotion (`/caw-promote`) and a fix of `qa` or `main` with its way down (`/caw-bugfix`)
   ([releases](releases.md)).
 

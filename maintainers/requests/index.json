@@ -1180,8 +1180,8 @@
     {
       "kind": "request",
       "name": "plans-and-requests-branch",
-      "path": "maintainers/requests/doing/plans-and-requests-branch.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/plans-and-requests-branch.md",
+      "status": "dev",
       "summary": "plans and requests on a work branch",
       "created": "2026-12-04",
       "since": "2026-12-06",
@@ -1197,6 +1197,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-06T20:45:49Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "type": "feat",
@@ -1205,7 +1211,31 @@
         "release-main-sha-check"
       ],
       "branch": "feat/plans-and-requests-branch",
-      "plan": "plans-and-requests-branch"
+      "plan": "plans-and-requests-branch",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "fe93de6aada9b12b0490a5fe81f97309a17af3ed"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "plans-and-requests-branch-warnings",
+      "path": "maintainers/requests/to-do/plans-and-requests-branch-warnings.md",
+      "status": "to-do",
+      "summary": "open warnings of plans-and-requests-branch",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T07:50:49Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false
     },
     {
       "kind": "request",

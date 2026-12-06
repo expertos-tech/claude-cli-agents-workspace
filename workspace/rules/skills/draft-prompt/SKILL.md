@@ -1,6 +1,6 @@
 ---
 name: draft-prompt
-description: "Organize a loose text (a dictated message, a transcript, hurried notes) into a plan in the person's language, saved in custom/plans/planning/ with its entry in the index (criticality, priority, summary, keywords), or printed with screen; /new-request turns it into a request; --drop drops a plan still in planning. Use only when the user asks."
+description: "Organize a loose text (a dictated message, a transcript, hurried notes) into a plan in the person's language, with its entry in the index (criticality, priority, summary, keywords), written on a work branch of custom/ that /merge takes into custom/plans/planning/, or printed with screen; /new-request turns it into a request; --drop drops a plan still in planning. Use only when the user asks."
 argument-hint: "[screen] [text | path] | --drop <name> [reason] [--by <name>]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -34,25 +34,25 @@ Arguments: `$ARGUMENTS`. `--drop` first: "Drop" below, and nothing else. `screen
      4. Do not hold only to this text: evolve the idea and propose improvements.
      5. The gaps found, then one per line below it, each as a question; none found: say so.
    - Criticality: `high` for a security or data hole, a broken flow that blocks daily use, or something another pending item (a plan or a request) waits on; `medium` for a real improvement of a flow used often; `low` for hygiene, convenience, naming.
-5. Save it, without `screen`, in the custom layer of the root checkout, never of a clone (`custom/` is a git repo of its own): `custom/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; the file name without `.md` is the plan's name; never overwrite another plan or reuse a name the index has (`bash scripts/aiwp-cmds.sh index show plan:<name>`; append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then its entry, only through the script (`python3 -I -B scripts/index.py --help`): `bash scripts/aiwp-cmds.sh index add plan <name> summary=<one line> keywords=<JSON list> criticality=<level> priority=<level> [focus=<project>]`, the plan status `planning`:
+5. Save it, without `screen`, in a work clone of `custom/` (a git repo of its own), never in its checkout: before the first write, `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<kebab-slug> custom --branch docs/<kebab-slug>`, the slug from the subject, with a work folder that does not exist yet and a branch the remote does not hold (`open` refuses one): `-2`, `-3`. A later version in this conversation reuses that clone. `<clone>` below is the path `open` prints (`tmp/work/<work>/custom`), and the index script runs on it: `python3 -I -B scripts/index.py --root <clone> <command>` (`<index> <command>` below). The plan: `<clone>/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; the file name without `.md` is the plan's name; never overwrite another plan or reuse a name the index has (`<index> show plan:<name>`; append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then its entry, only through the script (`python3 -I -B scripts/index.py --help`): `<index> add plan <name> summary=<one line> keywords=<JSON list> criticality=<level> priority=<level> [focus=<project>]`, the plan status `planning`:
    - `summary` and `keywords` (up to 10 words or short phrases someone would search it by, synonyms included) in the plan's language, the person's.
-   - `priority`: proposed equal to the criticality; the person changes it, and any field, with `bash scripts/aiwp-cmds.sh index set <name> <field>=<value>`.
+   - `priority`: proposed equal to the criticality; the person changes it, and any field, with `<index> set <name> <field>=<value>` while the plan is in the clone (committed like a save), with `bash scripts/aiwp-cmds.sh index set <name> <field>=<value>` once `/merge` took it into `custom/`.
    - `focus`: the logical project, POC or tool the text names, by its name; none named: left out.
-   - A later version in this conversation: `index set` of what changed, never a second `add`. A refused write writes nothing: fix the cause and run it again, never edit an `index.json`.
-   - Commit the plan and the index alone in `custom/`, with a message per `rules/git.md` "Commits", scope `plans` (e.g. `docs(plans): add <kebab-slug>`): `git -C custom add -- plans/planning/<file> plans/index.json`, then `git -C custom commit -F <message file> -- plans/planning/<file> plans/index.json`, so nothing else in the index goes in; then `git -C custom push <remote> <branch>` of the branch checked out there. The `guard-bash` hook asks the person; a rejected or failed push is reported, never forced; no remote: commit only. The same at every later version in this conversation. This is the command's checkpoint: it opens no wave and shows no closing board (`rules/git.md` "Waves").
-6. `screen`: no file, no index entry, no commit. Print the whole plan of step 4 in one fenced `markdown` block, ready to copy, then `➜ Next: /new-request <paste it>`. Steps 1 to 4 hold.
+   - A later version in this conversation: `<index> set` of what changed, never a second `add`. A refused write writes nothing: fix the cause and run it again, never edit an `index.json`.
+   - Commit the plan and the index alone in the clone, with a message per `rules/git.md` "Commits", scope `plans` (e.g. `docs(plans): add <kebab-slug>`): `git -C <clone> add -- plans/planning/<file> plans/index.json`, then `git -C <clone> commit -F <message file> -- plans/planning/<file> plans/index.json`. The clone's hooks push the branch; never push by hand. The same at every later version in this conversation. `open`, the index script and these commits are all this command runs. The plan reaches `custom/plans/planning/` only through `/merge` of the clone, which the person types. This is the command's checkpoint: it opens no wave and shows no closing board (`rules/git.md` "Waves").
+6. `screen`: no clone, no file, no index entry, no commit. Print the whole plan of step 4 in one fenced `markdown` block, ready to copy, then `➜ Next: /new-request <paste it>`. Steps 1 to 4 hold.
 7. Without `screen`, end with this summary in the reply language, never the plan itself, unless the person asks for it:
 
    ```text
    Plan: <title>
-   File: custom/plans/planning/<file> (saved in <language>)
+   File: <clone>/plans/planning/<file> (saved in <language>) · Branch: <the branch of open>
    Summary: <one line>
    Criticality: <level> (<reason>) · Priority: <level>[ · Project: <focus>]
    Gaps: <how many> (<a few words each>)
-   ➜ Next: /new-request custom/plans/planning/<file>
+   ➜ Next: /new-request <clone>/plans/planning/<file> (the request on the same branch) · /merge (the plan alone into custom/)
    ```
 
-   The labels in the reply language, the command as it is. A change the person asks for later: apply it to the saved file, commit it again (step 5), and show only what changed, never the whole plan.
+   The labels in the reply language, the commands and paths as they are. A change the person asks for later: apply it to the saved file, commit it again (step 5), and show only what changed, never the whole plan.
 
 ## Drop
 

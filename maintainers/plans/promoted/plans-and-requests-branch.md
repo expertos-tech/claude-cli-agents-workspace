@@ -1,6 +1,6 @@
 # plans-and-requests-branch.md
 
-Decidido pelo dono (2026-12-04): D-1 a D-6. Request: `maintainers/requests/plans-and-requests-branch.md`.
+Decidido pelo dono (2026-12-04): D-1 a D-6; D-7 em 2026-12-06. Request: `maintainers/requests/plans-and-requests-branch.md`.
 
 ## Problema
 
@@ -51,6 +51,11 @@ git-flow) e o commit direto em `developer` por script (uma segunda exceção à 
 - **D-5.** Sem aviso de arquivo solto: o fluxo (clone, commit, merge) já evita, e o que escapar fica para o humano
   decidir.
 - **D-6.** Sem hook.
+- **D-7.** (2026-12-06) Exceção, para seguir sem esperar o fim da homologação do `git-flow`: o request roda sobre o
+  código da branch `feat/git-flow`; o clone (`feat/plans-and-requests-branch`) abre a partir de `developer` e puxa
+  `origin/feat/git-flow`, de novo antes de cada etapa; quando o `git-flow` entrar em `developer`, a branch de trabalho
+  volta a sincronizar só com `developer`. **Regra mandatória:** o `/caw-merge` deste trabalho só roda depois que o
+  `git-flow` chegar em `developer`.
 
 ## Fora do escopo
 
