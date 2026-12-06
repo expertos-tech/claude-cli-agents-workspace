@@ -600,6 +600,136 @@ test_request_resumes_at_the_first_step_not_done() {
   eq "check" "OK" "$OUT"
 }
 
+# A repository projects/<1> of the git flow: main, qa and developer at one commit, then one commit on developer, whose
+# sha it prints; with --main-only, only main (a repository outside the git flow).
+flow_repo() { # path, [--main-only]
+  local p="$W/projects/$1"
+  git init -q -b main "$p"
+  git -C "$p" commit -q --allow-empty -m first
+  if [ "${2:-}" != --main-only ]; then
+    git -C "$p" branch qa
+    git -C "$p" switch -q -c developer
+    git -C "$p" commit -q --allow-empty -m "feat: $1"
+  fi
+  git -C "$p" rev-parse HEAD
+}
+# A request merged as /merge leaves it: in dev with its repos ("<repo>=<sha>,...").
+dev_request() { # name, repos
+  local repos="" pair
+  for pair in ${2//,/ }; do repos+="${repos:+,}{\"name\":\"${pair%%=*}\",\"sha\":\"${pair#*=}\"}"; done
+  request "$1"
+  ix move "$1" dev
+  ix set "$1" "repos=[$repos]"
+  rc_is 0
+}
+
+# index-json part 3, AC-3 at the script: reached and show read from git where the code of each request is, never
+# stored: a request whose every repository holds its sha in qa is reached; one with a repository not promoted yet
+# stays, show naming it; a repository outside the git flow, one not found; the oldest version tag; --at for main.
+test_reached_and_show_read_the_promotions_from_git() {
+  local api web solo
+  fixture
+  api="$(flow_repo acme/api)"
+  web="$(flow_repo acme/web)"
+  solo="$(flow_repo solo --main-only)"
+  dev_request login "acme/api=$api"
+  dev_request portal "acme/api=$api,acme/web=$web"
+  dev_request tool "solo=$solo"
+  dev_request ghost "acme/gone=$api"
+  # The promotion of acme/api alone: its qa at the commit, a candidate tag and a checkpoint tag on it.
+  git -C "$W/projects/acme/api" update-ref refs/heads/qa "$api"
+  git -C "$W/projects/acme/api" tag -a -m rc v1.1.0-rc.1 "$api"
+  git -C "$W/projects/acme/api" tag ai-workspace-migration/0.2.0 "$api"
+  ix reached qa
+  rc_is 0
+  eq "reached" "request:ghost  stays: acme/gone (no such repository or commit here)
+request:login  reached qa
+request:portal  stays: acme/web (not in qa yet)
+request:tool  stays: every repository is outside the git flow" "$OUT"
+  ix show portal
+  rc_is 0
+  has "repo: acme/api ${api:0:12} tag v1.1.0-rc.1"
+  has "repo: acme/web ${web:0:12} no tag yet"
+  has "missing: acme/web (not in qa yet): it stays in dev until every one is in qa"
+  ix show portal --json
+  has '"state": "missing"'
+  # The final tag on a later commit: the oldest tag holding the sha is still the candidate.
+  git -C "$W/projects/acme/api" commit -q --allow-empty -m "chore(release): v1.1.0"
+  git -C "$W/projects/acme/api" tag -a -m final v1.1.0
+  ix show login
+  has "repo: acme/api ${api:0:12} tag v1.1.0-rc.1"
+  hasnt "missing:"
+  # main: the candidate a production takes (--at), before main holds it.
+  ix move login qa
+  ix reached main
+  eq "not in main" "request:login  stays: acme/api (not in main yet)" "$OUT"
+  ix reached main --at acme/api=v1.1.0-rc.1
+  eq "the candidate given" "request:login  reached main" "$OUT"
+  ix reached main --at acme/api
+  rc_is 2
+  ix reached prod
+  rc_is 2
+  ix reached qa --json
+  rc_is 0
+  has '"reached": false'
+}
+
+# index-json part 3, BR-4 and AC-4 at the library: index_promote_commit moves the requests reached from HEAD's own
+# state, so another session's change not committed (an entry and its file, a note, a staged file) stays as it was, on
+# top of the move; nothing reached: 3; HEAD moved meanwhile by a commit of the index: made again from the new HEAD,
+# that commit kept, nothing moved twice.
+test_index_promote_commit_from_head_by_compare_and_swap() {
+  local api head
+  merge_repo billing-api
+  printf 'scripts/\nprojects/\n' >"$W/.gitignore"
+  api="$(flow_repo acme/api)"
+  git -C "$W/projects/acme/api" update-ref refs/heads/qa "$api"
+  dev_request a1 "acme/api=$api"
+  dev_request a2 "acme/api=$api"
+  commit "merged"
+  printf '# Draft\n' >"$W/custom/requests/to-do/draft.md"
+  ix add request draft summary=draft
+  printf 'draft\n' >"$W/notes.md"
+  printf 'staged\n' >"$W/staged.md"
+  git -C "$W" add staged.md
+  head="$(git -C "$W" rev-parse HEAD)"
+  promote_ix
+  rc_is 0
+  eq "the commit printed first" "$(git -C "$W" rev-parse HEAD)" "$(printf '%s\n' "$OUT" | grep -E '^[0-9a-f]{40}$')"
+  has "request:a1"
+  has "request:a2"
+  has "custom/requests/index.json of $W kept its change not committed (another session's?), on top of the moves"
+  eq "on the commit read" "$head" "$(git -C "$W" rev-parse HEAD~1)"
+  eq "its subject" "chore(requests): promote 2 requests to qa" "$(git -C "$W" log -1 --format=%s)"
+  eq "the moves alone" "$(printf 'M\tcustom/requests/index.json\nR100\tcustom/requests/dev/a1.md\tcustom/requests/qa/a1.md\nR100\tcustom/requests/dev/a2.md\tcustom/requests/qa/a2.md')" \
+    "$(git -C "$W" show -M --format= --name-status HEAD | sort)"
+  eq "the rest untouched" "$(printf ' M custom/requests/index.json\n?? custom/requests/to-do/draft.md\n?? notes.md\nA  staged.md')" \
+    "$(git -C "$W" status --porcelain --untracked-files=all | sort)"
+  eq "the draft entry kept on disk" "to-do" "$(field draft status)"
+  eq "the moves on disk" "qa qa" "$(field a1 status) $(field a2 status)"
+  ix check
+  eq "check" "OK" "$OUT"
+  promote_ix
+  rc_is 3
+  # HEAD moved meanwhile by a commit that changed the index: made again from it.
+  git -C "$W" add -A custom
+  git -C "$W" commit -q -m "draft" -- custom
+  dev_request a3 "acme/api=$api"
+  commit "a3"
+  elsewhere_once
+  ELSEWHERE=index promote_ix "$W/scripts/elsewhere.py"
+  rc_is 0
+  has "HEAD of $W moved while the commit was made: made again from the new HEAD"
+  eq "on top of the other commit" "elsewhere" "$(git -C "$W" log -1 --format=%s HEAD~1)"
+  eq "that commit kept" 1 "$(git -C "$W" show HEAD:custom/requests/index.json | grep -c 'changed elsewhere')"
+  eq "the move of a3 alone" "$(printf 'M\tcustom/requests/index.json\nR100\tcustom/requests/dev/a3.md\tcustom/requests/qa/a3.md')" \
+    "$(git -C "$W" show -M --format= --name-status HEAD | sort)"
+}
+promote_ix() { # index.py to run (default scripts/index.py)
+  OUT="$(index_promote_commit "$W" "${1:-$W/scripts/index.py}" "$W/custom" qa "$W" "" 2>&1)"
+  RC=$?
+}
+
 only=""
 [ "${1:-}" != "--only" ] || only="${2:-}"
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"

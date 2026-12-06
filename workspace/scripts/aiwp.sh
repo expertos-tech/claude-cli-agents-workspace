@@ -1387,9 +1387,9 @@ It is a git repository of its own. Put here:
 - `pocs/<name>/` and `tools/<name>/`: your POCs and your own tools, each a git repository of its own on `main`, which
   this repository ignores (a line `/pocs/<name>/` or `/tools/<name>/` in `.gitignore`; `scripts/custom-repos.sh`).
   Each published version of one has its tag (`scripts/custom-repos.sh tag`); none gets `developer` or `qa`.
-- `requests/`: your requests: pending at its root, `doing/` while in progress, `qa/<project>/` once integrated and
-  not in production (on `developer`, then in homologation after `/promote qa`), `done/<project>/` once in production
-  (`/promote main`).
+- `requests/`: your requests, one folder per status, each move made by the index script (`requests/index.json`):
+  `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
+  homologation (`/promote qa`), `main/` once in production (`/promote main`).
 - `config/prompt-log/sources.json`: other folders whose sessions the prompt log reads (the log itself is in `logs/`).
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
 - `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index

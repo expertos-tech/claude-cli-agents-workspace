@@ -36,6 +36,10 @@ Commands:
         --archive (or a --status of it). "items: none" when nothing matches.
   show <name> [--json]
         The fields of the index, one "field: value" line each, then "---" and the file's content. Archived items too.
+        A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
+        yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
+        "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
+        repositories that do not hold it yet (reached). --json adds "repos": [{name, sha, tag, state}].
   find <word>... [--archive]
         The items whose name, summary and keywords hold every word (case aside), in the line format of list. No hit:
         says so in one line, then searches the content of the indexed files and prints each item whose file holds
@@ -88,6 +92,18 @@ Commands:
         One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>" (- for null). --git adds the short sha
         and date of the commit that first held the entry in an index of the data root (read only); outside a git
         work tree it says so.
+  reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
+        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main), sorted by
+        name, whether its code is in the branch: "request:<name>  reached <branch>" when the sha of every entry of
+        its repos is an ancestor of <branch> of that repository (origin/<branch> or the local one; --at: of the
+        revision given for that repository instead, the candidate a production takes), else "request:<name>  stays:
+        <repo> (not in <branch> yet | no such repository or commit here), ..." (no repos: "stays: no repos
+        recorded"). A repository of repos is projects/<name> under the workspace (default: the folder above the
+        data root), else <name> itself (custom, custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa
+        is outside the git flow and neither holds a request back nor moves it, so a request needs at least one
+        repository of the flow. /promote qa and /promote main move the ones reached (scripts/lib/index-driver.sh
+        index_promote_commit). The tag of a repository, here and in show, is the oldest version tag holding the sha
+        (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits after it): never stored in the index.
   check
         The invariants, one "FAIL <id>: <detail>" line per failure, else OK:
           entry-file     every entry has its file
@@ -250,6 +266,12 @@ STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
 DEFAULT_DAYS = 7
 # The units of effort of a step, for the progress of a request.
 EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3}
+# The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).
+PROMOTION = {'qa': 'dev', 'main': 'qa'}
+# The states of a repository that hold a request back from a promotion.
+HELD = ('missing', 'not found')
+# A version tag of any series: <prefix>X.Y.Z, or a candidate <prefix>X.Y.Z-rc.N.
+VERSION_TAG_RE = re.compile(r'[A-Za-z]*(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[0-9]+)?')
 
 
 class Usage(Exception):
@@ -878,7 +900,7 @@ def cmd_list(ctx, opts, _args):
 
 
 def cmd_show(ctx, opts, args):
-    """Prints the fields of an item, then its file."""
+    """Prints the fields of an item, where its repositories hold it (a request with repos), then its file."""
     state = load_state(ctx)
     _kind, _name, hits = resolve(state, args[0])
     if len(hits) > 1:
@@ -886,12 +908,20 @@ def cmd_show(ctx, opts, args):
     item = hits[0][1]
     path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
     text = read_text(ctx.absolute(path)) if path else None
+    branch = {source: target for target, source in PROMOTION.items()}.get(item.get('status'))
+    states = repo_states(ctx.parent, item, branch) if item.get('kind') == 'request' else []
     if '--json' in opts:
-        print(json.dumps({'item': ordered(item), 'content': text}, indent=2, ensure_ascii=False))
+        print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
     else:
         for key, value in ordered(item).items():
             shown_value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
             print(f'{key}: {shown_value}')
+        for repo in states:
+            tag = f'tag {repo["tag"]}' if repo['tag'] else 'no tag yet'
+            print(f'repo: {repo["name"]} {str(repo["sha"])[:12]} {tag}')
+        missing = [f'{s["name"]} ({state_text(s["state"], branch)})' for s in states if s['state'] in HELD]
+        if missing:
+            print(f'missing: {", ".join(missing)}: it stays in {item.get("status")} until every one is in {branch}')
         print('---')
         sys.stdout.write(text if text is not None else f'(no file {path})\n')
     return EXIT_OK if text is not None else EXIT_FAILED
@@ -1222,6 +1252,129 @@ def cmd_eligible(ctx, _opts, args):
         print(f'not eligible: {kind}:{name}: {"; ".join(problems)}')
         return EXIT_FAILED
     print(f'eligible: {kind}:{name}')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The promotions: where the code of a request is, read from git (repos), never stored
+
+
+def repo_location(workspace, name):
+    """The folder of a repository of repos, below the workspace: projects/<name> (a repository of the git flow), else
+    <name> itself (custom, custom/pocs/<x>, custom/tools/<x>); None when neither holds a .git, or for a name that
+    leaves the workspace."""
+    parts = name.split('/') if isinstance(name, str) else []
+    if not parts or any(p in ('', '.', '..') for p in parts):
+        return None
+    for rel in (('projects', *parts), tuple(parts)):
+        path = os.path.join(workspace, *rel)
+        if os.path.lexists(os.path.join(path, '.git')):
+            return path
+    return None
+
+
+def branch_tips(path, branch):
+    """The commits of a branch of a repository: its remote-tracking origin/<branch> and its local <branch>, each that
+    exists."""
+    tips = []
+    for ref in (f'refs/remotes/origin/{branch}', f'refs/heads/{branch}'):
+        out = git(['rev-parse', '-q', '--verify', f'{ref}^{{commit}}'], path)
+        if out and out.strip() not in tips:
+            tips.append(out.strip())
+    return tips
+
+
+def oldest_tag(path, sha):
+    """The oldest version tag holding a commit: the one fewest commits after it (then the name), among the tags that
+    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet."""
+    out = git(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/tags'], path) or ''
+    found = []
+    for tag in out.split():
+        if not VERSION_TAG_RE.fullmatch(tag):
+            continue
+        count = git(['rev-list', '--count', f'{sha}..refs/tags/{tag}^{{commit}}'], path)
+        if count is not None and count.strip().isdigit():
+            found.append((int(count), tag))
+    return min(found)[1] if found else None
+
+
+def repo_states(workspace, item, branch=None, at=None):
+    """Per entry of an item's repos: {name, sha, tag, state}. tag: the oldest version tag holding its sha (None: no
+    tag yet). state, with a branch: in (the sha is an ancestor of that branch of its repository, origin/<branch> or
+    the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
+    no developer or no qa: outside the git flow, never promoted) or not found (no such repository, or no such
+    commit in it); None with no branch."""
+    states = []
+    for repo in item.get('repos') or []:
+        if not isinstance(repo, dict):
+            continue
+        name, sha = repo.get('name'), repo.get('sha')
+        path = repo_location(workspace, name)
+        known = path is not None and git(['cat-file', '-e', f'{sha}^{{commit}}'], path) is not None
+        state = None
+        if branch is not None:
+            if not known:
+                state = 'not found'
+            elif not (branch_tips(path, 'developer') and branch_tips(path, 'qa')):
+                state = 'outside'
+            else:
+                tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
+                inside = any(git(['merge-base', '--is-ancestor', sha, tip], path) is not None for tip in tips)
+                state = 'in' if inside else 'missing'
+        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, sha) if known else None, 'state': state})
+    return states
+
+
+def reach_of(states):
+    """True when the states let a request move: at least one repository of the git flow holds it, and every one."""
+    flow = [s for s in states if s['state'] != 'outside']
+    return bool(flow) and all(s['state'] == 'in' for s in flow)
+
+
+def state_text(state, branch):
+    """The words of a state of a repository that keeps a request back."""
+    return {'missing': f'not in {branch} yet', 'not found': 'no such repository or commit here'}.get(state, state)
+
+
+def cmd_reached(ctx, opts, args):
+    """Prints, per request in the status before a promotion (dev for qa, qa for main), whether every repository of
+    its repos holds its sha in the branch of the promotion."""
+    target = args[0]
+    if target not in PROMOTION:
+        raise Usage(f'reached qa or reached main, not {target!r}')
+    source = PROMOTION[target]
+    workspace = os.path.abspath(opts.get('--workspace', ctx.parent))
+    if not os.path.isdir(workspace):
+        raise Usage(f'--workspace {workspace}: not a folder')
+    at = {}
+    for pair in [p for p in opts.get('--at', '').split(',') if p]:
+        repo, sep, rev = pair.partition('=')
+        if not sep or not repo or not rev:
+            raise Usage(f'--at needs <repo>=<revision>[,...], got {pair!r}')
+        at[repo] = rev
+    state = load_state(ctx)
+    rows = []
+    for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
+        if item.get('kind') != 'request' or item.get('status') != source:
+            continue
+        states = repo_states(workspace, item, target, at)
+        rows.append({'name': item.get('name'), 'reached': reach_of(states), 'repos': states})
+    if '--json' in opts:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    for row in rows:
+        label_ = f'request:{row["name"]}'
+        held = [f'{s["name"]} ({state_text(s["state"], target)})' for s in row['repos'] if s['state'] in HELD]
+        if row['reached']:
+            print(f'{label_}  reached {target}')
+        elif not row['repos']:
+            print(f'{label_}  stays: no repos recorded')
+        elif held:
+            print(f'{label_}  stays: {", ".join(held)}')
+        else:
+            print(f'{label_}  stays: every repository is outside the git flow')
+    if not rows:
+        print(f'requests in {source}: none')
     return EXIT_OK
 
 
@@ -2123,6 +2276,7 @@ COMMANDS = {
     'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
     'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False}, 2, None),
+    'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
 }
 HANDLERS = {
     'list': cmd_list,
@@ -2139,6 +2293,7 @@ HANDLERS = {
     'eligible': cmd_eligible,
     'check': cmd_check,
     'shape': cmd_shape,
+    'reached': cmd_reached,
 }
 
 

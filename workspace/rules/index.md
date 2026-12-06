@@ -11,7 +11,7 @@ The requests and plans of `custom/` are indexed: `custom/requests/`, `custom/pla
 
 ## Ask the script
 
-- Which requests or plans exist, in what status, in what order, which one is next: ask the script (`index list`, `index next`, `index find <words>`, `index show <name>`, `index progress <name>`, `index eligible <name>`), then read only the file it returned.
+- Which requests or plans exist, in what status, in what order, which one is next: ask the script (`index list`, `index next`, `index find <words>`, `index show <name>`, `index progress <name>`, `index eligible <name>`; where the code of a delivered request is, its tags and the repositories it waits for: `index show <name>`, `index reached qa|main`, read from git), then read only the file it returned.
 - Never list a collection folder (`custom/requests/`, `custom/plans/`, `custom/archive/` or one of their status folders) to find an item, and never read a whole `index.json`.
 - Never edit an `index.json` and never move an item's file by hand (`git mv` included): a status changes by `index move`, a field by `index set`, a drop by `bash scripts/aiwp-cmds.sh drop`, the archive by `bash scripts/aiwp-cmds.sh archive`. A refused write writes nothing: fix the cause it names and run it again.
 - The `.md` of a request or plan holds the content (objective, rules, criteria, decisions, steps, the "Execution" block); its status, project (`focus`), criticality, priority, order, dependencies, model and effort of each step live only in the index, never in a header line (`**State:**`, `**Project:**`, `Status:`, `Criticality:`) or in a table of a `README.md`.

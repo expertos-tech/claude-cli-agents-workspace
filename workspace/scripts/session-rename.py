@@ -457,7 +457,7 @@ def parse(argv):
             'writable), 2 usage, 3 held by another running session (nothing recorded).\n'
             'Examples:\n'
             '  python3 -I -B scripts/session-rename.py done\n'
-            '  python3 -I -B scripts/session-rename.py closed --request custom/requests/qa/billing/add-login.md\n'
+            '  python3 -I -B scripts/session-rename.py closed --request custom/requests/dev/add-login.md\n'
             '  python3 -I -B scripts/session-rename.py done --suffix\n'
             "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'"
         ),

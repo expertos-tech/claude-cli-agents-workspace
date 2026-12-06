@@ -105,11 +105,13 @@ index_check_changed() {
 
 # index_commit_object <repo> <index.py> <data root> <message> <shape arguments> <head> <path>...
 # Prints a commit of the paths given (relative to the repository; a path missing on disk is removed) on <head>,
-# referenced by no branch, once index.py shape <commit> <shape arguments> passed on it (its lines on stderr). Returns
-# 0, 1 when it fails or the shape is refused (said on stderr), 3 when the paths hold nothing new.
+# referenced by no branch, once index.py shape <commit> <shape arguments> passed on it (its lines on stderr). The files
+# are read from the repository's working tree, or from INDEX_COMMIT_FROM when set (a folder holding the same relative
+# paths: index_promote_commit's copy of HEAD). Returns 0, 1 when it fails or the shape is refused (said on stderr), 3
+# when the paths hold nothing new.
 index_commit_object() {
   local repo="$1" script="$2" data="$3" msg="$4" shape="$5" head="$6" dir idx p blob mode tree commit
-  local shape_args=()
+  local from="${INDEX_COMMIT_FROM:-$1}" shape_args=()
   shift 6
   read -r -a shape_args <<<"$shape"
   dir="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-commit.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
@@ -120,14 +122,14 @@ index_commit_object() {
     return 1
   fi
   for p in "$@"; do
-    if [ -L "$repo/$p" ]; then
+    if [ -L "$from/$p" ]; then
       rm -rf "$dir"
       echo "$p is a link: an operation of the index commits regular files only; nothing committed" >&2
       return 1
-    elif [ -f "$repo/$p" ]; then
+    elif [ -f "$from/$p" ]; then
       mode=100644
-      [ ! -x "$repo/$p" ] || mode=100755
-      if ! blob="$(git -C "$repo" hash-object -w -- "$p")" ||
+      [ ! -x "$from/$p" ] || mode=100755
+      if ! blob="$(git -C "$repo" hash-object -w --path="$p" --stdin <"$from/$p")" ||
         ! GIT_INDEX_FILE="$idx" git -C "$repo" update-index --add --cacheinfo "$mode,$blob,$p"; then
         rm -rf "$dir"
         echo "$p could not be staged on the temporary index; nothing committed" >&2
@@ -182,4 +184,143 @@ index_restore() {
   [ "$(git -C "$repo" hash-object -- "$to")" = "$moved" ] || return 1
   git -C "$repo" checkout -q HEAD -- "$index" 2>/dev/null || return 1
   mkdir -p "$(dirname "$repo/$from")" && mv -- "$repo/$to" "$repo/$from"
+}
+
+
+# index_promote_commit <repo> <index.py> <data root> <qa|main> <workspace> <trailer> [<repo>=<revision>[,...]]
+# The commit of a promotion on the index of a data root (index-json part 3, BR-3, BR-4): every request that
+# index.py reached <qa|main> names as reached (its sha in every repository of the git flow of its repos is in that
+# branch; the last argument: the revisions of reached --at) moves to <qa|main> in one commit, "chore(requests):
+# promote <n> requests to <qa|main>", each request a line of its body and <trailer>, when not empty, its last line.
+# Made from HEAD's own state, never from the working tree: the collections HEAD holds are copied to a temporary
+# folder, reached and the moves run there, and the commit is built from those files on a temporary git index
+# (index_commit_object, checked by index.py shape <commit> <the requests> --to <qa|main>); HEAD moves only from the
+# commit read (compare and swap). HEAD moved meanwhile: all of it made once more from the new HEAD, so another
+# session's commit is kept and a request it moved is not moved twice. Then the working tree and the repository's
+# own index follow for those paths only (index_follow); every other change, staged or not, stays as it was. Prints
+# the commit, then "request:<name>" per request moved. Returns 0; 3 when no request is reached (HEAD already holds
+# every move: run again after a stop, it moves nothing twice); 1 failed or refused, HEAD as it was (said on stderr).
+index_promote_commit() {
+  local repo="$1" script="$2" data="$3" to="$4" ws="$5" trailer="$6" at="${7:-}" source top datarel tree tmp \
+    mirror mdata head commit attempt name out msg shape colls=() names=() paths=() moves=() rc
+  case "$to" in
+    qa) source=dev ;;
+    main) source=qa ;;
+    *) echo "index_promote_commit: qa or main, not $to" >&2; return 1 ;;
+  esac
+  top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || { echo "not a git repository: $repo" >&2; return 1; }
+  top="$(cd "$top" && pwd -P)"
+  data="$(cd "$data" 2>/dev/null && pwd -P)" || { echo "the data root is not found: $3" >&2; return 1; }
+  case "$data" in
+    "$top") datarel="" ;;
+    "$top"/*) datarel="${data#"$top"/}" ;;
+    *) echo "the data root $data is outside the repository $top" >&2; return 1 ;;
+  esac
+  for attempt in 1 2; do
+    head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
+    tree="$head${datarel:+:$datarel}"
+    colls=()
+    while IFS= read -r name; do
+      case "$name" in requests | plans | archive) colls+=("$name") ;; esac
+    done < <(git -C "$repo" ls-tree --name-only "$tree" 2>/dev/null)
+    case " ${colls[*]-} " in *" requests "*) ;; *) return 3 ;; esac
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-promote.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
+    mirror="$tmp/r/$(basename "$top")"
+    mdata="$mirror${datarel:+/$datarel}"
+    mkdir -p "$mdata"
+    if ! git -C "$repo" archive --format=tar "$tree" -- "${colls[@]}" | tar -x -C "$mdata"; then
+      rm -rf "$tmp"
+      echo "the collections of $head could not be read in $repo; nothing committed" >&2
+      return 1
+    fi
+    out="$(python3 -I -B "$script" --root "$mdata" reached "$to" --workspace "$ws" ${at:+--at "$at"} 2>&1)" || {
+      rm -rf "$tmp"
+      printf 'index reached %s failed on %s: %s\n' "$to" "$head" "$out" >&2
+      return 1
+    }
+    names=()
+    while IFS= read -r name; do
+      [ -z "$name" ] || names+=("$name")
+    done < <(printf '%s\n' "$out" | awk -v want="reached $to" '$2 " " $3 == want && $1 ~ /^request:/ { print substr($1, 9) }')
+    if [ "${#names[@]}" -eq 0 ]; then
+      rm -rf "$tmp"
+      return 3
+    fi
+    paths=("${datarel:+$datarel/}requests/index.json")
+    moves=()
+    msg=""
+    shape=""
+    for name in "${names[@]}"; do
+      out="$(python3 -I -B "$script" --root "$mdata" move "request:$name" "$to" 2>&1)" || {
+        rm -rf "$tmp"
+        printf 'index move %s %s refused on %s: %s\n' "$name" "$to" "$head" "$out" >&2
+        return 1
+      }
+      paths+=("${datarel:+$datarel/}requests/$source/$name.md" "${datarel:+$datarel/}requests/$to/$name.md")
+      moves+=("${datarel:+$datarel/}requests/$source/$name.md:${datarel:+$datarel/}requests/$to/$name.md")
+      msg+="- request:$name"$'\n'
+      shape+="request:$name "
+    done
+    msg="chore(requests): promote ${#names[@]} requests to $to"$'\n\n'"${msg%$'\n'}"
+    [ -z "$trailer" ] || msg+=$'\n\n'"$trailer"
+    rc=0
+    commit="$(INDEX_COMMIT_FROM="$mirror" index_commit_object "$repo" "$script" "$data" "$msg" \
+      "$shape--to $to" "$head" "${paths[@]}")" || rc=$?
+    rm -rf "$tmp"
+    [ "$rc" -eq 0 ] || return "$rc"
+    if git -C "$repo" update-ref -m "aiwp: ${msg%%$'\n'*}" HEAD "$commit" "$head" 2>/dev/null; then
+      index_follow "$repo" "$script" "$head" "$commit" "${paths[0]}" "${moves[@]}"
+      printf '%s\n' "$commit"
+      printf 'request:%s\n' "${names[@]}"
+      return 0
+    fi
+    [ "$attempt" -eq 2 ] || echo "HEAD of $repo moved while the commit was made: made again from the new HEAD" >&2
+  done
+  echo "HEAD of $repo moved twice while the commit was made: nothing committed" >&2
+  return 1
+}
+
+# index_follow <repo> <index.py> <old> <new> <index.json> <from>:<to>...
+# After HEAD moved from <old> to <new> by a commit of moves the working tree did not hold (paths relative to the
+# repository): each item file still at <from> moves to <to> on disk with its content as it is (another session's
+# edit kept); the index file takes <new>'s when it held <old>'s, else <new>'s merged into it by the structured merge
+# of index.py (base <old>, ours the file on disk, theirs <new>): another session's change not committed stays, on
+# top of the moves; a conflict leaves the file as it was, said. Those paths of the repository's own index are set to
+# <new> (git reset). Never fails: what it cannot do is said on stderr.
+index_follow() {
+  local repo="$1" script="$2" old="$3" new="$4" index="$5" pair from to disk before after tmp
+  shift 5
+  for pair in "$@"; do
+    from="${pair%%:*}"
+    to="${pair#*:}"
+    if [ -f "$repo/$from" ] && [ ! -L "$repo/$from" ] && [ ! -e "$repo/$to" ]; then
+      mkdir -p "$(dirname "$repo/$to")" && mv -- "$repo/$from" "$repo/$to"
+    elif [ ! -e "$repo/$from" ] && [ ! -e "$repo/$to" ]; then
+      git -C "$repo" checkout -q "$new" -- "$to" 2>/dev/null || true
+    fi
+    git -C "$repo" reset -q -- "$from" "$to" 2>/dev/null ||
+      echo "attention: the index file of $repo could not be set to the new commit for $from and $to: git -C $repo reset -- $from $to" >&2
+  done
+  before="$(git -C "$repo" rev-parse -q --verify "$old:$index" 2>/dev/null || true)"
+  after="$(git -C "$repo" rev-parse -q --verify "$new:$index" 2>/dev/null || true)"
+  disk="$(git -C "$repo" hash-object -- "$index" 2>/dev/null || true)"
+  if [ -z "$disk" ] || [ "$disk" = "$before" ]; then
+    git -C "$repo" checkout -q "$new" -- "$index" 2>/dev/null ||
+      echo "attention: $index of $repo could not take the new commit: git -C $repo checkout HEAD -- $index" >&2
+    return 0
+  fi
+  if [ "$disk" != "$after" ]; then
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-follow.XXXXXX")" || return 0
+    git -C "$repo" cat-file blob "$before" >"$tmp/base" 2>/dev/null || : >"$tmp/base"
+    cp -- "$repo/$index" "$tmp/ours"
+    git -C "$repo" cat-file blob "$after" >"$tmp/theirs"
+    if python3 -I -B "$script" merge-driver "$tmp/base" "$tmp/ours" "$tmp/theirs" "$index" >/dev/null 2>&1 &&
+      cat -- "$tmp/ours" >"$repo/$index"; then
+      echo "$index of $repo kept its change not committed (another session's?), on top of the moves" >&2
+    else
+      echo "attention: $index of $repo holds a change not committed (another session's?) that does not merge with the moves: it was left as it was; the moves are committed (git -C $repo diff -- $index)" >&2
+    fi
+    rm -rf "$tmp"
+  fi
+  git -C "$repo" reset -q -- "$index" 2>/dev/null || true
 }

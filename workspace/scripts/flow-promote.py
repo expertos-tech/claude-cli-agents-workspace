@@ -23,7 +23,8 @@ plan        The projects named plus every project they depend on (scripts/flow-d
             the annotated tag on that one commit; its readable line names the difference the tests prove
             (<remote>/qa..<tip of developer>: what is new, what changed and what calls it). An Unreleased with no
             entries (promoting is the human's decision, even when only documentation changed: BR-9) gets one
-            "### Changed" entry per commit that enters, its subject (merges left out), and the version is a patch (a
+            "### Changed" entry per commit that enters, its subject (merges and the transition commits of the index,
+            flow-version.py is_transition, left out), and the version is a patch (a
             major only with --major). A repo of a project
             the promotion only joined by the graph is promoted only when it changed since its version in use
             (flow-version.py unchanged), else reused.
@@ -213,12 +214,17 @@ def has_entries(text):
 
 def commit_subjects(reader, tip, base):
     """The subjects of the commits tip holds and base does not, oldest first, merges left out (every one when all of
-    them are merges): the entries of an Unreleased the human promotes with no entry (BR-9: promoting is the human's
-    decision, even when only documentation changed)."""
+    them are merges) and the transition commits of the index always left out (flow-version.py is_transition:
+    index-json part 3, BR-6): the entries of an Unreleased the human promotes with no entry (BR-9: promoting is the
+    human's decision, even when only documentation changed)."""
     span = f'{base}..{tip}' if base else tip
-    subjects = reader.read('log', '--no-merges', '--reverse', '--format=%s', span).splitlines()
-    subjects = subjects or reader.read('log', '--reverse', '--format=%s', span).splitlines()
-    return [subject.strip() for subject in subjects if subject.strip()]
+
+    def kept(lines):
+        """The subjects of the lines, the empty ones and the transitions left out."""
+        return [s.strip() for s in lines if s.strip() and not fv.is_transition(s)]
+
+    subjects = kept(reader.read('log', '--no-merges', '--reverse', '--format=%s', span).splitlines())
+    return subjects or kept(reader.read('log', '--reverse', '--format=%s', span).splitlines())
 
 
 def with_table(text, label, components):

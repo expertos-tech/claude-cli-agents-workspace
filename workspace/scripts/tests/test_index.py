@@ -1410,5 +1410,77 @@ class Shape(Base):
         self.assertIn('is not in a git work tree', err.getvalue())
 
 
+class Promotions(Base):
+    """reached and the repository lines of show (index-json part 3, BR-3): where the code of a request is, read from git
+    in a throwaway workspace (the folder above the data root) with projects/acme/api of the git flow."""
+
+    def setUp(self):
+        """projects/acme/api with main, qa and developer at one commit, then one commit on developer (self.sha)."""
+        super().setUp()
+        self.git_bin = shutil.which('git')
+        if self.git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        self.env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        patcher = mock.patch.dict(os.environ, self.env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = self.base / 'projects' / 'acme' / 'api'
+        self.repo.mkdir(parents=True)
+        self.git('init', '-q', '-b', 'main')
+        self.git('commit', '-q', '--allow-empty', '-m', 'first')
+        self.git('branch', 'qa')
+        self.git('switch', '-q', '-c', 'developer')
+        self.git('commit', '-q', '--allow-empty', '-m', 'feat: login')
+        self.sha = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        """Runs git in the repository; returns its stdout."""
+        done = subprocess.run([self.git_bin, '-C', str(self.repo), *args], check=True, capture_output=True,
+                              text=True, env=self.env)  # fmt: skip
+        return done.stdout.strip()
+
+    def test_reached_and_show(self):
+        """A request in dev reaches qa once its sha is in qa; show names the missing repository, then the oldest tag;
+        a request with no repos stays; a name that leaves the workspace is never looked up."""
+        repos = [{'name': 'acme/api', 'sha': self.sha}]
+        self.put(entry('request', 'login', 'dev', repos=repos), entry('request', 'bare', 'dev'))
+        out = self.ok('reached', 'qa')
+        self.assertEqual(
+            out, 'request:bare  stays: no repos recorded\nrequest:login  stays: acme/api (not in qa yet)\n'
+        )
+        out = self.ok('show', 'login')
+        self.assertIn(f'repo: acme/api {self.sha[:12]} no tag yet\n', out)
+        self.assertIn('missing: acme/api (not in qa yet): it stays in dev until every one is in qa\n', out)
+        self.git('update-ref', 'refs/heads/qa', self.sha)
+        self.git('tag', 'v1.1.0-rc.1', self.sha)
+        self.git('tag', 'checkpoint', self.sha)
+        self.assertIn('request:login  reached qa\n', self.ok('reached', 'qa'))
+        out = self.ok('show', 'login', '--json')
+        self.assertEqual(json.loads(out)['repos'], [{'name': 'acme/api', 'sha': self.sha, 'tag': 'v1.1.0-rc.1',
+                                                     'state': 'in'}])  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main'), 'requests in qa: none\n')
+        self.assertIsNone(ix.repo_location(str(self.base), '../acme/api'))
+        self.assertIsNone(ix.repo_location(str(self.base), None))
+        self.assertIsNone(ix.oldest_tag(str(self.repo), 'f' * 40))
+
+    def test_reached_main_at_a_candidate_and_outside_the_flow(self):
+        """--at reads the revision given for a repository; one with no qa is outside the git flow and holds nothing
+        back, but a request needs one of the flow; a repository with no such commit is not found; usage errors."""
+        self.put(entry('request', 'login', 'qa', repos=[{'name': 'acme/api', 'sha': self.sha}]))
+        self.assertEqual(self.ok('reached', 'main'), 'request:login  stays: acme/api (not in main yet)\n')
+        self.assertEqual(self.ok('reached', 'main', '--at', f'acme/api={self.sha}'), 'request:login  reached main\n')
+        (self.base / 'custom' / '.git').mkdir(parents=True)
+        custom = {'repos': [{'name': 'custom', 'sha': self.sha}]}
+        self.assertEqual(ix.repo_states(str(self.base), custom, 'main')[0]['state'], 'not found')
+        self.git('branch', '-D', 'qa')
+        self.assertEqual(self.ok('reached', 'main'), 'request:login  stays: every repository is outside the git flow\n')
+        self.assertFalse(ix.reach_of([{'state': 'outside'}]))
+        self.assertTrue(ix.reach_of([{'state': 'outside'}, {'state': 'in'}]))
+        for argv in (('reached', 'prod'), ('reached', 'qa', '--at', 'x'), ('reached', 'qa', '--workspace', '/no/such')):
+            self.assertEqual(self.ix(*argv)[0], 2, argv)
+
+
 if __name__ == '__main__':
     unittest.main()
