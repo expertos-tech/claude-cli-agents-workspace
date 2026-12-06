@@ -6,8 +6,8 @@ This prompt is a development environment; our only concern is the security of th
 
 **State:** ready. Size: feature. Design: `maintainers/plans/session-names.md`, whose exclusion of the maintenance
 sessions this request lifts. Source: the owner, 2026-12-06: a maintenance session starts with no numbered name and
-keeps its name when a request starts. Runs after `index-json`, whose part 2 changes how the session hooks find a
-request.
+keeps its name when a request starts. Runs before `index-json` by the owner's decision (2026-12-06): `index-json`
+moves the session hooks onto the index in its own migration, at its end.
 
 ## 1. Objective
 

@@ -58,6 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
+| 1 | `session-names-maintenance.md` | pending | Now, before `index-json` by the owner's decision (2026-12-06; `index-json` moves the session hooks onto the index at its end): the session names of `session-names` also in the maintenance (root and clones: `caw-NN`, the `caw-` request, promotion and fix names), one implementation in the product, unchanged in an installed workspace (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at `/merge`, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
@@ -71,7 +72,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `index-json-part-4.md` | pending | The maintenance on the index: the migration of `maintainers/`, `caw-work.sh`, `/caw-promote` moving in its version commit, the hard rule's exception, the layers; runs only in the clone of `index-json-part-1`, after part 3, moved to `doing/` in its branch, never by `start` (effort high) |
 | 1 | `index-json-part-5.md` | pending | The proof of the five parts: end-to-end run, maintenance rehearsal, `qa`, the suite, then `/caw-merge` once `git-flow` is on `developer`; runs only in the clone of `index-json-part-1`, after part 4, moved to `doing/` in its branch, never by `start` (effort high) |
 | 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
-| 2 | `session-names-maintenance.md` | pending | After `index-json` (part 2 changes how the session hooks find a request): the session names of `session-names` also in the maintenance (root and clones: `caw-NN`, the `caw-` request, promotion and fix names), one implementation in the product, unchanged in an installed workspace; source: the owner, 2026-12-06 (effort high) |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
 
