@@ -37,10 +37,10 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, and the stages
    with effort.
 4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the agent's own tests
-   and the suite close each stage, and the review comes once, at the merge.
-5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` on every change (only what changed;
-   `/caw-promote main` runs it strict); `/caw-test-install` when the installer, a hook or
-   `setup-claude.sh` changes.
+   of its difference close each stage, and the suite and the review come once, at the merge.
+5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each merge into `developer` (only what
+   changed; `/caw-promote main` runs it strict); `/caw-test-install` when the installer, a hook or `setup-claude.sh`
+   changes.
 6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product is
    versioned by the git flow `developer` → `qa` → `main`: `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
 

@@ -33,6 +33,7 @@ keeps asking.
 | Product | Here |
 | --- | --- |
 | `/promote`, `/merge`, `/bugfix` | `/caw-promote`, `/caw-merge`, `/caw-bugfix` |
+| `bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>` | `bash tests/caw-work.sh open fix/<slug>`, from the root |
 | `bash scripts/aiwp-cmds.sh promote qa\|main <project>...` | `bash tests/caw-work.sh promote qa\|main --open`, then the publication `bash tests/caw-work.sh promote qa\|main <work> <sha>` (`--help` there) |
 | a pending way down (`attention: way down pending`) | `--open` refuses, naming it; `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
 | the build and unit tests of qa | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --base <newest tag> --i18n-pending` |
@@ -56,9 +57,8 @@ keeps asking.
 4. One commit of all of it: `chore(release): <tag>` (the clone stays on a detached HEAD; it pushes nothing).
 5. The suite: `bash tests/caw-work.sh run <work> -- bash tests/check.sh --base <newest tag> --i18n-pending` and, when
    the range changes the installer, a hook or `workspace/scripts/setup-claude.sh`, `/caw-test-install` from the clone.
-   A failure: nothing moved; the fix is an ordinary request on `developer` (`/caw-merge`); then
-   `bash tests/caw-work.sh close <work> --discard` and `/caw-promote qa` again. Passed: record
-   `git -C <clone> rev-parse HEAD`.
+   A failure: nothing moved; `bash tests/caw-work.sh close <work> --discard`, then the product's "What a promotion
+   finds". Passed: record `git -C <clone> rev-parse HEAD`.
 6. The publication: `bash tests/caw-work.sh promote qa <work> <sha>`. One atomic push of `developer` and `qa` to the
    version commit and its annotated tag, after the terms scan; `promotion done: <tag>` and the closing check. A
    refusal names what to settle; never move a branch or a tag by hand. Then `bash tests/caw-work.sh close <work>`.
@@ -92,10 +92,9 @@ keeps asking.
    the production, never a refusal by itself: read its report and say whether the fixture or the review rules need
    the fix.
 6. The final review (the product's step 4, `.claude/rules/review.md`, effort `high`) on `<last final tag>..HEAD` of the
-   clone, against the requests of step 2. A BLOCKER: stop; the fix is a `/caw-bugfix qa` or an ordinary request, then
-   a new candidate. The warnings, with the failing fixtures, in the warnings board (`fix` here means a new candidate;
-   `request`; `accept`), every one decided before step 7. Record `git -C <clone> rev-parse HEAD`: anything written
-   after the suite (a request of the board) means step 5's suite again, never the review.
+   clone, against the requests of step 2. A BLOCKER: stop, the product's "What a promotion finds". The warnings,
+   with the failing fixtures, in the warnings board (`fix`: that route; `request`; `accept`), every one decided
+   before step 7. Record `git -C <clone> rev-parse HEAD`: anything written after the suite (a request of the board) means step 5's suite again, never the review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`. One atomic push of `main` (and `qa`, when `qa`
    is the candidate) to the version commit and its annotated tag, after the terms scan. `promotion done: <tag>`.
    A protected `main`: `pull request <url> opened from promote-main/<tag>` (the product's route,

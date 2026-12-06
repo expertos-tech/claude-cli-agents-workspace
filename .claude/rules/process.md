@@ -51,7 +51,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 - Release once per batch of requests, after the final review, not once per request; installed workspaces then get one
   reviewed update.
 - Hooks, the installer, security and risky actions: effort high. The agent is the developer of the stage: it
-  implements, tests what it did, fixes and tests again; the stage closes with its own tests and the suite passing. No
+  implements, tests what it did, fixes and tests again; the stage closes with its own tests of its difference (a work
+  session, `workspace/rules/quality.md` "Tests"), never with the full suite or `tests/check.sh`. No
   independent review runs during the stages, hooks and security included: the one review runs at `/caw-merge`
   (`review.md`). A doubt that is not a hard rule (`security.md`) never stops a stage: it goes to the warnings board
   as a warning (step 6).
@@ -59,9 +60,11 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 ## 5. Prove
 
-- Every change: `bash tests/check.sh --base origin/developer --i18n-pending` (`/caw-check`): only what changed, with
-  the translations left pending. `/caw-promote qa` runs it from the newest tag with the translations brought up to
-  date; `/caw-promote main` runs it strict: `--all --base <last final tag>`. A failing check is fixed, never skipped.
+- A stage: the tests of its difference only (step 4). Every merge into `developer`:
+  `bash tests/check.sh --base origin/developer --i18n-pending`, run by `/caw-merge` with the review (`/caw-check`
+  when the owner asks): only what changed, with the translations left pending. `/caw-promote qa` runs it from the
+  newest tag with the translations brought up to date; `/caw-promote main` runs it strict:
+  `--all --base <last final tag>`. A failing check is fixed, never skipped.
   The production also runs the review fixtures once (`tests/review-fixtures/`): they call the model, so never at each
   commit; a failing one is a warning of the production.
 - A change to the installer, a hook or `workspace/scripts/setup-claude.sh`: `/caw-test-install` too.

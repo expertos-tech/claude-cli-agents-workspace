@@ -57,7 +57,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
-- Prove each step: `/caw-check`; `/caw-test-install` when the installer, a hook or `setup-claude.sh` changed.
+- Prove each step by the tests of its difference only (`.claude/rules/process.md` step 4), and `/caw-test-install`
+  when the installer, a hook or `setup-claude.sh` changed; `/caw-check` runs at `/caw-merge`, never to close a step.
 - A request of `maintainers/requests/` that opens a clone moves to `doing/` before the clone opens, once: first
   `bash tests/caw-work.sh start <name> --branch <type>/<slug>` at the root (it moves the file and sets the Status of
   its README row to `doing` in one commit pushed to `developer`, only within its checks; `.claude/rules/git.md`

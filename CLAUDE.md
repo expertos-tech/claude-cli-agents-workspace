@@ -89,11 +89,11 @@ Detail in `.claude/rules/process.md`.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `tmp/work/`,
    opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
    with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
-   disjoint paths. The agent tests its own work; the one independent review runs at `/caw-merge`
+   disjoint paths. The agent tests only the difference of its stage; the one independent review runs at `/caw-merge`
    (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
-5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` on every change, only what changed
-   (`/caw-check`); `/caw-promote main` runs it strict from the last final tag; `/caw-test-install` whenever the installer,
-   a hook or `setup-claude.sh` changes.
+5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each `/caw-merge`, with the review,
+   only what changed (`/caw-check`), never to close a stage; `/caw-promote main` runs it strict from the last final
+   tag; `/caw-test-install` whenever the installer, a hook or `setup-claude.sh` changes.
 6. **Close**: commits per the convention below (`/caw-commit`); the work branch of a clone is pushed at each commit;
    `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root
    `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). Other

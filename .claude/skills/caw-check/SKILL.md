@@ -1,6 +1,6 @@
 ---
 name: caw-check
-description: "Run the repository suite (tests/check.sh) with the right flags for the change and explain each failure: what failed, where, and the likely fix. Use after every change and before a commit."
+description: "Run the repository suite (tests/check.sh) with the right flags for the change and explain each failure: what failed, where, and the likely fix. Use at /caw-merge, at a promotion, or when the owner asks; never to close a stage."
 argument-hint: "[--base <ref>] [--floor] [extra check.sh options]"
 model: claude-opus-5-5
 effort: medium

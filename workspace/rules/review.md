@@ -2,7 +2,7 @@
 
 ## Two roles
 
-- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests close each wave.
+- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No full suite closes a wave: the suite of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet.
 - The review runs once per merge, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); the rest reaches the human once, as warnings, in the summary of the merge.
 
 ## When
@@ -17,6 +17,7 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
 
 - `/promote main`: the final review runs once per project of the promotion, all in parallel, each its own `reviewer` with effort `high` (git-flow BR-38): its range, each repo of that project from its last final tag to the candidate promoted; its requests, every one of `custom/requests/qa/<project>/` the promotion covers. A conflict between two projects (an API, a contract or a shared configuration one ships and the other uses) is named with its effect and the options, and asked once.
 - `/promote qa` runs no review: what it promotes was reviewed by the merges that brought it into `developer`; its plan names the conflicts between projects, asked once.
+- A finding of a promotion (a failing test or suite, a BLOCKER of the final review) stops it before `qa` or `main` moves, and goes to its warnings board: `rules/skills/promote/SKILL.md` "What a promotion finds".
 - One `reviewer` subagent per merge, with the effort of its base. A range too large for one context is split in parts, each to its own `reviewer` with the same effort, in parallel.
 - A change to an existing script (an installer, a hook): the review covers only its difference. The reviewer reads the rest of the file to understand the difference, never to review the whole script again.
 
