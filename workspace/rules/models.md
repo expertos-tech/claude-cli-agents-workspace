@@ -58,7 +58,7 @@ The developer's effort for an item that does not get fixed. An item is one faili
 | `max` | Never through the ladder |
 
 - Each attempt changes its approach; never the same strategy again.
-- The counter belongs to the item, whatever the session, context or subagent: `tmp/work/<work>/attempts.json`, kept
+- The counter belongs to the item, whatever the session, context or subagent: `.work/work/<work>/attempts.json`, kept
   only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in
   effect>` says the step; after it, `record <work> <item> --effort <e> --cause <c> --approach <a> --result
   failed|fixed [--class ...]` (a repeated approach is refused); the human's grant of `xhigh`, `grant <work> <item>
@@ -97,7 +97,7 @@ A subagent does not see the conversation. Its brief states:
 GOAL: <one sentence: the outcome, not the steps>
 CONTEXT: <request summary, acceptance criteria, decisions already taken>
 FILES: read=<paths> change=<paths> do-not-touch=<paths>
-CLONE: <absolute path of the clone in tmp/work/, when it changes files of a repo>
+CLONE: <absolute path of the clone in .work/work/, when it changes files of a repo>
 DONE WHEN: <checks that can be verified>
 VERIFY: <the exact commands to run>
 VERIFICATION: <auto|manual: the session's mode (`rules/quality.md` "Verification mode"), `assisted` passed as `auto`, never a box; left out of a `reviewer` brief>

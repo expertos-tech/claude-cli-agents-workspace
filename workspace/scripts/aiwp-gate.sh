@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The only ways into projects/ besides /promote and /bugfix (scripts/aiwp-flow.sh): the gate (a clone of tmp/work/ into
+# The only ways into projects/ besides /promote and /bugfix (scripts/aiwp-flow.sh): the gate (a clone of .work/work/ into
 # the permanent branch its type gives, scripts/git-flow.py), the Terraform apply from main, the steps of
 # /normalize-projects (developer, checkpoint, bring) and of /import-workspace (bring, bring-branch). Called through
 # scripts/aiwp-cmds.sh.
@@ -31,9 +31,9 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       end and written under "## Warnings" of the audit, for /merge to list; validate.sh that exits 2 or fails with
       no FAIL line (it could not run) still refuses. Refuse env files and secrets in
       base..HEAD; write the audit of what leaves the base (deleted or renamed-away files, removed or disabled tests,
-      destructive SQL, infra and dependency changes, large deletions, the warnings) to tmp/work/<work>/gate-<clone>.md.
+      destructive SQL, infra and dependency changes, large deletions, the warnings) to .work/work/<work>/gate-<clone>.md.
       The tests and checks must leave the tracked files unchanged. On success records the checked sha, writes the
-      phase1 line of the log of the merge (tmp/work/merges/<repo>/<branch>.log, scripts/lib/flow-lock.sh) and prints
+      phase1 line of the log of the merge (.work/work/merges/<repo>/<branch>.log, scripts/lib/flow-lock.sh) and prints
       the merge command.
       The normalization (/normalize-projects, branch feat/ai-workspace-migration, or
       feat/ai-workspace-migration-<x>-<y>-<z> for a later version) is judged on what the branch adds,
@@ -48,7 +48,7 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
 gate --merge <work>/<clone> <sha>
       Phase 2, merge, into the destination of phase 1 only. Only the sha phase 1 passed, still the clone's HEAD and on
       the remote, and only when the destination did not move; the merge lock again, on that sha. One operation at a
-      time per repository: the lock of tmp/work/merges/<repo>/ (scripts/lib/flow-lock.sh); another one running there
+      time per repository: the lock of .work/work/merges/<repo>/ (scripts/lib/flow-lock.sh); another one running there
       is refused, naming it. Pushes the sha to the destination of the remote (a fast-forward; a refused push changes
       nothing; the way down of a production fix into a protected qa: the sha pushed to bugfix-qa/<its branch, / as ->
       and a pull request of it opened, gh or AIWP_GH, scripts/lib/flow-pr.sh, and the same gate --merge after its
@@ -117,7 +117,7 @@ bring-branch <folder> <repo> <ref> <branch>
       the folder nor the checkout of projects/<repo>, never pushes. The folder's own filters, fsmonitor and hooks
       never run.
 apply <repo> <module folder>
-      Phase 1: in a temporary worktree of main (equal to the remote) under tmp/work/_apply/, terraform init and plan
+      Phase 1: in a temporary worktree of main (equal to the remote) under .work/work/_apply/, terraform init and plan
       -out, prints the plan and the apply command, and records it as the latest plan of that module. Changes nothing
       in the cloud; projects/<repo> stays on developer.
 apply <repo> <module folder> --apply <plan file>
@@ -137,7 +137,7 @@ USAGE
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-work_root="$root/tmp/work"
+work_root="$root/.work/work"
 cmds="$root/scripts/aiwp-cmds.sh"
 [ -r "$root/scripts/lib/projects.sh" ] || { echo "error: scripts/lib/projects.sh not found" >&2; exit 2; }
 # shellcheck source=lib/projects.sh
@@ -180,8 +180,8 @@ physical() {
 # Resolves <work>/<clone> to a clone made by aiwp-cmds.sh open, or exits 1.
 clone_path() {
   local path
-  path="$(physical "$work_root/${1#tmp/work/}")" || die 1 "not found: $1"
-  case "$path/" in "$work_root"/*/*/) ;; *) die 1 "refused: $1 is not a clone under tmp/work/<work>/" ;; esac
+  path="$(physical "$work_root/${1#.work/work/}")" || die 1 "not found: $1"
+  case "$path/" in "$work_root"/*/*/) ;; *) die 1 "refused: $1 is not a clone under .work/work/<work>/" ;; esac
   git -C "$path" config --get aiwp.source >/dev/null || die 1 "not a clone made by aiwp-cmds.sh open: $1"
   echo "$path"
 }
@@ -545,7 +545,7 @@ cmd_gate_check() {
   record="$work_root/$work/.gate-$name"
   printf '%s %s %s\n' "$sha" "$base_sha" "$(date +%s)" >"$record"
   { flow_log_open "$root" "$src" "$branch" && flow_log phase1 "done" "sha=$sha base=$base_sha destination=$dest"; } ||
-    echo "attention: could not write the log of this merge under tmp/work/merges/: phase 2 will try again"
+    echo "attention: could not write the log of this merge under .work/work/merges/: phase 2 will try again"
   echo
   if [ -n "$WARNINGS" ]; then
     printf '%s' "$WARNINGS"
@@ -765,7 +765,7 @@ cmd_gate_merge() {
     echo "recorded: $branch at $sha into $dest, in ${FLOW_LOG#"$root"/}"
     flow_delete_work_branch "$src" "$branch" "$dest" "$sha"
   else
-    echo "attention: the shas of this merge could not be recorded under tmp/work/merges/: $branch stays on the remote"
+    echo "attention: the shas of this merge could not be recorded under .work/work/merges/: $branch stays on the remote"
   fi
   [ -z "$pr_branch" ] || flow_pr_leave "$src" "$pr_branch" "$dest"
   # The task's Docker copy served its purpose: its groups go, by label and agent_ name only. A failure is said and
@@ -1119,7 +1119,7 @@ file_sha() {
 }
 
 # apply phase 1 (plan) or phase 2 (apply of the latest plan shown). Terraform runs in a temporary worktree of main
-# under tmp/work/_apply/: projects/<repo> stays on developer, untouched, whatever happens.
+# under .work/work/_apply/: projects/<repo> stays on developer, untouched, whatever happens.
 cmd_apply() {
   local repo="${1:-}" module_rel="${2:-}" mode="${3:-}" plan_arg="${4:-}" src plans key latest plan main_sha wt module
   local want_plan want_sum want_main rc=0 private
@@ -1138,7 +1138,7 @@ cmd_apply() {
     read -r want_plan want_sum want_main <"$latest"
     plan="$(physical "$(dirname "$plan_arg")" 2>/dev/null)/$(basename "$plan_arg")"
     [ "$plan" = "$want_plan" ] || die 1 "not the latest plan shown for $repo $module_rel ($want_plan)"
-    # The plan is copied before it is checked, and the copy is what applies: the file under tmp/work cannot change
+    # The plan is copied before it is checked, and the copy is what applies: the file under .work/work cannot change
     # between the check and the apply.
     [ -f "$plan" ] || die 1 "plan file not found: $plan_arg"
     private="$(mktemp -d)"

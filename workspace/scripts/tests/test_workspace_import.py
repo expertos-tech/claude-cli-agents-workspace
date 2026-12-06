@@ -2161,6 +2161,30 @@ class Fixture(Base):
 class ScanTest(Fixture):
     """scan and the questions."""
 
+    def test_work_clones_in_both_places(self):
+        """BR-6 of work-folder: an older workspace keeps its work clones and worktrees in tmp/ (before the .work/
+        folder) or in .work/ (after it); scan finds both, a clone of .work/work/ as a clone like one of tmp/work/,
+        never as scratch, and a worktree of .work/worktrees/ as a worktree of its project."""
+        new_wt = os.path.join(self.old, '.work/worktrees/billing-api/feat-new')
+        billing = os.path.join(self.old, 'projects/billing-api')
+        self.fake.facts[billing].worktrees += f'worktree {new_wt}\nHEAD {SHA}\nbranch refs/heads/feat/new\n\n'
+        self.write(new_wt, '.git', 'gitdir: x')
+        self.fake.facts[new_wt] = Facts(branch='feat/new', status=['? note.txt'])
+        self.repo(
+            '.work/work/2026-12-06-fix/billing-api',
+            remotes={'origin': 'git@git.example.com:acme/billing-api.git'},
+            branches=[('main', SHA, 'refs/remotes/origin/main', ''), ('fix/new', OTHER, '', '')],
+            branch='fix/new',
+            head=OTHER,
+        )
+        self.scan()
+        state = self.state()
+        repos = {r['path']: r for r in state['repos']}
+        self.assertEqual(repos['tmp/work/fix/billing-api']['kind'], 'clone')
+        self.assertEqual(repos['.work/work/2026-12-06-fix/billing-api']['kind'], 'clone')
+        self.assertNotIn('scratch', repos['.work/work/2026-12-06-fix/billing-api'])
+        self.assertIn('feat-new', [w['name'] for w in state['worktrees']])
+
     def test_inventory(self):
         """Each kind found, nothing opened that may hold a secret, the questions asked in order."""
         out = self.scan()

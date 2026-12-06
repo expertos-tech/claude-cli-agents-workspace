@@ -71,14 +71,14 @@ export AIWP_PLAYGROUND_PLATFORM=linux-x64 AIWP_PLAYGROUND_OS_RELEASE="$BASE/fx/o
 fixture() {
   R="$BASE/ws.$CURRENT"
   rm -rf "$R"
-  mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp/work/$W"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$R/.work/work/$W"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/playground.py" "$SCRIPTS/agent-copy.py" "$SCRIPTS/docker-network.py" "$R/scripts/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
   local name
   for name in shop site; do
-    repo "$R/tmp/work/$W/$name" "$name"
-    git -C "$R/tmp/work/$W/$name" config aiwp.branch feat/try-shop
-    git -C "$R/tmp/work/$W/$name" config aiwp.base developer
+    repo "$R/.work/work/$W/$name" "$name"
+    git -C "$R/.work/work/$W/$name" config aiwp.branch feat/try-shop
+    git -C "$R/.work/work/$W/$name" config aiwp.base developer
   done
   repo "$R/projects/site" site
 }
@@ -131,7 +131,7 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   local folder="$R/tmp/playground/$W/shop" web db
   run playground "$W/shop"
   rc_is 0
-  has "playground: tmp/playground/$W/shop (from tmp/work/$W/shop)"
+  has "playground: tmp/playground/$W/shop (from .work/work/$W/shop)"
   has "left out: cache (redis:7): no official portable build of redis"
   has "verified: postgres 16.10.0 (sha256 of the published checksum)"
   has "started: db postgres 16.10.0 127.0.0.1:"
@@ -142,7 +142,7 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   OUT="$(curl -fsS "http://127.0.0.1:$web/")"
   has "\"DATABASE_URL\": \"postgres://shop:secret@127.0.0.1:$db/shop\""
   has "\"HOST\": \"127.0.0.1\""
-  [ -z "$(git -C "$R/tmp/work/$W/shop" status --porcelain)" ]; check "the clone is untouched" $?
+  [ -z "$(git -C "$R/.work/work/$W/shop" status --porcelain)" ]; check "the clone is untouched" $?
   ! nothing_runs_in "$folder"; check "the check sees what runs" $?
   run status "$W"
   rc_is 0
@@ -151,7 +151,7 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   rc_is 0
   has "stopped: $W/shop (web, db)"
   has "deleted: tmp/playground/$W/shop"
-  has "closed: tmp/work/$W"
+  has "closed: .work/work/$W"
   absent "$R/tmp/playground/$W"
   nothing_runs_in "$folder"; check "nothing left running" $?
   ! curl -fsS "http://127.0.0.1:$web/" >/dev/null 2>&1; check "the app no longer answers" $?
@@ -161,7 +161,7 @@ test_the_gate_merge_destroys_the_playground_of_its_clone_only() {
   fixture
   run playground "$W/shop"
   rc_is 0
-  run playground "tmp/work/$W/site/"
+  run playground ".work/work/$W/site/"
   rc_is 0
   has "started: site static (python3 http.server) http://127.0.0.1:"
   run _destroy-copies "$W/shop"

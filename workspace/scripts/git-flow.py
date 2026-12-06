@@ -81,7 +81,7 @@ session              Whether the caller comes from a Claude Code session, the on
 Exit codes: 0 allowed, or the answer printed; 1 refused, one line on stderr saying why and what to do instead (also
 a source of truth that cannot be read, or a git that fails); 2 usage error (a --repo that is not a git repository
 included). session: 0 a session (or it cannot tell), 1 none.
-Example: python3 -I scripts/git-flow.py start --repo tmp/work/2026-12-05-login/billing-api fix-qa/login-null
+Example: python3 -I scripts/git-flow.py start --repo .work/work/2026-12-05-login/billing-api fix-qa/login-null
          python3 -I scripts/git-flow.py check-ref refs/tags/v1.2.0 0000000000000000000000000000000000000000 \\
              4b825dc642cb6eb9a060e54bf8d69288fbee4904
 """

@@ -3,7 +3,7 @@
 # environment: scripts/setup-claude.sh, the SessionStart hook, writes this folder first on PATH into CLAUDE_ENV_FILE.
 # It asks scripts/guard_flow.py facade, which, for a command from a session (CLAUDECODE set, or Claude Code among the
 # processes above it, or that test cannot tell: python3 -I scripts/git-flow.py session), refuses in a clone of
-# tmp/work/ and in a repository of projects/ a git command that would move a permanent branch (developer, qa, main) or
+# .work/work/ and in a repository of projects/ a git command that would move a permanent branch (developer, qa, main) or
 # a tag, or write a remote or a ref it cannot judge, and anywhere one that runs without the clones' hooks (python3 -I
 # -B scripts/guard_flow.py --help); in projects/ a git run by the flow's own scripts (scripts/aiwp-gate.sh,
 # scripts/aiwp-flow.sh, told by the process tree) passes. Otherwise, and for everything else, it runs the real git.

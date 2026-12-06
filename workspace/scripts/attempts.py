@@ -14,10 +14,10 @@ a checkout whose work folders live elsewhere, such as a maintenance repository. 
 <effort> is low, medium, high or xhigh; max is always refused. <class> is code (the default), infrastructure,
 service-down, resources or contradictory. An item is one failing check, test or finding.
 
-The counter is tmp/work/<work>/attempts.json under the workspace root (the folder above scripts/), written and read
+The counter is .work/work/<work>/attempts.json under the workspace root (the folder above scripts/), written and read
 only by this script: {"attempts": [{"item", "effort", "class", "cause", "approach", "result"}, ...]}, one object per
 attempt, in order. It survives sessions; deleting the work folder (a start over) resets it, and close <work> deletes
-it with the folder. <work> must be an existing folder of tmp/work/. Spaces and line breaks in <item> and the texts
+it with the folder. <work> must be an existing folder of .work/work/. Spaces and line breaks in <item> and the texts
 are collapsed to one space; a | is kept (show escapes it as \\|, so each attempt stays one row of the table).
 
 record <work> <item> --effort <effort> --cause <text> --approach <text> --result failed|fixed [--class <class>]
@@ -110,20 +110,20 @@ def effort(value, what):
 
 
 def counter_path(root, work):
-    """The counter file of the work; refused when <work> is not an existing folder of tmp/work/."""
+    """The counter file of the work; refused when <work> is not an existing folder of .work/work/."""
     if not work or work in ('.', '..') or '/' in work or '\\' in work or work.startswith('.'):
-        raise Refused(f'work {work!r} must be the name of a folder of tmp/work/')
-    folder = os.path.join(root, 'tmp', 'work', work)
+        raise Refused(f'work {work!r} must be the name of a folder of .work/work/')
+    folder = os.path.join(root, '.work', 'work', work)
     if os.path.islink(folder) or not os.path.isdir(folder):
-        raise Refused(f'no work folder tmp/work/{work}')
+        raise Refused(f'no work folder .work/work/{work}')
     path = os.path.join(folder, FILE_NAME)
     if os.path.islink(path):
-        raise Refused(f'tmp/work/{work}/{FILE_NAME} is a link')
+        raise Refused(f'.work/work/{work}/{FILE_NAME} is a link')
     return path
 
 
 def shown(path):
-    """The counter file's path as the messages name it: tmp/work/<work>/attempts.json."""
+    """The counter file's path as the messages name it: .work/work/<work>/attempts.json."""
     return '/'.join(path.split(os.sep)[-4:])
 
 

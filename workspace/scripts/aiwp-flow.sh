@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The promotions of the git flow developer -> qa -> main (/promote) and the fixes of qa and main (/bugfix): the only
-# ways qa and main move. It acts on the source repos of projects/ (never in a clone of tmp/work/, but the way-down
+# ways qa and main move. It acts on the source repos of projects/ (never in a clone of .work/work/, but the way-down
 # merge of a fix), from the state of their remote, with the decisions of scripts/flow-promote.py (the plan, the
 # changelog), scripts/flow-version.py (the versions) and scripts/git-flow.py (the flow), scripts/flow-production.py (the
 # production), scripts/flow-bugfix.py (the fixes) and the libraries of scripts/lib/ (the lock and log, the closing
@@ -36,7 +36,7 @@ promote qa <project>...
       when the person typed /promote qa in this session (the UserPromptSubmit hook, scripts/session-title.py, appends
       an "order" line to .history/merge-orders/promote/<session id>): an order for qa, younger than 12 hours and not
       spent by a promotion that ended. A /merge is no such order. Outside Claude Code it runs as below. Then:
-      1. Takes the lock of each repo (tmp/work/merges/<repo>/, scripts/lib/flow-lock.sh; another merge or promotion
+      1. Takes the lock of each repo (.work/work/merges/<repo>/, scripts/lib/flow-lock.sh; another merge or promotion
          running there: refused, naming it), fetches its branches and tags, and computes the plan (above). Pending
          work in any project (a change not committed or a commit not pushed on developer) or a state that matches
          no step stops the whole promotion before anything changes, naming the project and what is pending.
@@ -45,7 +45,7 @@ promote qa <project>...
          renamed in place; a project root repo also gets its "Components" table). Then the proof of the difference
          from qa to developer, once: the build and the unit tests of what is new, what changed and what calls it
          (--test <repo>=<command>, run with bash -c in a temporary worktree of that exact commit, tmp/flow/<repo>/,
-         outside tmp/work/; the tracked files must stay unchanged), or --untested <repo> when the repo has neither,
+         outside .work/work/; the tracked files must stay unchanged), or --untested <repo> when the repo has neither,
          said in the report. Every repo is tested before any of them is pushed. A failing test: nothing moved on qa
          and nothing is tagged; the fix goes by a fix/<slug> clone opened from developer and /merge, then the same
          promotion again.
@@ -116,7 +116,7 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          closing check of each repo (main, the tag, qa, developer, no way down pending, the checkout clean); then
          "promotion done" and per repo its tag and commit.
       Every step reads the state first and goes on from where one stopped: a version commit made and not pushed is
-      taken again from the log (tmp/work/merges/<repo>/promote-main.log), a suite passed on that tree is not run
+      taken again from the log (.work/work/merges/<repo>/promote-main.log), a suite passed on that tree is not run
       again, a tag on its commit is kept, a closed branch is left. It deletes no branch or tag and never deploys.
       --lock <repo>=<command>  the command that regenerates the lockfiles of a repo (npm install --package-lock-only).
 

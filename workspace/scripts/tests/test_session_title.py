@@ -274,7 +274,7 @@ class SessionTitleTests(unittest.TestCase):
         """W-4: /request as Claude Code may pass it (<command-name>/request</command-name> first, the file in
         <command-args>) names the session as the typed form does."""
         self.write('custom/requests/a.md', REQUEST)
-        self.write('tmp/request.md', '# Scratch\n')
+        self.write('.work/request.md', '# Scratch\n')
         expanded = '<command-message>request</command-message>\n<command-name>/request</command-name>\n'
         self.assertEqual(self.name('s1', expanded + '<command-args>a.md</command-args>'), 'rq-login-sso')
         self.assertEqual(self.state('s1')['request'], 'a.md')
@@ -315,7 +315,7 @@ class SessionTitleTests(unittest.TestCase):
         """BR-8: the first two words of the file name, then the first three, the date left out."""
         self.write('custom/requests/2026-11-20-add-login-sso.md', '# Add login\n\n**Project:** billing-api\n')
         self.write('custom/requests/doing/fix.md', '# Fix\n')
-        self.write('tmp/request.md', '# Scratch\n')
+        self.write('.work/request.md', '# Scratch\n')
         self.assertEqual(self.name('s1', '/request 2026-11-20-add-login-sso.md'), 'rq-add-login')
         self.session('s1', 'rq-add-login')
         self.assertEqual(self.name('s2', '/request 2026-11-20-add-login-sso.md'), 'rq-add-login-sso')
@@ -858,7 +858,7 @@ class ProjectWarningTests(unittest.TestCase):
     def test_an_out_of_date_project_named_by_path_or_clone(self):
         self.repo('acme/shop-web', 'outdated', marker='0.1.0', pending='0.2.0,0.3.0')
         self.repo('acme/current', 'current', marker='0.2.0')
-        text = self.warning('look at projects/acme/shop-web/src/app and tmp/work/2026-11-16-x/current')
+        text = self.warning('look at projects/acme/shop-web/src/app and .work/work/2026-11-16-x/current')
         self.assertIn('`shop-web` (projects/acme/shop-web) is on workspace version 0.1.0', text)
         self.assertIn('the workspace is on 0.2.0, with the migrations 0.2.0, 0.3.0 pending', text)
         self.assertIn('`/normalize-projects acme/shop-web`', text)
@@ -870,7 +870,7 @@ class ProjectWarningTests(unittest.TestCase):
         """A clone of a nested repo is named after its path with '--' (billing--billing-api), never its first part."""
         self.repo('billing', 'current', marker='0.2.0')
         self.repo('billing/billing-api', 'outdated', marker='0.1.0', pending='0.2.0')
-        text = self.warning('see tmp/work/2026-11-17-x/billing--billing-api/src')
+        text = self.warning('see .work/work/2026-11-17-x/billing--billing-api/src')
         self.assertIn('(projects/billing/billing-api)', text)
         self.assertEqual(self.calls[-1][0][4:], ['projects/billing/billing-api'])
 

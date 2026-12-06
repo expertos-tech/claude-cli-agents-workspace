@@ -40,9 +40,9 @@ Checks (default: all except cost):
 Options:
   --path <dir>    Folder to check, relative to the workspace root or absolute inside it; a folder
                   outside the workspace or a path with '..' is refused. Default: workspace root.
-                  Target "." ignores the top-level tmp/ (worktrees of prompts). A worktree is checked
-                  on its own: --path tmp/worktrees/<repo>/<branch> (workspace-owned checks are skipped
-                  there, as under projects/).
+                  Target "." ignores the top-level tmp/ (scratch) and .work/ (work clones and worktrees).
+                  A worktree is checked on its own: --path .work/worktrees/<repo>/<branch> (workspace-owned
+                  checks are skipped there, as under projects/).
   --only <list>   Comma-separated checks to run (e.g. terraform,shell). "all" adds cost.
   --skip <list>   Comma-separated checks to skip.
   --files <path-file>
@@ -50,7 +50,7 @@ Options:
                   entry must be an existing file. shell, dockerfile, markdown, mermaid, python and
                   typescript then judge only the listed files inside the target, with the same exclusions
                   as the full scan; secrets scans (gitleaks and trivy) a copy of the listed files inside the
-                  target (a target "." leaves out the top-level tmp/), made under .history/ and removed after
+                  target (a target "." leaves out the top-level tmp/ and .work/), made under .history/ and removed after
                   the scan; a path
                   in its output names the real file. Nothing to judge prints SKIP. The other checks stay on
                   the whole target. Without this flag every check scans the whole target.
@@ -118,7 +118,7 @@ esac
 target="${target#./}"
 target="${target%/}"
 [ -n "$target" ] || target="."
-# Root scan: the worktrees under the top-level tmp/ are not part of it.
+# Root scan: the scratch of the top-level tmp/ and the clones and worktrees of .work/ are not part of it.
 root_scan=0
 [ "$target" = "." ] && root_scan=1
 [ -d "$root/$target" ] || { echo "error: folder not found: $target" >&2; exit 2; }
@@ -171,12 +171,12 @@ tool() {
 }
 
 # Runs a compose service like tool, with module folder $1 (relative to the root) mounted writable on top when it lies
-# in projects/, tmp/ or custom/: terraform init and infracost write there. Elsewhere (the core) it stays read-only.
+# in projects/, tmp/, .work/ or custom/: terraform init and infracost write there. Elsewhere (the core) it stays read-only.
 tool_in_module() {
   local d="$1"
   shift
   case "$d" in
-    projects/* | tmp/* | custom/*) tool -v "$root/$d:/work/$d" "$@" ;;
+    projects/* | tmp/* | .work/* | custom/*) tool -v "$root/$d:/work/$d" "$@" ;;
     *) tool "$@" ;;
   esac
 }
@@ -194,9 +194,9 @@ generated_skip_dir() {
 }
 
 # Prints workspace-relative files under the target matching a find name pattern, skipping vendored and local folders
-# (a root scan also skips the person's tmp/, projects/, custom/ and logs/, the prompt log of scripts/prompt-log.py).
+# (a root scan also skips the person's tmp/, .work/, projects/, custom/ and logs/, the prompt log of scripts/prompt-log.py).
 files() {
-  (cd "$root" && find "$target" \( -name .git -o -name node_modules -o -name .terraform -o -name refs -o -name .claude -o -name .history -o -name .data -o -path "*/$CONSOLE_DIST" -o -path "$CONSOLE_DIST" -o -path ./tmp -o -path ./projects -o -path ./custom -o -path ./logs \) -prune \
+  (cd "$root" && find "$target" \( -name .git -o -name node_modules -o -name .terraform -o -name refs -o -name .claude -o -name .history -o -name .data -o -path "*/$CONSOLE_DIST" -o -path "$CONSOLE_DIST" -o -path ./tmp -o -path ./.work -o -path ./projects -o -path ./custom -o -path ./logs \) -prune \
     -o -type f -name "$1" -print) | sed 's#^\./##'
 }
 
@@ -217,7 +217,7 @@ listed_files() {
       */.git/*|*/node_modules/*|*/.terraform/*|*/refs/*|*/.claude/*|*/.history/*|*/.data/*|*/tools/container-console-docker-ce/internal/webui/dist/*) continue ;;
     esac
     if [ "$root_scan" -eq 1 ]; then
-      case "$p" in tmp/*|projects/*|custom/*|logs/*) continue ;; esac
+      case "$p" in tmp/*|.work/*|projects/*|custom/*|logs/*) continue ;; esac
     else
       case "$p" in "$target"/*) ;; *) continue ;; esac
     fi
@@ -231,9 +231,9 @@ judged_files() {
 }
 
 # Prints the lines of stdin without what the workspace does not own: independent repos in projects/ and custom/,
-# worktrees in tmp/worktrees/ and the clones of tmp/work/ configure their own lint and coverage.
+# worktrees in .work/worktrees/ and the clones of .work/work/ configure their own lint and coverage.
 only_owned() {
-  grep -v -e '^projects/' -e '^custom/' -e '^tmp/worktrees/' -e '^tmp/work/' || true
+  grep -v -e '^projects/' -e '^custom/' -e '^\.work/worktrees/' -e '^\.work/work/' || true
 }
 
 # Prints the matching files of the target that the workspace owns.
@@ -246,11 +246,11 @@ judged_owned_files() {
   judged_files "$1" | only_owned
 }
 
-# Prints the lines of stdin; a root scan drops the top-level tmp/ only. Anchored here because
+# Prints the lines of stdin; a root scan drops the top-level tmp/ and .work/ only. Anchored here because
 # grep --exclude-dir matches a folder name at any depth, which would also hide docs/tmp/.
 without_root_tmp() {
   if [ "$root_scan" -eq 1 ]; then
-    grep -v '^tmp/' || true
+    grep -v -e '^tmp/' -e '^\.work/' || true
   else
     cat
   fi
@@ -314,7 +314,7 @@ mermaid_targets() {
 }
 
 # Prints the --files entries the secrets check judges: those inside the target; a root scan leaves out the top-level
-# tmp/, as gitleaks-root.toml does (its pattern cannot see the real path of a copy). The other exclusions are the
+# tmp/ and .work/, as gitleaks-root.toml does (its pattern cannot see the real path of a copy). The other exclusions are the
 # allowlists of the gitleaks config, which match the copy too.
 listed_secret_files() {
   local p
@@ -322,7 +322,7 @@ listed_secret_files() {
     [ -n "$p" ] || continue
     p="${p#./}"
     if [ "$root_scan" -eq 1 ]; then
-      case "$p" in tmp/*) continue ;; esac
+      case "$p" in tmp/* | .work/*) continue ;; esac
     else
       case "$p" in "$target"/*) ;; *) continue ;; esac
     fi
@@ -359,7 +359,7 @@ tracked_local_files() {
   { git -C "$root/$target" ls-files -z -- ':(glob)**/.env' ':(glob)**/local.settings.json' "$(custom_env_glob "$root/$target")" 2>/dev/null || true; } |
     while IFS= read -r -d '' p; do printf '%s\n' "$prefix$p"; done
   # A folder that only groups repos (a client folder of projects/): each repo inside answers for its own files.
-  # The root scan leaves projects/ and tmp/ out, like its other checks.
+  # The root scan leaves projects/, tmp/ and .work/ out, like its other checks.
   [ "$root_scan" -eq 0 ] || return 0
   find "$root/$target" -mindepth 2 -maxdepth 6 -name .git -not -path '*/node_modules/*' 2>/dev/null | LC_ALL=C sort |
     while IFS= read -r dir; do
@@ -373,7 +373,7 @@ tracked_local_files() {
 # secrets): the same folders and the local .env files (custom/env/*.env with --path custom).
 trivy_skips() {
   skip_dirs="refs,.history,**/.data,**/node_modules,$(generated_skip_dir)"
-  if [ "$root_scan" -eq 1 ]; then skip_dirs="$skip_dirs,tmp,projects,custom,logs"; fi
+  if [ "$root_scan" -eq 1 ]; then skip_dirs="$skip_dirs,tmp,.work,projects,custom,logs"; fi
   skip_files='**/.env'
   if [ "$target" = custom ]; then skip_files="$skip_files,env/*.env"; fi
 }
@@ -443,7 +443,7 @@ run_check() {
       tool trivy fs --quiet --scanners vuln --severity HIGH,CRITICAL --exit-code 1 --skip-dirs "$skip_dirs" --skip-files "$skip_files" "$work" ;;
     iac)
       skip_dirs=".history,**/.data,**/node_modules,$(generated_skip_dir)"
-      [ "$root_scan" -eq 1 ] && skip_dirs="$skip_dirs,tmp,projects,custom,logs"
+      [ "$root_scan" -eq 1 ] && skip_dirs="$skip_dirs,tmp,.work,projects,custom,logs"
       tool trivy config --quiet --severity HIGH,CRITICAL --exit-code 1 --skip-dirs "$skip_dirs" "$work" ;;
     shell) lint_files shell '*.sh' shellcheck -x ;;
     # info findings are advice (e.g. DL3066 on the USER nonroot:nonroot of distroless): printed, not failed.

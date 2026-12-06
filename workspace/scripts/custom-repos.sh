@@ -57,7 +57,7 @@ apply    Per item, nothing changed before every check passed, and the original r
          branch or with no commit; the folder ignored by its own line but with no .git (its .git moved away).
 undo     The reverse for one item, a repository of its own: one commit in custom/ that brings the tree of HEAD of
          the item's repository back into custom/ at its folder and removes its ignore line; the .git of the item
-         moves to tmp/custom-repos/undone/<yyyymmdd-hhmmss>-<pocs|tools>-<name>.git (kept, with every commit made
+         moves to .work/custom-repos/undone/<yyyymmdd-hhmmss>-<pocs|tools>-<name>.git (kept, with every commit made
          there since). Changes not committed in the item stay on disk, now changes of custom/.
 tag      The tag of a published version of a POC or tool: an annotated tag on HEAD of its repository, v<version> or
          --name <tag> (its own format, which must hold the version). Refused: the item is not a repository of its
@@ -323,7 +323,7 @@ commit_parent() {
   if [ "$how" = remove ]; then
     msg="chore(custom): $item becomes a repository of its own"$'\n\n'"Its history is in $item/.git, branch main; custom/ ignores the folder and keeps its earlier history."$'\n'"Undo: bash scripts/custom-repos.sh undo $item"
   else
-    msg="chore(custom): $item back into the custom layer"$'\n\n'"Its tree comes from HEAD of its repository; that .git is kept in tmp/custom-repos/undone/."
+    msg="chore(custom): $item back into the custom layer"$'\n\n'"Its tree comes from HEAD of its repository; that .git is kept in .work/custom-repos/undone/."
   fi
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
   commit="$(printf '%s\n' "$msg" | git -C "$custom" commit-tree "$newtree" -p "$head" -F -)"
@@ -532,7 +532,7 @@ cmd_undo() {
   git -C "$custom" fetch -q --no-tags "$dir" "+HEAD:refs/custom-repos/undo" || { rm -rf "$work"; die 1 "the commits of custom/$item could not be read into custom/; nothing changed"; }
   save_parent
   gitignore_with "$item" remove >"$work/gitignore.after"
-  keep="$root/tmp/custom-repos/undone/$(date +%Y%m%d-%H%M%S)-${item%%/*}-${item#*/}.git"
+  keep="$root/.work/custom-repos/undone/$(date +%Y%m%d-%H%M%S)-${item%%/*}-${item#*/}.git"
   mkdir -p "$(dirname "$keep")"
   if commit="$(bash "$self" _commit "$item" "$work/gitignore.after" put "$tree" "$work")" &&
     { if [ -s "$work/gitignore.after" ]; then cp "$work/gitignore.after" "$custom/.gitignore"; else rm -f "$custom/.gitignore"; fi; } &&

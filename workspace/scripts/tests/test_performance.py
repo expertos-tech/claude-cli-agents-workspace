@@ -156,11 +156,13 @@ class ClassifyTests(unittest.TestCase):
         self.assertEqual(measure.classify('Read', {}), 'work-read')
         self.assertEqual(measure.classify('Write', {'file_path': '/ws/custom/requests/a.md'}), 'prompt-write')
         self.assertEqual(measure.classify('Edit', {'file_path': '/ws/custom/requests/qa/billing/a.md'}), 'prompt-write')
+        self.assertEqual(measure.classify('Write', {'file_path': '/ws/.work/request.md'}), 'prompt-write')
         self.assertEqual(measure.classify('Write', {'file_path': '/ws/tmp/request.md'}), 'prompt-write')
         self.assertEqual(measure.classify('Write', {'file_path': '/ws/custom/prompts/a.md'}), 'prompt-write')
         self.assertEqual(measure.classify('Write', {'file_path': '/ws/tmp/request.md.bak'}), 'work-write')
         self.assertEqual(measure.classify('Write', {'file_path': '/ws/logs/prompts/a/2026-W46.md'}), 'work-write')
         self.assertEqual(measure.classify('Edit', {'file_path': '/ws/rules/git.md'}), 'rules-write')
+        self.assertEqual(measure.classify('NotebookEdit', {'notebook_path': '/ws/.work/work/a/b.ipynb'}), 'work-write')
         self.assertEqual(measure.classify('NotebookEdit', {'notebook_path': '/ws/tmp/work/a/b.ipynb'}), 'work-write')
         self.assertEqual(measure.classify('Agent', {'subagent_type': 'Reviewer'}), 'validation')
         self.assertEqual(measure.classify('Agent', {'subagent_type': 'Explore'}), 'work-delegate')
@@ -451,6 +453,8 @@ class ProjectTests(unittest.TestCase):
     def test_projects_named(self):
         command = {'command': 'cd /ws/projects/billing && git -C tmp/work/2026-x/api status; ls tmp/worktrees/old'}
         self.assertEqual(measure.projects_named(command), ['billing', 'api', 'old'])
+        command = {'command': 'git -C .work/work/2026-x/web status; ls .work/worktrees/new'}
+        self.assertEqual(measure.projects_named(command), ['web', 'new'])
         self.assertEqual(measure.projects_named({'file_path': '/ws/rules/git.md'}), [])
 
     def test_union_seconds(self):

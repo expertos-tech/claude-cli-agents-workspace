@@ -115,7 +115,7 @@ run() {
   OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)"
   RC=$?
 }
-clone() { echo "$R/tmp/work/${2:-$W}/${1:-billing-api}"; }
+clone() { echo "$R/.work/work/${2:-$W}/${1:-billing-api}"; }
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "$1" 2>/dev/null || echo none; }
 scans() { grep -c . "$SCAN_LOG" || true; }
 # Runs a git command in a clone through one of in_session, outside, with_old_release; output in OUT, status in RC.
@@ -189,7 +189,7 @@ test_locks_open_refuses_way_down_and_unknown_names() {
   done
   run open "$W" billing-api --from-main
   rc_is 2
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/work/$W" ]; check "nothing created" $?
   eq "no work branch on the remote" "refs/heads/developer refs/heads/main refs/heads/qa" \
     "$(git -C "$REMOTE" for-each-ref --format='%(refname)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"
 }
@@ -201,7 +201,7 @@ test_locks_open_names_a_missing_permanent_and_the_pre_adoption_base() {
   run open "$W" billing-api --branch fix-qa/login-null
   rc_is 1
   has "billing-api has no qa on its remote: a fix-qa/ branch starts from the last version of qa; nothing was created"
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/work/$W" ]; check "nothing created" $?
   git -C "$REMOTE" update-ref -d refs/heads/developer
   git -C "$R/projects/billing-api" switch -q main
   git -C "$R/projects/billing-api" branch -q -D developer qa

@@ -607,8 +607,8 @@ test_custom_terms_in_a_linked_worktree() {
   printf '/custom/\n/tmp/\n' >"$TREE/.gitignore"
   commit_on_main
   put custom/core-terms.txt "acme"
-  git -C "$TREE" worktree add -q -b feat/wt "$TREE/tmp/worktrees/ws/feat" main
-  local wt="$TREE/tmp/worktrees/ws/feat"
+  git -C "$TREE" worktree add -q -b feat/wt "$TREE/.work/worktrees/ws/feat" main
+  local wt="$TREE/.work/worktrees/ws/feat"
   printf 'ACME corp\n' >"$wt/README.md"
   OUT="$(cd "$wt" && bash "$wt/scripts/check-workspace.sh" --all 2>&1)"
   RC=$?
@@ -1013,11 +1013,11 @@ test_AC25_root_config_allowlists_only_the_top_level_tmp() {
   local regex probe
   regex="$(sed -n "s/^paths = \['''\(.*\)'''\]\$/\1/p" "$REAL_SCRIPTS/../docker/config/gitleaks-root.toml")"
   ok "control: the config holds one path pattern" test -n "$regex"
-  for probe in tmp/worktrees/r/b/key /work/tmp/worktrees/r/b/key; do
+  for probe in .work/worktrees/r/b/key /work/.work/worktrees/r/b/key tmp/scratch/key /work/tmp/scratch/key; do
     printf '%s\n' "$probe" | grep -Eq "$regex"
     check "AC-25 $probe is ignored by the root scan" $?
   done
-  for probe in docs/tmp/key /work/docs/tmp/key tools/p/tmp/key tmpfile; do
+  for probe in docs/tmp/key /work/docs/tmp/key tools/p/tmp/key tmpfile docs/.work/key xwork/key; do
     if printf '%s\n' "$probe" | grep -Eq "$regex"; then check "AC-25 $probe is still scanned" 1; else check "AC-25 $probe is still scanned" 0; fi
   done
 }
@@ -1093,11 +1093,11 @@ trivy_skip_is() {
 
 test_AC25_trivy_skip_is_relative_to_the_target() {
   new_validate_tree trivy-skip
-  local dist=tools/container-console-docker-ce/internal/webui/dist worktree=tmp/worktrees/r/b
+  local dist=tools/container-console-docker-ce/internal/webui/dist worktree=.work/worktrees/r/b
   mkdir -p "$TREE/$dist" "$TREE/$worktree/$dist" "$TREE/docs"
   vl --only vuln,iac
   rc_is 0
-  trivy_skip_is "a root scan names the whole path" "**/$dist,tmp,projects,custom,logs"
+  trivy_skip_is "a root scan names the whole path" "**/$dist,tmp,.work,projects,custom,logs"
   local case_line path entry
   for case_line in \
     "tools|container-console-docker-ce/internal/webui/dist " \
@@ -1146,10 +1146,10 @@ test_AC25_nested_tmp_is_not_the_top_level_one() {
 
 test_AC25_target_spellings() {
   new_validate_tree spellings
-  mkdir -p "$TREE/tmp/worktrees/r/b"
-  vl --only secrets --path ./tmp/worktrees/r/b/
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/tmp"
+  vl --only secrets --path ./.work/worktrees/r/b/
   rc_is 0
-  log_has "AC-25 ./ and a trailing / still name the worktree" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "AC-25 ./ and a trailing / still name the worktree" "dir /work/.work/worktrees/r/b --no-banner"
   log_lacks "AC-25 and keep the normal config" "gitleaks-root.toml"
   : >"$STUB_LOG"
   vl --only secrets --path tmp
@@ -1159,9 +1159,9 @@ test_AC25_target_spellings() {
   vl --only secrets --path .
   rc_is 0
   log_has "AC-25 . is the root scan" "gitleaks-root.toml"
-  vl --only secrets --path tmp/worktrees/../x
+  vl --only secrets --path .work/worktrees/../x
   rc_is 2
-  vl --only secrets --path tmp/worktrees/r/nope
+  vl --only secrets --path .work/worktrees/r/nope
   rc_is 2
 }
 
@@ -1198,14 +1198,14 @@ log_lacks() { case "$(docker_log)" in *"$2"*) check "$1: unexpected [$2] in [$(d
 
 test_AC25_secrets_config_by_target() {
   new_validate_tree secrets-config
-  mkdir -p "$TREE/tmp/worktrees/r/b" "$TREE/projects/x"
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/projects/x"
   vl --only secrets
   rc_is 0
   log_has "AC-25 root scan uses the root config" "dir /work --no-banner --redact --config /work/docker/config/gitleaks-root.toml"
   : >"$STUB_LOG"
-  vl --only secrets --path tmp/worktrees/r/b
+  vl --only secrets --path .work/worktrees/r/b
   rc_is 0
-  log_has "AC-25 a worktree is scanned" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "AC-25 a worktree is scanned" "dir /work/.work/worktrees/r/b --no-banner"
   log_has "AC-25 with the normal config" "--config /work/docker/config/gitleaks.toml"
   log_lacks "AC-25 and not the root one" "gitleaks-root.toml"
   : >"$STUB_LOG"
@@ -1225,7 +1225,7 @@ test_trivy_secret_scanner_is_part_of_secrets_not_vuln() {
   printf 'x\n' >"$TREE/a/notes.md"
   vl --only secrets
   rc_is 0
-  log_has "secrets runs trivy's secret scanner on the whole target" "trivy fs --quiet --scanners secret --severity HIGH,CRITICAL --exit-code 1 --skip-dirs refs,.history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,projects,custom,logs --skip-files **/.env /work"
+  log_has "secrets runs trivy's secret scanner on the whole target" "trivy fs --quiet --scanners secret --severity HIGH,CRITICAL --exit-code 1 --skip-dirs refs,.history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,.work,projects,custom,logs --skip-files **/.env /work"
   : >"$STUB_LOG"
   vl --only vuln
   log_has "vuln runs the vulnerability scanner only" "trivy fs --quiet --scanners vuln --severity"
@@ -1254,37 +1254,37 @@ STUB
 
 test_AC25_vuln_and_iac_skip_tmp_only_at_the_root() {
   new_validate_tree skip-dirs
-  mkdir -p "$TREE/tmp/worktrees/r/b" "$TREE/projects/x"
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/projects/x"
   local vuln_old="--skip-dirs refs,.history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist --skip-files **/.env /work/projects/x"
   local iac_old="--skip-dirs .history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist /work/projects/x"
   vl --only vuln,iac
-  log_has "AC-25 root vuln skips tmp and projects" "--skip-dirs refs,.history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,projects,custom,logs --skip-files **/.env /work"
-  log_has "AC-25 root iac skips tmp and projects" "--skip-dirs .history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,projects,custom,logs /work"
+  log_has "AC-25 root vuln skips tmp, .work and projects" "--skip-dirs refs,.history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,.work,projects,custom,logs --skip-files **/.env /work"
+  log_has "AC-25 root iac skips tmp, .work and projects" "--skip-dirs .history,**/.data,**/node_modules,**/tools/container-console-docker-ce/internal/webui/dist,tmp,.work,projects,custom,logs /work"
   : >"$STUB_LOG"
   vl --only vuln,iac --path projects/x
   log_has "a project's vuln line is unchanged" "$vuln_old"
   log_has "a project's iac line is unchanged" "$iac_old"
   : >"$STUB_LOG"
-  vl --only vuln,iac --path tmp/worktrees/r/b
+  vl --only vuln,iac --path .work/worktrees/r/b
   log_lacks "AC-25 a worktree scan does not skip tmp" ",tmp"
-  log_has "AC-25 and scans the worktree" "/work/tmp/worktrees/r/b"
+  log_has "AC-25 and scans the worktree" "/work/.work/worktrees/r/b"
 }
 
 test_AC25_mermaid_ignores_tmp_at_the_root() {
   new_validate_tree mermaid
-  mkdir -p "$TREE/docs" "$TREE/tmp/worktrees/r/b"
+  mkdir -p "$TREE/docs" "$TREE/.work/worktrees/r/b"
   # shellcheck disable=SC2016
   printf '# a\n\n```mermaid\ngraph TD\n```\n' >"$TREE/docs/a.md"
   # shellcheck disable=SC2016
-  printf '# c\n\n```mermaid\ngraph TD\n```\n' >"$TREE/tmp/worktrees/r/b/c.md"
+  printf '# c\n\n```mermaid\ngraph TD\n```\n' >"$TREE/.work/worktrees/r/b/c.md"
   vl --only mermaid
   rc_is 0
   has "mermaid passes" "PASS mermaid"
   log_has "AC-25 root scan renders its own diagram" "-i /work/docs/a.md"
-  log_lacks "AC-25 and not the one under tmp/" "tmp/worktrees"
+  log_lacks "AC-25 and not the one under .work/" ".work/worktrees"
   : >"$STUB_LOG"
-  vl --only mermaid --path tmp/worktrees/r/b
-  log_has "AC-25 the worktree target renders its diagram" "-i /work/tmp/worktrees/r/b/c.md"
+  vl --only mermaid --path .work/worktrees/r/b
+  log_has "AC-25 the worktree target renders its diagram" "-i /work/.work/worktrees/r/b/c.md"
   : >"$STUB_LOG"
   vl --only mermaid --path docs
   log_has "another folder is unchanged" "-i /work/docs/a.md"
@@ -1292,14 +1292,14 @@ test_AC25_mermaid_ignores_tmp_at_the_root() {
 
 test_AC25_owned_checks_skip_worktrees() {
   new_validate_tree owned
-  mkdir -p "$TREE/tmp/worktrees/r/b" "$TREE/tools/p" "$TREE/projects/x"
-  : >"$TREE/tmp/worktrees/r/b/x.py"
-  : >"$TREE/tmp/worktrees/r/b/y.ts"
-  : >"$TREE/tmp/worktrees/r/b/.coveragerc"
-  : >"$TREE/tmp/worktrees/r/b/run.sh"
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/tools/p" "$TREE/projects/x"
+  : >"$TREE/.work/worktrees/r/b/x.py"
+  : >"$TREE/.work/worktrees/r/b/y.ts"
+  : >"$TREE/.work/worktrees/r/b/.coveragerc"
+  : >"$TREE/.work/worktrees/r/b/run.sh"
   : >"$TREE/tools/p/z.py"
   : >"$TREE/projects/x/w.py"
-  vl --only python,typescript,coverage --path tmp/worktrees/r/b
+  vl --only python,typescript,coverage --path .work/worktrees/r/b
   rc_is 0
   has "AC-25 python skipped in a worktree" "SKIP python (no targets)"
   has "AC-25 typescript skipped in a worktree" "SKIP typescript (no targets)"
@@ -1307,29 +1307,29 @@ test_AC25_owned_checks_skip_worktrees() {
   log_lacks "AC-25 nothing ran in the worktree" "x.py"
   vl --only python --path projects/x
   has "as under projects/" "SKIP python (no targets)"
-  mkdir -p "$TREE/tmp/work/2026-11-16-x/app"
-  : >"$TREE/tmp/work/2026-11-16-x/app/v.py"
-  vl --only python,coverage --path tmp/work/2026-11-16-x/app
-  has "a clone of tmp/work/ is project code too" "SKIP python (no targets)"
+  mkdir -p "$TREE/.work/work/2026-11-16-x/app"
+  : >"$TREE/.work/work/2026-11-16-x/app/v.py"
+  vl --only python,coverage --path .work/work/2026-11-16-x/app
+  has "a clone of .work/work/ is project code too" "SKIP python (no targets)"
   log_lacks "nothing ran in the clone" "v.py"
   : >"$STUB_LOG"
   vl --only python
   rc_is 0
   has "control: the root scan still lints an owned file" "PASS python"
   log_has "control: the file reached ruff" "/work/tools/p/z.py"
-  log_lacks "control: not the worktree file" "tmp/worktrees"
+  log_lacks "control: not the worktree file" ".work/worktrees"
   log_lacks "control: not the project file" "projects/x"
 }
 
 test_AC25_shell_still_runs_in_a_worktree() {
   new_validate_tree shell
-  mkdir -p "$TREE/tmp/worktrees/r/b" "$TREE/tmp/other"
-  : >"$TREE/tmp/worktrees/r/b/run.sh"
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/tmp/other"
+  : >"$TREE/.work/worktrees/r/b/run.sh"
   : >"$TREE/tmp/other/skipped.sh"
   : >"$TREE/root.sh"
-  vl --only shell --path tmp/worktrees/r/b
+  vl --only shell --path .work/worktrees/r/b
   rc_is 0
-  log_has "AC-25 a worktree is shell-checked like a project" "/work/tmp/worktrees/r/b/run.sh"
+  log_has "AC-25 a worktree is shell-checked like a project" "/work/.work/worktrees/r/b/run.sh"
   : >"$STUB_LOG"
   vl --only shell
   log_has "root scan checks root.sh" "/work/root.sh"
@@ -1346,7 +1346,7 @@ test_AC25_validate_usage_unchanged() {
   rc_is 2
   vl --help
   rc_is 0
-  has "help documents the worktree target" "--path tmp/worktrees/<repo>/<branch>"
+  has "help documents the worktree target" "--path .work/worktrees/<repo>/<branch>"
   STUB_DOCKER_RC=1 vl --only secrets
   rc_is 1
   has "a failing tool fails the check" "FAIL secrets"
@@ -1990,7 +1990,7 @@ test_AC25_validate_files_keeps_the_exclusions_and_the_target() {
   new_validate_tree files-exclusions
   local p list="$BASE_DIR/files.list"
   : >"$list"
-  for p in tmp/worktrees/r/b/a.sh projects/x/b.sh logs/prompts/x/l.sh node_modules/c.sh docs/node_modules/d.sh refs/e.sh .history/f.sh \
+  for p in .work/worktrees/r/b/a.sh projects/x/b.sh logs/prompts/x/l.sh node_modules/c.sh docs/node_modules/d.sh refs/e.sh .history/f.sh \
     .claude/g.sh docs/.data/h.sh tools/container-console-docker-ce/internal/webui/dist/i.sh ok/kept.sh; do
     mkdir -p "$TREE/$(dirname "$p")"
     : >"$TREE/$p"
@@ -2002,8 +2002,8 @@ test_AC25_validate_files_keeps_the_exclusions_and_the_target() {
   eq "what the full scan prunes is pruned here too" 1 "$(grep -o '/work/[^ ]*\.sh' "$STUB_LOG" | wc -l | tr -d ' ')"
   log_lacks "no project file" "projects/x"
   : >"$STUB_LOG"
-  vl --only shell --path tmp/worktrees/r/b --files "$list"
-  log_has "a target keeps what is inside it" "/work/tmp/worktrees/r/b/a.sh"
+  vl --only shell --path .work/worktrees/r/b --files "$list"
+  log_has "a target keeps what is inside it" "/work/.work/worktrees/r/b/a.sh"
   log_lacks "and only that" "kept.sh"
   : >"$STUB_LOG"
   printf 'projects/x/b.py\n' >"$list"
@@ -2040,57 +2040,57 @@ test_AC25_validate_files_leaves_the_other_checks_on_the_whole_target() {
 
 test_F8_absolute_path_inside_the_workspace_is_that_folder() {
   new_validate_tree abs-inside
-  mkdir -p "$TREE/tmp/worktrees/r/b"
-  : >"$TREE/tmp/worktrees/r/b/run.sh"
-  vl --only secrets,shell --path "$TREE/tmp/worktrees/r/b"
+  mkdir -p "$TREE/.work/worktrees/r/b"
+  : >"$TREE/.work/worktrees/r/b/run.sh"
+  vl --only secrets,shell --path "$TREE/.work/worktrees/r/b"
   rc_is 0
-  log_has "F8 the worktree is scanned where it is mounted" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "F8 the worktree is scanned where it is mounted" "dir /work/.work/worktrees/r/b --no-banner"
   log_has "F8 with the normal config" "--config /work/docker/config/gitleaks.toml"
-  log_has "F8 and its files are judged" "/work/tmp/worktrees/r/b/run.sh"
+  log_has "F8 and its files are judged" "/work/.work/worktrees/r/b/run.sh"
   log_lacks "F8 no host path reaches the tool" "$TREE/tmp"
   : >"$STUB_LOG"
-  vl --only secrets --path "$TREE/tmp/worktrees/r/b/"
+  vl --only secrets --path "$TREE/.work/worktrees/r/b/"
   rc_is 0
-  log_has "F8 a trailing slash" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "F8 a trailing slash" "dir /work/.work/worktrees/r/b --no-banner"
   : >"$STUB_LOG"
   vl --only secrets --path "$TREE"
   rc_is 0
   log_has "F8 the root itself is the root scan" "gitleaks-root.toml"
   log_has "F8 mounted as the root" "dir /work --no-banner"
   : >"$STUB_LOG"
-  vl --only secrets --path "$TREE/tmp/worktrees/r/b/."
+  vl --only secrets --path "$TREE/.work/worktrees/r/b/."
   rc_is 0
-  log_has "F8 a dot at the end" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "F8 a dot at the end" "dir /work/.work/worktrees/r/b --no-banner"
 }
 
 test_F8_absolute_path_through_a_link_to_the_workspace() {
   new_validate_tree abs-link
-  mkdir -p "$TREE/tmp/worktrees/r/b"
+  mkdir -p "$TREE/.work/worktrees/r/b"
   local link="$BASE_DIR/link to tree"
   rm -f "$link"
   ln -s "$TREE" "$link"
-  vl --only secrets --path "$link/tmp/worktrees/r/b"
+  vl --only secrets --path "$link/.work/worktrees/r/b"
   rc_is 0
-  log_has "F8 another spelling of the same folder, as /tmp on macOS" "dir /work/tmp/worktrees/r/b --no-banner"
+  log_has "F8 another spelling of the same folder, as /tmp on macOS" "dir /work/.work/worktrees/r/b --no-banner"
   rm -f "$link"
 }
 
 test_F8_absolute_path_works_with_files() {
   new_validate_tree abs-files
-  mkdir -p "$TREE/tmp/worktrees/r/b"
-  : >"$TREE/tmp/worktrees/r/b/in.sh"
+  mkdir -p "$TREE/.work/worktrees/r/b"
+  : >"$TREE/.work/worktrees/r/b/in.sh"
   : >"$TREE/out.sh"
   local list="$BASE_DIR/files.list"
-  printf 'tmp/worktrees/r/b/in.sh\nout.sh\n' >"$list"
-  vl --only shell --path "$TREE/tmp/worktrees/r/b" --files "$list"
+  printf '.work/worktrees/r/b/in.sh\nout.sh\n' >"$list"
+  vl --only shell --path "$TREE/.work/worktrees/r/b" --files "$list"
   rc_is 0
-  log_has "F8 a listed file inside the target" "/work/tmp/worktrees/r/b/in.sh"
+  log_has "F8 a listed file inside the target" "/work/.work/worktrees/r/b/in.sh"
   log_lacks "F8 not one outside it" "/work/out.sh"
 }
 
 test_F8_outside_the_workspace_stays_refused() {
   new_validate_tree abs-outside
-  mkdir -p "$TREE/tmp/worktrees/r/b" "$BASE_DIR/elsewhere" "$TREE-sibling"
+  mkdir -p "$TREE/.work/worktrees/r/b" "$TREE/tmp" "$BASE_DIR/elsewhere" "$TREE-sibling"
   ln -s "$BASE_DIR/elsewhere" "$TREE/tmp/out-link"
   local bad
   for bad in "$BASE_DIR/elsewhere" "$BASE_DIR" "$TREE-sibling" "$TREE/tmp/out-link" /; do

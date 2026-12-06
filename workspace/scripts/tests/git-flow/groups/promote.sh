@@ -226,9 +226,9 @@ test_promote_qa_two_projects_and_an_unchanged_sdk() {
   eq "the tests ran on the tagged commits" "$(printf '%s\n' "$api" "$web" | sort)" "$(sort "$BASE/tests.$CURRENT.log")"
   [ ! -e "$R/tmp/flow/acme--billing-api" ]
   check "the worktree of the tests is gone" $?
-  [ ! -e "$R/tmp/work/merges/acme--billing-api/.lock" ]
+  [ ! -e "$R/.work/work/merges/acme--billing-api/.lock" ]
   check "the lock is freed" $?
-  grep -q "	tagged	done	tag=v1.1.0-rc.1 sha=$api" "$R/tmp/work/merges/acme--billing-api/promote-qa.log"
+  grep -q "	tagged	done	tag=v1.1.0-rc.1 sha=$api" "$R/.work/work/merges/acme--billing-api/promote-qa.log"
   check "the log" $?
 }
 

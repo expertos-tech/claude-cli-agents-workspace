@@ -109,6 +109,15 @@ rm -f "$ws/projects/billing-api/.env"
 run --path projects/billing-api
 [ "$rc" -eq 2 ]; ok $? "project: refused when .env is not ignored"
 
+# A work clone of .work/work/ is no core folder: it keeps its own .env, git-ignored.
+mkdir -p "$ws/.work/work/2026-11-16-login"
+git clone -q "$ws/projects/billing-api" "$ws/.work/work/2026-11-16-login/billing-api" 2>/dev/null
+printf '.env\n' >"$ws/.work/work/2026-11-16-login/billing-api/.gitignore"
+printf 'DB_URL=\n' >"$ws/.work/work/2026-11-16-login/billing-api/.env.example"
+run --path .work/work/2026-11-16-login/billing-api
+ok "$rc" "work clone: exit 0"
+[ -f "$ws/.work/work/2026-11-16-login/billing-api/.env" ]; ok $? "work clone: its own .env"
+
 # custom/ missing: a clear error, nothing created.
 fresh nocustom
 rm -rf "$ws/custom"
