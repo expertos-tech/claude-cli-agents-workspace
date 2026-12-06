@@ -49,12 +49,13 @@ Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa
 
 ## The session name
 
-`/merge` keeps the name the session has. Its end renames it with `scripts/session-rename.py`, run in the same reply right before the summary, which stays the last thing of the reply; the hook applies the name at the next prompt:
+`/merge` keeps the name the session has. Its end renames it with `scripts/session-rename.py`, run in the same reply right before the summary, which stays the last thing of the reply; the hook applies the name:
 
 | When | Command | Name |
 | --- | --- | --- |
 | step 10 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `rq-closed-<words>`, the words its `/request` used (also from a session that did not run it), else the first suggestion of its `**Session:**` line, else its file name; no request file: `closed` alone, the request of this session |
 
+- Exit 0: right after it, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
 - Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the summary, ask:
 
   ```text

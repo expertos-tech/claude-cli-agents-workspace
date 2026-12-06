@@ -7,7 +7,7 @@ model: claude-opus-5-5
 effort: high
 ---
 
-The hook `scripts/session-title.py` has already named the session `rq-<words>` from the request's `**Session:** rq-<a>-<b> | rq-<c>-<d>` line: the first suggestion no running session holds, else the second (a file without that line: its file name, as `rq-<first two words>`), with the same effect as `/rename`: say that name in the first line of the reply. The hook said both suggestions are held by other running sessions: say that another session has the same name and ask the person for a new one; with the answer, `python3 -I -B scripts/session-rename.py text '<the answer>'` (it becomes `rq-<the answer>` at the next prompt). The rest of the life of the name: "The session name" below.
+The hook `scripts/session-title.py` has already named the session `rq-<words>` from the request's `**Session:** rq-<a>-<b> | rq-<c>-<d>` line: the first suggestion no running session holds, else the second (a file without that line: its file name, as `rq-<first two words>`), with the same effect as `/rename`: say that name in the first line of the reply. The hook said both suggestions are held by other running sessions: say that another session has the same name and ask the person for a new one; with the answer, `python3 -I -B scripts/session-rename.py text '<the answer>'` (it becomes `rq-<the answer>`; at its exit 0, the rename trigger of "The session name" below). The rest of the life of the name: "The session name" below.
 
 Arguments: `$ARGUMENTS`. Resolve the file in the root checkout, never a clone, because `tmp/` and `custom/` live only there:
 
@@ -40,9 +40,9 @@ Then one question, two answers:
 
 ## The session name
 
-Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name and the hook applies it at the next prompt, over a title the person set with `/rename`:
+Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name, and the hook applies it over a title the person set with `/rename`:
 
-- Exit 0: nothing to say; the board follows.
+- Exit 0: nothing to say; the board follows. Right after it, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
 - Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the board, ask:
 
   ```text
