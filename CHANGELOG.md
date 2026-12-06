@@ -94,6 +94,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
+  what exists nowhere else (work clones, worktrees, a stopped stage's `request.md`, analyses, draft requests) moves
+  from `tmp/` to a git-ignored `.work/`, in the product and the root, by a direct path replacement, with a one-time
+  migration script for the root; `tmp/` keeps only what can be deleted at any time.
 - This changelog of the repository, next to the product's.
 - `/caw-merge`, with no parameter: the work of the session into `developer` through the suite of the difference and a
   clean-context review, writing both changelogs under `## [Unreleased]`. Every push it makes comes right after a
