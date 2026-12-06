@@ -19,7 +19,6 @@ Read that file in full and follow it as the procedure, with the sections below o
   files go to `maintainers/` of a work clone of this repository (CAW rules).
 - The role of a separate Claude project (`rules/request-writing.md` "Role"): this session drafts from the repository
   root, writing in its clone.
-- The `**Session:**` line: no product hook names the sessions here.
 
 ## Mapping
 

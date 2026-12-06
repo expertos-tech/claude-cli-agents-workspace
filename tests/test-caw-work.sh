@@ -1240,6 +1240,7 @@ check_tree() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-language.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
+  printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-session-name.py"
   # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \

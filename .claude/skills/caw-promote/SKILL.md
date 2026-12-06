@@ -26,7 +26,6 @@ keeps asking.
 - `bash scripts/aiwp-cmds.sh promote ... --test`: here the script does not run the tests; the session runs them in the
   promotion clone before its publication ("CAW rules").
 - `Published in qa <tag>` committed by path in `custom/`: here in the promotion clone, in its version commit.
-- "The session name": the hook `session-title.py` and `session-rename.py` do not run here.
 
 ## Mapping
 
@@ -43,6 +42,8 @@ keeps asking.
 | `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
 | the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
 | `rules/review.md` | `.claude/rules/review.md` |
+| the session names `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>` | `caw-release-<environment>` and `caw-closed-release-<environment>` (`caw-release-qa`, `caw-closed-release-main`): `/caw-promote` takes no project; the root's hook `tests/caw-session-name.py hook` gives the first |
+| `python3 -I -B scripts/session-rename.py closed [--suffix]` | `python3 -I -B tests/caw-session-name.py closed [--suffix]`, from the root |
 | `tmp/work/merges/<repo>/promote-<target>.log` | `tmp/work/merges/<key>/` of the root (the lock and log of `workspace/scripts/lib/flow-lock.sh`) |
 
 ## CAW rules

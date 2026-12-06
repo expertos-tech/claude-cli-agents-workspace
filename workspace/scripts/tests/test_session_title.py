@@ -130,11 +130,59 @@ class SessionTitleTests(unittest.TestCase):
         self.session('s1', 'ai-workspace-01')
         self.session('s2', 'ai-workspace-07')
         self.session('dead', 'ai-workspace-20', pid=self.dead_pid)
-        self.session('elsewhere', 'ai-workspace-30', cwd='/other/folder')
         self.session('s4', 'ai-workspace-release-acme')
         self.assertEqual(self.name('s3', source='startup'), 'ai-workspace-08')
         self.session('s3', 'ai-workspace-08')
         self.assertEqual(self.name('s5', source='fork', session_title='ai-workspace-08'), 'ai-workspace-09')
+
+    def test_a_session_opened_in_another_folder_holds_its_name_too(self):
+        """BR-6 of session-names-maintenance: a name given is never the name of another running session of the
+        machine, whatever folder it was opened in (another installed workspace, the maintenance's root or a clone)."""
+        self.session('s1', 'ai-workspace-01')
+        self.session('elsewhere', 'ai-workspace-30', cwd='/other/folder')
+        self.session('clone', 'rq-login-sso', cwd='/other/tmp/work/2026-12-06-x/claude-cli-agents-workspace')
+        self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-31')
+        self.write('custom/requests/a.md', REQUEST)
+        self.assertEqual(self.name('s2', '/request a.md'), 'rq-sso-login')
+
+    def test_another_profile_gives_its_own_names_commands_folders_and_store(self):
+        """BR-1 of session-names-maintenance: one implementation; a profile changes only the names, the commands, the
+        request folders and the store (the defaults stay those of an installed workspace)."""
+        store = os.path.join(self.root, 'main', '.history', 'session-names')
+        profile = rename.Profile(
+            numbered='caw',
+            release='caw-release',
+            closed_release='caw-closed-release',
+            commands=(('request', 'caw-request'), ('promote', 'caw-promote'), ('bugfix', 'caw-bugfix')),
+            request_places=('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp'),
+            merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
+            rename='python3 -I -B tests/caw-session-name.py',
+            store=store,
+        )
+        self.assertEqual(rename.Profile().numbered, 'ai-workspace')
+        with mock.patch.object(title.names(), 'PROFILE', profile), mock.patch.object(rename, 'PROFILE', profile):
+            self.session('w1', 'ai-workspace-05')
+            self.assertEqual(self.name('s1', source='startup'), 'caw-01')
+            self.assertTrue(os.path.isfile(os.path.join(store, 's1.json')))
+            self.assertFalse(os.path.exists(os.path.join(self.root, '.history', 'session-names', 's1.json')))
+            self.write('maintainers/requests/doing/a.md', REQUEST)
+            self.assertIsNone(self.name('s1', '/request a.md'))
+            self.assertEqual(self.name('s1', '/caw-request a.md'), 'rq-login-sso')
+            self.write('tmp/requests/b.md', '**Session:** rq-loose-one | rq-loose-two\n')
+            self.assertEqual(self.name('s2', '/caw-request b.md'), 'rq-loose-one')
+            self.assertEqual(self.name('s3', '/caw-promote qa'), 'caw-release-qa')
+            self.assertEqual(self.rename_as('s3', 'closed'), 0)
+            self.assertEqual(self.state('s3')['wanted'], 'caw-closed-release-qa')
+            self.assertEqual(self.name('s4', '/caw-bugfix main The login fails on Safari'), 'fix-login-fails')
+            self.assertIsNone(self.name('s4', '/promote qa', session_title='fix-login-fails'))
+            self.session('x1', 'rq-loose-one')
+            self.session('x2', 'rq-loose-two')
+            output = self.fire('s6', '/caw-request b.md')['hookSpecificOutput']
+            self.assertIn("`python3 -I -B tests/caw-session-name.py text --kind rq '<the answer>'`",
+                          output['additionalContext'])  # fmt: skip
+            self.write('maintainers/requests/qa/c.md', '**Session:** rq-merged-one | rq-merged-two\n')
+            self.assertEqual(self.rename_as('s6', 'closed', '--request', 'c.md'), 0)
+            self.assertEqual(self.state('s6')['wanted'], 'rq-closed-merged-one')
 
     def test_the_number_has_three_digits_after_99(self):
         self.session('s1', 'ai-workspace-99')

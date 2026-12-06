@@ -8,7 +8,11 @@ ai-workspace-NN for a session that runs no request, rq-<words> for /request, rq-
 rq-closed-<words> at the end of /merge, ai-workspace-release-<project> and ai-workspace-closed-release-<project> for
 a release, fix-<words>, fix-done-<words> and fix-closed-<words> for a fix of qa or main (/bugfix; the commands that
 start them register in LIFE_COMMANDS of session-title.py). A name the workspace gives is never the name of another
-running session.
+running session of the machine.
+These are the names and places of an installed workspace, the defaults of Profile (PROFILE). The maintenance of the
+product's repository runs this same code with a profile of its own (caw-NN, caw-release-<environment>, its
+/caw-request, /caw-promote and /caw-bugfix, its maintainers/requests/, one store at its main root), set by its
+tests/caw-session-name.py before the first call.
 
 Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs):
   done                      <kind>-done-<words> of the request this session runs (rq- or fix-; a release session:
@@ -34,8 +38,8 @@ The store, shared with the hook: one file per session id in the git-ignored .his
 "words": the words of that life, with the suffix its name took (none yet while every suggestion of its request is
 held and the person has not given a name), "request": the file name of its request, "time": the last write}), written
 under the lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions
-(one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: the ones opened at the workspace root
-with a live process), plus the names of this store for the sessions the registry does not show yet (written in the
+(one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: every one with a live process, opened
+in any folder), plus the names of this store for the sessions the registry does not show yet (written in the
 last two minutes; with no registry at all, in the last 12 hours).
 
 Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, the store not writable),
@@ -45,6 +49,7 @@ Usage: python3 -I -B scripts/session-rename.py done|closed [--request <file>] [-
 
 import argparse
 import contextlib
+import dataclasses
 import fcntl
 import glob
 import json
@@ -52,17 +57,51 @@ import os
 import re
 import sys
 import time
+import typing
 import unicodedata
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The workspace: always the folder above scripts/ (the tests give main another root, never the command line).
 ROOT = os.path.dirname(HERE)
+
+
+@dataclasses.dataclass(frozen=True)
+class Profile:
+    """The names and the places of the side that names its sessions. One implementation serves an installed workspace
+    (the defaults, PROFILE) and the maintenance of the product's repository, which loads these modules and sets its own
+    profile (its tests/caw-session-name.py); only these values differ between them.
+    numbered: <numbered>-NN for a session that runs no request; release, closed_release: <release>-<words> while a
+    release runs, <closed_release>-<words> at its end; commands: (role, slash command) of the commands that name a
+    session (request, promote, bugfix); request_places: the folders, relative to the root, where /request looks up a
+    bare file name, in order; merged_places: the same for closed --request (glob patterns allowed); rename: the command
+    the hook tells the model to run for a new name; store: the folder of the store, an absolute path (None: the
+    .history/session-names/ of the root)."""
+
+    numbered: str = 'ai-workspace'
+    release: str = 'ai-workspace-release'
+    closed_release: str = 'ai-workspace-closed-release'
+    commands: tuple = (('request', 'request'), ('promote', 'promote'), ('bugfix', 'bugfix'))
+    request_places: tuple = ('custom/requests', 'custom/requests/doing')
+    merged_places: tuple = ('custom/requests', 'custom/requests/doing', 'custom/requests/qa/*')
+    rename: str = 'python3 -I -B scripts/session-rename.py'
+    store: typing.Optional[str] = None
+
+    def command(self, role):
+        """Returns the slash command (without its /) of a role: request, promote or bugfix."""
+        return dict(self.commands).get(role, role)
+
+    def numbered_pattern(self):
+        """Returns the pattern of a numbered name, <numbered>-NN, its number the first group."""
+        return re.compile(re.escape(self.numbered) + r'-([0-9]+)')
+
+
+# The profile in use: an installed workspace's, unless the maintenance sets its own before the first call.
+PROFILE = Profile()
 # A name the workspace gives: lowercase kebab, never longer than this.
 NAME = re.compile(r'[a-z0-9]+(?:-[a-z0-9]+)*')
 MAX_NAME = 80
 # The words of a name: at most this long, cut at a word.
 MAX_WORDS = 60
-NUMBERED = re.compile(r'ai-workspace-([0-9]+)')
 # The wanted name of a session after /clear: the next ai-workspace-NN, computed when the hook applies it.
 NUMBERED_WANTED = '#numbered'
 KINDS = ('rq', 'fix', 'release')
@@ -100,13 +139,13 @@ def pid_alive(pid):
     return True
 
 
-def active_sessions(root):
-    """Returns {session id: name} of the running Claude Code sessions opened in the workspace, or None when the
-    registry cannot be read."""
+def active_sessions():
+    """Returns {session id: name} of the running Claude Code sessions of the machine, whatever folder each one was
+    opened in (another installed workspace, the maintenance's root or a work clone, any other folder), so a name given
+    is never the name of another running session; None when the registry cannot be read."""
     folder = registry_folder()
     if not os.path.isdir(folder):
         return None
-    base = os.path.realpath(root)
     sessions = {}
     for entry in os.listdir(folder):
         if not entry.endswith('.json'):
@@ -117,8 +156,6 @@ def active_sessions(root):
         except (OSError, ValueError):
             continue
         if not isinstance(info, dict) or not pid_alive(info.get('pid')):
-            continue
-        if os.path.realpath(str(info.get('cwd') or '')) != base:
             continue
         sessions[str(info.get('sessionId') or '')] = str(info.get('name') or '')
     return sessions
@@ -135,8 +172,9 @@ def valid_name(name):
 
 
 def store_folder(root):
-    """Returns the folder of the store: .history/session-names/ of the workspace."""
-    return os.path.join(root, '.history', 'session-names')
+    """Returns the folder of the store: the one of the profile in use (PROFILE.store), else .history/session-names/
+    of the workspace."""
+    return PROFILE.store or os.path.join(root, '.history', 'session-names')
 
 
 @contextlib.contextmanager
@@ -216,10 +254,10 @@ def all_states(root):
 
 
 def running_names(root, session_id, active=None):
-    """Returns the names held by the other running sessions of the workspace: their names in the registry, plus the
+    """Returns the names held by the other running sessions of the machine: their names in the registry, plus the
     names (applied or wanted) of the store for the sessions in the registry or written in the last GRACE_SECONDS
     (with no registry: CLAIM_TTL_SECONDS). active: the registry already read, else it is read here."""
-    active = active_sessions(root) if active is None else active
+    active = active_sessions() if active is None else active
     now = time.time()
     names = {name for key, name in (active or {}).items() if key != session_id and name}
     for key, state in all_states(root).items():
@@ -244,11 +282,13 @@ def forget_ended(root, active):
 
 
 def numbered_name(taken, previous=()):
-    """Returns ai-workspace-NN: NN one more than the highest among the names taken and the names this session had
-    before (previous: one name or several), so a /clear never gives back the same one; two digits, three after 99."""
+    """Returns <numbered>-NN of the profile (ai-workspace-NN in an installed workspace): NN one more than the highest
+    among the names taken and the names this session had before (previous: one name or several), so a /clear never
+    gives back the same one; two digits, three after 99."""
     previous = [previous] if isinstance(previous, str) else [name for name in previous or () if name]
-    numbers = {int(found.group(1)) for found in map(NUMBERED.fullmatch, [*taken, *previous]) if found}
-    return f'ai-workspace-{max(numbers, default=0) + 1:02d}'
+    numbered = PROFILE.numbered_pattern()
+    numbers = {int(found.group(1)) for found in map(numbered.fullmatch, [*taken, *previous]) if found}
+    return f'{PROFILE.numbered}-{max(numbers, default=0) + 1:02d}'
 
 
 def with_suffix(name, taken):
@@ -332,10 +372,10 @@ def description_suggestions(text):
 
 
 def end_name(stage, kind, words):
-    """Returns the name of the end of a life: <kind>-<stage>-<words> (done or closed), or
-    ai-workspace-closed-release-<project> for a release."""
+    """Returns the name of the end of a life: <kind>-<stage>-<words> (done or closed), or <closed_release>-<words> of
+    the profile for a release (ai-workspace-closed-release-<project> in an installed workspace)."""
     if kind == 'release':
-        return f'ai-workspace-closed-release-{words}'
+        return f'{PROFILE.closed_release}-{words}'
     return f'{kind}-{stage}-{words}'
 
 
@@ -373,15 +413,16 @@ def read_text(path):
 
 
 def request_path(root, argument):
-    """Returns the file of a request named by --request: a path from the root (inside it), or a bare name found in
-    custom/requests/, custom/requests/doing/ or custom/requests/qa/<project>/; None when there is none."""
+    """Returns the file of a request named by --request: a path from the root (inside it), or a bare name found in the
+    merged_places of the profile, in order (in an installed workspace custom/requests/, custom/requests/doing/, then
+    custom/requests/qa/<project>/); None when there is none."""
     base = os.path.realpath(root)
     if '/' in argument:
         path = os.path.realpath(os.path.join(root, argument))
         return path if path.startswith(base + os.sep) and os.path.isfile(path) else None
-    requests = os.path.join(root, 'custom', 'requests')
-    places = [os.path.join(requests, argument), os.path.join(requests, 'doing', argument)]
-    places += sorted(glob.glob(os.path.join(glob.escape(requests), 'qa', '*', glob.escape(argument))))
+    places = []
+    for place in PROFILE.merged_places:
+        places += sorted(glob.glob(os.path.join(glob.escape(root), place, glob.escape(argument))))
     return next((place for place in places if os.path.isfile(place)), None)
 
 

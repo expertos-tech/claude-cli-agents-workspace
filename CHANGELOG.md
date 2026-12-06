@@ -87,8 +87,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (`scripts/qa-copy.py`); `sonar.sh check`; screen checks only on a local browser; `aiwp update` renames
   `implementer` and `test-engineer`.
 - Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
-  `/promote` and `/bugfix` sessions), never one another open session holds; `/rename-workspace`; the request's
-  `**Session:**` line.
+  `/promote` and `/bugfix` sessions), never one another open session of the machine holds, in any folder;
+  `/rename-workspace`; the request's `**Session:**` line. The names, commands and request folders are a profile of
+  `session-rename.py`, so the maintenance runs the same code.
 - Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
   their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
@@ -310,6 +311,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
   the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
   and `maintainers/plans/session-names.md` notes the lifted exclusion.
+- Session names in the maintenance: `tests/caw-session-name.py`, a hook of the root at every session start and
+  prompt, runs the product's naming with this repository's profile: `caw-NN` for a session at the root or in a work
+  clone, `rq-<words>` of `/caw-request`, `rq-done-` at its closing board and `rq-closed-` at `/caw-merge`,
+  `caw-release-<environment>` and `caw-closed-release-<environment>` of `/caw-promote`, `fix-`, `fix-done-` and
+  `fix-closed-` of `/caw-bugfix`; one store at the root's `.history/session-names/` for the root and its clones; only
+  the names, never the product hook's orders or project warnings. The `caw-` skills run its `done`, `closed` and
+  `text` (allowed with no prompt), `/caw-new-request` writes the `**Session:**` line, and its suite runs in
+  `tests/check.sh`.
 
 ### Changed
 

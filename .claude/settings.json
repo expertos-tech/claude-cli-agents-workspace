@@ -40,6 +40,11 @@
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py\" context",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py\" hook",
+            "timeout": 10
           }
         ]
       }
@@ -88,6 +93,11 @@
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py\" remind",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py\" hook",
+            "timeout": 10
           }
         ]
       }
@@ -96,7 +106,10 @@
   "permissions": {
     "allow": [
       "Edit(/tmp/work/**)",
-      "Bash(bash tests/caw-work.sh *)"
+      "Bash(bash tests/caw-work.sh *)",
+      "Bash(python3 -I -B tests/caw-session-name.py done*)",
+      "Bash(python3 -I -B tests/caw-session-name.py closed*)",
+      "Bash(python3 -I -B tests/caw-session-name.py text *)"
     ],
     "deny": [
       "Read(.env)",
