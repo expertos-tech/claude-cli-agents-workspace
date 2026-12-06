@@ -33,7 +33,10 @@ Runs the gate of the repository, from any cwd:
      and that .claude/settings.json registers it;
      caw-ask-question-format: tests/test-caw-ask-question-format.py, the scenarios of tests/caw-ask-question-format.py
      (the once-per-clone choice of root or global for the decision format of AskUserQuestion) on throwaway folders,
-     never the real user settings, and that .claude/settings.json registers its three moments.
+     never the real user settings, and that .claude/settings.json registers its three moments;
+     caw-session-name: tests/test-caw-session-name.py, the scenarios of tests/caw-session-name.py (the session names
+     of the maintenance, the product's naming with this repository's profile) on throwaway copies of a root and a
+     clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename.
   4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under tmp/work/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
@@ -173,6 +176,14 @@ maintenance_suites() {
     printf '%s\n' "$format_out"
     echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
       "(python3 -I -B tests/test-caw-ask-question-format.py)"
+    failed=1
+  fi
+  if names_out="$(python3 -I -B "$repo/tests/test-caw-session-name.py" 2>&1)"; then
+    echo "PASS caw-session-name"
+  else
+    printf '%s\n' "$names_out"
+    echo "FAIL caw-session-name: the scenarios of tests/caw-session-name.py above failed" \
+      "(python3 -I -B tests/test-caw-session-name.py)"
     failed=1
   fi
   if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then
