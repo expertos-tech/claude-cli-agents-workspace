@@ -7,13 +7,15 @@ substitution, ssh, heredocs), and it refuses a commit that carries a local secre
 In an installed workspace it refuses chmod, chown, chgrp, git init and git clone that reach the read-only core, and
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
-running scripts/session-title.py. It asks before deleting, moving or emptying Grafana's data (tools/observability/
-.data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard): a command that changes
-an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's network configuration
-(the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and dockerd, are free),
+running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull
+that skip the hooks, and, in a clone of tmp/work/, a git command that would move a permanent branch or a tag. It asks
+before deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this
+machine's network (BR-8 of docker-network-guard): a command that changes an interface, a route, the firewall, DNS or
+the network service, or writes the files of Docker's network configuration (the commands of the Docker engine itself,
+systemctl/service of docker or containerd, colima and dockerd, are free),
 and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
 while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
-aiwp-cmds.sh deploy, checkpoint, developer --create and gate --untested it prints a WARNING and makes no
+aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create and gate --untested it prints a WARNING and makes no
 permission decision. What it cannot read, it asks about. A line it would ask about that holds other
 top-level commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a
 leading cd or assignment travels with it.
@@ -31,6 +33,7 @@ Usage: python3 -I -B guard-bash.py <workspace-root>
 
 import fnmatch
 import glob
+import importlib.util
 import itertools
 import json
 import os
@@ -40,6 +43,14 @@ import signal
 import subprocess
 import sys
 import tempfile
+
+# The flow guard (git-flow stage 2b): the hooks a git command skips, and the moves of a permanent branch or a tag in a
+# clone. Its logic lives in guard_flow.py, next to this file (the same release).
+_FLOW_SPEC = importlib.util.spec_from_file_location(
+    'guard_flow', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'guard_flow.py')
+)
+FLOW = importlib.util.module_from_spec(_FLOW_SPEC)
+_FLOW_SPEC.loader.exec_module(FLOW)
 
 ASSIGNMENT = re.compile(r'[A-Za-z_][A-Za-z0-9_]*=')
 VARIABLE = re.compile(r'\$(?:\{([A-Za-z_]\w*)\}|([A-Za-z_]\w*))')
@@ -111,11 +122,6 @@ BRANCH_VALUE_OPTIONS = {'--sort', '--format', '--contains', '--no-contains', '--
 TAG_VALUE_OPTIONS = BRANCH_VALUE_OPTIONS | {
     '-m', '--message', '-F', '--file', '-u', '--local-user', '--cleanup', '--trailer',
 }  # fmt: skip
-COMMIT_VALUE_OPTIONS = {
-    '-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '--fixup', '--squash',
-    '--author', '--date', '-t', '--template', '--cleanup', '--pathspec-from-file', '--trailer',
-}  # fmt: skip
-COMMIT_ATTACHED_OPTIONS = {'-u', '-S'}
 DOCKER_VALUE_OPTIONS = {'--context', '-c', '--config', '-H', '--host', '-l', '--log-level'}
 COMPOSE_VALUE_OPTIONS = {
     '-f', '--file', '-p', '--project-name', '--profile', '--env-file', '--project-directory', '--ansi', '--progress',
@@ -716,31 +722,8 @@ def repo_folder(parts, cwd):
     return base
 
 
-def commit_options(args):
-    """Returns (the option names of a git commit, its pathspecs), skipping the values of -m, -F and the like."""
-    flags, paths, i = set(), [], 0
-    while i < len(args):
-        word = args[i]
-        if word == '--':
-            paths.extend(args[i + 1 :])
-            break
-        if word.startswith('--'):
-            name, _, attached = word.partition('=')
-            flags.add(name)
-            i += 2 if name in COMMIT_VALUE_OPTIONS and not attached else 1
-        elif word.startswith('-') and len(word) > 1:
-            i += 1
-            for position, letter in enumerate(word[1:], start=2):
-                flags.add('-' + letter)
-                if '-' + letter in COMMIT_ATTACHED_OPTIONS:
-                    break
-                if '-' + letter in COMMIT_VALUE_OPTIONS:
-                    i += 0 if word[position:] else 1
-                    break
-        else:
-            paths.append(word)
-            i += 1
-    return flags, paths
+# (the option names of a git commit, its pathspecs): one reader, shared with the flow guard.
+commit_options = FLOW.commit_options
 
 
 def exists_in(folder, name):
@@ -813,7 +796,7 @@ GATE_HINT = (
 TARGET_SUBS = {'push', 'fetch', 'pull', 'clone', 'init', 'remote', 'worktree', 'submodule', 'config', 'bundle'}
 TF_CHANGES = {'apply', 'destroy', 'import', 'taint', 'untaint', 'force-unlock', 'refresh', 'test'}
 TF_STATE_CHANGES = {'rm', 'mv', 'push', 'replace-provider'}
-AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh')
+AIWP_SCRIPTS = ('aiwp-cmds.sh', 'aiwp-gate.sh', 'aiwp-flow.sh')
 DATA_FILE = re.compile(r'(^|/)\.data(/|$)|\.(db|sqlite3?|mdf|ldf)$')
 
 
@@ -911,11 +894,9 @@ def git_verdict(parts, folder, root, run, start=None):
         )
     if not sub or HELP_OPTIONS & set(args) or '-h' in args:
         return None
-    if sub == 'push' and any(len(a) >= 6 and '--no-verify'.startswith(a) for a in args):
-        return (
-            'deny',
-            'git push --no-verify skips the secret scan the clone runs before each push. Run it without that flag',
-        )
+    skipped = FLOW.skips_hooks(sub, args)
+    if skipped:
+        return 'deny', skipped
     if git_reads(sub, args):
         return None
     # The repo git writes: the one --git-dir or GIT_DIR names, else the one it finds from where it runs; the files it
@@ -982,37 +963,18 @@ def warning(seen, why, action):
 
 
 def aiwp_verdict(argv):
-    """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (release, the hotfix
-    commands, apply --apply, close --discard), ('warn', warning) for the ones that are no hard rule and run with no
-    question from this hook (deploy, checkpoint, developer --create, gate --untested), or None."""
+    """Returns ('ask', reason) for the commands of scripts/aiwp-cmds.sh that the human confirms (apply --apply, close
+    --discard), ('warn', warning) for the ones that are no hard rule and run with no question from this hook (deploy,
+    checkpoint, developer --create, qa --create, gate --untested), or None. The steps of the flow (promote, bugfix) ask
+    nothing (git-flow BR-8): they run under the person's order (/promote, /bugfix) and the locks of the flow."""
     words = argv[1:]
     sub = words[0] if words else ''
-    if sub == 'release':
-        return 'ask', (
-            'aiwp-cmds.sh release takes developer into main and pushes main to the remote; with --tag it also creates '
-            'and pushes a release tag'
-        )
     if sub == 'deploy':
         return 'warn', warning(
             'aiwp-cmds.sh deploy',
             'it updates the final stack of a project, the one the person uses, from a branch',
             'expected only after /docker-deploy; not asked: bash scripts/aiwp-cmds.sh rollback <repo> returns to the '
             'images before it',
-        )
-    if sub == 'hotfix':
-        return 'ask', (
-            'aiwp-cmds.sh hotfix moves production: it pushes the checked fix to main of the remote (with '
-            '--pr-if-refused it may open a pull request into main instead); confirm only after the review with no '
-            "BLOCKER and the human's OK"
-        )
-    if sub == 'hotfix-tag':
-        return (
-            'ask',
-            'aiwp-cmds.sh hotfix-tag creates and pushes a release tag on main; only when the human says publish',
-        )
-    if sub == 'hotfix-down':
-        return 'ask', (
-            'aiwp-cmds.sh hotfix-down writes developer of the project: it merges main into developer and pushes it'
         )
     if sub == 'checkpoint':
         return 'warn', warning(
@@ -1032,6 +994,12 @@ def aiwp_verdict(argv):
             'it creates the developer branch on the remote of the project',
             'expected only during /normalize-projects; a project that should not have developer: say so before its '
             'merge',
+        )
+    if sub == 'qa' and '--create' in words:
+        return 'warn', warning(
+            'aiwp-cmds.sh qa --create',
+            'it creates the qa branch on the remote of the project, where the adoption of the git flow puts it',
+            'expected only during /normalize-projects, after you confirmed where qa lands; main never moves',
         )
     if sub == 'apply' and '--apply' in words:
         return 'ask', 'aiwp-cmds.sh apply --apply applies the Terraform plan to the cloud; check the plan shown'
@@ -2563,11 +2531,77 @@ def runs_order_script(entry, root, alone=False):
     return name not in READERS or not alone or bool(entry['redirects'])
 
 
+# git-flow stage 2b: what a session never writes in a clone of tmp/work/, the files its hooks and their settings live
+# in; and git's own programs run by their file (git-send-pack), which the flow guard reads only as git <sub>.
+CLONE_GIT_FILES = (os.path.join('.git', 'hooks'), os.path.join('.git', 'config'))
+CLONE_GIT_REASON = (
+    'Refused: this line writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/, '
+    '.git/config), which hold the commit lock of the git flow and the scans before each push; only bash '
+    'scripts/aiwp-cmds.sh open writes them. Change the files of the clone and commit them.'
+)
+DASHED_GIT = {
+    'send-pack', 'http-push', 'receive-pack', 'update-ref', 'fast-import', 'push', 'for-each-repo', 'subtree', 'tag',
+    'branch', 'commit', 'merge', 'reset', 'rebase', 'fetch', 'pull', 'am', 'cherry-pick', 'revert', 'filter-branch',
+    'symbolic-ref', 'fetch-pack', 'http-fetch', 'config', 'checkout', 'switch', 'worktree',
+}  # fmt: skip
+DASHED_REASON = (
+    'Refused: {name} is git {sub} run by its own program file, which the checks of the git flow do not read; run it '
+    'as git {sub}.'
+)
+
+
+def dashed_git(entry):
+    """The (program, subcommand) of git's own program run by its file (git-send-pack, git-remote-http), or None."""
+    name = os.path.basename(entry['argv'][0])
+    sub = name[len('git-') :] if name.startswith('git-') else ''
+    return (name, sub) if sub in DASHED_GIT or sub.startswith('remote-') else None
+
+
+def clone_git_hit(entry, root):
+    """True when one command writes, moves or deletes the hooks or the configuration of a clone (CLONE_GIT_FILES), by
+    a path it names (read from its folder, links resolved; a wildcard that may match them included), a redirection, the
+    files xargs hands it, or interpreter code: any command but a reader and a git read counts as writing what it names.
+    Naming the clone's folder itself, or one above it, is not: the clone may go whole."""
+    argv, folder = entry['argv'], entry['folder']
+    name = os.path.basename(argv[0])
+    if entry['remote']:
+        return False
+    if name == 'git':
+        parts = git_parts(argv, entry['env'])
+        if git_reads(parts['sub'], parts['args']):
+            return False
+    found = touches(argv, entry['redirects'])
+    if entry['wrappers'] & {'xargs', 'parallel'} and (found or name in DELETERS | PLACERS | {'rm'}):
+        found += [('remove', word, ()) for word in fed_words(entry)]
+    if name not in READERS and not (name == 'find' and not any(a in FIND_WRITES for a in argv)):
+        for word in argv[1:]:
+            found += [('write', piece, ()) for piece in (word, word.partition('=')[2], word[2:]) if piece]
+    found += [('write', token, ()) for token in code_tokens(argv) if token]
+    for mode, word, sources in found:
+        place = word_place(word, folder, root, entry.get('vars'))
+        clone = clone_of(root, place[0]) if place else None
+        if clone is None:
+            continue
+        git_dir = os.path.join(clone, '.git')
+        if place[1] is None and place[0] != git_dir and not strictly_under(place[0], git_dir):
+            continue
+        if any(reaches_path(place, os.path.join(clone, files), mode, sources) for files in CLONE_GIT_FILES):
+            return True
+    return False
+
+
 def protection_verdict(entry, root, alone=False):
     """Returns ('deny', reason) for a command that gets around the person's merge order (BR-13): it changes the
-    session's variables, writes .history/merge-orders/ or runs the hook that writes it; ('ask', reason) for one that
-    deletes, moves or empties Grafana's data (BR-9), wherever it runs and whatever the rest of the line is; else
-    None. alone: the command is the only one of the line."""
+    session's variables, writes .history/merge-orders/ or runs the hook that writes it; for one that gets around the
+    locks of the git flow (stage 2b): git's own program run by its file (git-send-pack), or a write of the hooks or
+    the configuration of a clone (clone_git_hit); ('ask', reason) for one that deletes, moves or empties Grafana's data
+    (BR-9), wherever it runs and whatever the rest of the line is; else None. alone: the command is the only one of
+    the line."""
+    dashed = dashed_git(entry)
+    if dashed:
+        return 'deny', DASHED_REASON.format(name=dashed[0], sub=dashed[1])
+    if clone_git_hit(entry, root):
+        return 'deny', CLONE_GIT_REASON
     if session_change(entry):
         return 'deny', SESSION_REASON
     if runs_order_script(entry, root, alone):
@@ -3521,17 +3555,34 @@ def emit_warnings(warnings):
     print(json.dumps({'systemMessage': '\n'.join(warnings)}))
 
 
+def flow_verdict(parts, folder, root, run, switched):
+    """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of tmp/work/
+    (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier on the line
+    moved HEAD to, so a later merge or commit of the same line is judged on it."""
+    if folder is None or repo_kind(run, root, folder) != 'clone':
+        return None
+    key = os.path.normpath(folder)
+    reader = FLOW.GitReader(['git', '-C', folder], folder, run, switched.get(key))
+    reason = FLOW.verdict(parts['sub'], parts['args'], reader, line=True)
+    moved = FLOW.switched_to(parts['sub'], parts['args'])
+    if moved:
+        switched[key] = moved
+    return ('deny', 'Refused: ' + reason.rstrip('.') + '.') if reason else None
+
+
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
-    or in the core, Terraform that changes the cloud, git push --no-verify, a commit with a local secret file or a
-    secret, chmod, chown, chgrp, git init or git clone in the read-only core of an installed workspace, aiwp update,
-    rollback and repair; a line that gets around the person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID
-    changed, .history/merge-orders/ written, scripts/session-title.py run); a change to this machine's network or to
+    or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
+    commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of tmp/work/, a git
+    command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone in
+    the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
+    person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
+    scripts/session-title.py run); a change to this machine's network or to
     its configuration files, and a Docker network created while scripts/docker-network.py check reports a conflict
     (network_verdict; the check runs once, only for a line that creates one, and asks when it gives no answer in
     time). Asks: deleting a database (but in the
-    task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh release, hotfix, hotfix-tag,
-    hotfix-down, apply --apply and close --discard; a line that would ask and holds other top-level commands too is
+    task's own Docker group), deleting, moving or emptying Grafana's data, aiwp-cmds.sh apply --apply and close
+    --discard; a line that would ask and holds other top-level commands too is
     denied instead, with "Run it alone:", so the question shows only what it asks about (a cd, pushd, popd or an
     assignment travels with the asked command). Warns, with no permission decision: aiwp-cmds.sh deploy, checkpoint,
     developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and
@@ -3550,6 +3601,7 @@ def decide(data, root, run=subprocess.run):
         if GUARDED_WORD.search(command):
             emit('ask', UNREADABLE + '. Confirm.')
         return
+    switched = {}
     asks, asked, staging, created, warnings = [], set(), [], [], []
     core = CoreGuard(root, cwd, run, entries)
     docker = DockerGroups(root, run)
@@ -3577,6 +3629,8 @@ def decide(data, root, run=subprocess.run):
                 unknown = entry['folder'] is None or '$' in parts['folder'] + parts['git_dir'] + parts['work_tree']
                 start = None if unknown else os.path.join(entry['folder'], parts['folder'])
                 verdict = git_verdict(parts, folder, root, run, start) or mine
+                if verdict is None and not (unknown or parts['hidden']):
+                    verdict = flow_verdict(parts, folder, root, run, switched)
                 if verdict is None and parts['sub'] == 'commit' and not parts['hidden']:
                     if repo_kind(run, root, folder) == 'custom':
                         verdict = commit_decision(parts, folder, root, run, staging, created)

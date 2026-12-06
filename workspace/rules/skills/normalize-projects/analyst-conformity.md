@@ -16,7 +16,8 @@ and "Language", `rules/docs.md` and `rules/quality.md` of the workspace, which y
   how to run it, and has a "How to test" section with the full test command.
 - Documentation: what exists (overview, architecture, setup and run, configuration, tests, deployment, operations),
   what is wrong against the code, what is missing.
-- Branches: `developer` and `main` on the remote; the default branch.
+- Branches: `developer`, `qa` and `main` on the remote; the default branch; tags or branches that show what runs in a
+  QA environment (candidate tags, environment tags, release branches), named for the adoption of `qa`.
 - Local secret files: `.env` and similar ignored by git or tracked (tracked: a security alert, reported only).
 - Tests: present or not (gaps are reported only, never written).
 - Language of code, identifiers and messages (English recommended, not required).

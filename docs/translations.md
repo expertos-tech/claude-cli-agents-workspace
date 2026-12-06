@@ -36,8 +36,8 @@ Recompute it after the last edit of the English file (`sha256sum <path>`).
 
 ## When
 
-Translations are brought up to date once per release, by one agent with effort medium, for every pending one
-(`/caw-merge --main`). Between releases a change to an English document leaves its translations pending.
+Translations are brought up to date once per cycle, by one agent with effort medium, for every pending one
+(`/caw-promote qa`). Between promotions a change to an English document leaves its translations pending.
 
 ## Language links
 
@@ -53,4 +53,4 @@ translation.
 
 The suite has an `i18n` step. With `--i18n-pending`, the mode of every merge into `developer`, it lists each missing,
 stale (hash differs) or orphan translation (one whose English source does not exist) as `pending:` and passes. Without
-it, the strict mode of the release, each of them fails the suite.
+it, the strict mode of `/caw-promote main`, each of them fails the suite.

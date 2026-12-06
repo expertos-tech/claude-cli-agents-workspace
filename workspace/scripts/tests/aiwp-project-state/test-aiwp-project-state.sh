@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests of scripts/aiwp-project-state.sh in a throwaway workspace: projects with and without the marker, on developer,
-# main or with no commit, POCs, the workspace's own repository, and the migrations that make a project out of date.
+# main or with no commit, POCs, the workspace's own repository, the migrations that make a project out of date, and a
+# way down pending in the chain main -> qa -> developer.
 # Run: bash scripts/tests/aiwp-project-state/test-aiwp-project-state.sh [--only <test_name>]
 # shellcheck disable=SC2319  # check takes the status of the test right before it, on purpose
 set -uo pipefail
@@ -36,7 +37,7 @@ fixture() {
   rm -rf "$R"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations" "$R/custom/pocs"
   cp "$SCRIPTS/aiwp-project-state.sh" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
   printf '%s\n' "$1" >"$R/VERSION"
   local v
   for v in $2; do printf '# %s\n' "$v" >"$R/migrations/$v.md"; done
@@ -231,43 +232,70 @@ test_repos_inside_repos_are_listed_at_their_depth() {
   rc_is 1
 }
 
-test_a_hotfix_on_main_not_merged_into_developer() {
+# Field 11 (hotfix) is always "-"; field 12 (down) says whether a way down waits in the chain main -> qa -> developer.
+test_a_way_down_pending_in_the_chain() {
   fixture 0.1.0 0.1.0
   project app "$(printf '%s 0.1.0 -->' "$MARK")"
+  local d="$R/projects/app"
+  # main and developer, no qa yet: main must be in developer.
   state --porcelain app
-  has "$(printf '\tdeveloper\tyes\tdeveloper\tno')"
-  hasnt "hotfix pending"
+  has "$(printf '\tdeveloper\tyes\tdeveloper\t-\tno')"
+  case "$OUT" in *"$(printf '\tno')") check "down is the last field" 0 ;; *) check "down is the last field" 1 ;; esac
+  hasnt "way down pending"
   # No remote: the local branches count.
-  git -C "$R/projects/app" commit -q --allow-empty -m "unreleased work"
+  git -C "$d" commit -q --allow-empty -m "unreleased work"
   state app
-  hasnt "hotfix pending"
-  git -C "$R/projects/app" switch -q main
-  git -C "$R/projects/app" commit -q --allow-empty -m "hotfix"
-  git -C "$R/projects/app" switch -q developer
+  hasnt "way down pending"
+  git -C "$d" switch -q main
+  git -C "$d" commit -q --allow-empty -m "fix of production"
+  git -C "$d" switch -q developer
   state app
   rc_is 0
-  has "projects/app: up to date (marker 0.1.0, workspace 0.1.0); developer exists; checkout on developer; hotfix pending: main is not merged into developer (merge it down before any /merge into developer or release)"
+  has "projects/app: up to date (marker 0.1.0, workspace 0.1.0); developer exists; checkout on developer; way down pending: main is not merged into developer (the fix goes down the chain main -> qa -> developer)"
+  hasnt "hotfix"
   state --porcelain app
-  has "$(printf '\tdeveloper\tyes\tdeveloper\tyes')"
+  has "$(printf '\tdeveloper\tyes\tdeveloper\t-\tyes')"
+  # The three branches: main must be in qa, and qa in developer; each pair is named.
+  git -C "$d" branch qa main~1
+  state app
+  has "way down pending: main is not merged into qa ("
+  hasnt "qa is not merged"
+  git -C "$d" branch -f qa main
+  state app
+  has "way down pending: qa is not merged into developer ("
+  hasnt "main is not merged"
+  git -C "$d" merge -q --no-edit qa
+  state --porcelain app
+  has "$(printf '\tdeveloper\t-\tno')"
+  hasnt "way down pending"
   # A remote: its tracking refs count, as they are (never fetched here), over the local branches.
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
-  git -C "$R/projects/app" remote add origin "$BASE/remote.$CURRENT.git"
-  git -C "$R/projects/app" push -q origin main developer
-  git -C "$R/projects/app" merge -q --no-edit main
+  git -C "$d" remote add origin "$BASE/remote.$CURRENT.git"
+  git -C "$d" push -q origin main qa developer
+  git -C "$d" switch -q qa
+  git -C "$d" commit -q --allow-empty -m "fix of qa"
+  git -C "$d" switch -q developer
+  git -C "$d" merge -q --no-edit qa
   state --porcelain app
-  has "$(printf '\tdeveloper\tyes\tdeveloper\tyes')"
-  git -C "$R/projects/app" push -q origin developer
+  has "$(printf '\t-\tno')"
+  git -C "$d" push -q origin qa
   state --porcelain app
-  has "$(printf '\tdeveloper\tyes\tdeveloper\tno')"
-  # Without developer, or for a POC: no field to judge.
-  git -C "$R/projects/app" switch -q main
-  git -C "$R/projects/app" branch -q -D developer
-  git -C "$R/projects/app" update-ref -d refs/remotes/origin/developer
+  has "$(printf '\t-\tyes')"
+  state app
+  has "way down pending: qa is not merged into developer"
+  git -C "$d" push -q origin developer
   state --porcelain app
-  has "$(printf '\tmain\tno\tmain\t-')"
+  has "$(printf '\t-\tno')"
+  # Only one of the three, or a POC: nothing to judge.
+  git -C "$d" switch -q main
+  git -C "$d" branch -q -D developer qa
+  git -C "$d" update-ref -d refs/remotes/origin/developer
+  git -C "$d" update-ref -d refs/remotes/origin/qa
+  state --porcelain app
+  has "$(printf '\tmain\tno\tmain\t-\t-')"
   mkdir -p "$R/custom/pocs/cache-test"
   state --porcelain pocs/cache-test
-  has "$(printf '\tfile\t-\t-\t-')"
+  has "$(printf '\tfile\t-\t-\t-\t-')"
 }
 
 test_usage_and_a_broken_version() {
@@ -292,12 +320,12 @@ test_it_never_writes() {
   state
   state --porcelain app
   git -C "$R/projects/app" switch -q main
-  git -C "$R/projects/app" commit -q --allow-empty -m hotfix
+  git -C "$R/projects/app" commit -q --allow-empty -m "fix of production"
   git -C "$R/projects/app" switch -q developer
   before="$(cd "$R" && find . -path ./custom/.git -prune -o -newer "$R/VERSION" -print | sort; ls -la "$R/projects/app/.git")"
   sleep 1
   state app
-  has "hotfix pending"
+  has "way down pending"
   after="$(cd "$R" && find . -path ./custom/.git -prune -o -newer "$R/VERSION" -print | sort; ls -la "$R/projects/app/.git")"
   [ "$before" = "$after" ]; check "nothing written in the workspace or the repo" $?
 }

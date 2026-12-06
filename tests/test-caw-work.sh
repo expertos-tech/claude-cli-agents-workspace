@@ -13,7 +13,11 @@ BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'real_cleanup; chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AIWP_TERMS_FILE
+# The pull-request route never runs the real gh: a test that needs it gives its own stub (AIWP_GH).
+export AIWP_GH=false
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AIWP_TERMS_FILE CLAUDE_CODE_SESSION_ID
+# Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
+export CLAUDECODE=1
 # No terms list of this machine reaches the tests: each scenario sets its own.
 export AIWP_WORKSPACE="$BASE/no-workspace"
 # A fake docker first on PATH for every test (REAL_PATH keeps the machine's): it records each call in DOCKER_LOG and
@@ -48,6 +52,19 @@ case "$*" in
     ;;
   compose*" config --format json"*) cat "$DSTUB/config.json" ;;
   compose*" up -d --build"*) echo "cwd $PWD" >>"$DOCKER_LOG" ;;
+  # markdownlint of validate.sh: a file holding NOT-STANDARD is out of the standard.
+  compose*" run --rm -T markdownlint "*)
+    rc=0
+    for a in "$@"; do
+      case "$a" in /work/*) ;; *) continue ;; esac
+      echo "markdownlint ${a#/work/tmp/caw-documents.*/}" >>"$DOCKER_LOG"
+      for n in $(grep -n NOT-STANDARD "$WORKSPACE_DIR/${a#/work/}" | cut -d: -f1); do
+        echo "$a:$n error MD000/fake out of the standard"
+        rc=1
+      done
+    done
+    exit "$rc"
+    ;;
 esac
 exit 0
 STUB
@@ -64,6 +81,7 @@ CURRENT=""
 R=""
 REMOTE=""
 C=""
+MAIN0=""
 
 check() { # description, status (0 = ok)
   if [ "$2" -ne 0 ]; then
@@ -87,14 +105,16 @@ fixture() {
   git init -q -b main "$R"
   mkdir -p "$R/tests/lib"
   cp "$HERE/caw-work.sh" "$R/tests/caw-work.sh"
-  cp "$HERE/lib/terms.sh" "$R/tests/lib/terms.sh"
-  mkdir -p "$R/workspace/scripts"
-  cp "$HERE/../workspace/scripts/agent-copy.py" "$R/workspace/scripts/agent-copy.py"
+  cp "$HERE/lib/terms.sh" "$HERE/lib/flow.sh" "$R/tests/lib/"
+  mkdir -p "$R/workspace/scripts/lib"
+  cp "$HERE/../workspace/scripts/agent-copy.py" "$HERE/../workspace/scripts/git-flow.py" "$HERE/../workspace/scripts/git-flow.json" \
+    "$HERE/../workspace/scripts/flow-version.py" "$R/workspace/scripts/"
+  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$R/workspace/scripts/lib/"
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN CAW_TEST_INSTALL INSTALL_RESULT
-  printf 'tmp/\n.claude/settings.local.json\n' >"$R/.gitignore"
+  printf 'tmp/\n.history/\n__pycache__/\n.claude/settings.local.json\n' >"$R/.gitignore"
   printf '# sample\n' >"$R/README.md"
   git -C "$R" add -A
   git -C "$R" commit -q -m base
@@ -108,8 +128,12 @@ fixture() {
   C="$R/tmp/work/$W/claude-cli-agents-workspace"
 }
 
+# caw-work.sh from the root, as the session runs it; with the root's git facade first on PATH once the fixture has it
+# (flow_fixture), so its own moves of qa, main and the tags are judged and pass.
 run() {
-  OUT="$(cd "$R" && bash "$R/tests/caw-work.sh" "$@" 2>&1)"
+  local facade=""
+  [ ! -x "$R/tests/facade/git" ] || facade="$R/tests/facade:"
+  OUT="$(cd "$R" && PATH="$facade$PATH" bash "$R/tests/caw-work.sh" "$@" 2>&1)"
   RC=$?
 }
 
@@ -431,6 +455,10 @@ test_protected_refs_are_refused() {
   rc_not 0
   has "never pushes main"
   eq "main unchanged" "$main" "$(remote_sha main)"
+  in_clone push -q origin HEAD:qa
+  rc_not 0
+  has "never pushes qa"
+  eq "no qa" none "$(remote_sha qa)"
   git -C "$C" tag v9.9.9
   in_clone push -q origin v9.9.9
   rc_not 0
@@ -1194,10 +1222,12 @@ test_accept_terms_keeps_the_hard_refusals() {
 }
 
 # tests/check.sh repo-terms in a throwaway repository: the product gate and the caw-work, caw-layers,
-# caw-session-index, caw-language and caw-ask-question-format suites are stubs (the gate copies the terms list it
-# gets to GATE_TERMS_OUT).
-test_check_repo_terms_skips_accepted_terms() {
-  local k="$BASE/check.$CURRENT" list="$BASE/terms.$CURRENT.txt"
+# caw-session-index, caw-language, caw-ask-question-format and caw-guard suites are stubs (the gate copies the terms
+# list it gets to GATE_TERMS_OUT).
+# A throwaway tree for tests/check.sh in $k: the suites are stubs that pass, the product gate one that copies the
+# terms list it gets to GATE_TERMS_OUT and prints its arguments.
+check_tree() {
+  local k="$1"
   rm -rf "$k"
   mkdir -p "$k/tests/lib" "$k/workspace/scripts"
   cp "$HERE/check.sh" "$k/tests/check.sh"
@@ -1208,6 +1238,7 @@ test_check_repo_terms_skips_accepted_terms() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-layers.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-session-index.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-language.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
   # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
@@ -1220,12 +1251,18 @@ JSON
   cat >"$k/workspace/scripts/check-workspace.sh" <<'STUB'
 #!/usr/bin/env bash
 cp "$AIWP_TERMS_FILE" "$GATE_TERMS_OUT"
+echo "gate args: $*"
 STUB
   export GATE_TERMS_OUT="$BASE/gate-terms.$CURRENT"
   git init -q "$k"
   printf 'made for acmecorp\n' >"$k/notes.md"
   git -C "$k" add -A
   git -C "$k" commit -q -m base
+}
+
+test_check_repo_terms_skips_accepted_terms() {
+  local k="$BASE/check.$CURRENT" list="$BASE/terms.$CURRENT.txt"
+  check_tree "$k"
   printf 'acmecorp\nglobex\n' >"$list"
   rm -f "$list.accepted"
   export AIWP_TERMS_FILE="$list"
@@ -1257,6 +1294,41 @@ STUB
   rc_is 0
   has "PASS repo-terms (skipped 2 matching line(s)"
   unset GATE_TERMS_OUT
+}
+
+
+# git-flow part 2, BR-6: --part product runs the product gate alone (no suite of the maintenance), --part maintenance
+# the gate with --floor (none of the product's suites) and every suite of the maintenance; a bad part is a usage error.
+test_check_part() {
+  local k="$BASE/check.$CURRENT"
+  check_tree "$k"
+  printf 'globex\n' >"$BASE/terms.$CURRENT.txt"
+  export AIWP_TERMS_FILE="$BASE/terms.$CURRENT.txt"
+  printf '#!/usr/bin/env bash\necho ran caw-work\nexit 1\n' >"$k/tests/test-caw-work.sh"
+  OUT="$(bash "$k/tests/check.sh" --part product --all --base v0.1.0 2>&1)"
+  RC=$?
+  rc_is 0
+  has "gate args: --all --base v0.1.0"
+  hasnt "--floor"
+  has "SKIP the maintenance's suites (--part product)"
+  hasnt "caw-layers-tests"
+  has "PASS repo-terms"
+  OUT="$(bash "$k/tests/check.sh" --part=maintenance --all --base vm0.2.0 2>&1)"
+  RC=$?
+  rc_is 1
+  has "gate args: --all --base vm0.2.0 --floor"
+  has "PASS caw-layers-tests"
+  has "FAIL caw-work"
+  OUT="$(bash "$k/tests/check.sh" --base v0.1.0 2>&1)"
+  RC=$?
+  has "gate args: --base v0.1.0"
+  has "FAIL caw-work"
+  OUT="$(bash "$k/tests/check.sh" --part both 2>&1)"
+  RC=$?
+  rc_is 2
+  OUT="$(bash "$k/tests/check.sh" --part 2>&1)"
+  RC=$?
+  rc_is 2
 }
 
 test_status() {
@@ -2122,6 +2194,911 @@ test_open_resume() {
   rc_is 0
   has "attention: fix/fresh-start is not on origin: it starts from origin/developer"
   has "pushed: fix/fresh-start"
+}
+
+# The git flow (git-flow stage 8). A command of a terminal outside Claude Code: run in a grandchild whose parent has
+# exited (a double fork), with CLAUDECODE removed, so no Claude Code process is above it even when the suite runs in a
+# session (python3 -I workspace/scripts/git-flow.py session); its exit code comes back through a pipe.
+detached() { # command...
+  env -u CLAUDECODE python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' "$@"
+}
+
+# A root with the product's changelog and version, v0.1.0 on main, and qa adopted at main, all pushed; then one
+# commit on developer, a change of the product (workspace/feature.txt), or of the maintenance only with "tests"
+# (tests/feature.txt). With "vm" the maintenance has its version on main too (vm0.1.0, on the commit of v0.1.0).
+flow_fixture() { # [workspace|tests] [vm]
+  local where="${1:-workspace}"
+  fixture
+  mkdir -p "$R/tests/facade" "$R/workspace/scripts/facade"
+  cp "$HERE/caw-guard.py" "$R/tests/"
+  cp "$HERE/facade/git" "$R/tests/facade/git"
+  cp "$HERE/../workspace/scripts/facade/git" "$R/workspace/scripts/facade/git"
+  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/validate.sh" \
+    "$HERE/../workspace/scripts/check-ledger.sh" "$R/workspace/scripts/"
+  cp "$HERE/../workspace/scripts/lib/env.sh" "$R/workspace/scripts/lib/"
+  cp "$HERE/../workspace/.markdownlint-cli2.jsonc" "$R/workspace/"
+  # The commands of the plan of a proof: stubs that log their call in PROOF_LOG and pass, or fail with PROOF_FAIL set.
+  for f in check.sh test-install.sh; do
+    printf '#!/usr/bin/env bash\necho "%s $*" >>"${PROOF_LOG:-/dev/null}"\n[ -z "${PROOF_FAIL:-}" ]\n' "$f" >"$R/tests/$f"
+  done
+  mkdir -p "$R/workspace"
+  printf '0.1.0\n' >"$R/workspace/VERSION"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$R/workspace/CHANGELOG.md"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Product\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Product\n\n- the start\n' \
+    >"$R/CHANGELOG.md"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "chore(release): v0.1.0"
+  git -C "$R" tag -a v0.1.0 -m v0.1.0
+  git -C "$R" push -q origin HEAD:main HEAD:developer HEAD:qa v0.1.0
+  if [ "${2:-}" = vm ]; then
+    git -C "$R" tag -a vm0.1.0 -m vm0.1.0
+    git -C "$R" push -q origin vm0.1.0
+  fi
+  mkdir -p "$R/$where"
+  printf 'feature\n' >"$R/$where/feature.txt"
+  git -C "$R" add "$where/feature.txt"
+  git -C "$R" commit -q -m "feat: a feature"
+  git -C "$R" push -q origin developer
+  export CLAUDE_CODE_SESSION_ID=test-session
+  rm -rf "$R/.history"
+}
+
+# The owner's order of the session, as tests/caw-order.py records it: <kind> <target>.
+order() {
+  mkdir -p "$R/.history/merge-orders/$1"
+  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$R/.history/merge-orders/$1/test-session"
+}
+
+# Commits everything changed in a promotion or fix clone as its version commit, named by the tags the script recorded
+# (caw.tag), or by the ones given.
+version_commit() { # clone, [tags]
+  git -C "$1" add -A
+  OUT="$(git -C "$1" commit -q -m "chore(release): ${2:-$(git -C "$1" config --get caw.tag)}" 2>&1)"
+  RC=$?
+}
+
+# The proof of a promotion clone as the session runs it: each command of its plan (caw.proof), through run, which
+# records its pass of HEAD.
+prove() { # target
+  local plan cmd words
+  plan="$(git -C "$R/tmp/work/$TODAY-promote-$1/claude-cli-agents-workspace" config --get caw.proof)"
+  [ -n "$plan" ] || return 0
+  while IFS= read -r cmd; do
+    read -ra words <<<"$cmd"
+    run run "$TODAY-promote-$1" -- "${words[@]}"
+  done <<<"${plan//; /$'\n'}"
+}
+
+# The publication of a promotion clone after its proof: promote <target> <work> <HEAD>.
+publish() { # target
+  prove "$1"
+  run promote "$1" "$TODAY-promote-$1" "$(git -C "$R/tmp/work/$TODAY-promote-$1/claude-cli-agents-workspace" rev-parse HEAD)"
+}
+
+# BR-5 of git-flow: qa, like developer and main, never leaves a work clone in a session; outside a session (a terminal)
+# the ref locks step aside, and the terms scan still holds.
+test_flow_locks_step_aside_outside_a_session() {
+  fixture
+  git -C "$R" push -q origin main:qa
+  run open "$B"
+  commit_in a.txt one
+  local qa
+  qa="$(remote_sha qa)"
+  in_clone push -q origin HEAD:qa
+  rc_not 0
+  has "never pushes qa"
+  eq "qa unchanged in a session" "$qa" "$(remote_sha qa)"
+  OUT="$(detached git -C "$C" push -q origin HEAD:qa 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "a terminal moves qa" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha qa)"
+  printf 'acmecorp\n' >"$C/t.txt"
+  git -C "$C" add t.txt
+  git -C "$C" commit -q --no-verify -m "a term" >/dev/null 2>&1
+  OUT="$(detached git -C "$C" push -q origin HEAD:refs/heads/chore/term 2>&1)"
+  RC=$?
+  rc_not 0
+  eq "the terms scan holds outside a session" none "$(remote_sha heads/chore/term)"
+}
+
+# BR-4, BR-5: open takes the base and the start from the flow (fix-qa/ from the last version of qa, never its tip),
+# refuses a way-down name, and the commit lock holds the clone's own branch on its base.
+test_open_takes_the_base_from_the_flow() {
+  flow_fixture
+  git -C "$R" commit -q --allow-empty -m "after the version"
+  git -C "$R" push -q origin developer:qa
+  B="fix-qa/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "base" qa "$(git -C "$C" config caw.base)"
+  eq "start: the last version of qa" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD)"
+  run open "fix-qa-abc1234/login-null"
+  rc_is 2
+  has "only by the way down"
+  run open qa
+  rc_is 2
+  commit_in b.txt two
+  rc_is 0
+  git -C "$C" config caw.base developer
+  commit_in c.txt three
+  rc_not 0
+  has "refused"
+  git -C "$C" config caw.base qa
+  git -C "$C" switch -q --detach
+  commit_in d.txt four
+  rc_not 0
+  has "never on a detached HEAD"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# W-16 of git-flow: open of a clone already open, from a session behind the root's facade, writes its hooks again and
+# points its core.hooksPath at them through the product's trusted path (workspace/scripts/lib/flow-hooks.sh): a clone
+# opened before a hook existed gets it and its locks hold.
+test_open_repairs_the_hooks_of_an_old_clone() {
+  flow_fixture
+  run open "$B"
+  rc_is 0
+  local h
+  rm -f "$C/.git/hooks/pre-commit" "$C/.git/hooks/pre-push" "$C/.git/hooks/post-commit"
+  git -C "$C" config --unset core.hooksPath
+  git -C "$C" config --add core.hooksPath "$BASE/no-hooks"
+  git -C "$C" config --add core.hooksPath "$BASE/no-hooks-either"
+  # The facade refuses the session's own git config of the hooks in a clone.
+  OUT="$(cd "$C" && PATH="$R/tests/facade:$PATH" CLAUDECODE=1 git config core.hooksPath "$C/.git/hooks" 2>&1)"
+  RC=$?
+  rc_not 0
+  run open "$B"
+  rc_is 0
+  has "(already open)"
+  eq "hooks path repaired, one value" "$C/.git/hooks" "$(git -C "$C" config --get-all core.hooksPath)"
+  for h in pre-commit pre-push post-commit post-merge post-rewrite; do
+    [ -x "$C/.git/hooks/$h" ]; check "hook $h back" $?
+  done
+  git -C "$C" switch -q --detach
+  commit_in d.txt four
+  rc_not 0
+  has "never on a detached HEAD"
+  git -C "$C" reset -q
+  rm -f "$C/d.txt"
+  git -C "$C" switch -q "$B"
+  commit_in e.txt five
+  rc_is 0
+  eq "the push hook runs again" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+}
+
+# A pre-receive hook of the remote that records each push it receives as one line of the refs it updates
+# ($BASE/pushes.log): one atomic push is one line.
+log_pushes() {
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nrefs=""\nwhile read -r old new ref; do refs="$refs $ref"; done\necho "push:$refs" >>"%s/pushes.log"\nexit 0\n' "$BASE" \
+    >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  : >"$BASE/pushes.log"
+}
+
+# BR-11, BR-14, BR-8: /caw-promote qa: the candidate prepared in a clone, published only under the owner's order, with
+# developer, qa and the annotated tag in one push, the closing check, and the order spent.
+# AC-6 of git-flow part 2: a product change makes both candidates, vX.Y.Z-rc.N and vmX.Y.Z-rc.N, in one push, and the
+# root changelog records the product's; the proof of the difference is the product's only (BR-3, BR-6).
+test_promote_qa() {
+  flow_fixture
+  run promote qa --open
+  rc_is 0
+  has "version: v0.2.0-rc.1, the product's candidate"
+  has "version: vm0.2.0-rc.1, the maintenance's candidate"
+  has "proof: the product changed since qa (1 commit(s) in workspace/, install.sh)"
+  has "proof: the maintenance unchanged since qa"
+  has "proof: run in the clone: bash tests/check.sh --part product --base origin/qa --i18n-pending"
+  local P="$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" sha dev
+  grep -q '^## \[0.2.0-rc.1\] - ' "$P/workspace/CHANGELOG.md"; check "product changelog released as the candidate" $?
+  grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "root changelog as the maintenance's candidate" $?
+  sed -n '/^## \[0.2.0-rc.1\]/,/^## \[0.1.0\]/p' "$P/CHANGELOG.md" | grep -q '^- Product v0.2.0-rc.1 published in qa: see '
+  check "the root changelog records the product's candidate in its section" $?
+  # The session's commands run in the promotion clone like in any work clone (the suite, the translations).
+  run run "$TODAY-promote-qa" -- git rev-parse HEAD
+  rc_is 0
+  has "$(remote_sha developer)"
+  run status
+  has "flow=promote-qa tag=v0.2.0-rc.1,vm0.2.0-rc.1"
+  version_commit "$P"
+  rc_is 0
+  eq "nothing pushed by the clone" none "$(remote_sha heads/promote-qa)"
+  sha="$(git -C "$P" rev-parse HEAD)"
+  dev="$(remote_sha developer)"
+  publish qa
+  rc_not 0
+  has "/caw-promote"
+  eq "no order: developer unchanged" "$dev" "$(remote_sha developer)"
+  run promote qa "$TODAY-promote-qa"
+  rc_is 2
+  has "usage: promote qa --open | promote qa <work> <sha>"
+  order promote main
+  publish qa
+  rc_not 0
+  eq "an order for main is none for qa" none "$(remote_sha tags/v0.2.0-rc.1)"
+  order promote qa
+  printf 'x\n' >"$P/stray.txt"
+  publish qa
+  rc_not 0
+  has "not committed"
+  eq "a file not committed: developer unchanged" "$dev" "$(remote_sha developer)"
+  rm "$P/stray.txt"
+  rm -rf "$P/.history/check-ledger"
+  run promote qa "$TODAY-promote-qa" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-qa -- bash tests/check.sh --part product --base origin/qa --i18n-pending"
+  eq "no recorded proof: developer unchanged" "$dev" "$(remote_sha developer)"
+  log_pushes
+  publish qa
+  rc_is 0
+  has "promotion done: v0.2.0-rc.1 vm0.2.0-rc.1"
+  eq "one push of the branches and both tags" \
+    "push: refs/heads/developer refs/heads/qa refs/tags/v0.2.0-rc.1 refs/tags/vm0.2.0-rc.1" "$(cat "$BASE/pushes.log")"
+  eq "the maintenance's tag" "$sha" "$(git -C "$REMOTE" rev-parse 'vm0.2.0-rc.1^{commit}')"
+  has "closing check: passed"
+  eq "developer" "$sha" "$(remote_sha developer)"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')"
+  eq "annotated" tag "$(git -C "$REMOTE" cat-file -t v0.2.0-rc.1)"
+  publish qa
+  rc_not 0
+  has "already ended"
+  run close "$TODAY-promote-qa"
+  rc_is 0
+}
+
+# The company-terms scan of what a promotion sends: a term stops it, nothing moves.
+test_promote_stops_on_a_term() {
+  flow_fixture
+  run promote qa --open
+  local P="$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" dev
+  printf 'acmecorp\n' >>"$P/workspace/CHANGELOG.md"
+  version_commit "$P"
+  dev="$(remote_sha developer)"
+  order promote qa
+  publish qa
+  rc_not 0
+  has "company term"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "no tag" none "$(remote_sha tags/v0.2.0-rc.1)"
+}
+
+# AC-6, AC-7, BR-12 of git-flow part 2: a change of the maintenance alone is promoted (never "no product change"),
+# only when nothing is pending at the root: qa gets vm0.2.0-rc.1 alone, in one push, the product's changelog and
+# version untouched; the production makes only vm0.2.0 and plans the maintenance's full proof, never the product's.
+test_promote_the_maintenance_alone() {
+  flow_fixture tests vm
+  local P="$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" M="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  local dev wlog
+  dev="$(remote_sha developer)"
+  printf 'x\n' >"$R/pending.txt"
+  run promote qa --open
+  rc_is 1
+  has "pending at the root: files not committed at the root"
+  [ ! -e "$P" ]; check "nothing created" $?
+  rm "$R/pending.txt"
+  git -C "$R" commit -q --allow-empty -m "local only"
+  run promote qa --open
+  rc_is 1
+  has "developer at the root holds commits origin/developer lacks"
+  git -C "$R" reset -q --hard HEAD~1
+  run promote qa --open
+  rc_is 0
+  has "version: no product version: workspace/ and install.sh unchanged since qa"
+  has "version: vm0.2.0-rc.1, the maintenance's candidate"
+  hasnt "no product change"
+  has "proof: the product unchanged since qa: none of its suites"
+  has "proof: the maintenance changed since qa (1 commit(s)"
+  has "proof: run in the clone: bash tests/check.sh --part maintenance --base origin/qa --i18n-pending"
+  wlog="$(git -C "$P" show "$dev:workspace/CHANGELOG.md")"
+  eq "the product's changelog untouched" "$wlog" "$(cat "$P/workspace/CHANGELOG.md")"
+  grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "the root changelog released" $?
+  ! grep -q 'Product v' "$P/CHANGELOG.md"; check "no product publication recorded" $?
+  version_commit "$P"
+  eq "the version commit names the maintenance's tag" "chore(release): vm0.2.0-rc.1" "$(git -C "$P" log -1 --format=%s)"
+  order promote qa
+  log_pushes
+  publish qa
+  rc_is 0
+  has "promotion done: vm0.2.0-rc.1 at"
+  eq "one push, the maintenance's tag alone" "push: refs/heads/developer refs/heads/qa refs/tags/vm0.2.0-rc.1" "$(cat "$BASE/pushes.log")"
+  eq "no product candidate" none "$(remote_sha tags/v0.2.0-rc.1)"
+  run close "$TODAY-promote-qa"
+  run promote main --open
+  rc_is 0
+  has "version: no product version: qa holds no product candidate not in production"
+  has "version: vm0.2.0, the production of vm0.2.0-rc.1"
+  has "proof: the product unchanged since v0.1.0: none of its suites"
+  has "proof: the maintenance changed since vm0.1.0"
+  has "proof: run in the clone: bash tests/check.sh --part maintenance --all --base vm0.1.0"
+  hasnt "test-install"
+  eq "VERSION untouched" 0.1.0 "$(cat "$M/workspace/VERSION")"
+  grep -q '^## \[0.2.0\] - ' "$M/CHANGELOG.md"; check "the root changelog made final" $?
+  version_commit "$M"
+  order promote main
+  publish main
+  rc_is 0
+  has "documents: main"
+  has "promotion done: vm0.2.0 at"
+  eq "main" "$(git -C "$M" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+  eq "no product version" none "$(remote_sha tags/v0.2.0)"
+}
+
+# AC-7 of git-flow part 2: a production with a product change only (the maintenance has only its records since its
+# last final version) plans the product's full proof and the document proof of the root changelog, never the
+# maintenance's; the root changelog records the product's release; a broken reference in a promoted document stops it
+# with nothing moved (BR-5), and both final tags go in one push once it is fixed.
+test_promote_main_of_a_product_change() {
+  flow_fixture workspace vm
+  promote_to_qa
+  run promote main --open
+  rc_is 0
+  local M="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" main0
+  has "version: v0.2.0, the production of v0.2.0-rc.1"
+  has "version: vm0.2.0, the production of vm0.2.0-rc.1"
+  has "proof: the product changed since v0.1.0"
+  has "proof: the maintenance unchanged since vm0.1.0 (only its records"
+  has "proof: run in the clone: bash tests/check.sh --part product --all --base v0.1.0; bash tests/test-install.sh"
+  has "proof: the documents from main"
+  sed -n '/^## \[0.2.0\]/,/^## \[0.1.0\]/p' "$M/CHANGELOG.md" | grep -q '^- Product v0.2.0 released: see '
+  check "the root changelog records the product's release in its final section" $?
+  printf '# Notes\n\nSee [the guide](missing-guide.md).\n' >"$M/notes.md"
+  version_commit "$M"
+  main0="$(remote_sha main)"
+  order promote main
+  publish main
+  rc_is 1
+  has "missing-guide.md"
+  has "nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa"
+  eq "main unchanged" "$main0" "$(remote_sha main)"
+  eq "no tag" none "$(remote_sha tags/vm0.2.0)"
+  git -C "$M" reset -q --soft HEAD~1
+  git -C "$M" rm -q --cached notes.md
+  rm "$M/notes.md"
+  version_commit "$M"
+  log_pushes
+  publish main
+  rc_is 0
+  has "promotion done: v0.2.0 vm0.2.0 at"
+  eq "one push of main, qa and both tags" "push: refs/heads/main refs/heads/qa refs/tags/v0.2.0 refs/tags/vm0.2.0" "$(cat "$BASE/pushes.log")"
+}
+
+# W-9 of git-flow part 2, BR-5, AC-3: the standard of the documents a production promotes, the root's judged as the
+# product's (validate.sh --only markdown, then flow-docs.py standard): a promoted root document out of it stops
+# /caw-promote main with nothing moved; legacy debt is not judged, in a root document main already holds (never linted)
+# or on a line of a promoted one the range did not write (pre-existing); fixed, the production goes on.
+test_promote_main_proves_the_standard_of_root_documents() {
+  flow_fixture tests vm
+  mkdir -p "$R/docs"
+  printf '# Old\n\nNOT-STANDARD\n' >"$R/docs/old.md"
+  printf '# Legacy\n\nNOT-STANDARD\n' >"$R/docs/legacy.md"
+  git -C "$R" add docs
+  git -C "$R" commit -q -m "docs: legacy pages"
+  git -C "$R" push -q origin developer developer:qa developer:main
+  printf '# Guide\n\nNOT-STANDARD\n' >"$R/docs/guide.md"
+  printf '\nA new line.\n' >>"$R/docs/legacy.md"
+  printf 'more\n' >"$R/tests/more.txt"
+  git -C "$R" add docs tests/more.txt
+  git -C "$R" commit -q -m "feat: a guide"
+  git -C "$R" push -q origin developer
+  promote_to_qa
+  run promote main --open
+  rc_is 0
+  local M="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" main0
+  version_commit "$M"
+  main0="$(remote_sha main)"
+  order promote main
+  : >"$DOCKER_LOG"
+  publish main
+  rc_is 1
+  has "documents: their standard, workspace/scripts/validate.sh --only markdown on 3 file(s)"
+  has "standard: docs/guide.md:3: error MD000/fake out of the standard"
+  has "pre-existing: standard: docs/legacy.md:3: error MD000/fake"
+  hasnt "old.md"
+  has "nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa"
+  eq "main unchanged" "$main0" "$(remote_sha main)"
+  eq "no tag" none "$(remote_sha tags/vm0.2.0)"
+  grep -qx "markdownlint CHANGELOG.md" "$DOCKER_LOG"; check "the root changelog judged" $?
+  ! grep -q "old.md" "$DOCKER_LOG"; check "the untouched page not judged" $?
+  [ -z "$(find "$R/workspace/tmp" -mindepth 1 2>/dev/null)" ]; check "no copy left under workspace/tmp/" $?
+  git -C "$M" reset -q --soft HEAD~1
+  printf '# Guide\n\nStandard.\n' >"$M/docs/guide.md"
+  version_commit "$M"
+  publish main
+  rc_is 0
+  has "pre-existing: standard: docs/legacy.md:3: error MD000/fake"
+  has "promotion done: vm0.2.0 at"
+  eq "the tag" "$(git -C "$M" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+}
+
+# W-10 of git-flow part 2: the plan of the proof by what changed. A root document (docs/, README.md) is no input of
+# the maintenance's suites: none of them runs for it, the gate's checks alone do (the translations, strict at the
+# production); so for a translation of i18n/ and a README.md of maintainers/; a record alone (a request, the root
+# CHANGELOG.md) gets nothing; tests/ still gets the maintenance's suites.
+test_proof_plan_by_what_changed() {
+  local where
+  for where in docs i18n/pt-BR/docs; do
+    flow_fixture "$where" vm
+    run promote qa --open
+    rc_is 0
+    has "proof: the maintenance unchanged since qa (only its records and documents"
+    has "proof: the documents the gate judges changed since qa (1 commit(s)"
+    has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
+    hasnt "--part maintenance"
+  done
+  flow_fixture maintainers/requests vm
+  run promote qa --open
+  rc_is 0
+  has "proof: run in the clone: no suite"
+  hasnt "the documents the gate judges changed"
+  run close "$TODAY-promote-qa" --discard
+  printf '# Requests\n' >"$R/maintainers/requests/README.md"
+  printf 'more\n' >"$R/README.md"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "docs: the requests index"
+  git -C "$R" push -q origin developer
+  run promote qa --open
+  rc_is 0
+  has "proof: the documents the gate judges changed since qa (1 commit(s)"
+  has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
+  promote_to_qa_opened
+  run promote main --open
+  rc_is 0
+  has "proof: the product unchanged since v0.1.0: none of its suites"
+  has "proof: the maintenance unchanged since vm0.1.0"
+  has "proof: run in the clone: bash tests/check.sh --part product --floor --all --base vm0.1.0"
+  flow_fixture tests vm
+  run promote qa --open
+  rc_is 0
+  has "proof: run in the clone: bash tests/check.sh --part maintenance --base origin/qa --i18n-pending"
+  hasnt "the documents the gate judges changed"
+}
+
+# Publishes the promotion clone to qa that promote qa --open made, under the order, and closes it.
+promote_to_qa_opened() {
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  order promote qa
+  publish qa
+  rc_is 0
+  run close "$TODAY-promote-qa"
+}
+
+# Promotes developer to qa as v0.2.0-rc.1 under the order (the start of the production tests).
+promote_to_qa() {
+  run promote qa --open
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  order promote qa
+  publish qa
+  run close "$TODAY-promote-qa"
+}
+
+# BR-11, BR-14, BR-29: /caw-promote main: the newest candidate plus one version commit on main and qa with the final
+# tag; then the cycle close takes it down to developer, which moved since, through a way-down clone.
+test_promote_main_and_the_cycle_close() {
+  flow_fixture
+  promote_to_qa
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --ff-only origin/developer
+  printf 'later\n' >"$R/later.txt"
+  git -C "$R" add later.txt
+  git -C "$R" commit -q -m "feat: later work"
+  git -C "$R" push -q origin developer
+  run promote main --open
+  rc_is 0
+  has "version: v0.2.0"
+  local P="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" sha D
+  eq "VERSION" 0.2.0 "$(cat "$P/workspace/VERSION")"
+  grep -q '^## \[0.2.0\] - ' "$P/workspace/CHANGELOG.md"; check "final section" $?
+  version_commit "$P"
+  sha="$(git -C "$P" rev-parse HEAD)"
+  order promote main
+  run promote main "$TODAY-promote-main" "$(git -C "$P" rev-parse HEAD^)"
+  rc_not 0
+  has "the commit the checks judged"
+  eq "main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  # W-2 of the merge review: the sha is mandatory, and main moves only on a recorded passing proof of it.
+  run promote main "$TODAY-promote-main"
+  rc_is 2
+  has "usage: promote main --open | promote main <work> <sha>"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/test-install.sh"
+  has "no recorded passing proof of ${sha:0:12}"
+  eq "no proof: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  eq "no proof: no tag" none "$(remote_sha tags/v0.2.0)"
+  PROOF_FAIL=1 run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  rc_is 1
+  has "failed (exit 1) on ${sha:0:12}; nothing recorded"
+  printf 'x\n' >"$P/stray.txt"
+  run run "$TODAY-promote-main" -- bash tests/test-install.sh
+  rc_is 0
+  has "nothing recorded"
+  rm "$P/stray.txt"
+  run run "$TODAY-promote-main" -- bash tests/test-install.sh
+  rc_is 0
+  has "proof: bash tests/test-install.sh: passed on ${sha:0:12}, recorded for its publication"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
+  hasnt "-- bash tests/test-install.sh"
+  eq "a side of the plan unproven: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  rc_is 0
+  eq "the command ran in the clone" "check.sh --all --base v0.1.0" "$(cat "$BASE/proof.$CURRENT.log")"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 0
+  has "promotion done: v0.2.0"
+  has "down $TODAY-promote-main"
+  eq "main" "$sha" "$(remote_sha main)"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "merged: qa"
+  D="$R/tmp/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  eq "the way-down branch on the remote" "$(git -C "$D" rev-parse HEAD)" "$(remote_sha "heads/$(git -C "$D" config caw.branch)")"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "way down: developer at"
+  has "cycle closed"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the production" $?
+  git -C "$REMOTE" merge-base --is-ancestor "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" main; check "main holds the candidate" $?
+  run down "$TODAY-promote-main"
+  rc_not 0
+  has "already ended"
+  # A second cycle close, under a new order, changes nothing.
+  order promote main
+  local before
+  before="$(remote_sha developer)"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "cycle closed"
+  eq "developer unchanged" "$before" "$(remote_sha developer)"
+}
+
+# BR-24, BR-29: a cycle close whose merge conflicts stops with the files; the session adapts them, commits (the
+# commit lock holds the way-down branch), and the same command publishes it.
+test_down_stops_on_a_conflict() {
+  flow_fixture
+  promote_to_qa
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --ff-only origin/developer
+  sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Added\n\n- later work/' "$R/workspace/CHANGELOG.md" >"$R/c.tmp"
+  mv "$R/c.tmp" "$R/workspace/CHANGELOG.md"
+  git -C "$R" commit -q -am "feat: later work"
+  git -C "$R" push -q origin developer
+  run promote main --open
+  version_commit "$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  order promote main
+  publish main
+  rc_is 0
+  run down "$TODAY-promote-main"
+  rc_is 1
+  has "conflict: workspace/CHANGELOG.md"
+  local D="$R/tmp/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  run down "$TODAY-promote-main"
+  rc_not 0
+  has "not committed"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- later work\n\n## [0.2.0] - 2026-12-05\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$D/workspace/CHANGELOG.md"
+  git -C "$D" add workspace/CHANGELOG.md
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
+  rc_is 0
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "cycle closed"
+  grep -q '^- later work$' <(git -C "$REMOTE" show developer:workspace/CHANGELOG.md); check "the newer work kept" $?
+  grep -q '^## \[0.2.0\] - ' <(git -C "$REMOTE" show developer:workspace/CHANGELOG.md); check "the final section on developer" $?
+}
+
+# BR-12, BR-23: /caw-bugfix qa: the fix from the last candidate of qa, published as the next candidate of the cycle
+# (the section renamed in place), then down to developer.
+test_bugfix_qa() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "from the candidate" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  local f
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n\n- the login/' "$C/$f" >"$C/c.tmp"
+    mv "$C/c.tmp" "$C/$f"
+    git -C "$C" add "$f"
+  done
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "version: v0.2.0-rc.2, the product's"
+  has "version: vm0.2.0-rc.2, the maintenance's"
+  grep -q '^## \[0.2.0-rc.2\] - ' "$C/workspace/CHANGELOG.md"; check "renamed in place" $?
+  grep -q '^- Product v0.2.0-rc.2 published in qa' "$C/CHANGELOG.md"; check "the root changelog records the product" $?
+  version_commit "$C"
+  order bugfix qa
+  run bugfix "$W" v0.2.0-rc.2
+  rc_is 2
+  has "not v0.2.0-rc.2"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  has "published: qa at"
+  eq "the tag" "$(git -C "$C" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.2^{commit}')"
+  eq "the maintenance's tag" "$(git -C "$C" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0-rc.2^{commit}')"
+  run down "$W"
+  rc_is 0
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor qa developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-12, BR-23, BR-24: /caw-bugfix main: the fix from the last version of main, its patch tag, the fix branch off the
+# remote, then the way down main -> qa (a fast-forward) -> developer (a way-down clone).
+test_bugfix_main_and_its_way_down() {
+  flow_fixture
+  B="fix-main/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "from the last version of main" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "version: v0.1.1, the product's"
+  has "version: vm0.1.1, the maintenance's"
+  eq "VERSION" 0.1.1 "$(cat "$C/workspace/VERSION")"
+  grep -q '^## \[0.1.1\] - ' "$C/CHANGELOG.md"; check "the root changelog takes the maintenance's patch" $?
+  grep -q '^- Product v0.1.1 released' "$C/CHANGELOG.md"; check "and records the product's" $?
+  version_commit "$C"
+  local sha
+  sha="$(git -C "$C" rev-parse HEAD)"
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_not 0
+  has "/caw-bugfix"
+  order bugfix main
+  run bugfix "$W" v0.1.1-rc.1
+  rc_is 2
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  has "published: main at"
+  eq "main" "$sha" "$(remote_sha main)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.1.1^{commit}')"
+  eq "the maintenance's tag" "$sha" "$(git -C "$REMOTE" rev-parse 'vm0.1.1^{commit}')"
+  eq "the fix branch left the remote" none "$(remote_sha "heads/$B")"
+  run down "$W"
+  rc_is 0
+  has "way down: qa fast-forwarded to main"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  run down "$W"
+  has "way down: developer at"
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# A pre-receive hook of the remote that refuses the refs matching a case pattern (a protected branch), and a stub of gh
+# (AIWP_GH) that records its call and prints the URL of a pull request; nothing is published.
+protect() { # pattern
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nwhile read -r old new ref; do case "$ref" in %s) echo "protected: $ref" >&2; exit 1 ;; esac; done\nexit 0\n' "$1" \
+    >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/gh.log"\necho https://example.com/acme/sample/pull/1\n' "$BASE" >"$BASE/gh.sh"
+  chmod +x "$BASE/gh.sh"
+  : >"$BASE/gh.log"
+  export AIWP_GH="$BASE/gh.sh"
+}
+# The owner merges the branch of a pull request into <dest> on the server: a merge commit of its tree.
+merge_on_server() { # branch, dest
+  local head merged
+  head="$(git -C "$REMOTE" rev-parse "refs/heads/$1")"
+  merged="$(git -C "$REMOTE" commit-tree "$head^{tree}" -p "$2" -p "$head" -m "Merge pull request")"
+  git -C "$REMOTE" update-ref "refs/heads/$2" "$merged"
+  echo "$merged"
+}
+
+# W-4, W-2 of git-flow: /caw-promote main with a protected main: the pull request of the version commit from
+# promote-main/<tag> through the product's route, nothing tagged until its merge; then main tagged on the merge and the
+# branch off the remote.
+test_promote_main_protected_goes_through_a_pull_request() {
+  flow_fixture
+  promote_to_qa
+  run promote main --open
+  local P="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" main0 merged
+  version_commit "$P"
+  protect "refs/heads/main"
+  main0="$(remote_sha main)"
+  order promote main
+  publish main
+  rc_is 1
+  has "pull request https://example.com/acme/sample/pull/1 opened from promote-main/v0.2.0"
+  grep -q "pr create --base main --head promote-main/v0.2.0" "$BASE/gh.log"; check "gh opened it" $?
+  eq "main unchanged" "$main0" "$(remote_sha main)"
+  eq "nothing tagged" none "$(remote_sha tags/v0.2.0)"
+  publish main
+  rc_is 1
+  has "waits for its merge"
+  merged="$(merge_on_server promote-main/v0.2.0 main)"
+  publish main
+  rc_is 0
+  has "promotion done: v0.2.0 vm0.2.0 at ${merged:0:12}"
+  eq "the tag on the merge" "$merged" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
+  has "deleted from the remote: promote-main/v0.2.0"
+  eq "the branch of the pull request left" none "$(remote_sha heads/promote-main/v0.2.0)"
+  export AIWP_GH=false
+}
+
+# W-4, W-2 of git-flow: /caw-bugfix main with main and qa protected: the publication and the way down into qa go
+# through pull requests (bugfix-main/<tag>, bugfix-qa/<step>); after each merge the same command goes on, and the fix
+# ends with no branch of a pull request left.
+test_bugfix_main_protected_goes_through_pull_requests() {
+  flow_fixture
+  B="fix-main/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  version_commit "$C"
+  local merged step
+  protect "refs/heads/main|refs/heads/qa"
+  order bugfix main
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 1
+  has "opened from bugfix-main/v0.1.1"
+  eq "nothing tagged" none "$(remote_sha tags/v0.1.1)"
+  eq "the maintenance's tag neither" none "$(remote_sha tags/vm0.1.1)"
+  merged="$(merge_on_server bugfix-main/v0.1.1 main)"
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  eq "both tags on the merge" "$merged $merged" "$(git -C "$REMOTE" rev-parse 'v0.1.1^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.1.1^{commit}')"
+  has "published: main at ${merged:0:12}"
+  eq "the tag on the merge" "$merged" "$(git -C "$REMOTE" rev-parse 'v0.1.1^{commit}')"
+  eq "the branch of the pull request left" none "$(remote_sha heads/bugfix-main/v0.1.1)"
+  eq "the fix branch left" none "$(remote_sha "heads/$B")"
+  run down "$W"
+  rc_is 1
+  step="bugfix-qa/fix-main-${merged:0:12}-login-null"
+  has "opened from $step"
+  run down "$W"
+  rc_is 1
+  has "waits for its merge"
+  merge_on_server "$step" qa >/dev/null
+  run down "$W"
+  has "deleted from the remote: $step"
+  run down "$W"
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor main qa && git -C "$REMOTE" merge-base --is-ancestor qa developer
+  check "main in qa in developer" $?
+  eq "no work branch left" "developer main qa" "$(git -C "$REMOTE" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"
+  export AIWP_GH=false
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# A pre-receive hook of the remote that refuses the first push it receives (whatever it holds) and takes the others.
+refuse_once() {
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nif [ ! -e "%s/refused-once" ]; then : >"%s/refused-once"; echo "refused once" >&2; exit 1; fi\nexit 0\n' \
+    "$BASE" "$BASE" >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  rm -f "$BASE/refused-once"
+}
+
+# The remote has published nothing of the production v0.2.0, vm0.2.0: main where it was, neither tag.
+nothing_published() { # main before
+  eq "main where it was" "$1" "$(remote_sha main)"
+  eq "no product tag" none "$(remote_sha tags/v0.2.0)"
+  eq "no maintenance tag" none "$(remote_sha tags/vm0.2.0)"
+}
+
+# A production ready to publish: v0.2.0-rc.1 and vm0.2.0-rc.1 in qa, the clone of main opened with its version commit,
+# and the owner's order; MAIN0 is main on the remote.
+production_ready() {
+  flow_fixture
+  promote_to_qa
+  run promote main --open
+  version_commit "$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  order promote main
+  MAIN0="$(remote_sha main)"
+}
+
+# W-12 of git-flow part 2, BR-11: the refs of a publication go in one atomic push or not at all. A remote with no
+# atomic push is an impediment named to the owner, nothing pushed one ref at a time (qa and main); a refused atomic
+# push publishes no branch and no tag on its own (main), and so after the merge of a pull request (the tags).
+test_publish_is_atomic_or_nothing() {
+  local dev qa0
+  flow_fixture
+  run promote qa --open
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  dev="$(remote_sha developer)"
+  qa0="$(remote_sha qa)"
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  order promote qa
+  publish qa
+  rc_not 0
+  has "atomic"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "qa unchanged" "$qa0" "$(remote_sha qa)"
+  eq "no product candidate" none "$(remote_sha tags/v0.2.0-rc.1)"
+  eq "no maintenance candidate" none "$(remote_sha tags/vm0.2.0-rc.1)"
+  git -C "$REMOTE" config receive.advertiseAtomic true
+  publish qa
+  rc_is 0
+  # main, a remote with no atomic push.
+  production_ready
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  publish main
+  rc_not 0
+  has "atomic"
+  nothing_published "$MAIN0"
+  # main, the atomic push refused once: no branch and no tag on its own after it.
+  production_ready
+  refuse_once
+  publish main
+  rc_not 0
+  nothing_published "$MAIN0"
+  # A protected main: after the merge of its pull request, the tags all or none.
+  production_ready
+  protect "refs/heads/main"
+  publish main
+  rc_is 1
+  has "opened from promote-main/v0.2.0"
+  merge_on_server promote-main/v0.2.0 main >/dev/null
+  MAIN0="$(remote_sha main)"
+  refuse_once
+  publish main
+  rc_not 0
+  nothing_published "$MAIN0"
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  publish main
+  rc_not 0
+  has "atomic"
+  nothing_published "$MAIN0"
+  git -C "$REMOTE" config receive.advertiseAtomic true
+  publish main
+  rc_is 0
+  eq "both tags on the merge" "$MAIN0 $MAIN0" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+  export AIWP_GH=false
 }
 
 test_usage() {

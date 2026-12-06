@@ -9,31 +9,39 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/aiwp-cmds.sh <command> [args] [--help]
 
-Work happens in tmp/work/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of custom/, for
-POCs), on the branch of the request. Everything is allowed inside a clone; projects/ and the core change only through
-the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
+Work happens in tmp/work/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of a POC or
+tool of custom/, or of custom/ itself), on the branch of the request. Everything is allowed inside a clone; projects/
+and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
 
 Commands:
-  open <work> <repo>... [--branch <type>/<slug>] [--from-main] [--request <file>] [--resume]
+  open <work> <repo>... [--branch <branch>] [--request <file>] [--resume]
         <repo> is a repo folder relative to projects/, at any depth (e.g. billing-api, acme/billing-web), a repo
-        inside another one included (billing/billing-api, where billing/ is a repo itself), or "custom" for a POC.
+        inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs/<name> or
+        custom/tools/<name> for a POC or tool, a repository of its own (scripts/custom-repos.sh); or "custom" for the
+        custom layer itself (a POC or tool it still tracks).
         For each: clones it to tmp/work/<work>/<clone>/, points the clone's origin at the real remote of the repo,
-        creates the branch (default feat/<slug of work>) from the base (developer, else main), installs the clone's
-        git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside it),
-        and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone named
-        by the last folder, as before 0.2.0, too). For a repo of projects/ it also prints its state
+        creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
+        clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
+        it), and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone
+        named by the last folder, as before 0.2.0, too). For a repo of projects/ it also prints its state
         (scripts/aiwp-project-state.sh): with no marker or out of date, an attention: line asks for authorization to
         run /normalize-projects; the work goes on either way.
         <clone>: the repo's path relative to projects/ with each / written as -- (billing-api -> billing-api,
         billing/billing-api -> billing--billing-api, acme/billing/billing-api -> acme--billing--billing-api);
-        "custom" for custom/. Two repos never share it while folder names are kebab-case (no --); a clone folder
-        that belongs to another repo is refused, never reused.
-        --from-main: a hotfix clone, to fix production. The branch, fix/<kebab-slug> (default fix/<slug of work
-        without a leading "hotfix-">: 2026-11-17-hotfix-login-null -> fix/login-null), starts from main of the remote,
-        fetched (no remote: the local main), never from developer; the clone records the base main. It reaches main
-        only by gate and hotfix (scripts/aiwp-gate.sh --help). A repo with no main (on its remote, when it has one)
-        or with no developer (the normal flow already works from main: open without --from-main) is refused, and
-        nothing is created for any repo of the call.
+        "custom" for custom/; custom--pocs--<name> and custom--tools--<name> for a POC or tool. Two repos never share
+        it while folder names are kebab-case (no --); a clone folder that belongs to another repo is refused, never
+        reused. A POC or tool of its own also prints the versions of its CHANGELOG.md with no tag
+        (scripts/custom-repos.sh check), an attention: line each; the work goes on either way.
+        --branch <branch>: its type, base and start come from the git flow (python3 -I scripts/git-flow.py table),
+        never from the caller: <type>/<kebab-slug> (feat/, fix/, docs/...) starts from the tip of developer of the
+        remote (no developer, before the repo adopts the flow: main, with an attention: line); fix-qa/<slug> from the
+        last version of qa, fix-main/<slug> from the last version of main (the newest tag reachable, else the tip),
+        read from the remote only (a repo with no remote: its local branch): a repo whose remote lacks that branch, or
+        cannot be read, is refused before any clone, and nothing is created for any repo of the call. The clone
+        records the base (aiwp.base). A name the flow does not know, a slug or type that is a permanent branch
+        (developer, qa, main, master), and the way-down names fix-qa-<sha>/ and fix-main-<sha>/ (created only by
+        the way down of /bugfix, bugfix down) are refused. A fix-qa/ or fix-main/ clone holds only its branch
+        locally; it reaches qa or main only through bugfix publish, never through the gate's merge.
         --request <file>: the request the work runs (/request): a bare name is custom/requests/<name>, else
         custom/requests/doing/<name>; a path must be one of the two. A pending request written by hand may be
         untracked or changed in custom/: before any clone it is scanned for secrets (scripts/validate.sh --only
@@ -161,21 +169,58 @@ Commands:
         --stop stops its processes (the folder and its logs stay); --destroy stops it and deletes the folder (close
         and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
         ports=<service>:<port>,...", with each address and what was left out for one target.
-  gate, release, hotfix, hotfix-tag, hotfix-down, apply, developer, checkpoint, bring, bring-branch
-        The only ways into projects/: scripts/aiwp-gate.sh --help.
+  gate, apply, developer, checkpoint, bring, bring-branch
+        The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
+        into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
+        fix-main/ clone enters qa or main only through bugfix publish.
+  promote qa --plan [<project>...] | promote qa <project>... [--test <repo>=<command>]... [--untested <repo>]...
+        [--major <repo>]...
+        The promotion of developer to qa (/promote qa): the plan, read only, then the version commit, the build and
+        unit tests, qa moved by a fast-forward and the candidate tag, on one commit per repo, under the person's
+        /promote: scripts/aiwp-flow.sh --help.
+  promote main --plan [<project>...] | promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
+        [--untested <repo>]... [--lock <repo>=<command>]...
+        The production of the homologated candidates of qa (/promote main): the plan, then the version commit with
+        the final version and the dependencies made final, the full suites (proportional, consolidated), main by a
+        fast-forward (a protected main: a pull request) and the final tag, then the cycle close of qa and developer:
+        scripts/aiwp-flow.sh --help.
+  bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
+        The fix of qa or main (/bugfix qa|main) of the fix-qa/ or fix-main/ clones of a work, after their gate's
+        phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
+        moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
+        developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+  qa <repo> [--at <revision>] [--create]
+        The adoption of the git flow by projects/<repo> (/normalize-projects, migrations/0.2.0.md): read only, where
+        qa lands on the remote (the code published in QA, found by reading only, else the tip of main) and the way
+        down it leaves pending; --create, after the person confirmed, creates qa there (never moved once there; main
+        never moves) and records that way down for /bugfix: bash scripts/aiwp-cmds.sh qa --help.
 
 Git hooks of a clone (written by open; never part of any repo):
   post-commit, post-rewrite, post-merge
                              push the branch: git push --force-with-lease=<branch>:<sha pushed last> origin
-                             HEAD:refs/heads/<branch>. Only the branch open created; never developer, main or master.
-  pre-push                   reads every ref line first; refuses a push to developer, main or master; for each pushed
-                             sha, takes the commits the remote does not have (git ls-remote) and refuses one that adds
-                             or renames to .env or local.settings.json (merges included) and a secret found by gitleaks.
-                             Docker down or the remote unreadable: the push is refused, the commit stays in the clone.
+                             HEAD:refs/heads/<branch>. Only the branch open created; never a permanent branch.
+  pre-commit                 inside a Claude Code session (the flow locks, below): the commit is on the branch open
+                             created (a rebase of it included) and that branch's base is the one the clone recorded
+                             (git-flow.py check-commit); a commit on another branch, a detached HEAD or a permanent
+                             branch is refused.
+  pre-push                   reads every ref line first. Inside a Claude Code session (the flow locks): refuses, before
+                             any scan, every ref but the clone's own branch (refs/heads/<branch>, its deletion
+                             included): a permanent branch, a tag, another branch or any other ref. A permanent branch
+                             or a tag is refused whatever the clone's configuration names as its own branch, read
+                             from the clone's configuration file only and always a work branch of the flow. Always:
+                             for each pushed sha, takes the commits the remote does not have (git ls-remote) and
+                             refuses one that adds or renames to .env or local.settings.json (merges included) and a
+                             secret found by gitleaks. Docker down or the remote unreadable: the push is refused, the
+                             commit stays in the clone.
+  The flow locks hold for a command run inside a Claude Code session, a ! command the person types included:
+  CLAUDECODE set, or Claude Code among the processes above it (python3 -I scripts/git-flow.py session; when that test
+  cannot tell, they hold); outside one they are skipped, and the scans still run. Nothing releases them inside a
+  session: an exceptional operation runs from a terminal outside Claude Code.
 
-Internal: _autopush <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha> <base ref> (the
-gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a hotfix
-waiting to be merged into developer included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
+Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
+<base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
+down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a POC
+or tool of its own, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
 of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge).
@@ -195,7 +240,9 @@ USAGE
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 work_root="$root/tmp/work"
 work_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
-protected_re='^(developer|main|master)$'
+# The permanent branches of scripts/git-flow.json, kept here as a floor for the pushes and deletions of this script,
+# which must hold even when python cannot run; every flow decision asks scripts/git-flow.py.
+protected_re='^(developer|qa|main|master)$'
 custom_root="$root/custom"
 # The name of a request file of custom/requests/: one file, no subfolder.
 request_re='^[A-Za-z0-9][A-Za-z0-9._-]*$'
@@ -208,9 +255,23 @@ die() {
   exit "$code"
 }
 
-# Prints the base branch of a repo folder: developer when it has one, else main.
-base_of() {
-  if git -C "$1" rev-parse -q --verify refs/heads/developer >/dev/null; then echo developer; else echo main; fi
+# Runs scripts/git-flow.py, the one source of the flow's decisions (types, bases, starts, locks).
+flow() {
+  python3 -I "$root/scripts/git-flow.py" "$@"
+}
+
+# Returns 0 when the flow locks of the clone hooks hold: the command comes from a Claude Code session, or that cannot
+# be told. From a session: CLAUDECODE set, or Claude Code among the processes above the hook (python3 -I
+# scripts/git-flow.py session, the one test the facade shares), so a process the session starts with CLAUDECODE
+# removed is still one; only its "no session" (exit 1) skips the locks, any other answer keeps them. Outside a session
+# the hooks skip the locks (BR-6), and the scans still run. A ! command the person types inside a session also comes
+# from it (tested in a pty on Claude Code 2.1.337) and is held the same: nothing releases the locks inside a session;
+# an exceptional operation runs from a terminal outside Claude Code.
+flow_locks_apply() {
+  local rc=0
+  [ -z "${CLAUDECODE:-}" ] || return 0
+  flow session >/dev/null 2>&1 || rc=$?
+  [ "$rc" -ne 1 ]
 }
 
 # Prints the physical path of a folder, or fails.
@@ -235,11 +296,16 @@ clone_path() {
   echo "$path"
 }
 
-# Prints the source repo folder of a repo argument (relative to projects/, or "custom"), or exits 1.
+# Prints the source repo folder of a repo argument (relative to projects/; "custom"; or custom/pocs/<name>,
+# custom/tools/<name>, a POC or tool that is a repository of its own, scripts/custom-repos.sh), or exits 1.
 source_repo() {
   local repo="${1%/}" src
   if [ "$repo" = custom ]; then
     src="$root/custom"
+  elif [[ "$repo" =~ ^custom/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    src="$root/$repo"
+    [ -d "$src" ] || die 1 "not found: $repo"
+    [ -e "$src/.git" ] || die 1 "$repo is not a repository of its own yet: bash scripts/custom-repos.sh apply $repo (migrations/0.2.0.md), or open custom"
   else
     case "$repo" in /* | *..* | '') die 2 "<repo> is a folder relative to projects/: $1" ;; esac
     src="$root/projects/$repo"
@@ -250,14 +316,21 @@ source_repo() {
   echo "$src"
 }
 
-# Prints the folder name of the clone of a source repo in tmp/work/<work>/: "custom" for custom/; for a repo of
-# projects/, its path relative to projects/ with each / written as -- (billing/billing-api -> billing--billing-api).
+# Prints the folder name of the clone of a source repo in tmp/work/<work>/: "custom" for custom/; for a POC or tool
+# that is a repository of its own, its path with each / written as -- (custom/pocs/cache-test -> custom--pocs--cache-test);
+# for a repo of projects/, its path relative to projects/ the same way (billing/billing-api -> billing--billing-api).
 clone_name() {
   local repo="${1%/}" src="$2" rel
   if [ "$repo" = custom ]; then
     echo custom
     return 0
   fi
+  case "$repo" in
+    custom/*)
+      printf '%s\n' "${repo//\//--}"
+      return 0
+      ;;
+  esac
   case "$src/" in
     "$root/projects/"*) rel="${src#"$root"/projects/}" ;;
     *)
@@ -279,14 +352,16 @@ clone_name() {
 # shellcheck disable=SC2016
 write_hooks() {
   local clone="$1" hooks script="$root/scripts/aiwp-cmds.sh"
-  hooks="$(git -C "$clone" rev-parse --git-path hooks)"
-  case "$hooks" in /*) ;; *) hooks="$clone/$hooks" ;; esac
-  mkdir -p "$hooks"
+  [ -r "$root/scripts/lib/flow-hooks.sh" ] || die 1 "scripts/lib/flow-hooks.sh not found"
+  # shellcheck source=lib/flow-hooks.sh
+  . "$root/scripts/lib/flow-hooks.sh"
+  hooks="$(flow_hooks_dir "$clone")" || die 1 "the hooks of $clone could not be written"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after each commit.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-commit"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after a rebase or an amend.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-rewrite"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after a merge or a pull.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-merge"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: checks what leaves the machine.\nexec bash %q _prepush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/pre-push"
-  chmod +x "$hooks/post-commit" "$hooks/post-rewrite" "$hooks/post-merge" "$hooks/pre-push"
+  printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: the commit lock of the git flow.\nexec bash %q _precommit "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/pre-commit"
+  chmod +x "$hooks/post-commit" "$hooks/post-rewrite" "$hooks/post-merge" "$hooks/pre-push" "$hooks/pre-commit"
 }
 
 # Copies the local env files of the source repo (git-ignored, never in a clone) to the same paths in the clone; those
@@ -368,11 +443,17 @@ check_commits() {
 
 # pre-push: reads every "<local ref> <local sha> <remote ref> <remote sha>" line first, then judges each. What leaves
 # the machine is every commit of the pushed sha that the remote being pushed to does not have (git ls-remote, never
-# the local tracking refs, which can be stale or copied from projects/): a protected target, or check_commits failing,
-# refuses the whole push.
+# the local tracking refs, which can be stale or copied from projects/): check_commits failing refuses the whole push.
+# Inside a session (flow_locks_apply) every ref but the clone's own branch is refused first, before any scan.
 cmd_prepush() {
-  local clone="$1" remote="${2:-origin}" line local_sha remote_ref target known=() sha revs lines=() remote_list i
+  local clone="$1" remote="${2:-origin}" line local_sha remote_ref remote_sha known=() sha revs lines=() remote_list i
   while IFS= read -r line; do lines+=("$line"); done
+  if flow_locks_apply; then
+    for i in ${lines[@]+"${!lines[@]}"}; do
+      read -r _ local_sha remote_ref remote_sha <<<"${lines[$i]}"
+      prepush_ref_allowed "$clone" "$remote_ref" "$remote_sha" "$local_sha" || return 1
+    done
+  fi
   remote_list="$(timeout 60 git -C "$clone" ls-remote "$remote" 'refs/heads/*' 2>/dev/null)" || {
     echo "aiwp: refused: the remote cannot be read to know what is already there" >&2
     return 1
@@ -381,12 +462,7 @@ cmd_prepush() {
     [ -n "$sha" ] && git -C "$clone" cat-file -e "$sha^{commit}" 2>/dev/null && known+=("$sha")
   done <<<"$remote_list"
   for i in ${lines[@]+"${!lines[@]}"}; do
-    read -r _ local_sha remote_ref _ <<<"${lines[$i]}"
-    target="${remote_ref#refs/heads/}"
-    if [[ "$target" =~ $protected_re ]]; then
-      echo "aiwp: refused: a clone never pushes to $target; the gate moves the base (bash scripts/aiwp-cmds.sh gate)" >&2
-      return 1
-    fi
+    read -r _ local_sha _ _ <<<"${lines[$i]}"
     [[ "$local_sha" =~ ^0+$ ]] && continue
     revs="$local_sha${known[*]+ --not ${known[*]}}"
     check_commits "$clone" "$revs" || return 1
@@ -394,15 +470,80 @@ cmd_prepush() {
   return 0
 }
 
+# The ref lock of pre-push inside a session: returns 0 for the clone's own branch (its deletion included), else prints
+# why and returns 1. git-flow.py check-ref judges every ref first, so a permanent branch or a tag never passes, whatever
+# the clone's configuration says; the own branch is aiwp.branch of the clone's own configuration file (--local: no -c
+# or GIT_CONFIG_* of the command reaches it), and only when git-flow.py type gives it a work-branch type (never
+# permanent). Any other ref: only the own branch leaves a clone.
+prepush_ref_allowed() {
+  local clone="$1" ref="$2" old="$3" new="$4" branch why kind
+  if ! why="$(flow check-ref "$ref" "$old" "$new" 2>&1 >/dev/null)"; then
+    case "$ref" in
+      refs/heads/*) echo "aiwp: refused: a clone never pushes to ${ref#refs/heads/}: ${why#refused: }" >&2 ;;
+      *) echo "aiwp: refused: ${why#refused: }" >&2 ;;
+    esac
+    return 1
+  fi
+  branch="$(git -C "$clone" config --local --get aiwp.branch)" || {
+    echo "aiwp: refused: not a clone made by open, so it has no branch of its own to push" >&2
+    return 1
+  }
+  kind="$(flow type "$branch" 2>/dev/null)" || kind=""
+  case "$kind" in
+    "" | permanent)
+      echo "aiwp: refused: the clone's own branch ($branch) is no work branch of the flow, so nothing leaves; open a clone with bash scripts/aiwp-cmds.sh open" >&2
+      return 1
+      ;;
+  esac
+  [ "$ref" != "refs/heads/$branch" ] || return 0
+  echo "aiwp: refused: a clone pushes only its own branch $branch, never $ref; another branch is another clone (bash scripts/aiwp-cmds.sh open)" >&2
+  return 1
+}
+
+# pre-commit, the commit lock of the flow inside a session (flow_locks_apply): the commit is on the clone's branch
+# (aiwp.branch; a rebase of it, whose HEAD is detached, included) and git-flow.py check-commit accepts that branch on the
+# base the clone recorded (aiwp.base), both read from the clone's own configuration file. Outside a session it returns
+# at once.
+cmd_precommit() {
+  local clone="$1" branch base current head_name why
+  flow_locks_apply || return 0
+  branch="$(git -C "$clone" config --local --get aiwp.branch)" || {
+    echo "aiwp: refused: not a clone made by open: commit in a clone of bash scripts/aiwp-cmds.sh open" >&2
+    return 1
+  }
+  base="$(git -C "$clone" config --local --get aiwp.base)" || {
+    echo "aiwp: refused: the clone records no base: open it again (bash scripts/aiwp-cmds.sh open)" >&2
+    return 1
+  }
+  current="$(git -C "$clone" symbolic-ref -q HEAD)" || current=""
+  if [ -z "$current" ]; then
+    for head_name in rebase-merge/head-name rebase-apply/head-name; do
+      head_name="$(git -C "$clone" rev-parse --git-path "$head_name")"
+      case "$head_name" in /*) ;; *) head_name="$clone/$head_name" ;; esac
+      [ ! -f "$head_name" ] || current="$(head -n 1 "$head_name")"
+    done
+  fi
+  if [ "$current" != "refs/heads/$branch" ]; then
+    current="${current#refs/heads/}"
+    echo "aiwp: refused: a commit in this clone goes only on $branch, its own branch, never on ${current:-a detached HEAD}: git switch $branch; other work is another clone (bash scripts/aiwp-cmds.sh open)" >&2
+    return 1
+  fi
+  if ! why="$(flow check-commit --repo "$clone" "$branch" "$base" 2>&1 >/dev/null)"; then
+    echo "aiwp: refused: ${why#refused: }" >&2
+    return 1
+  fi
+}
+
 # Prints the state of a repo of projects/ (relative path) and, with no marker or out of date, the attention line that
 # asks for authorization to normalize it. Never fails: the state only warns.
 state_note() {
-  local rel="$1" line kind state marker version pending hotfix
+  local rel="$1" line kind state marker version pending down
   line="$(timeout 20 bash "$root/scripts/aiwp-project-state.sh" --porcelain -- "$rel" 2>/dev/null | head -n 1)" || true
   [ -n "$line" ] || return 0
-  IFS=$'\t' read -r kind _ _ state marker version pending _ _ _ hotfix _ <<<"$line"
+  # Field 12, down: yes when a fix merged on main or qa has not gone down yet (main not in qa, or qa not in developer).
+  IFS=$'\t' read -r kind _ _ state marker version pending _ _ _ _ down _ <<<"$line"
   [ "$kind" = project ] || return 0
-  [ "$hotfix" != yes ] || echo "attention: projects/$rel has a hotfix on main not merged into developer yet: /merge into developer and the release are refused until it is merged down (bash scripts/aiwp-cmds.sh hotfix-down $rel, or a fix/<slug>-developer clone through /merge when it conflicts)"
+  [ "$down" != yes ] || echo "attention: projects/$rel has a way down pending: a fix merged on main or qa is not in the branch below it yet (/bugfix takes it down); nothing is blocked"
   case "$state" in
     none) echo "attention: projects/$rel has no AI-WORKSPACE-PROJECT marker: not a workspace project yet. Ask the person for authorization to run /normalize-projects $rel; the work goes on either way" ;;
     outdated) echo "attention: projects/$rel is on workspace version $marker, the workspace on $version, with migrations ${pending//,/, } pending. Ask the person for authorization to run /normalize-projects $rel; the work goes on either way" ;;
@@ -413,22 +554,30 @@ state_note() {
   return 0
 }
 
-# Fails, before anything is created, unless a repo can take a hotfix clone: main on its remote (with no remote, the
-# local main) and developer, here or on the remote.
-require_hotfix_source() {
-  local repo="$1" src="$2" heads="" dev=0
+# Prints an attention line per version of a POC or tool of its own (custom/pocs/<name>, custom/tools/<name>) with no
+# tag (scripts/custom-repos.sh check). Never fails: it only warns.
+custom_tag_note() {
+  local line
+  [ -r "$root/scripts/custom-repos.sh" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in "missing tag: "*) echo "attention: ${line#missing tag: }, a published version with no tag; the work goes on" ;; esac
+  done < <(timeout 30 bash "$root/scripts/custom-repos.sh" check "$1" 2>/dev/null || true)
+  return 0
+}
+
+# Fails, before anything is created, unless a repo has the permanent branch a version start reads (qa for fix-qa/,
+# main for fix-main/) on its remote (with no remote, locally).
+require_start_source() {
+  local repo="$1" src="$2" base="$3" kind="$4" heads=""
   if git -C "$src" remote get-url origin >/dev/null 2>&1; then
-    heads="$(timeout 120 git -C "$src" ls-remote origin refs/heads/main refs/heads/developer 2>/dev/null)" ||
-      die 1 "could not read the remote of $repo: a hotfix starts from main of the remote; nothing was created"
-    printf '%s\n' "$heads" | awk '$2 == "refs/heads/main" { found = 1 } END { exit !found }' ||
-      die 1 "$repo has no main on its remote: a hotfix starts from main (production); nothing was created"
+    heads="$(timeout 120 git -C "$src" ls-remote origin "refs/heads/$base" 2>/dev/null)" ||
+      die 1 "could not read the remote of $repo: a $kind branch starts from the last version of $base of the remote; nothing was created"
+    printf '%s\n' "$heads" | awk -v ref="refs/heads/$base" '$2 == ref { found = 1 } END { exit !found }' ||
+      die 1 "$repo has no $base on its remote: a $kind branch starts from the last version of $base; nothing was created"
   else
-    git -C "$src" rev-parse -q --verify refs/heads/main >/dev/null ||
-      die 1 "$repo has no main: a hotfix starts from main (production); nothing was created"
+    git -C "$src" rev-parse -q --verify "refs/heads/$base" >/dev/null ||
+      die 1 "$repo has no $base: a $kind branch starts from the last version of $base; nothing was created"
   fi
-  git -C "$src" rev-parse -q --verify refs/heads/developer >/dev/null && dev=1
-  printf '%s\n' "$heads" | awk '$2 == "refs/heads/developer" { found = 1 } END { exit !found }' && dev=1
-  [ "$dev" = 1 ] || die 1 "$repo has no developer: its base is main, and the normal flow already works from it (open without --from-main); nothing was created"
 }
 
 # Prints the works of tmp/work/ whose .request records the request given (custom/requests/doing/<name>), one per line.
@@ -601,14 +750,49 @@ request_to_doing() {
     die 1 "the commit of custom/requests/doing/$name failed: the file moved but is not committed; commit both paths by path in custom/"
 }
 
-# open: one clone per repo, branch from the base, hooks, env files, first push.
+# Removes a clone open is making, and its work folder when it is left empty.
+drop_clone() {
+  rm -rf "${1:?}"
+  rmdir "$(dirname "$1")" 2>/dev/null || true
+}
+
+# Brings into a new clone, from its real remote, the permanent branches its start reads: the base and main (the base of
+# an ordinary branch before the repo adopts the flow), the branch a way down carries a fix of (upper), and with
+# versioned=1 the remote's tags in place of those git clone --local copied. Returns 1 when the remote cannot be read
+# or holds neither branch.
+fetch_start_refs() {
+  local clone="$1" base="$2" versioned="$3" upper="${4:-main}" heads refspecs=() b ref
+  heads="$(timeout 120 git -C "$clone" ls-remote origin "refs/heads/$base" refs/heads/main "refs/heads/$upper" 2>/dev/null)" || return 1
+  for b in "$base" main "$upper"; do
+    printf '%s\n' "$heads" | awk -v ref="refs/heads/$b" '$2 == ref { found = 1 } END { exit !found }' || continue
+    case " ${refspecs[*]-} " in *":refs/remotes/origin/$b "*) continue ;; esac
+    refspecs+=("+refs/heads/$b:refs/remotes/origin/$b")
+  done
+  [ "${#refspecs[@]}" -gt 0 ] || return 1
+  if [ "$versioned" = 1 ]; then
+    # The last version is the remote's: no tag of projects/<repo> that the remote lacks or holds elsewhere counts.
+    git -C "$clone" for-each-ref --format='%(refname)' refs/tags | while IFS= read -r ref; do
+      git -C "$clone" update-ref -d "$ref"
+    done
+    refspecs+=("+refs/tags/*:refs/tags/*")
+  fi
+  timeout 120 git -C "$clone" fetch -q --no-tags origin "${refspecs[@]}" 2>/dev/null
+}
+
+# Who opens: open (the session) or flow (the way down of /bugfix, _open-way-down).
+OPEN_BY=open
+
+# open: one clone per repo, the branch from the commit the git flow gives it, hooks, env files, first push. Through
+# _open-way-down (OPEN_BY=flow), the way-down clone of a fix (bugfix down, scripts/lib/flow-down.sh): only a way-down
+# branch, only under the person's /bugfix, recording the work of the fix (aiwp.fix) for the gate's next step.
 cmd_open() {
-  local work="" branch="" repos=() repo src name clone base url slug start from_main=0 kind request="" resume=0 \
-    resolved="" request_state="" request_name="" request_blob="" resumed=0
+  local work="" branch="" repos=() repo src name clone base url slug start from out flow_kind versioned=0 \
+    request="" resume=0 resolved="" request_state="" request_name="" request_blob="" resumed=0 start_repo \
+    start_remote upper=main fix_work=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --branch) [ $# -ge 2 ] || die 2 "--branch needs a value"; branch="$2"; shift ;;
-      --from-main) from_main=1 ;;
+      --fix) [ "$OPEN_BY" = flow ] && [ $# -ge 2 ] || die 2 "unknown option: $1"; fix_work="$2"; shift ;;
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a file"; request="$2"; shift ;;
       --resume) resume=1 ;;
       -*) die 2 "unknown option: $1" ;;
@@ -623,23 +807,34 @@ cmd_open() {
   # shellcheck source=lib/projects.sh
   . "$root/scripts/lib/projects.sh"
   slug="${work:11}"
-  if [ "$from_main" = 1 ]; then
-    [ -n "$branch" ] || branch="fix/${slug#hotfix-}"
-    [[ "$branch" =~ ^fix/[a-z0-9]+(-[a-z0-9]+)*$ ]] || die 2 "--from-main needs a branch fix/<kebab-slug>: $branch"
-  fi
   [ -n "$branch" ] || branch="feat/$slug"
-  [[ "$branch" =~ ^[a-z]+/[a-z0-9]+(-[a-z0-9]+)*$ ]] || die 2 "--branch must be <type>/<kebab-slug>: $branch"
-  [[ "${branch#*/}" =~ $protected_re ]] && die 2 "--branch cannot be a base: $branch"
+  # The creation lock: the type, the base and the start come from the flow (scripts/git-flow.py), never from here.
+  flow_kind="$(flow type "$branch" 2>&1)" || die 2 "--branch: ${flow_kind#refused: }"
+  out="$(flow check-create --by "$OPEN_BY" "$branch" 2>&1)" || die 2 "--branch: ${out#refused: }"
+  base="$(flow base "$branch")" || die 1 "the git flow gave no base for $branch"
+  case "$flow_kind" in fix-qa | fix-main) versioned=1 ;; esac
+  if [ "$OPEN_BY" = flow ]; then
+    case "$flow_kind" in
+      fix-qa-down) upper=qa ;;
+      fix-main-down) upper=main ;;
+      *) die 2 "_open-way-down opens only a way-down branch (fix-qa-<sha>/, fix-main-<sha>/), not $branch" ;;
+    esac
+    [ -n "$fix_work" ] && [ "${#repos[@]}" -eq 1 ] || die 2 "usage: _open-way-down <work> <repo> --branch <way-down branch> --fix <work of the fix> [--resume]"
+    [ -r "$root/scripts/lib/flow-order.sh" ] || die 1 "scripts/lib/flow-order.sh not found"
+    # shellcheck source=lib/flow-order.sh
+    . "$root/scripts/lib/flow-order.sh"
+    flow_order_require "$root" bugfix any
+  fi
   if [ -n "$request" ]; then
     # Checked before the first clone: a refusal leaves nothing behind.
     resolved="$(resolve_request "$request" "$work")"
     read -r request_state request_name request_blob <<<"$resolved"
   fi
-  if [ "$from_main" = 1 ]; then
+  if [ "$versioned" = 1 ]; then
     # Every repo is checked before the first clone: a refusal leaves nothing behind.
     for repo in "${repos[@]}"; do
       src="$(source_repo "$repo")"
-      require_hotfix_source "$repo" "$src"
+      require_start_source "$repo" "$src" "$base" "${branch%%/*}/"
     done
   fi
   for repo in "${repos[@]}"; do
@@ -652,24 +847,25 @@ cmd_open() {
     fi
     clone="$work_root/$work/$name"
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
+    case "${repo%/}" in custom/*) custom_tag_note "${repo%/}" ;; esac
     if [ -e "$clone" ]; then
       [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 "tmp/work/$work/$name exists and is not a clone of $repo"
-      kind="$(git -C "$clone" config --get aiwp.hotfix 2>/dev/null || echo 0)"
-      [ "$kind" = "$from_main" ] || die 1 "tmp/work/$work/$name is open already$([ "$kind" = 1 ] && echo " as a hotfix clone (from main)" || echo " from its base"): use another <work>"
+      out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
+      [ "$out" = "$branch" ] || die 1 "tmp/work/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
+      # An old clone, or one whose hooks were removed, gets them back (scripts/lib/flow-hooks.sh).
+      write_hooks "$clone"
       echo "path: tmp/work/$work/$name (already open)"
       continue
     fi
-    if [ "$from_main" = 1 ]; then base=main; else base="$(base_of "$src")"; fi
     mkdir -p "$work_root/$work"
     git clone -q --local --no-checkout "$src" "$clone"
     url="$(git -C "$src" remote get-url origin 2>/dev/null || true)"
     git -C "$clone" config aiwp.source "$src"
     git -C "$clone" config aiwp.branch "$branch"
-    git -C "$clone" config aiwp.base "$base"
-    [ "$from_main" = 0 ] || git -C "$clone" config aiwp.hotfix 1
-    # The local base may be missing (a repo cloned with developer as its default branch has no local main): then only
-    # the remote gives the start.
-    start="$(git -C "$src" rev-parse -q --verify "refs/heads/$base" 2>/dev/null || true)"
+    [ -z "$fix_work" ] || git -C "$clone" config aiwp.fix "$fix_work"
+    # With no remote, origin is projects/<repo> itself: its branches are the clone's tracking refs.
+    start_repo="$clone"
+    start_remote=origin
     if [ -n "$url" ]; then
       git -C "$clone" remote set-url origin "$url"
       # The tracking refs of a local clone are the branches of projects/<repo>, not of the remote: drop them, so that
@@ -677,35 +873,39 @@ cmd_open() {
       git -C "$clone" for-each-ref --format='%(refname)' refs/remotes/origin | while IFS= read -r ref; do
         git -C "$clone" update-ref -d "$ref"
       done
-      if timeout 120 git -C "$clone" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" 2>/dev/null; then
-        start="origin/$base"
-      elif [ "$from_main" = 1 ]; then
-        # A hotfix starts from production only: never from a local main that may be behind the remote.
-        rm -rf "${clone:?}"
-        rmdir "$work_root/$work" 2>/dev/null || true
-        die 1 "could not fetch main from the remote of $repo: a hotfix starts from main of the remote; nothing was created for $repo"
-      else
+      if ! fetch_start_refs "$clone" "$base" "$versioned" "$upper"; then
+        if [ "$versioned" = 1 ]; then
+          # A fix starts from a version of the remote only: never from a local branch that may be behind it.
+          drop_clone "$clone"
+          die 1 "could not fetch $base from the remote of $repo: a ${branch%%/*}/ branch starts from the last version of $base of the remote; nothing was created for $repo"
+        fi
         echo "attention: could not fetch $base from the remote of $repo; the branch starts from the local $base"
+        start_repo="$src"
+        start_remote=""
       fi
     else
       echo "attention: $repo has no remote; the branch is pushed to projects/$repo itself, not off the machine"
     fi
-    if [ -z "$start" ]; then
-      rm -rf "${clone:?}"
-      rmdir "$work_root/$work" 2>/dev/null || true
-      die 1 "$repo has no $base to start from, here or on the remote; nothing was created for $repo"
+    if ! out="$(flow start --repo "$start_repo" --remote "$start_remote" "$branch" 2>&1)"; then
+      drop_clone "$clone"
+      die 1 "$repo: ${out#refused: }; nothing was created for $repo"
     fi
-    [ "$from_main" = 0 ] || echo "hotfix: $branch starts from main ($(git -C "$clone" rev-parse --short "$start")); it reaches main only by the gate and bash scripts/aiwp-cmds.sh hotfix"
+    read -r base start from <<<"$out"
+    git -C "$clone" config aiwp.base "$base"
+    case "$from" in
+      # custom/, its POCs and its tools never adopt the flow (they start from main): no attention for them.
+      pre-adoption) [ "${repo%%/*}" = custom ] || echo "attention: $repo has no developer (the git flow is not adopted there yet): $branch starts from main, its base until then" ;;
+      tag=*) echo "start: $branch starts from the last version of $base, ${from#tag=} ($(git -C "$clone" rev-parse --short "$start"))" ;;
+      *) [ "$versioned" = 0 ] || echo "start: $branch starts from the tip of $base, which has no version tag yet ($(git -C "$clone" rev-parse --short "$start"))" ;;
+    esac
     resumed=0
     if git -C "$clone" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1; then
       if [ "$resume" = 0 ]; then
-        rm -rf "${clone:?}"
-        rmdir "$work_root/$work" 2>/dev/null || true
+        drop_clone "$clone"
         die 1 "$branch already exists on the remote of $repo: choose another --branch (or --resume to go on with it)"
       fi
       if ! timeout 120 git -C "$clone" fetch -q origin "+refs/heads/$branch:refs/remotes/origin/$branch" 2>/dev/null; then
-        rm -rf "${clone:?}"
-        rmdir "$work_root/$work" 2>/dev/null || true
+        drop_clone "$clone"
         die 1 "could not fetch $branch from the remote of $repo: nothing was created for $repo"
       fi
       start="origin/$branch"
@@ -717,8 +917,8 @@ cmd_open() {
     # A resumed branch is already on the remote: the lease of the next push is its sha there.
     [ "$resumed" = 0 ] || git -C "$clone" config aiwp.pushed "$(git -C "$clone" rev-parse HEAD)"
     git -C "$clone" branch -q --unset-upstream 2>/dev/null || true
-    if [ "$from_main" = 1 ]; then
-      # git clone --local made a local copy of the checked-out developer: a hotfix clone holds only its fix branch, so
+    if [ "$versioned" = 1 ]; then
+      # git clone --local made a local copy of the checked-out developer: a fix clone holds only its fix branch, so
       # no developer work is at hand there, and close never sees that copy as commits off the remote.
       git -C "$clone" for-each-ref --format='%(refname:short)' refs/heads | while IFS= read -r ref; do
         [ "$ref" = "$branch" ] || git -C "$clone" branch -q -D "$ref"
@@ -1120,7 +1320,7 @@ network_recheck() {
 # Prints the compose folder of the final stack of a repo of projects/ (rollback, deploy), or exits.
 final_folder() {
   is_clone_arg "$1" && die 1 "refused: $1 is a clone: its copy has no rollback tags and is not a final stack (publish it again with up)"
-  [ "${1%/}" != custom ] || die 2 "<repo> is a repo of projects/ with a compose stack: $1"
+  case "${1%/}" in custom | custom/*) die 2 "<repo> is a repo of projects/ with a compose stack: $1" ;; esac
   source_repo "$1"
 }
 
@@ -1396,14 +1596,21 @@ case "$command" in
     fi
     exit "$rc"
     ;;
-  gate | release | hotfix | hotfix-tag | hotfix-down | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
+  gate | apply | developer | checkpoint | bring | bring-branch) exec bash "$root/scripts/aiwp-gate.sh" "$command" "$@" ;;
+  promote | bugfix | qa) exec bash "$root/scripts/aiwp-flow.sh" "$command" "$@" ;;
+  _open-way-down)
+    OPEN_BY=flow
+    cmd_open "$@"
+    ;;
   _autopush)
     # Inside a rebase HEAD is detached and each picked commit fires post-commit: post-rewrite pushes at the end.
     git -C "$1" symbolic-ref -q HEAD >/dev/null || exit 0
     push_branch "$1" || true
     ;;
   _prepush) cmd_prepush "$1" "${2:-origin}" ;;
+  _precommit) cmd_precommit "$1" ;;
   _state-note) state_note "${1:-}" ;;
+  _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-range)
     # The gate's own check: every commit of <sha> that <base ref> does not have, whatever any remote holds.
     [ $# -eq 3 ] || die 2 "usage: _scan-range <clone> <sha> <base ref>"

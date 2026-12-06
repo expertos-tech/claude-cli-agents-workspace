@@ -25,10 +25,11 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
 
 - BR-1: The development flow, in `workspace/rules/quality.md`, for every language: 1. understand and validate the
   request; 2. research; 3. implement the code and its unit tests; 4. compile (the language's build or syntax check);
-  5. run what changed once, on its main path, by "Verification mode"; 6. when everything is done, one proof of the
-  difference: the gate with the base the work merges into, which picks the suites, the lint and the format of the
-  changed files and of what depends on them. Steps 3 to 5 never run an end-to-end suite, a lint in batch, the gate or
-  `validate.sh`. A failure at step 6: that test alone, the fix, then the gate once more. A heavy proof (a run on a
+  5. run what changed once, on its main path, by "Verification mode"; 6. the one proof of the difference, the gate
+  with the base the work merges into (the suites, the lint and the format of the changed files and of what depends
+  on them), runs at `/merge` (`/caw-merge`) with the review, never at the end of a stage (`git-flow-2` BR-1, BR-2).
+  Steps 3 to 5 never run an end-to-end suite, a lint in batch, the gate or `validate.sh`. A failure of the gate: that
+  test alone, the fix, then the gate once more. A heavy proof (a run on a
   real copy, a test installation) runs again only when what it proves changed. A subagent brief follows the same
   flow.
 - BR-2: Into `developer`, only the difference: the suites of `tests/check.sh` itself (`caw-work`, `caw-layers-tests`,
@@ -38,8 +39,8 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
   change and has no impact on what changed is not tested, because it was proven when it entered. The release still
   reports every check after a failure, by an option of its own (assumed decision), and `--all` stays only for when
   the owner asks. Translations stay strict. The review fixtures run only when their inputs changed since the last
-  tag (the reviewer, the review rules, the hard rules, the fixtures). This holds for `/merge --main` and
-  `/caw-merge --main`.
+  tag (the reviewer, the review rules, the hard rules, the fixtures). This holds for `/promote main` and
+  `/caw-promote main` (aligned in text by `git-flow`, which replaced `--main`).
 - BR-4: One responsibility per file. A code file of any language, tests included and generated code excluded, past
   800 lines is a warning (assumed decision), only when it is changed in the difference: the gate of the product and
   the gate of a project report it, the reviewer asks whether a changed file mixes responsibilities, and the warning
@@ -69,7 +70,7 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
 - AC-4: Given a changed Python file and a changed Go file past 800 lines, when the gate runs, then each gets a warning
   with its name and line count and the gate passes; given an unchanged file past 800 lines or a file marked as
   generated, then no warning.
-- AC-5: Given a release with no change to the review fixtures' inputs since the last tag, when `/caw-merge --main`
+- AC-5: Given a release with no change to the review fixtures' inputs since the last tag, when `/caw-promote main`
   runs, then the fixtures do not run and the release says why.
 - AC-6: Given the maintenance after the change, when `tests/check.sh` runs, then the layer check passes with the new
   `quality.md` layer and the agent layers, fails on a layer missing one of its three sections, and the files of BR-5

@@ -2,12 +2,32 @@
 
 English · [Português (Brasil)](../i18n/pt-BR/docs/releases.md) · [Español](../i18n/es/docs/releases.md)
 
-Only the product is released. The maintenance of the repository is recorded but never released on its own.
+The product and the maintenance of this repository are versioned apart, each with its own tags:
+
+| Series | Final | Candidate | What it versions |
+| --- | --- | --- | --- |
+| The product | `vX.Y.Z` | `vX.Y.Z-rc.N` | `workspace/` and `install.sh`, `workspace/CHANGELOG.md` |
+| The maintenance | `vmX.Y.Z` | `vmX.Y.Z-rc.N` | the rest of the repository, the root `CHANGELOG.md` |
+
+Each series has its own rc counter. Every publication makes the maintenance's tag, since the root `CHANGELOG.md`
+records it; one that changes the product also makes the product's, and the root `CHANGELOG.md` records that
+publication under `### Product`. Both tags go in the publication's one atomic push. The installer reads only
+`vX.Y.Z` ([Installers and tags](#installers-and-tags)).
 
 ## Branches
 
+This repository follows the product's git flow, `developer` → `qa` → `main`
+(`python3 -I workspace/scripts/git-flow.py table`):
+
 - `developer` is the default branch: every change enters it, through `/caw-merge`.
-- `main` moves only by a product release, or by a hotfix of the product ([below](#hotfix)).
+- `qa` holds the candidate in homologation, `vX.Y.Z-rc.N`: it moves only by `/caw-promote qa` and `/caw-bugfix qa`
+  (and the way down of a fix of `main`).
+- `main` holds the version in production, `vX.Y.Z`: it moves only by `/caw-promote main` and `/caw-bugfix main`.
+
+Each is the owner's order, typed by the owner; under it, the version commit, the pushes and the annotated tag happen
+with no question in between, made by `bash tests/caw-work.sh promote`, `bugfix` and `down` from the root after the
+company-terms scan. In a Claude Code session, the root guard (`tests/caw-guard.sh`), the git facade
+(`tests/facade/git`) and the hooks of the work clones refuse any other move of `qa`, `main` or a tag.
 
 ## The two changelogs
 
@@ -18,67 +38,116 @@ Only the product is released. The maintenance of the repository is recorded but 
 
 Both follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-- A version in progress is `## [X.Y.Z] - Unreleased`.
-- The bump follows the Conventional Commit types of what enters each changelog.
-- A fix of something that entered the same unreleased version is not a fix: it adds no `### Fixed` entry and no bump.
-  The original entry is adjusted only when the behavior it describes changed.
-- The versions of the root changelog are never released on their own: a section is dated by the product release that
-  ships it, and links to it.
-- Maintenance changes alone are never released: with no `Unreleased` version in `workspace/CHANGELOG.md`, there is
-  nothing to release.
+- `/caw-merge` writes the entries under `## [Unreleased]`, with no version number.
+- Each version is computed by the product's engine from the entries of its changelog since the last final tag of its
+  series (`python3 -I workspace/scripts/flow-version.py next --prefix v`, `--prefix vm` for the root
+  `CHANGELOG.md`): at most a minor, a major only on the owner's explicit request. The maintenance's first version
+  continues the numbering the root `CHANGELOG.md` already has: `vm0.2.0`.
+- `/caw-promote qa` releases `Unreleased` as `[X.Y.Z-rc.N] - <date>` in each changelog it versions (the open cycle
+  renamed in place), and records in the root `CHANGELOG.md` the product's candidate when there is one;
+  `/caw-promote main` makes them final, `[X.Y.Z] - <date>`, writes `workspace/VERSION` with a product version, and
+  records the product's release. The sections of the root `CHANGELOG.md` carry the maintenance's version.
+- A fix of something that entered the same version not yet in production is not a fix: it adds no `### Fixed` entry.
+- The promotion follows the owner's order: with no commit off the remote and nothing pending at the root, it promotes,
+  the maintenance alone too.
 
-## Releasing the product
+## /caw-promote qa
 
-`/caw-merge --main [instructions]`, only when the owner asks. The version is the `Unreleased` one of
-`workspace/CHANGELOG.md`; with none, there is nothing to release.
+The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, when `workspace/` or `install.sh`
+changed since `qa`, the product's `vX.Y.Z-rc.N`.
 
-1. The plan: what is released, and every conflict an instruction causes, with its effect and the options, before
-   anything changes (for example "only caw, not the product": `main` can only move to `developer` as a whole).
-2. A release clone `tmp/work/<yyyy-mm-dd>-release-vX-Y-Z/` on the branch `fix/release-vX-Y-Z`.
-3. The translations: one agent brings every pending one up to date.
-4. `workspace/VERSION` to `X.Y.Z`, the product section dated, the root section dated and linked to the release, the
-   requests of `maintainers/requests/qa/` moved to `done/`, and the commit `chore(release): X.Y.Z`, so the checks
-   below judge them.
-5. The full suite, strict, from the last tag (translations included), and the test installation. Then the review
-   fixtures (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer` at the
-   effort of a merge into `developer`; a fixture not judged at its expected level is a warning of the release.
-6. The final review of everything since the last tag, widened as needed, against every request waiting in `qa/`: a
-   `reviewer` with a clean context asks the three questions (what was asked against what was done, every acceptance
-   criterion and Execution block included; what went beyond the request, each change traced to its request or a
-   consequence; what existed and was lost, so nothing that works is removed without a request), and checks the
-   changelogs. Effort `high`; a range too large for one context is split in parts, reviewed in parallel. There is no separate
-   general round.
-7. The findings, once, in one list: a BLOCKER is fixed in the release clone, or sent to a request, which stops the
-   release; the WARNINGs go to the numbered warnings board, each with its risk level, and the release goes on only after the
-   owner answers `fix`, `request` or `accept` for each.
-8. The clone enters `developer`, at the commit the suite and the review judged.
-9. Each public step is confirmed by the owner, one by one: `main` (a fast-forward from `developer`, or a pull request
-   when refused), the tag `vX.Y.Z` (never moved or deleted) and the GitHub release, with the product changelog section
-   as its notes.
-10. A check that a fresh installation picks up the new tag.
+1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
+   candidates, and the plan of the proof: the product's suites only when the product changed, the maintenance's only
+   when its own files changed (not its records and documents: the root `CHANGELOG.md`, `maintainers/`, `i18n/`,
+   `docs/`, the root `README.md`; a change of the documents alone gets the gate's checks, no suite). Refused, with
+   nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
+   not taken down, nothing to promote.
+2. The translations: one agent brings every pending one up to date.
+3. The requests of `maintainers/requests/qa/` get `Published in qa <tag>`; one commit `chore(release): <tags>`.
+4. The proof of the difference the plan names (`tests/check.sh --part product|maintenance --base origin/qa
+   --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed, each
+   command run word for word through `bash tests/caw-work.sh run <work> -- <command>` on the version commit, which
+   records its pass of that commit.
+5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+   pass of `<sha>` for each command of the plan; then `developer` and `qa` to the version commit and its tags, in one
+   atomic push; then the closing check.
 
-A refused or failed public step stops the release there. Nothing is forced.
+## /caw-promote main
 
-## Hotfix
+The homologated candidate of `qa` to production, as `vmX.Y.Z` and, when `qa` holds a product candidate not in
+production yet, `vX.Y.Z`.
 
-`/caw-merge --hotfix <description>`, only when the owner asks: an error of the released product, fixed from `main`
-so nothing not yet released reaches the installations. A fix that touches only the maintenance is not a hotfix: it
-follows the normal flow through `developer`.
+1. `bash tests/caw-work.sh promote main --open`: a clone at the newest candidate `vmX.Y.Z-rc.N` of `qa` (what entered
+   `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
+   plan of the proof: the product's full suites only when the product changed since its last final version, the
+   maintenance's only when its own files changed since its last final version. The owner confirms the candidate.
+2. The requests the candidates cover: each acceptance criterion recorded as proven, pending or failed, then moved to
+   `maintainers/requests/done/` with `Released in <tag>`; a criterion failed stops the production.
+3. One commit `chore(release): <tags>`, the only commit over the candidate.
+4. The full proof the plan names (each through `bash tests/caw-work.sh run <work> -- <command>`, which records its
+   pass of the version commit): `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
+   installation for the product, `tests/check.sh --part maintenance --all --base <last vmX.Y.Z>` for the maintenance
+   (both changed: `tests/check.sh --all`, translations included). A root `CHANGELOG.md` that only records a product
+   publication is a document: the document proof judges it (step 6). Then the review fixtures
+   (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
+   judged at its expected level is a warning of the production.
+5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
+   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
+   `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
+   `accept`.
+6. `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+   pass of `<sha>` for each command of the plan (step 4); then the document proof, the documents `main` gets, of the
+   product and of the root alike (each in its place, no reference from it or to it broken:
+   `workspace/scripts/flow-docs.py check`; each to its standard: `workspace/scripts/validate.sh --only markdown`; a
+   document `main` already holds is not judged again), a finding stops it with
+   nothing moved; then `main` (and `qa` when it is the candidate) to the version commit and its tags, in one atomic
+   push, only on the commit the checks judged.
+7. The cycle close: `bash tests/caw-work.sh down <work>` takes the final commit into `qa` and `developer`, one step at a
+   time (a fast-forward, or a way-down clone with `main` merged, adapted and proved), until `cycle closed`.
+8. The GitHub release only when the owner asks, with the product changelog section as its notes; a check that a fresh
+   installation picks up the new tag.
 
-1. A clone on `fix/<slug>`, from the remote `main`; only what the error needs, with its test.
-2. The patch version: `workspace/VERSION` to `X.Y.(Z+1)`, a dated section in both changelogs, the commit
-   `chore(release): X.Y.Z`.
-3. The strict suite from the last tag and the test installation; no commit that only `developer` has.
-4. A review of the fix against `main` (the three questions; effort by content): every change not linked to the error is a BLOCKER.
-5. The owner's OK, then `main` by fast-forward. Then "publish?": yes, the tag `vX.Y.(Z+1)` and the GitHub release,
-   each confirmed; no, no tag.
-6. Right after, `main` is merged into `developer`: a merge commit when it is clean; a conflict is resolved in a
-   branch that goes through `/caw-merge`, with the `Unreleased` sections kept on top of the patch section.
+## /caw-bugfix
 
-Until `developer` holds `main`, `/caw-merge` and `/caw-request` refuse to start: the merge down comes first
-(`/caw-merge --hotfix --down`). It is computed from git, so it survives a cancelled or crashed session.
+`/caw-bugfix qa` fixes the candidate in homologation (the next `rc.N`); `/caw-bugfix main` fixes production (the
+patch `X.Y.(Z+1)`). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
+the fix; the product's only when the fix changes `workspace/` or `install.sh`.
+
+1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
+   `main`, never from `developer`.
+2. The fix with its test and its `### Fixed` entries; the suite; the review (effort `high`).
+3. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
+   tags; the commit `chore(release): <tags>`, the suite again.
+4. `bash tests/caw-work.sh bugfix <work> <tags>`: only the fix's own commits, then `qa` or `main` and the tags in one
+   atomic push.
+5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
+   `fix done`. A conflict is adapted in its way-down clone, keeping the newer work below (the development version
+   never goes back), and proved before it is published.
+
+A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing
+is forced, and a tag is never moved, deleted or reused.
+
+## Adoption
+
+Once, right after the merge that brings the git flow into `developer`: `qa` is created on the remote at the tip of
+`main` (this repository has no code published in QA, so `qa` starts where production is). The owner runs it in a
+terminal outside Claude Code, at the root of this repository (in a session, the root guard refuses a push of `qa`):
+
+```bash
+git fetch -q origin
+git ls-remote --exit-code --heads origin qa >/dev/null; rc=$?
+case "$rc" in
+  0) echo "qa is already on origin: left as it is" ;;
+  2) git push origin refs/remotes/origin/main:refs/heads/qa ;;
+  *) echo "origin could not be read: nothing pushed" ;;
+esac
+```
+
+It reads the remote first: a `qa` already there is never moved, and a remote it cannot read pushes nothing. `main` does
+not move. From then on the whole flow holds: `/caw-promote qa` takes the first candidate from `developer`.
 
 ## Installers and tags
 
-The installer and `aiwp` only take `vX.Y.Z` tags, never a branch: a workspace runs a released version
+The installer and `aiwp` only take final `vX.Y.Z` tags, never a candidate `vX.Y.Z-rc.N`, a maintenance tag
+`vmX.Y.Z` nor a branch: a workspace runs a version of the product in production
 ([how updates work](commands-and-updates.md)).

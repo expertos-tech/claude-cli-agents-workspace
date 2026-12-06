@@ -44,7 +44,7 @@ To remove a workspace, give write permission back first, since the core is read 
 
 ### 2. Connect your custom layer
 
-The custom layer is a **private repository of yours** that holds what belongs to nobody else: your company, the cloud and the tenant, the visual identity, the list of your projects, the requests (pending, in qa, released), the lessons, your own tools (`custom/tools/`) and the filled `.env` files (`custom/env/`, never committed). Create an empty repository on your git server: `aiwp new` asks for its URL (or takes it with `--custom <url>`) and clones it into `custom/`; an empty repository gets a skeleton and a first commit.
+The custom layer is a **private repository of yours** that holds what belongs to nobody else: your company, the cloud and the tenant, the visual identity, the list of your projects, the requests (pending, in qa, in production), the lessons, your own tools (`custom/tools/`) and the filled `.env` files (`custom/env/`, never committed). Create an empty repository on your git server: `aiwp new` asks for its URL (or takes it with `--custom <url>`) and clones it into `custom/`; an empty repository gets a skeleton and a first commit.
 
 Just want to try it out? Leave the URL empty: `aiwp new` creates a local repository with the skeleton, and you can give it a remote later (`git -C custom remote add origin <url>`). What goes in the layer is in `rules/rules.md`, section "Custom layer".
 
@@ -77,10 +77,10 @@ Claude asks only what keeps it from starting and opens a clone in `tmp/work/<dat
 ### 6. Take it to the base
 
 ```text
-/merge <date>-<subject>/my-app
+/merge
 ```
 
-Without an argument, `/merge` takes the clone of this session. The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
+`/merge` takes no argument: it takes the clone of this session, into the branch its type gives (`developer` for an ordinary branch). The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
 
 **Next:** for larger requests, build the request with `/new-request` and run it with `/request`; the session is named after the request (`rq-login-sso`), then `rq-done-login-sso` when it ends and `rq-closed-login-sso` once merged, so the session list shows where each request is; a session with no request is `ai-workspace-01`, `ai-workspace-02`... The full guide is in [docs/usage.md](docs/usage.md).
 
@@ -94,7 +94,7 @@ Without an argument, `/merge` takes the clone of this session. The gate brings `
 ## What never happens without you
 
 - **`projects/` stays on `developer` and changes only through the gate.** A hook refuses any git write in `projects/` or in the core outside it.
-- **`main` and the cloud only at your request.** `main` moves only by `/merge --main <project>`, a new version with a tag, or by `/merge --hotfix`, a patch fixed from `main`, and Terraform applies only with `bash scripts/aiwp-cmds.sh apply`, from `main` and with the plan confirmed.
+- **Homologation, production and the cloud only at your request.** Every project follows the git flow `developer` → `qa` → `main`: `qa` moves only by `/promote qa` (a candidate `vX.Y.Z-rc.N`) or `/bugfix qa`, `main` only by `/promote main` (the final `vX.Y.Z` of the candidate you homologated) or `/bugfix main` (a patch), each typed by you; under your order the branches, merges, pushes and tags of that operation run with no further question, within the flow's locks. Deploying is yours, from the tag the flow returns. Terraform applies only with `bash scripts/aiwp-cmds.sh apply`, from `main` and with the plan confirmed.
 - **Deleting a database asks for your confirmation**: a Docker volume, `DROP`, `dropdb` and the like.
 - **Docker never takes your network:** a session checks Docker against the machine's network at its start and offers the fix (`aiwp network --fix`); while a conflict lasts nothing is published to Docker, and Claude never changes the machine's network (`docs/usage.md`, "Docker and the machine's network").
 - **A task's Docker copy is free:** `bash scripts/aiwp-cmds.sh up <work>/<clone>` publishes it in its own `agent_` group, on ports 61000-65535, never over the final stack. The final stack changes only by `/docker-deploy`, which tags the replaced images first; `rollback <repo>` goes back to them.
@@ -108,26 +108,27 @@ The hooks: `scripts/guard-bash.sh` (git, Terraform, databases, secrets, the read
 
 | Command | Does |
 | --- | --- |
-| `/merge [<work>/<clone>]` | Takes the work of a clone (no argument: the one of this session) to the project's `developer`, through the gate, writing the `CHANGELOG.md` |
-| `/merge --main <project> [instructions]` | The release: a release clone, the full check, the final review (the three questions on everything since the last tag), the dated `CHANGELOG.md`, the gate into `developer`, then `main` and the tag `vX.Y.Z` |
-| `/merge --hotfix <project> <description>` | An error in production: the fix from `main`, the gate and a review against `main`, your OK, the patch version `vX.Y.(Z+1)` (tagged when you say to publish), then `main` merged into `developer` |
+| `/merge` | Takes the work of this session's clone, with no parameter, into the one branch its type gives (`developer` for an ordinary branch), through the gate, writing the `CHANGELOG.md` entries under `Unreleased`; never promotes and never deploys |
+| `/promote qa [<project>...]` | Promotes the last version of `developer` to `qa` in the projects you choose and the ones they depend on: the candidate version `vX.Y.Z-rc.N` with its `CHANGELOG.md` section, the build and unit tests, `qa` by a fast-forward and the tag; returns the tag and the commit to deploy |
+| `/promote main [<project>...]` | Promotes the homologated candidate of `qa` to production: the final version `vX.Y.Z`, the dependencies made final, the full suites (only what changed and what it affects, all consolidated), a final review per project, `main` by a fast-forward (a pull request when `main` is protected) and the tag, then the cycle closed on `qa` and `developer` |
+| `/bugfix qa\|main [<description>]` | Fixes `qa` or production from its last version, in every repository the fix touches as one unit: the gate and a review against the destination, a new candidate `rc.N` or a patch `vX.Y.(Z+1)` with its tag, then the fix taken down `main` → `qa` → `developer`, one reviewed step at a time |
 | `/docker-deploy [developer\|main] [<repo>]` | Updates the final local Docker stack from `developer` or `main`, with rollback tags and no volume deleted; only at your request |
 | `/commit [--all] [--repo <dir>]` | One commit per logical change, in a clone or in `custom/` |
 | `/push [--repo custom \| <work>/<clone>]` | Pushes `custom/`, or pushes again a clone whose automatic push failed |
 | `/validate [folder] [--only <checks>] [--sonar]` | Runs the validations in Docker and, optionally, SonarQube |
 | `/draft-prompt [screen] [text \| file]` | Organizes a loose text (dictated, transcribed, typed in a hurry) into a plan in your language, with the gaps as questions; saves it in `custom/plans/` in a priority order with a criticality, or only prints it with `screen` |
 | `/new-request [ideas \| plan \| file]` | Turns your ideas, or a plan of `/draft-prompt`, into a request of the right size (adjustment, feature or system), with the effort of each step; asks only what blocks, saves it in `custom/requests/` and shows a summary |
-| `/request [name \| path]` | Runs a written request and names the session after it (`rq-<words>`, then `rq-done-<words>` with its closing board); `/merge` moves it to qa (the session `rq-closed-<words>`), and the release to done |
+| `/request [name \| path]` | Runs a written request and names the session after it (`rq-<words>`, then `rq-done-<words>` with its closing board); `/merge` moves it to qa (the session `rq-closed-<words>`), and `/promote main` to done |
 | `/rename-workspace <text>` | Names this session `rq-<text>` (lowercase, no accents, words joined by hyphens; `-02` when another open session holds it); opens nothing, and offers a clone with a branch of the same words |
 | `/profile <developer\|architect\|qa\|reviewer> <task>` | Runs one task in exactly one profile, in this session, until it ends ("profile `<x>` ended"); a new session is recommended after it. The reviewer here is no gate approval. Shortcuts: `/profile-dev`, `/profile-architect`, `/profile-qa`, `/profile-reviewer` |
 | `/rules [exclude <name> \| include <name> \| add <subject> \| replace <rule> \| lessons]` | Shows the rules, skills and agents a session loads and where each comes from; turns core ones off or on, replaces a core rule or adds your own, in `custom/rules-config.json` and `custom/my-rules/` (the mandatory core always loads); `lessons` proposes own rules from the tagged lessons |
 | `/pilot [assisted\|auto\|manual]` | Shows or changes the mode: `assisted` (the default of a new workspace: Claude runs the tests a human would run by hand and explains the flow in short boxes), `auto` (the same, without the boxes) or `manual` (you run those tests, this session only); `assisted` and `auto` become your default |
 | `/local-env [folder]` | Creates or completes the filled `.env` from `.env.example`, without showing values: for `docker/`, `docker/sonar/` and a tool of `tools/`, in `custom/env/<name>.env` |
 | `/run-tools [--down [tool...]]` | Checkboxes with the local tools of this machine (observability, the simulators, the Azurite console, this machine's container console); starts the ones you tick, in one compose group, after saying what each one lacks; `--down` stops |
-| `/normalize-projects [<project>... \| --from <url \| folder> [--name <path>]]` | Lists the state of every project and POC; or analyses one (four analysts, a plan you approve, the language of its docs) and migrates it on a tested branch, with checkpoint tags, into `developer` and `main` |
+| `/normalize-projects [<project>... \| --from <url \| folder> [--name <path>]]` | Lists the state of every project and POC; or analyses one (four analysts, a plan you approve, the language of its docs) and migrates it on a tested branch, with checkpoint tags, into `developer`, and creates `qa` on the remote (the adoption of the git flow) |
 | `/import-workspace <folder>` | Brings the work of an older workspace of yours, losing nothing and showing no secret: its repositories copied whole into `projects/` (you choose which, seeing each one's size; every ref, stash and uncommitted file kept, nothing of them run), its worktrees and work clones copied with them, their branches, its pending work and its backlog as requests (an item about a project, POC or tool it brings keeps it as its project); its folders with no repository of their own and its other repositories, which you classify as POC, tool or project in rounds of checkboxes, copied whole and brought with their history when there is one (a project as a new local repository, a POC or a tool into the custom layer; only what may be committed is, the rest kept local); every folder accounted in the plan; its rules are listed, never imported |
 
-The work area has its own command: `bash scripts/aiwp-cmds.sh --help` (`open`, `run`, `status`, `push`, `close`, `up`, `down`, `deploy`, `rollback`, `gate`, `release`, `apply`, and `developer`, `checkpoint`, `bring`, `bring-branch` for the normalization and the import). Claude Code's own commands still apply: `/rewind`, `/rename`, `/usage`.
+The work area has its own command: `bash scripts/aiwp-cmds.sh --help` (`open`, `run`, `status`, `push`, `close`, `up`, `down`, `deploy`, `rollback`, `gate`, `promote`, `bugfix`, `apply`, and `developer`, `qa`, `checkpoint`, `bring`, `bring-branch` for the normalization and the import). Claude Code's own commands still apply: `/rewind`, `/rename`, `/usage`.
 
 ## Prompt project
 

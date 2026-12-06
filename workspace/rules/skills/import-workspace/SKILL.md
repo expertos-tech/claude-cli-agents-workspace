@@ -1,6 +1,6 @@
 ---
 name: import-workspace
-description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
+description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, a repository of its own ignored by the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
 argument-hint: "<path of the older workspace>"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -110,8 +110,12 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    candidate comes with one commit of its files, and the section "Applied" of the plan says why; a history with a
    finding comes whole into a project, or onto a local ref of `custom/` for a POC or a tool. The history of a POC or a tool enters `custom/` by `git subtree add`, which needs
    no uncommitted change to the tracked files of `custom/`: when it fails for that, ask the person to commit or
-   stash them there (never do it yourself), then `apply --yes` again. The secret scans (gitleaks of the toolbox) need Docker:
-   when one cannot run, the step stops, saying so; start Docker, then `apply --yes` again.
+   stash them there (never do it yourself), then `apply --yes` again. The last step makes each POC and tool brought a
+   repository of its own that `custom/` ignores (`scripts/custom-repos.sh apply`, BR-34 of git-flow), its `.env` and
+   the files never committed listed in its own `.git/info/exclude`; when it fails, tell the person its reason (a
+   `custom/.gitignore` with changes not committed: ask them to commit it), then `apply --yes` again. The secret scans
+   (gitleaks of the toolbox) need Docker: when one cannot run, the step stops, saying so; start Docker, then
+   `apply --yes` again.
 7. **Summary.**
    1. Brought: each project with where it is and its branch, copied whole; its worktrees and work clones copied under
       `projects/.imported/`, and the branches added, each with its project; what was disabled in the copies (hooks,

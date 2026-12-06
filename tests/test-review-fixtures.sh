@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests of tests/review-fixtures.sh and of the fixture set, with made-up reports: never calls the model. The fixtures
-# themselves run against the reviewer only at the release (/caw-merge --main). Run: bash tests/test-review-fixtures.sh
+# themselves run against the reviewer only at the production (/caw-promote main).
+# Run: bash tests/test-review-fixtures.sh
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
 set -uo pipefail

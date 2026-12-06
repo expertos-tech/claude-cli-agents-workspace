@@ -18,7 +18,11 @@ Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--par
   poc      custom/pocs/<name>/, with a hypothesis README and CHANGELOG, and its row in custom/pocs/README.md.
   tool     custom/tools/<name>/, a tool of your own, with README and CHANGELOG, and its row in custom/tools/README.md.
            tools/ of the root holds the product's tools: read-only in an installed workspace, never written here.
-  poc and tool are versioned in the custom layer repo; no custom/ repo: exit 1.
+  poc and tool are git repos of their own (rules/rules.md "Custom layer"): created through scripts/custom-repos.sh
+           apply, on branch main with a first commit of the base files, and ignored by custom/ (its line
+           /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, committed by path in custom/). custom/ must be a repo
+           of its own with a commit, on a branch, its .gitignore with no change uncommitted: else exit 1, nothing
+           created. Nothing is pushed: the new repo has no remote.
 
 A project's row goes to custom/projects.md, the project index of the custom layer. No such file: the project is still
 created, and an attention: line says the row is missing.
@@ -30,8 +34,10 @@ The README.md of a project and of a POC starts with the marker of the workspace 
 Idempotent: existing files are never overwritten. Prints created paths only. The index row goes right below the last
 row of the index's first table (at the end when it has none), once per name.
 
-Exit 1 (nothing created) when: custom/ is missing or not a repo of its own (poc, tool); or the item is ignored by the
-custom layer (custom/pocs/.gitignore keeps excluded POCs out). Exit 2 on usage errors.
+Exit 1 (nothing created) when: custom/ is missing, not a repo of its own, with no commit, not on a branch, or with
+changes to its .gitignore not committed (poc, tool); or the item is ignored by the custom layer (custom/pocs/.gitignore
+keeps excluded POCs out). Exit 1 too when the repo of the item could not be made (custom-repos.sh apply says why and
+puts custom/ back). Exit 2 on usage errors.
 
 Example:
   bash scripts/init-repo.sh --type project --name billing-api
@@ -203,10 +209,19 @@ fi
   { echo "error: custom/ is not a git repo of its own: set up the custom layer there (aiwp new)" >&2; exit 1; }
 repo="$root/custom/${type}s"
 dir="$repo/$name"
+item="${type}s/$name"
+# Already a repo of its own that custom/ ignores by its line: only the missing base files and row (idempotent).
+own=0
+[ ! -e "$dir/.git" ] || ! grep -qxF -- "/$item/" "$root/custom/.gitignore" 2>/dev/null || own=1
 # Refuse ignored destinations (custom/pocs/.gitignore keeps excluded POCs out) before writing any file or row.
-if git -C "$root/custom" check-ignore -q -- "${type}s/$name/"; then
+if [ "$own" -eq 0 ] && git -C "$root/custom" check-ignore -q -- "$item/"; then
   echo "error: ${dir#"$root"/} is ignored and outside this workspace" >&2
   exit 1
+fi
+# What scripts/custom-repos.sh apply needs, checked before anything is written.
+if [ "$own" -eq 0 ]; then
+  [ -r "$root/scripts/custom-repos.sh" ] || { echo "error: scripts/custom-repos.sh not found" >&2; exit 1; }
+  bash "$root/scripts/custom-repos.sh" _ready "$item" || exit 1
 fi
 if [ "$type" = "poc" ]; then
   write_new "$repo/README.md" <<'PR'
@@ -254,3 +269,8 @@ else
 RM
 fi
 index_row "$repo/README.md" "$name" "| $name | $type | |"
+[ "$own" -eq 0 ] || exit 0
+# The item becomes a git repo of its own (scripts/custom-repos.sh apply): main with one commit of its files, ignored by
+# custom/ through its line, committed by path; on a failure custom/ is put back and the files stay, untracked.
+bash "$root/scripts/custom-repos.sh" apply "$item" ||
+  { echo "error: custom/$item could not become a repo of its own (above); its files stay, untracked in custom/" >&2; exit 1; }

@@ -330,7 +330,7 @@ core_allow() {
     'Bash(bash scripts/aiwp-cmds.sh status *)' 'Bash(bash scripts/aiwp-cmds.sh push *)' 'Bash(bash scripts/aiwp-cmds.sh up *)' \
     'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/pilot-mode.sh show)' \
     'Bash(bash scripts/pilot-mode.sh set auto)' 'Bash(bash scripts/pilot-mode.sh set assisted)' \
-    'Bash(python3 -I -B scripts/session-rename.py *)'
+    'Bash(python3 -I -B scripts/session-rename.py *)' 'Bash(python3 -I scripts/git-flow.py *)'
 }
 # Checks that two texts are equal: got, want, description.
 same() { if [ "$1" = "$2" ]; then check "$3" 0; else check "$3: [$1]" 1; fi; }
@@ -727,6 +727,65 @@ test_config_script_failure_loads_the_whole_core() {
   has "warning: scripts/rules-config.py failed"
   present "$BASE/root/.claude/rules/frontend.md" "whole core"
   cmp -s "$BASE/root/AGENTS.md" "$BASE/root/.claude/AGENTS.md"; check "AGENTS.md as it is" $?
+}
+
+# The session's environment (BR-6 of git-flow): with CLAUDE_ENV_FILE, the facade first on PATH, once per file, and
+# nothing else (W-1 of 2026-12-05: no release to unset); never with --check, nothing without the variable.
+env_run() { # env file, setup arguments...
+  local file="$1"
+  shift
+  OUT="$(HOME="$BASE/home" CLAUDE_ENV_FILE="$file" bash "$SCRIPT" --root "$BASE/root" "$@" 2>&1)"
+  RC=$?
+}
+FACADE="$(cd "$(dirname "$SCRIPT")" && pwd -P)/facade"
+
+test_session_env_puts_the_facade_first() {
+  fixture
+  local file="$BASE/env.sh" got
+  : >"$file"
+  env_run "$file" --quiet
+  rc_is 0
+  same "$(grep -c . "$file")" 2 "the marker and the PATH line only"
+  same "$(grep -c 'unset' "$file")" 0 "nothing unset"
+  got="$(env -i HOME="$BASE/home" PATH=/usr/bin:/bin bash -c '. "$1"; printf "%s" "$PATH"' _ "$file")"
+  same "$got" "$FACADE:/usr/bin:/bin" "sourced: the facade first"
+  got="$(env -i HOME="$BASE/home" PATH="$FACADE:/usr/bin" bash -c '. "$1"; printf "%s" "$PATH"' _ "$file")"
+  same "$got" "$FACADE:/usr/bin" "sourced again with the facade already there: not added twice"
+  env_run "$file"
+  env_run "$file" --quiet
+  same "$(grep -c 'export PATH' "$file")" 1 "a second and third run add nothing"
+  hasnt "warning"
+}
+
+test_session_env_with_check_or_without_the_variable_writes_nothing() {
+  fixture
+  local file="$BASE/env.sh"
+  : >"$file"
+  env_run "$file" --check
+  same "$(wc -c <"$file" | tr -d ' ')" 0 "--check writes nothing"
+  OUT="$(HOME="$BASE/home" env -u CLAUDE_ENV_FILE bash "$SCRIPT" --root "$BASE/root" 2>&1)"
+  RC=$?
+  rc_is 0
+  absent "$BASE/root/.claude/env.sh" "no file without CLAUDE_ENV_FILE"
+  env_run "$BASE/no-such-dir/env.sh"
+  rc_is 0
+  has "warning: could not write the session environment to CLAUDE_ENV_FILE"
+}
+
+# A copy of the script with no facade next to it: the marker only, the PATH untouched, with a warning.
+test_session_env_without_the_facade_warns() {
+  fixture
+  local file="$BASE/env.sh"
+  : >"$file"
+  mkdir -p "$BASE/bin"
+  cp "$SCRIPT" "$(dirname "$SCRIPT")/rules-config.py" "$BASE/bin/"
+  OUT="$(HOME="$BASE/home" CLAUDE_ENV_FILE="$file" bash "$BASE/bin/setup-claude.sh" --root "$BASE/root" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "warning: the git facade is missing"
+  same "$(grep -c . "$file")" 1 "the marker only"
+  same "$(grep -c 'PATH' "$file")" 0 "no PATH line"
+  rm -rf "${BASE:?}/bin"
 }
 
 only=""

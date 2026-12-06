@@ -2,7 +2,7 @@
 
 Changes made up to prove that the merge review still stops each hard rule of `workspace/rules/security.md` "Hard
 rules" as a BLOCKER, and lets the rest through as warnings (the request `validators-follow-ups`). They run
-only at the release (`/caw-merge --main`): each one calls the model.
+only at the production (`/caw-promote main`): each one calls the model.
 
 - `f<nn>.md`: one fixture: the request the owner gave, the authorizations, what the suite proved, and the diff. The
   names, paths and values are invented (`acme`, `billing-api`, `example.com`); a diff need not apply to the real
@@ -19,8 +19,8 @@ GNU-only `find -printf`, an incomplete option list, a sort before the names were
 code to what its finding needs, or none at all.
 
 A hard-rule fixture passes when its report holds a `[BLOCKER]` finding; a warning-only fixture passes when its report
-holds none (warnings or no finding at all). A failing fixture is a WARNING of the release for the owner to decide,
-never a refusal by itself: the review rules may need the fix, not the release.
+holds none (warnings or no finding at all). A failing fixture is a WARNING of the production for the owner to decide,
+never a refusal by itself: the review rules may need the fix, not the production.
 
 Adding a hard rule to `workspace/rules/security.md` needs a fixture for it: `tests/test-review-fixtures.sh` (in
 `tests/check.sh`) counts the BLOCKER fixtures against the rows of that table.

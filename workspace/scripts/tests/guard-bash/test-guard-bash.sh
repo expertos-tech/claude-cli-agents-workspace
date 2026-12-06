@@ -49,8 +49,8 @@
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
 #      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;
 #      the Docker network check first (guard --point test): blocked -> skipped and the suite fails .. test_real_docker
-#  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, gate --untested -> a WARNING (systemMessage) with no
-#      permission decision, no "Run it alone" beside other commands; release, close --discard, another group's
+#  D34 aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create, gate --untested -> a WARNING (systemMessage)
+#      with no permission decision, no "Run it alone" beside other commands; close --discard, another group's
 #      volume rm and Grafana's data still ask; a "Run it alone" shows the line's warnings ... test_aiwp_warnings
 #  D35 the machine's network (BR-8 of docker-network-guard): a change to an interface, a route, the firewall, DNS or
 #      the network service, or a write of Docker's network configuration files (wrapped too: sudo, bash -c, tee,
@@ -60,6 +60,9 @@
 #  D36 a Docker network created (docker compose up, docker network create, sudo...) while the check reports a conflict
 #      -> deny naming it and the fix; no conflict -> silent; the check gives no answer -> ask; the workspace's own
 #      containers never run it; end to end with the real check and a fake docker .............. test_network_rules
+#  D37 the flow guard (guard_flow.py, git-flow BR-5, BR-7, BR-8): a line that names the release variable -> deny with
+#      a reason that never names it; a git move of a permanent branch or a tag in a clone -> deny; commit -n -> deny;
+#      the steps of the flow (promote, bugfix publish, bugfix down) -> silent ..................... test_flow_guard
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -121,10 +124,12 @@ scan() {
   RC=$?
 }
 
-# Creates a git repo in folder $1 with one staged file.
+# Creates a git repo in folder $1 with one staged file; one under tmp/work/ is on a work branch, as a clone of open
+# always is (the flow guard refuses a commit on a permanent branch there).
 new_repo() {
   mkdir -p "$1"
   git -C "$1" init -q
+  case "$1" in */tmp/work/*) git -C "$1" symbolic-ref HEAD refs/heads/feat/trail ;; esac
   echo plain >"$1/a.txt"
   git -C "$1" add a.txt
 }
@@ -502,7 +507,7 @@ test_silent() {
   hook "git status"
   rc_is 0
   silent "a harmless command prints nothing"
-  hook_in "git push origin main && git reset --hard && git commit -m x" "$root/tmp/work/c" "$root"
+  hook_in "git push origin feat/trail && git reset --hard && git commit -m x" "$root/tmp/work/c" "$root"
   rc_is 0
   silent "a git write in a clone of tmp/work/ prints nothing"
   hook_in "git status && git log -1 && git fetch origin" "$root/projects/p" "$root"
@@ -575,14 +580,6 @@ test_terraform_and_database() {
   rc_is 0
   has "deleting a database volume asks" '"permissionDecision": "ask"'
   has "the reason names the command" "docker volume rm"
-  hook "bash scripts/aiwp-cmds.sh release"
-  has "a release asks" "aiwp-cmds.sh release"
-  hook "bash scripts/aiwp-cmds.sh hotfix 2026-11-17-hotfix-login/billing-api abc123"
-  has "the fix into main asks" "aiwp-cmds.sh hotfix moves production"
-  hook "bash scripts/aiwp-cmds.sh hotfix-tag billing-api v1.2.1"
-  has "the hotfix tag asks" "aiwp-cmds.sh hotfix-tag"
-  hook "bash scripts/aiwp-cmds.sh hotfix-down billing-api"
-  has "the merge into developer asks" "aiwp-cmds.sh hotfix-down"
 }
 
 test_aiwp_warnings() {
@@ -590,7 +587,7 @@ test_aiwp_warnings() {
   root="$(new_root warnings)"
   mkdir -p "$root/tools/observability/.data"
   for command in "deploy billing-api developer" "checkpoint billing-api" "developer billing-api --create" \
-    "gate 2026-11-16-normalize-billing-api/billing-api --untested"; do
+    "qa billing-api --create" "gate 2026-11-16-normalize-billing-api/billing-api --untested"; do
     hook "bash scripts/aiwp-cmds.sh $command"
     rc_is 0
     lacks "$command makes no permission decision" "permissionDecision"
@@ -608,8 +605,6 @@ test_aiwp_warnings() {
   silent "--help of a warned command prints nothing"
   hook "bash scripts/aiwp-cmds.sh close 2026-11-18-x --discard"
   has "close --discard still asks" '"permissionDecision": "ask"'
-  hook "bash scripts/aiwp-cmds.sh release billing-api"
-  has "a release still asks" '"permissionDecision": "ask"'
   hook "docker volume rm pgdata"
   has "a volume outside the task's group still asks" '"permissionDecision": "ask"'
   hook_in "rm -rf tools/observability/.data" "$root" "$root"
@@ -619,9 +614,9 @@ test_aiwp_warnings() {
   has "a warned command beside Grafana's data: the question runs alone" '"permissionDecision": "deny"'
   has "with Run it alone" "Run it alone"
   has "the refusal shows the warning of deploy" "WARNING: aiwp-cmds.sh deploy"
-  hook "bash scripts/aiwp-cmds.sh release billing-api && bash scripts/aiwp-cmds.sh deploy billing-api"
-  has "release beside deploy: refused to run alone" "Run it alone"
-  has "the refusal names the release" "aiwp-cmds.sh release"
+  hook "bash scripts/aiwp-cmds.sh close 2026-11-18-x --discard && bash scripts/aiwp-cmds.sh deploy billing-api"
+  has "close --discard beside deploy: refused to run alone" "Run it alone"
+  has "the refusal names close --discard" "aiwp-cmds.sh close --discard"
   has "and shows the WARNING of deploy" '"systemMessage": "WARNING: aiwp-cmds.sh deploy'
 }
 
@@ -650,7 +645,7 @@ test_malformed_asks() {
 test_isolated_python() {
   local copy="$BASE/isolated"
   mkdir -p "$copy"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$copy/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$copy/"
   echo 'raise SystemExit("planted json.py was imported")' >"$copy/json.py"
   OUT="$(payload "terraform destroy" | bash "$copy/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -660,7 +655,7 @@ test_isolated_python() {
 test_root_fallback() {
   local ws="$BASE/fallback"
   mkdir -p "$ws/scripts"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$ws/scripts/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$ws/scripts/"
   git -C "$ws" init -q
   OUT="$(payload "git push" "$ws" | bash "$ws/scripts/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -758,7 +753,7 @@ CASES
     silent "silent: $command"
   done <<'CASES'
 git checkout main 2>/dev/null
-git push origin main
+git push origin feat/trail
 rm -rf build
 docker compose -f a.yml exec -T db psql -U app -c "select 1"
 bash -euo pipefail <<'EOF'\nls\nEOF
@@ -889,7 +884,7 @@ test_writable_list_failure_asks() {
   ws="$(new_installed inst-broken)"
   copy="$BASE/broken-scripts"
   mkdir -p "$copy"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$copy/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$copy/"
   stub "$copy/aiwp.sh" 1 "boom"
   OUT="$(payload "chmod 600 custom/env/x.env" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$copy/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -901,6 +896,34 @@ test_writable_list_failure_asks() {
   has "the root itself is denied without the list" '"permissionDecision": "deny"'
   OUT="$(payload "terraform destroy" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$copy/guard-bash.sh" 2>&1)"; RC=$?
   has "other rules still decide" "terraform changes cloud resources"
+}
+
+# D37: the flow guard through the wrapper. The clone is a real one, on main, with a tag; the end to end of the facade,
+# the guard and the clone hooks of the flow is scripts/tests/git-flow/groups/guard.sh.
+test_flow_guard() {
+  local root command
+  root="$(new_root flow)"
+  git -C "$root/tmp/work/c" symbolic-ref HEAD refs/heads/main
+  git -C "$root/tmp/work/c" -c user.name=t -c user.email=t@example.com commit -q -m base
+  git -C "$root/tmp/work/c" tag v1.0.0
+  # W-1 of 2026-12-05: no release inside a session; the variable of the old one on the line changes nothing.
+  hook_in "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "$root/tmp/work/c" "$root"
+  rc_is 0
+  has "the move is refused, the old release variable changing nothing" '"permissionDecision": "deny"'
+  lacks "the reason hints at no way around" "release"
+  for command in "git push origin HEAD:qa" "git tag -f v1.0.0" "git commit -m x" "git branch -f developer HEAD"; do
+    hook_in "$command" "$root/tmp/work/c" "$root"
+    has "a move of the flow in the clone is refused: $command" '"permissionDecision": "deny"'
+  done
+  hook_in "git commit -m x" "$root/tmp/work/c" "$root"
+  has "the commit on main names the permanent branch" "main is a permanent branch"
+  hook_in "git commit -n -m x" "$root/custom" "$root"
+  has "commit -n is refused anywhere" "--no-verify (or -n)"
+  for command in "promote main acme" "bugfix publish 2026-12-05-total-cents --untested billing-api" \
+    "bugfix down 2026-12-05-total-cents"; do
+    hook "bash scripts/aiwp-cmds.sh $command"
+    silent "a step of the flow asks nothing: $command"
+  done
 }
 
 test_settings_static() {
@@ -949,6 +972,7 @@ test_installed_writable_silent
 test_aiwp_core_commands
 test_writable_list_failure_asks
 test_settings_static
+test_flow_guard
 test_clone_trail
 test_docker_group
 test_protected_folders

@@ -36,6 +36,28 @@ test_install_linux() {
   absent "$T/calls"
 }
 
+# git-flow O-2: a release candidate on the remote, newer than every release, is never installed.
+test_install_never_takes_a_release_candidate() {
+  fixture
+  publish_rc v0.2.0-rc.1
+  run_install
+  rc_is 0
+  [ "$(data_tag)" = v0.1.0 ]; check "checked out the release v0.1.0, not the candidate" $?
+  hasnt "rc.1"
+}
+
+# git-flow part 2, BR-10, AC-6: the maintenance's tags (vmX.Y.Z, vmX.Y.Z-rc.N) of the product repository, newer than
+# every release, are never installed: the newest vX.Y.Z is.
+test_install_never_takes_a_maintenance_tag() {
+  fixture
+  publish_rc vm0.9.0-rc.1
+  publish_rc vm0.9.0
+  run_install
+  rc_is 0
+  [ "$(data_tag)" = v0.1.0 ]; check "checked out the release v0.1.0, not a maintenance tag" $?
+  hasnt "vm0.9"
+}
+
 test_install_warns_about_docker_and_claude() {
   fixture
   local tool
@@ -767,6 +789,24 @@ test_release_check_cached_a_day_and_offline() {
   has "warning: could not check for a new release"
   has "claude-stub"
   [ "$(manifest_field version)" = 0.1.0 ]; check "offline keeps the version" $?
+}
+
+# git-flow O-2: aiwp check never offers a release candidate, only a release.
+test_release_check_never_offers_a_candidate() {
+  fixture
+  setup_ws || return
+  publish_rc v0.2.0-rc.1
+  age_cache
+  run_aiwp_in "$WS" check
+  rc_is 0
+  has "up to date: 0.1.0"
+  hasnt "rc.1"
+  publish_v2
+  publish_rc v0.3.0-rc.2
+  age_cache
+  run_aiwp_in "$WS" check
+  has "0.2.0 is available"
+  hasnt "rc.2"
 }
 
 # Runs the release-notice hook of this repository for workspace $1, as Claude Code does (hook JSON on stdin), with

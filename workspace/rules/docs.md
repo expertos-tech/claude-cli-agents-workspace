@@ -13,6 +13,7 @@ paths:
 - The workspace core and its tools: English only. Translations of its documents live in `i18n/<locale>/` of the product repository, each starting with `<!-- source: <path> sha256:<hash of the English file> -->`; a change to an English document updates its translations in the same commit.
 - A project or POC: `docs/`, `README.md` and `CHANGELOG.md` in the language its own rules or `custom/my-rules/` choose; none chosen: English. An `sdk/` meant for external use: English.
 - Each page has one role: reference, explanation or how-to guide.
+- The layout and standard below are the workspace's: its product and its maintenance follow them. A project follows its own documentation conventions when it defines them, and this layout is never imposed on an external or imported project. The document proof of `/promote main` (`scripts/flow-docs.py`) judges the place of a document only by what the repository already follows on `main`: decision records named `NNNN-<kebab-title>.md` where it has a `docs/decisions/` folder whose records are all named so, a page linked from `docs/README.md` where that index links every page; the standard by its own markdownlint config when it has one. It blocks only what the promotion introduced, never pre-existing debt.
 
 ## README.md (every project, component and SDK)
 
@@ -21,12 +22,13 @@ paths:
 
 ## CHANGELOG.md
 
-- Projects, components and SDKs: `/merge` is the only writer, at each merge into `developer`, from `git log` and `git diff` of what enters. Format: Keep a Changelog, SemVer, newest first; subsections `### Added`, `### Changed`, `### Fixed`, `### Removed`, `### Security`, written for the reader, no duplicates. A change of form only (spelling, formatting, a broken link) needs no entry. A component with its own `CHANGELOG.md` (the nearest one up the tree from the changed files) gets its own section and version; a changed file no `CHANGELOG.md` covers goes to the root one, created when missing. The root `CHANGELOG.md` is the version of the repository: its version names the release tag.
-- The next version is always named: `## [X.Y.Z] - Unreleased`. L is the higher of the newest dated header and the newest `vX.Y.Z` tag (neither: `0.0.0`). No `Unreleased` section: bump L by the Conventional Commit types of what enters: a `feat` → minor; only `fix`, `docs`, `refactor`, `chore`, `test`, `perf`, `build` or `ci` → patch; breaking (`!`) → major from 1.0.0, minor before. A section that is a patch of L (same X.Y) becomes X.(Y+1).0 when a new `feat` enters; a minor or major section keeps its number and only gains entries.
-- A fix of something that entered the same `Unreleased` version is not a fix: no `### Fixed` entry and no bump. Adjust the original entry, only when the behavior it describes changed. `### Fixed` is only for what a dated version already published.
-- `/merge --main` dates the section (`## [X.Y.Z] - YYYY-MM-DD`) and tags `main` with `vX.Y.Z`. Never edit a dated section.
-- A hotfix (`/merge --hotfix`) writes, in its branch from `main`, a dated patch section of the newest released version (`vX.Y.Z` → `X.Y.(Z+1)`) with `### Fixed`. When `main` is merged down, the `Unreleased` section of `developer` stays on top and the patch section goes below it; an `Unreleased` version that is not above the patch takes the next one by the rule above.
-- A project root repo (a repo that holds the project's repos, `rules/rules.md` "Workspace layout") keeps the project's `CHANGELOG.md`: the version of the whole. `/merge` writes in it the changes of the project as a whole (a repo added or removed, shared docs, compose, CI); `/merge --main <project>` adds to its dated section the table of the versions released:
+- Projects, components and SDKs: `/merge` writes the entries of what enters, at each merge into `developer`, from `git log` and `git diff`; the flow's scripts write the version sections (`/promote`, `/bugfix`, below), and nothing else edits it. Format: Keep a Changelog, SemVer, newest first; subsections `### Added`, `### Changed`, `### Fixed`, `### Removed`, `### Security`, written for the reader, no duplicates. A change of form only (spelling, formatting, a broken link) needs no entry. A component with its own `CHANGELOG.md` (the nearest one up the tree from the changed files) gets its own entries and version; a changed file no `CHANGELOG.md` covers goes to the root one, created when missing. The root `CHANGELOG.md` is the version of the repository: its version names the tag.
+- During development the entries go under `## [Unreleased]`, with no number: the version is set by the promotion or the fix, never by `/merge`. An older numbered header, `## [X.Y.Z] - Unreleased`, is read as `Unreleased`, and the flow writes `## [Unreleased]` from then on.
+- A fix of something that entered the same `Unreleased` is not a fix: no `### Fixed` entry. Adjust the original entry, only when the behavior it describes changed. `### Fixed` is only for what a version already published.
+- `/promote qa` turns `Unreleased` into `## [X.Y.Z-rc.N] - YYYY-MM-DD` and tags `vX.Y.Z-rc.N` (the format the project already uses); a new candidate of the same cycle renames that section in place and joins the new entries to it. `/promote main` consolidates the candidate into `## [X.Y.Z] - YYYY-MM-DD` and tags `vX.Y.Z`; the cycle close then gives `qa` and `developer` the same `[X.Y.Z]` section with exactly the published entries, later ones back under `Unreleased`. X.Y.Z comes from the entries (`python3 -I scripts/flow-version.py --help`): a minor at most, a major only on the human's explicit request.
+- `/bugfix qa` publishes its `### Fixed` entries as the next candidate of the cycle (the section renamed in place); `/bugfix main` as the patch `## [X.Y.(Z+1)] - YYYY-MM-DD`. Its way down puts the fix's section below the newer ones of the branch below: `Unreleased` stays on top, and the development version never goes back.
+- Never edit a released section (a candidate or a final one) by hand.
+- A project root repo (a repo that holds the project's repos, `rules/rules.md` "Workspace layout") keeps the project's `CHANGELOG.md`: the version of the whole. `/merge` writes in it the changes of the project as a whole (a repo added or removed, shared docs, compose, CI); `/promote qa` and `/promote main` add to its section the table of the versions of its repos:
 
   ```markdown
   ### Components
@@ -37,8 +39,8 @@ paths:
   | billing-web | 2.1.0 | unchanged |
   ```
 
-  The project version bumps by the largest bump of the release: a repo's minor or a `feat` of the root → minor; fixes only → patch; a breaking change → major. Its `README.md` keeps the production versions table (repository, version, date), updated by the same release.
-- The workspace: `CHANGELOG.md` gets one section per release, written by `/merge` of the product repository; a session of an installed workspace never edits it.
+  The project version bumps by the largest bump of its repos and its own entries. Its `README.md` keeps the production versions table (repository, version, date), updated by `/promote main`. A plain folder of repos gets only the version of each repo; there is no version of the whole workspace.
+- The workspace: `CHANGELOG.md` gets its entries from `/merge` of the product repository and its versions from its promotions; a session of an installed workspace never edits it.
 
 ## docs/ of a project
 

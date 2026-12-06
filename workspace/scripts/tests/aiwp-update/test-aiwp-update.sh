@@ -62,6 +62,26 @@ test_update_swaps_only_what_changed() {
   has "up to date: 0.2.0"
 }
 
+# git-flow O-2: aiwp update never moves to a release candidate: with only a candidate newer, nothing changes; with a
+# release and a newer candidate, it takes the release.
+test_update_never_takes_a_release_candidate() {
+  fixture
+  setup_ws || return
+  publish_rc v0.2.0-rc.1
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  hasnt "rc.1"
+  [ "$(version_of "$WS")" = 0.1.0 ]; check "still 0.1.0 with only a candidate newer" $?
+  [ "$(data_tag)" = v0.1.0 ]; check "the data folder stays on the release" $?
+  publish_v2
+  publish_rc v0.3.0-rc.1
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "update: 0.1.0 -> 0.2.0"
+  hasnt "0.3.0"
+  [ "$(version_of "$WS")" = 0.2.0 ]; check "the release, never the candidate" $?
+}
+
 test_update_keeps_the_last_three_backups() {
   fixture
   setup_ws || return

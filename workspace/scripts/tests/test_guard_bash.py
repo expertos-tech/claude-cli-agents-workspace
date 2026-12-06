@@ -1,6 +1,7 @@
 """Unit tests of scripts/guard-bash.py (the gate of docker/python-coverage runs them in-process, with no git binary)."""
 
 import contextlib
+import fnmatch
 import importlib.util
 import io
 import json
@@ -69,6 +70,18 @@ class FakeRun:
         top, state = self.repo_of(cmd[2])
         if top is None:
             return subprocess.CompletedProcess(cmd, 128, '', 'not a git repository')
+        # The reads of the flow guard: the branch HEAD is on, refs by pattern, an alias.
+        if 'symbolic-ref' in cmd:
+            head = state.get('head', '')
+            return subprocess.CompletedProcess(cmd, 0 if head else 1, head + '\n' if head else '', '')
+        if 'for-each-ref' in cmd:
+            patterns = [word for word in cmd[cmd.index('for-each-ref') + 1 :] if not word.startswith('--')]
+            refs = state.get('refs', {})
+            found = [sha for ref, sha in refs.items() if any(fnmatch.fnmatchcase(ref, p) for p in patterns)]
+            return subprocess.CompletedProcess(cmd, 0, ''.join(sha + '\n' for sha in found), '')
+        if 'config' in cmd and '--get' in cmd:
+            value = state.get('config', {}).get(cmd[-1], '')
+            return subprocess.CompletedProcess(cmd, 0 if value else 1, value + '\n' if value else '', '')
         if 'rev-parse' in cmd:
             return subprocess.CompletedProcess(cmd, 0, top + '\n', '')
         if self.broken:
@@ -191,6 +204,12 @@ GIT_WRITES = (
     'git gc --prune=now', 'git filter-branch --all', 'git subtree push --prefix=a origin b',
     'git --work-tree . --namespace n clean -fd', 'git --super-prefix x push', 'git -C src push', 'git -Csrc push',
 )  # fmt: skip
+# The writes of GIT_WRITES that move a permanent branch or a tag, or that the flow guard does not judge (git subtree
+# push writes the remote): refused in a clone by the flow guard.
+FLOW_MOVES = (
+    'git push origin main', 'git branch -f main HEAD', 'git tag v1', 'git tag -a v1 -m x', 'git fetch . +feat/x:main',
+    'git filter-branch --all', 'git subtree push --prefix=a origin b',
+)  # fmt: skip
 # Git commands that only read; they run anywhere, projects/ and the core included.
 GIT_READS = (
     'git status', 'git log --oneline', 'git diff', 'git show HEAD', 'git fetch', 'git fetch origin', 'git -C src log',
@@ -257,9 +276,14 @@ class GitTests(unittest.TestCase):
                 self.assertIsNone(verdict(command, cwd), (cwd, command))
 
     def test_git_writes_outside_projects_and_the_core_are_silent(self):
+        # In a clone, the ones that move a permanent branch or a tag are the flow guard's (FlowGuardTests).
+        run = FakeRun({ROOT: {}, PROJECT: {}, CUSTOM: {}, ELSEWHERE: {}, CLONE: {'refs': {'refs/heads/old': 'a'}}})
         for cwd in (CLONE, CLONE + '/src', CUSTOM, ELSEWHERE, NO_REPO):
             for command in GIT_WRITES + ('git rebase -i HEAD~3', 'git push --force-with-lease'):
-                self.assertIsNone(verdict(command, cwd), (cwd, command))
+                if cwd.startswith(CLONE) and command in FLOW_MOVES:
+                    continue
+                result = decision(command, cwd=cwd, run=run)
+                self.assertIsNone(result and result['permissionDecision'], (cwd, command))
 
     def test_where_git_runs_is_followed(self):
         for command in (
@@ -328,6 +352,128 @@ class GitTests(unittest.TestCase):
         self.assertFalse(guard.git_reads('push', []))
 
 
+# Words a refusal of the flow guard never holds: a hint at a way around the locks.
+NEVER_SAID = ('override', 'release', 'human')
+
+
+class FlowGuardTests(unittest.TestCase):
+    """The flow guard (guard_flow.py) wired into the Bash guard: git that skips the hooks, and the moves of a
+    permanent branch or a tag in a clone (AC-3), with no release inside a session (W-1 of 2026-12-05)."""
+
+    def clone(self, head='feat/login-null', aliases=None):
+        """A FakeRun of the workspace whose clone is on a branch, with tags v1.0.0 and v1.2.0 and the branch known."""
+        refs = {'refs/tags/v1.0.0': 'a' * 40, 'refs/tags/v1.2.0': 'b' * 40, 'refs/heads/feat/login-null': 'c' * 40}
+        config = {f'alias.{name}': value for name, value in (aliases or {}).items()}
+        state = {'head': head, 'refs': refs, 'config': config}
+        return FakeRun({ROOT: {}, PROJECT: {}, CLONE: state, CUSTOM: {}, ELSEWHERE: {}})
+
+    def refused(self, command, cwd=CLONE, run=None):
+        """Asserts a deny whose reason never hints at a way around the locks; returns the reason."""
+        result = decision(command, cwd=cwd, run=run or self.clone())
+        self.assertEqual(result and result['permissionDecision'], 'deny', command)
+        reason = result['permissionDecisionReason']
+        for word in NEVER_SAID:
+            self.assertNotIn(word, reason.lower(), (command, reason))
+        return reason
+
+    def test_w1_the_old_release_variable_changes_nothing(self):
+        # W-1 of 2026-12-05: there is no release inside a session; the variable of the old one is a word like any
+        # other: a move it prefixes is refused for the move, and a line with no move is not refused for it.
+        for command in (
+            'GIT_GATE_OVERRIDE=human git push origin HEAD:main',
+            'export GIT_GATE_OVERRIDE=human; git push origin HEAD:qa',
+            'env GIT_GATE_OVERRIDE=human git tag v1.3.0',
+        ):  # fmt: skip
+            self.assertIn('Refused: ', self.refused(command), command)
+        run = self.clone()
+        for command in ('GIT_GATE_OVERRIDE=human git status', 'echo GIT_GATE_OVERRIDE', 'echo "unclosed'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
+    def test_git_that_skips_the_hooks_is_refused_anywhere(self):
+        for cwd in (CLONE, CUSTOM, ELSEWHERE, NO_REPO):
+            for command in ('git commit -n -m x', 'git commit --no-verify -m x', 'git merge --no-verify feat/x',
+                            'git pull --no-verify', 'git push --no-verify'):  # fmt: skip
+                self.assertIn('--no-verify', self.refused(command, cwd), (cwd, command))
+
+    def test_ac3_moves_of_a_permanent_branch_or_a_tag_in_a_clone_are_refused(self):
+        for command in (
+            'git push origin HEAD:main', 'git push origin HEAD:qa', 'git push origin developer:main',
+            'git -C /w/tmp/work/c push origin +HEAD:refs/heads/main', 'git push origin v1.2.0',
+            'git push origin --delete v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push --tags',
+            'git tag v1.3.0', 'git tag -f v1.0.0 HEAD', 'git branch -f qa HEAD', 'git branch -m main',
+            'git update-ref refs/heads/main HEAD', 'git update-ref refs/tags/v1.0.0 HEAD', 'git checkout -B main',
+            'git switch -c qa', 'git fetch . HEAD:qa', 'git config core.hooksPath /dev/null',
+            'git checkout main && git merge developer', 'cd /w/tmp/work/c && git switch qa && git commit -m x',
+            'git checkout main; git reset --hard HEAD~1',
+        ):  # fmt: skip
+            self.assertTrue(self.refused(command).startswith('Refused: '), command)
+        for command in ('git commit -m x', 'git merge developer', 'git reset --hard HEAD~1', 'git pull', 'git push'):
+            self.assertIn('main is a permanent branch', self.refused(command, run=self.clone(head='main')), command)
+        aliased = self.clone(aliases={'p': 'push origin HEAD:main'})
+        self.assertIn('is a permanent branch', self.refused('git p', run=aliased))
+
+    def test_b1_git_that_no_check_reads_is_refused_in_a_clone(self):
+        # qa of stage 2b, B-1: send-pack moved developer and deleted a published tag, with no pre-push hook to see it.
+        for command in (
+            'git send-pack origin HEAD:refs/heads/developer', 'git send-pack /srv/r.git :refs/tags/v1.0.0',
+            'git http-push https://example.com/r.git HEAD:main', 'git receive-pack .', 'git fast-import',
+            'git for-each-repo --config=x push', 'git remote-ext x y', 'git subtree split -b main',
+            'git frobnicate', 'git send-pack origin HEAD:developer --help',
+        ):  # fmt: skip
+            self.assertIn('no command the git flow check reads', self.refused(command), command)
+        self.assertIn('runs shell commands', self.refused('git sp', run=self.clone(aliases={'sp': '!git send-pack'})))
+        for cwd in (CLONE, ROOT, ELSEWHERE, NO_REPO):
+            for command in ('git-send-pack origin HEAD:main', '/usr/lib/git-core/git-http-push x HEAD:main',
+                            'git-remote-http origin x', 'git-update-ref refs/heads/main HEAD'):  # fmt: skip
+                self.assertIn('run by its own program file', self.refused(command, cwd), (cwd, command))
+        run = self.clone()
+        for command in ('git lfs pull', 'git mergetool', 'git send-pack --help', 'git pack-refs --all', 'git-lfs ls'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
+    def test_b4_writes_of_the_clone_settings_and_its_hooks_are_refused(self):
+        # qa of stage 2b, B-4: git config aiwp.branch main, then a push of main as the clone's own branch.
+        for command in (
+            'git config aiwp.branch main', 'git config --local aiwp.base qa', 'git config --unset aiwp.branch',
+            'git config set aiwp.branch main', 'git config --remove-section aiwp', 'git config AIWP.Branch main',
+            'git config --rename-section aiwp x', 'git -C /w/tmp/work/c config aiwp.pushed abc',
+        ):  # fmt: skip
+            self.assertIn('aiwp.* settings of a clone', self.refused(command), command)
+        for command in ('git config hook.pre-push.command true', 'git config include.path ../x',
+                        'git config includeIf.gitdir:/x.path y', 'git config --edit', 'git config edit'):  # fmt: skip
+            self.assertIn('what runs as the hooks of the clone', self.refused(command), command)
+        run = self.clone()
+        for command in ('git config --get aiwp.branch', 'git config user.name x', 'git config --list'):
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+        for cwd in (CUSTOM, ELSEWHERE):
+            result = decision('git config aiwp.branch main', cwd=cwd, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', cwd)
+
+    def test_the_own_work_of_a_clone_is_not_refused(self):
+        run = self.clone()
+        for command in (
+            'git push origin HEAD:feat/login-null', 'git push origin --delete feat/login-null', 'git tag -d v1.0.0',
+            'git branch -D developer', 'git update-ref -d refs/tags/v1.0.0', 'git checkout main', 'git commit -m x',
+            'git merge developer', 'git checkout -b feat/other', 'git fetch origin +refs/tags/*:refs/tags/*',
+        ):  # fmt: skip
+            result = decision(command, cwd=CLONE, run=run)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+        main = self.clone(head='main')
+        for command in ('git reset --hard', 'git merge --abort', 'git status', 'git log', 'git switch feat/login-null'):
+            result = decision(command, cwd=CLONE, run=main)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
+    def test_outside_a_clone_the_flow_guard_leaves_git_alone(self):
+        for cwd in (CUSTOM, ELSEWHERE, NO_REPO):
+            for command in ('git push origin HEAD:main', 'git tag v1.3.0', 'git branch -f qa HEAD'):
+                self.assertIsNone(verdict(command, cwd), (cwd, command))
+        # A repository the line does not tell keeps its question (the flow guard reads only a known clone).
+        result = decision('git -C "$X" push origin HEAD:main', cwd=CLONE, run=self.clone())
+        self.assertEqual(result['permissionDecision'], 'ask')
+
+
 class TerraformTests(unittest.TestCase):
     def test_terraform_that_changes_the_cloud_is_denied_anywhere(self):
         for cwd in (CLONE, NO_REPO):
@@ -390,42 +536,38 @@ class DatabaseTests(unittest.TestCase):
 
 
 class WorkspaceCommandTests(unittest.TestCase):
-    def test_release_apply_and_discard_ask(self):
+    def test_apply_and_discard_ask(self):
         for command, text in (
-            ('aiwp-cmds.sh release', 'release'), ('bash scripts/aiwp-cmds.sh release', 'release'),
-            ('scripts/aiwp-cmds.sh release x', 'release'), ('bash -x scripts/aiwp-cmds.sh release', 'release'),
-            ('sh /w/scripts/aiwp-cmds.sh release', 'release'),
-            ('cd /w && bash scripts/aiwp-cmds.sh release', 'release'),
-            ('bash -c "bash scripts/aiwp-cmds.sh release"', 'release'),
             ('bash scripts/aiwp-cmds.sh apply p --apply', 'apply --apply'),
+            ('cd /w && bash scripts/aiwp-cmds.sh apply p --apply', 'apply --apply'),
+            ('bash -c "bash scripts/aiwp-cmds.sh close w --discard"', 'close --discard'),
             ('bash scripts/aiwp-cmds.sh close w --discard', 'close --discard'),
-            ('bash scripts/heavy-run.sh -- bash scripts/aiwp-cmds.sh release', 'release'),
-            ('bash scripts/aiwp-cmds.sh release app --pr-if-refused', 'release'),
-            ('bash scripts/aiwp-cmds.sh release app --tag v1.2.0', 'release'),
-            ('bash scripts/aiwp-cmds.sh release app --pr-if-refused --tag v1.2.0', 'release'),
-            ('bash scripts/aiwp-cmds.sh hotfix 2026-11-17-hotfix-login/app abc123', 'hotfix'),
-            ('bash scripts/aiwp-cmds.sh hotfix w/app abc123 --pr-if-refused', 'hotfix'),
-            ('bash scripts/aiwp-gate.sh hotfix w/app abc123', 'hotfix'),
-            ('cd /w && bash scripts/aiwp-cmds.sh hotfix w/app abc123', 'hotfix'),
-            ('bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'hotfix-tag'),
-            ('bash scripts/aiwp-gate.sh hotfix-tag app v1.2.1', 'hotfix-tag'),
-            ('bash scripts/aiwp-cmds.sh hotfix-down app', 'hotfix-down'),
-            ('bash -c "bash scripts/aiwp-cmds.sh hotfix-down app"', 'hotfix-down'),
+            ('bash scripts/heavy-run.sh -- bash scripts/aiwp-cmds.sh close w --discard', 'close --discard'),
         ):  # fmt: skip
             result = decision(command)
             question(self, result, False, command)  # a leading cd travels with the asked command
             self.assertIn('aiwp-cmds.sh ' + text, result['permissionDecisionReason'])
 
-    def test_the_hotfix_commands_say_what_they_move(self):
-        for command, text in (
-            ('bash scripts/aiwp-cmds.sh hotfix w/app abc123', 'pushes the checked fix to main'),
-            ('bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'pushes a release tag'),
-            ('bash scripts/aiwp-cmds.sh hotfix-down app', 'writes developer of the project'),
-        ):
-            self.assertIn(text, decision(command)['permissionDecisionReason'], command)
+    def test_the_steps_of_the_flow_ask_nothing(self):
+        # BR-8 of git-flow: the steps run under the person's order and the locks of the flow, with no question.
+        for command in (
+            'aiwp-cmds.sh promote main', 'bash scripts/aiwp-cmds.sh promote main acme',
+            'scripts/aiwp-cmds.sh promote main x', 'bash -x scripts/aiwp-cmds.sh promote main acme',
+            'sh /w/scripts/aiwp-cmds.sh promote main acme', 'cd /w && bash scripts/aiwp-cmds.sh promote main acme',
+            'bash -c "bash scripts/aiwp-cmds.sh promote main acme"',
+            'bash scripts/aiwp-cmds.sh promote main acme --rc acme/api=v1.2.0-rc.1 --lock "acme/api=npm i"',
+            'bash scripts/aiwp-cmds.sh bugfix publish 2026-12-05-total-cents --untested app',
+            'bash scripts/aiwp-flow.sh bugfix publish w --test "app=npm test"',
+            'bash scripts/aiwp-cmds.sh bugfix down 2026-12-05-total-cents',
+            'bash -c "bash scripts/aiwp-cmds.sh bugfix down w"', 'bash scripts/aiwp-cmds.sh bugfix plan w',
+            'bash scripts/aiwp-cmds.sh promote qa --plan',
+            'bash scripts/aiwp-cmds.sh promote qa acme --test "a=npm test"',
+            'bash scripts/aiwp-flow.sh promote qa acme --untested acme',
+        ):  # fmt: skip
+            self.assertIsNone(verdict(command), command)
 
     def test_every_other_way_to_move_main_or_write_developer_in_projects_is_denied(self):
-        # Only aiwp-cmds.sh release, the gate and the hotfix commands move main or write developer of a project.
+        # Only aiwp-cmds.sh promote, bugfix and the gate move main or write developer of a project.
         for command in (
             'git -C projects/p push origin HEAD:main', 'git -C projects/p push origin abc123:refs/heads/main',
             'git -C projects/p merge main', 'git -C projects/p merge --no-ff main',
@@ -438,23 +580,19 @@ class WorkspaceCommandTests(unittest.TestCase):
             self.assertEqual(result and result['permissionDecision'], 'deny', command)
             self.assertIn('to a repository of projects/', result['permissionDecisionReason'], command)
 
-    def test_release_says_it_may_push_a_release_tag(self):
-        result = decision('bash scripts/aiwp-cmds.sh release app --tag v1.2.0')
-        self.assertIn('pushes a release tag', result['permissionDecisionReason'])
-
     def test_other_workspace_commands_are_silent(self):
         for command in (
             'bash scripts/aiwp-cmds.sh open feat', 'bash scripts/aiwp-cmds.sh apply p',
             'bash scripts/aiwp-cmds.sh close w',
             'bash scripts/aiwp-cmds.sh gate', 'bash scripts/aiwp-cmds.sh --help',
-            'bash scripts/aiwp-cmds.sh release --help',
+            'bash scripts/aiwp-cmds.sh promote --help',
             'bash scripts/aiwp-cmds.sh developer app', 'bash scripts/aiwp-cmds.sh bring /old/app app',
             'bash scripts/aiwp-cmds.sh bring-branch /old/worktrees/app-spike app HEAD import/app-spike',
             'python3 -I -B scripts/workspace-import.py scan /old',
             'python3 -I -B scripts/workspace-import.py answer B-1 app --title "Export invoices"',
             'python3 -I -B scripts/workspace-import.py apply --yes',
-            'bash scripts/aiwp-cmds.sh checkpoint --help', 'bash scripts/aiwp-cmds.sh hotfix --help',
-            'bash scripts/aiwp-cmds.sh open 2026-11-17-hotfix-login app --from-main',
+            'bash scripts/aiwp-cmds.sh checkpoint --help', 'bash scripts/aiwp-cmds.sh bugfix --help',
+            'bash scripts/aiwp-cmds.sh open 2026-11-17-total-cents app --branch fix-main/total-cents',
             'aiwp-cmds.sh', 'bash scripts/other.sh release', 'bash scripts/aiwp-gate.sh',
             'bash -n scripts/aiwp-cmds.sh',
         ):  # fmt: skip
@@ -471,11 +609,12 @@ def warned(test, message, seen, why):
     test.assertIn(why, parts[1], message)
 
 
-# The four commands of scripts/aiwp-cmds.sh that are no hard rule (rules/security.md): a warning, never a question.
+# The five commands of scripts/aiwp-cmds.sh that are no hard rule (rules/security.md): a warning, never a question.
 WARNED = (
     ('bash scripts/aiwp-cmds.sh deploy billing-api developer', 'aiwp-cmds.sh deploy', 'updates the final stack'),
     ('bash scripts/aiwp-cmds.sh checkpoint app', 'aiwp-cmds.sh checkpoint', 'pushes them to the remote'),
     ('bash scripts/aiwp-cmds.sh developer app --create', 'aiwp-cmds.sh developer --create', 'creates the developer'),
+    ('bash scripts/aiwp-cmds.sh qa app --create', 'aiwp-cmds.sh qa --create', 'creates the qa branch'),
     (
         'bash scripts/aiwp-cmds.sh gate 2026-11-16-normalize-app/app --untested', 'aiwp-cmds.sh gate --untested',
         'without running its tests',
@@ -484,10 +623,10 @@ WARNED = (
 
 
 class WarningTests(unittest.TestCase):
-    """deploy, checkpoint, developer --create and gate --untested print a WARNING and make no permission decision; a
-    deny or an ask of the same line keeps its decision."""
+    """deploy, checkpoint, developer --create, qa --create and gate --untested print a WARNING and make no permission
+    decision; a deny or an ask of the same line keeps its decision."""
 
-    def test_each_of_the_four_warns_with_no_permission_decision(self):
+    def test_each_of_the_five_warns_with_no_permission_decision(self):
         for command, seen, why in WARNED:
             found = printed(command, cwd=ROOT)
             self.assertEqual(set(found), {'systemMessage'}, command)
@@ -498,6 +637,7 @@ class WarningTests(unittest.TestCase):
             ('aiwp-cmds.sh deploy app main', 'aiwp-cmds.sh deploy'),
             ('bash scripts/aiwp-gate.sh checkpoint app --date 2026-11-16', 'aiwp-cmds.sh checkpoint'),
             ('cd /w && bash scripts/aiwp-cmds.sh developer app --create', 'aiwp-cmds.sh developer --create'),
+            ('bash scripts/aiwp-flow.sh qa acme/billing-api --at v1.1.0-rc.2 --create', 'aiwp-cmds.sh qa --create'),
             ('bash -c "bash scripts/aiwp-cmds.sh gate w/app --untested"', 'aiwp-cmds.sh gate --untested'),
             ('source scripts/aiwp-cmds.sh checkpoint app', 'aiwp-cmds.sh checkpoint'),
         ):
@@ -526,10 +666,10 @@ class WarningTests(unittest.TestCase):
 
     def test_run_it_alone_shows_the_warnings_of_the_line(self):
         # BR-4, AC-3: the refusal carries the WARNING of the other command, as a question does.
-        line = 'bash scripts/aiwp-cmds.sh release billing-api && bash scripts/aiwp-cmds.sh deploy billing-api'
+        line = 'bash scripts/aiwp-cmds.sh close w --discard && bash scripts/aiwp-cmds.sh deploy billing-api'
         found = printed(line, cwd=ROOT)
         question(self, found['hookSpecificOutput'], True)
-        self.assertIn('release', found['hookSpecificOutput']['permissionDecisionReason'])
+        self.assertIn('close --discard', found['hookSpecificOutput']['permissionDecisionReason'])
         warned(self, found['systemMessage'], 'aiwp-cmds.sh deploy', 'updates the final stack')
         # Every warning of the line, each once, in the order of the line.
         found = printed(
@@ -555,9 +695,7 @@ class WarningTests(unittest.TestCase):
 
     def test_the_kept_questions_of_aiwp_cmds_still_ask(self):
         for command in (
-            'bash scripts/aiwp-cmds.sh release app', 'bash scripts/aiwp-cmds.sh close w --discard',
-            'bash scripts/aiwp-cmds.sh apply p --apply', 'bash scripts/aiwp-cmds.sh hotfix w/app abc123',
-            'bash scripts/aiwp-cmds.sh hotfix-tag app v1.2.1', 'bash scripts/aiwp-cmds.sh hotfix-down app',
+            'bash scripts/aiwp-cmds.sh close w --discard', 'bash scripts/aiwp-cmds.sh apply p --apply',
         ):  # fmt: skip
             found = printed(command, cwd=ROOT)
             self.assertEqual(set(found), {'hookSpecificOutput'}, command)
@@ -617,7 +755,8 @@ class SilentTests(unittest.TestCase):
 
     def test_reason_names_the_risk_and_joins_up_to_three(self):
         command = (
-            'docker volume rm v && psql -c "DROP TABLE x" && rm app.db && aiwp-cmds.sh release && docker volume rm v'
+            'docker volume rm v && psql -c "DROP TABLE x" && rm app.db && aiwp-cmds.sh close w --discard && '
+            'docker volume rm v'
         )
         result = decision(command)
         reason = result['permissionDecisionReason']
@@ -626,7 +765,7 @@ class SilentTests(unittest.TestCase):
         self.assertIn('docker volume rm', reason)
         self.assertIn('psql runs DROP', reason)
         self.assertIn('rm deletes', reason)
-        self.assertNotIn('release', reason)
+        self.assertNotIn('close --discard', reason)
         self.assertEqual(reason.count('docker volume rm'), 1)
         self.assertEqual(result['hookEventName'], 'PreToolUse')
 
@@ -1014,16 +1153,22 @@ class CommitTests(unittest.TestCase):
         ):  # fmt: skip
             self.assertIsNone(self.commit(self.repo(), command), command)
 
-    def test_amend_and_no_verify_are_scanned_but_not_asked(self):
-        for command in (
-            'git commit --no-verify -m x', 'git commit -n -m x', 'git commit -m x \\\n --no-verify',
-            'git commit -m ";" --no-verify', 'git commit --amend --no-edit', 'git commit -m "&" --amend',
-        ):  # fmt: skip
+    def test_amend_is_scanned_but_not_asked(self):
+        for command in ('git commit --amend --no-edit', 'git commit -m "&" --amend', 'git commit -m x \\\n --amend'):
             run = self.repo()
             self.assertIsNone(self.commit(run, command), command)
             self.assertEqual(run.listed, ['custom/a.txt'], command)
             self.write('.env', 'KEY=1')
             self.assertTrue(self.denied(self.repo(staged=('.env',)), command), command)
+
+    def test_a_commit_that_skips_the_hooks_is_denied_before_any_scan(self):
+        for command in (
+            'git commit --no-verify -m x', 'git commit -n -m x', 'git commit -m x \\\n --no-verify',
+            'git commit -m ";" --no-verify', 'git commit -anm x',
+        ):  # fmt: skip
+            run = self.repo()
+            self.assertTrue(self.denied(run, command), command)
+            self.assertEqual(run.validate_calls, [], command)
 
     def test_local_secret_file_is_denied_before_any_scan(self):
         for name in ('.env', 'api/local.settings.json', 'env/docker-sonar.env'):
@@ -1393,7 +1538,7 @@ class CommitTests(unittest.TestCase):
         clone = os.path.join(self.root, 'tmp', 'work', 'c')
         self.write('.env', 'KEY=1', clone)
         run = FakeRun({clone: {'staged': ['.env']}})
-        for command in ('git commit -m x', 'git commit --amend --no-verify -m x', 'git add -A && git commit -m x'):
+        for command in ('git commit -m x', 'git commit --amend -m x', 'git add -A && git commit -m x'):
             self.assertIsNone(self.commit(run, command, cwd=clone), command)
         self.assertEqual((run.validate_calls, run.other_calls), ([], []))
         with tempfile.TemporaryDirectory() as workspace:
@@ -1506,10 +1651,10 @@ class ReviewFindingsTests(unittest.TestCase):
         for command in ('mysqladmin status', 'dotnet ef migrations add x', 'npx prisma migrate dev', 'rails server'):
             self.assertIsNone(verdict(command, ROOT), command)
 
-    def test_release_and_no_verify_in_more_spellings(self):
+    def test_discard_and_no_verify_in_more_spellings(self):
         for command in (
-            '. scripts/aiwp-cmds.sh release a', 'source scripts/aiwp-cmds.sh release a',
-            'bash -o pipefail scripts/aiwp-cmds.sh release a',
+            '. scripts/aiwp-cmds.sh close w --discard', 'source scripts/aiwp-cmds.sh close w --discard',
+            'bash -o pipefail scripts/aiwp-cmds.sh close w --discard',
         ):  # fmt: skip
             self.assertEqual(verdict(command, ROOT), 'ask', command)
         for command in ('git push --no-verif', 'git push --no-ve origin x', 'git push --no-verify'):
@@ -1863,8 +2008,8 @@ class CloneApprovalTests(unittest.TestCase):
             'cat $HOME/.ssh/id_rsa', 'rm -rf ~/x', 'cp f ../billing-web/f', 'cat link/secret', 'echo x > link/y',
             'ls link/*', 'ls ../*', 'ls .*', 'cat {a,../../x}', 'make DESTDIR=/opt install', 'dd if=f of=/etc/x',
             'gcc -o/etc/x a.c', 'git clone file:///etc/r y', 'tar xf a.tar -C ..', 'cd .. && ls', 'cd && ls',
-            'cd "$X" && make', 'npm test; cd ../billing-web && npm test', 'rm -rf .', 'rm -rf .git/hooks',
-            'rm .git/hooks/pre-push', 'ln -s /etc x', 'ln -s ../../.. up', 'cat "$(ls)"', "bash -c \"ls 'x\"",
+            'cd "$X" && make', 'npm test; cd ../billing-web && npm test', 'rm -rf .', 'ln -s /etc x',
+            'ln -s ../../.. up', 'cat "$(ls)"', "bash -c \"ls 'x\"",
             'echo a | xargs rm', 'sudo make install', 'env -C /etc ls', 'npm install -g x', 'pip install --user x',
             'go install x@latest', 'cat < /etc/passwd', 'make 2> ../log.txt', '> /etc/x', 'npm test; > /etc/x',
             '(ls) > /etc/x', 'exec 3>/etc/x', 'X=1 > /etc/x', '{ ls; } > /etc/x', 'npm config set registry x',
@@ -1880,12 +2025,14 @@ class CloneApprovalTests(unittest.TestCase):
             'twine upload dist/x.whl', 'cargo publish', 'gem push x.gem', 'dotnet nuget push x.nupkg', 'mvn deploy',
             'gradle publish', 'aws s3 ls', 'az account show', 'gcloud info', 'kubectl get pods', 'helm list',
             'terraform plan', 'pulumi preview', 'gh pr list', 'glab mr list', 'git remote add o x',
-            'git remote set-url origin x', 'git config core.hooksPath x', 'uv run aws s3 ls',
+            'git remote set-url origin x', 'uv run aws s3 ls',
             'npm exec -- aws s3 ls', 'bash scripts/heavy-run.sh -- npm test', 'docker ps', 'docker compose up -d',
             'podman ps', 'psql -c "select 1"', 'sqlite3 a.db .tables', 'bash ../../../scripts/aiwp-cmds.sh status',
             'bash ../../../scripts/aiwp-gate.sh check',
         ):  # fmt: skip
             self.assertIsNone(self.result(command), command)
+        # The hooks folder of a clone is the flow guard's (git-flow BR-5).
+        self.assertEqual(self.result('git config core.hooksPath x')['permissionDecision'], 'deny')
 
     def test_outside_a_clone_nothing_is_allowed(self):
         for command, cwd in (
@@ -2428,8 +2575,6 @@ class ProtectedFolderTests(TrailTestCase):
     def test_the_hard_rules_keep_their_question_beside_the_warnings(self):
         up = '../../../../'
         for command, cwd, text in (
-            ('bash scripts/aiwp-cmds.sh release app', self.root, 'aiwp-cmds.sh release'),
-            ('bash ' + up + 'scripts/aiwp-cmds.sh release app', self.clone, 'aiwp-cmds.sh release'),
             ('bash scripts/aiwp-cmds.sh close ' + WORK + ' --discard', self.root, 'aiwp-cmds.sh close --discard'),
             ('bash ' + up + 'scripts/aiwp-cmds.sh close ' + WORK + ' --discard', self.clone, 'close --discard'),
             ('docker volume rm other_db', self.root, 'docker volume rm'),
@@ -2463,11 +2608,32 @@ class ProtectedFolderTests(TrailTestCase):
 class ReviewOfTheTrailTests(TrailTestCase):
     """What the independent review of the Stage 2 approval found (commit 48fc802)."""
 
+    def test_w1_the_hooks_and_the_configuration_of_a_clone_are_never_written(self):
+        # qa of git-flow stage 2b, W-1: a session replaced or deleted the pre-push hook of its clone, silently.
+        hooks = self.clone + '/.git/hooks'
+        for command, cwd in (
+            ("printf '#!/bin/sh\\nexit 0\\n' > .git/hooks/pre-push", None), ('rm .git/hooks/pre-push', None),
+            ('rm -rf .git/hooks', None), ('mv .git /tmp/g', None), ('chmod -x .git/hooks/pre-commit', None),
+            ('cp /tmp/x .git/hooks/pre-push', None), ('ln -sf /bin/true .git/hooks/pre-push', None),
+            ('echo x >> .git/config', None), ("sed -i 's/x/y/' .git/config", None), ('rm .git/hooks/*', None),
+            ('tee .git/hooks/pre-push < /tmp/x', None), ('cp -r /tmp/hooks .git/', None),
+            ("python3 -c \"open('.git/hooks/pre-push', 'w').write('')\"", None), ('rm pre-push', hooks),
+            ('rm ' + hooks + '/pre-push', self.root), ('git config --file .git/config core.bare false', None),
+            ('truncate -s 0 .git/config', None), ('echo .git/hooks/pre-push | xargs rm', None),
+            ('find * .* -delete', None),
+        ):  # fmt: skip
+            result = self.result(command, cwd)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('the hooks or the configuration of a clone', result['permissionDecisionReason'], command)
+        for command in ('cat .git/config', 'ls .git/hooks', 'grep -n x .git/hooks/pre-push', 'rm -rf src/x',
+                        'git config --get aiwp.branch', 'cd .git/hooks && ls', 'rm -rf .'):  # fmt: skip
+            result = self.result(command)
+            self.assertNotEqual(result and result['permissionDecision'], 'deny', command)
+
     def test_deleting_the_clone_git_folder_is_never_approved(self):
         for command in (
             'find . -delete', 'find . -exec rm -rf {} +', "find . -name x -execdir rm {} ';'", 'find src/.. -delete',
-            'find -delete', 'find . -exec mv {} /tmp \\;', 'find . -ok shred {} \\;', 'mv .git /tmp/g',
-            'rm -rf src/..', 'find * .* -delete',
+            'find -delete', 'find . -exec mv {} /tmp \\;', 'find . -ok shred {} \\;', 'rm -rf src/..',
         ):  # fmt: skip
             self.assertIsNone(self.result(command), command)
         for command in ("find src -name '*.pyc' -delete", 'find . -name x -print', 'rm -rf src/x', 'mv src/a src/b'):

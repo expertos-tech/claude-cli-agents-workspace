@@ -21,8 +21,13 @@ back to the orchestrator (an `architect` subagent decides it, `rules/models.md` 
 - Never edit `CHANGELOG.md`: `/merge` writes it from the commits.
 - A failing fix: the effort ladder of `rules/models.md` "Effort ladder" (the attempts in the brief, each with its cause
   and its change of approach). Never repeat an approach that failed.
+- Your tests are those of a work session (`rules/quality.md` "Tests"): it compiles; the unit tests of what is new, what
+  changed and what calls it, with coverage where a unit test is possible; it works, and nothing that worked before was
+  lost or broken; nothing changed beyond the brief and the human's decisions, and the scope did not grow; no
+  hypothetical, extremely rare error chased.
 - Before returning: run the brief's `VERIFY` commands, or only the tests of what you touched, plus lint and formatter on
-  those files; `tools/` and `custom/pocs/` compile. The full gate is not yours. A check a human could do by hand: only
+  those files; `tools/` and `custom/pocs/` compile. No full suite and no full gate closes your work: the suite of the
+  difference runs at `/merge`, with the review. A check a human could do by hand: only
   one the brief names, and only when its `VERIFICATION:` is `auto`; no `VERIFICATION:` line: run none and report it in
   `OPEN` (`rules/quality.md` "Verification mode").
 - NEVER change files outside the brief's change list; report the need instead. Never commit, merge or push.

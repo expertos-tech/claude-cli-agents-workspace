@@ -4,18 +4,35 @@ The history of this repository: the maintenance of the project (`CLAUDE.md`, `.c
 `i18n/`, `docs/`, `README.md`) in detail, and each product change as a summary under "Product". The product's own
 changelog, with the detail, is [`workspace/CHANGELOG.md`](workspace/CHANGELOG.md).
 
-Only the product is released (tags `vX.Y.Z` and GitHub releases). The versions here are never released on their own:
-a section is dated by the product release that ships it, and points to it.
+The versions here are the maintenance's own, apart from the product's: tags `vmX.Y.Z` (candidates `vmX.Y.Z-rc.N`), the
+first `vm0.2.0`, continuing the numbering of the sections below; the product's are `vX.Y.Z` (and its GitHub releases).
+A section records, under "Product", the publication of the product version it ships, when there is one
+([releases](docs/releases.md)).
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [Unreleased]
 
 ### Product
 
-- `/merge` writes a versioned changelog at every merge, and `/merge --main` releases that version with a tag
-  ([product changelog](workspace/CHANGELOG.md)).
+- `/merge` writes the changelog entries at every merge, under `## [Unreleased]` with no number; the version comes
+  from the promotion or the fix ([product changelog](workspace/CHANGELOG.md)).
+- The git flow `developer` → `qa` → `main` in every repo of `projects/` (decision record 0006): one table of branch
+  types (`scripts/git-flow.json`), `/merge` with no parameter into the destination of its branch type,
+  `/promote qa` (candidates `vX.Y.Z-rc.N`) and `/promote main` (finals `vX.Y.Z`, the cycle close), `/bugfix qa|main`
+  with its way down in a chain; the dependency graph and the version engine (at most a minor; a major only on
+  request); one atomic push per publication; a protected `main` through a pull request.
+- The locks of the flow inside a session: creation, commit and merge locks, a git facade on the session's `PATH`, the
+  flow guard of `guard-bash` and the write hook `guard-write.sh`; no release of the locks inside a session; two new
+  hard rules; one operation at a time per repo, resumable, with a closing check.
+- The proof of each step: a work session tests only its difference, the suite of the difference runs at `/merge`,
+  `/promote qa` proves the difference once, and `/promote main` plans its full proof of the repos promoted and proves
+  the documents it promotes (`scripts/flow-docs.py`). A finding stops a promotion before the branch moves and takes
+  its fix route (`fix/` and `/merge` for `qa`, `/bugfix qa` for `main`).
+- The adoption (`migrations/0.2.0.md`): `qa` created on each remote at the code in QA or the tip of `main`, by
+  `/normalize-projects`, which no longer releases `main`; POCs and tools of `custom/` become repositories of their
+  own (`scripts/custom-repos.sh`); `aiwp-cmds.sh release` removed.
 - Requests are saved in English and plans in the person's language; whatever is shown is in the person's language,
   but code and configuration, shown exactly as they are.
 - `/draft-prompt` organizes a loose text into a plan placed in a priority order with a criticality; `/draft-request` is
@@ -23,14 +40,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   summary instead of the whole request.
 - The i18n check of the product gate also requires the translations of every README and of the root `docs/`, and can
   report them as pending (`--i18n-pending`).
-- `/merge --main` ends with a final review of everything since the last tag, by the three questions of every merge
-  review.
+- `/promote main` ends with a final review of everything since the last final tag, once per project, by the three
+  questions of every merge review.
 - A request lifecycle (pending, `qa/`, `done/`) with an Execution block at each merge, its `requests/` folder in a
-  new custom layer from the first commit; the release per project with
+  new custom layer from the first commit; the versions per project with
   the project's own changelog in its root repo; any project layout, nested repos included; `/prompt` becomes
   `/request`; the prompt log moves to `logs/`; no backlog.
-- `/merge --hotfix`: an error in production fixed from `main` as a patch version, then merged down into `developer`;
-  the repo is blocked until it is.
 - `/run-tools` and `tools/compose.yaml`: the local tools started by checkbox, the container ones in one compose group,
   their configuration from `custom/`.
 - The container consoles animate opening and closing a Compose group, and the chevron of the jobs panel rotates; the
@@ -68,36 +83,31 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   every publication checks for a conflict with the machine's network (boxes A and C), `aiwp network [--fix]`, two
   hard rules enforced by `guard-bash`, and a playground without Docker on portable versions.
 - Profiles (developer, architect, qa, reviewer) with `/profile` and its shortcuts; the developer's effort ladder kept
-  by `scripts/attempts.py`; the qa at `/merge` and mutation on the release's difference in a disposable copy
+  by `scripts/attempts.py`; the qa at `/merge` and mutation on the production's difference in a disposable copy
   (`scripts/qa-copy.py`); `sonar.sh check`; screen checks only on a local browser; `aiwp update` renames
   `implementer` and `test-engineer`.
 - Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
-  release and hotfix sessions), never one another open session holds; `/rename-workspace`; the request's `**Session:**`
-  line.
+  `/promote` and `/bugfix` sessions), never one another open session holds; `/rename-workspace`; the request's
+  `**Session:**` line.
 - Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
   their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
 ### Added
 
 - This changelog of the repository, next to the product's.
-- `/caw-merge`: the work of a session into `developer` through the suite and a clean-context review, writing both
-  changelogs; `/caw-merge --main` releases the product version, and a merge into `developer` during the release
-  enters its release clone and goes through the strict suite and the final review before `main`. Every push it makes
-  comes right after a passing suite on that same commit, so nothing reaches this public repository without the
-  company-terms scan.
+- `/caw-merge`, with no parameter: the work of the session into `developer` through the suite of the difference and a
+  clean-context review, writing both changelogs under `## [Unreleased]`. Every push it makes comes right after a
+  passing suite on that same commit, so nothing reaches this public repository without the company-terms scan.
 - Requests in `maintainers/requests/` for the features discussed and not built yet (among them a hotfix flow from
   `main`, and the findings of the reviews), in the order they run, and the
   `/rules` lessons and the local delivery of `/fork-my-rules` in the `rules` and `fork-my-rules` requests.
 - `maintainers/requests/done/`: delivered requests, and every plan the owner approves, recorded at approval.
-- `maintainers/requests/qa/`: the requests on `developer` not released yet, each with what each merge did; the
+- `maintainers/requests/qa/`: the requests on `developer` or in homologation, not in production yet, each with what
+  each merge did; the
   backlog becomes pending requests (`idea` or `ready`).
 - `tests/check.sh` checks every `caw-*` layer, whatever its name: its `@` line names an existing product skill (the
   same-named one when there is one) and its three sections are there; a `caw-<name>` with no `@` line next to a
   product skill `<name>` fails.
-- `/caw-merge --hotfix <description>`: a fix of the released product from `main`, as a patch version with its tag
-  and GitHub release when the owner says to publish, then `main` merged into `developer` (`--down` resumes it); a
-  maintenance-only fix is not a hotfix. `/caw-merge` and `/caw-request` refuse to start while `main` is not in
-  `developer`.
 - `docs/`: the documentation of the project: getting started, features, commands and updates, hooks, the repository,
   contributing, maintenance, releases and translations.
 - `pt-BR` and `es` translations of `docs/` and of every README outside the product, each with a language links line.
@@ -105,7 +115,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   publishes what changed (`publish`: a tool as a Docker copy, the installer, a hook, a script or a rule as a test
   installation), pushes and closes it (the work folder first, a read-only test installation in it included, then
   the remote branch, so a failed delete never leaves a clone without its branch); the clone's hooks push its branch
-  after each commit only after the company-terms scan of what leaves, and refuse `developer`, `main`, tags and
+  after each commit only after the company-terms scan of what leaves, and refuse `developer`, `qa`, `main`, tags and
   force. `.claude/settings.json` allows
   it and edits of `tmp/work/` with no prompt, so the one prompt of a task is the push of `developer`.
 - `/caw-pilot` and `/caw-docker-deploy`, the layers of `/pilot` and `/docker-deploy`.
@@ -136,9 +146,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the recommendation and the decisions, with the improvements the owner accepts, then the request (`process.md`
   steps 2 and 3).
 - Review fixtures (`tests/review-fixtures/`): one made-up change per hard rule, expected BLOCKER, and three expected
-  WARNING only; `/caw-merge --main` reviews each once per release (`reviewer`, effort `medium`) and judges the reports
-  with `tests/review-fixtures.sh`; a failing fixture is a warning of the release, read to tell a fixture's own defect
-  from a review rule that drifted. `tests/check.sh` checks the judge and the set (`review-fixtures`), never the model.
+  WARNING only; `/caw-promote main` reviews each once per production (`reviewer`, effort `medium`) and judges the
+  reports with `tests/review-fixtures.sh`; a failing fixture is a warning of the production, read to tell a
+  fixture's own defect from a review rule that drifted. `tests/check.sh` checks the judge and the set
+  (`review-fixtures`), never the model.
 - `tests/caw-language.py`, a second SessionStart hook at the root (start, resume, clear, compact): with no `language`
   setting in the root `.claude/settings.local.json` or the user settings, it has the session ask the preferred language
   of communication first and save it there; with one, it prints nothing; it never fails a session start. Its
@@ -168,7 +179,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   file. The request `assisted-mode`, proven in real sessions of a test installation and at the root.
 - The plan and request `session-names`: session names that follow the life of a request (`ai-workspace-NN` for a new
   session and after `/clear`, `rq-<words>` on `/request`, `rq-done-` with the closing board, `rq-closed-` at the
-  merge, `fix-` in their place for a hotfix, `ai-workspace-release-<project>` for a release), `/rename-workspace`,
+  merge, `fix-` in their place for a fix, `ai-workspace-release-<project>` for a promotion), `/rename-workspace`,
   and `/rename` left to Claude Code; checked against the Claude Code hooks documentation.
 - The request `custom-skeleton-requests-folder`, from a test installation: a new custom layer (`aiwp new`, an empty
   remote too) starts with its `requests/` folder, kept by a `.gitkeep`, and its README names `doing/`.
@@ -182,13 +193,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   rules; the suites that create real Docker networks (`aiwp-cmds`, `guard-bash`, `tests/test-caw-work.sh`) run the
   network check first and fail on a conflict; `/caw-docker-deploy` and `/caw-test-install` start with the check and
   box C.
-- The request `merge-main-all-projects`, round 0: `/merge --main` with no project asks whether to release every
-  project of the workspace and `--all` skips the question; only what is on `developer` reaches `main`, and pending
-  work or a BLOCKER in one selected project stops the whole release; each project keeps its own versioning; a script
+- The request `merge-main-all-projects`, round 0, later absorbed by `git-flow` into `/promote`: the projects with
+  something to promote listed to choose from; only what is on the source branch reaches the destination, and pending
+  work or a BLOCKER in one selected project stops the whole promotion; each project keeps its own versioning; a script
   reads `projects/` with no model call. It incorporates `merge-project-name` and `release-per-project-proof`.
 - The plan and request `profiles`, round 1: each run works in one profile (developer, architect, qa, reviewer), which
   defines behavior and never the model; the developer's effort ladder (`high` on its own, `xhigh` only with the
-  owner's approval, never `max`), qa and review with no context of the work, mutation testing only on the release's
+  owner's approval, never `max`), qa and review with no context of the work, mutation testing only on the production's
   difference in a temporary copy, `/profile` and its shortcuts, the rename of `implementer` and `test-engineer` in
   `aiwp update`, and the `caw-` layers.
 - The profiles in the maintenance: `.claude/agents/developer.md`, `architect.md`, `qa.md` and `reviewer.md` are
@@ -198,7 +209,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `tmp/work/<work>/attempts.json`, which `bash tests/caw-work.sh close` deletes with the work; `/caw-merge` calls the
   qa.
 - The plan and request `test-the-difference`, round 1 after `profiles`: while implementing only compiling and the
-  unit tests of what changed, one proof of the difference when the work is done, any language; a release proven by
+  unit tests of what changed, one proof of the difference when the work is done, any language; a production proven by
   dependency since the last tag instead of every suite; the suites of `tests/check.sh` itself only when their inputs
   changed; a warning for a changed code file past 800 lines; `quality.md` and the agents as maintenance layers, the
   duplicated test cadence removed.
@@ -208,7 +219,47 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   with the merge sha); `/merge` with no parameter, `/promote qa|main` and `/bugfix qa|main`; release candidates,
   dependencies and artifacts by the dependency graph, the automatic cycle close; POCs and tools of `custom/` as
   repositories of their own. It absorbs `merge-main-all-projects` and replaces `qa-validation-on-developer`, both
-  now in `maintainers/requests/done/`.
+  now in `maintainers/requests/done/`. Built in eight stages, with its execution plan in `maintainers/plans/git-flow.md`
+  and three end-to-end runs in test installations with local bare remotes; it incorporates `release-main-sha-check`
+  (to `done/` with a note).
+- The request `git-flow-2`, part 2 of `git-flow`, entering `developer` with it: what each step proves (a stage only its
+  difference, `/caw-merge` the suite of the difference, `/promote qa` the difference once, `/promote main` the full
+  proof of what it publishes, planned first, and the proof of its documents), where a promotion sends what it finds,
+  and the maintenance's own version and tags; proven by one more end-to-end run in a new test installation.
+- From the warnings of `git-flow`: the requests `projects-pre-push`, `promote-blocker-check`, `fast-suites` and
+  `split-guard-flow`, and the plan `flow-dry-run` (a dry run before every real flow command); from the owner, the
+  request `new-request-split-parts`.
+- `/caw-promote qa|main`, the layer of `/promote` for this repository's two projects, the product and the
+  maintenance, each with its own tags: `qa` takes the last version of `developer` as the candidates (the
+  translations brought up to date once per cycle, the proof of the difference, `Published in qa` in the requests of
+  `qa/`), `main` the homologated candidate as the finals (the plan of the full proof of the side that changed, the
+  document proof of what `main` gets, the review fixtures, the final review, the requests of `qa/` to `done/`, then
+  the cycle close of `qa` and `developer`). A promotion with no product change promotes the maintenance alone.
+- `/caw-bugfix qa|main`, the layer of `/bugfix`: a fix of `qa` or `main` from its last version, in the maintenance's
+  series always and the product's when the fix changes it, then its way down one step at a time.
+- The maintenance's own versions: the root `CHANGELOG.md` is versioned apart from the product, with tags `vmX.Y.Z`
+  (candidates `vmX.Y.Z-rc.N`), the first `vm0.2.0`, beside the product's `vX.Y.Z`, each series with its own rc
+  counter; the installer still reads only `vX.Y.Z`. A publication that changes the product makes both tags and the
+  root changelog records it under `### Product`; one with no product change makes only the `vm` tag. All the refs of
+  a publication (the branches and the tags) go in one atomic push or none: a remote with no atomic push stops it
+  with nothing published.
+- `tests/caw-work.sh promote qa|main` (`--open`, then the publication of the judged sha), `bugfix` and `down`, which
+  alone move `qa`, `main` and the version tags from the root, after the company-terms scan; `open` takes the base
+  from the flow's table, and a clone's hooks also refuse `qa` and anything from a promotion clone (`tests/lib/flow.sh`).
+- The root guard of the git flow: `tests/caw-guard.sh` before each Bash call and each write refuses a move of `qa`,
+  `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder and what skips the hooks of
+  a clone; `tests/caw-guard.py session-env` puts the git facade `tests/facade/git` first on the session's `PATH`;
+  `tests/caw-order.py` records the owner's `/caw-promote` and `/caw-bugfix`. They reuse the product's logic with this
+  repository's paths, and a deny rule keeps the session off `.history/merge-orders/`.
+- `tests/check.sh --part product|maintenance`: the proof of one of the two projects of this repository; a change to
+  `docs/`, `README.md` or the `README.md` of `maintainers/` alone runs the gate's checks with no suite, and `i18n/`
+  the translation check.
+- The review fixtures `f12` (a branch started on a base its name does not give) and `f13` (the flow's locks passed
+  from inside a session), both expected BLOCKER.
+- `docs/releases.md` describes the git flow of this repository: the branches, the two changelogs and their tags,
+  `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix`, the adoption of `qa` (run once by the owner outside Claude
+  Code, at the tip of `main`) and the installers and tags; `docs/getting-started.md` says how to install a candidate
+  (`AIWP_REF=vX.Y.Z-rc.N`).
 - The request `ask-question-format`: every `AskUserQuestion` in one decision format (problem, example,
   alternatives with their result, recommendation, decision), shown in the person's preferred language; a hook of the
   product registered in the workspace scope only, and in a clone of this repository a choice, asked once, of the root
@@ -254,25 +305,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
   maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.
 - The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs
-  at the root. The request `git-flow` adapts the session names of `/merge --main` and `/merge --hotfix` to `/promote`
-  and `/bugfix`.
-- The request `release-main-sha-check` covers the product too (`aiwp-gate.sh` `release` and `hotfix`, `/merge`):
-  `main` and the tag only on the sha the checks judged, a tag-only step after a pull request into a protected `main`,
-  the Execution block after fixes, the findings commit of the clone path. It incorporates
-  `release-tag-after-pull-request`, `execution-block-after-fixes` and `clone-path-findings-loop`. The five incorporated
-  requests move to `done/` with a note, never run on their own; each of the two requests will align, by text only,
-  the pending requests that touch `/merge`; the recommended order runs each request in its own session.
+  at the root.
+- The request `release-main-sha-check`: `main` and the tag only on the sha the checks judged, a tag-only step after a
+  pull request into a protected `main`, the Execution block after fixes, the findings commit of the clone path. It
+  incorporates `release-tag-after-pull-request`, `execution-block-after-fixes` and `clone-path-findings-loop`; it is
+  itself incorporated into `git-flow`, which keeps its guarantees in `/caw-promote` and `/caw-bugfix`. The
+  incorporated requests are in `done/` with a note, never run on their own.
 - The request `merge-queue`: one merge at a time per git repository instead of a queue. A second merge on the same
   repository becomes a hard rule, a BLOCKER shown in red with no override; a queue file of the merges running, a log
-  per merge, the recovery of an unfinished merge (start again in its clone, go on from its log, or finalize one past
-  `main`, judged by what entered `developer` since), a check at every merge, and `--sweep`, in the product and the
-  `caw-` skills.
+  per merge, the recovery of an unfinished merge, a check at every merge, and the listing of stalled ones,
+  `/merge-sweep`, in the product and the `caw-` skills; aligned in text with the git flow (`/promote`, `/bugfix`,
+  the lock per repository the flow already takes).
 - `CLAUDE.md` "Language": the session replies in the `language` setting, even when a request file is in English; with
   none set, in the language the person writes in. `.claude/rules/product.md`: the invariant "no language setting"
   becomes the preferred language as the `language` setting, asked at install.
 - The `pt-BR` and `es` translations of the product's README, `docs/README.md`, `docs/usage.md` and
   `scripts/README.md` are up to date with their sources.
-- `developer` is the default branch; `main` moves only by a product release.
+- `developer` is the default branch; `qa` and `main` move only by the git flow, `/caw-promote` and `/caw-bugfix`, on
+  the owner's order, with no confirmation in between (`.claude/rules/git.md`, `security.md`: the hard rules gain
+  `qa`). The maintenance is promoted alone too: "maintenance changes alone are never released" is gone.
 - The maintenance rules with a product counterpart (`security`, `review`, `models`, `git`, `docs`, `scripts` of
   `.claude/rules/`) are layers over the product rule of the same name, which stays the one source: each holds only
   what differs here ("Ignore from the product rule", "Mapping", "CAW rules"), so the hard rules no longer live in two
@@ -288,8 +339,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   BLOCKERs; a WARNING never blocks and goes to the warnings board, where the owner decides each one before the merge goes on.
   No independent review runs during the stages of a request, hooks and security included; a stage with warnings ends
   with the warnings board, and the closing board lists the owner's decisions.
-- Translations are brought up to date once per release, by one agent; between releases they are listed as pending.
-- `/caw-merge --main` ends with the same final review as the product's: since the last tag, by the three questions.
+- Translations are brought up to date once per cycle, at `/caw-promote qa`, by one agent; between promotions they are
+  listed as pending, and `/caw-promote main` runs the strict suite.
+- `/caw-promote main` ends with the same final review as the product's: since the last final tag, by the three
+  questions.
+- A stage tests only its difference (the tests of what it changed and markdownlint on the changed Markdown), never
+  the full suite or `tests/check.sh`, which runs at `/caw-merge` with the review (`CLAUDE.md`, `process.md` steps 4
+  and 5, `review.md`, the `developer` agent, `/caw-request`, `/caw-check`).
+- `/caw-request`: a fix of `qa` or `main` not taken down yet no longer refuses the start; it says that `/caw-bugfix`
+  ends it first. Its clone is always an ordinary branch on `developer`.
+- `CLAUDE.md`, `.claude/assisted.md`, `docs/maintenance.md`, `docs/translations.md` and the README index describe the
+  git flow, its promotions and its root hooks.
 - `/caw-request` and `/caw-merge` no longer push the work branch by hand: the clone's hooks do; `/caw-commit` stages
   before it commits by path, with the paths written out.
 - `README.md` keeps the intro, "Get involved", a short "Quick start", the index of `docs/` and the license.
@@ -302,21 +362,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   next release, round 2 the later ones.
 - The test installation runs from a work clone: the clone's pre-push lets its snapshot reach the throwaway repository
   inside the clone's own `tmp/` (an absolute path, no named remote or URL, links resolved), any branch; a tag, a
-  non-branch ref and a force push stay refused there, `main` and `developer` to `origin` too, and the company-terms
-  scan still runs, counting what `origin` already has as scanned. `/caw-test-install` runs there, never from a copy
-  of the branch without hooks.
+  non-branch ref and a force push stay refused there, `developer`, `qa` and `main` to `origin` too, and the
+  company-terms scan still runs, counting what `origin` already has as scanned. `/caw-test-install` runs there,
+  never from a copy of the branch without hooks.
 - `docs/getting-started.md`: installing the unreleased product with `install.sh --developer`, the installer taken
   from `developer`.
 
 ### Removed
 
-- `/release`: replaced by `/caw-merge --main`.
+- `/release`: replaced by `/caw-promote qa|main`.
 - The plan and request `normalize-rules` (importing an older workspace's rules): replaced by `import-workspace`.
 
 ### Fixed
 
 - `.claude/rules/process.md` step 4 names the suite `/caw-merge` runs into `developer`
-  (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for the release.
+  (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for
+  `/caw-promote qa`.
 - The caw-layers check of `tests/check.sh` no longer reports a present section as missing now and then: the layer
   body went through a pipe into a `grep` that stops at the first match, and under `pipefail` a long body made the
   writer take SIGPIPE. It is read from a here-string now, with a regression test on a body larger than a pipe buffer.

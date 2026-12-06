@@ -351,6 +351,8 @@ class SessionTitleTests(unittest.TestCase):
             '/merge 2026-11-18-fix/app',
             '/merge --main',
             '/merge --main ../x',
+            '/merge --main billing-api',
+            '/merge --hotfix acme The login fails on Safari',
             'please run /merge --main acme',
         ):
             self.assertIsNone(self.name('me', prompt), prompt)
@@ -359,35 +361,65 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIsNone(title.title_for({'hook_event_name': 'Stop', 'session_id': 'x'}, self.root))
         self.assertIsNone(title.title_for({'prompt': ['/request a.md'], 'session_title': 7}, self.root))
 
+    def promote_of_a_project(self):
+        """Registers a /promote <project> that names a release after the project typed first (LIFE_COMMANDS)."""
+
+        def promote(args, _root, store):
+            """The release life of the project typed."""
+            words = args.split()
+            return title.release_life(store, words[0] if words else '')
+
+        return mock.patch.dict(title.LIFE_COMMANDS, {'promote': promote})
+
+    def test_merge_names_nothing_and_promote_names_a_release(self):
+        """BR-10 of git-flow: /merge takes no parameter and keeps the name; /promote <qa|main> [<project>...] names a
+        release session after the first project typed, else the environment; /promote alone names nothing."""
+        self.assertEqual(set(title.LIFE_COMMANDS), {'promote', 'bugfix'})
+        self.known('me', 'ai-workspace-02')
+        for prompt in ('/merge --main billing-api', '/merge --hotfix acme the login fails', '/promote'):
+            self.assertIsNone(self.name('me', prompt), prompt)
+        self.assertEqual(self.state('me')['applied'], 'ai-workspace-02')
+        expanded = '<command-name>/promote</command-name>\n<command-args>qa acme/Shop-Web/ globex</command-args>'
+        self.assertEqual(self.name('s1', expanded), 'ai-workspace-release-shop-web')
+        self.assertEqual(self.name('s2', '/promote qa'), 'ai-workspace-release-qa')
+        self.assertEqual(self.state('s2')['kind'], 'release')
+
     def test_the_release_names_the_session_after_its_project(self):
-        """AC-6, BR-4: /merge --main <project> as typed or expanded; its end through the rename."""
-        expanded = '<command-name>/merge</command-name>\n<command-args>--main acme/Shop-Web/</command-args>'
-        self.assertEqual(self.name('s1', '/merge --main billing-api'), 'ai-workspace-release-billing-api')
-        self.assertEqual(self.name('s2', expanded), 'ai-workspace-release-shop-web')
-        self.assertEqual(self.state('s1')['kind'], 'release')
-        self.session('s1', 'ai-workspace-release-billing-api')
-        self.assertEqual(self.name('s3', '/merge --main billing-api'), 'ai-workspace-release-billing-api-02')
-        self.assertEqual(self.state('s3')['words'], 'billing-api-02')
+        """AC-6, BR-4 of session-names, through a registered command, typed or expanded; its end through the rename."""
+        expanded = '<command-name>/promote</command-name>\n<command-args>acme/Shop-Web/</command-args>'
+        with self.promote_of_a_project():
+            self.assertEqual(self.name('s1', '/promote billing-api'), 'ai-workspace-release-billing-api')
+            self.assertEqual(self.name('s2', expanded), 'ai-workspace-release-shop-web')
+            self.assertEqual(self.state('s1')['kind'], 'release')
+            self.session('s1', 'ai-workspace-release-billing-api')
+            self.assertEqual(self.name('s3', '/promote billing-api'), 'ai-workspace-release-billing-api-02')
+            self.assertEqual(self.state('s3')['words'], 'billing-api-02')
+            self.known('s4', 'ai-workspace-09')
+            self.assertIsNone(self.name('s4', '/promote'))
         self.assertEqual(self.rename_as('s3', 'closed'), 0)
         self.assertEqual(self.state('s3')['wanted'], 'ai-workspace-closed-release-billing-api-02')
         self.assertEqual(self.want('s1', rename.end_name('closed', 'release', 'billing-api'))[0], 'ok')
         self.assertEqual(self.name('s1', 'yes', session_title='ai-workspace-release-billing-api'),
                          'ai-workspace-closed-release-billing-api')  # fmt: skip
 
-    def test_the_hotfix_names_the_session_as_a_request_with_fix(self):
-        """BR-4b: fix-<words> from the request the person names, else from the description, else the project."""
-        self.assertEqual(self.name('s1', '/merge --hotfix acme The login fails on Safari'), 'fix-login-fails')
+    def test_bugfix_names_the_session_as_a_request_with_fix(self):
+        """BR-4b of session-names, stage 5 of git-flow: /bugfix <qa|main> [<description>] names fix-<words> from the
+        request the person names, else from the description after the environment; with no words, nothing."""
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>qa The total loses cents</command-args>'
+        self.known('s0', 'ai-workspace-03')
+        self.assertIsNone(self.name('s0', '/bugfix main'))
+        self.assertEqual(self.name('s1', '/bugfix main The login fails on Safari'), 'fix-login-fails')
         self.assertEqual(self.state('s1'), {**self.state('s1'), 'kind': 'fix', 'words': 'login-fails'})
         self.session('s1', 'fix-login-fails')
-        self.assertEqual(self.name('s2', '/merge --hotfix acme the login fails on Safari'), 'fix-login-fails-safari')
+        self.assertEqual(self.name('s2', '/bugfix qa the login fails on Safari'), 'fix-login-fails-safari')
         self.write('custom/requests/2026-11-20-login.md', REQUEST)
-        self.assertEqual(self.name('s3', '/merge --hotfix acme see 2026-11-20-login.md please'), 'fix-login-sso')
+        self.assertEqual(self.name('s3', '/bugfix main see 2026-11-20-login.md please'), 'fix-login-sso')
         self.assertEqual(self.state('s3')['request'], '2026-11-20-login.md')
-        self.assertEqual(self.name('s4', '/merge --hotfix acme/billing-api'), 'fix-billing-api')
-        self.assertEqual(self.name('s5', '/merge --hotfix acme missing.md'), 'fix-missing-md')
+        self.assertEqual(self.name('s4', expanded), 'fix-total-loses')
+        self.assertEqual(self.name('s5', '/bugfix qa missing.md'), 'fix-missing-md')
         self.session('s6', 'fix-login-sso')
         self.session('s7', 'fix-sso-login')
-        output = self.fire('s8', '/merge --hotfix acme 2026-11-20-login.md')['hookSpecificOutput']
+        output = self.fire('s8', '/bugfix main 2026-11-20-login.md')['hookSpecificOutput']
         self.assertIn('already hold fix-login-sso and fix-sso-login', output['additionalContext'])
         self.assertIn('--kind fix', output['additionalContext'])
 
@@ -606,33 +638,25 @@ class MergeOrderTests(unittest.TestCase):
             self.assertRegex(line, r'^order\t\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ(\t[a-z]+\t\S+)?$')
         self.assertEqual(
             [line.split('\t')[2:] for line in lines],
-            [[], ['work', '2026-11-18-fix'], ['main', 'acme'], ['hotfix', 'acme'], ['work', '2026-11-18-fix']],
+            [[], ['text', '-'], ['text', '-'], ['text', '-'], ['text', '-']],
         )
         mode = os.stat(os.path.join(self.root, '.history', 'merge-orders', 's-1')).st_mode & 0o777
         self.assertEqual(mode, 0o600)
 
-    def test_the_target_typed_with_merge(self):
+    def test_merge_takes_no_parameter(self):
+        """BR-10 of git-flow: /merge alone is the order; any argument makes it one the gate refuses."""
         cases = {
             '/merge': ('', ''),
             '/merge   ': ('', ''),
-            '/merge 2026-11-18-a/api': ('work', '2026-11-18-a'),
-            '/merge 2026-11-18-add-export/': ('work', '2026-11-18-add-export'),
-            '/merge 2026-11-18-a/api.v2 and bump the version': ('work', '2026-11-18-a'),
-            '/merge --main acme/billing-api/': ('main', 'acme/billing-api'),
-            '/merge --hotfix acme the login fails': ('hotfix', 'acme'),
-            '/merge --main': ('text', '-'),
-            '/merge --main ../x': ('text', '-'),
-            '/merge --hotfix acme/../x': ('text', '-'),
-            '/merge please': ('text', '-'),
-            '/merge 2026-11-18-a/../b': ('text', '-'),
-            '/merge 26-11-18-a': ('text', '-'),
-            '<command-name>/merge</command-name>\n<command-args>2026-11-18-fix/app</command-args>': (
-                'work',
-                '2026-11-18-fix',
-            ),
             '<command-name>/merge</command-name>\n<command-args></command-args>': ('', ''),
             '<command-name>/merge</command-name>': ('', ''),
-            '<command-name>/merge</command-name><command-args>--main acme</command-args>': ('main', 'acme'),
+            '/merge 2026-11-18-a/api': ('text', '-'),
+            '/merge --main acme/billing-api/': ('text', '-'),
+            '/merge --hotfix acme the login fails': ('text', '-'),
+            '/merge --sweep': ('text', '-'),
+            '/merge please': ('text', '-'),
+            '<command-name>/merge</command-name>\n<command-args>2026-11-18-fix/app</command-args>': ('text', '-'),
+            '<command-name>/merge</command-name><command-args>--main acme</command-args>': ('text', '-'),
         }
         for prompt, expected in cases.items():
             self.assertEqual(title.merge_target(prompt), expected, prompt)
@@ -687,6 +711,49 @@ class MergeOrderTests(unittest.TestCase):
         )
         self.assertFalse(os.path.exists(os.path.join(self.root, 'target')))
 
+    def promote_orders(self, session_id='s-1', kind='promote'):
+        """Returns the /promote (or /bugfix) lines recorded for a session, or None when it has no file."""
+        path = os.path.join(self.root, '.history', 'merge-orders', kind, session_id)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding='utf-8') as handle:
+            return handle.read().splitlines()
+
+    def test_bugfix_is_recorded_apart_from_merge_and_promote(self):
+        """Stage 5 of git-flow: /bugfix records its environment in a file of its own; a /merge or a /promote is no
+        order to fix, and a /bugfix no order to merge or to promote."""
+        expanded = '<command-name>/bugfix</command-name>\n<command-args>main the total</command-args>'
+        for prompt in ('/bugfix qa the total', '/bugfix main', '/bugfix', expanded):
+            self.assertTrue(title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root), prompt)
+        lines = self.promote_orders('s-1', 'bugfix')
+        self.assertEqual([line.split('\t')[2] for line in lines], ['qa', 'main', 'text', 'main'])
+        self.assertIsNone(self.orders())
+        self.assertIsNone(self.promote_orders())
+        for prompt in ('/merge', '/promote qa'):
+            title.record_merge_order({'prompt': prompt, 'session_id': 's-2'}, self.root)
+        self.assertIsNone(self.promote_orders('s-2', 'bugfix'))
+        for prompt in ('/bugfixx qa', 'please /bugfix qa'):
+            self.assertFalse(title.record_merge_order({'prompt': prompt, 'session_id': 's-3'}, self.root))
+
+    def test_promote_is_recorded_apart_from_merge(self):
+        """A-3 of git-flow: /promote records its environment in a file of its own; a /merge is no order to promote and
+        a /promote no order to merge."""
+        expanded = '<command-name>/promote</command-name>\n<command-args>qa acme</command-args>'
+        prompts = ('/promote qa', '/promote main acme', '/promote', '/promote please', expanded)
+        for prompt in prompts:
+            self.assertTrue(title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root), prompt)
+        lines = self.promote_orders()
+        for line in lines:
+            self.assertRegex(line, r'^order\t\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\t(qa|main|text)$')
+        self.assertEqual([line.split('\t')[2] for line in lines], ['qa', 'main', 'text', 'text', 'qa'])
+        self.assertIsNone(self.orders())
+        self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        self.assertEqual(len(self.orders()), 1)
+        self.assertEqual(len(self.promote_orders()), len(prompts))
+        for prompt in ('/promotex qa', 'please /promote qa', '/merge qa'):
+            title.record_merge_order({'prompt': prompt, 'session_id': 's-2'}, self.root)
+        self.assertIsNone(self.promote_orders('s-2'))
+
     def test_orders_from_parallel_prompts_are_whole_lines(self):
         threads = [
             threading.Thread(
@@ -715,14 +782,16 @@ GIT_ENV = {
 }
 
 
-def porcelain(kind, path, state, marker='-', version='0.2.0', pending='-', hotfix=None):
-    """One line of scripts/aiwp-project-state.sh --porcelain; hotfix None leaves out the eleventh field (an older
-    script)."""
+def porcelain(kind, path, state, marker='-', version='0.2.0', pending='-', hotfix=None, down=None):
+    """One line of scripts/aiwp-project-state.sh --porcelain; hotfix None leaves out the eleventh field and down None
+    the twelfth (an older script)."""
     developer, checkout = ('yes', 'developer') if kind == 'project' else ('-', '-')
     source = 'developer' if kind == 'project' else 'file'
     name = path.rsplit('/', 1)[-1]
     fields = [kind, name, path, state, marker, version, pending, source, developer, checkout]
-    return '\t'.join(fields + ([] if hotfix is None else [hotfix]))
+    if hotfix is not None or down is not None:
+        fields.append(hotfix or '-')
+    return '\t'.join(fields + ([] if down is None else [down]))
 
 
 class ProjectWarningTests(unittest.TestCase):
@@ -824,29 +893,30 @@ class ProjectWarningTests(unittest.TestCase):
         self.assertIsNone(self.warning('/normalize-projects billing-api'))
         self.assertIsNone(self.warning('change claude-cli-agents-workspace, done and ahead'))
 
-    def test_a_hotfix_not_merged_into_developer_gets_the_warning(self):
-        self.repo('billing-api', 'current', marker='0.2.0', hotfix='yes')
-        self.repo('ledger-app', 'current', marker='0.2.0', hotfix='no')
-        self.repo('shop-web', 'none', hotfix='yes')
+    def test_a_way_down_pending_gets_the_warning(self):
+        """The twelfth field, down: a fix merged on main or qa not yet in the branch below it; the eleventh, hotfix,
+        no longer warns."""
+        self.repo('billing-api', 'current', marker='0.2.0', hotfix='-', down='yes')
+        self.repo('ledger-app', 'current', marker='0.2.0', hotfix='-', down='no')
+        self.repo('shop-web', 'none', hotfix='-', down='yes')
+        self.repo('old-api', 'current', marker='0.2.0', hotfix='yes')
         text = self.warning('fix the login of billing-api')
-        self.assertIn('Hotfix pending', text)
-        self.assertIn(
-            '`billing-api` (projects/billing-api) has a hotfix on main that is not merged into developer', text
-        )
-        self.assertIn('`bash scripts/aiwp-cmds.sh hotfix-down billing-api`', text)
-        self.assertIn('fix/<slug>-developer', text)
+        self.assertIn('Way down pending', text)
+        self.assertIn('`billing-api` (projects/billing-api) has a way down pending: a fix merged on main or qa', text)
+        self.assertIn('/bugfix takes it down', text)
         self.assertNotIn('normalize', text)
+        self.assertNotIn('hotfix', text.lower())
         self.assertIsNone(self.warning('see ledger-app'))
+        self.assertIsNone(self.warning('see old-api'))
         text = self.warning('see shop-web')
         self.assertIn('/normalize-projects shop-web', text)
-        self.assertIn('hotfix-down shop-web', text)
-        self.assertLess(text.index('normalize-projects'), text.index('Hotfix pending'))
-        self.rows['custom/pocs/cache-test'] = porcelain('poc', 'custom/pocs/cache-test', 'current', hotfix='yes')
+        self.assertLess(text.index('normalize-projects'), text.index('Way down pending'))
+        self.rows['custom/pocs/cache-test'] = porcelain('poc', 'custom/pocs/cache-test', 'current', down='yes')
         os.makedirs(os.path.join(self.root, 'custom/pocs/cache-test'))
         self.assertIsNone(self.warning('see custom/pocs/cache-test'))
 
     def test_rows_with_more_fields_are_read(self):
-        self.repo('billing-api', 'none', hotfix='no')
+        self.repo('billing-api', 'none', hotfix='-', down='no')
         self.rows['projects/billing-api'] += '\tlater-field'
         self.assertIn('/normalize-projects billing-api', self.warning('billing-api'))
 
@@ -998,19 +1068,30 @@ class ProjectWarningWithTheStateScriptTests(unittest.TestCase):
         self.assertNotIn('`done`', text)
         self.assertNotIn('claude-cli-agents-workspace', text)
         self.assertNotIn('Hotfix pending', text)
+        self.assertNotIn('Way down pending', text)
 
-    def test_a_hotfix_on_main_from_the_real_script(self):
+    def test_a_way_down_from_the_real_script(self):
+        """A fix on qa not in developer: the way-down note when the real script gives the twelfth field (down), and
+        never the old hotfix note."""
         self.project('done', MARK.format('0.2.0') + '\n')
         folder = os.path.join(self.root, 'projects', 'done')
         for argv in (
-            ['switch', '-q', 'main'],
-            ['commit', '-q', '--allow-empty', '-m', 'hotfix'],
+            ['switch', '-q', '-c', 'qa', 'main'],
+            ['commit', '-q', '--allow-empty', '-m', 'a fix on qa'],
             ['switch', '-q', 'developer'],
         ):
             subprocess.run(['git', *argv], cwd=folder, check=True, capture_output=True)
+        row = subprocess.run(
+            ['bash', os.path.join(self.root, 'scripts', 'aiwp-project-state.sh'), '--porcelain', 'done'],
+            cwd=self.root, capture_output=True, text=True, check=False,
+        ).stdout.rstrip('\n').split('\t')  # fmt: skip
         text = title.project_warning({'prompt': 'change projects/done/app.py'}, self.root)
-        self.assertIn('`done` (projects/done) has a hotfix on main that is not merged into developer', text)
-        subprocess.run(['git', 'merge', '-q', '--no-edit', 'main'], cwd=folder, check=True, capture_output=True)
+        self.assertNotIn('Hotfix pending', text or '')
+        if row[11:12] == ['yes']:
+            self.assertIn('`done` (projects/done) has a way down pending', text)
+        else:
+            self.assertIsNone(text)
+        subprocess.run(['git', 'merge', '-q', '--no-edit', 'qa'], cwd=folder, check=True, capture_output=True)
         self.assertIsNone(title.project_warning({'prompt': 'change projects/done/app.py'}, self.root))
 
 
