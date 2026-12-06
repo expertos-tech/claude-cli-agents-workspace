@@ -15,8 +15,6 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- The session name: the paragraph of the hook at the top and "The session name" (the hook `session-title.py` and
-  `session-rename.py` do not run here).
 - Resolving a bare name only in `custom/requests/` and `custom/requests/doing/`: here the lookup is the one of "CAW
   rules".
 - `custom/` and its commit and push; the move to `doing/` after the clones open (here `start` moves it before, "CAW
@@ -39,6 +37,9 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash tests/caw-work.sh run <work> -- <command>`, from the root |
 | the clone's hooks push each commit | the same: the clone's hooks push after the company-terms scan; never by hand |
 | `/merge` | `/caw-merge` |
+| the hook `scripts/session-title.py` | the root's hook `tests/caw-session-name.py hook` (the product's naming with this repository's profile: `caw-NN`, `rq-<words>` on `/caw-request`) |
+| `python3 -I -B scripts/session-rename.py done\|text ...` | `python3 -I -B tests/caw-session-name.py done\|text ...`, from the root |
+| the closing board of "The session name" | the closing board of `.claude/rules/process.md` step 6 |
 | `rules/models.md`, `rules/git.md` | `.claude/rules/models.md`, `.claude/rules/git.md`, `.claude/rules/process.md` step 4 |
 
 ## CAW rules
