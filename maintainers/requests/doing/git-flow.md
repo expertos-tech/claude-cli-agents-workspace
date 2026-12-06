@@ -421,3 +421,9 @@ The subagents of each step run with the step's effort, passed in the call.
 - Next: 4b (`/promote qa`), 4c (`/promote main`), 5 (`/bugfix`), 6 (adoption, old names out, rules and docs), then 7
   and 8 in parallel; one `/caw-merge` at the end; every stage effort high, each proven by a `qa`. Merge
   `origin/developer` (with `-m`) before each stage's tests.
+
+## Continues in part 2 — 2026-12-06
+
+Stages 1 to 8 and the final warnings board are done on `feat/git-flow`. Before it enters `developer`, the owner added
+part 2: `maintainers/requests/doing/git-flow-2.md` (the proof of each step, the fix route of a promotion, the
+maintenance tags, a full end-to-end run). Both enter `developer` together by one `/caw-merge`, after part 2.
