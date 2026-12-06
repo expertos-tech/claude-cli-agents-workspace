@@ -17,6 +17,15 @@ Reply in the language of the conversation. This is the only way into `projects/`
 - The destination is the one its branch type gives, never chosen here: `python3 -I scripts/git-flow.py base <branch>` (all of them: `python3 -I scripts/git-flow.py table`). It is the base the clone recorded (`git -C <clone> config aiwp.base`); the gate reads both and refuses a clone opened by an older flow, with the way out.
 - The request: the one the work records (the `request=` line of `bash scripts/aiwp-cmds.sh status <work>`, in `custom/requests/doing/`), else the one the session ran, else the request as the human typed it in this conversation. No request at all: every item of the audit becomes a question in step 6.
 
+## Plans and requests
+
+A clone of `custom/` that `/draft-prompt` or `/new-request` opened (a `docs/<slug>` branch whose commits change only `plans/` and `requests/`) carries the person's plans and requests, no code. It enters `custom/` by the merge below, with these differences:
+
+- Step 2: no CHANGELOG entry (`custom/` has no version). Step 3: `--docs-only`. Phase 1 refuses while the checkout of `custom/` has a change not committed: name it to the person, who decides.
+- Step 5: no qa. The review's request is the person's text (the ideas, or the plan given) and answers in the conversation that wrote them, quoted with where they came from.
+- Step 8: no request moves and no Execution block: the work ran none. The requests it brings stay pending in `custom/requests/`.
+- Step 10: no rename (the session ran no request). The summary offers `/request <file>.md` for each request the merge brought in.
+
 ## The merge
 
 Warnings a wave of this work closed with and the human has not decided (its warnings board had no answer): before step 1, show them first, in the warnings board of `rules/git.md` "Waves", and wait for every decision (`fix`: in the clone, before step 1).
