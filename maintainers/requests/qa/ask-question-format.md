@@ -160,6 +160,11 @@ On this machine, answer the maintainer's question with global: the hook only in 
 
 - Stage board: W-1 fix in b04832e and ff6c725 (AC-4 proven by the test installation), W-2 fix in 4ac5881 (the
   `multiSelect` exemption only for the headers `Tools` and `Round`).
+- Merge board: W-1 fix in 4b51db6 (the first option carries `(Recommended)`, matched in English, and starts the
+  Recommendation), W-2 fix in 4b51db6 (one context line at most), W-3 accept (an identical prompt within 30 s gets no
+  second reminder), W-4 fix in 4b51db6 (without `tool_use_id` the claim stands 30 s), W-5 fix in a8bb251 (the root
+  names an outdated global copy), W-6 fix in 4b51db6 (the L-n question of `/import-workspace` exempt by its header
+  `Link`, single choice), W-7 fix in a8bb251 (root or global right after the language question).
 
 ### Left
 
