@@ -66,7 +66,12 @@ Commands:
         (made once more on a new HEAD). A commit that is not that shape is refused: nothing committed or pushed,
         the move written on disk put back while it is still what open wrote (else left, and named). Then custom/
         is pushed (no remote, or a failed push: the commits stay, with an attention: line). The work records the
-        request in tmp/work/<work>/.request (custom/requests/doing/<name>.md).
+        request in tmp/work/<work>/.request (custom/requests/doing/<name>.md). Every push of custom/ by this script
+        (open, close --discard, merged, drop, archive) takes the commits of its run and the transition commits of
+        the index ("chore(requests): add, start, put back, merged, promote", each checked by index shape again) a
+        stopped run left unpushed, named, and names each other commit its commit sits on. open of a request
+        already in doing and merged that says "already" push only those left behind: any other commit of custom/
+        not pushed stops that push, nothing pushed, each named.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
   run <work>/<clone> -- <command>...
@@ -772,6 +777,7 @@ commit_index() {
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
   commit="$(index_commit "$custom_root" "$root/scripts/index.py" "$custom_root" "$msg" "$shape" "$@")" || rc=$?
   [ "$rc" -eq 0 ] || return "$rc"
+  CUSTOM_OWN+=("$commit")
   echo "committed in custom/: $(git -C "$custom_root" rev-parse --short "$commit") ${msg%%$'\n'*}"
 }
 
@@ -803,19 +809,23 @@ commit_move() {
   push_custom
 }
 
-# Pushes the branch of custom/ to its remote. Never fails: no remote, a detached HEAD or a refused push leave the commit
-# in custom/ with an attention: line.
+# The commits of custom/ this run made (commit_index, commit_custom_only): push_custom pushes them.
+CUSTOM_OWN=()
+
+# Pushes the branch of custom/ to its remote (index_push, scripts/lib/index-driver.sh): the commits this run made, and
+# the transition commits of the index an earlier run left unpushed (a stop between its commit and its push), named,
+# with each other commit they sit on named too. Run with no commit of its own (an operation run again that finds
+# nothing more to do), it pushes only those left behind, says nothing when there are none, and pushes nothing when
+# another commit is among them (named). Never fails: no remote, a detached HEAD or a refused push leave the commit in
+# custom/ with an attention: line.
 push_custom() {
-  local branch
-  git -C "$custom_root" remote get-url origin >/dev/null 2>&1 ||
-    { echo "attention: custom/ has no remote: the commit stays in custom/"; return 0; }
-  branch="$(git -C "$custom_root" symbolic-ref -q --short HEAD)" ||
-    { echo "attention: custom/ is not on a branch: the commit stays in custom/, not pushed"; return 0; }
-  if timeout 120 git -C "$custom_root" push -q origin "HEAD:refs/heads/$branch" 2>&1; then
-    echo "pushed: custom/ $branch"
-  else
-    echo "attention: the push of custom/ failed; the commit stays in custom/: git -C custom push origin $branch"
+  if ! declare -F index_push >/dev/null; then
+    [ -r "$root/scripts/lib/index-driver.sh" ] ||
+      { echo "attention: scripts/lib/index-driver.sh not found: the commit stays in custom/, not pushed"; return 0; }
+    # shellcheck source=lib/index-driver.sh
+    . "$root/scripts/lib/index-driver.sh"
   fi
+  index_push "$custom_root" "$root/scripts/index.py" "$custom_root" custom/ ${CUSTOM_OWN[@]+"${CUSTOM_OWN[@]}"} || true
 }
 
 # Commits the paths given (relative to custom/) by path in custom/, then pushes custom/. A commit made inside Claude
@@ -833,6 +843,7 @@ commit_custom_only() {
   [ -z "$body" ] || msg+=$'\n\n'"$body"
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
   git -C "$custom_root" commit -q -m "$msg" -- "$@" || return 1
+  CUSTOM_OWN+=("$(git -C "$custom_root" rev-parse HEAD)")
   echo "committed in custom/: $(git -C "$custom_root" rev-parse --short HEAD) $title"
 }
 
@@ -1080,7 +1091,8 @@ cmd_open() {
   done
   [ -n "$request" ] || return 0
   # Only once every clone is open: a failed open leaves no request in doing/.
-  [ "$request_state" = doing ] || request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob"
+  # Already in doing (open again): only the start commit a stopped open left unpushed, if any, is pushed.
+  if [ "$request_state" = doing ]; then push_custom; else request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob"; fi
   printf 'custom/requests/doing/%s.md\n' "$request_name" >"$work_root/$work/.request"
   echo "request: custom/requests/doing/$request_name.md (in progress in tmp/work/$work)"
 }
@@ -1529,6 +1541,7 @@ print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["n
     0) push_custom ;;
     3)
       echo "already: request:$spec is in dev with $repo at ${sha:0:12}: nothing to commit"
+      push_custom
       return 0
       ;;
     *)

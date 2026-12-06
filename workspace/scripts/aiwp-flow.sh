@@ -59,7 +59,8 @@ promote qa <project>...
          requests to qa", made from HEAD of custom/ on a temporary git index and checked by index.py shape, HEAD
          moved only from the commit read (another session's commit meanwhile: made again on it; its change not
          committed stays), then pushed; a request with a repository not in qa yet stays in dev (index show <name>
-         names the missing ones). No tag is written: index show reads it from git.
+         names the missing ones). No tag is written: index show reads it from git. A commit of custom/ a stopped run
+         left unpushed is pushed then, nothing more moved; never another commit of custom/ not pushed (said).
       5. The closing check of each repo promoted (scripts/lib/flow-close.sh: the commit on developer and qa of the
          remote and of projects/<repo>, the tag on the remote on it, the checkout clean). Then "promotion done" and,
          per repo, its tag and commit (promoted, or reused), and an "order" spent ("promoted" line).
@@ -285,8 +286,9 @@ publish_repo() {
 # BR-3): every request in dev (qa: in qa, for main) whose sha, in every repository of the git flow of its repos, is in
 # that branch of its repository, in one commit of custom/ "chore(requests): promote <n> requests to <qa|main>" made
 # from HEAD of custom/ by compare and swap, never from its working tree (index_promote_commit,
-# scripts/lib/index-driver.sh; checked by index.py shape), then pushed. Right after the publication: a promotion that
-# stopped before it moves nothing, and one that stopped after it moves them when it runs again (its resume), once. A
+# scripts/lib/index-driver.sh; checked by index.py shape), then pushed (index_push). Right after the publication: a
+# promotion that stopped before it moves nothing, and one that stopped after it moves them when it runs again (its
+# resume), once; a commit of custom/ a stopped run left unpushed is pushed then, even when nothing more moves. A
 # request with a repository not there yet stays (index show names it). No custom/ repository or no index: nothing.
 promote_requests() {
   local to="$1" custom="$root/custom" out rc=0 trailer="" commit line
@@ -301,6 +303,7 @@ promote_requests() {
     0) ;;
     3)
       echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo qa; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
+      index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
       return 0
       ;;
     *) die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)" ;;
@@ -310,10 +313,7 @@ promote_requests() {
   while IFS= read -r line; do
     case "$line" in request:*) echo "  $line" ;; esac
   done <<<"$out"
-  if git -C "$custom" remote get-url origin >/dev/null 2>&1 && line="$(git -C "$custom" symbolic-ref -q --short HEAD)"; then
-    timeout 120 git -C "$custom" push -q origin "HEAD:refs/heads/$line" ||
-      echo "attention: the commit of custom/ could not be pushed: git -C custom push origin $line"
-  fi
+  index_push "$custom" "$root/scripts/index.py" "$custom" custom/ "$commit" || true
 }
 
 # promote <qa|main> --plan [<project>...]: read only, after a fetch.

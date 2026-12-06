@@ -655,6 +655,68 @@ test_promote_qa_moves_its_requests_when_run_again() {
   eq "still one commit" 1 "$(promotes)"
 }
 
+# W-6 of the merge review of index-json part 3: a promotion whose commit of custom/ was made and not pushed (its push
+# failed; a run stopped before it leaves the same state): run again, it moves nothing more and pushes that commit,
+# once, naming it; a commit of custom/ not pushed that is not a transition, or titled as one and not that shape,
+# stops that push, each named, nothing pushed.
+test_promote_qa_pushes_a_move_left_unpushed() {
+  promote_fixture
+  local web remote hook move note
+  web="$(rsha globex/shop-web developer)"
+  promote_custom "cart globex/shop-web=$web"
+  remote="$BASE/custom.$CURRENT.git"
+  hook="$remote/hooks/pre-receive"
+  printf '#!/usr/bin/env bash\necho "refused by the test" >&2\nexit 1\n' >"$hook"
+  chmod +x "$hook"
+  promote_order
+  promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
+  rc_is 0
+  has "requests to qa: committed in custom/"
+  has "attention: the push of custom/ failed"
+  eq "moved" qa "$(pstatus cart)"
+  move="$(git -C "$R/custom" rev-parse HEAD)"
+  [ "$move" != "$(git -C "$remote" rev-parse main)" ]
+  check "the move stays only in custom/" $?
+  rm -f "$hook"
+  # A commit not pushed on top that is not a transition: nothing pushed, both named.
+  printf 'a note\n' >"$R/custom/notes.md"
+  git -C "$R/custom" add notes.md
+  git -C "$R/custom" commit -q -m "docs: a note"
+  note="$(git -C "$R/custom" log -1 --format=%h)"
+  promote_order
+  promote qa globex
+  rc_is 0
+  has "requests to qa: none reached"
+  has "attention: custom/ has commits not pushed that are not transitions of its index"
+  has "  not pushed: $note docs: a note"
+  has "  not pushed, left by an earlier run: $(git -C "$R/custom" log -1 --format=%h "$move") chore(requests): promote 1 requests to qa"
+  [ "$move" != "$(git -C "$remote" rev-parse main)" ]
+  check "nothing pushed" $?
+  # Without it: the move pushed, once, nothing more moved.
+  git -C "$R/custom" reset -q --hard "$move"
+  promote_order
+  promote qa globex
+  rc_is 0
+  has "requests to qa: none reached"
+  has "pushed: custom/ main"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$move") chore(requests): promote 1 requests to qa"
+  eq "pushed" "$move" "$(git -C "$remote" rev-parse main)"
+  eq "one move" 1 "$(promotes)"
+  promote_order
+  promote qa globex
+  rc_is 0
+  hasnt "pushed: custom/"
+  hasnt "left unpushed"
+  # A commit titled as a move that is not one (the request's file edited, no status change): never pushed.
+  printf 'edited\n' >>"$R/custom/requests/qa/cart.md"
+  git -C "$R/custom" commit -q -am "chore(requests): promote 1 requests to qa" -m "- request:cart"
+  promote_order
+  promote qa globex
+  rc_is 0
+  has "  not pushed: $(git -C "$R/custom" log -1 --format=%h) chore(requests): promote 1 requests to qa"
+  eq "still the move on the remote" "$move" "$(git -C "$remote" rev-parse main)"
+}
+
 # W-15 of git-flow part 2: a repo promoted --untested is never read as tested by a run that resumes: the rerun names it
 # again (--untested, or a test), else it stops before anything changes, and it is never "passed before this run".
 test_promote_qa_untested_is_never_passed_on_a_rerun() {

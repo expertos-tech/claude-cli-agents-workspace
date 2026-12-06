@@ -324,3 +324,106 @@ index_follow() {
   fi
   git -C "$repo" reset -q -- "$index" 2>/dev/null || true
 }
+
+# The push of a repository holding a data root (custom/) after an operation on its index (index-json part 3, W-6 of
+# its merge review): no operation ends with a transition commit only on the machine. A run stopped between its commit
+# and its push (an interruption, a failed push) left that commit unpushed; the next operation of the index pushes it
+# with its own, once, and so does the same operation run again when it finds nothing more to move. No commit leaves
+# unseen: an operation that made a commit pushes it with what it sits on, naming each commit there that is not a
+# transition of the index (another session's, a push the person declined: a commit cannot leave without its parents);
+# a run that made none pushes only transition commits, and any other commit the remote lacks stops it, named.
+
+# index_transition_check <repo> <index.py> <data root> <commit>
+# Returns 0 when the commit is one of the transition commits of the index the scripts make, read from its message
+# and checked by index.py shape against its one parent as the operation checked it before HEAD moved: "promote <n>
+# requests to <qa|main>" (its "- request:<name>" lines, <n> of them; --to), "start <name>" (--to doing), "put back
+# <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "add <name>" (--add, or
+# --edited for a file already committed), each "chore(requests): ...". Any other commit, a merge commit included: 1.
+index_transition_check() {
+  local repo="$1" script="$2" data="$3" commit="$4" subject body name n names=() alt alts=() line
+  local re_name='[A-Za-z0-9][A-Za-z0-9._-]*'
+  [ "$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null | wc -w)" -eq 2 ] || return 1
+  subject="$(git -C "$repo" log -1 --format=%s "$commit")" || return 1
+  if [[ "$subject" =~ ^chore\(requests\):\ promote\ ([0-9]+)\ requests\ to\ (qa|main)$ ]]; then
+    n="${BASH_REMATCH[1]}"
+    alt="--to ${BASH_REMATCH[2]}"
+    body="$(git -C "$repo" log -1 --format=%b "$commit")" || return 1
+    while IFS= read -r line; do
+      [[ "$line" =~ ^-\ request:($re_name)$ ]] && names+=("request:${BASH_REMATCH[1]}")
+    done <<<"$body"
+    [ "${#names[@]}" -gt 0 ] && [ "${#names[@]}" -eq "$n" ] || return 1
+    alts=("${names[*]} $alt")
+  elif [[ "$subject" =~ ^chore\(requests\):\ start\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --to doing")
+  elif [[ "$subject" =~ ^chore\(requests\):\ put\ back\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --to to-do")
+  elif [[ "$subject" =~ ^chore\(requests\):\ merged\ ($re_name)\ into\ [^\ ]+$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --to dev --set repos --edited")
+  elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
+  else
+    return 1
+  fi
+  for alt in "${alts[@]}"; do
+    read -r -a names <<<"$alt"
+    python3 -I -B "$script" --root "$data" shape "$commit" "${names[@]}" >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
+# index_push <repo> <index.py> <data root> <label> [<commit this run made>...]
+# Pushes the branch checked out in the repository to origin, as the commit it reads at the start (a commit made
+# meanwhile waits for the next push). Of the commits the remote branch lacks, besides the run's own (the arguments),
+# each transition commit (index_transition_check) is named as left unpushed by an earlier run, and each other commit
+# as not a transition; with no commit of its own, another commit among them pushes nothing (each named, with how to
+# push it by hand once checked). The remote holding a commit the repository lacks, or unreadable: nothing pushed,
+# said. No remote or no branch: said only when the run made a commit. Prints "pushed: <label> <branch>"; never fails
+# the caller: returns 0 when the remote has everything, 1 when a commit stays unpushed (an attention: line says why).
+index_push() {
+  local repo="$1" script="$2" data="$3" label="$4" branch remote head c earlier=() others=() own
+  shift 4
+  own=" $* "
+  if ! git -C "$repo" remote get-url origin >/dev/null 2>&1; then
+    [ $# -eq 0 ] || echo "attention: $label has no remote: the commit stays in $label"
+    return 0
+  fi
+  if ! branch="$(git -C "$repo" symbolic-ref -q --short HEAD)"; then
+    [ $# -eq 0 ] || echo "attention: $label is not on a branch: the commit stays in $label, not pushed"
+    return 0
+  fi
+  head="$(git -C "$repo" rev-parse -q --verify HEAD)" || return 0
+  if ! remote="$(timeout 120 git -C "$repo" ls-remote origin "refs/heads/$branch" 2>/dev/null)"; then
+    echo "attention: the remote of $label could not be read: nothing pushed; the commits stay in $label: git -C $label push origin $branch"
+    return 1
+  fi
+  remote="${remote%%[[:space:]]*}"
+  if [ -n "$remote" ] && ! { git -C "$repo" cat-file -e "$remote^{commit}" 2>/dev/null &&
+    git -C "$repo" merge-base --is-ancestor "$remote" "$head"; }; then
+    echo "attention: $branch of the remote of $label holds commits $label lacks: nothing pushed; the commits stay in $label: git -C $label pull, then git -C $label push origin $branch"
+    return 1
+  fi
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    case "$own" in *" $c "*) continue ;; esac
+    if index_transition_check "$repo" "$script" "$data" "$c"; then earlier+=("$c"); else others+=("$c"); fi
+  done < <(if [ -n "$remote" ]; then git -C "$repo" rev-list --reverse "$head" "^$remote"; else git -C "$repo" rev-list --reverse "$head" --not --remotes=origin; fi)
+  if [ $# -eq 0 ] && [ "${#others[@]}" -gt 0 ]; then
+    echo "attention: $label has commits not pushed that are not transitions of its index (another session's, or a push declined): nothing pushed, so none leaves unseen; the commits stay in $label. Check them, then: git -C $label push origin $branch"
+    for c in "${others[@]}"; do echo "  not pushed: $(git -C "$repo" log -1 --format='%h %s' "$c")"; done
+    for c in ${earlier[@]+"${earlier[@]}"}; do echo "  not pushed, left by an earlier run: $(git -C "$repo" log -1 --format='%h %s' "$c")"; done
+    return 1
+  fi
+  [ $# -gt 0 ] || [ "${#earlier[@]}" -gt 0 ] || return 0
+  if timeout 120 git -C "$repo" push -q origin "$head:refs/heads/$branch" 2>&1; then
+    echo "pushed: $label $branch"
+    for c in ${earlier[@]+"${earlier[@]}"}; do
+      echo "  with a commit an earlier run left unpushed: $(git -C "$repo" log -1 --format='%h %s' "$c")"
+    done
+    for c in ${others[@]+"${others[@]}"}; do
+      echo "  with a commit it sits on, not a transition of the index: $(git -C "$repo" log -1 --format='%h %s' "$c")"
+    done
+    return 0
+  fi
+  echo "attention: the push of $label failed; the commit stays in $label: git -C $label push origin $branch"
+  return 1
+}

@@ -1379,6 +1379,8 @@ test_open_request_moves_it_to_doing_once() {
   has "committed in custom/"
   has "chore(requests): start r"
   has "pushed: custom/ main"
+  # W-6: the commit it sits on (the request added, not pushed) leaves with it, named.
+  has "  with a commit it sits on, not a transition of the index: $(git -C "$R/custom" log -1 --format=%h HEAD~1) add r"
   has "request: custom/requests/doing/r.md (in progress in tmp/work/$W)"
   [ -f "$R/custom/requests/doing/r.md" ] && [ ! -e "$R/custom/requests/to-do/r.md" ]; check "moved to doing/" $?
   eq "one commit in custom/" "$((before + 1))" "$(custom_commits)"
@@ -1925,6 +1927,76 @@ test_merged_moves_the_request_to_dev_with_the_judged_sha() {
   run merged "$W/app"
   rc_is 1
   has "refused: request:r is qa"
+}
+
+# A pre-receive hook of the remote of custom/ that refuses every push (on), or none (off).
+custom_refuse() {
+  local hook="$BASE/custom.$CURRENT.git/hooks/pre-receive"
+  if [ "$1" = on ]; then
+    printf '#!/usr/bin/env bash\necho "refused by the test" >&2\nexit 1\n' >"$hook"
+    chmod +x "$hook"
+  else
+    rm -f "$hook"
+  fi
+}
+custom_on_remote() { git -C "$BASE/custom.$CURRENT.git" rev-parse main; }
+
+# W-6 of the merge review of index-json part 3: the commit of open --request and of merged made and not pushed (its
+# push failed; a run stopped before it leaves the same state): run again, each moves nothing more and pushes it, once,
+# naming it; once pushed, a rerun says nothing of custom/; a commit not pushed that is not a transition stops the push
+# of a rerun, named, nothing pushed.
+test_a_request_commit_left_unpushed_is_pushed_by_the_rerun() {
+  fixture
+  custom_remote
+  todo_request r
+  git -C "$R/custom" push -q origin main
+  local start merged before c
+  custom_refuse on
+  run open "$W" app --request r
+  rc_is 0
+  has "attention: the push of custom/ failed"
+  start="$(git -C "$R/custom" rev-parse HEAD)"
+  [ "$start" != "$(custom_on_remote)" ]
+  check "the start commit stays only in custom/" $?
+  custom_refuse off
+  before="$(custom_commits)"
+  run open "$W" app --request r
+  rc_is 0
+  has "(already open)"
+  has "pushed: custom/ main"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$start") chore(requests): start r"
+  eq "the start commit pushed" "$start" "$(custom_on_remote)"
+  eq "no second start commit" "$before" "$(custom_commits)"
+  run open "$W" app --request r
+  rc_is 0
+  hasnt "pushed: custom/"
+  hasnt "left unpushed"
+  # merged.
+  c="$(clone)"
+  commit_in "$c" a.txt "done"
+  gate_passed app
+  custom_refuse on
+  run merged "$W/app"
+  rc_is 0
+  has "attention: the push of custom/ failed"
+  merged="$(git -C "$R/custom" rev-parse HEAD)"
+  custom_refuse off
+  before="$(custom_commits)"
+  run merged "$W/app"
+  rc_is 0
+  has "already: request:r is in dev"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$merged") chore(requests): merged r into developer"
+  eq "the merged commit pushed" "$merged" "$(custom_on_remote)"
+  eq "no second merged commit" "$before" "$(custom_commits)"
+  # Another commit not pushed: a rerun pushes nothing, naming it.
+  printf 'a note\n' >"$R/custom/notes.md"
+  git -C "$R/custom" add notes.md
+  git -C "$R/custom" commit -q -m "docs: a note"
+  run merged "$W/app"
+  rc_is 0
+  has "attention: custom/ has commits not pushed that are not transitions of its index"
+  has "  not pushed: $(git -C "$R/custom" log -1 --format=%h) docs: a note"
+  eq "nothing pushed" "$merged" "$(custom_on_remote)"
 }
 
 # merged of a request that never went through doing (to-do -> dev, --request), one written by /merge itself (its
