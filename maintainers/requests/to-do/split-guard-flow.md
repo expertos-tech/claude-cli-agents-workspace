@@ -1,5 +1,9 @@
 # Functional request: guard_flow.py split by responsibility, behavior unchanged
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the callers also
+include the maintenance's `tests/facade/git`, `tests/caw-guard.py` and `tests/caw-guard.sh`; `manifest.json` does not
+list `guard_flow.py`; it runs first of the four requests that edit `guard_flow.py`, never together with them.
+
 Size: adjustment. Source: the warnings board of `git-flow` (W-8, the owner's answer `request`,
 2026-12-05). Depends on: `git-flow` merged into `developer` (required: it creates the file).
 

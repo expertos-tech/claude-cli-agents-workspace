@@ -1,5 +1,11 @@
 # Functional request: `aiwp remove`, deleting an installed workspace safely
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the POCs and
+tools of `custom/` are git repositories of their own since `git-flow` (`custom-repos.sh`): cover each of them and each
+project's `developer`/`qa`/`main` and unpushed tags in the at-risk list; refuse while a repository lock is held
+(`workspace/scripts/lib/flow-lock.sh`); BR-7 also covers `docs/commands-and-updates.md`; translations are brought up to
+date per cycle at `/caw-promote qa`, not in the same commit.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`

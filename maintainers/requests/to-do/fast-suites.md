@@ -1,5 +1,10 @@
 # Functional request: the script suites over the 60 s budget brought within it, and the maintenance git facade's fast path shared with the product
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** BR-4, AC-4 and
+AC-5 (the shared fast path of the facade) are already on `developer` (`tests/facade/git` sources
+`workspace/scripts/facade/git`): drop them or make them a check; take the before timings again after `index-json`, whose
+parts grow `caw-work.sh`, `aiwp-cmds.sh` and their suites.
+
 **Session:** rq-fast-suites | rq-suite-budget
 
 This prompt is a development environment; our only concern is the security of the data.

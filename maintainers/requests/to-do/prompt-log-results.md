@@ -1,5 +1,9 @@
 # Functional request: prompt log, the results of the custom layer and of other sources, and readable session titles
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** BR-1 says
+`custom/` is the only repository of the workspace bucket, but since `git-flow` its POCs and tools are repositories of
+their own (`custom-repos.sh`): widen BR-1 to them; "after the first release" is a round, held by the index.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`

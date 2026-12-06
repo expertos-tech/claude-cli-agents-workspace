@@ -1,5 +1,9 @@
 # Functional request: a deterministic check of open BLOCKERs before /promote and /bugfix
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the folders
+`custom/requests/qa/<project>/` and `maintainers/requests/qa/` are gone: select the requests through the index (`index
+list --status dev,qa` and `focus`); check the "/merge (step 8)" reference against the current merge skill.
+
 **Session:** rq-blocker-check | rq-promote-blockers
 
 This prompt is a development environment; our only concern is the security of the data.

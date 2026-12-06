@@ -1,5 +1,10 @@
 # Functional request: import eleven improvements from an older workspace
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** BR-8 uses the
+bracket tags `/rules lessons` already reads (`[grave]`, `[project <name>]`, `[recurring]`); translations per cycle; its
+release is the first after the first production, when an installed workspace exists; it takes over AC-5 of
+`final-review`; never together with `test-the-difference` (both edit `quality.md`).
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`. It runs

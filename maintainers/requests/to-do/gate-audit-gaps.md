@@ -1,5 +1,8 @@
 # Functional request: the gate audit lists coverage drops, destroyed infrastructure and removed routes or config
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** nothing changed
+in its subject; check that the "/merge step 3" reference still matches the step numbers of the merge skill.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`

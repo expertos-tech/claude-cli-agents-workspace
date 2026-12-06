@@ -1,5 +1,11 @@
 # Functional request: the guard refuses a session's merge driver configuration
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** `guard-bash.py`
+already asks (not refuses) on `-c merge.*.driver` through `HIDDEN_CONFIG`; the gap is the persistent `git config` write
+and ask to refuse; widen it to every command-running key of that list (`filter.*.clean`/`smudge`, `diff.*.textconv`);
+consider taking BR-8 and AC-6 of `projects-pre-push` (config writes into another repository); runs after
+`split-guard-flow`.
+
 Size: adjustment. Source: the warnings board of `index-json-part-1` (W-4, the owner's answer
 `request`, 2026-12-06). Depends on: `git-flow` merged into `developer` (required: it creates `guard_flow.py`) and
 `index-json-part-1` to `-part-5` merged (required: they add the `aiwp-index` merge driver).

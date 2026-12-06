@@ -1,5 +1,11 @@
 # Functional request: one merge at a time per repository
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** about half is
+delivered by `git-flow` (`workspace/scripts/lib/flow-lock.sh`: the lock and the log per repository for the gate,
+`/promote`, `/bugfix` and the maintenance, resumption from state): rewrite it as the delta (the hard-rule row, the
+prompt-time BLOCKER, the interactive start-again or go-on, BR-10, `/merge-sweep`, a lock for `/caw-merge`); drop the
+queue file of BR-2; the near and far cases write the index transitions, not the old `qa/` and `done/` folders.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** a work clone of this repository; it changes the product (`/merge` and its gate,

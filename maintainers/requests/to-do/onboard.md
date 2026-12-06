@@ -1,5 +1,10 @@
 # Functional request: `/onboard`, the first-run configuration of the custom layer
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):**
+`custom/my-rules/` and `rules-config.json` exist; BR-6 ("never a push") contradicts `workspace/rules/git.md`, which
+commits and pushes `custom/` by path; BR-9 translations per cycle; its questions follow the ask-question-format hook;
+the "round 2" and "at the root" lines are stale (the index holds the round, requests run in a work clone).
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`.

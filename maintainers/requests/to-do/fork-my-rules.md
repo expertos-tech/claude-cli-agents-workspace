@@ -1,5 +1,10 @@
 # Functional request: `/fork-my-rules`, giving rules back to the project
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** a push to a fork
+remote from a `tmp/work/` clone now meets the git facade, which refuses a remote it cannot judge: decide how the fork
+clone is opened and pushed; the pull request targets `developer`; a request it writes goes to
+`maintainers/requests/to-do/` through `index.py add`; translations per cycle.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`.

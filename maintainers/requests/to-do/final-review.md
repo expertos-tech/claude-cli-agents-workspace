@@ -1,5 +1,10 @@
 # Functional request: final review of Claude CLI Agents Workspace
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** it stays the last
+of round 0: drop the prerequisite `fork-my-rules`, the hub and `/fork-my-rules`; move AC-5 (a real installed workspace)
+to `import-from-fork`; translations per cycle at `/caw-promote qa`; section 2 lacks the git flow, the facade, the index
+and ask-question-format, so trim it to a pointer to the map RN-1 builds.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** in a new session at the repository root, where the project is maintained. It runs after `fork-my-rules`,

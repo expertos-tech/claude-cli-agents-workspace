@@ -1,5 +1,8 @@
 # Functional request: test the Colima console on a Linux machine
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** nothing changed
+in its subject; `accordion-motion` is delivered and is its source, not an order.
+
 Size: feature. Source: the owner (2026-11-18), after `accordion-motion`.
 
 ## 1. Objective

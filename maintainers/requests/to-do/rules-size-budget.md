@@ -1,5 +1,11 @@
 # Functional request: a size budget for what every session loads
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the numbers are
+stale: `workspace/AGENTS.md` is now about 2,300 words (not 1,300) and the always-loaded set holds no uppercase
+MUST/NEVER (the rules with `paths:` load on demand), so measure again and keep only a word budget for `AGENTS.md` and
+`.claude/assisted.md`; the check belongs in `check-workspace.sh` with `tests/check.sh` calling it; decide whether it
+folds into `final-review`.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`

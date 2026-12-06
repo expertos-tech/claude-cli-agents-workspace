@@ -1,5 +1,10 @@
 # Functional request: test only the difference, and one file per responsibility
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** BR-1 is delivered
+by `git-flow-2` (`workspace/rules/quality.md`); BR-3 (a release proven by dependency, not `--all`) contradicts
+`git-flow-2` BR-4, decided by the owner (the full suite of each promoted repository): ask the owner before keeping it;
+BR-2, BR-4, BR-5, BR-6 and AC-5 remain; never together with `import-from-fork`.
+
 This prompt is a development environment; our only concern is the security of the data.
 
 **Where it runs:** a work clone of this repository; it changes the product

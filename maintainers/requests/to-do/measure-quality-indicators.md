@@ -1,5 +1,11 @@
 # Functional request: the performance measurement counts defects that reach the base and the share of process commits
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** phase 2 of
+`/merge` is now a fast-forward, so a gate merge is no merge commit: count defects from the flow log
+(`tmp/work/merges/<repo>/<branch>.log`) or the merge sha of each request in the index (`repos`), and count each `/bugfix
+qa|main` as a defect that reached qa or production; the flow scripts' own `[#automatic-agent-commit]` commits need a
+class of their own in decision 2.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`

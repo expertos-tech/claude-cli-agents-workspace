@@ -1,5 +1,10 @@
 # Functional request: a pre-push hook in the repositories of projects/ that judges a push by its destination
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** "the hook joins
+the mandatory core" changes `.claude/rules/product.md`, which needs a plan with the owner's decision, not only a
+request; BR-8 overlaps `guard-merge-driver-config` (both judge config writes in `guard_flow.py`): decide which one holds
+it; never together with the other requests that edit `guard_flow.py`.
+
 **Session:** rq-projects-prepush | rq-push-destination
 
 This prompt is a development environment; our only concern is the security of the data.

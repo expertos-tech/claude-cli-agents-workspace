@@ -1,5 +1,9 @@
 # Adjustment: `workspace-import.py` split into modules
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the file is now
+about 5,644 lines (not 4,900) and `index-json` added its loader of `index.py` (about line 350) and `index add` calls:
+the split includes them; run it after `index-json`.
+
 Source: the owner, 2026-12-02, while `import-workspace-code-folders` ran: the script went from 2141 to about 4900 lines
 in one file, and every change, fix and review of it had to read it whole. Runs after `import-workspace-code-folders`
 is on `developer`.

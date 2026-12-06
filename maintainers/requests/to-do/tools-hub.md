@@ -1,5 +1,11 @@
 # Functional request: `tools-hub`, the page of the tools and of the workspace
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** RN-9 lowers to
+"ask" the refusal of `aiwp update`, `rollback` and `repair` inside a session (`AGENTS.md`, `guard-bash`): a weakened
+protection needs the owner's explicit approval; RN-8 duplicates what `aiwp update` already does (backups, journal, swap
+by rename); RN-7 reads only `vX.Y.Z` tags, never the `vm*` of the maintenance; it ignores the multi-workspace registry
+(`aiwp list`); send it back through `/caw-new-request` before it is ready.
+
 This is a development environment; the only concern is data security.
 
 **Where it runs:** at the repository root, where the project is maintained, with the product in `workspace/`.

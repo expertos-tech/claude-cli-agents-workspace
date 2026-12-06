@@ -1,5 +1,10 @@
 # Functional request: /new-request proposes splitting a request into chained parts
 
+**Review before running (2026-12-06, mandatory when refining the plan or writing the request again):** the start check
+(BR-5, AC-4) is delivered by `index-json` (`index.py eligible`, called by `start`, `open --request` and `/request`), and
+the migration chains `-part-N` as required: shrink it to the proposal and choice in the two skills, writing the parts
+with `index set ... after`, and the coverage check of AC-5.
+
 Size: feature. Source: the owner, 2026-12-05, with the warnings board of `git-flow`. Depends on:
 `index-json` (required: its plan, `maintainers/plans/index-json.md` on the branch `docs/index-json-plan`, already
 defines the parts `<name>-part-N` (D-5) and the `required` dependencies between them, recorded by its script; this
