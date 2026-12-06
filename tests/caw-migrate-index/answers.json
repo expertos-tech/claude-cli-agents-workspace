@@ -32,5 +32,6 @@
   "field:request:test-the-difference:notWith": "null",
   "field:request:workspace-import-modules:after": "[{\"name\": \"index-json-part-5\", \"order\": \"suggested\"}]",
   "plan:distribution": "dropped built in v0.1.0 without a request; its section 12 continues as the request onboard",
+  "plan:flow-dry-run": "dropped by the owner on 2026-12-06, who had asked for something else",
   "plan:terms-list": "dropped decided as option A (no change) on 2026-11-19; kept for reference only"
 }
