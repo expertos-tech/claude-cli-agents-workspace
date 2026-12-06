@@ -796,6 +796,7 @@ class FlowOwnedTests(unittest.TestCase):
         self.assertFalse(gf.flow_owned(self.owners, read=lambda pid: None))
 
 
+@unittest.skipUnless(subprocess.run(['sh', '-c', 'command -v bash'], capture_output=True).returncode == 0, 'needs bash')
 class FacadeFastPathTests(unittest.TestCase):
     """W-8 of git-flow: facade/git runs a subcommand of NEVER_MOVES with no Python started, read from guard_flow.py
     (the one list); every other command still takes guard_flow.py facade."""
