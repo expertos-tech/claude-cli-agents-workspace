@@ -28,10 +28,12 @@ plan        The projects named plus every project they depend on (scripts/flow-d
   push      the tip of developer is the version commit of <tag>, which qa does not hold yet (a promotion that stopped
             after developer moved): qa and the tag go on that commit.
   tag       developer and qa are at the version commit of <tag>, with no such tag yet: the tag goes on it.
-  done      qa is at the version commit of <tag>, tagged: the remote holds the promotion whole (a promotion that
-            stopped after it, or one already made); only the local developer, qa and tag of projects/<repo> follow.
-  reuse     nothing to promote, or a dependency unchanged since its version in use (BR-17): its newest version tag
-            in developer is reused; no branch moves, no commit, version or tag is made.
+  done      qa is at the version commit of the candidate <tag>, tagged: the remote holds the promotion whole (a
+            promotion of this cycle that stopped after it, or one already made); only the local developer, qa and tag
+            of projects/<repo> follow.
+  reuse     nothing to promote (qa already holds developer, or sits on the version commit of a final release with
+            nothing new on developer since), or a dependency unchanged since its version in use (BR-17): its newest
+            version tag in developer is reused; no branch moves, no commit, version or tag is made.
   skip      the repo has no developer or no qa (the flow is not adopted there): left out, said.
   stop      a state no step matches (qa not in developer, so no fast-forward; the tag of the version commit on
             another commit; a version commit whose label was already released; no version tag to reuse): the whole
@@ -328,6 +330,11 @@ class RepoPlan:
             if not at:
                 why = f'{SOURCE} and {DESTINATION} are at the version commit of {tag}, untagged'
                 return self.make('tag', why, **fields)
+            parsed = fv.parse_tag(tag)
+            if parsed and not parsed.candidate:
+                # A final release (a production closed into qa and developer): nothing new to promote, its version and
+                # tag reused (BR-17); "done" is only a candidate a promotion of this cycle already made.
+                return self.reuse(f'nothing new on {SOURCE} since {tag}: {DESTINATION} is at its version commit')
             return self.make('done', f'{DESTINATION} is at the version commit of {tag}', **fields)
         if self.qa == self.dev:
             return self.reuse(f'{DESTINATION} already holds {SOURCE}')

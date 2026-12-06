@@ -796,7 +796,7 @@ class RepoCandidateTest(Base):
         )
         self.assertNotIn('acme-poc-clone`: a work clone', plan)
         steps = self.state()['steps']
-        self.assertEqual([s['kind'] for s in steps], ['subtree', 'refs', 'work', 'files', 'commit'])
+        self.assertEqual([s['kind'] for s in steps], ['subtree', 'refs', 'work', 'files', 'commit', 'repos'])
         self.assertEqual((steps[2]['of'], steps[2]['refs']), ('lab/acme-poc', []))
         self.assert_accounted()
 
@@ -1176,6 +1176,45 @@ class ApplyStepsTest(Base):
         fetch = [c for c in self.fake.calls if 'fetch' in c][-1]
         self.assertIn('--no-optional-locks', fetch)
         self.assertIn('core.fsmonitor=false', fetch)
+
+    def test_repos_makes_each_poc_and_tool_a_repository_of_its_own(self):
+        """W-19 of git-flow: after the import's commit, scripts/custom-repos.sh apply makes each POC and tool brought a
+        repository of its own; the state, the step done, is committed by path; a failure of either is reported with
+        the step left to do; with no repository in custom/ nothing runs."""
+        dests = ['custom/pocs/alpha', 'custom/tools/beta']
+        item = {'kind': 'repos', 'dests': dests, 'done': False, 'result': ''}
+        runner = self.runner(steps=[item])
+        self.assertEqual(wi.describe(item), f'the POCs and tools as repositories of their own: {", ".join(dests)}')
+        self.assertIn('custom/ is no git repository', runner.step_repos(item))
+        self.assertFalse([c for c in self.fake.calls if 'scripts/custom-repos.sh' in c])
+        self.fake.toplevel = os.path.join(self.root, 'custom')
+        self.fake.scripts['scripts/custom-repos.sh apply'] = (1, 'error: custom/.gitignore has changes not committed')
+        with self.assertRaisesRegex(wi.StepFailed, 'custom-repos.sh apply failed: error: custom/.gitignore has'):
+            runner.step_repos(item)
+        self.fake.scripts['scripts/custom-repos.sh apply'] = (0, 'converted')
+        self.fake.commit_rc = 1
+        with self.assertRaisesRegex(wi.StepFailed, 'the commit of the state in custom/ failed'):
+            runner.step_repos(item)
+        self.assertFalse(item['done'])
+        self.fake.commit_rc = 0
+        self.assertEqual(runner.step_repos(item), '2 repositories of their own, ignored by custom/; nothing pushed')
+        self.assertTrue(item['done'])
+        apply = [c for c in self.fake.calls if 'scripts/custom-repos.sh' in c][-1]
+        self.assertEqual(apply, ['bash', 'scripts/custom-repos.sh', 'apply', *dests])
+        commit = [c for c in self.fake.calls if c[:1] == ['git'] and 'commit' in c][-1]
+        self.assertEqual(commit[-2:], ['--', 'migrations/import-x.json'])
+
+    def test_plan_steps_end_with_the_repositories_of_pocs_and_tools(self):
+        """The step repos comes last, with every POC and tool taken, and only when there is one."""
+        history = {name: {'how': 'files', 'why': 'w'} for name in 'abc'}
+        taken = {'a': ('tool', 'custom/tools/a'), 'b': ('poc', 'custom/pocs/b'), 'c': ('project', 'projects/c')}
+        model = {'projects': [], 'copies': [], 'branches': [], 'history': history, 'backlog': [], 'pending': [],
+                 'taken': taken}  # fmt: skip
+        steps = wi.plan_steps(model)
+        self.assertEqual(steps[-1]['kind'], 'repos')
+        self.assertEqual(steps[-1]['dests'], ['custom/pocs/b', 'custom/tools/a'])
+        model['taken'] = {'c': ('project', 'projects/c')}
+        self.assertNotIn('repos', [s['kind'] for s in wi.plan_steps(model)])
 
     def test_split_of_a_folder(self):
         """A folder's history split in a temporary clone: none with why when the older workspace's repository cannot
@@ -2485,7 +2524,7 @@ class PlanApplyTest(Fixture):
         self.assertIn('a work clone of', plan)
         self.assertIn('worktrees/wt`: a worktree of', plan)
         steps = self.state()['steps']
-        self.assertEqual([s['kind'] for s in steps], ['copy', 'files', 'commit'])
+        self.assertEqual([s['kind'] for s in steps], ['copy', 'files', 'commit', 'repos'])
         self.assertEqual(steps[0]['dest'], 'billing-api/nested')
         code, out = self.main('include', 'billing-api')
         self.assertEqual(code, 0, out)

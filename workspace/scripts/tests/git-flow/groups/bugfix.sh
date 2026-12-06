@@ -492,3 +492,60 @@ test_bugfix_protected_main_and_qa_go_through_pull_requests() {
   export AIWP_GH=false
   prod_refuse billing-sdk
 }
+
+# W-18 of git-flow: with qa protected on the server, the way down of /bugfix main into qa goes through a pull request
+# the person merges by squash (one parent, qa before; the tree of the step the gate judged): the step counts as done,
+# the next one carries that squash into developer, and the fix ends with its closing check passed.
+test_bugfix_way_down_accepts_a_squash_merge() {
+  bugfix_fixture
+  local remote head squash step c sha qa0
+  remote="$(promote_remote billing-sdk)"
+  # shellcheck disable=SC2016  # the stub's own expansions, made when it runs
+  printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/gh.log"\necho https://example.com/acme/billing-sdk/pull/$(( $(wc -l <"%s/gh.log") ))\n' \
+    "$BASE" "$BASE" >"$BASE/gh.sh"
+  chmod +x "$BASE/gh.sh"
+  : >"$BASE/gh.log"
+  export AIWP_GH="$BASE/gh.sh"
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  prod_refuse billing-sdk "refs/heads/qa"
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  has "fix not done: 1 way-down step(s) left"
+  c="$R/tmp/work/$BWORK-to-qa/billing-sdk"
+  step="$(git -C "$c" config aiwp.branch)"
+  qa0="$(rsha billing-sdk qa)"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 1
+  [[ "$STEP_OUT" == *"opened from bugfix-qa/${step//\//-}"* ]]
+  check "the step goes through a pull request" $?
+  sha="$(git -C "$c" rev-parse HEAD)"
+  head="$(rsha billing-sdk "refs/heads/bugfix-qa/${step//\//-}")"
+  # The person merges it on the server by squash: one commit on qa with the tree of the step, qa its only parent.
+  squash="$(git -C "$remote" commit-tree "$head^{tree}" -p "$qa0" -m "Way down (#1)")"
+  git -C "$remote" update-ref refs/heads/qa "$squash"
+  merge_gate gate --merge "$BWORK-to-qa/billing-sdk" "$sha"
+  rc_is 0
+  has "pull request merged: bugfix-qa/${step//\//-} into qa at ${squash:0:12}"
+  has "closing check: passed"
+  hasnt "attention: way down pending: main is not in qa"
+  bugfix down "$BWORK"
+  rc_is 0
+  hasnt "the way down of v1.0.1 into qa"
+  has "into developer"
+  [ -d "$R/tmp/work/$BWORK-to-developer/billing-sdk" ]
+  check "the next step opens toward developer" $?
+  git -C "$R/tmp/work/$BWORK-to-developer/billing-sdk" merge-base --is-ancestor "$squash" HEAD
+  check "it carries the squash qa took" $?
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "closing check: passed"
+  has "fix done: fix-main/total-cents"
+  bugfix_in billing-sdk qa developer
+  check "qa in developer" $?
+  eq "no work branch left" "" "$(bugfix_work_heads billing-sdk)"
+  export AIWP_GH=false
+  prod_refuse billing-sdk
+}

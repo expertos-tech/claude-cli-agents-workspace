@@ -187,6 +187,11 @@ class TestState(unittest.TestCase):
         self.assertEqual(plan_repo({}, ancestors=anc, commits=self.VERSION).state()['action'], 'push')
         self.assertEqual(plan_repo({}, qa='D', commits=self.VERSION).state()['action'], 'tag')
         self.assertEqual(plan_repo({'v1.1.0-rc.1': 'D'}, qa='D', commits=self.VERSION).state()['action'], 'done')
+        # A final release qa sits on, nothing new on developer since: reused (BR-17), never "done".
+        final = {'D': ('chore(release): v1.1.0', 1, ['CHANGELOG.md'])}
+        released = plan_repo({'v1.1.0': 'D'}, qa='D', commits=final).state()
+        self.assertEqual((released['action'], released['tag'], released['sha']), ('reuse', 'v1.1.0', 'D'))
+        self.assertEqual(released['why'], 'nothing new on developer since v1.1.0: qa is at its version commit')
         elsewhere = plan_repo({'v1.1.0-rc.1': 'X'}, qa='D', commits=self.VERSION).state()
         self.assertIn('exists on another commit', elsewhere['why'])
         reuse = plan_repo({'v1.0.0': 'A'}, qa='D', ancestors={('A', 'D')}).state()

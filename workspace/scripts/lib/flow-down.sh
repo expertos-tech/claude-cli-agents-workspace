@@ -6,8 +6,9 @@
 # <sha> of <upper> into <lower>: its clone is opened here only (aiwp-cmds.sh _open-way-down, which checks the order
 # and the flow's creation lock), the merge is made here, a conflict is adapted by the session in the clone, and the
 # branch enters <lower> through the gate (phase 1, the review, gate --merge under the same /bugfix). A step is done
-# when <lower> of the remote holds the commit it carries; the next step carries the commit the gate recorded as
-# merged (its log: "recorded ... tip=<sha>").
+# when <lower> of the remote holds the commit it carries, or the squash of it the git server made when it merged the
+# step's pull request (a protected <lower>: flow_squash_holds of scripts/lib/flow-close.sh); the next step carries the
+# commit the gate recorded as merged (its log: "recorded ... tip=<sha>").
 
 DOWN_LEFT=0
 DOWN_CONFLICT=0
@@ -33,6 +34,17 @@ down_next_sha() {
   printf '%s\n' "${tip:-$carried}"
 }
 
+# Prints the commit of <lower> (at <low> on the remote) that holds a step carrying <carried>: <carried> itself, or the
+# squash of the step's pull request (flow_squash_holds); fails when the step is not done.
+down_held() {
+  local src="$1" carried="$2" lower="$3" low="$4"
+  if git -C "$src" merge-base --is-ancestor "$carried" "$low" 2>/dev/null; then
+    printf '%s\n' "$carried"
+    return 0
+  fi
+  flow_squash_holds "$src" "$carried" "$lower" "$low"
+}
+
 # Prints the first step of the way down of a repo not done yet, "<upper> <lower> <carried sha>", or nothing when every
 # step is done. A step whose branch is missing in the repo is left out. Dies when the remote cannot be read.
 down_pending_step() {
@@ -40,7 +52,7 @@ down_pending_step() {
   while read -r upper lower; do
     low="$(flow_permanent_sha "$src" "$lower")" || die 1 "could not read $lower of the remote of $(flow_shown "$src")"
     [ -n "$low" ] || continue
-    if git -C "$src" merge-base --is-ancestor "$carried" "$low" 2>/dev/null; then
+    if down_held "$src" "$carried" "$lower" "$low" >/dev/null; then
       carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
       continue
     fi
@@ -152,9 +164,10 @@ down_repo() {
 }
 
 # The closing check of the whole fix of one repo: the tag on the published commit, that commit on every branch of the
-# chain, no way down pending, the fix branch gone. Prints the pending items; fails when any.
+# chain (or, below a step merged by squash, the commit that holds it: down_held), no way down pending, the fix branch
+# gone. Prints the pending items; fails when any.
 down_close_repo() {
-  local path="$1" src v tag out lower rc=0 tags=()
+  local path="$1" src v tag out upper lower low held check carried rc=0 tags=()
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || true
   v="$(log_value published sha "destination=$FIX_TARGET")"
@@ -162,8 +175,18 @@ down_close_repo() {
   # No tag: a way down the adoption recorded, on a commit no version tag names (scripts/lib/flow-adopt.sh).
   case "$tag" in "" | -) ;; *) tags=(--tag "$tag=$v") ;; esac
   out="$(flow_close_check "$src" "$FIX_TARGET" "$v" --branch "$FIX_BRANCH" ${tags[@]+"${tags[@]}"} --down)" || rc=1
-  while read -r _ lower; do
-    out+=$'\n'"$(flow_close_check "$src" "$lower" "$v")" || rc=1
+  carried="$v"
+  while read -r upper lower; do
+    check="$v"
+    low="$(flow_permanent_sha "$src" "$lower" 2>/dev/null)" || low=""
+    if [ -n "$low" ]; then
+      if ! git -C "$src" merge-base --is-ancestor "$v" "$low" 2>/dev/null &&
+        held="$(down_held "$src" "$carried" "$lower" "$low")"; then
+        check="$held"
+      fi
+      carried="$(down_next_sha "$src" "$(down_branch "$upper" "$carried")" "$carried")"
+    fi
+    out+=$'\n'"$(flow_close_check "$src" "$lower" "$check")" || rc=1
   done < <(down_chain)
   if [ "$rc" = 0 ]; then
     flow_log close passed "sha=$v" || true

@@ -417,3 +417,24 @@ test_production_cycle_close_keeps_a_branch_already_closed() {
   eq "developer already holds it: as it was" "$dev" "$(rsha globex/shop-web developer)"
   hasnt "developer gets a close commit"
 }
+
+# BR-17: after a production, qa and developer sit on the final release; a /promote qa with nothing new on developer
+# reuses its version and tag, and says so: never "already promoted" or "done", which name a candidate of the cycle.
+test_production_then_promote_qa_reuses_the_final_release() {
+  promote_fixture
+  local final
+  prod_qa globex --untested globex/shop-web
+  promote_order main
+  promote main globex --untested globex/shop-web
+  rc_is 0
+  final="$(rsha globex/shop-web v1.0.1)"
+  eq "qa on the final release" "$final" "$(rsha globex/shop-web qa)"
+  eq "developer on the final release" "$final" "$(rsha globex/shop-web developer)"
+  prod_qa --plan globex
+  has "globex/shop-web (selected): reuse v1.0.1 at ${final:0:12}: nothing new on developer since v1.0.1: qa is at its version commit"
+  hasnt "done v1.0.1"
+  prod_qa globex --untested globex/shop-web
+  has "projects/globex/shop-web: reused v1.0.1 at $final"
+  hasnt "already promoted: projects/globex/shop-web"
+  eq "qa unchanged" "$final" "$(rsha globex/shop-web qa)"
+}

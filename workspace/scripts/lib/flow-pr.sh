@@ -56,8 +56,7 @@ flow_pr_open() {
 flow_pr_state() {
   local src="$1" dest="$2" sha="$3" tip
   tip="$(flow_permanent_sha "$src" "$dest")" || return 1
-  if [ -n "$tip" ] && { [ "$tip" = "$sha" ] ||
-    [ "$(git -C "$src" rev-parse "$tip^{tree}")" = "$(git -C "$src" rev-parse "$sha^{tree}")" ]; }; then
+  if [ -n "$tip" ] && { [ "$tip" = "$sha" ] || flow_same_tree "$src" "$tip" "$sha"; }; then
     echo "merged $tip"
   elif [ -n "$tip" ] && git -C "$src" merge-base --is-ancestor "$tip" "$sha"; then
     echo waiting
