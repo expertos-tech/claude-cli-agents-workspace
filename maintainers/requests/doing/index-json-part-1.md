@@ -1,8 +1,10 @@
 # Functional request: index-json, part 1 of 5: the index script, its schema and its structured merge
 
+**Project:** claude-cli-agents-workspace
+
 This prompt is a development environment; our only concern is the security of the data.
 
-**Design:** `maintainers/plans/index-json.md` (decisions D-1 to D-30). **Source:** the owner,
+**State:** ready. **Design:** `maintainers/plans/index-json.md` (decisions D-1 to D-30). **Source:** the owner,
 2026-12-05 and 2026-12-06. **Where it runs:** the work clone of branch `feat/index-json`, opened by this part; parts 2
 to 5 (`index-json-part-2.md` to `index-json-part-5.md`) run after it in the same clone and branch (BR-1).
 

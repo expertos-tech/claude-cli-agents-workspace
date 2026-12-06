@@ -1,8 +1,10 @@
 # Functional request: index-json, part 4 of 5: the maintenance on the index
 
+**Project:** claude-cli-agents-workspace
+
 This prompt is a development environment; our only concern is the security of the data.
 
-**Design:** `maintainers/plans/index-json.md` (decisions D-1 to D-30). **Source:** the owner,
+**State:** ready. **Design:** `maintainers/plans/index-json.md` (decisions D-1 to D-30). **Source:** the owner,
 2026-12-05 and 2026-12-06. **Where it runs:** the clone and branch of part 1 (`feat/index-json`), after part 3 is
 done; BR-1 to BR-4 of `index-json-part-1.md` hold.
 
