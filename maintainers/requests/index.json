@@ -494,7 +494,25 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        },
+        {
+          "name": "projects-pre-push",
+          "order": "suggested"
+        },
+        {
+          "name": "guard-merge-driver-config",
+          "order": "suggested"
+        }
+      ]
     },
     {
       "kind": "request",
@@ -513,7 +531,17 @@
         }
       ],
       "ready": true,
-      "round": 0
+      "round": 0,
+      "after": [
+        {
+          "name": "plans-and-requests-branch",
+          "order": "suggested"
+        },
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
     },
     {
       "kind": "request",
@@ -642,7 +670,14 @@
         {
           "name": "index-json-part-5",
           "order": "required"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
         }
+      ],
+      "notWith": [
+        "fast-suites"
       ]
     },
     {
@@ -691,7 +726,10 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "notWith": [
+        "test-the-difference"
+      ]
     },
     {
       "kind": "request",
@@ -951,6 +989,10 @@
       "after": [
         {
           "name": "plans-and-requests-branch",
+          "order": "suggested"
+        },
+        {
+          "name": "index-json-part-5",
           "order": "suggested"
         }
       ]
@@ -1300,7 +1342,17 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "after": [
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "guard-merge-driver-config",
+        "fast-suites"
+      ]
     },
     {
       "kind": "request",
@@ -1319,7 +1371,13 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "required"
+        }
+      ]
     },
     {
       "kind": "request",
@@ -1397,24 +1455,6 @@
           "sha": "710e66048d418bb4eb6f1a5eec95ec03f3f8830a"
         }
       ]
-    },
-    {
-      "kind": "request",
-      "name": "repo-terms-skip-stops-merge",
-      "path": "maintainers/requests/to-do/repo-terms-skip-stops-merge.md",
-      "status": "to-do",
-      "summary": "A missing terms list lets the company-terms scan skip silently",
-      "created": "2026-11-17",
-      "since": "2026-11-17",
-      "history": [
-        {
-          "at": "2026-11-17T18:06:27Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": false
     },
     {
       "kind": "request",
@@ -1688,7 +1728,12 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "notWith": [
+        "projects-pre-push",
+        "guard-merge-driver-config",
+        "fast-suites"
+      ]
     },
     {
       "kind": "request",
@@ -1708,6 +1753,12 @@
       ],
       "ready": true,
       "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ],
       "plan": "test-the-difference"
     },
     {
@@ -1825,24 +1876,6 @@
     },
     {
       "kind": "request",
-      "name": "workflow-agent-session-name",
-      "path": "maintainers/requests/to-do/workflow-agent-session-name.md",
-      "status": "to-do",
-      "summary": "Parent session name in the labels of Workflow agents",
-      "created": "2026-11-17",
-      "since": "2026-11-17",
-      "history": [
-        {
-          "at": "2026-11-17T18:02:20Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": false
-    },
-    {
-      "kind": "request",
       "name": "workspace-import-modules",
       "path": "maintainers/requests/to-do/workspace-import-modules.md",
       "status": "to-do",
@@ -1858,7 +1891,13 @@
         }
       ],
       "ready": true,
-      "round": 1
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
     }
   ]
 }

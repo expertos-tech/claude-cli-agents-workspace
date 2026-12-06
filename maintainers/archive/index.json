@@ -248,6 +248,56 @@
       ],
       "reason": "Not released on its own: incorporated into `release-main-sha-check.md`",
       "by": "release-main-sha-check"
+    },
+    {
+      "kind": "request",
+      "name": "repo-terms-skip-stops-merge",
+      "path": "maintainers/archive/dropped/repo-terms-skip-stops-merge.md",
+      "status": "dropped",
+      "summary": "A missing terms list lets the company-terms scan skip silently",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:06:27Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T20:30:59Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dropped"
+        }
+      ],
+      "ready": false,
+      "reason": "contradicts the owner's decision A of the plan terms-list: a missing terms list is a skip, never a stop"
+    },
+    {
+      "kind": "request",
+      "name": "workflow-agent-session-name",
+      "path": "maintainers/archive/dropped/workflow-agent-session-name.md",
+      "status": "dropped",
+      "summary": "Parent session name in the labels of Workflow agents",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T20:30:59Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dropped"
+        }
+      ],
+      "ready": false,
+      "reason": "no rule asks for subagent labels to carry the session name any more, so there is nothing to extend"
     }
   ]
 }
