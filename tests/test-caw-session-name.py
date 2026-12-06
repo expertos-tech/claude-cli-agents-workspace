@@ -138,6 +138,43 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
+    def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, tmp/requests/, tmp/ (the lookup of
+        .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
+        places = ('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp')
+        for number, place in enumerate(places):
+            self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')
+        for number, place in enumerate(places):
+            self.assertEqual(self.name(self.main, f's{number}', '/caw-request x.md'), f'rq-place-{number}', place)
+            os.remove(os.path.join(self.main, place, 'x.md'))
+        merged = ('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa')
+        for number, place in enumerate(merged):
+            self.write(self.clone, f'{place}/y.md', f'**Session:** rq-merged-{number} | rq-merged-x{number}\n')
+        for number, place in enumerate(merged):
+            done = self.run_wrapper(self.clone, ['closed', '--request', 'y.md'], session_id=f'm{number}')
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.stored(self.main, f'm{number}')['wanted'], f'rq-closed-merged-{number}', place)
+            os.remove(os.path.join(self.clone, place, 'y.md'))
+            # The store keeps the words a session used for y.md and wins over the files: forget it for the next.
+            os.remove(os.path.join(self.main, '.history', 'session-names', f'm{number}.json'))
+        self.assertEqual(self.run_wrapper(self.clone, ['closed', '--request', 'y.md'], session_id='m9').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'm9')['wanted'], 'rq-closed-y')
+
+    def test_bugfix_names_the_session_from_a_request_of_the_maintenance(self):
+        """BR-4: /caw-bugfix main <file>.md takes the words of the request's **Session:** line, found in the
+        maintenance's folders, never the description's."""
+        self.write(self.main, 'maintainers/requests/doing/fix-login.md', REQUEST)
+        self.assertEqual(self.name(self.main, 'r1', '/caw-bugfix main fix-login.md'), 'fix-login-sso')
+        self.assertEqual(self.stored(self.main, 'r1')['request'], 'fix-login.md')
+
+    def test_a_startup_keeps_its_own_caw_number(self):
+        """BR-2, as the product's BR-1: a startup of a session that already holds its caw-NN keeps it, even when a
+        higher number runs."""
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.session('x', 'caw-05', self.clone)
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.assertEqual(self.name(self.main, 'r2', source='startup'), 'caw-06')
+
     def test_a_held_end_name_exits_3_and_the_held_note_names_the_wrapper(self):
         """BR-4a of session-names through the wrapper, and BR-2 of it: both suggestions held, the note names the
         maintenance's command."""

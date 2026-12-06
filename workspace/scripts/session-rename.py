@@ -254,7 +254,7 @@ def all_states(root):
 
 
 def running_names(root, session_id, active=None):
-    """Returns the names held by the other running sessions of the workspace: their names in the registry, plus the
+    """Returns the names held by the other running sessions of the machine: their names in the registry, plus the
     names (applied or wanted) of the store for the sessions in the registry or written in the last GRACE_SECONDS
     (with no registry: CLAIM_TTL_SECONDS). active: the registry already read, else it is read here."""
     active = active_sessions() if active is None else active

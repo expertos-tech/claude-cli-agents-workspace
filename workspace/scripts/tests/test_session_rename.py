@@ -125,6 +125,17 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.request_path(self.root, 'custom/requests/qa/billing/a.md'),
                          os.path.realpath(os.path.join(self.root, 'custom/requests/qa/billing/a.md')))  # fmt: skip
 
+    def test_a_bare_request_name_is_looked_up_pending_then_doing_then_qa(self):
+        """BR-3: closed --request <name> finds the file in custom/requests/, else doing/, else qa/<project>/, in that
+        order (the merged_places of the default profile)."""
+        places = ('custom/requests/r.md', 'custom/requests/doing/r.md', 'custom/requests/qa/billing/r.md')
+        for place in places:
+            self.write(place, '# r\n')
+        for place in places:
+            self.assertEqual(rename.request_path(self.root, 'r.md'), os.path.realpath(os.path.join(self.root, place)))
+            os.remove(os.path.join(self.root, place))
+        self.assertIsNone(rename.request_path(self.root, 'r.md'))
+
     def test_a_session_with_no_request_has_nothing_to_end(self):
         self.assertEqual(self.run_main('done')[:2], (1, ''))
         self.known('me', applied='ai-workspace-03')
