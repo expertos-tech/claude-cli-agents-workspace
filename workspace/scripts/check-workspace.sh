@@ -21,6 +21,7 @@ tests/aiwp-cmds/test-aiwp-cmds.sh
 tests/aiwp-gate/test-aiwp-gate.sh
 tests/git-flow/test-git-flow.sh
 tests/aiwp-project-state/test-aiwp-project-state.sh
+tests/custom-repos/test-custom-repos.sh
 tests/aiwp/test-aiwp.sh
 tests/aiwp-update/test-aiwp-update.sh
 tests/aiwp-update-list/test-aiwp-update-list.sh
@@ -534,6 +535,7 @@ suite_inputs() {
     tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh session-title.py" ;;
     tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json aiwp-cmds.sh lib/projects.sh tests/git-flow tests/test_git_flow.py aiwp-gate.sh aiwp-project-state.sh agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh guard_flow.py guard-bash.sh guard-bash.py guard-write.sh facade setup-claude.sh aiwp-flow.sh flow-promote.py lib/flow-tag.sh flow-projects.py flow-deps.py flow-version.py session-title.py flow-production.py flow-refs.py lib/flow-production.sh lib/flow-cycle.sh flow-bugfix.py lib/flow-commit.sh lib/flow-order.sh lib/flow-bugfix.sh lib/flow-down.sh flow-adopt.py lib/flow-adopt.sh tests/test_flow_adopt.py" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
+    tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/projects.sh aiwp-cmds.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos" ;;
     tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
     tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update" ;;
     tests/aiwp-update-list/test-aiwp-update-list.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update-list" ;;

@@ -26,4 +26,4 @@ What each workspace version asks of the projects and POCs. One file per version 
 | Version | Asks |
 | --- | --- |
 | [0.1.0](0.1.0.md) | The first normalization: the analysis, the custom layer, the documentation, the report and the marker |
-| [0.2.0](0.2.0.md) | The git flow `developer` → `qa` → `main`: `qa` on the remote of each repository, where the code published in QA is, else at `main`; a way down left pending recorded for `/bugfix`; no analysis |
+| [0.2.0](0.2.0.md) | The git flow `developer` → `qa` → `main`: `qa` on the remote of each repository, where the code published in QA is, else at `main`; a way down left pending recorded for `/bugfix`; the POCs and tools of `custom/` as repositories of their own (`scripts/custom-repos.sh`); no analysis |

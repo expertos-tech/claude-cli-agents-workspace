@@ -1,0 +1,453 @@
+#!/usr/bin/env bash
+# Tests of scripts/custom-repos.sh (BR-34, AC-13 of the git flow; migrations/0.2.0.md) in a throwaway workspace: a
+# custom/ repo with history holding POCs and tools (one with a merge, one with local ignored files and changes not
+# committed, one never committed, one excluded, one already a repository), each made a repository of its own; a second
+# run, a failure midway, the undo, the tags of published versions, open of a POC of its own and its state.
+# Nothing real is touched: every repository is a folder of the test.
+# Run: bash scripts/tests/custom-repos/test-custom-repos.sh [--only <test_name>]
+# shellcheck disable=SC2319  # check takes the status of the test right before it, on purpose
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+SCRIPTS="$(cd "$HERE/../.." && pwd)"
+BASE="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'chmod -R u+w "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 LC_ALL=C
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDECODE
+FAILED=0
+COUNT=0
+OUT=""
+RC=0
+CURRENT=""
+R=""
+C=""
+BEFORE=""
+
+check() { # description, status (0 = ok)
+  if [ "$2" -ne 0 ]; then
+    FAILED=$((FAILED + 1))
+    echo "FAIL $CURRENT: $1 (rc=$RC out=[$OUT])"
+  fi
+}
+has() { case "$OUT" in *"$1"*) check "has [$1]" 0 ;; *) check "missing [$1]" 1 ;; esac; }
+hasnt() { case "$OUT" in *"$1"*) check "unexpected [$1]" 1 ;; *) check "absent [$1]" 0 ;; esac; }
+rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
+eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
+
+# A commit in custom/ at a fixed date, so the history the test compares is stable.
+commit_at() { # date (seconds), message
+  GIT_AUTHOR_DATE="$1 +0100" GIT_COMMITTER_DATE="$1 +0100" git -C "$C" commit -q -m "$2"
+}
+put() { # path relative to custom/, content
+  mkdir -p "$(dirname "$C/$1")"
+  printf '%s\n' "$2" >"$C/$1"
+}
+
+# The workspace: the scripts, and custom/ with a history:
+#   pocs/cache-test   committed in three commits and a merge; on disk a .env (ignored by *.env), a node_modules/
+#                     (ignored by node_modules/), a change not committed and an untracked draft.
+#   tools/log-viewer  committed, CHANGELOG.md with [1.0.0]; on disk build/ ignored by the line tools/log-viewer/build/.
+#   pocs/fresh-idea   never committed: README.md and a .env.
+#   pocs/legacy       excluded by custom/pocs/.gitignore (outside the workspace).
+#   tools/own-repo    already a git repository with its own commit, untracked in custom/.
+fixture() {
+  R="$BASE/ws.$CURRENT"
+  C="$R/custom"
+  rm -rf "$R"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations"
+  cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/git-flow.py" \
+    "$SCRIPTS/git-flow.json" "$R/scripts/"
+  cp "$SCRIPTS/lib/projects.sh" "$R/scripts/lib/"
+  printf '0.2.0\n' >"$R/VERSION"
+  printf '# 0.2.0\n' >"$R/migrations/0.2.0.md"
+  git init -q -b main "$C"
+  put README.md "# custom"
+  printf 'env/\n*.env\n.env\nnode_modules/\ntools/log-viewer/build/\n' >"$C/.gitignore"
+  put requests/.gitkeep ""
+  git -C "$C" add -A
+  commit_at 1700000000 "chore: start the custom layer"
+  put pocs/cache-test/README.md "<!-- AI-WORKSPACE-PROJECT 0.1.0 -->"
+  put pocs/cache-test/src/app.py "print('v1')"
+  git -C "$C" add -A
+  commit_at 1700000100 "feat: cache-test"
+  put tools/log-viewer/README.md "# log-viewer"
+  put tools/log-viewer/main.sh "echo v1"
+  printf '# Changelog\n\n## [Unreleased]\n\n## [1.0.0] - 2026-11-01\n\n- First.\n' >"$C/tools/log-viewer/CHANGELOG.md"
+  git -C "$C" add -A
+  commit_at 1700000200 "feat: log-viewer"
+  put pocs/cache-test/src/app.py "print('v2')"
+  put tools/log-viewer/main.sh "echo v2"
+  put README.md "# custom layer"
+  git -C "$C" add -A
+  commit_at 1700000300 "feat: cache v2, log-viewer v2"
+  git -C "$C" switch -q -c side
+  put pocs/cache-test/notes.md "side notes"
+  git -C "$C" add -A
+  commit_at 1700000400 "docs: cache-test notes"
+  git -C "$C" switch -q main
+  put pocs/cache-test/src/util.py "x = 1"
+  git -C "$C" add -A
+  commit_at 1700000500 "feat: cache-test util"
+  GIT_AUTHOR_DATE="1700000600 +0100" GIT_COMMITTER_DATE="1700000600 +0100" git -C "$C" merge -q --no-ff -m "merge side" side
+  git -C "$C" branch -q -D side
+  # Local files git ignores, changes not committed, and the other items.
+  put pocs/cache-test/.env "TOKEN=local"
+  put pocs/cache-test/node_modules/dep/index.js "dep"
+  put pocs/cache-test/src/app.py "print('v3 wip')"
+  put pocs/cache-test/draft.txt "draft"
+  put tools/log-viewer/build/out.bin "binary"
+  put pocs/fresh-idea/README.md "<!-- AI-WORKSPACE-PROJECT 0.2.0 -->"
+  put pocs/fresh-idea/.env "KEY=1"
+  put pocs/.gitignore "legacy/"
+  git -C "$C" add pocs/.gitignore
+  commit_at 1700000700 "chore: legacy POC excluded"
+  put pocs/legacy/README.md "# legacy"
+  git init -q -b main "$C/tools/own-repo"
+  printf 'own\n' >"$C/tools/own-repo/file.txt"
+  git -C "$C/tools/own-repo" add -A
+  git -C "$C/tools/own-repo" commit -q -m "own first"
+  BEFORE="$(git -C "$C" rev-parse HEAD)"
+}
+
+# custom-repos.sh from the workspace root; output in OUT, status in RC.
+cr() {
+  OUT="$(cd "$R" && bash scripts/custom-repos.sh "$@" 2>&1)"
+  RC=$?
+}
+# The content of every file under custom/ (the .git folders and custom/.gitignore out), one "<sha> <path>" per line.
+files_digest() {
+  (cd "$C" && find . -path '*/.git' -prune -o -type f ! -path ./.gitignore -print | LC_ALL=C sort |
+    while IFS= read -r f; do printf '%s %s\n' "$(git hash-object -- "$f")" "$f"; done)
+}
+# The state of custom/ a failure must leave as it was: HEAD, the index, .gitignore and the status.
+custom_state() {
+  git -C "$C" rev-parse HEAD
+  git -C "$C" ls-files -s
+  cat "$C/.gitignore"
+  git -C "$C" status --porcelain --untracked-files=all
+}
+# The status of a repository, untracked files listed one by one.
+status_of() { git -C "$1" status --porcelain --untracked-files=all; }
+
+# plan reads only and names what apply does to each item.
+test_plan_reads_only() {
+  fixture
+  local state digest
+  state="$(custom_state)"
+  digest="$(files_digest)"
+  cr plan
+  rc_is 0
+  has "convert pocs/cache-test: 5 commit(s) of its history"
+  has "convert tools/log-viewer: 2 commit(s) of its history"
+  has "convert pocs/fresh-idea: never committed, one initial commit"
+  has "skip pocs/legacy: ignored by custom/ (outside this workspace)"
+  has "ignore tools/own-repo: already a repository, custom/ starts ignoring it"
+  eq "custom/ unchanged" "$state" "$(custom_state)"
+  eq "files unchanged" "$digest" "$(files_digest)"
+  [ ! -e "$C/pocs/cache-test/.git" ]; check "no repository made" $?
+}
+
+# AC-13: each POC and tool becomes its own repository with the history of its folder; custom/ ignores it; the trees,
+# the local ignored files and the changes not committed are intact; nothing is lost.
+test_apply_makes_each_a_repository() {
+  fixture
+  local digest p
+  digest="$(files_digest)"
+  cr apply
+  rc_is 0
+  has "converted: custom/pocs/cache-test, a repository of its own on main with 5 commit(s)"
+  has "converted: custom/tools/log-viewer, a repository of its own on main with 2 commit(s)"
+  has "converted: custom/pocs/fresh-idea, a repository of its own on main with 1 commit(s)"
+  has "ignored: custom/tools/own-repo, already a repository"
+  has "skip pocs/legacy"
+  has "attention: nothing was pushed"
+  eq "nothing lost or changed on disk" "$digest" "$(files_digest)"
+  for p in pocs/cache-test tools/log-viewer pocs/fresh-idea tools/own-repo; do
+    eq "$p is a repository" "$C/$p" "$(git -C "$C/$p" rev-parse --show-toplevel)"
+    eq "$p on main" main "$(git -C "$C/$p" symbolic-ref --short HEAD)"
+    git -C "$C" check-ignore -q -- "$p/"; check "custom/ ignores $p" $?
+    grep -qxF "/$p/" "$C/.gitignore"; check "the line of $p" $?
+    eq "custom/ no longer tracks $p" "" "$(git -C "$C" ls-files -- "$p")"
+  done
+  # The history of the folder: the same commits (subject, author, dates), the merge included, and the same tree.
+  for p in pocs/cache-test tools/log-viewer; do
+    eq "history of $p" "$(git -C "$C" log --format='%s|%an|%ad|%cd|%p' --date=raw "$BEFORE" -- "$p" | sed 's/|[0-9a-f ]*$//')" \
+      "$(git -C "$C/$p" log --format='%s|%an|%ad|%cd|%p' --date=raw | sed 's/|[0-9a-f ]*$//')"
+    eq "tree of $p" "$(git -C "$C" rev-parse "$BEFORE:$p")" "$(git -C "$C/$p" rev-parse 'HEAD^{tree}')"
+  done
+  eq "the merge is a merge" 2 "$(git -C "$C/pocs/cache-test" log -1 --format=%p --grep='merge side' | wc -w | tr -d ' ')"
+  # The changes not committed stay changes; ignored local files stay ignored, on disk.
+  eq "status of cache-test" "$(printf ' M src/app.py\n?? draft.txt')" "$(status_of "$C/pocs/cache-test")"
+  git -C "$C/pocs/cache-test" check-ignore -q .env; check "the .env stays ignored" $?
+  git -C "$C/pocs/cache-test" check-ignore -q node_modules/dep/index.js; check "node_modules stays ignored" $?
+  eq "status of log-viewer" "" "$(status_of "$C/tools/log-viewer")"
+  git -C "$C/tools/log-viewer" check-ignore -q build/out.bin; check "build/ of the line with a slash stays ignored" $?
+  # Never committed: one commit of what is on disk, the .env left out.
+  eq "fresh-idea's one commit" "README.md" "$(git -C "$C/pocs/fresh-idea" ls-tree -r --name-only HEAD)"
+  eq "fresh-idea clean" "" "$(status_of "$C/pocs/fresh-idea")"
+  # Already a repository: untouched.
+  eq "own-repo untouched" "own first" "$(git -C "$C/tools/own-repo" log --format=%s)"
+  [ ! -e "$C/pocs/legacy/.git" ]; check "the excluded POC untouched" $?
+  # One commit per item in custom/, by path: nothing else of custom/ in them.
+  eq "four commits" 4 "$(git -C "$C" rev-list --count "$BEFORE..HEAD")"
+  eq "custom/ clean" "" "$(git -C "$C" status --porcelain)"
+  eq "the custom history keeps the old folders" "print('v2')" "$(git -C "$C" show "$BEFORE:pocs/cache-test/src/app.py")"
+  [ -z "$(find "$R/tmp" -mindepth 1 -maxdepth 1 -name 'custom-repos.*' 2>/dev/null)" ]; check "no work folder left" $?
+}
+
+# A second run changes nothing.
+test_second_run_changes_nothing() {
+  fixture
+  local state digest
+  cr apply
+  rc_is 0
+  state="$(custom_state)"
+  digest="$(files_digest)"
+  cr apply
+  rc_is 0
+  has "done pocs/cache-test: a repository of its own, ignored by custom/"
+  hasnt "converted:"
+  eq "custom/ unchanged" "$state" "$(custom_state)"
+  eq "files unchanged" "$digest" "$(files_digest)"
+  cr plan
+  hasnt "convert "
+}
+
+# A failure midway (the folder cannot take its .git) puts custom/ back as it was; the next run converts it.
+test_failure_midway_leaves_the_original() {
+  fixture
+  local state digest
+  state="$(custom_state)"
+  digest="$(files_digest)"
+  chmod a-w "$C/pocs/cache-test"
+  if [ -w "$C/pocs/cache-test" ]; then
+    chmod u+w "$C/pocs/cache-test"
+    echo "skip $CURRENT: running as root, a folder without write permission is still writable"
+    return 0
+  fi
+  cr apply pocs/cache-test
+  chmod u+w "$C/pocs/cache-test"
+  rc_is 1
+  has "failed: pocs/cache-test: custom/ and the folder were put back as they were"
+  eq "custom/ as it was" "$state" "$(custom_state)"
+  eq "files as they were" "$digest" "$(files_digest)"
+  [ ! -e "$C/pocs/cache-test/.git" ]; check "no .git left" $?
+  [ -z "$(find "$R/tmp" -mindepth 1 -maxdepth 1 -name 'custom-repos.*')" ]; check "no work folder left" $?
+  cr apply pocs/cache-test
+  rc_is 0
+  has "converted: custom/pocs/cache-test"
+}
+
+# Refused before anything changes: custom/.gitignore with changes not committed; a folder ignored by its line but
+# with no .git; custom/ not on a branch.
+test_refusals_change_nothing() {
+  fixture
+  local state
+  printf 'extra\n' >>"$C/.gitignore"
+  state="$(custom_state)"
+  cr apply pocs/cache-test
+  rc_is 1
+  has "custom/.gitignore has changes not committed"
+  eq "nothing changed" "$state" "$(custom_state)"
+  git -C "$C" checkout -q -- .gitignore
+  cr apply tools/log-viewer
+  rc_is 0
+  mv "$C/tools/log-viewer/.git" "$BASE/moved.$CURRENT.git"
+  cr apply tools/log-viewer
+  rc_is 1
+  has "it has no .git"
+  git -C "$C" switch -q --detach
+  cr apply
+  rc_is 1
+  has "custom/ is not on a branch"
+  git -C "$C" switch -q main
+  cr apply custom/projects/x
+  rc_is 2
+  cr frobnicate
+  rc_is 2
+  cr --help
+  rc_is 0
+  has "Usage: scripts/custom-repos.sh plan"
+}
+
+# The undo: the item's committed tree goes back into custom/, its line out, its .git kept in tmp/.
+test_undo_puts_it_back() {
+  fixture
+  local kept
+  cr apply
+  printf 'print("v4")\n' >"$C/tools/log-viewer/new.py"
+  git -C "$C/tools/log-viewer" add new.py
+  git -C "$C/tools/log-viewer" commit -q -m "feat: new"
+  cr undo custom/tools/log-viewer
+  rc_is 0
+  has "undone: custom/tools/log-viewer is in custom/ again"
+  [ ! -e "$C/tools/log-viewer/.git" ]; check "no .git in the folder" $?
+  kept="$(find "$R/tmp/custom-repos/undone" -mindepth 1 -maxdepth 1 -name '*-tools-log-viewer.git')"
+  eq "its history is kept" "feat: new" "$(git --git-dir="$kept" log -1 --format=%s)"
+  ! grep -qxF /tools/log-viewer/ "$C/.gitignore"; check "its line is gone" $?
+  eq "custom/ tracks its files again" "print(\"v4\")" "$(git -C "$C" show HEAD:tools/log-viewer/new.py)"
+  eq "custom/ clean" "" "$(git -C "$C" status --porcelain)"
+  git -C "$C" check-ignore -q tools/log-viewer/build/out.bin; check "build/ still ignored" $?
+  cr undo tools/log-viewer
+  rc_is 1
+  has "nothing to undo"
+  # The last one undone takes the header with it.
+  cr undo pocs/cache-test
+  cr undo pocs/fresh-idea
+  cr undo tools/own-repo
+  rc_is 0
+  ! grep -q 'repositories of their own' "$C/.gitignore"; check "no header left" $?
+  eq "cache-test changes not committed are custom/'s again" "$(printf ' M pocs/cache-test/src/app.py\n?? pocs/cache-test/draft.txt')" \
+    "$(git -C "$C" status --porcelain --untracked-files=all -- pocs/cache-test)"
+}
+
+# BR-34: each published version has its tag: check names the missing one, tag makes it on HEAD, never moves it.
+test_tags_of_published_versions() {
+  fixture
+  local p="$C/tools/log-viewer"
+  cr check tools/log-viewer
+  rc_is 1
+  has "not a repository of its own yet: custom/tools/log-viewer"
+  cr apply
+  cr check
+  rc_is 1
+  has "missing tag: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0)"
+  hasnt "cache-test"
+  cr tag tools/log-viewer 1.1.0
+  rc_is 1
+  has "has no section [1.1.0]"
+  cr tag tools/log-viewer 1.0.0
+  rc_is 0
+  has "tagged: v1.0.0 on"
+  eq "on HEAD" "$(git -C "$p" rev-parse HEAD)" "$(git -C "$p" rev-parse 'v1.0.0^{commit}')"
+  eq "annotated" tag "$(git -C "$p" cat-file -t v1.0.0)"
+  cr check
+  rc_is 0
+  cr tag tools/log-viewer 1.0.0
+  rc_is 0
+  has "already: v1.0.0"
+  printf 'echo v3\n' >"$p/main.sh"
+  cr tag tools/log-viewer 1.0.0
+  rc_is 1
+  has "changes not committed"
+  git -C "$p" commit -q -am "fix: v3"
+  cr tag tools/log-viewer 1.0.0
+  rc_is 1
+  has "a published tag is never moved"
+  cr tag tools/log-viewer 1.0.0 --name release
+  rc_is 2
+  # Its own format: release-1.0.0 counts for check too.
+  git -C "$C/pocs/cache-test" stash -q -u
+  printf '# Changelog\n\n## [0.3.0] - 2026-11-02\n' >"$C/pocs/cache-test/CHANGELOG.md"
+  git -C "$C/pocs/cache-test" add CHANGELOG.md
+  git -C "$C/pocs/cache-test" commit -q -m "docs: 0.3.0"
+  cr tag pocs/cache-test 0.3.0 --name release-0.3.0
+  rc_is 0
+  cr check pocs/cache-test
+  rc_is 0
+  git -C "$p" remote add origin "$BASE/none.git"
+  printf '# Changelog\n\n## [1.1.0] - 2026-11-03\n\n## [1.0.0] - 2026-11-01\n' >"$p/CHANGELOG.md"
+  git -C "$p" commit -q -am "docs: 1.1.0"
+  cr tag custom/tools/log-viewer 1.1.0
+  rc_is 0
+  has "push: git -C custom/tools/log-viewer push origin refs/tags/v1.1.0"
+  [ -z "$(git -C "$BASE" ls-remote "$BASE/none.git" 2>/dev/null)" ]; check "nothing pushed" $?
+}
+
+# open works on a POC of its own: a clone of its repository, named custom--pocs--<name>, from main with no
+# attention line about the flow; a version with no tag is named; the branch goes to the POC's repository.
+test_open_a_poc_of_its_own() {
+  fixture
+  cr apply
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-cache-ttl custom/pocs/cache-test 2>&1)"
+  RC=$?
+  rc_is 0
+  local c="$R/tmp/work/2026-12-05-cache-ttl/custom--pocs--cache-test"
+  has "path: tmp/work/2026-12-05-cache-ttl/custom--pocs--cache-test"
+  hasnt "has no developer"
+  eq "from main of the POC" "$(git -C "$C/pocs/cache-test" rev-parse main)" "$(git -C "$c" rev-parse HEAD)"
+  eq "base main" main "$(git -C "$c" config aiwp.base)"
+  eq "the env file is copied" "TOKEN=local" "$(cat "$c/.env")"
+  eq "the branch is in the POC's repository" "$(git -C "$c" rev-parse HEAD)" \
+    "$(git -C "$C/pocs/cache-test" rev-parse refs/heads/feat/cache-ttl)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-log-view custom/tools/log-viewer 2>&1)"
+  RC=$?
+  rc_is 0
+  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-legacy custom/pocs/legacy 2>&1)"
+  RC=$?
+  rc_is 1
+  has "is not a repository of its own yet"
+}
+
+# The gate takes the work of a tool of its own into its main, as it takes a POC into custom/ (no remote: its own
+# repository is where the branch goes); validate.sh and docker are stubs that pass.
+test_gate_takes_a_tool_of_its_own_in() {
+  fixture
+  local c sha
+  cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
+  cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
+    "$R/scripts/lib/"
+  printf '#!/usr/bin/env bash\necho "PASS every check"\n' >"$R/scripts/validate.sh"
+  mkdir -p "$BASE/bin"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$BASE/bin/docker"
+  chmod +x "$BASE/bin/docker"
+  cr apply
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh open 2026-12-05-log-filter custom/tools/log-viewer 2>&1)"
+  c="$R/tmp/work/2026-12-05-log-filter/custom--tools--log-viewer"
+  printf 'echo filter\n' >"$c/filter.sh"
+  git -C "$c" add filter.sh
+  OUT="$(PATH="$BASE/bin:$PATH" git -C "$c" commit -q -m "feat: filter" 2>&1)"
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh gate 2026-12-05-log-filter/custom--tools--log-viewer --test true 2>&1)"
+  RC=$?
+  rc_is 0
+  sha="$(git -C "$c" rev-parse HEAD)"
+  # The person's /merge in the session, as the UserPromptSubmit hook records it.
+  mkdir -p "$R/.history/merge-orders"
+  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$R/.history/merge-orders/sess-merge"
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=sess-merge \
+    bash scripts/aiwp-cmds.sh gate --merge 2026-12-05-log-filter/custom--tools--log-viewer "$sha" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
+  eq "main of the tool holds the work" "$sha" "$(git -C "$C/tools/log-viewer" rev-parse main)"
+  eq "the work tree of the tool follows" "echo filter" "$(cat "$C/tools/log-viewer/filter.sh")"
+  eq "custom/ untouched by the merge" "" "$(git -C "$C" status --porcelain)"
+}
+
+# The state of a POC of its own: inside the workspace, never "ignored"; the excluded one stays outside.
+test_state_of_a_poc_of_its_own() {
+  fixture
+  cr apply
+  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh 2>&1)"
+  RC=$?
+  rc_is 0
+  has "custom/pocs/cache-test"
+  has "custom/pocs/fresh-idea"
+  hasnt "legacy"
+  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh custom/pocs/cache-test 2>&1)"
+  RC=$?
+  rc_is 0
+  OUT="$(cd "$R" && bash scripts/aiwp-project-state.sh custom/pocs/legacy 2>&1)"
+  RC=$?
+  rc_is 1
+  has "outside this workspace"
+}
+
+only=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --only) [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }; only="$2"; shift ;;
+    *) echo "error: unknown option: $1" >&2; exit 2 ;;
+  esac
+  shift
+done
+tests="$(declare -F | awk '{print $3}' | grep '^test_')"
+[ -z "$only" ] || tests="$only"
+for t in $tests; do
+  CURRENT="$t"
+  "$t"
+  COUNT=$((COUNT + 1))
+done
+if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi

@@ -29,7 +29,8 @@ States:
 <project>: a folder relative to projects/ (billing-api, acme/billing-web), projects/<path>, custom/pocs/<poc>,
 pocs/<poc>, or a bare name, matched against the last folder of every repo of projects/ and every POC (all matches
 are printed). No <project>: every repo of projects/, at any depth, a repo inside another one included
-(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps.
+(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps (a POC that is a
+repository of its own, ignored by its line of custom/.gitignore, scripts/custom-repos.sh, included).
 
 Way down pending: the permanent branches of a repo, in the chain main -> qa -> developer, each hold the one above
 it; a fix merged on main goes down to qa, and one merged on qa (or come down from main) to developer. Pending when,
@@ -264,14 +265,15 @@ poc_state() {
   report "custom/pocs/$name" poc "$state" "$marker" "$pending" file - - -
 }
 
-# Prints the POC folders of custom/pocs/ the custom layer keeps (an ignored one is outside the workspace).
+# Prints the POC folders of custom/pocs/ the custom layer keeps (an ignored one is outside the workspace; a repository of
+# its own, ignored by its line of custom/.gitignore, is inside: custom_item_outside).
 poc_names() {
   local d name
   for d in "$root/custom/pocs"/*/; do
     d="${d%/}"
     [ -d "$d" ] && [ ! -L "$d" ] || continue
     name="${d##*/}"
-    git -C "$root/custom" check-ignore -q -- "pocs/$name/" 2>/dev/null && continue
+    custom_item_outside "$root" pocs "$name" && continue
     printf '%s\n' "$name"
   done
 }
@@ -293,7 +295,7 @@ report_arg() {
       name="${arg#custom/}"
       name="${name#pocs/}"
       if [[ "$name" != */* ]] && [ -d "$root/custom/pocs/$name" ]; then
-        if git -C "$root/custom" check-ignore -q -- "pocs/$name/" 2>/dev/null; then
+        if custom_item_outside "$root" pocs "$name"; then
           echo "error: $1 is ignored by the custom layer (custom/pocs/.gitignore): outside this workspace" >&2
           return 1
         fi
@@ -317,7 +319,7 @@ report_arg() {
       project_state "$rel"
       found=1
     done < <(projects_repos "$root")
-    if [ -d "$root/custom/pocs/$arg" ] && ! git -C "$root/custom" check-ignore -q -- "pocs/$arg/" 2>/dev/null; then
+    if [ -d "$root/custom/pocs/$arg" ] && ! custom_item_outside "$root" pocs "$arg"; then
       poc_state "$arg"
       found=1
     fi

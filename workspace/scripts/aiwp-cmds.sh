@@ -9,14 +9,16 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/aiwp-cmds.sh <command> [args] [--help]
 
-Work happens in tmp/work/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of custom/, for
-POCs), on the branch of the request. Everything is allowed inside a clone; projects/ and the core change only through
-the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
+Work happens in tmp/work/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of a POC or
+tool of custom/, or of custom/ itself), on the branch of the request. Everything is allowed inside a clone; projects/
+and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
 
 Commands:
   open <work> <repo>... [--branch <branch>] [--request <file>] [--resume]
         <repo> is a repo folder relative to projects/, at any depth (e.g. billing-api, acme/billing-web), a repo
-        inside another one included (billing/billing-api, where billing/ is a repo itself), or "custom" for a POC.
+        inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs/<name> or
+        custom/tools/<name> for a POC or tool, a repository of its own (scripts/custom-repos.sh); or "custom" for the
+        custom layer itself (a POC or tool it still tracks).
         For each: clones it to tmp/work/<work>/<clone>/, points the clone's origin at the real remote of the repo,
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
@@ -26,8 +28,10 @@ Commands:
         run /normalize-projects; the work goes on either way.
         <clone>: the repo's path relative to projects/ with each / written as -- (billing-api -> billing-api,
         billing/billing-api -> billing--billing-api, acme/billing/billing-api -> acme--billing--billing-api);
-        "custom" for custom/. Two repos never share it while folder names are kebab-case (no --); a clone folder
-        that belongs to another repo is refused, never reused.
+        "custom" for custom/; custom--pocs--<name> and custom--tools--<name> for a POC or tool. Two repos never share
+        it while folder names are kebab-case (no --); a clone folder that belongs to another repo is refused, never
+        reused. A POC or tool of its own also prints the versions of its CHANGELOG.md with no tag
+        (scripts/custom-repos.sh check), an attention: line each; the work goes on either way.
         --branch <branch>: its type, base and start come from the git flow (python3 -I scripts/git-flow.py table),
         never from the caller: <type>/<kebab-slug> (feat/, fix/, docs/...) starts from the tip of developer of the
         remote (no developer, before the repo adopts the flow: main, with an attention: line); fix-qa/<slug> from the
@@ -215,7 +219,8 @@ Git hooks of a clone (written by open; never part of any repo):
 
 Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs on stdin), _scan-range <clone> <sha>
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
-down pending included; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
+down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a POC
+or tool of its own, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
 of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge).
@@ -291,11 +296,16 @@ clone_path() {
   echo "$path"
 }
 
-# Prints the source repo folder of a repo argument (relative to projects/, or "custom"), or exits 1.
+# Prints the source repo folder of a repo argument (relative to projects/; "custom"; or custom/pocs/<name>,
+# custom/tools/<name>, a POC or tool that is a repository of its own, scripts/custom-repos.sh), or exits 1.
 source_repo() {
   local repo="${1%/}" src
   if [ "$repo" = custom ]; then
     src="$root/custom"
+  elif [[ "$repo" =~ ^custom/(pocs|tools)/[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
+    src="$root/$repo"
+    [ -d "$src" ] || die 1 "not found: $repo"
+    [ -e "$src/.git" ] || die 1 "$repo is not a repository of its own yet: bash scripts/custom-repos.sh apply $repo (migrations/0.2.0.md), or open custom"
   else
     case "$repo" in /* | *..* | '') die 2 "<repo> is a folder relative to projects/: $1" ;; esac
     src="$root/projects/$repo"
@@ -306,14 +316,21 @@ source_repo() {
   echo "$src"
 }
 
-# Prints the folder name of the clone of a source repo in tmp/work/<work>/: "custom" for custom/; for a repo of
-# projects/, its path relative to projects/ with each / written as -- (billing/billing-api -> billing--billing-api).
+# Prints the folder name of the clone of a source repo in tmp/work/<work>/: "custom" for custom/; for a POC or tool
+# that is a repository of its own, its path with each / written as -- (custom/pocs/cache-test -> custom--pocs--cache-test);
+# for a repo of projects/, its path relative to projects/ the same way (billing/billing-api -> billing--billing-api).
 clone_name() {
   local repo="${1%/}" src="$2" rel
   if [ "$repo" = custom ]; then
     echo custom
     return 0
   fi
+  case "$repo" in
+    custom/*)
+      printf '%s\n' "${repo//\//--}"
+      return 0
+      ;;
+  esac
   case "$src/" in
     "$root/projects/"*) rel="${src#"$root"/projects/}" ;;
     *)
@@ -533,6 +550,17 @@ state_note() {
     newer) echo "state: projects/$rel has marker $marker, newer than the workspace ($version)" ;;
     workspace) echo "state: projects/$rel is the workspace's own repository" ;;
   esac
+  return 0
+}
+
+# Prints an attention line per version of a POC or tool of its own (custom/pocs/<name>, custom/tools/<name>) with no
+# tag (scripts/custom-repos.sh check). Never fails: it only warns.
+custom_tag_note() {
+  local line
+  [ -r "$root/scripts/custom-repos.sh" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in "missing tag: "*) echo "attention: ${line#missing tag: }, a published version with no tag; the work goes on" ;; esac
+  done < <(timeout 30 bash "$root/scripts/custom-repos.sh" check "$1" 2>/dev/null || true)
   return 0
 }
 
@@ -818,6 +846,7 @@ cmd_open() {
     fi
     clone="$work_root/$work/$name"
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
+    case "${repo%/}" in custom/*) custom_tag_note "${repo%/}" ;; esac
     if [ -e "$clone" ]; then
       [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 "tmp/work/$work/$name exists and is not a clone of $repo"
       out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
@@ -861,8 +890,8 @@ cmd_open() {
     read -r base start from <<<"$out"
     git -C "$clone" config aiwp.base "$base"
     case "$from" in
-      # custom/ never adopts the flow (its POCs start from main): no attention for it.
-      pre-adoption) [ "$repo" = custom ] || echo "attention: $repo has no developer (the git flow is not adopted there yet): $branch starts from main, its base until then" ;;
+      # custom/, its POCs and its tools never adopt the flow (they start from main): no attention for them.
+      pre-adoption) [ "${repo%%/*}" = custom ] || echo "attention: $repo has no developer (the git flow is not adopted there yet): $branch starts from main, its base until then" ;;
       tag=*) echo "start: $branch starts from the last version of $base, ${from#tag=} ($(git -C "$clone" rev-parse --short "$start"))" ;;
       *) [ "$versioned" = 0 ] || echo "start: $branch starts from the tip of $base, which has no version tag yet ($(git -C "$clone" rev-parse --short "$start"))" ;;
     esac
@@ -1288,7 +1317,7 @@ network_recheck() {
 # Prints the compose folder of the final stack of a repo of projects/ (rollback, deploy), or exits.
 final_folder() {
   is_clone_arg "$1" && die 1 "refused: $1 is a clone: its copy has no rollback tags and is not a final stack (publish it again with up)"
-  [ "${1%/}" != custom ] || die 2 "<repo> is a repo of projects/ with a compose stack: $1"
+  case "${1%/}" in custom | custom/*) die 2 "<repo> is a repo of projects/ with a compose stack: $1" ;; esac
   source_repo "$1"
 }
 
@@ -1578,6 +1607,7 @@ case "$command" in
   _prepush) cmd_prepush "$1" "${2:-origin}" ;;
   _precommit) cmd_precommit "$1" ;;
   _state-note) state_note "${1:-}" ;;
+  _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-range)
     # The gate's own check: every commit of <sha> that <base ref> does not have, whatever any remote holds.
     [ $# -eq 3 ] || die 2 "usage: _scan-range <clone> <sha> <base ref>"
