@@ -111,11 +111,14 @@ The owner's decisions on the warnings of steps 1 to 3. They win over BR-1, BR-2,
 
 ### step4: the migration on `developer`, by the owner, right after the `/caw-merge` of part 5
 
-1. The owner runs the script with `--dry-run` on `developer` (equal to `origin/developer`, nothing uncommitted) and
-   pastes its log into the session.
+1. The owner runs `python3 -I -B tests/caw-migrate-index.py --dry-run` at the root, on `developer` (equal to
+   `origin/developer`, nothing uncommitted), from a terminal outside Claude Code or with `!`, and pastes its log into
+   the session. A request added on `developer` meanwhile may raise an open question: its answer goes into
+   `tests/caw-migrate-index/answers.json` through a work branch first.
 2. The session reviews it with the owner: every move, every index entry, every open question (none expected: the
    answers file holds them), every problem.
-3. The owner runs the migration: one commit `chore(requests): migrate maintainers to the index` on `developer`,
+3. The owner runs `python3 -I -B tests/caw-migrate-index.py` (the same, without `--dry-run`), outside Claude Code: one
+   commit `chore(requests): migrate maintainers to the index` on `developer`,
    pushed fast-forward, `index check` passing.
 4. The session closes this request, then asks every other active session to merge `origin/developer` into its work
    branch and reload the new rules.
