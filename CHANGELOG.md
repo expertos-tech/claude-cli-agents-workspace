@@ -98,6 +98,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
+  what exists nowhere else (work clones, worktrees, a stopped stage's `request.md`, analyses, draft requests) moves
+  from `tmp/` to a git-ignored `.work/`, in the product and the root, by a direct path replacement, with a one-time
+  migration script for the root; `tmp/` keeps only what can be deleted at any time.
 - This changelog of the repository, next to the product's.
 - `/caw-merge`, with no parameter: the work of the session into `developer` through the suite of the difference and a
   clean-context review, writing both changelogs under `## [Unreleased]`. Every push it makes comes right after a
@@ -303,6 +307,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+- The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
+  the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
+  and `maintainers/plans/session-names.md` notes the lifted exclusion.
 
 ### Changed
 
@@ -386,6 +393,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `tests/test-caw-guard.sh` drops every git facade folder from the PATH it inherits: in a session started at the
+  root, the root's facade first on PATH made the facade nesting scenario find the real git before the test's
+  wrapper, so the suite failed there. A new scenario proves the facade skips other facade folders on PATH (another
+  copy's `tests/facade`, a product's `scripts/facade`): the real git runs once, and a tag is still refused.
 - `.claude/rules/process.md` step 4 names the suite `/caw-merge` runs into `developer`
   (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for
   `/caw-promote qa`.
