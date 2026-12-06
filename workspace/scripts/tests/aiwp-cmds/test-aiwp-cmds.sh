@@ -1843,12 +1843,15 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
 }
 
 # What phase 1 and phase 2 of the gate leave for merged, without running them: the clone's HEAD recorded as the sha
-# phase 1 judged (tmp/work/<work>/.gate-<clone>), and developer of projects/<repo> and of its remote at it.
+# phase 1 judged, kept by a passed phase 2 (tmp/work/<work>/.gate-<clone>.merged; .gate-<clone> while phase 2 has not
+# passed), and developer of projects/<repo> and of its remote at it.
 gate_passed() { # clone
   local c sha
   c="$(clone "${1:-app}")"
   sha="$(git -C "$c" rev-parse HEAD)"
-  printf '%s %s %s\n' "$sha" "$(git -C "$R/projects/app" rev-parse developer)" "$(date +%s)" >"$R/tmp/work/$W/.gate-${1:-app}"
+  rm -f "$R/tmp/work/$W/.gate-${1:-app}"
+  printf '%s %s %s\n' "$sha" "$(git -C "$R/projects/app" rev-parse developer)" "$(date +%s)" \
+    >"$R/tmp/work/$W/.gate-${1:-app}.merged"
   git -C "$R/projects/app" fetch -q origin feat/sample-change
   git -C "$R/projects/app" merge -q --ff-only "$sha"
   git -C "$R/projects/app" push -q origin developer

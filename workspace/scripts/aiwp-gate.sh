@@ -351,11 +351,17 @@ write_audit() {
   } >"$out"
 }
 
-# Prints yes when every changed file of the range is documentation.
+# Prints yes when every changed file of the range is documentation. In a clone of custom/ (index=1), the index.json
+# of a collection counts too: the plans and requests a /draft-prompt or /new-request clone saves move their entries
+# with them, and phase 1 runs the index check on the merged state before this.
 docs_only() {
-  local clone="$1" range="$2" f
+  local clone="$1" range="$2" index="${3:-0}" f
   while IFS= read -r f; do
-    case "$f" in *.md | *.mmd) ;; *) echo no; return ;; esac
+    case "$f" in
+      *.md | *.mmd) ;;
+      index.json | */index.json) [ "$index" = 1 ] || { echo no; return; } ;;
+      *) echo no; return ;;
+    esac
   done < <(git -C "$clone" diff --no-renames --name-only "$range")
   echo yes
 }
@@ -452,6 +458,7 @@ open_arg() {
 # gate phase 1: checks and audit.
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
+  local in_custom
   local base_sha normalization=0 files dest home
   clone="$(clone_path "$given")"
   src="$(git -C "$clone" config --get aiwp.source)"
@@ -505,7 +512,10 @@ cmd_gate_check() {
   fi
   echo "== 3/6 tests"
   if [ "$docs_flag" = 1 ]; then
-    [ "$(docs_only "$clone" "$range")" = yes ] || die 2 "--docs-only, but the branch changes more than documentation"
+    in_custom=0
+    case "$src/" in "$root/custom/"*) in_custom=1 ;; esac
+    [ "$(docs_only "$clone" "$range" "$in_custom")" = yes ] ||
+      die 2 "--docs-only, but the branch changes more than documentation"
     echo "SKIP tests: documentation only"
   elif [ "$untested" = 1 ]; then
     echo "SKIP tests: the person chose to go on with the normalization untested"
@@ -803,7 +813,9 @@ cmd_gate_merge() {
   if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --judged "${judged:-$sha}" \
     --recorded "$FLOW_LOG"; then
     flow_log close passed "sha=$sha" || true
-    rm -f "$record"
+    # The sha phase 1 judged stays for /merge step 8 (aiwp-cmds.sh merged records it in the request's repos), under a
+    # name phase 2 never reads, so phase 2 again still says phase 1 did not pass.
+    mv -f "$record" "$record.merged"
   else
     flow_log close failed "sha=$sha" || true
     die 1 "the merge stands, but the closing check found what is pending (above): settle it, and the same phase 2 again goes on from where it stopped (bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha); then bash scripts/aiwp-cmds.sh close $work"

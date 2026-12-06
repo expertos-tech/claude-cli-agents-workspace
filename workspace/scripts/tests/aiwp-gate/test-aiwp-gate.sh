@@ -271,6 +271,12 @@ test_a_copy_that_cannot_be_destroyed_never_fails_the_merge() {
   has "Docker: not reachable: nothing destroyed"
   has "attention: a Docker copy group of $W/app was not destroyed"
   eq "remote developer" "$sha" "$(remote_sha developer)"
+  # B-2 of index-json-part-5: the sha phase 1 judged stays for merged (/merge step 8), under a name phase 2 never reads.
+  [ ! -f "$R/tmp/work/$W/.gate-app" ]; check "no record for phase 2" $?
+  eq "kept for merged" "$sha" "$(cut -d' ' -f1 "$R/tmp/work/$W/.gate-app.merged")"
+  gate gate --merge "$W/app" "$sha"
+  rc_is 1
+  has "phase 1 did not pass"
 }
 
 test_gate_needs_tests_unless_docs_only() {
@@ -285,6 +291,38 @@ test_gate_needs_tests_unless_docs_only() {
   fixture
   commit_in docs/guide.md "# guide"
   gate gate "$W/app" --docs-only
+  rc_is 0
+  has "SKIP tests: documentation only"
+}
+
+# B-1 of index-json-part-5: a clone of custom/ that saves a plan or a request (/draft-prompt, /new-request) changes its
+# collection's index.json with it, and --docs-only takes it there; an index.json of a project is still not
+# documentation.
+test_gate_docs_only_takes_the_index_of_custom_only() {
+  fixture
+  commit_in data/index.json '{}'
+  gate gate "$W/app" --docs-only
+  rc_is 2
+  has "changes more than documentation"
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/tmp/work/$W/custom"
+  mkdir -p "$k/requests/to-do"
+  printf '# a request\n' >"$k/requests/to-do/billing-api.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$k" add request billing-api \
+    summary="the billing API" >/dev/null
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "the request" >/dev/null 2>&1
+  gate gate "$W/custom" --docs-only
   rc_is 0
   has "SKIP tests: documentation only"
 }

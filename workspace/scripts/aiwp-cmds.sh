@@ -193,7 +193,7 @@ Commands:
         doing). Its Execution block is written in its file first, where it is. index move <name> dev (from doing or
         to-do; already in dev, the request of several repos, it stays) and index set <name> repos=, the clone's
         repo (its path relative to projects/, or custom, custom/pocs/<name>, custom/tools/<name>) with the sha
-        phase 1 judged (tmp/work/<work>/.gate-<clone>), replacing an older sha of that repo; then one commit of
+        phase 1 judged (tmp/work/<work>/.gate-<clone>, kept as .gate-<clone>.merged by a passed phase 2), replacing an older sha of that repo; then one commit of
         custom/ ("chore(requests): merged <name> into <base>") holding the file with its Execution block, the
         move and the entry, made and checked as open's (index shape --to dev --set repos --edited: that file and
         that entry only, besides status, path, since and history only repos), and pushed. A changed request file
@@ -1451,7 +1451,7 @@ cmd_close() {
 # of the clone with the sha phase 1 judged (repos), in one commit of custom/ checked by index shape, then pushed.
 cmd_merged() {
   local clone="" spec="" work cname src base branch kind sha repo status path from rel out scan="-" written repos msg
-  local after="nothing was changed" rc=0 paths=() index_written
+  local after="nothing was changed" rc=0 paths=() index_written gate_record
   while [ $# -gt 0 ]; do
     case "$1" in
       --request) [ $# -ge 2 ] && [ -n "$2" ] || die 2 "--request needs a name"; spec="$2"; shift ;;
@@ -1472,10 +1472,13 @@ cmd_merged() {
     fix-qa | fix-main | fix-qa-down | fix-main-down)
       die 1 "refused: $branch is a fix of $base or its way down: /bugfix records its request, never merged; $after" ;;
   esac
-  [ -f "$work_root/$work/.gate-$cname" ] ||
+  # The record of phase 1: the one of a phase 2 still to run or resume, else the one a passed phase 2 kept.
+  gate_record=".gate-$cname"
+  [ -f "$work_root/$work/$gate_record" ] || gate_record=".gate-$cname.merged"
+  [ -f "$work_root/$work/$gate_record" ] ||
     die 1 "phase 1 of the gate has not passed for $work/$cname (no tmp/work/$work/.gate-$cname): nothing to record; $after"
-  read -r sha _ <"$work_root/$work/.gate-$cname"
-  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die 1 "tmp/work/$work/.gate-$cname records no sha; $after"
+  read -r sha _ <"$work_root/$work/$gate_record"
+  [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || die 1 "tmp/work/$work/$gate_record records no sha; $after"
   git -C "$src" merge-base --is-ancestor "$sha" "refs/heads/$base" 2>/dev/null ||
     git -C "$src" merge-base --is-ancestor "$sha" "refs/remotes/origin/$base" 2>/dev/null ||
     die 1 "$base of ${src#"$root"/} does not hold $sha yet: run phase 2 first (bash scripts/aiwp-cmds.sh gate --merge $work/$cname $sha); $after"
