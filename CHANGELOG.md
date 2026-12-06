@@ -238,9 +238,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the new git flow. Three draft plans: `commit-message-file`, `multi-workspace-install` (several workspaces on one
   machine and an uninstall, hypotheses) and `import-removed-workspace` (`/import-workspace` from the folder a remove
   leaves).
-- The draft plan `work-folder`: what must not be deleted at any time (work clones, private analyses, draft requests,
-  the notes of a stopped stage) leaves `tmp/` for a new git-ignored `.work/`, so `tmp/` can be wiped without worry;
-  its scope (the maintenance only or the product too) and the move of the open clones are left as questions.
+- The draft plan `work-folder`: what must not be deleted at any time (candidates: work clones, private analyses,
+  draft requests, the notes of a stopped stage) leaves `tmp/` for a new git-ignored `.work/`, so `tmp/` can be wiped
+  without worry; its scope (the maintenance only or the product too), what counts as not deletable and the move of
+  the open clones are left as questions.
 - `tests/caw-ask-question-format.py`: in a clone of this repository the question format is asked once, at the
   root (the root's `.claude/settings.json` runs the product hook) or global (a copy of the hook in `~/.claude/hooks/`
   registered in `~/.claude/settings.json`, which keeps every other key and a backup); the choice is kept in the
