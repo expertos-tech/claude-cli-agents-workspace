@@ -51,7 +51,8 @@ publish <work>
          (--test <repo>=<command>, in tmp/flow/<repo>/) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
          push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
-         nothing. A protected destination (the remote refuses it alone): the version commit is pushed to
+         nothing, and one with no atomic push is an impediment said to the human, nothing pushed. A protected
+         destination (the remote refuses that push): nothing published, the version commit is pushed to
          bugfix-<qa|main>/<tag> and a pull request of it opened (gh, or AIWP_GH; scripts/lib/flow-pr.sh); nothing is
          tagged, and the same publish after its merge tags the destination on that tree (a merge commit, a
          fast-forward or a squash), deletes that branch (its sha recorded in the log first) and goes on. The local
@@ -259,9 +260,10 @@ fix_version_commit() {
   echo "$commit $tag $label"
 }
 
-# Publishes one repo: the destination and the tag in one atomic push (a protected destination: the pull request of
-# the version commit from bugfix-<qa|main>/<tag>, scripts/lib/flow-pr.sh, nothing tagged until its merge), then the
-# local refs, the record and the deletion of the fix branch.
+# Publishes one repo: the destination and the tag in one atomic push, all or none (a protected destination: the pull
+# request of the version commit from bugfix-<qa|main>/<tag>, scripts/lib/flow-pr.sh, nothing tagged until its merge;
+# a remote with no atomic push: the impediment, nothing pushed), then the local refs, the record and the deletion of
+# the fix branch.
 fix_publish_repo() {
   local src="$1" path="$2" state="$3" v="$4" tag="$5" base_then="$6" tagobj spec=- branch rc=0
   tag_check "$src" "$tag" "$v" "nothing moved" || exit 1
@@ -284,7 +286,8 @@ fix_publish_repo() {
         die 1 "the remote of $path refused the push of $FIX_TARGET (a protected $FIX_TARGET): pull request $FLOW_PR_URL opened from $branch; nothing is tagged. Once the person merges it, the same command (bugfix publish $FIX_WORK) tags $FIX_TARGET on that tree and goes on with the way down"
         ;;
       5) die 1 "$path: the pull request of $tag ($branch -> $FIX_TARGET) waits for its merge (above); nothing is tagged" ;;
-      *) die 1 "the remote of $path refused the tag $tag after $FIX_TARGET moved to ${v:0:12}: tell the human; the same command again tags it" ;;
+      6) die 1 "the remote of $path has no atomic push (above): nothing moved and nothing is tagged; tell the human" ;;
+      *) die 1 "the remote of $path refused the tag $tag (above) with $FIX_TARGET at ${v:0:12}: nothing is tagged; tell the human; the same command again tags it" ;;
     esac
   elif [ "$state" = publish ]; then
     flow_local_destination "$src" "$FIX_TARGET" "$v" >&2 || die 1 "$FIX_TARGET of $path could not move (above); nothing moved"

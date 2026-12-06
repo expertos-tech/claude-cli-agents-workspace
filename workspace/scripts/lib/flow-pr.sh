@@ -110,15 +110,17 @@ FLOW_PR_URL=""
 
 # flow_push_or_pr <src> <dest> <sha> <tag spec|-> <branch> <title> <body> [<spec>...]
 # Moves <dest> of the remote to <sha> (when it is not there yet) and pushes the tag spec (<tag object>:refs/tags/<tag>)
-# and the other specs given in one atomic push. A remote that refuses: <dest> alone, then the tag alone (the other
-# specs are left: the cycle close or the way down moves them); <dest> refused alone (a protected branch): the pull
-# request of <sha> from <branch> instead (flow_pr_open), its URL in FLOW_PR_URL, nothing tagged. One opened for <sha>
-# before (the log) is never opened twice. Returns 0 when <dest> and the tag are on the remote; 1 when the remote
-# refused <dest> and <branch> too (nothing moved); 2 when <branch> is pushed but its pull request could not be opened;
-# 3 when the pull request is open; 4 when <dest> moved and the remote refused the tag; 5 when the pull request opened
-# before waits for its merge (or <dest> moved and does not hold its tree: flow_pr_state says which).
+# and the other specs given in one atomic push: all of them or none, never a ref on its own (BR-11 of git-flow part
+# 2). The push refused while <dest> is not at <sha> (a protected branch): nothing published, the pull request of <sha>
+# from <branch> instead (flow_pr_open), its URL in FLOW_PR_URL, nothing tagged. One opened for <sha> before (the log)
+# is never opened twice. Returns 0 when <dest> and the tag are on the remote; 1 when the remote refused <dest> and
+# <branch> too (nothing moved); 2 when <branch> is pushed but its pull request could not be opened; 3 when the pull
+# request is open; 4 when <dest> is at <sha> (its pull request merged) and the remote refused the tag and the other
+# specs (none pushed, why on stderr); 5 when the pull request opened before waits for its merge (or <dest> moved and
+# does not hold its tree: flow_pr_state says which); 6 when the remote has no atomic push (the impediment on stderr,
+# nothing pushed).
 flow_push_or_pr() {
-  local src="$1" dest="$2" sha="$3" tag="$4" branch="$5" title="$6" body="$7" at specs=() rc=0
+  local src="$1" dest="$2" sha="$3" tag="$4" branch="$5" title="$6" body="$7" at specs=() rc=0 err
   shift 7
   FLOW_PR_URL=""
   at="$(flow_permanent_sha "$src" "$dest")" || { echo "the remote cannot be read: $dest is unknown there" >&2; return 1; }
@@ -130,15 +132,22 @@ flow_push_or_pr() {
     echo "the pull request of ${sha:0:12} ($branch -> $dest) is open: $(flow_pr_state "$src" "$dest" "$sha" || echo unknown)" >&2
     return 5
   fi
-  push_refs "$src" "${specs[@]}" 2>/dev/null && return 0
-  if [ "$(flow_permanent_sha "$src" "$dest" 2>/dev/null)" != "$sha" ] &&
-    ! timeout 120 git -C "$src" push -q origin "$sha:refs/heads/$dest" 2>/dev/null; then
+  err="$(push_refs "$src" "${specs[@]}" 2>&1)" || rc=$?
+  [ "$rc" != 0 ] || return 0
+  if [ "$rc" = 3 ]; then
+    printf '%s\n' "$err" >&2
+    return 6
+  fi
+  if [ "$(flow_permanent_sha "$src" "$dest" 2>/dev/null)" != "$sha" ]; then
+    rc=0
     # shellcheck disable=SC2034  # FLOW_PR_URL: read by the callers
     FLOW_PR_URL="$(flow_pr_open "$src" "$branch" "$dest" "$sha" "$title" "$body")" || rc=$?
     [ "$rc" = 0 ] || return "$((rc == 1 ? 1 : 2))"
     return 3
   fi
-  [ "$tag" = - ] || timeout 120 git -C "$src" push -q origin "$tag" 2>/dev/null || return 4
+  [ "$tag" != - ] || [ "$#" -gt 0 ] || return 0
+  printf '%s\n' "$err" >&2
+  return 4
 }
 
 # flow_pr_leave_all <src>

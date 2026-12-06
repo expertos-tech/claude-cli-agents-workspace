@@ -225,19 +225,22 @@ test_production_joins_a_main_ahead_of_the_candidate() {
 # tag duplicated and no version changed twice; a state no step matches stops.
 test_production_resumes_after_each_step() {
   promote_fixture
-  local remote final qa0 dev0
+  local remote final qa0 dev0 main0
   remote="$(promote_remote globex/shop-web)"
   prod_qa globex --untested globex/shop-web
   prod_push globex/shop-web developer more.txt "- More." >/dev/null
+  # 1. A remote with no atomic push (W-12 of git-flow part 2, BR-11): the impediment, nothing pushed, never main or
+  # the tag on its own.
+  main0="$(rsha globex/shop-web main)"
   git -C "$remote" config receive.advertiseAtomic false
-  # 1. main taken, the tag refused.
-  prod_refuse globex/shop-web "refs/tags/*"
   promote_order main
   promote main globex --untested globex/shop-web
   rc_is 1
-  has "refused the tag v1.0.1 after main moved"
-  final="$(rsha globex/shop-web main)"
+  has "impediment: the remote of projects/globex/shop-web has no atomic push"
+  has "nothing moved on main and nothing is tagged"
+  eq "main did not move" "$main0" "$(rsha globex/shop-web main)"
   eq "no tag" none "$(rsha globex/shop-web v1.0.1)"
+  git -C "$remote" config receive.advertiseAtomic true
   # 2. Again, the cycle close refused: main tagged, qa and developer as they were.
   qa0="$(rsha globex/shop-web qa)"
   dev0="$(rsha globex/shop-web developer)"
@@ -245,14 +248,17 @@ test_production_resumes_after_each_step() {
   promote main globex --untested globex/shop-web
   rc_is 1
   has "refused the cycle close of v1.0.1"
-  eq "the tag on main as it was" "$final" "$(rsha globex/shop-web v1.0.1)"
-  eq "main did not move again" "$final" "$(rsha globex/shop-web main)"
+  final="$(rsha globex/shop-web main)"
+  [ "$final" != "$main0" ]
+  check "main took the version commit" $?
+  eq "the tag on main" "$final" "$(rsha globex/shop-web v1.0.1)"
   eq "qa as it was" "$qa0" "$(rsha globex/shop-web qa)"
-  # 3. Again, developer refused alone (no atomic push): qa closes.
+  # 3. Again, developer refused alone: the cycle close is one atomic push, so qa does not close either.
   prod_refuse globex/shop-web "refs/heads/developer"
   promote main globex --untested globex/shop-web
   rc_is 1
-  eq "qa closed: at the final commit" "$final" "$(rsha globex/shop-web qa)"
+  eq "main did not move again" "$final" "$(rsha globex/shop-web main)"
+  eq "qa as it was, with developer" "$qa0" "$(rsha globex/shop-web qa)"
   eq "developer as it was" "$dev0" "$(rsha globex/shop-web developer)"
   # 4. Again, everything taken.
   prod_refuse globex/shop-web
@@ -501,8 +507,8 @@ PY
   has "the documents of projects/billing-sdk have findings (above); nothing moved on main and nothing is tagged: fix it by /bugfix qa"
   has "then /promote main again, on that candidate"
   eq "nothing moved on main, no tag" "$before" "$(rrefs billing-sdk)"
-  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files ' "$R/validate.log"
-  check "the standard by validate.sh, on the worktree of the version commit" $?
+  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
+  check "the standard by validate.sh --verbose (every finding, not the last 30 lines), on the worktree of the version commit" $?
   eq "the documents listed: the ones that differ from main" \
     "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/api.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
     "$(grep '^listed ' "$R/validate.log" | tr '\n' ' ' | sed 's/ $//')"
