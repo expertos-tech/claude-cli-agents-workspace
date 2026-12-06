@@ -7,7 +7,7 @@ paths:
 
 # index.md
 
-The requests and plans of `custom/` are indexed: `custom/requests/`, `custom/plans/` and `custom/archive/` each hold an `index.json` at their root, with what exists, where it is (`path`), its status and its fields. Only `scripts/index.py` writes it, and it moves each file to the folder of its status in the same operation. `bash scripts/aiwp-cmds.sh index <command>` runs it on `custom/`; `python3 -I -B scripts/index.py --help` gives every command, field and transition.
+The requests and plans of `custom/` are indexed: `custom/requests/`, `custom/plans/` and `custom/archive/` each hold an `index.json` at their root, with what exists, where it is (`path`), its status and its fields. Only `scripts/index.py` writes it, and it moves each file to the folder of its status in the same operation. `bash scripts/aiwp-cmds.sh index <command>` runs it on `custom/`; on a work clone of `custom/` (the `docs/<slug>` branch of `/draft-prompt` and `/new-request`, before `/merge` takes it into `custom/`), `python3 -I -B scripts/index.py --root <clone> <command>` runs it there, `<clone>` the path `open` prints (`tmp/work/<work>/custom`), and everything below holds the same. `python3 -I -B scripts/index.py --help` gives every command, field and transition.
 
 ## Ask the script
 

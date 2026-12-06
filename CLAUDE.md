@@ -89,8 +89,8 @@ Detail in `.claude/rules/process.md`.
    by `/caw-draft-prompt` and `/caw-new-request`) and enter `developer` by `/caw-merge`; a request runs only once
    there.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `tmp/work/`,
-   opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
-   with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
+   opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
+   clone, and `/caw-merge` refuses with no clone), always with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
    disjoint paths. The agent tests only the difference of its stage; the one independent review runs at `/caw-merge`
    (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
 5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each `/caw-merge`, with the review,
