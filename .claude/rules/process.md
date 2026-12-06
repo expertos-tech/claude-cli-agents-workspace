@@ -88,9 +88,10 @@ How the project is maintained. Every change goes through these steps; a typo fix
   the text above it. The one exception is this stage's own request with stages left: `/caw-request <name>` resumes it.
 - `/caw-merge` takes the work into `developer` and writes the root `CHANGELOG.md` and, for a product change,
   `workspace/CHANGELOG.md`, under `## [Unreleased]`. Other pushes only when the owner asks, each request covering
-  that push only. Only the product is versioned, by the git flow developer -> qa -> main: `/caw-promote qa` (the
-  candidate `vX.Y.Z-rc.N`), `/caw-promote main` (the final `vX.Y.Z`) and `/caw-bugfix qa|main` (a fix from the last
-  version, then its way down); the root sections are released with the product's (`docs/releases.md`).
+  that push only. The product and the maintenance are versioned by the git flow developer -> qa -> main, each with
+  its own tags (`vX.Y.Z` and `vmX.Y.Z`, the version of the root `CHANGELOG.md`): `/caw-promote qa` (the candidates
+  `-rc.N`), `/caw-promote main` (the finals) and `/caw-bugfix qa|main` (a fix from the last version, then its way
+  down); the product's tag only when the product changed (`docs/releases.md`).
 - A stage that gathered warnings shows first the warnings board of `workspace/rules/git.md` "Waves" (step 2 there:
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
   closing board. `fix` is committed in the clone; `request` is a `ready` request in `maintainers/requests/` with its

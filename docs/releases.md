@@ -2,7 +2,17 @@
 
 English · [Português (Brasil)](../i18n/pt-BR/docs/releases.md) · [Español](../i18n/es/docs/releases.md)
 
-Only the product is versioned. The maintenance of the repository is recorded but never promoted on its own.
+The product and the maintenance of this repository are versioned apart, each with its own tags:
+
+| Series | Final | Candidate | What it versions |
+| --- | --- | --- | --- |
+| The product | `vX.Y.Z` | `vX.Y.Z-rc.N` | `workspace/` and `install.sh`, `workspace/CHANGELOG.md` |
+| The maintenance | `vmX.Y.Z` | `vmX.Y.Z-rc.N` | the rest of the repository, the root `CHANGELOG.md` |
+
+Each series has its own rc counter. Every publication makes the maintenance's tag, since the root `CHANGELOG.md`
+records it; one that changes the product also makes the product's, and the root `CHANGELOG.md` records that
+publication under `### Product`. Both tags go in the publication's one atomic push. The installer reads only
+`vX.Y.Z` ([Installers and tags](#installers-and-tags)).
 
 ## Branches
 
@@ -29,45 +39,60 @@ company-terms scan. In a Claude Code session, the root guard (`tests/caw-guard.s
 Both follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 - `/caw-merge` writes the entries under `## [Unreleased]`, with no version number.
-- The version is computed by the product's engine (`python3 -I workspace/scripts/flow-version.py next`) from the
-  entries of `workspace/CHANGELOG.md` since the last final tag: at most a minor, a major only on the owner's explicit
-  request.
-- `/caw-promote qa` releases `Unreleased` as `[X.Y.Z-rc.N] - <date>` in both changelogs (the open cycle renamed in
-  place); `/caw-promote main` makes it final, `[X.Y.Z] - <date>`, and writes `workspace/VERSION`.
+- Each version is computed by the product's engine from the entries of its changelog since the last final tag of its
+  series (`python3 -I workspace/scripts/flow-version.py next --prefix v`, `--prefix vm` for the root
+  `CHANGELOG.md`): at most a minor, a major only on the owner's explicit request. The maintenance's first version
+  continues the numbering the root `CHANGELOG.md` already has: `vm0.2.0`.
+- `/caw-promote qa` releases `Unreleased` as `[X.Y.Z-rc.N] - <date>` in each changelog it versions (the open cycle
+  renamed in place), and records in the root `CHANGELOG.md` the product's candidate when there is one;
+  `/caw-promote main` makes them final, `[X.Y.Z] - <date>`, writes `workspace/VERSION` with a product version, and
+  records the product's release. The sections of the root `CHANGELOG.md` carry the maintenance's version.
 - A fix of something that entered the same version not yet in production is not a fix: it adds no `### Fixed` entry.
-- Maintenance changes alone are never promoted: with no product entry in `Unreleased`, there is nothing to promote.
+- The promotion follows the owner's order: with no commit off the remote and nothing pending at the root, it promotes,
+  the maintenance alone too.
 
 ## /caw-promote qa
 
-The last version of `developer` to `qa`, as the candidate `vX.Y.Z-rc.N`.
+The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, when `workspace/` or `install.sh`
+changed since `qa`, the product's `vX.Y.Z-rc.N`.
 
-1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, both changelogs released as the
-   candidate. Refused, with nothing changed: no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa` not taken
-   down, nothing to promote.
+1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
+   candidates, and the plan of the proof: the product's suites only when the product changed, the maintenance's only
+   when its own files changed (not its records: the root `CHANGELOG.md`, `maintainers/`, `i18n/`). Refused, with
+   nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
+   not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
-3. The requests of `maintainers/requests/qa/` get `Published in qa <tag>`; one commit `chore(release): <tag>`.
-4. The suite from the newest tag (`tests/check.sh --base <newest tag> --i18n-pending`), and the test installation when
-   the installer or a hook changed.
-5. `bash tests/caw-work.sh promote qa <work> <sha>`: `developer` and `qa` to the version commit and the tag, in one
+3. The requests of `maintainers/requests/qa/` get `Published in qa <tag>`; one commit `chore(release): <tags>`.
+4. The proof of the difference the plan names (`tests/check.sh --part product|maintenance --base origin/qa
+   --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed.
+5. `bash tests/caw-work.sh promote qa <work> <sha>`: `developer` and `qa` to the version commit and its tags, in one
    atomic push; then the closing check.
 
 ## /caw-promote main
 
-The homologated candidate of `qa` to production, as `vX.Y.Z`.
+The homologated candidate of `qa` to production, as `vmX.Y.Z` and, when `qa` holds a product candidate not in
+production yet, `vX.Y.Z`.
 
-1. `bash tests/caw-work.sh promote main --open`: a clone at the newest candidate tag of `qa` (what entered `qa` after
-   it stays out), both changelogs made final and `workspace/VERSION` written. The owner confirms the candidate.
+1. `bash tests/caw-work.sh promote main --open`: a clone at the newest candidate `vmX.Y.Z-rc.N` of `qa` (what entered
+   `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
+   plan of the proof: the product's full suites only when the product changed since its last final version, the
+   maintenance's only when its own files changed since its last final version. The owner confirms the candidate.
 2. The requests the candidates cover: each acceptance criterion recorded as proven, pending or failed, then moved to
    `maintainers/requests/done/` with `Released in <tag>`; a criterion failed stops the production.
-3. One commit `chore(release): <tag>`, the only commit over the candidate.
-4. The strict suite from the last final tag (translations included) and the test installation. Then the review
-   fixtures (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a
-   fixture not judged at its expected level is a warning of the production.
+3. One commit `chore(release): <tags>`, the only commit over the candidate.
+4. The full proof the plan names: `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
+   installation for the product, `tests/check.sh --part maintenance --all --base <last vmX.Y.Z>` for the maintenance
+   (both changed: `tests/check.sh --all`, translations included). A root `CHANGELOG.md` that only records a product
+   publication is a document: the document proof judges it (step 6). Then the review fixtures
+   (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
+   judged at its expected level is a warning of the production.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
    questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa` or a new candidate. The
    warnings go to the numbered warnings board, each answered `fix`, `request` or `accept`.
-6. `bash tests/caw-work.sh promote main <work> <sha>`: `main` (and `qa` when it is the candidate) to the version
-   commit and the tag, in one atomic push, only on the commit the checks judged.
+6. `bash tests/caw-work.sh promote main <work> <sha>`: first the document proof, the documents `main` gets (each in
+   its place, no reference from it or to it broken: `workspace/scripts/flow-docs.py check`), a finding stops it with
+   nothing moved; then `main` (and `qa` when it is the candidate) to the version commit and its tags, in one atomic
+   push, only on the commit the checks judged.
 7. The cycle close: `bash tests/caw-work.sh down <work>` takes the final commit into `qa` and `developer`, one step at a
    time (a fast-forward, or a way-down clone with `main` merged, adapted and proved), until `cycle closed`.
 8. The GitHub release only when the owner asks, with the product changelog section as its notes; a check that a fresh
@@ -76,15 +101,15 @@ The homologated candidate of `qa` to production, as `vX.Y.Z`.
 ## /caw-bugfix
 
 `/caw-bugfix qa` fixes the candidate in homologation (the next `rc.N`); `/caw-bugfix main` fixes production (the
-patch `X.Y.(Z+1)`). Only a fix to the product (`workspace/`, `install.sh`) is one: a fix of the maintenance follows the
-normal flow through `developer`.
+patch `X.Y.(Z+1)`). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
+the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
    `main`, never from `developer`.
 2. The fix with its test and its `### Fixed` entries; the suite; the review (effort `high`).
-3. `bash tests/caw-work.sh bugfix <work> --version` releases both changelogs as the new version; the commit
-   `chore(release): <tag>`, the suite again.
-4. `bash tests/caw-work.sh bugfix <work> <tag>`: only the fix's own commits, then `qa` or `main` and the tag in one
+3. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
+   tags; the commit `chore(release): <tags>`, the suite again.
+4. `bash tests/caw-work.sh bugfix <work> <tags>`: only the fix's own commits, then `qa` or `main` and the tags in one
    atomic push.
 5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
    `fix done`. A conflict is adapted in its way-down clone, keeping the newer work below (the development version
@@ -114,5 +139,6 @@ not move. From then on the whole flow holds: `/caw-promote qa` takes the first c
 
 ## Installers and tags
 
-The installer and `aiwp` only take final `vX.Y.Z` tags, never a candidate `vX.Y.Z-rc.N` nor a branch: a workspace
-runs a version in production ([how updates work](commands-and-updates.md)).
+The installer and `aiwp` only take final `vX.Y.Z` tags, never a candidate `vX.Y.Z-rc.N`, a maintenance tag
+`vmX.Y.Z` nor a branch: a workspace runs a version of the product in production
+([how updates work](commands-and-updates.md)).

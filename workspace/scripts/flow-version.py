@@ -4,11 +4,12 @@ whether a dependency is unchanged since its version in use. Read only: no model,
 reads a changelog and prints the new text, and the caller writes it.
 
 Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
-       python3 -I scripts/flow-version.py tags [--json] (--repo <path> | --tags-file <file|->)
-       python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] [--major]
+       python3 -I scripts/flow-version.py tags [--json] [--prefix <p>] (--repo <path> | --tags-file <file|->)
+       python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] [--major] [--prefix <p>]
                                                (--repo <path> | --tags-file <file|->) --changelog <file|->
        python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] <changelog|->
        python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> <changelog|->
+       python3 -I scripts/flow-version.py entry --category <name> --text <entry> [--section <label>] <changelog|->
        python3 -I scripts/flow-version.py unchanged --repo <path> [--tag <tag>] [--source <branch>] [--remote <name>]
                                                     [-- <path>...]
        python3 -I scripts/flow-version.py --help
@@ -18,9 +19,11 @@ rc. rc (any case). A repository keeps its own format, the one of its newest vers
 then v1.3.0, is followed): the prefix of the highest version tag (a tie: the prefix most tags use) and the marker of
 the highest candidate; with none, the defaults of scripts/git-flow.json "versions" (vX.Y.Z and vX.Y.Z-rc.N). What is
 already published and the cycle in QA read every version tag whatever its prefix (1.3.0 and v1.3.0 are one version):
-a number published under another prefix is never proposed again. The checkpoint tags the file lists as not versions
-never count. Only the tags of the local repository are read, never fetched, so a tag only on the remote is unknown:
-the caller fetches tags first: git fetch --tags.
+a number published under another prefix is never proposed again. --prefix <p> reads one series instead: a repository
+that keeps independent tag series (vX.Y.Z of a product and vmX.Y.Z of its maintenance) counts only the tags of that
+prefix, and the format is <p>X.Y.Z (its marker, else the default one). The checkpoint tags the file lists as not
+versions never count. Only the tags of the local repository are read, never fetched, so a tag only on the remote is
+unknown: the caller fetches tags first: git fetch --tags.
 
 Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## [Unreleased]", and the old numbered
 "## [X.Y.Z] - Unreleased" is read as Unreleased too; a transformation writes only "## [Unreleased]". Entries are the
@@ -49,17 +52,23 @@ to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unrele
             and Unreleased is empty): the text, normalized.
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
             final section exists): the text, normalized.
+entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
+            on top when missing), or the section of --section <label>; the category is added first in the section
+            when it has none. The same item already in that section: the text unchanged (already done).
 unchanged   A dependency is unchanged when no commit of the source branch (origin/<source>, else the local branch;
             default developer) after the tag touches the repository's paths (or the paths given). The tag defaults
             to the highest version tag that the source holds.
 
 Exit codes: 0 done (unchanged: the dependency is unchanged); 1 nothing to release, a version or label already used,
-a version that goes back, a major increment without --major, a changed dependency (unchanged), a git that fails;
-2 usage error (--major with a version that is not a major increment among them).
+a version that goes back, a major increment without --major, a changed dependency (unchanged), no section of that
+label (entry), a git that fails; 2 usage error (--major with a version that is not a major increment among them; an
+entry or category that is not one line).
 Examples:
   python3 -I scripts/flow-version.py next --repo projects/acme/billing-api --changelog CHANGELOG.md
   python3 -I scripts/flow-version.py to-rc --label 1.3.0-rc.1 --date 2026-12-05 CHANGELOG.md > /tmp/CHANGELOG.md
   python3 -I scripts/flow-version.py unchanged --repo projects/acme/billing-sdk --tag v1.2.0
+  python3 -I scripts/flow-version.py next --prefix vm --repo . --changelog CHANGELOG.md
+  python3 -I scripts/flow-version.py entry --category Product --text "Product v1.3.0 released." CHANGELOG.md
 """
 
 import datetime
@@ -194,13 +203,18 @@ class Format:
         }
 
 
-def tag_format(names, versions):
-    """The Format of a repository from its tag names, with the defaults of the flow's "versions" table."""
+def tag_format(names, versions, series=None):
+    """The Format of a repository from its tag names, with the defaults of the flow's "versions" table; with series (a
+    prefix), only the tags of that prefix count and it is the format's prefix: one of the independent tag series a
+    repository keeps (vX.Y.Z and vmX.Y.Z)."""
     prefix, marker = split_template(versions['final'])[0], split_template(versions['candidate'])[1] or '-rc.'
     excluded = versions.get('not_versions', [])
     tags = [
         t for t in (parse_tag(n) for n in sorted(names)) if t and not any(fnmatch.fnmatch(t.name, p) for p in excluded)
     ]
+    if series is not None:
+        prefix = series
+        tags = [t for t in tags if t.prefix == series]
     if not tags:
         return Format(prefix, marker, [], 'defaults')
     counts = {}
@@ -455,6 +469,41 @@ def to_final(text, version, date):
     return rewrite(log, {index}, new, keep_unreleased=True), f'[{candidate.label}] made final as [{version}]'
 
 
+def add_entry(text, category, entry, label=None):
+    """The changelog with the list item "- <entry>" last in the category of a section (Unreleased, added on top when
+    missing; or the section of label), the category added first in the section when it has none; returns (text,
+    note). The same item already in that section: the text unchanged."""
+    if not category.strip() or '\n' in category or '\r' in category:
+        raise Usage('--category must be one line, not empty')
+    if not entry.strip() or '\n' in entry or '\r' in entry:
+        raise Usage('--text must be one line, not empty')
+    log = Changelog(text)
+    if label is None and not log.unreleased():
+        log = Changelog(rewrite(log, keep_unreleased=True))
+    section = log.unreleased() if label is None else next((s for s in log.sections if s.label == label), None)
+    if section is None:
+        raise Refused(f'no section [{label}] in the changelog')
+    nl, item = log.newline, f'- {entry.strip()}'
+    where = f'[{section.label or UNRELEASED}]'
+    body = range(section.start + 1, section.end)
+    if any(log.lines[i].rstrip('\r\n') == item for i in body):
+        return log.bom + ''.join(log.lines), f'already done: the entry is in {where}'
+    found = ((i, CATEGORY_RE.fullmatch(log.lines[i].rstrip('\r\n'))) for i in body)
+    heading = next((i for i, match in found if match and match['name'] == category), None)
+    if heading is None:
+        at, new = section.start + 1, [nl, f'### {category}{nl}', nl, item + nl]
+        if at >= len(log.lines) or log.lines[at].strip():
+            new.append(nl)
+    else:
+        end = next((i for i in range(heading + 1, section.end) if log.lines[i].startswith('### ')), section.end)
+        last = max((i for i in range(heading + 1, end) if log.lines[i].strip()), default=heading)
+        at, new = last + 1, [item + nl] if last > heading else [nl, item + nl]
+        if not log.lines[last].endswith(('\n', '\r')):
+            new.insert(0, nl)
+    lines = log.lines[:at] + new + log.lines[at:]
+    return log.bom + ''.join(lines), f'entry added under ### {category} of {where}'
+
+
 def last_final_version(fmt, log):
     """The (version, where) of the last final version: its tag, else the newest final section, else 0.0.0."""
     tag = fmt.last(False)
@@ -566,7 +615,7 @@ def format_of(args, reader_class=Reader):
         raise Usage('give --repo <path> or --tags-file <file|->, one of them')
     versions = gf.load_flow(args.flow_file).versions
     names = reader_class(args.repo).tags() if args.repo else read_lines(args.tags_file).split()
-    return tag_format(names, versions)
+    return tag_format(names, versions, getattr(args, 'prefix', None))
 
 
 def unchanged(reader, fmt, tag, source, remote, paths):
@@ -661,6 +710,14 @@ def cmd_to_final(args):
     return EXIT_OK
 
 
+def cmd_entry(args):
+    """Prints the changelog with the entry added."""
+    text, note = add_entry(read_lines(args.changelog), args.category, args.text, args.section)
+    write_text(text)
+    print(note, file=sys.stderr)
+    return EXIT_OK
+
+
 def cmd_unchanged(args):
     """Says whether a dependency is unchanged since its tag."""
     reader = Reader(args.repo)
@@ -682,6 +739,7 @@ def parse_args(argv):
         sub.add_argument('--json', action='store_true')
         sub.add_argument('--repo')
         sub.add_argument('--tags-file')
+        sub.add_argument('--prefix')
         if name == 'next':
             sub.add_argument('--version')
             sub.add_argument('--major', action='store_true')
@@ -693,6 +751,11 @@ def parse_args(argv):
         if name == 'to-rc':
             sub.add_argument('--major', action='store_true')
         sub.add_argument('changelog')
+    sub = commands.add_parser('entry', add_help=False)
+    sub.add_argument('--category', required=True)
+    sub.add_argument('--text', required=True)
+    sub.add_argument('--section')
+    sub.add_argument('changelog')
     sub = commands.add_parser('unchanged', add_help=False)
     sub.add_argument('--repo', required=True)
     sub.add_argument('--tag')
@@ -708,6 +771,7 @@ COMMANDS = {
     'next': cmd_next,
     'to-rc': cmd_to_rc,
     'to-final': cmd_to_final,
+    'entry': cmd_entry,
     'unchanged': cmd_unchanged,
 }
 

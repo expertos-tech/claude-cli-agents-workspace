@@ -150,31 +150,47 @@ ended in a publication is spent), takes the lock of this repository (tmp/work/me
 terms (a term stops it), and pushes from the root, never forced: the branches and the annotated tag in one atomic
 push, the tag checked first (never moved or reused). Then the root's local branches and tag follow, and the closing
 check runs. Outside a session nothing asks for an order.
+Two tag series (git-flow part 2, BR-10, BR-11), each with its own rc counter (flow-version.py --prefix): the product's
+vX.Y.Z (vX.Y.Z-rc.N) of workspace/CHANGELOG.md, made only when workspace/ or install.sh changed, and the
+maintenance's vmX.Y.Z (vmX.Y.Z-rc.N) of the root CHANGELOG.md, made at every publication (the first continues its
+sections: vm0.2.0); the root CHANGELOG.md records the product's under "### Product". <tags> is the tags of one
+publication, product first, separated by a space: its version commit is "chore(release): <tags>", and they go in its
+one atomic push.
   promote qa|main --open
         The clone of a promotion, tmp/work/<today>-promote-<qa|main>/claude-cli-agents-workspace, on a detached HEAD
-        (it pushes nothing: its publication does). qa: at origin/developer; refused when origin has no qa (not adopted
-        yet), qa holds a fix developer lacks, developer is qa, or the Unreleased section of workspace/CHANGELOG.md has
-        nothing to release; the version is the next candidate (flow-version.py next: vX.Y.Z-rc.N, the cycle in QA
-        renamed in place), and workspace/CHANGELOG.md and CHANGELOG.md are released as it (to-rc). main: at the newest
-        candidate tag qa holds (what entered qa after it stays out, said); refused with no candidate, a final tag of it
-        already there, or main not inside it (code never homologated: the owner decides); the version is the final
-        vX.Y.Z, both changelogs made final (to-final) and workspace/VERSION written. Prints "version: <tag>" and the
-        path. The session completes the version commit there, one commit "chore(release): <tag>".
+        (it pushes nothing: its publication does). qa: at origin/developer; refused when something is pending at the
+        root (a file not committed, a commit of developer origin lacks: BR-12), origin has no qa (not adopted yet), qa
+        holds a fix developer lacks, developer is qa, the product changed with nothing to release in
+        workspace/CHANGELOG.md, or the root CHANGELOG.md has nothing to release; the versions are the next candidates
+        (flow-version.py next, the cycle in QA renamed in place), the changelogs released as them (to-rc). main: at
+        the newest maintenance candidate qa holds (what entered qa after it stays out, said); refused with none, its
+        final already there, or main not inside it (code never homologated: the owner decides); the versions are its
+        final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
+        (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
+        plan of the proof ("proof:" lines: the product's suites only when it changed since qa, or since its last
+        final for main; the maintenance's only when its own files changed, its records CHANGELOG.md, maintainers/
+        and i18n/ aside; "proof: run in the clone: <commands>") and the path. The session completes the version
+        commit there, one commit "chore(release): <tags>".
   promote qa|main <work> [<sha>]
-        The publication of that clone: HEAD is "chore(release): <tag>" with nothing left uncommitted, and <sha>, the
+        The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, and <sha>, the
         commit the checks judged, when given (anything else: refused, nothing moved). qa: developer
         still where the clone opened, the version commit on it, qa inside it; one push of developer and qa to it and
-        the tag. main: the newest candidate still the one the clone opened at, HEAD that candidate plus its one
-        version commit, main inside it; one push of main (and qa, when qa is the candidate) to it and the tag; then
-        "next: ... down <work>", the cycle close. Prints "promotion done: <tag> at <sha>" and the closing check.
+        the tags. main: the newest candidate still the one the clone opened at, HEAD that candidate plus its one
+        version commit, main inside it; the document proof first (workspace/scripts/flow-docs.py check of the
+        documents main gets, the root CHANGELOG.md among them: a finding refuses, nothing moved); one push of main
+        (and qa, when qa is the candidate) to it and the tags; then "next: ... down <work>", the cycle close. Prints
+        "promotion done: <tags> at <sha>" and the closing check.
   bugfix <work> --version
-        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidate of its cycle (its entries under
-        Unreleased, ### Fixed); main, the patch of the newest final version main holds; both changelogs released as it
-        and, for main, workspace/VERSION. Prints "version: <tag>".
-  bugfix <work> <tag>
-        The publication of the fix: HEAD is "chore(release): <tag>", pushed as it is (its hooks scanned it), the merge
-        lock (git-flow.py check-merge: only its own commits, nothing of another permanent branch), qa or main inside
-        it; one push of qa or main and the tag; the fix branch leaves the remote. Then "next: ... down <work>".
+        In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
+        under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
+        none yet: of the newest final section of CHANGELOG.md); the product's only when the fix changes workspace/ or
+        install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
+        "version:" line per series.
+  bugfix <work> <tags>
+        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", pushed as it
+        is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
+        permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
+        remote. Then "next: ... down <work>".
   down <work>
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
@@ -245,7 +261,7 @@ Examples:
   bash tests/caw-work.sh promote qa 2026-12-06-promote-qa
   bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
-  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1
+  bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
   bash tests/caw-work.sh down 2026-12-06-login-null
 USAGE
 }
@@ -1116,7 +1132,7 @@ clone_status() {
     indev=no
     git -C "$clone" merge-base --is-ancestor HEAD "refs/remotes/origin/$base" 2>/dev/null && indev=yes
     printf '%s  flow=%s tag=%s head=%s uncommitted=%s in-%s=%s%s\n' "${clone#"$root"/}" "$kind" \
-      "$(git -C "$clone" config --get caw.tag 2>/dev/null || echo '?')" "$(git -C "$clone" rev-parse --short HEAD)" "$dirty" \
+      "$(git -C "$clone" config --get caw.tag 2>/dev/null | tr " " "," || echo "?")" "$(git -C "$clone" rev-parse --short HEAD)" "$dirty" \
       "$base" "$indev" "$note"
     return 0
   fi

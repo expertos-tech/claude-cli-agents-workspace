@@ -97,10 +97,11 @@ Detail in `.claude/rules/process.md`.
 6. **Close**: commits per the convention below (`/caw-commit`); the work branch of a clone is pushed at each commit;
    `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root
    `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). Other
-   pushes only when the owner asks, each request covering that push only. Only the product is versioned, by the git
-   flow developer -> qa -> main, on the owner's order: `/caw-promote qa` (a candidate `vX.Y.Z-rc.N`), `/caw-promote
-   main` (the final `vX.Y.Z`, then the cycle close), `/caw-bugfix qa|main` (a fix from the last version, then its way
-   down); under that order their pushes and tags ask nothing (`docs/releases.md`).
+   pushes only when the owner asks, each request covering that push only. The product (`vX.Y.Z`) and the maintenance
+   (`vmX.Y.Z`, the root `CHANGELOG.md`) are versioned by the git flow developer -> qa -> main, on the owner's order:
+   `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
+   qa|main` (a fix from the last version, then its way down); the product's tag only when the product changed; under
+   that order their pushes and tags ask nothing (`docs/releases.md`).
 
 ## The trail and the prompts
 
