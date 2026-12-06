@@ -267,6 +267,30 @@ test_facade_never_reenters_itself() {
   [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
 }
 
+# A session started at the root has the root's facade first on PATH, so the fixture's facade meets other facade folders
+# there (tests/facade of another copy, a product's scripts/facade): it skips every one and runs the real git, once
+# (depth 1), and still refuses. The copies here are never run: one that ran would fail on its missing check.
+test_facade_skips_other_facades() {
+  local other="$BASE/other" path
+  rm -rf "$other"
+  mkdir -p "$other/tests/facade" "$other/workspace/scripts/facade"
+  cp "$M/tests/facade/git" "$other/tests/facade/git"
+  cp "$M/workspace/scripts/facade/git" "$other/workspace/scripts/facade/git"
+  chmod +x "$other/tests/facade/git" "$other/workspace/scripts/facade/git"
+  path="$M/tests/facade:$other/tests/facade:$other/workspace/scripts/facade:$PATH"
+  # Outside any repository: the check reads no alias in a clone, rightly, and this one only prints what the facade set.
+  OUT="$(PATH="$path" timeout 20 git -C "$other" -c 'alias.e=!printenv AIWP_GIT_FACADE_EXEC AIWP_GIT_FACADE_DEPTH' e 2>&1)"
+  RC=$?
+  rc_is 0
+  [ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 1 ]; check "one facade ran (depth 1)" $?
+  [ "$(printf '%s\n' "$OUT" | sed -n '1s/^[0-9]*://p')" -ef "$REAL_GIT" ]; check "the real git ran" $?
+  OUT="$(PATH="$path" timeout 20 git -C "$C" tag v9.9.8 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "a tag refused" $?
+  has "git: refused:"
+  [ -z "$(git -C "$C" tag --list v9.9.8)" ]; check "no tag made" $?
+}
+
 # The refs of the root and of its remote that must not move: qa, main and the tags.
 root_refs() {
   git -C "$M" for-each-ref --format='%(refname) %(objectname)' refs/heads/qa refs/heads/main refs/tags
