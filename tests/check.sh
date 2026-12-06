@@ -30,7 +30,10 @@ Runs the gate of the repository, from any cwd:
      tests/caw-session-index.py on this tree (read only) and on throwaway copies;
      caw-language: tests/test-caw-language.sh, the scenarios of the SessionStart hook tests/caw-language.py (it asks
      for the preferred language when no "language" setting is set) on throwaway folders, never the real settings,
-     and that .claude/settings.json registers it.
+     and that .claude/settings.json registers it;
+     caw-ask-question-format: tests/test-caw-ask-question-format.py, the scenarios of tests/caw-ask-question-format.py
+     (the once-per-clone choice of root or global for the decision format of AskUserQuestion) on throwaway folders,
+     never the real user settings, and that .claude/settings.json registers its three moments.
   4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under tmp/work/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
@@ -123,6 +126,14 @@ if language_out="$(bash "$repo/tests/test-caw-language.sh" 2>&1)"; then
 else
   printf '%s\n' "$language_out"
   echo "FAIL caw-language: the scenarios of tests/caw-language.py above failed (bash tests/test-caw-language.sh)"
+  failed=1
+fi
+if format_out="$(python3 -I -B "$repo/tests/test-caw-ask-question-format.py" 2>&1)"; then
+  echo "PASS caw-ask-question-format"
+else
+  printf '%s\n' "$format_out"
+  echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
+    "(python3 -I -B tests/test-caw-ask-question-format.py)"
   failed=1
 fi
 if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then

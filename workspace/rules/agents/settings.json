@@ -85,6 +85,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" check",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -131,6 +141,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" context",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -150,6 +170,11 @@
           {
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" remind",
             "timeout": 10
           }
         ]

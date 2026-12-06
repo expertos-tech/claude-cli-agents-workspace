@@ -70,7 +70,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
-| — | `ask-question-format.md` | doing | Every `AskUserQuestion` in the decision format: a hook in the product (workspace scope only) and, in a clone of this repository, a once-asked choice of root or global; one open question (the refusal against the closed list of `security.md`); effort high |
 
 ### Ready: findings of the reviews
 
@@ -98,6 +97,7 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/ask-question-format.md` | this merge | All proven: AC-1 to AC-3 in sessions of a test installation (AC-2 on a pty), AC-4 by `test-install.sh`, AC-5 to AC-7 by unit and scenario tests; the global install on this machine pending, by the owner |
 | `qa/session-names.md` | this merge | AC-1, AC-3 to AC-8 proven by scenario tests, AC-1, AC-3 and AC-4 also in real headless sessions of a test installation (with a fork and two sessions started together); AC-2 (`/clear`) by its scenario only |
 | `qa/attempts-counter.md` | this merge | All proven by the suites: AC-1 to AC-3 by `attempts`, AC-4 and AC-5 by the close tests of `aiwp-cmds` and `caw-work` |
 | `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |
