@@ -379,6 +379,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- `tests/test-caw-guard.sh` drops every git facade folder from the PATH it inherits: in a session started at the
+  root, the root's facade first on PATH made the facade nesting scenario find the real git before the test's
+  wrapper, so the suite failed there.
 - `.claude/rules/process.md` step 4 names the suite `/caw-merge` runs into `developer`
   (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for
   `/caw-promote qa`.
