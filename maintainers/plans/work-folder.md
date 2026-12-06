@@ -1,6 +1,6 @@
 # Pasta `.work` para o que não pode ser apagado, `tmp/` só para o descartável
 
-Status: draft (2026-12-06), decisões do dono respondidas em 2026-12-06; falta o pedido. Criticality: high.
+Status: request: maintainers/requests/work-folder.md (2026-12-06). Criticality: high.
 
 ## Contexto
 
