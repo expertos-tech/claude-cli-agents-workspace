@@ -48,9 +48,11 @@ Read that file in full and follow it as the procedure, with the sections below o
   given (never add `.md`, complete a prefix or pick a similar name; never `maintainers/requests/qa/` or `done/`, which
   are not run again); a path → only that file, relative to the root or absolute. Not found: list every exact path
   tried and stop.
-- Blocked: before anything, `git fetch -q origin` and `git merge-base --is-ancestor origin/main origin/developer`.
-  False (a hotfix on `main` not merged into `developer` yet): refuse to start and say that `/caw-merge --hotfix --down`
-  comes first (`.claude/skills/caw-merge/SKILL.md` "Blocked").
+- A way down pending: before anything, `git fetch -q origin`, then whether `origin/qa` is in `origin/developer` and
+  `origin/main` in `origin/qa`. Not (a fix of `qa` or `main` not taken down yet): the request still runs, but say that
+  `/caw-bugfix` ends it first (`bash tests/caw-work.sh down <its work>`), so the stage starts from a `developer` that
+  holds the fix.
+- The clone is always an ordinary branch on `developer` (`<type>/<slug>`); a fix of `qa` or `main` is `/caw-bugfix`'s.
 - Read the plan the request names too.
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and

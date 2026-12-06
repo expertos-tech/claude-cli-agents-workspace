@@ -158,7 +158,7 @@ test_substitutions() {
   lacks "a wave"
   lacks "Terraform"
   has "before the review of /caw-merge, or doing one"
-  has "before opening a clone, a commit, /caw-merge, a release, or closing a stage"
+  has 'before opening a clone, a commit, /caw-merge, a promotion or a fix of `qa` or `main`, or closing a stage'
 }
 
 test_merged_triggers() {
