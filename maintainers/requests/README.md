@@ -95,7 +95,7 @@ Round 1: `merge-queue`.
 | 1 | `measure-quality-indicators.md` | pending | Three decisions; after `import-from-fork` (both change `measure.py`) |
 | 2 | `prompt-log-results.md` | pending | Two decisions |
 | 2 | `gate-audit-gaps.md` | pending | Three decisions |
-| 2 | `aiwp-remove.md` | pending | Whether to build it |
+| 2 | `aiwp-remove.md` | pending | Whether to build it; Docker, unreadable folder and uninstall added from use |
 | 2 | `onboard.md` | pending | Four decisions; needs `rules`; design: `plans/distribution.md` |
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
