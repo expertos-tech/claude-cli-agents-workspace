@@ -1,6 +1,6 @@
 ---
 name: draft-prompt
-description: "Organize a loose text (a dictated message, a transcript, hurried notes) into a plan in the person's language, saved in custom/plans/ in a priority order with a criticality, or printed with screen; /new-request turns it into a request. Use only when the user asks."
+description: "Organize a loose text (a dictated message, a transcript, hurried notes) into a plan in the person's language, in a priority order with a criticality, written on a work branch of custom/ that /merge takes into custom/plans/, or printed with screen; /new-request turns it into a request. Use only when the user asks."
 argument-hint: "[screen] [text | path]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -36,19 +36,19 @@ Arguments: `$ARGUMENTS`. `screen` first: print the plan, save nothing (step 6). 
      4. Do not hold only to this text: evolve the idea and propose improvements.
      5. The gaps found, then one per line below it, each as a question; none found: say so.
    - Criticality: `high` for a security or data hole, a broken flow that blocks daily use, or something another pending item (a plan or a request) waits on; `medium` for a real improvement of a flow used often; `low` for hygiene, convenience, naming.
-5. Save it, without `screen`, in the custom layer of the root checkout, never of a clone (`custom/` is a git repo of its own): `custom/plans/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; never overwrite another plan (append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then `custom/plans/README.md`, in the person's language, created when missing with a title, the section "Pending, by priority" with the table `| # | Plan | Criticality | Summary |`, and a section of the other plans with the table `| Plan | Request |` (headings and column names in the person's language; the criticality values untranslated):
+5. Save it, without `screen`, in a work clone of `custom/` (a git repo of its own), never in its checkout: before the first write, `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<kebab-slug> custom --branch docs/<kebab-slug>`, the slug from the subject, with a work folder that does not exist yet and a branch the remote does not hold (`open` refuses one): `-2`, `-3`. A later version in this conversation reuses that clone. `<clone>` below is the path `open` prints (`tmp/work/<work>/custom`). The plan: `<clone>/plans/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; never overwrite another plan (append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then `<clone>/plans/README.md`, in the person's language, created when missing with a title, the section "Pending, by priority" with the table `| # | Plan | Criticality | Summary |`, and a section of the other plans with the table `| Plan | Request |` (headings and column names in the person's language; the criticality values untranslated):
    - The new plan goes into "Pending, by priority" (the first section, whose table starts with `#`) by its criticality (`high`, then `medium`, then `low`), and within its level after the plans it depends on; the rows already there keep their level and relative order; `#` is renumbered from 1. Its Plan cell is the file name, linked; its Summary, one line.
-   - Commit both files alone in `custom/`, with a message per `rules/git.md` "Commits", scope `plans` (e.g. `docs(plans): add <kebab-slug>`): `git -C custom add -- plans/<file> plans/README.md`, then `git -C custom commit -F <message file> -- plans/<file> plans/README.md`, so nothing else in the index goes in; then `git -C custom push <remote> <branch>` of the branch checked out there. The `guard-bash` hook asks the person; a rejected or failed push is reported, never forced; no remote: commit only. The same at every later version in this conversation. This is the command's checkpoint: it opens no wave and shows no closing board (`rules/git.md` "Waves").
-6. `screen`: no file, no README row, no commit. Print the whole plan of step 4 in one fenced `markdown` block, ready to copy, then `➜ Next: /new-request <paste it>`. Steps 1 to 4 hold.
+   - Commit both files alone in the clone, with a message per `rules/git.md` "Commits", scope `plans` (e.g. `docs(plans): add <kebab-slug>`): `git -C <clone> add -- plans/<file> plans/README.md`, then `git -C <clone> commit -F <message file> -- plans/<file> plans/README.md`. The clone's hooks push the branch; never push by hand. The same at every later version in this conversation. `open` and these commits are all this command runs. The plan reaches `custom/plans/` only through `/merge` of the clone, which the person types. This is the command's checkpoint: it opens no wave and shows no closing board (`rules/git.md` "Waves").
+6. `screen`: no clone, no file, no README row, no commit. Print the whole plan of step 4 in one fenced `markdown` block, ready to copy, then `➜ Next: /new-request <paste it>`. Steps 1 to 4 hold.
 7. Without `screen`, end with this summary in the reply language, never the plan itself, unless the person asks for it:
 
    ```text
    Plan: <title>
-   File: custom/plans/<file> (saved in <language>)
+   File: <clone>/plans/<file> (saved in <language>) · Branch: <the branch of open>
    Summary: <one line>
    Criticality: <level> (<reason>) · Priority: <n> of <total pending>[, after <the plan above it>]
    Gaps: <how many> (<a few words each>)
-   ➜ Next: /new-request custom/plans/<file>
+   ➜ Next: /new-request <clone>/plans/<file> (the request on the same branch) · /merge (the plan alone into custom/)
    ```
 
-   The labels in the reply language, the command as it is. A change the person asks for later: apply it to the saved file, commit it again (step 5), and show only what changed, never the whole plan.
+   The labels in the reply language, the commands and paths as they are. A change the person asks for later: apply it to the saved file, commit it again (step 5), and show only what changed, never the whole plan.

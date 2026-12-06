@@ -164,7 +164,8 @@ All decided by the owner on 2026-11-19.
 - A name by activity, `-done-` checks of open work, a session board, reviewer and architect sessions, the record of the
   prompt a session runs.
 - The parent session name in subagent labels: `requests/workflow-agent-session-name.md`.
-- The maintenance sessions at this root: no product hook runs here.
+- The maintenance sessions at this root: no product hook runs here. Lifted by
+  `requests/session-names-maintenance.md` (the owner, 2026-12-06).
 
 ## Constraints
 

@@ -82,6 +82,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `CHANGELOG.md` keeps `## [Unreleased]` with no number during development, and only the flow's scripts write the version sections (`rules/docs.md`): a candidate `[X.Y.Z-rc.N]` by `/promote qa` and `/bugfix qa`, the final `[X.Y.Z]` by `/promote main`, a patch by `/bugfix main`. A project root repo gets the table of its repos' versions at each promotion; a plain folder of repos only the version of each repo, and there is no version of the whole workspace.
 - `rules/docs.md`: the workspace's layout and documentation standard hold for the product and its maintenance; a project that defines its own conventions keeps them, and the layout is never imposed on an external or imported project.
 
+- `/draft-prompt` and `/new-request` no longer commit or push in the checkout of `custom/`: before their first write they open a work clone of `custom/` (`aiwp-cmds.sh open <work> custom --branch docs/<slug>`), or reuse the one of the conversation (a `/new-request` from a draft plan works on the draft's branch), write and commit there by path, and the plan or request reaches `custom/` only through `/merge`. `/new-request`'s summary ends with `/merge`, then `/request <file>.md`; `/draft-prompt`'s with `/new-request` on the same branch, or `/merge` for the plan alone. `/merge` of such a clone (only `plans/` and `requests/` changed) runs with `--docs-only`, with no qa, no CHANGELOG entry and no request moved; `/request` says a request still in a clone is not merged yet.
+
 ### Removed
 
 - The backlog (`custom/backlog/`, `templates/backlog-item.md`): an idea is a request in state `idea`.
@@ -95,6 +97,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### After updating
 
+- A plan or a request of `/draft-prompt` or `/new-request` now waits on its work branch: type `/merge` to bring it into `custom/`, then `/request <file>.md`.
 - The question format: the hook's three entries arrive by themselves at the next session start (`setup-claude.sh`).
 - The `assisted` mode: a workspace that already has a project or a prompt log is updated to `auto`, so you see no boxes; run `/pilot assisted` to try them. A workspace with neither starts in `assisted`.
 - Your preferred language: an existing workspace is not asked. Add `"language": "<its English name>"` (for example `"portuguese"`) to its `.claude/settings.local.json` to have Claude reply in it; change that key to switch.

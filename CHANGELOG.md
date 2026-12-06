@@ -92,6 +92,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
   their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
+- `/draft-prompt` and `/new-request` write a plan or a request in a work clone of `custom/`, on a `docs/<slug>`
+  branch, and it reaches `custom/` only through `/merge`; nothing commits in the checkout of `custom/`
+  ([product changelog](workspace/CHANGELOG.md)).
+
 ### Added
 
 - The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
@@ -303,6 +307,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+- The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
+  the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
+  and `maintainers/plans/session-names.md` notes the lifted exclusion.
 
 ### Changed
 
@@ -371,6 +378,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   never from a copy of the branch without hooks.
 - `docs/getting-started.md`: installing the unreleased product with `install.sh --developer`, the installer taken
   from `developer`.
+
+- Plans and requests follow the flow of any task: `/caw-draft-prompt` and `/caw-new-request` open (or reuse) a
+  `docs/<slug>` work clone before their first write and commit each save by path there; a `/caw-new-request` from a
+  draft plan works on the draft's branch; a request runs (`/caw-request`) only once `/caw-merge` has put it on
+  `origin/developer`. `/caw-merge` and `/caw-commit` no longer commit at the root: with no clone they refuse; the
+  root gets only the start and put-back commits of `tests/caw-work.sh`. The message of a commit in a clone moves
+  from `.git/CAW_COMMIT_MSG`, which `caw-work.sh run` refuses, to the clone's `tmp/caw-commit-msg.txt`.
 
 ### Removed
 

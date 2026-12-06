@@ -36,8 +36,7 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check` and
       `merge-main-all-projects` are absorbed into `git-flow` and do not run.
       `release-developer-moved` is in qa.
-   2. `plans-and-requests-branch`, after `session-names` (both change `/caw-merge`); before `merge-queue`, which
-      builds on a `/caw-merge` with no root mode.
+   2. `plans-and-requests-branch` is in qa.
    3. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    4. The first installation, then `/caw-promote qa` and `/caw-promote main`.
@@ -58,8 +57,8 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `plans-and-requests-branch.md` | doing | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
+| 1 | `session-names-maintenance.md` | doing | Now, before `index-json` by the owner's decision (2026-12-06; `index-json` moves the session hooks onto the index at its end): the session names of `session-names` also in the maintenance (root and clones: `caw-NN`, the `caw-` request, promotion and fix names), one implementation in the product, unchanged in an installed workspace (effort high) |
 | 1 | `work-folder.md` | pending | `.work/` for what exists nowhere else (work clones, worktrees, `request.md`, analyses, drafts), `tmp/` only for the disposable, in the product and the root, by a direct path replacement; the root moves once by a temporary script the owner runs with the other sessions stopped; open branches merged later get the same replacement; design: `plans/work-folder.md` (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
@@ -98,11 +97,13 @@ Round 1: `merge-queue`.
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
 | — | `colima-console-test-on-linux.md` | pending | Three decisions; a real Colima next to docker-ce on Linux to test the Colima console |
+| — | `plans-and-requests-branch-warnings.md` | pending | The open warnings of `plans-and-requests-branch` (W-2 to W-7; W-1 fixed at its merge), for `/caw-new-request`; after it is on `developer` |
 
 ## QA
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/plans-and-requests-branch.md` | this merge | AC-4 proven by a rehearsal with the real scripts; AC-1 to AC-3 by the skill text, their session run pending |
 | `qa/git-flow.md` | this merge, with `git-flow-2` | All proven: AC-1 to AC-17 by three end-to-end runs and the git-flow suite; AC-3, AC-4, AC-5 and AC-7 with the deviations of E-4 and E-5/E-6 (no human release in a session, no deploy branch) |
 | `qa/git-flow-2.md` | this merge, with `git-flow` | All proven: AC-1 and AC-4 by reading, AC-2, AC-3, AC-5 to AC-8 by the end-to-end run of BR-13 and the suites; the full suites of `/caw-promote main` not run in it (cost) |
 | `qa/ask-question-format.md` | this merge | All proven: AC-1 to AC-3 in sessions of a test installation (AC-2 on a pty), AC-4 by `test-install.sh`, AC-5 to AC-7 by unit and scenario tests; the global install on this machine pending, by the owner |
