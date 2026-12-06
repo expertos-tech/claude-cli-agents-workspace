@@ -68,11 +68,15 @@ keeps asking.
    `requests: request:<name> stays in dev: <why>`). Nothing to write by hand: never move, edit or add a request in
    the clone, since the publication refuses a version commit whose `maintainers/` holds anything but those moves.
 4. One commit of all of it: `chore(release): <tags>` (the clone stays on a detached HEAD; it pushes nothing).
-5. The proof of the difference (BR-3): the command of the line `proof: run in the clone:` (none: say so) and, when the
+5. The proof of the difference (BR-3): the command of the line `proof: run in the clone:` (none: say so), word for
+   word through `bash tests/caw-work.sh run <work> -- <command>` on the version commit with nothing uncommitted, which
+   records its pass of HEAD (`proof: <command>: passed on <sha>, recorded for its publication`), and, when the
    range changes the installer, a hook or `workspace/scripts/setup-claude.sh`, `/caw-test-install` from the clone.
    A failure: nothing moved; `bash tests/caw-work.sh close <work> --discard`, then the product's "What a promotion
    finds". Passed: record `git -C <clone> rev-parse HEAD`.
-6. The publication: `bash tests/caw-work.sh promote qa <work> <sha>`. One atomic push of `developer` and `qa` to the
+6. The publication: `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
+   a `<sha>` other than HEAD and a command of the plan with no pass of `<sha>` recorded (`no recorded passing proof`,
+   naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then publish again). One atomic push of `developer` and `qa` to the
    version commit and its annotated tags, after the terms scan; `promotion done: <tags>` and the closing check. A
    refusal names what to settle; never move a branch or a tag by hand. Then `bash tests/caw-work.sh close <work>`.
 7. Summary as the product's step 8: the tags and their commit, the translations, the proof run (or none) against the
@@ -100,7 +104,9 @@ keeps asking.
    its last final `vmX.Y.Z`; a root `CHANGELOG.md` that only records a product publication is a document, proven by
    the document proof of step 7, and so are `maintainers/`, `i18n/`, `docs/` and `README.md`, which no suite of the
    maintenance reads (the last three, and the `README.md` of `maintainers/`, alone: the gate's checks, no suite). Write what the promotion can break and the commands, then run each command of the
-   line `proof: run in the clone:` through `bash tests/caw-work.sh run <work> -- ...` (none: say so). Then, once per
+   line `proof: run in the clone:` word for word through `bash tests/caw-work.sh run <work> -- ...` on the version
+   commit with nothing uncommitted (none: say so); run records the pass of each for that commit, and step 7 refuses
+   without it. Then, once per
    production, the review fixtures
    (`tests/review-fixtures/README.md`): for each path `bash <clone>/tests/review-fixtures.sh list` prints, one
    `reviewer` (claude-opus-5-5, effort `medium`, at most 4 at once) with the brief "Review the change described in
@@ -117,7 +123,10 @@ keeps asking.
    before step 7. A `request` answer is written on `developer` through a work branch and `/caw-merge`, never in the
    version commit (the publication refuses a new request there). Record `git -C <clone> rev-parse HEAD`: anything
    written after the suite means step 5's suite again, never the review.
-7. The production: `bash tests/caw-work.sh promote main <work> <sha>`. First the document proof (BR-5): the documents
+7. The production: `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
+   a `<sha>` other than HEAD and a command of the plan of step 5 with no pass of `<sha>` recorded (`no recorded
+   passing proof`, naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then this step
+   again). Then the document proof (BR-5): the documents
    `main` gets, those of `workspace/` and of the root alike, each in its place, no reference from it or to it broken
    (`workspace/scripts/flow-docs.py check`) and to its standard (`workspace/scripts/validate.sh --only markdown`); a
    finding: `nothing moved on main`, the route `/caw-bugfix qa`, then `/caw-promote main` again. Then one atomic push

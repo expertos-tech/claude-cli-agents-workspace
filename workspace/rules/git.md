@@ -1,5 +1,7 @@
 # git.md
 
+> **Mandatory until this notice is removed:** the complete git flow (`/merge`, `/promote qa`, `/promote main`, `/bugfix`) has not run end to end on a real repository yet. During a merge, a promotion or a fix, anything that does not happen as the skill and its scripts say (an unexpected error or output, a branch, a tag or a request in a state the step does not expect, a check that cannot run) stops the operation where it is, and the human is asked with `AskUserQuestion` how to proceed; a refusal the flow defines (a lock, a missing order, a failing test) is not such a case. This notice is removed, with no other change and no mention anywhere, in the version commit of the first promotion of the maintenance project (the maintenance and the product) to `main`, so no final version carries it.
+
 ## Repos
 
 - Repos: `custom/`, each folder of `projects/` that holds a `.git` at any depth, and the clones of `tmp/work/`. A commit belongs to one repo. The workspace root is an installation, not a repo: the core has no `.git`, and `guard-bash` refuses a `git init` or `git clone` that would make one in it.

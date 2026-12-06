@@ -156,7 +156,8 @@ root_pending_refuse() {
 # proven only when workspace/ or install.sh changed since <product base>, the maintenance only when its own files
 # (MAINTENANCE_PATHS) changed since <maintenance base>; the root changelog of a product publication alone is a
 # document, proven by the document proof of the production. With neither, a change of the documents the gate judges
-# (DOCUMENT_PATHS) gets the gate's checks alone, no suite. Then the commands the session runs in the clone.
+# (DOCUMENT_PATHS) gets the gate's checks alone, no suite. Then the commands the session runs in the clone, recorded
+# in it (git config caw.proof, separated by "; ") for proof_run and proof_missing.
 # proof_plan <clone> qa|main <start> <product base> <maintenance base>; a base is a ref, or "" for none yet.
 proof_plan() {
   local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n p=0 m=0 d=0 since base cmd=""
@@ -201,9 +202,69 @@ proof_plan() {
       001) cmd="bash tests/check.sh --part product --floor --all --base ${mbase:-origin/main}" ;;
     esac
   fi
+  git -C "$clone" config caw.proof "$cmd"
   echo "proof: run in the clone: ${cmd:-no suite}"
+  [ -z "$cmd" ] ||
+    echo "proof: each through bash tests/caw-work.sh run $(basename "$(dirname "$clone")") -- <command>, on the version commit with nothing uncommitted: it records the pass of that commit; the publication refuses without it"
   [ "$target" = qa ] ||
     echo "proof: the documents from main $(git -C "$clone" rev-parse --short=12 refs/remotes/origin/main), the root CHANGELOG.md among them: the publication proves them (workspace/scripts/flow-docs.py check)"
+}
+
+# The record of the proof of a promotion: the product's check ledger (workspace/scripts/check-ledger.sh), the one of
+# the clone (its git-ignored .history/check-ledger), one key per commit judged and command of the plan (caw.proof).
+# proof_ledger <clone> loads it for that clone; proof_key <sha> <command> prints a key.
+proof_ledger() { # clone
+  [ -r "$root/workspace/scripts/check-ledger.sh" ] || die 1 "workspace/scripts/check-ledger.sh not found"
+  # shellcheck source=/dev/null
+  . "$root/workspace/scripts/check-ledger.sh"
+  # shellcheck disable=SC2034  # read by ledger_dir of check-ledger.sh
+  LEDGER_ROOT="$1"
+}
+proof_key() { # sha, command
+  printf 'caw-proof\n%s\n%s\n' "$1" "$2" | ledger_hash
+}
+
+# Succeeds when <command> is one of the plan of the proof of a promotion clone (caw.proof).
+proof_due() { # clone, command
+  local plan cmd
+  case "$(git -C "$1" config --get caw.flow 2>/dev/null)" in promote-qa | promote-main) ;; *) return 1 ;; esac
+  plan="$(git -C "$1" config --get caw.proof 2>/dev/null)" || return 1
+  [ -n "$plan" ] || return 1
+  while IFS= read -r cmd; do
+    [ "$cmd" != "$2" ] || return 0
+  done <<<"${plan//; /$'\n'}"
+  return 1
+}
+
+# Runs a command of the proof of a promotion clone (from run, in the clone) and, when it passes on HEAD with nothing
+# uncommitted before and after and HEAD unchanged, records the pass of HEAD in the ledger. Returns its exit code.
+proof_run() { # clone, command...
+  local clone="$1" sha clean=0 rc=0
+  shift
+  sha="$(git -C "$clone" rev-parse HEAD)"
+  [ -n "$(git -C "$clone" status --porcelain)" ] || clean=1
+  "$@" || rc=$?
+  if [ "$rc" != 0 ]; then
+    echo "proof: $*: failed (exit $rc) on ${sha:0:12}; nothing recorded"
+  elif [ "$clean" = 1 ] && [ -z "$(git -C "$clone" status --porcelain)" ] && [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ]; then
+    proof_ledger "$clone"
+    ledger_record "$(proof_key "$sha" "$*")"
+    echo "proof: $*: passed on ${sha:0:12}, recorded for its publication"
+  else
+    echo "proof: $*: passed, but not on ${sha:0:12} alone (files not committed, or HEAD moved): nothing recorded; commit, then run it again"
+  fi
+  return "$rc"
+}
+
+# Prints each command of the plan of the proof of a promotion clone (caw.proof) with no pass of <sha> recorded in the
+# ledger proof_ledger loaded (an unreadable ledger: every command).
+proof_missing() { # clone, sha
+  local plan cmd
+  plan="$(git -C "$1" config --get caw.proof 2>/dev/null)" || return 0
+  [ -n "$plan" ] || return 0
+  while IFS= read -r cmd; do
+    ledger_hit "$(proof_key "$2" "$cmd")" || printf '%s\n' "$cmd"
+  done <<<"${plan//; /$'\n'}"
 }
 
 # The lines a promotion or a fix writes under "### Product" of the root CHANGELOG.md for the publication of product
@@ -354,11 +415,12 @@ cmd_promote() {
   case "$target" in
     --help | -h) usage; return 0 ;;
     qa | main) ;;
-    *) die 2 "usage: promote qa|main --open | promote qa|main <work>" ;;
+    *) die 2 "usage: promote qa|main --open | promote qa|main <work> <sha>" ;;
   esac
-  [ $# -eq 2 ] || { [ $# -eq 3 ] && [ "$2" != --open ]; } || die 2 "usage: promote $target --open | promote $target <work> [<sha>]"
+  { [ $# -eq 2 ] && [ "$2" = --open ]; } || { [ $# -eq 3 ] && [ "$2" != --open ] && [ -n "$3" ]; } ||
+    die 2 "usage: promote $target --open | promote $target <work> <sha> (<sha>: the commit the proof judged)"
   flow_libs
-  if [ "$2" = --open ]; then promote_open "$target"; else promote_publish "$target" "$2" "${3:-}"; fi
+  if [ "$2" = --open ]; then promote_open "$target"; else promote_publish "$target" "$2" "$3"; fi
 }
 
 # Opens the promotion clone (see usage). qa: a product tag only when workspace/ or install.sh changed since qa, the
@@ -674,7 +736,7 @@ flow_documents_standard() {
 
 # Publishes a promotion clone (see usage).
 promote_publish() {
-  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved problems
+  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved missing problems
   clone="$(clone_path "$work")"
   [ "$(git -C "$clone" config --get caw.flow)" = "promote-$target" ] ||
     die 1 "tmp/work/$work is no promotion to $target (bash tests/caw-work.sh promote $target --open makes one)"
@@ -687,8 +749,16 @@ promote_publish() {
   sha="$(git -C "$clone" rev-parse HEAD)"
   [ "$(git -C "$clone" log -1 --format=%s HEAD)" = "chore(release): $tag" ] ||
     die 1 "HEAD of the promotion clone is not the version commit \"chore(release): $tag\"; nothing moved"
-  [ -z "$judged" ] || [ "$(git -C "$clone" rev-parse -q --verify "$judged^{commit}" || true)" = "$sha" ] ||
+  [ "$(git -C "$clone" rev-parse -q --verify "$judged^{commit}" || true)" = "$sha" ] ||
     die 1 "HEAD of the promotion clone is ${sha:0:12}, not ${judged:0:12}, the commit the checks judged: run them again on HEAD; nothing moved"
+  git -C "$clone" config --get caw.proof >/dev/null ||
+    die 1 "the promotion clone records no plan of its proof (caw.proof: opened before the plan was recorded): close it (close $work --discard) and open it again; nothing moved"
+  proof_ledger "$clone"
+  missing="$(proof_missing "$clone" "$sha")"
+  if [ -n "$missing" ]; then
+    printf '%s\n' "$missing" | sed "s#^#  bash tests/caw-work.sh run $work -- #" >&2
+    die 1 "no recorded passing proof of ${sha:0:12} for the command(s) of its plan above: run each, then publish again; nothing moved"
+  fi
   fetch_origin "$clone" || die 1 "could not fetch origin; nothing moved"
   if [ "$target" = qa ]; then
     [ "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" = "$start" ] ||

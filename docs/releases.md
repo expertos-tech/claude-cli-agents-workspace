@@ -67,8 +67,11 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
    recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
    `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
 4. The proof of the difference the plan names (`tests/check.sh --part product|maintenance --base origin/qa
-   --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed.
-5. `bash tests/caw-work.sh promote qa <work> <sha>`: `developer` and `qa` to the version commit and its tags, in one
+   --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed, each
+   command run word for word through `bash tests/caw-work.sh run <work> -- <command>` on the version commit, which
+   records its pass of that commit.
+5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+   pass of `<sha>` for each command of the plan; then `developer` and `qa` to the version commit and its tags, in one
    atomic push; then the closing check.
 
 ## /caw-promote main
@@ -84,16 +87,19 @@ production yet, `vX.Y.Z`.
    in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
    failed stops the production, and they stay in `qa`.
 3. One commit `chore(release): <tags>`, the only commit over the candidate.
-4. The full proof the plan names: `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
+4. The full proof the plan names (each through `bash tests/caw-work.sh run <work> -- <command>`, which records its
+   pass of the version commit): `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
    installation for the product, `tests/check.sh --part maintenance --all --base <last vmX.Y.Z>` for the maintenance
    (both changed: `tests/check.sh --all`, translations included). A root `CHANGELOG.md` that only records a product
    publication is a document: the document proof judges it (step 6). Then the review fixtures
    (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
    judged at its expected level is a warning of the production.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
-   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then `/caw-promote main` again. The
-   warnings go to the numbered warnings board, each answered `fix`, `request` or `accept`.
-6. `bash tests/caw-work.sh promote main <work> <sha>`: first the document proof, the documents `main` gets, of the
+   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
+   `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
+   `accept`.
+6. `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
+   pass of `<sha>` for each command of the plan (step 4); then the document proof, the documents `main` gets, of the
    product and of the root alike (each in its place, no reference from it or to it broken:
    `workspace/scripts/flow-docs.py check`; each to its standard: `workspace/scripts/validate.sh --only markdown`; a
    document `main` already holds is not judged again), a finding stops it with

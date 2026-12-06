@@ -584,3 +584,39 @@ test_production_never_reuses_evidence_of_another_cycle() {
   eq "the dependency ran again once fixed" 2 "$(grep -c '^billing-sdk ' "$log")"
   has "promotion done"
 }
+
+# W-14 of git-flow part 2, the cycle marker alone: a passed suite logged before the "production done" of an earlier
+# cycle, under the very key the current cycle computes (the same code, dependencies, command and composition), is
+# never reused: the suite runs again.
+test_production_cycle_end_forgets_evidence_of_the_same_key() {
+  prod_fixture
+  local log="$BASE/suites.$CURRENT.log" flow="$R/tmp/work/merges/acme--billing-api/promote-main.log"
+  promote_order main
+  prod_all
+  rc_is 0
+  prod_push billing-sdk developer backoff.txt "- Backs off between retries." >/dev/null
+  prod_qa billing-sdk --untested billing-sdk
+  promote main --plan acme
+  promote_order main
+  rm -f "$log"
+  promote main acme --test "$(prod_suite billing-sdk fail)" --test "$(prod_suite acme/billing-api)" --untested acme
+  rc_is 1
+  eq "cycle 2: the dependent's suite ran and passed" 1 "$(grep -c '^acme/billing-api ' "$log")"
+  # The passed evidence of cycle 2, with its key, moved before the line that ended cycle 1.
+  python3 - "$flow" <<'PY'
+import sys
+path = sys.argv[1]
+lines = open(path, encoding='utf-8').read().splitlines(keepends=True)
+passed = max(i for i, line in enumerate(lines) if line.split('\t')[1:3] == ['proved', 'done'])
+moved = lines.pop(passed)
+end = max(i for i, line in enumerate(lines) if line.split('\t')[1:3] == ['production', 'done'])
+lines.insert(end, moved)
+open(path, 'w', encoding='utf-8').writelines(lines)
+PY
+  check "the evidence of the same key seeded in the earlier cycle" $?
+  promote main acme --test "$(prod_suite billing-sdk)" --test "$(prod_suite acme/billing-api)" --untested acme
+  rc_is 0
+  hasnt "(the same code, dependencies, command and composition)"
+  eq "the same key from an earlier cycle: the suite ran again" 2 "$(grep -c '^acme/billing-api ' "$log")"
+  has "promotion done"
+}

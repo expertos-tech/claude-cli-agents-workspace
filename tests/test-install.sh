@@ -11,7 +11,8 @@ Usage: bash tests/test-install.sh [--help]
 
 Builds tmp/test-install/<timestamp>/ (git-ignored):
   remote.git/   a bare repository holding one commit: the current tree, committed and working changes, without the
-                git-ignored files; tagged v<workspace/VERSION>
+                git-ignored files; tagged v<workspace/VERSION>; and a later commit of the same tree tagged vm9.9.9 and
+                v9.9.9-rc.1, which the installation must ignore
   home/, xdg/   the HOME and XDG_DATA_HOME of the installation (the data folder is xdg/claude-cli-agents-workspace)
   workspace/    the workspace the installer creates (AIWP_WORKSPACE, no terminal), with a local custom/ skeleton
 Then checks: no .git at the workspace root; core files 444, executables 555, core folders 555; the writable folders
@@ -49,6 +50,12 @@ git init -q --bare "$dir/remote.git"
 git -C "$repo" push -q "$dir/remote.git" "$commit:refs/heads/main"
 git --git-dir="$dir/remote.git" tag "v$version" "$commit"
 echo "snapshot: $commit tagged v$version"
+# Tags higher than the version that the installer must never take: the maintenance's series (vmX.Y.Z) and a product
+# candidate (vX.Y.Z-rc.N), on a later commit of the same tree, made in the throwaway remote itself.
+decoy="$(git --git-dir="$dir/remote.git" -c user.name=test-install -c user.email= commit-tree "$tree" -p "$commit" -m "a later commit of other tags")"
+git --git-dir="$dir/remote.git" tag "vm9.9.9" "$decoy"
+git --git-dir="$dir/remote.git" tag "v9.9.9-rc.1" "$decoy"
+echo "decoys: $decoy tagged vm9.9.9 and v9.9.9-rc.1"
 
 ws="$dir/workspace"
 export HOME="$dir/home" XDG_DATA_HOME="$dir/xdg" AIWP_REPO_URL="$dir/remote.git" AIWP_WORKSPACE="$ws"
@@ -73,6 +80,8 @@ check() {
 }
 
 [ "$(git -C "$data" describe --tags --exact-match HEAD)" = "v$version" ]; check "data folder at v$version" $?
+[ "$(git -C "$data" rev-parse HEAD)" = "$commit" ]
+check "the installation ignores the higher tags vm9.9.9 and v9.9.9-rc.1 (another series, a candidate)" $?
 [ -L "$HOME/.local/bin/aiwp" ]; check "aiwp linked in ~/.local/bin" $?
 [ ! -e "$ws/.git" ]; check "no .git at the workspace root" $?
 python3 -I -c 'import json, sys; sys.exit(0 if [w["path"] for w in json.load(open(sys.argv[1]))["workspaces"]] == [sys.argv[2]] else 1)' \
