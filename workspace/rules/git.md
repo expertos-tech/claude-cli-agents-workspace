@@ -65,13 +65,13 @@ Closing a wave, in this order:
 1. Checkpoint of the work: commit in each clone what the session changed ("Commits"). The clone pushes it; `bash scripts/aiwp-cmds.sh status` shows `not-pushed=0`. A push that fails goes to the board; never force it.
 2. Warnings board, only when the wave gathered warnings (`rules/security.md` "Warnings"): the board below, numbered, the last thing of the reply. Then stop, with no closing board, until the human has decided every warning; the board stays until then, with or without a person watching (the human runs `/merge` afterwards in any case). An answer that misses a warning or is unclear: the board again with only those. The answers:
    - `fix`: done now, in the clone; the tests of what changed run again; committed and pushed as in step 1.
-   - `request`: a `ready` request in `custom/requests/`, adjustment size of `templates/request.md`, with the warning as its source; committed in step 4.
+   - `request`: a `ready` request in `custom/requests/to-do/`, adjustment size of `templates/request.md`, with the warning as its source, recorded in the index (`index add request <name> ready=true ...`, `rules/index.md`); committed in step 4.
    - `accept`: the risk is kept. It is an authorization: `/merge` gives it to the review and never reports it again.
-3. Resume point. Work left in the plan: append to the request, after a `---`, `## Stopped — <yyyy-mm-dd>`: where the work stopped (the work folder, the clone, its branch and the sha of step 1), the decisions taken (those of the warnings board included), the pending items, and the next steps with their effort ("Steps and effort"). The request stays in `custom/requests/doing/`, where `/request` moved it: the next `/request <name>` finds it there and resumes. A loose request already has its file in `doing/` (`AGENTS.md` "Where work happens"). Another one typed in the conversation, or `tmp/request.md`, is first written in `custom/requests/` as `<yyyy-mm-dd>-<kebab-slug>.md` (never overwriting: `-2`, `-3`), with a "Requested" section, and stays there. Nothing left: nothing appended; `/merge` records the delivery ("Requests").
-4. Checkpoint of `custom/`: commit by path only this session's files there (both paths of a move), then push. Other sessions' files stay out.
+3. Resume point. Work left in the plan: append to the request, after a `---`, `## Stopped — <yyyy-mm-dd>`: where the work stopped (the work folder, the clone, its branch and the sha of step 1), the decisions taken (those of the warnings board included), the pending items, and the next steps with their effort ("Steps and effort"). The request stays in `doing`, where `/request` moved it: the next `/request <name>` finds it through the index and resumes at its first step not `done`. A loose request already has its file in `doing/` (`AGENTS.md` "Where work happens"). Another one typed in the conversation, or `tmp/request.md`, is first written in `custom/requests/to-do/` as `<yyyy-mm-dd>-<kebab-slug>.md` (never a name the index has: `-2`, `-3`), with a "Requested" section, recorded with `index add request <name>`, and stays there. Nothing left: nothing appended; `/merge` records the delivery ("Requests").
+4. Checkpoint of `custom/`: commit by path only this session's files there (both paths of a move; `requests/index.json` when the wave recorded its steps in it), then push. Other sessions' files stay out.
 5. Closing board, the last thing of the reply: it is the delivery report. Its labels stay as below; the values are in the language of the conversation. Its `Warnings:` line lists the decision of each warning of step 2. Then stop: the next wave starts in a new session, from the request.
 
-The closing board, the summary of `/merge` and any "next request" line never offer a request of `custom/requests/doing/` as one to run: it is in progress in another work, and they name it `<file>.md in progress: <work>` (`bash scripts/aiwp-cmds.sh status` gives the work), the words `in progress:` in English like the labels, with no `/request` command. The one exception is this wave's own request with steps left: its next step runs with `/request <file>.md`, which resumes it.
+The closing board, the summary of `/merge` and any "next request" line never offer a request in `doing` (its status in the index, `rules/index.md`) as one to run: it is in progress in another work, and they name it `<file>.md in progress: <work>` (`bash scripts/aiwp-cmds.sh status` gives the work), the words `in progress:` in English like the labels, with no `/request` command. The one exception is this wave's own request with steps left: its next step runs with `/request <file>.md`, which resumes it.
 
 The warnings board looks like the closing board, so it stands out. Its labels stay as below; the values are in the language of the conversation, each warning in the format of `rules/security.md` "Warnings":
 
@@ -99,7 +99,7 @@ Test:       <one item per acceptance criterion: what to do on the copy and what 
 Left:       <next steps, with effort | nothing: the plan is over>
 Pending:    <refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Request:    custom/requests/<file>.md | none
+Request:    custom/requests/<status>/<file>.md | none
 ➜ Approved: /merge   Not approved: bash scripts/aiwp-cmds.sh close <work> --discard
 ➜ You can clear the context and start a new session[: /request <file>.md][; <file>.md in progress: <work>]
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
@@ -107,19 +107,21 @@ Request:    custom/requests/<file>.md | none
 
 ## Requests
 
-A request goes through four folders of `custom/requests/`, one per state of its work:
+The requests and plans of `custom/` are indexed: what exists, its status, its project (`focus`), its order and the state of its steps are asked of the index script, never read from a folder listing, a table or a header line (`rules/index.md`). A request goes through these folders of `custom/requests/`, one per state of its work:
 
 | Folder | State | Moved by |
 | --- | --- | --- |
-| `custom/requests/` | Pending: `idea` (decisions open) or `ready` | `/new-request`, the human, a review finding; `bash scripts/aiwp-cmds.sh close <work> --discard` puts one back |
+| `custom/requests/to-do/` | Pending: `ready` true, or false for an idea with decisions open | `/new-request`, a review finding (recorded with `index add`); `bash scripts/aiwp-cmds.sh close <work> --discard` puts one back |
 | `custom/requests/doing/` | In progress: its work is open in `tmp/work/<work>/`, from the open of its clone until `/merge` | `/request`, through `bash scripts/aiwp-cmds.sh open ... --request <file>`, right after the clones open |
 | `custom/requests/qa/<project>/` | Integrated, not in production: on `developer`, then in homologation once `/promote qa` (or `/bugfix qa`) published it | `/merge`, after phase 2; `/bugfix qa`, once its fix is published |
 | `custom/requests/done/<project>/` | In production | `/promote main`, once every candidate it was published in is in production; `/bugfix main`, once its fix is published |
 
-- A request moves once, to `doing/`, when its clone opens, and never again while its waves run: a wave that stops leaves it there, and `/merge` takes it from there (or from `custom/requests/`, for one that never went through `doing/`) to `qa/<project>/`. `doing/` is one flat folder (the `**Project:**` line names the project). `tmp/request.md` and a request typed in the conversation never go to `doing/`. `<project>` is the top folder of `projects/` holding the source (`rules/rules.md` "Workspace projects"; `python3 -I scripts/flow-projects.py --help`); a request that touched several projects gets one copy per project.
+- A request moves once, to `doing/`, when its clone opens, and never again while its waves run: a wave that stops leaves it there, and `/merge` takes it from there (or from `to-do/`, for one that never went through `doing/`) to `qa/<project>/`. `doing/` is one flat folder (the entry's `focus` names the project).
+- `/request` runs a request from the index: it resumes at its first step not `done`, records the start and the end of each step and each effort raise (`index set <name> --step <id> status=doing|done`, `effort=<level>`: `history` keeps each with its time), committed with the wave's checkpoint of `custom/` ("Waves" step 4); it refuses a request whose `required` predecessor is still pending, naming it, and runs one out of its `suggested` order with a one-line warning (`index eligible <name>`).
+- A request in `to-do` or a plan in `planning` is dropped, asking nothing, by `/request --drop` or `/draft-prompt --drop` (`bash scripts/aiwp-cmds.sh drop <name> [--reason <text>] [--by <name>]`): the file and its entry go to `custom/archive/dropped/` in a commit of the move alone, then the reason, the substitute and the references moved to it in a second commit right after; a request whose clone is open, one in `doing`, `dev`, `qa` or `main`, and a plan `promoted` are refused with the reason. `/archive` moves the requests in `main` and the plans `promoted` for more than 7 days (`--days N`) to `custom/archive/`, in one commit, only when the person asks. Nothing in `custom/archive/` is read unless the person asks. `tmp/request.md` and a request typed in the conversation never go to `doing/`. `<project>` is the top folder of `projects/` holding the source (`rules/rules.md` "Workspace projects"; `python3 -I scripts/flow-projects.py --help`); a request that touched several projects gets one copy per project.
 - At each merge into `developer`, `/merge` appends to the request, after a `---`, `## Execution — <yyyy-mm-dd>, merged into developer at <sha>`: what was done by step with the commits, the decisions taken while running, the deviations from the request, the status of each acceptance criterion (proven: how; pending: what is missing; failed: why), the checks, the decision of each warning (of the waves' boards and of the merge's: `W-1 accept`, `W-2 fix in <sha>`, `W-3 request <file>`), and what is left. A request with no file gets one in `qa/<project>/` with a "Requested" section that sums up what the human asked.
 - `/promote qa` appends `Published in qa <tag>` to each request of `qa/<project>/` that has none (the root repo's tag, else each repo's `<repo> <tag>`): the candidate it entered homologation with. `/promote main` reviews against every request it covers (those whose `Published in qa` tags are all in production), records in its "Execution" block the status of each acceptance criterion (proven: how; pending: what is missing; failed: why), and moves it to `done/<project>/`.
-- There is no backlog: an idea is a pending request in state `idea`, in the adjustment size of `templates/request.md`. A warning becomes a `ready` request when the human answers `request` in a warnings board ("Waves"), of a wave or of `/merge`.
+- There is no backlog: an idea is a request in `to-do` with `ready` false, in the adjustment size of `templates/request.md`. A warning becomes a `ready` request when the human answers `request` in a warnings board ("Waves"), of a wave or of `/merge`.
 - Commit and push of `custom/` by path, as in "Authorization".
 
 ## Commits
@@ -141,7 +143,7 @@ A request goes through four folders of `custom/requests/`, one per state of its 
 ```
 
 - Types: `feat`, `fix`, `docs`, `refactor`, `test`, `chore`, `perf`, `build`, `ci`. Breaking change: `!` after the scope and a `BREAKING CHANGE:` footer.
-- Workspace scopes: `ai` (`AGENTS.md`, `rules/`), `agents`, `skills`, `scripts`, `docker`, `docs`, `decisions`, `projects`, or the item name under `tools/`. Custom layer scopes: `requests`, `plans`, `docs`, `rules`, `projects`, or the POC name under `custom/pocs/`. Project scopes: the module name; `docs`, `infra`, `deps`.
+- Workspace scopes: `ai` (`AGENTS.md`, `rules/`), `agents`, `skills`, `scripts`, `docker`, `docs`, `decisions`, `projects`, or the item name under `tools/`. Custom layer scopes: `requests`, `plans`, `archive`, `docs`, `rules`, `projects`, or the POC name under `custom/pocs/`. Project scopes: the module name; `docs`, `infra`, `deps`.
 
 ## Return points
 

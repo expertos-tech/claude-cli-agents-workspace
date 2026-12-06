@@ -1,13 +1,13 @@
 ---
 name: new-request
-description: "Turn the user's loose ideas, or a plan of /draft-prompt, into a functional request (templates/request.md format), asking only the doubts with no best alternative and listing the rest as assumed decisions; saved to custom/requests/to-do/ with its entry in the index, for /request, with a summary on screen. Use only when the user asks."
-argument-hint: "[ideas | plan | path]"
+description: "Turn the user's loose ideas, or a plan of /draft-prompt, into a functional request (templates/request.md format), asking only the doubts with no best alternative and listing the rest as assumed decisions; saved to custom/requests/to-do/ with its entry in the index, for /request, with a summary on screen; --status lists what exists (--doing, --open, --done, --archive <days>). Use only when the user asks."
+argument-hint: "[ideas | plan | path] | --status [--doing | --open | --done | --archive <days>]"
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: high
 ---
 
-Arguments: `$ARGUMENTS`. The user's ideas as free text, the path of a file holding them, or a plan of `/draft-prompt` (`custom/plans/planning/<file>`, or its name: `bash scripts/aiwp-cmds.sh index show plan:<name>` gives its path); a plan is never required. Empty: ask for the ideas in one line and stop.
+Arguments: `$ARGUMENTS`. Starting with `--status`: "Status" below, and nothing else. Otherwise the user's ideas as free text, the path of a file holding them, or a plan of `/draft-prompt` (`custom/plans/planning/<file>`, or its name: `bash scripts/aiwp-cmds.sh index show plan:<name>` gives its path); a plan is never required. Empty: ask for the ideas in one line and stop.
 
 1. Read `rules/request-writing.md` in full and follow everything below its `<!-- paste below -->` marker as this command's procedure: ideas or a file are organized first by its "Organize", and a plan follows its own final guidance ("Flow" step 1). Never implement, design how it is built, or delegate here.
 2. Delivery: the request carries, right below its title, the line `**Session:** rq-<a>-<b> | rq-<c>-<d>` with two suggestions for the name of the session that runs it, and no `**Project:**` or `**State:**` line (`rules/request-writing.md` "Request format"). Always save to `custom/requests/to-do/<yyyy-mm-dd>-<kebab-slug>.md` of the root checkout, never of a clone, per that file's "Delivery"; then record it in the index by that file's "Index": `bash scripts/aiwp-cmds.sh index add request <name> <field>=<value>...` with `summary`, `keywords`, `focus`, `criticality`, `priority` (proposed from the criticality), `type`, `ready`, `round`, `after` and `notWith` (the order `required` or `suggested` asked; the reason of a `required` written in the request, "Depends on"), `plan` and `steps`; from a plan, `bash scripts/aiwp-cmds.sh index move <plan> promoted --request <name>`. Model and effort of each step: `claude-opus-5-5`, `medium`, unless the person confirmed a proposal ("Effort": every proposal, with its one-line reason, in one question in the decision format; nothing saved or recorded before the answer; `claude-haiku-5-5` never for a step with code; never Fable). `bash scripts/aiwp-cmds.sh index check` passes before the summary. The first delivery shows the summary of "Delivery", never the whole request unless the user asks for it; later changes follow that file's "Flow" step 11, and a field that changed is written with `index set <name> <field>=<value>`.
@@ -16,3 +16,20 @@ Arguments: `$ARGUMENTS`. The user's ideas as free text, the path of a file holdi
 4. The user's replies to the questions and improvements continue this command until delivery or cancel; they are not new requests.
 5. Never run the request. The summary ends with the line to run it: `➜ Run: /request <file>.md`.
 6. Reply in the person's language (the Claude Code setting `language`, else the language of the conversation): the questions, the improvements and the summary are in it. The request is saved in English; a plan keeps its own language. The summary names the file once, with the language it was saved in.
+
+## Status
+
+`/new-request --status [--doing | --open | --done | --archive <days>]`: what exists, read only through the index script (`rules/index.md`). It opens no clone, writes, moves, commits and pushes nothing, and asks nothing. Every datum says where it comes from, in brackets (`[index next]`, `[index list]`, `[index progress]`, `[aiwp-cmds.sh status]`, `[git]`).
+
+| Call | Shows | Asked of |
+| --- | --- | --- |
+| `--status` | The requests in `to-do`, by group (`focus`; none: `-`), in the order of `next`, the first of each group marked `next`; then the ones of the group `next` leaves out, each with why | `bash scripts/aiwp-cmds.sh index next --all`, `index list --status to-do`, `index eligible <name>` for each one left out |
+| `--doing` | The requests in `doing`: `summary`, `branch`, the work and its clones, the current step and the percent | `index list --status doing --json`; the `tmp/work/<work>  request=...` lines of `bash scripts/aiwp-cmds.sh status`; `index progress <name>` |
+| `--open` | `to-do` and `doing`, by group | `index list --status to-do,doing --json` |
+| `--done` | `dev`, `qa` and `main`, one block each (delivered, not archived yet), with the tag of each repository of its `repos` | `index list --status dev,qa,main --json`; per `repos` entry, the oldest tag holding its sha: `git --no-optional-locks -C projects/<repo> tag --contains <sha> --sort=creatordate`, the first line (no tag yet: `no tag`; no `repos`: `no sha recorded`) |
+| `--archive <days>` | Only the archive: what was archived or dropped in the last `<days>` days (its `since`), with `reason` and `by` of a drop | `index list --archive --status archived,dropped --json` |
+
+- Each list ends with one line counting the other statuses, requests and plans, without their items (`index list --json`, counted by `kind` and `status`, the archive left out).
+- A request in `doing` is never offered to run: it is shown as `<name> in progress: <work>` (no work records it: `<name> in progress: no open work`), with no `/request` command. A request of `to-do` that `next` gives may end with `➜ Run: /request <name>`.
+- `--archive` with no days, or days that are not a whole number: refused in one line, saying the days are needed; the whole archive is never listed. It is the one way a skill reads the archive, and only because the person asked.
+- Two views at once, or an unknown option: say the calls above in one line and stop.
