@@ -1,10 +1,8 @@
 # Functional request: plans and requests on a work branch
 
-**Project:** claude-cli-agents-workspace
-
 This prompt is a development environment; our only concern is the security of the data.
 
-**State:** ready. **Where it runs:** a work clone of this repository; it changes the maintenance (`.claude/skills/`,
+**Where it runs:** a work clone of this repository; it changes the maintenance (`.claude/skills/`,
 `.claude/rules/`, `CLAUDE.md`) and the product (`workspace/rules/skills/`, `workspace/rules/`). Design:
 `maintainers/plans/plans-and-requests-branch.md` (decisions D-1 to D-6). Source: the owner, 2026-12-04.
 
