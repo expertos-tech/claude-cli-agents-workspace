@@ -72,16 +72,19 @@ fetched whole, findings or not, then one commit adds what the selection has beyo
 or when its objects are not whole, one commit "import from the older workspace", and the plan says why. A history's
 findings (a .env, a key or a credential file a commit held, and what gitleaks finds in its commits; file, commit and
 rule, never the value) are named in the project's pending-work request. A POC or a tool taken: custom/pocs/<name> or
-custom/tools/<name>, with its row in the custom layer's index (as scripts/init-repo.sh writes it), never a repository
-of its own: when its source is a repository whose objects are whole, its HEAD's history enters the custom layer's
-repository under that folder (git subtree add from a temporary clone under tmp/); a history with findings goes to the
-local ref refs/imports/<kind>/<name>/HEAD of custom/ instead, which no branch push carries, and its files come in the
-import's commit; otherwise its files alone. Every other ref of that repository (its branches, tags, stash entries and
-the heads of its worktrees) goes to local refs under refs/imports/<kind>/<name>/ of custom/, which no branch push
-carries; its git folder is copied whole to projects/.imported/.custom/<pocs|tools>/<name>.git, its worktrees and work
-clones beside it with their uncommitted work (a work clone standing alone like a project's), and the branches of its
-work clones not in it to local refs under refs/imports/<kind>/<name>/clones/<clone>/ of custom/. Its working tree is
-copied as it is (no .git); the temporary clones are removed after.
+custom/tools/<name>, with its row in the custom layer's index (as scripts/init-repo.sh writes it), first brought into
+the custom layer's repository and, after the import's commit, made a repository of its own that custom/ ignores
+(scripts/custom-repos.sh apply: its history in custom/ taken into it, what custom/ left uncommitted there, .env files
+included, listed in its .git/info/exclude, never committed): when its source is a repository whose objects are whole,
+its HEAD's history enters the custom layer's repository under that folder (git subtree add from a temporary clone
+under tmp/); a history with findings goes to the local ref refs/imports/<kind>/<name>/HEAD of custom/ instead, which no
+branch push carries, and its files come in the import's commit; otherwise its files alone. Every other ref of that
+repository (its branches, tags, stash entries and the heads of its worktrees) goes to local refs under
+refs/imports/<kind>/<name>/ of custom/, which no branch push carries; its git folder is copied whole to
+projects/.imported/.custom/<pocs|tools>/<name>.git, its worktrees and work clones beside it with their uncommitted work
+(a work clone standing alone like a project's), and the branches of its work clones not in it to local refs under
+refs/imports/<kind>/<name>/clones/<clone>/ of custom/. Its working tree is copied as it is (no .git); the temporary
+clones are removed after.
 Detection is by names only, nothing opened: .git, node_modules, .venv and the build and data folders dist, build,
 .data, target, coverage hold no code. Every folder of the older workspace ends in one bucket of the plan: brought
 (with its kind), the older workspace's own (its instructions, scripts/, backlog folders, data, its worktrees and
@@ -3150,8 +3153,10 @@ def render_plan(root, state, path, model):
         'The candidates the rounds (POCs, then tools, then projects) or an adjustment took, each with where it goes '
         'and how its history comes: the folders with no repository of their own, and the repositories outside the '
         'projects folder taken as a POC or a tool (one taken as a project is under "Projects"). A project gets a new '
-        'local repository, branch `main`, no remote; a POC or a tool never holds a repository of its own, the custom '
-        "layer's is its repository, and gets its row in the index of `custom/pocs/` or `custom/tools/`. Each folder "
+        "local repository, branch `main`, no remote; a POC or a tool comes into the custom layer's repository, gets "
+        "its row in the index of `custom/pocs/` or `custom/tools/`, and after the import's commit becomes a "
+        'repository of its own that custom/ ignores (`scripts/custom-repos.sh apply`: its history in custom/ taken '
+        'into it, what custom/ left uncommitted there listed in its `.git/info/exclude`). Each folder '
         'is copied whole, as it is (every file, `.env`, keys, ignored files and build folders included). Only its '
         "selection is committed: the files the older workspace's repository (a repository's own, for one) tracks "
         'there plus those it neither tracks nor ignores, every file when there is none, but a `.env`, a key, a '
@@ -3708,6 +3713,10 @@ def plan_steps(model):
     steps += [{'kind': 'pending', 'dest': where} for where in sorted(model['pending'])]
     steps += [{'kind': 'backlog', 'question': q['id']} for q in model['backlog']]
     steps.append({'kind': 'commit'})
+    # Last, each POC and tool brought becomes a repository of its own, ignored by custom/ (scripts/custom-repos.sh).
+    dests = sorted(where for _, (kind, where) in taken if kind != 'project')
+    if dests:
+        steps.append({'kind': 'repos', 'dests': dests})
     for item in steps:
         item.update(done=False, result='')
     return steps
@@ -3788,6 +3797,8 @@ def describe(item):
         return f'the refs of {item["path"]} into custom/, its git folder to {item["at"]}'
     if kind == 'files':
         return f'the files of {item["path"]} into {item["dest"]}'
+    if kind == 'repos':
+        return f'the POCs and tools as repositories of their own: {", ".join(item["dests"])}'
     return {'secrets': 'the secret scan of the backlog items kept', 'commit': 'the commit of custom/'}[kind]
 
 
@@ -5495,6 +5506,35 @@ class Apply:
             save(self.path, self.state)
             last = ((committed.stdout + committed.stderr).strip().splitlines() or ['git failed'])[-1]
             raise StepFailed(f'the commit of custom/ failed: {last}')
+        return result
+
+    def step_repos(self, item):
+        """Each POC and tool brought made a git repository of its own that custom/ ignores, by scripts/custom-repos.sh
+        apply (never its logic here): the history of its folder in custom/ taken into it, and what custom/ left
+        uncommitted there (.env, keys, the files gitleaks flags) listed in its .git/info/exclude, never committed. A
+        second run changes nothing; with no repository in custom/ the folders stay as they are. The state, this step
+        done, is committed by path after it, so custom/ is left clean."""
+        custom = custom_repo(self.root)
+        if custom is None:
+            return 'custom/ is no git repository: the POCs and tools stay folders of it'
+        made = run(['bash', 'scripts/custom-repos.sh', 'apply', *item['dests']], cwd=self.root)
+        if made.returncode != 0:
+            last = ((made.stderr + made.stdout).strip().splitlines() or [f'exit {made.returncode}'])[-1]
+            raise StepFailed(f'scripts/custom-repos.sh apply failed: {scrub(last)}')
+        result = f'{len(item["dests"])} repositories of their own, ignored by custom/; nothing pushed'
+        item.update(done=True, result=result, error=None)
+        save(self.path, self.state)
+        message = (
+            'docs(requests): record the POCs and tools of the import as repositories of their own\n\n'
+            f'- scripts/custom-repos.sh apply: {", ".join(item["dests"])}\n\n{MARK}\n'
+        )
+        committed = run(['git', '-C', custom, 'commit', '-q', '-F', '-', '--', os.path.relpath(self.path, custom)],
+                        stdin=message)  # fmt: skip
+        if committed.returncode != 0:
+            item.update(done=False, result='')
+            save(self.path, self.state)
+            last = ((committed.stdout + committed.stderr).strip().splitlines() or ['git failed'])[-1]
+            raise StepFailed(f'the commit of the state in custom/ failed: {scrub(last)}')
         return result
 
 

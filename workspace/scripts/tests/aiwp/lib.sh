@@ -97,6 +97,16 @@ publish_v2() {
   git --git-dir="$T/remote.git" fetch -q "$BASE/remote-v2.git" "refs/tags/v0.2.0:refs/tags/v0.2.0" "+refs/heads/main:refs/heads/main"
 }
 
+# Publishes on the test's remote a release candidate newer than every release, $1 (default v0.3.0-rc.1): a tag of the
+# git flow on a commit of its own above the newest tag, as /promote qa makes it (git-flow O-2).
+publish_rc() {
+  local tag="${1:-v0.3.0-rc.1}" base commit
+  base="$(git --git-dir="$T/remote.git" tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -t. -k1,1 -k2,2n -k3,3n | tail -n 1)"
+  commit="$(git --git-dir="$T/remote.git" -c user.name=fixture -c user.email= commit-tree "$base^{tree}" -p "$base^{commit}" -m "candidate $tag")"
+  git --git-dir="$T/remote.git" tag "$tag" "$commit"
+  git --git-dir="$T/remote.git" update-ref refs/heads/qa "$commit"
+}
+
 # Makes the cached release check a day old, so the next check asks the remote.
 age_cache() {
   local cache="$DATA/.git/aiwp/release-check"

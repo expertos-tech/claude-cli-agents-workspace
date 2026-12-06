@@ -82,6 +82,10 @@ The option goes before or after the folder, and wins over `AIWP_REF`. Such an in
 `aiwp update` moves it only to a release newer than its version, never to a newer commit of `developer`. Run the
 installer with `--developer` again to follow `developer`, or without it to go back to the newest release.
 
+The candidate in homologation lives on the branch `qa`, tagged `vX.Y.Z-rc.N` ([releases](releases.md)). The installer
+never takes a candidate by itself; to test one, name its tag in `AIWP_REF` (for example `AIWP_REF=v0.2.0-rc.1`), the
+same way as a branch.
+
 ### 2. Create another workspace
 
 ```bash

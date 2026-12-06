@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Prints whether each project of projects/ and each POC of custom/pocs/ is a workspace project, and of which version:
 # the marker on line 1 of its README.md against the workspace VERSION and migrations/; and, for a project, whether a
-# hotfix on main waits to be merged into developer. Read only: it never writes,
+# way down waits (a fix of main not in qa, or of qa not in developer). Read only: it never writes,
 # fetches or changes a checkout, so the UserPromptSubmit hook, aiwp-cmds.sh open, the gate and /normalize-projects can
 # all call it.
 # shellcheck source-path=SCRIPTDIR
@@ -29,21 +29,24 @@ States:
 <project>: a folder relative to projects/ (billing-api, acme/billing-web), projects/<path>, custom/pocs/<poc>,
 pocs/<poc>, or a bare name, matched against the last folder of every repo of projects/ and every POC (all matches
 are printed). No <project>: every repo of projects/, at any depth, a repo inside another one included
-(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps.
+(billing/billing-api, where billing/ is a repo too), and every POC that custom/pocs/.gitignore keeps (a POC that is a
+repository of its own, ignored by its line of custom/.gitignore, scripts/custom-repos.sh, included).
 
-Hotfix pending: a repo with main and developer whose main is not an ancestor of developer (a hotfix on main not
-merged into developer yet): /merge into developer and the release are refused until it is merged down. Read from the
-remote-tracking refs origin/main and origin/developer as they are (never fetched here); a branch with no tracking ref
-is read from the local branch.
+Way down pending: the permanent branches of a repo, in the chain main -> qa -> developer, each hold the one above
+it; a fix merged on main goes down to qa, and one merged on qa (or come down from main) to developer. Pending when,
+among the branches the repo has, an upper one is not an ancestor of the next lower one: main of qa, qa of developer
+(main of developer when the repo has no qa yet). Read from the remote-tracking refs origin/main, origin/qa and
+origin/developer as they are (never fetched here); a branch with no tracking ref is read from the local branch.
 
 Output, one line per project:
-  <path>: <state in words>; developer <exists|missing>; checkout on <branch>[; hotfix pending: main is not merged
-  into developer (merge it down before any /merge into developer or release)]
+  <path>: <state in words>; developer <exists|missing>; checkout on <branch>[; way down pending: <upper> is not
+  merged into <lower>[, ...] (the fix goes down the chain main -> qa -> developer)]
 --porcelain: tab-separated fields, for scripts:
-  kind name path state marker version pending source developer checkout hotfix
+  kind name path state marker version pending source developer checkout hotfix down
   (kind project|poc; marker and pending "-" when empty, pending comma-separated; source developer|main|folder|file;
-  developer yes|no and checkout <branch>|detached for a project, "-" for a POC; hotfix yes|no for a project with
-  main and developer, "-" otherwise and for a POC. New fields are only ever added at the end)
+  developer yes|no and checkout <branch>|detached for a project, "-" for a POC; hotfix always "-" (kept so the fields
+  after it keep their place; the way down is down); down yes|no for a project with at least two of main, qa and
+  developer, "-" otherwise and for a POC. New fields are only ever added at the end)
 
 Exit: 0 every project named was found (whatever its state); 1 a project not found, or VERSION unreadable; 2 usage.
 
@@ -136,13 +139,14 @@ is_own_repo() {
   return 1
 }
 
-# Prints one line for a state: path, kind, state, marker, pending, source, developer, checkout, hotfix.
+# Prints one line for a state: path, kind, state, marker, pending, source, developer, checkout, down (yes|no|-) and
+# the pairs of the chain whose way down is pending ("main:qa qa:developer").
 report() {
-  local path="$1" kind="$2" state="$3" marker="$4" pending="$5" source="$6" developer="$7" checkout="$8" hotfix="$9"
-  local words where
+  local path="$1" kind="$2" state="$3" marker="$4" pending="$5" source="$6" developer="$7" checkout="$8" down="$9"
+  local pairs="${10:-}" words where pair down_words=""
   if [ "$porcelain" -eq 1 ]; then
-    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "${path##*/}" "$path" "$state" "${marker:--}" \
-      "$version" "${pending:--}" "$source" "$developer" "$checkout" "$hotfix"
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$kind" "${path##*/}" "$path" "$state" "${marker:--}" \
+      "$version" "${pending:--}" "$source" "$developer" "$checkout" - "$down"
     return 0
   fi
   case "$source" in
@@ -160,8 +164,10 @@ report() {
   if [ "$kind" = project ]; then
     if [ "$developer" = yes ]; then words="$words; developer exists"; else words="$words; developer missing"; fi
     words="$words; checkout on $checkout"
-    [ "$hotfix" != yes ] ||
-      words="$words; hotfix pending: main is not merged into developer (merge it down before any /merge into developer or release)"
+    if [ "$down" = yes ]; then
+      for pair in $pairs; do down_words="${down_words:+$down_words, }${pair%%:*} is not merged into ${pair#*:}"; done
+      words="$words; way down pending: $down_words (the fix goes down the chain main -> qa -> developer)"
+    fi
   fi
   printf '%s: %s\n' "$path" "$words"
 }
@@ -191,33 +197,46 @@ judged_ref() {
   done
 }
 
-# Prints yes when main is not an ancestor of developer (a hotfix waits to be merged down), no when it is, - when the
-# repo lacks one of them or git cannot tell. Read only: the refs as they are, never fetched.
-hotfix_of() {
-  local repo="$1" m d rc=0
-  m="$(judged_ref "$repo" main)"
-  d="$(judged_ref "$repo" developer)"
-  if [ -z "$m" ] || [ -z "$d" ]; then
+# Prints the way down of a repo: "-" when it has fewer than two of main, qa and developer, or git cannot tell; "no"
+# when each of them it has is an ancestor of the next lower one in the chain main -> qa -> developer; else "yes"
+# followed by each pair whose way down is pending ("yes main:qa qa:developer"). Read only: the refs as they are,
+# never fetched.
+down_of() {
+  local repo="$1" branch ref out="" rc i names=() refs=()
+  for branch in main qa developer; do
+    ref="$(judged_ref "$repo" "$branch")"
+    [ -n "$ref" ] || continue
+    names+=("$branch")
+    refs+=("$ref")
+  done
+  if [ "${#refs[@]}" -lt 2 ]; then
     echo -
     return 0
   fi
-  git --no-optional-locks -C "$repo" merge-base --is-ancestor "$m" "$d" 2>/dev/null || rc=$?
-  case "$rc" in
-    0) echo no ;;
-    1) echo yes ;;
-    *) echo - ;;
-  esac
+  for ((i = 0; i + 1 < ${#refs[@]}; i++)); do
+    rc=0
+    git --no-optional-locks -C "$repo" merge-base --is-ancestor "${refs[i]}" "${refs[i + 1]}" 2>/dev/null || rc=$?
+    case "$rc" in
+      0) ;;
+      1) out="$out ${names[i]}:${names[i + 1]}" ;;
+      *) echo -; return 0 ;;
+    esac
+  done
+  if [ -n "$out" ]; then echo "yes$out"; else echo no; fi
 }
 
 # Reports a repo of projects/ given relative to projects/.
 project_state() {
-  local rel="$1" repo="$root/projects/$1" g developer=no checkout source marker="" state pending="" hotfix
+  local rel="$1" repo="$root/projects/$1" g developer=no checkout source marker="" state pending="" down pairs
   g=(git --no-optional-locks -C "$repo")
   git -C "$repo" rev-parse -q --verify refs/heads/developer >/dev/null 2>&1 && developer=yes
   checkout="$("${g[@]}" symbolic-ref -q --short HEAD 2>/dev/null || echo detached)"
-  hotfix="$(hotfix_of "$repo")"
+  down="$(down_of "$repo")"
+  pairs=""
+  case "$down" in yes*) pairs="${down#yes}" ;; esac
+  down="${down%% *}"
   if is_own_repo "$repo"; then
-    report "projects/$rel" project workspace "" "" - "$developer" "$checkout" "$hotfix"
+    report "projects/$rel" project workspace "" "" - "$developer" "$checkout" "$down" "$pairs"
     return 0
   fi
   if [ "$developer" = yes ]; then
@@ -234,7 +253,7 @@ project_state() {
   fi
   state="$(state_of "$marker")"
   [ "$state" != outdated ] || pending="$(pending_for "$marker")"
-  report "projects/$rel" project "$state" "$marker" "$pending" "$source" "$developer" "$checkout" "$hotfix"
+  report "projects/$rel" project "$state" "$marker" "$pending" "$source" "$developer" "$checkout" "$down" "$pairs"
 }
 
 # Reports a POC folder of custom/pocs/.
@@ -246,14 +265,15 @@ poc_state() {
   report "custom/pocs/$name" poc "$state" "$marker" "$pending" file - - -
 }
 
-# Prints the POC folders of custom/pocs/ the custom layer keeps (an ignored one is outside the workspace).
+# Prints the POC folders of custom/pocs/ the custom layer keeps (an ignored one is outside the workspace; a repository of
+# its own, ignored by its line of custom/.gitignore, is inside: custom_item_outside).
 poc_names() {
   local d name
   for d in "$root/custom/pocs"/*/; do
     d="${d%/}"
     [ -d "$d" ] && [ ! -L "$d" ] || continue
     name="${d##*/}"
-    git -C "$root/custom" check-ignore -q -- "pocs/$name/" 2>/dev/null && continue
+    custom_item_outside "$root" pocs "$name" && continue
     printf '%s\n' "$name"
   done
 }
@@ -275,7 +295,7 @@ report_arg() {
       name="${arg#custom/}"
       name="${name#pocs/}"
       if [[ "$name" != */* ]] && [ -d "$root/custom/pocs/$name" ]; then
-        if git -C "$root/custom" check-ignore -q -- "pocs/$name/" 2>/dev/null; then
+        if custom_item_outside "$root" pocs "$name"; then
           echo "error: $1 is ignored by the custom layer (custom/pocs/.gitignore): outside this workspace" >&2
           return 1
         fi
@@ -299,7 +319,7 @@ report_arg() {
       project_state "$rel"
       found=1
     done < <(projects_repos "$root")
-    if [ -d "$root/custom/pocs/$arg" ] && ! git -C "$root/custom" check-ignore -q -- "pocs/$arg/" 2>/dev/null; then
+    if [ -d "$root/custom/pocs/$arg" ] && ! custom_item_outside "$root" pocs "$arg"; then
       poc_state "$arg"
       found=1
     fi

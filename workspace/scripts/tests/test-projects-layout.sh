@@ -4,6 +4,7 @@
 set -euo pipefail
 
 export LC_ALL=C GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 
 # Prints the command reference.
@@ -11,7 +12,8 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/tests/test-projects-layout.sh [--help]
 
-Tests repo folders at any depth of projects/, repos inside repos included, in init-repo.sh (and the marker it writes), history.sh
+Tests repo folders at any depth of projects/, repos inside repos included, in init-repo.sh (the marker it writes, a POC
+or a tool as a repo of its own through custom-repos.sh), history.sh
 and scripts/lib/projects.sh, in a throwaway root copy. Exit codes: 0 all passed; 1 a test failed; 2 usage error.
 USAGE
 }
@@ -34,13 +36,15 @@ OUT=""
 new_root() {
   R="$tmp/root.$1"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tools"
-  cp "$real_scripts/init-repo.sh" "$real_scripts/history.sh" "$R/scripts/"
+  cp "$real_scripts/init-repo.sh" "$real_scripts/history.sh" "$real_scripts/custom-repos.sh" "$R/scripts/"
   printf '0.1.0\n' >"$R/VERSION"
   cp "$real_scripts/lib/projects.sh" "$R/scripts/lib/"
   mkdir -p "$R/custom"
   printf '# Projects\n\n| Project | A | B |\n| --- | --- | --- |\n' >"$R/custom/projects.md"
-  # As in an installed workspace: no repo at the root; custom/ is a repo of its own.
-  git -C "$R/custom" init -q
+  # As in an installed workspace: no repo at the root; custom/ is a repo of its own, on main with a first commit.
+  git -C "$R/custom" init -q -b main
+  git -C "$R/custom" add projects.md
+  git -C "$R/custom" commit -q -m "chore: the custom layer"
 }
 
 # Runs a script of the current root, capturing exit code (RC) and output (OUT).
@@ -126,6 +130,27 @@ test_init_one_level() {
   expect "poc" 0 "created: custom/pocs/pc/README.md"
   expect_path "poc folder in the custom layer" yes custom/pocs/pc/README.md
   expect_path "no poc in tools" no tools/pc
+  # W-12 of git-flow: a POC and a tool are repos of their own (custom-repos.sh apply): main with a first commit,
+  # ignored by custom/ through their line, committed by path.
+  expect "poc, a repo of its own" 0 "converted: custom/pocs/pc"
+  local item
+  for item in pocs/pc tools/tl; do
+    expect_path "$item: its own repo" yes "custom/$item/.git"
+    expect_same "$item: on main" main "$(git -C "$R/custom/$item" symbolic-ref --short HEAD)"
+    expect_same "$item: one first commit" 1 "$(git -C "$R/custom/$item" rev-list --count HEAD)"
+    expect_same "$item: its files committed" "" "$(git -C "$R/custom/$item" status --porcelain)"
+    expect_same "$item: its line committed in custom/" "/$item/" "$(git -C "$R/custom" show HEAD:.gitignore | grep -xF "/$item/")"
+    expect_same "$item: custom/ tracks none of it" "" "$(git -C "$R/custom" ls-files -- "$item")"
+  done
+  expect_same "custom/.gitignore committed by path" "" "$(git -C "$R/custom" status --porcelain -- .gitignore)"
+  run init-repo --type poc --name pc
+  expect "a poc again: idempotent" 0
+  expect_same "still one commit" 1 "$(git -C "$R/custom/pocs/pc" rev-list --count HEAD)"
+  printf '# local\n' >>"$R/custom/.gitignore"
+  run init-repo --type tool --name dirty
+  expect "custom/.gitignore not committed: refused" 1 "commit them first"
+  expect_path "nothing written" no custom/tools/dirty
+  git -C "$R/custom" checkout -q -- .gitignore
   mkdir -p "$R/projects/acme"
   fake_repo projects/acme/child
   cp "$R/custom/projects.md" "$tmp/index.before"
@@ -264,6 +289,11 @@ test_init_no_checkout() {
   expect "a tool needs the custom repo" 1 "custom/ is not a git repo of its own"
   expect_path "no tool written" no custom/tools
   expect_path "nothing in the core tools/" no tools/tl
+}
+
+# Checks two values are equal.
+expect_same() {
+  if [ "$2" = "$3" ]; then passed=$((passed + 1)); else echo "FAIL: $1: expected [$2] got [$3]"; failed=$((failed + 1)); fi
 }
 
 # Checks the custom/projects.md of the current root holds a row for a relative path.

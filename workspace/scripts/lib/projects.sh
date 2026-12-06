@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Repo layout of projects/: any folder, at any depth, may be an independent git repo, inside another repo too (whether
 # the parent ignores it is the developer's choice). A path belongs to the nearest repo above it. A folder is a repo when
-# it holds a .git entry, a directory or a file. No layout is refused. Sourced by init-repo.sh, history.sh,
-# aiwp-project-state.sh, aiwp-gate.sh (the clean checks) and aiwp-cmds.sh (open).
+# it holds a .git entry, a directory or a file. No layout is refused. Also which POC or tool of custom/ is outside the
+# workspace (custom_item_outside). Sourced by init-repo.sh, history.sh, aiwp-project-state.sh, aiwp-gate.sh (the clean
+# checks), aiwp-cmds.sh (open) and custom-repos.sh.
 
 # Sets the globals parent and parent_flag from --parent (kebab-case folders joined by /) or --client (a single
 # kebab-case folder). Fails, with the reason on stderr, on an empty or malformed value or when both flags are given.
@@ -93,4 +94,21 @@ projects_changes() {
     esac
     printf '%s\n' "$line"
   done <<<"$out"
+}
+
+# Succeeds when the POC or tool <root>/custom/<kind>/<name> (kind pocs or tools) is outside the workspace: a rule of
+# custom/ ignores it (custom/pocs/.gitignore keeps excluded POCs out), and that rule is not the line
+# /<kind>/<name>/ of custom/.gitignore that scripts/custom-repos.sh writes for a folder that is a repository of its own.
+# A folder custom/ tracks is never ignored. Fails (inside the workspace) otherwise.
+custom_item_outside() {
+  local custom="$1/custom" kind="$2" name="$3" verbose source rest pattern
+  verbose="$(git -C "$custom" check-ignore -v -- "$kind/$name/" 2>/dev/null)" || return 1
+  source="${verbose%%:*}"
+  rest="${verbose#*:}"
+  rest="${rest#*:}"
+  pattern="${rest%%$'\t'*}"
+  if [ "$source" = .gitignore ] && [ "$pattern" = "/$kind/$name/" ] && [ -e "$custom/$kind/$name/.git" ]; then
+    return 1
+  fi
+  return 0
 }

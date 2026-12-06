@@ -5,9 +5,10 @@ within seconds, when the end of a background command fires the hook).
 
 The names a session takes (decided by the owner, maintainers/plans/session-names.md of the product repository):
 ai-workspace-NN for a session that runs no request, rq-<words> for /request, rq-done-<words> with its closing board,
-rq-closed-<words> at the end of /merge into developer, ai-workspace-release-<project> and
-ai-workspace-closed-release-<project> for /merge --main, fix-<words>, fix-done-<words> and fix-closed-<words> for
-/merge --hotfix. A name the workspace gives is never the name of another running session.
+rq-closed-<words> at the end of /merge, ai-workspace-release-<project> and ai-workspace-closed-release-<project> for
+a release, fix-<words>, fix-done-<words> and fix-closed-<words> for a fix of qa or main (/bugfix; the commands that
+start them register in LIFE_COMMANDS of session-title.py). A name the workspace gives is never the name of another
+running session.
 
 Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs):
   done                      <kind>-done-<words> of the request this session runs (rq- or fix-; a release session:
@@ -76,7 +77,7 @@ GRACE_SECONDS = 120
 CLAIM_TTL_SECONDS = 12 * 3600
 # The file of a session that runs no more is removed this long after its last write (the hook does it at a startup).
 KEEP_SECONDS = 30 * 86400
-# Words left out of a hotfix description when it gives the two words of fix-<words> (English, Portuguese, Spanish).
+# Words left out of a /bugfix description when it gives the two words of fix-<words> (English, Portuguese, Spanish).
 STOP_WORDS = frozenset(
     'a an and are as at be by de del do da das dos e el em en es for from in is it its la las los na no nao not o of '
     'on or os para por que se the this that to um uma un una with y'.split()

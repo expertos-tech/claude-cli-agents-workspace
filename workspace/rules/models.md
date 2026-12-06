@@ -20,7 +20,7 @@
 | A solution design, a definition left open, a hard-to-reverse decision; the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Implementation, refactoring and the tests of what it touched; the ladder's step at `high` | `developer` | claude-opus-5-5 | high |
 | Testing with no context: the tests against the rules, mutation, Bruno, Sonar, screens | `qa` | claude-opus-5-5 | high |
-| Merge review (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer`, `high` into `main` (release, hotfix) |
+| Merge review (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer`; `high` for `/promote main` and `/bugfix` |
 | Return review after fixes (`rules/review.md`) | `reviewer`, two in parallel | claude-opus-5-5 | `high` focused on the findings, `medium` light on the whole range |
 | Code search, locating reuse | `code-explorer` | claude-sonnet-5-5 | medium |
 | Web research: docs, versions, prices | `web-researcher` | claude-sonnet-5-5 | high |

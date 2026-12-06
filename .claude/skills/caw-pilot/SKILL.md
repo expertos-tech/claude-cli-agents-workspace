@@ -35,7 +35,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
-- The checks of a maintenance delivery, in every mode run by the agent: the suite (`/caw-check`).
+- The checks of a maintenance delivery, in every mode run by the agent: the tests of its difference at a stage
+  (`.claude/rules/process.md` step 4), the suite (`/caw-check`) at `/caw-merge`.
 - The detailed check, which the mode gives to the agent (`assisted`, `auto`) or to the owner (`manual`), runs on what
   `bash tests/caw-work.sh publish <work>` published: a test installation for the installer, a hook, a script or a rule
   (`/caw-test-install`); a tool of `workspace/tools/` as a copy in its own `agent_` group; documentation alone, the

@@ -1,0 +1,966 @@
+"""The flow guard of a Claude Code session: what keeps the session inside the git flow developer -> qa -> main
+(scripts/git-flow.py), read by three callers.
+
+- scripts/guard-bash.py (PreToolUse, Bash) imports it: git commit, push, merge and pull that skip the hooks
+  (--no-verify, -n on commit), and a git config that sets what runs as the hooks in the configuration of every
+  repository (--global, --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of
+  tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge, is refused
+  (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
+- scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
+  from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
+  session) it refuses at run time, in a clone of tmp/work/ and in a repository of projects/, the same moves the guard
+  reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass: a git
+  run by scripts/aiwp-gate.sh or scripts/aiwp-flow.sh of this workspace, told by the process tree (flow_owned: the bash
+  process that runs the script file itself, with no code put into it by its environment, or a subshell of it, is the
+  parent of the git, or of the timeout that runs it); a command the flow runs for the session (a --test) runs below a
+  shell of its own and is not theirs. Anywhere else, or outside a session, the facade is a pure pass-through. Nothing
+  releases it inside a session, a ! command the person types included: an exceptional operation runs from a terminal
+  outside Claude Code.
+- scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
+  the configuration, the refs of a repository) is refused.
+
+A move of a permanent branch (developer, qa, main, master) in a clone: a commit, merge, cherry-pick, revert, am, pull,
+rebase, reset to another commit or filter-branch while on it; git branch creating, forcing, renaming or copying it;
+checkout, switch or worktree add with -b, -B, -c, -C or --orphan of it; update-ref of refs/heads/<it> (or HEAD on it); a
+fetch into it; a push to it (named, HEAD on it, no refspec on it, --all, --branches, --mirror, a wildcard). A tag: git
+tag creating or moving one, update-ref of refs/tags/*, a push of a tag (named, refs/tags/, --tags, --follow-tags, a
+deletion). Deleting a local branch or tag of a clone is not refused: the clone is disposable, open clears its tags, and
+the remote keeps the published ones. update-ref --stdin is refused (its refs are not on the line); a hooks folder set in
+a clone (git config core.hooksPath, hook.*, include.* or includeIf.*, git config --edit; -c core.hooksPath on a hooked
+command, by the facade) is refused. Anywhere, in a session, the facade also refuses what would take the hooks away from
+the clones from outside them: a git config of core.hooksPath, hook.*, include.* or includeIf.* (or --edit) in the global
+or system configuration, and a hooked command (commit, push, merge, pull, rebase, cherry-pick, revert, am) whose
+core.hooksPath comes from -c, --config-env, GIT_CONFIG_KEY_<n>, GIT_CONFIG_PARAMETERS, or the file GIT_CONFIG_GLOBAL or
+GIT_CONFIG_SYSTEM names. Default deny: a subcommand this module does not know to leave every branch and tag alone is
+refused in a clone (send-pack, http-push, receive-pack, fast-import, for-each-repo, subtree, the remote-* helpers, and
+any other), as is a shell alias (!...), whose commands it cannot read; an alias of the repository is followed. The
+reasons come from git-flow.py check-ref and never suggest a way around the locks.
+
+Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...]
+       python3 -I -B scripts/guard_flow.py write          (the hook JSON of Write, Edit or NotebookEdit on stdin)
+       python3 -I -B scripts/guard_flow.py --help
+facade: exit 0, the command may run; 1, refused, one line on stderr ("git: refused: <why>"); 2, usage error.
+write: prints the hook decision JSON (deny), or nothing; exit 0; 2 on input it cannot read (the wrapper asks).
+Example: python3 -I -B scripts/guard_flow.py facade /usr/bin/git -C tmp/work/2026-12-05-login/billing-api push \\
+             origin HEAD:main
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+from types import SimpleNamespace
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+ROOT = os.path.dirname(HERE)
+EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
+GIT_TIMEOUT = 30
+MAX_ALIASES = 5
+ZERO = '0' * 40
+SOME = 'f' * 40
+OTHER = 'e' * 40
+
+GLOBAL_HOOKS_REASON = (
+    'this git config sets what runs as the hooks of every repository (the global or system configuration), which '
+    'would take the hooks of the clones away, and with them the commit lock of the git flow and the scans before each '
+    'push; leave the global and system configuration as they are'
+)
+HOOKS_REASON = (
+    'this git runs without the hooks of its repository (a hooks folder set on the command line, in the environment '
+    'or in a configuration file the environment names), which in a clone hold the commit lock of the git flow and the '
+    'scans before each push; run it without that setting'
+)
+CONFIG_HOOKS_REASON = (
+    'core.hooksPath would take the hooks of the clone away, which hold the commit lock of the git flow and the scans '
+    'before each push; leave core.hooksPath unset, so the hooks that open wrote keep running'
+)
+CONFIG_HOOKS_OTHER_REASON = (
+    'this git config sets what runs as the hooks of the clone, or brings in configuration this check cannot read, '
+    'which could take away the commit lock of the git flow and the scans before each push; keep the configuration '
+    'that open wrote'
+)
+CONFIG_CLONE_REASON = (
+    "the aiwp.* settings of a clone are written only by bash scripts/aiwp-cmds.sh open, and its hooks read the clone's "
+    'own branch and base there; work on the branch the clone was opened with'
+)
+SHELL_ALIAS_REASON = (
+    'the alias {sub} runs shell commands (!...) that this check cannot read in a clone; run the commands it stands for '
+    'directly'
+)
+ALIAS_DEPTH_REASON = 'the alias {sub} leads to more aliases than this check follows; run the git command it stands for'
+UNJUDGED_REASON = (
+    'git {sub} is no command the git flow check reads in a clone, so it could write a remote, a permanent branch or a '
+    'tag with no hook to see it; commit on the branch of the clone (its hooks push it) or push it with git push '
+    'origin HEAD'
+)
+GIT_FOLDER_REASON = (
+    'Refused: this path is inside a .git folder (the hooks, the configuration and the refs of a repository), which '
+    'only git and the scripts of the git flow write; the hooks of a clone hold the commit lock of the flow and the '
+    'scans before each push. Change the files of the working tree and commit them.'
+)
+
+# git commit options that take the next word as their value, and those whose value is glued to them.
+COMMIT_VALUE_OPTIONS = {
+    '-m', '--message', '-F', '--file', '-C', '--reuse-message', '-c', '--reedit-message', '--fixup', '--squash',
+    '--author', '--date', '-t', '--template', '--cleanup', '--pathspec-from-file', '--trailer',
+}  # fmt: skip
+COMMIT_ATTACHED_OPTIONS = {'-u', '-S'}
+# git global options that take the next word as their value.
+GLOBAL_VALUES = {'-C', '-c', '--git-dir', '--work-tree', '--namespace', '--super-prefix', '--config-env'}
+# Subcommands that never move a branch or a tag (or are judged elsewhere: clone and init land in no clone).
+NEVER_MOVES = {
+    'status', 'log', 'diff', 'show', 'rev-parse', 'ls-files', 'ls-tree', 'ls-remote', 'cat-file', 'describe', 'blame',
+    'annotate', 'grep', 'shortlog', 'for-each-ref', 'merge-base', 'rev-list', 'name-rev', 'show-ref', 'show-branch',
+    'whatchanged', 'diff-tree', 'diff-files', 'diff-index', 'count-objects', 'check-ignore', 'check-attr', 'var',
+    'help', 'version', 'fsck', 'verify-commit', 'verify-tag', 'cherry', 'range-diff', 'archive', 'add', 'rm', 'mv',
+    'restore', 'stash', 'clean', 'apply', 'init', 'clone', 'hash-object', 'write-tree', 'commit-tree', 'mktree',
+    'read-tree', 'checkout-index', 'update-index', 'notes', 'remote', 'submodule', 'gc', 'prune', 'repack', 'reflog',
+    'maintenance', 'format-patch', 'bundle', 'mailinfo', 'interpret-trailers', 'merge-tree', 'merge-file',
+    'symbolic-ref', 'sparse-checkout', 'bisect', 'credential', 'check-ref-format', 'column', 'config-get',
+    'mergetool', 'difftool', 'rerere', 'pack-refs', 'commit-graph', 'multi-pack-index', 'check-mailmap', 'patch-id',
+    'stripspace', 'mailsplit', 'fmt-merge-msg', 'request-pull', 'bugreport', 'diagnose', 'show-index', 'verify-pack',
+    'index-pack', 'pack-objects', 'unpack-objects', 'prune-packed', 'unpack-file', 'get-tar-commit-id', 'mktag',
+    'fast-export', 'hook', 'lfs',
+}  # fmt: skip
+# The subcommands whose hooks hold the flow (pre-commit, pre-push) or its scans.
+HOOKED = {'commit', 'push', 'merge', 'pull', 'rebase', 'cherry-pick', 'revert', 'am'}
+# Subcommands that move the branch HEAD is on, and the options that only stop or show what they started.
+HEAD_MOVERS = {'commit', 'merge', 'cherry-pick', 'revert', 'am', 'pull'}
+STOPPERS = {'--abort', '--quit', '--show-current-patch', '--edit-todo'}
+PUSH_VALUES = {'-o', '--push-option', '--repo', '--receive-pack', '--exec'}
+PUSH_EVERYTHING = {'--all', '--branches', '--mirror', '--tags', '--follow-tags', '--prune'}
+FETCH_VALUES = {
+    '--depth', '--deepen', '--shallow-since', '--shallow-exclude', '-j', '--jobs', '--upload-pack', '-o',
+    '--server-option', '--negotiation-tip', '--refmap', '--recurse-submodules-default',
+}  # fmt: skip
+BRANCH_VALUES = {
+    '-u', '--set-upstream-to', '--sort', '--format', '--contains', '--no-contains', '--points-at', '--merged',
+    '--no-merged',
+}  # fmt: skip
+BRANCH_LISTS = {'-l', '--list', '-a', '--all', '-r', '--remotes', '-v', '-vv', '--verbose', '--show-current'}
+TAG_VALUES = BRANCH_VALUES - {'-u', '--set-upstream-to'} | {
+    '-m', '--message', '-F', '--file', '-u', '--local-user', '--cleanup', '--trailer',
+}  # fmt: skip
+REBASE_VALUES = {'--onto', '-s', '--strategy', '-X', '--strategy-option', '-x', '--exec'}
+NEW_BRANCH = {'-b', '-B', '-c', '-C', '--orphan'}
+CONFIG_READS = {'--get', '--get-all', '--get-regexp', '-l', '--list', '--get-urlmatch', '--get-color'}
+CONFIG_VALUES = {'--file', '-f', '--blob', '--type', '--default', '--comment', '--value'}
+# git config subcommands (git 2.46 and later) whose next word is a key, or two (rename-section).
+CONFIG_SUBCOMMANDS = {'set': 1, 'unset': 1, 'rename-section': 2, 'remove-section': 1}
+# The options of the old form that write with one word (git config --unset <key>); with none, one word reads.
+CONFIG_ONE_WORD_WRITES = {'--unset', '--unset-all', '--remove-section', '--rename-section', '--edit', '-e'}
+# The configuration files every repository reads, and the variables that name the global and system ones instead.
+GLOBAL_FILES = ('~/.gitconfig', '/etc/gitconfig')
+GLOBAL_FILE_VARIABLES = ('GIT_CONFIG_GLOBAL', 'GIT_CONFIG_SYSTEM')
+# Keys a session never writes in a clone: what runs as its hooks or brings other configuration in; and, on the line,
+# the clone's own settings, which its hooks read (the flow's scripts write them through the facade).
+HOOK_KEYS = re.compile(r'^(core\.hookspath|hook(\..*)?|include(\..*)?|includeif(\..*)?)$')
+CLONE_KEYS = re.compile(r'^aiwp(\..*)?$')
+
+
+# --- Options --------------------------------------------------------------------------------------------------------
+
+
+def commit_options(args):
+    """Returns (the option names of a git commit, its pathspecs), skipping the values of -m, -F and the like."""
+    flags, paths, i = set(), [], 0
+    while i < len(args):
+        word = args[i]
+        if word == '--':
+            paths.extend(args[i + 1 :])
+            break
+        if word.startswith('--'):
+            name, _, attached = word.partition('=')
+            flags.add(name)
+            i += 2 if name in COMMIT_VALUE_OPTIONS and not attached else 1
+        elif word.startswith('-') and len(word) > 1:
+            i += 1
+            for position, letter in enumerate(word[1:], start=2):
+                flags.add('-' + letter)
+                if '-' + letter in COMMIT_ATTACHED_OPTIONS:
+                    break
+                if '-' + letter in COMMIT_VALUE_OPTIONS:
+                    i += 0 if word[position:] else 1
+                    break
+        else:
+            paths.append(word)
+            i += 1
+    return flags, paths
+
+
+def options(args, values=frozenset(), keep=frozenset()):
+    """Splits the arguments of a subcommand: returns (option names, each short group as its letters; the positional
+    words; the value of each option of keep, by name). values: the options that take the next word as their value
+    (a short one may glue it: -bname)."""
+    flags, words, kept, i = set(), [], {}, 0
+    while i < len(args):
+        word = args[i]
+        if word == '--':
+            words.extend(args[i + 1 :])
+            break
+        if word.startswith('--'):
+            name, eq, value = word.partition('=')
+            flags.add(name)
+            if name in values and not eq:
+                value = args[i + 1] if i + 1 < len(args) else ''
+                i += 1
+            if name in keep:
+                kept[name] = value
+        elif word.startswith('-') and len(word) > 1:
+            for position, letter in enumerate(word[1:], start=2):
+                name = '-' + letter
+                flags.add(name)
+                if name in values:
+                    value = word[position:]
+                    if not value:
+                        value = args[i + 1] if i + 1 < len(args) else ''
+                        i += 1
+                    if name in keep:
+                        kept[name] = value
+                    break
+        else:
+            words.append(word)
+        i += 1
+    return flags, words, kept
+
+
+def skips_hooks(sub, args, env=None):
+    """Returns why a git commit, push, merge or pull that skips the hooks is refused, or None: --no-verify (and any
+    prefix git accepts for it on commit and push), -n on commit; and a git config that sets the hooks of every
+    repository (global_hooks; env: the environment, default this process's)."""
+    if sub == 'config':
+        return global_hooks(args, os.environ if env is None else env)
+    if sub in ('commit', 'push'):
+        prefixed = any(len(a) >= 6 and '--no-verify'.startswith(a) for a in args)
+        if sub == 'push' and prefixed:
+            return (
+                'git push --no-verify skips the secret scan the clone runs before each push. Run it without that flag'
+            )
+        if sub == 'commit' and (prefixed or '-n' in commit_options(args)[0]):
+            return (
+                'git commit --no-verify (or -n) skips the hooks of the clone, which hold the commit lock of the git '
+                'flow. Run it without that flag'
+            )
+    if sub in ('merge', 'pull') and '--no-verify' in args:
+        return f'git {sub} --no-verify skips the hooks of the clone. Run it without that flag'
+    return None
+
+
+def global_files(env):
+    """The real paths of the configuration files every repository reads: ~/.gitconfig, the XDG one, /etc/gitconfig
+    and the files GIT_CONFIG_GLOBAL and GIT_CONFIG_SYSTEM name."""
+    home = env.get('HOME') or os.path.expanduser('~')
+    xdg = env.get('XDG_CONFIG_HOME') or os.path.join(home, '.config')
+    paths = [os.path.join(home, p[2:]) if p.startswith('~/') else p for p in GLOBAL_FILES]
+    paths += [os.path.join(xdg, 'git', 'config')] + [env[name] for name in GLOBAL_FILE_VARIABLES if env.get(name)]
+    return {os.path.realpath(p) for p in paths}
+
+
+def global_hooks(args, env):
+    """Why a git config that writes what runs as the hooks (core.hooksPath, hook.*, include.*, includeIf.*), or opens
+    the configuration in an editor, in the global or system configuration is refused (--global, --system, or --file of
+    one of global_files), or None."""
+    flags, words, kept = options(args, CONFIG_VALUES, {'--file', '-f'})
+    scoped = flags & {'--global', '--system'} or any(
+        os.path.realpath(os.path.expanduser(value)) in global_files(env) for value in kept.values() if value
+    )
+    if not scoped or flags & CONFIG_READS or words[:1] in (['get'], ['list']):
+        return None
+    if flags & {'-e', '--edit'} or words[:1] == ['edit']:
+        return GLOBAL_HOOKS_REASON
+    if len(words) == 1 and words[0] not in CONFIG_SUBCOMMANDS and not flags & CONFIG_ONE_WORD_WRITES:
+        return None  # git config --global <key>: a read
+    return GLOBAL_HOOKS_REASON if any(HOOK_KEYS.match(key.lower()) for key in config_keys(flags, words)) else None
+
+
+# --- The flow table -------------------------------------------------------------------------------------------------
+
+
+class Flow:
+    """scripts/git-flow.py and its table, loaded once, on first use."""
+
+    module = None
+    table = None
+
+    @classmethod
+    def load(cls):
+        """Loads git-flow.py next to this file and its table; raises its Refused when the table cannot be read."""
+        if cls.table is None:
+            spec = importlib.util.spec_from_file_location('git_flow', os.path.join(HERE, 'git-flow.py'))
+            module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(module)
+            cls.module, cls.table = module, module.load_flow()
+        return cls.module, cls.table
+
+    @classmethod
+    def permanents(cls):
+        """The permanent branches and the protected ones (developer, qa, main, master)."""
+        return set(cls.load()[1].reserved)
+
+    @classmethod
+    def ref_reason(cls, ref, old, new):
+        """Why git-flow.py check-ref refuses a move of a ref (all zeros: none), or None when it allows it."""
+        module, table = cls.load()
+        args = SimpleNamespace(ref=ref, old_sha=old, new_sha=new)
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                module.cmd_check_ref(table, args)
+        except module.Refused as error:
+            return str(error)
+        return None
+
+
+def branch_ref(name):
+    """The full ref of a branch name, or the ref itself when it is one."""
+    return name if name.startswith('refs/') else 'refs/heads/' + name
+
+
+def moved_branch(name):
+    """Why moving, creating or forcing a branch is refused when it is a permanent one, or None."""
+    ref = branch_ref(name)
+    if not ref.startswith('refs/heads/') or ref[len('refs/heads/') :] not in Flow.permanents():
+        return None
+    return Flow.ref_reason(ref, SOME, OTHER)
+
+
+def made_tag(name, repo):
+    """Why creating or moving a local tag is refused."""
+    ref = name if name.startswith('refs/tags/') else 'refs/tags/' + name
+    return Flow.ref_reason(ref, repo.tag_sha(ref[len('refs/tags/') :]) or ZERO, SOME)
+
+
+# --- The repository a command works in ------------------------------------------------------------------------------
+
+
+class GitReader:
+    """Reads what the judge needs from one repository: base is the git command line that reaches it (git -C <dir>,
+    or the real git with the global location options of the command); folder, where its relative paths start."""
+
+    def __init__(self, base, folder, run=subprocess.run, head=None):
+        """Keeps the command line, the folder, the runner and a branch the line already switched to (or None)."""
+        self.base, self.folder, self.run, self.assumed = list(base), folder, run, head
+
+    def read(self, *args):
+        """Runs a read of the repository; returns its stripped stdout, '' when it fails."""
+        try:
+            done = self.run(
+                [*self.base, *args], capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT,
+                stdin=subprocess.DEVNULL,
+            )  # fmt: skip
+        except (OSError, subprocess.SubprocessError):
+            return ''
+        return done.stdout.strip() if done.returncode == 0 else ''
+
+    def head(self):
+        """The branch HEAD is on ('' when detached or unknown); the branch the same line switched to first."""
+        return self.assumed or self.read('symbolic-ref', '-q', '--short', 'HEAD')
+
+    def tag_sha(self, name):
+        """The sha of a local tag, '' when there is none."""
+        return self.read('for-each-ref', '--format=%(objectname)', 'refs/tags/' + name)
+
+    def knows_branch(self, name):
+        """True when a local branch or a remote-tracking branch has that name."""
+        return bool(self.read('for-each-ref', '--format=%(refname)', 'refs/heads/' + name, 'refs/remotes/*/' + name))
+
+    def alias(self, name):
+        """The expansion of an alias of the repository, '' when there is none."""
+        return self.read('config', '--get', 'alias.' + name)
+
+    def is_path(self, word):
+        """True when a word names a path that exists, read from the folder of the command."""
+        return self.folder is not None and os.path.exists(os.path.join(self.folder, word))
+
+    def common_dir(self):
+        """The real path of the repository's common git folder, '' when there is no repository."""
+        found = self.read('rev-parse', '--path-format=absolute', '--git-common-dir')
+        return os.path.realpath(found) if found else ''
+
+
+def in_clone(path, root=ROOT):
+    """True when a path lies in a clone of the work trail: <root>/tmp/work/<work>/<clone>."""
+    work = os.path.join(os.path.realpath(root), 'tmp', 'work')
+    return bool(path) and path.startswith(work + os.sep)
+
+
+def in_projects(path, root=ROOT):
+    """True when a path lies in a repository of projects/: <root>/projects/<...>, at any depth."""
+    projects = os.path.join(os.path.realpath(root), 'projects')
+    return bool(path) and path.startswith(projects + os.sep)
+
+
+# --- The judges of a clone ------------------------------------------------------------------------------------------
+
+
+def on_head(sub, args, repo):
+    """A subcommand that moves the branch HEAD is on: refused when that branch is permanent."""
+    if STOPPERS & set(args):
+        return None
+    head = repo.head()
+    reason = moved_branch(head) if head else None
+    return f'git {sub} on {head}: {reason}' if reason else None
+
+
+def judge_rebase(args, repo):
+    """git rebase [<upstream> [<branch>]]: the branch it rebases, else HEAD's."""
+    if STOPPERS & set(args):
+        return None
+    words = options(args, REBASE_VALUES)[1]
+    if len(words) >= 2 and moved_branch(words[1]):
+        return f'git rebase of {words[1]}: {moved_branch(words[1])}'
+    return on_head('rebase', args, repo)
+
+
+def judge_reset(args, repo):
+    """git reset to another commit moves the branch HEAD is on; paths and HEAD itself do not."""
+    before = args[: args.index('--')] if '--' in args else args
+    words = options(before)[1]
+    if not words or words[0] == 'HEAD' or repo.is_path(words[0]):
+        return None
+    return on_head('reset', args, repo)
+
+
+def judge_filter_branch(args, repo):
+    """git filter-branch rewrites the refs it names, every one with --all, and HEAD's branch by default."""
+    named = [word for word in args if moved_branch(word)]
+    if named:
+        return f'git filter-branch of {named[0]}: {moved_branch(named[0])}'
+    if '--all' in args or '--branches' in args:
+        return 'git filter-branch --all rewrites the permanent branches too; name the branch of the clone'
+    return on_head('filter-branch', args, repo)
+
+
+def judge_branch(args, repo):
+    """git branch: creating, forcing, renaming or copying a permanent branch; deleting a local one passes."""
+    flags, words, _ = options(args, BRANCH_VALUES)
+    if not words or flags & BRANCH_LISTS or flags & {'-d', '-D', '--delete'}:
+        return None
+    if flags & {'-u', '--set-upstream-to', '--unset-upstream', '--edit-description'}:
+        return None
+    moving = flags & {'-m', '-M', '-c', '-C', '--move', '--copy'}
+    for word in words if moving else words[:1]:
+        reason = moved_branch(word)
+        if reason:
+            return f'git branch {word}: {reason}'
+    return None
+
+
+def judge_new_branch(sub, args):
+    """git checkout, switch and worktree add with -b, -B, -c, -C or --orphan of a permanent branch."""
+    _, _, kept = options(args, NEW_BRANCH | {'--conflict', '--pathspec-from-file'}, NEW_BRANCH)
+    for name in kept.values():
+        reason = moved_branch(name)
+        if reason:
+            return f'git {sub} {name}: {reason}'
+    return None
+
+
+def judge_tag(args, repo):
+    """git tag creating or moving a tag; listing, verifying and deleting a local tag pass."""
+    flags, words, _ = options(args, TAG_VALUES)
+    if not words or flags & {'-l', '--list', '-d', '--delete', '-v', '--verify'}:
+        return None
+    return made_tag(words[0], repo)
+
+
+def judge_update_ref(args, repo):
+    """git update-ref of a permanent branch (HEAD on one) or of a tag; a deletion passes; --stdin is refused."""
+    flags, words, _ = options(args, {'-m'})
+    if '--stdin' in flags:
+        return 'git update-ref --stdin moves refs this check cannot read; name one ref per command'
+    if not words or flags & {'-d', '--delete'}:
+        return None
+    ref = words[0]
+    if ref == 'HEAD':
+        if '--no-deref' in flags:
+            return None
+        ref = repo.head()
+        if not ref:
+            return None
+    if ref.startswith('refs/tags/'):
+        return made_tag(ref, repo)
+    reason = moved_branch(ref)
+    return f'git update-ref {words[0]}: {reason}' if reason else None
+
+
+def push_target(spec, repo, deleting):
+    """The (full destination ref, deleting) of one refspec of a push."""
+    spec = spec.lstrip('+')
+    if deleting:
+        source, target = '', spec
+    elif ':' in spec:
+        source, target = spec.split(':', 1)
+        target = target or source
+    else:
+        source = target = spec
+    if target == 'HEAD':
+        target = repo.head() or 'HEAD'
+    deleting = deleting or not source
+    if target.startswith('refs/'):
+        return target, deleting
+    if target in Flow.permanents():
+        return 'refs/heads/' + target, deleting
+    # A tag by its source, by a local tag of that name, or a deletion of a name no branch of the clone knows (the
+    # remote's tag of that name is what goes).
+    if source.startswith('refs/tags/') or repo.tag_sha(target) or (deleting and not repo.knows_branch(target)):
+        return 'refs/tags/' + target, deleting
+    return 'refs/heads/' + target, deleting
+
+
+def target_reason(ref, deleting, verb):
+    """Why a push or a fetch into a ref is refused: a permanent branch, a tag or a wildcard over them."""
+    if '*' in ref:
+        if ref.startswith(('refs/heads/', 'refs/tags/')) or ref == 'refs/*':
+            return (
+                f'a refspec with a wildcard ({ref}) may {verb} permanent branches or tags; name the branch of the clone'
+            )
+        return None
+    if ref.startswith('refs/tags/'):
+        return Flow.ref_reason(ref, SOME, ZERO) if deleting else Flow.ref_reason(ref, ZERO, SOME)
+    return moved_branch(ref)
+
+
+def judge_push(args, repo):
+    """git push to a permanent branch or of a tag, named or implied."""
+    flags, words, _ = options(args, PUSH_VALUES)
+    everything = sorted(flags & PUSH_EVERYTHING)
+    if everything:
+        return (
+            f'git push {everything[0]} sends permanent branches or tags; the clone pushes only its own branch '
+            '(its hooks push it after each commit, or bash scripts/aiwp-cmds.sh push)'
+        )
+    deleting = bool(flags & {'-d', '--delete'})
+    specs = words[1:] or ([] if deleting else ['HEAD'])
+    for spec in specs:
+        ref, gone = push_target(spec, repo, deleting)
+        reason = target_reason(ref, gone, 'send')
+        if reason:
+            return f'git push to {ref}: {reason}'
+    return None
+
+
+def judge_fetch(args, repo):
+    """git fetch into a permanent branch (a refspec <src>:<it>); into tags it only mirrors the remote."""
+    words = options(args, FETCH_VALUES)[1]
+    for spec in words[1:]:
+        if ':' not in spec:
+            continue
+        target = spec.lstrip('+').split(':', 1)[1]
+        if not target or target.startswith('refs/tags/'):
+            continue
+        reason = target_reason(branch_ref(target), False, 'write')
+        if reason:
+            return f'git fetch into {target}: {reason}'
+    return None
+
+
+def config_keys(flags, words):
+    """The keys (or section names) a git config command line writes, in the old form (git config <key> <value>,
+    --unset, --rename-section) and the new one (git config set <key> <value>, unset, rename-section)."""
+    if words[:1] and words[0] in CONFIG_SUBCOMMANDS:
+        return words[1 : 1 + CONFIG_SUBCOMMANDS[words[0]]]
+    return words[:2] if '--rename-section' in flags else words[:1]
+
+
+def judge_config(args, repo=None, line=False):
+    """git config that writes what runs as the hooks of the clone (core.hooksPath, hook.*), brings other configuration
+    in (include.*, includeIf.*) or opens the configuration in an editor; with line (the Bash guard), also one that
+    writes the clone's own settings (aiwp.*), which only the flow's scripts write, through the facade."""
+    flags, words, _ = options(args, CONFIG_VALUES)
+    if flags & CONFIG_READS or words[:1] in (['get'], ['list']):
+        return None
+    if len(words) == 1 and words[0] not in {*CONFIG_SUBCOMMANDS, 'edit'} and not flags & CONFIG_ONE_WORD_WRITES:
+        return None  # git config <key>: a read
+    if flags & {'-e', '--edit'} or words[:1] == ['edit']:
+        return CONFIG_HOOKS_OTHER_REASON
+    for key in (word.lower() for word in config_keys(flags, words)):
+        if key == 'core.hookspath':
+            return CONFIG_HOOKS_REASON
+        if HOOK_KEYS.match(key):
+            return CONFIG_HOOKS_OTHER_REASON
+        if line and CLONE_KEYS.match(key):
+            return CONFIG_CLONE_REASON
+    return None
+
+
+def judge_worktree(args, repo):
+    """git worktree add with a new permanent branch."""
+    return judge_new_branch('worktree add', args[1:]) if args[:1] == ['add'] else None
+
+
+JUDGES = {
+    'branch': judge_branch,
+    'checkout': lambda args, repo: judge_new_branch('checkout', args),
+    'switch': lambda args, repo: judge_new_branch('switch', args),
+    'worktree': judge_worktree,
+    'tag': judge_tag,
+    'update-ref': judge_update_ref,
+    'push': judge_push,
+    'fetch': judge_fetch,
+    'reset': judge_reset,
+    'rebase': judge_rebase,
+    'filter-branch': judge_filter_branch,
+}
+
+
+def known(sub):
+    """True when this module judges a subcommand, or knows it leaves every branch and tag alone."""
+    return sub == 'config' or sub in JUDGES or sub in HEAD_MOVERS or sub in NEVER_MOVES
+
+
+def asks_help(sub, args):
+    """True when a git command only shows its help: --help before any --, for a subcommand this module knows (its
+    options parser stops there); for any other, only as its first word (git turns that into git help <sub>)."""
+    if args[:1] == ['--help']:
+        return True
+    return known(sub) and '--help' in (args[: args.index('--')] if '--' in args else args)
+
+
+def verdict(sub, args, repo, depth=0, line=False):
+    """Returns why a git command in a clone is refused, or None: it would move a permanent branch or a tag, skip or
+    replace the hooks, or it is a subcommand this module does not judge (default deny: send-pack, http-push, a remote
+    helper, anything unknown). An alias of the repository is followed; a shell alias (!...) is refused, its commands
+    unread. line: the command is read on the Bash tool's line (the guard), where a write of the clone's own settings is
+    refused too."""
+    if asks_help(sub, args):
+        return None
+    reason = skips_hooks(sub, args)
+    if reason:
+        return reason
+    if sub == 'config':
+        return judge_config(args, repo, line)
+    if sub in JUDGES:
+        return JUDGES[sub](args, repo)
+    if sub in HEAD_MOVERS:
+        return on_head(sub, args, repo)
+    if not sub or sub in NEVER_MOVES:
+        return None
+    if depth >= MAX_ALIASES:
+        return ALIAS_DEPTH_REASON.format(sub=sub)
+    expansion = repo.alias(sub)
+    if not expansion:
+        return UNJUDGED_REASON.format(sub=sub)
+    if expansion.startswith('!'):
+        return SHELL_ALIAS_REASON.format(sub=sub)
+    try:
+        words = shlex.split(expansion)
+    except ValueError:
+        return f'the alias {sub} cannot be read; run the git command it stands for'
+    return verdict(words[0], words[1:] + list(args), repo, depth + 1, line) if words else None
+
+
+def switched_to(sub, args):
+    """The permanent branch a git checkout or switch on the line moves HEAD to, or None: later git commands of the
+    same line are judged on it."""
+    if sub not in ('checkout', 'switch') or '--' in args:
+        return None
+    flags, words, _ = options(args, NEW_BRANCH | {'--conflict', '--pathspec-from-file'})
+    if flags & NEW_BRANCH:
+        return None
+    return words[0] if words and words[0] in Flow.permanents() else None
+
+
+# --- The flow's own processes ---------------------------------------------------------------------------------------
+
+# The scripts of this workspace that move the permanent branches and the tags of projects/, with the libraries they
+# source: the gate (/merge; developer, checkpoint and bring of the adoption) and the flow (/promote, /bugfix, qa).
+FLOW_SCRIPTS = ('aiwp-gate.sh', 'aiwp-flow.sh')
+# The variables that put other code into a bash process before or while it runs its script file.
+INJECTING = re.compile(r'^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|LD_PRELOAD|LD_AUDIT|GCONV_PATH)$|^BASH_FUNC_')
+# The file descriptor bash reads its script file from.
+SCRIPT_FD = 255
+MAX_CHAIN = 64
+PS_TIMEOUT = 5
+PROJECTS_HINT = (
+    ' A repository of projects/ changes only by the scripts of the flow (bash scripts/aiwp-cmds.sh gate, promote, '
+    'bugfix, qa, developer, checkpoint).'
+)
+
+
+def flow_scripts(root=ROOT):
+    """The real paths of the flow's own scripts of a workspace (FLOW_SCRIPTS in its scripts/)."""
+    return [os.path.realpath(os.path.join(root, 'scripts', name)) for name in FLOW_SCRIPTS]
+
+
+def proc_process(pid):
+    """What flow_owned reads of a process from /proc (Linux): its parent, executable, arguments (empty ones kept),
+    working folder, environment (the raw entries it started with) and the (device, inode) of the file on SCRIPT_FD
+    (None when it has none); None when any of the first five cannot be read."""
+    base = f'/proc/{pid}'
+    try:
+        with open(base + '/stat', encoding='utf-8', errors='replace') as handle:
+            stat = handle.read()
+        with open(base + '/cmdline', 'rb') as handle:
+            raw = handle.read()
+        with open(base + '/environ', 'rb') as handle:
+            env = tuple(entry for entry in handle.read().split(b'\0') if entry)
+        exe, cwd = os.readlink(base + '/exe'), os.readlink(base + '/cwd')
+    except OSError:
+        return None
+    fields = stat[stat.rfind(')') + 1 :].split()
+    if len(fields) < 2 or not fields[1].isdigit():
+        return None
+    words = raw.split(b'\0')
+    args = [word.decode('utf-8', 'surrogateescape') for word in (words[:-1] if raw.endswith(b'\0') else words)]
+    try:
+        found = os.stat(f'{base}/fd/{SCRIPT_FD}')
+        script = (found.st_dev, found.st_ino)
+    except OSError:
+        script = None
+    return SimpleNamespace(ppid=int(fields[1]), exe=exe, args=args, cwd=cwd, env=env, script=script)
+
+
+def ps_process(pid, run=subprocess.run):
+    """The same read with ps, on a system with no /proc (macOS): its parent, its command as the executable, its
+    arguments split on spaces; no folder, environment or script file (None). None when ps cannot tell."""
+    try:
+        head = run(['ps', '-o', 'ppid=', '-o', 'comm=', '-p', str(pid)], capture_output=True, text=True, check=False,
+                   timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+        line = run(['ps', '-o', 'args=', '-p', str(pid)], capture_output=True, text=True, check=False,
+                   timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parent, _, comm = head.stdout.strip().partition(' ')
+    if head.returncode != 0 or line.returncode != 0 or not parent.isdigit():
+        return None
+    args = line.stdout.split()
+    return SimpleNamespace(ppid=int(parent), exe=comm.strip(), args=args, cwd=None, env=None, script=None)
+
+
+def read_process(pid):
+    """What flow_owned reads of a process: from /proc when there is one, else from ps."""
+    return proc_process(pid) if os.path.isdir('/proc/self') else ps_process(pid)
+
+
+def injected(env):
+    """True when the environment a bash process started with puts other code into it (INJECTING)."""
+    for entry in env:
+        name, _, value = entry.partition(b'=')
+        name = name.decode('utf-8', 'replace')
+        if INJECTING.match(name) and (value or name.startswith('BASH_FUNC_')):
+            return True
+    return False
+
+
+def flow_main(info, owners):
+    """True when a process is bash running one of the owners (real paths) as its script file: its first argument
+    names that file (from its working folder when relative) and is no option; with /proc, the file bash reads its
+    script from is that same file and its environment puts no other code into it; without /proc (ps), the path must
+    be absolute."""
+    if len(info.args) < 2 or not os.path.basename(info.exe).startswith('bash') or info.args[1].startswith('-'):
+        return False
+    path = info.args[1]
+    if not os.path.isabs(path):
+        if info.cwd is None:
+            return False
+        path = os.path.join(info.cwd, path)
+    real = os.path.realpath(path)
+    if real not in owners:
+        return False
+    if info.env is None:
+        return os.path.isabs(info.args[1])
+    try:
+        found = os.stat(real)
+    except OSError:
+        return False
+    return info.script == (found.st_dev, found.st_ino) and not injected(info.env)
+
+
+def runs_git(info):
+    """True when a process is timeout running git (timeout [options] <duration> git ...): the scripts bound their
+    pushes and fetches with it."""
+    if os.path.basename(info.exe) != 'timeout' and os.path.basename(info.args[0] if info.args else '') != 'timeout':
+        return False
+    words = [word for word in info.args[1:] if not word.startswith('-')]
+    return len(words) >= 2 and os.path.basename(words[1]) == 'git'
+
+
+def flow_owned(owners, pid=None, read=read_process):
+    """True when the git this facade judges runs for one of the owners (real paths of the flow's scripts): its caller
+    (pid; default the parent of the facade, this process's parent), or the timeout that runs it and then that
+    timeout's parent, is either flow_main or a subshell of it: the same program, arguments and environment as its own
+    parent, up a chain that reaches flow_main. Anything else, a process it cannot read or a chain longer than MAX_CHAIN
+    is not the flow's: a command the flow runs for the session runs below a shell of its own, whose arguments differ."""
+    if pid is None:
+        facade = read(os.getppid())
+        if facade is None:
+            return False
+        pid = facade.ppid
+    info = read(pid)
+    if info is not None and runs_git(info):
+        info = read(info.ppid)
+    for _ in range(MAX_CHAIN):
+        if info is None:
+            return False
+        if flow_main(info, owners):
+            return True
+        parent = read(info.ppid) if info.ppid > 1 else None
+        if parent is None or (parent.exe, parent.args, parent.env) != (info.exe, info.args, info.env):
+            return False
+        info = parent
+    return False
+
+
+# --- The facade -----------------------------------------------------------------------------------------------------
+
+
+def split_global(args):
+    """Splits a git command line after git: returns (the location options, -C, --git-dir and --work-tree, to repeat
+    for the reads; the keys of the configuration it sets, -c and --config-env; the subcommand; its arguments)."""
+    location, keys, i = [], [], 0
+    while i < len(args):
+        word = args[i]
+        name, eq, value = word.partition('=')
+        if name in ('--git-dir', '--work-tree') and eq:
+            location.append(word)
+        elif word in GLOBAL_VALUES:
+            value = args[i + 1] if i + 1 < len(args) else ''
+            if word in ('-C', '--git-dir', '--work-tree'):
+                location += [word, value]
+            elif word in ('-c', '--config-env'):
+                keys.append(value.partition('=')[0].lower())
+            i += 1
+        elif name == '--config-env' and eq:
+            keys.append(value.partition('=')[0].lower())
+        elif word.startswith('-c') and len(word) > 2:
+            keys.append(word[2:].partition('=')[0].lower())
+        elif not word.startswith('-'):
+            break
+        i += 1
+    return location, keys, (args[i] if i < len(args) else ''), args[i + 1 :]
+
+
+def environment_keys(env):
+    """The configuration keys the environment sets for git (GIT_CONFIG_PARAMETERS, GIT_CONFIG_KEY_<n>)."""
+    keys = [value.lower() for name, value in env.items() if name.startswith('GIT_CONFIG_KEY_')]
+    keys += [found.lower() for found in re.findall(r"'([^']+)'=", env.get('GIT_CONFIG_PARAMETERS', ''))]
+    return keys
+
+
+def facade_folder(location, cwd):
+    """The folder the command runs in: the current folder, then each -C."""
+    folder = cwd
+    for index in range(0, len(location) - 1, 2):
+        if location[index] == '-C':
+            folder = os.path.join(folder, location[index + 1])
+    return folder
+
+
+def file_hooks(repo, env):
+    """True when a configuration file the environment puts in place of the global or system one (GIT_CONFIG_GLOBAL,
+    GIT_CONFIG_SYSTEM; not the null device) sets core.hooksPath, its includes followed."""
+    files = [env[name] for name in GLOBAL_FILE_VARIABLES if env.get(name) and env[name] != os.devnull]
+    return any(repo.read('config', '--file', path, '--includes', '--get', 'core.hooksPath') for path in files)
+
+
+def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None, owned=None):
+    """Returns why the facade refuses a git command of a session, or None. Anywhere: what takes the hooks of the
+    clones away (a git config of the hooks in the global or system configuration; a hooked command whose
+    core.hooksPath comes from the line, the environment or a file it names). In a clone of the work trail and in a
+    repository of projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
+    scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root). The custom layer and
+    anything else are not judged. in_session: asked only for a command that would be refused (None: it comes from a
+    session), so a read or a move of another branch never walks the process tree."""
+    location, keys, sub, rest = split_global(args)
+    if not sub or asks_help(sub, rest):
+        return None
+    hooks_off = sub in HOOKED and 'core.hookspath' in keys + environment_keys(env)
+    if sub in NEVER_MOVES and not hooks_off:
+        return None
+    # The verdict from the arguments and the repository first: the process tree is walked (in_session, owned) only
+    # for a command that would be refused, never for a read or a move of another branch.
+    repo = GitReader([real, *location], facade_folder(location, cwd), run)
+    projects = False
+    if hooks_off or (sub in HOOKED and file_hooks(repo, env)):
+        reason = HOOKS_REASON
+    else:
+        reason = global_hooks(rest, env) if sub == 'config' else None
+    if not reason:
+        common = repo.common_dir()
+        projects = not in_clone(common, root) and in_projects(common, root)
+        reason = verdict(sub, rest, repo) if projects or in_clone(common, root) else None
+    if not reason or (in_session is not None and not in_session()):
+        return None
+    if not projects:
+        return reason
+    if owned() if owned is not None else flow_owned(flow_scripts(root)):
+        return None
+    return reason.rstrip('.') + '.' + PROJECTS_HINT
+
+
+def cmd_facade(argv):
+    """Judges one git command for scripts/facade/git; returns the exit code."""
+    if not argv:
+        print('error: facade needs the real git and its arguments', file=sys.stderr)
+        return EXIT_USAGE
+    env = dict(os.environ)
+    reason = facade_verdict(
+        argv[0], argv[1:], env, os.getcwd(), in_session=lambda: bool(Flow.load()[0].session_reason(env))
+    )
+    if reason:
+        print(f'git: refused: {reason}', file=sys.stderr)
+        return EXIT_REFUSED
+    return EXIT_OK
+
+
+# --- The write hook -------------------------------------------------------------------------------------------------
+
+# The fields of the tools that name the file they write.
+PATH_FIELDS = ('file_path', 'notebook_path')
+
+
+def in_git_folder(path):
+    """True when a path, as given or with its links resolved, lies inside a .git folder or is a .git file."""
+    forms = {os.path.normpath(path), os.path.realpath(path)}
+    return any('.git' in form.split(os.sep) for form in forms)
+
+
+def write_verdict(data):
+    """Returns the reason to refuse a Write, Edit, MultiEdit or NotebookEdit, or None: the path is inside a .git
+    folder."""
+    tool_input = data.get('tool_input')
+    if not isinstance(tool_input, dict):
+        raise TypeError('tool_input is not an object')
+    if any(isinstance(tool_input.get(key), str) and in_git_folder(tool_input[key]) for key in PATH_FIELDS):
+        return GIT_FOLDER_REASON
+    return None
+
+
+def cmd_write():
+    """Reads the hook JSON on stdin and prints the deny decision, or nothing; returns the exit code."""
+    data = json.loads(sys.stdin.buffer.read().decode('utf-8'))
+    if not isinstance(data, dict):
+        raise TypeError('the hook input is not an object')
+    reason = write_verdict(data)
+    if reason:
+        output = {'hookEventName': 'PreToolUse', 'permissionDecision': 'deny', 'permissionDecisionReason': reason}
+        print(json.dumps({'hookSpecificOutput': output}))
+    return EXIT_OK
+
+
+def main(argv=None):
+    """Runs one command; returns the exit code. Any failure exits 2 with the exception type, so a wrapper asks (the
+    write hook) or refuses (the facade)."""
+    argv = sys.argv[1:] if argv is None else argv
+    if not argv or argv[0] in ('--help', '-h'):
+        print(__doc__, file=sys.stdout if argv else sys.stderr)
+        return EXIT_OK if argv else EXIT_USAGE
+    try:
+        if argv[0] == 'facade':
+            return cmd_facade(argv[1:])
+        if argv[0] == 'write' and len(argv) == 1:
+            return cmd_write()
+    except Exception as exc:  # noqa: BLE001 - every failure must reach the caller, whatever its type
+        print(f'error: {type(exc).__name__}', file=sys.stderr)
+        return EXIT_USAGE
+    print(f'error: unknown command: {" ".join(argv[:2])}', file=sys.stderr)
+    return EXIT_USAGE
+
+
+if __name__ == '__main__':
+    sys.exit(main())

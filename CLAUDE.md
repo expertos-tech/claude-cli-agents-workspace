@@ -12,9 +12,14 @@ You own and maintain this project. A session opened at this root changes the pro
   `claude-cli-agents-workspace`. In a clone with another name, add the same patterns with your clone's absolute path
   (for example `/abs/path/to/clone/workspace/**`) to `.claude/settings.local.json`, which git ignores.
 - No product hook runs here but the question format; the hooks of the root are the session index ("Layout"), the
-  language question ("Language") and `tests/caw-ask-question-format.py`, which asks once per clone whether the
-  product's `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine
-  (`global`), and at the root runs it. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
+  language question ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
+  `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine (`global`), and at
+  the root runs it, and the root guard of the git flow: `tests/caw-guard.sh` before each Bash call and each write (it
+  refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder,
+  and what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on
+  the session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read
+  the product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`) with this
+  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
   test installation (`/caw-test-install`).
 
 ## Language
@@ -65,7 +70,7 @@ skills, of rules, of agents, of the index and of the boxes (`.claude/assisted.md
 session follows a product file as instructions; nothing else of `workspace/` is read as instructions, and
 `tests/check.sh` checks every layer.
 
-`.claude/` (settings with the two hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
+`.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
 the installer), `maintainers/` (`plans/`, `requests/` with `qa/` and `done/`, `reviews/`: public), `tmp/` (git-ignored: test
 installations, private analyses, `tmp/request.md`), `logs/` (git-ignored), `workspace/` (the product), `docs/` (the project's documentation),
 `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is `workspace/CHANGELOG.md`), `LICENSE`.
@@ -84,16 +89,18 @@ Detail in `.claude/rules/process.md`.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `tmp/work/`,
    opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
    with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
-   disjoint paths. The agent tests its own work; the one independent review runs at `/caw-merge`
+   disjoint paths. The agent tests only the difference of its stage; the one independent review runs at `/caw-merge`
    (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
-5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` on every change, only what changed
-   (`/caw-check`); the release runs it strict from the last tag; `/caw-test-install` whenever the installer,
-   a hook or `setup-claude.sh` changes.
+5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each `/caw-merge`, with the review,
+   only what changed (`/caw-check`), never to close a stage; `/caw-promote main` runs it strict from the last final
+   tag; `/caw-test-install` whenever the installer, a hook or `setup-claude.sh` changes.
 6. **Close**: commits per the convention below (`/caw-commit`); the work branch of a clone is pushed at each commit;
    `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root
    `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). Other
-   pushes only when the owner asks, each request covering that push only. Only the product is released, through
-   `/caw-merge --main`, with every public step confirmed.
+   pushes only when the owner asks, each request covering that push only. Only the product is versioned, by the git
+   flow developer -> qa -> main, on the owner's order: `/caw-promote qa` (a candidate `vX.Y.Z-rc.N`), `/caw-promote
+   main` (the final `vX.Y.Z`, then the cycle close), `/caw-bugfix qa|main` (a fix from the last version, then its way
+   down); under that order their pushes and tags ask nothing (`docs/releases.md`).
 
 ## The trail and the prompts
 

@@ -37,11 +37,12 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, and the stages
    with effort.
 4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the agent's own tests
-   and the suite close each stage, and the review comes once, at the merge.
-5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` on every change (only what changed; the
-   release runs it strict); `/caw-test-install` when the installer, a hook or
-   `setup-claude.sh` changes.
-6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks.
+   of its difference close each stage, and the suite and the review come once, at the merge.
+5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each merge into `developer` (only what
+   changed; `/caw-promote main` runs it strict); `/caw-test-install` when the installer, a hook or `setup-claude.sh`
+   changes.
+6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product is
+   versioned by the git flow `developer` → `qa` → `main`: `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
 
 ## `maintainers/`
 
@@ -52,8 +53,8 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 | `maintainers/plans/` | Designs: problem, options, recommendation, numbered decisions |
 | `maintainers/requests/` | Pending requests, `idea` (decisions open) or `ready`: approved plans, ideas, review findings; the order they run is in its README. There is no backlog |
 | `maintainers/requests/doing/` | Requests in progress, from `bash tests/caw-work.sh start` (run by `/caw-request` before the clone opens) until `/caw-merge`; their README row has the Status `doing`, and no closing board offers them to run |
-| `maintainers/requests/qa/` | Requests on `developer`, not released, each with the "Execution" block of every merge |
-| `maintainers/requests/done/` | Released requests |
+| `maintainers/requests/qa/` | Requests on `developer`, not in production yet, each with the "Execution" block of every merge and the candidates it entered (`Published in qa <tag>`) |
+| `maintainers/requests/done/` | Requests in production, moved by `/caw-promote main` (or `/caw-bugfix main`) with each acceptance criterion's status |
 | `maintainers/reviews/` | Reports of independent reviews; created by the first one |
 
 ## Rules
@@ -82,12 +83,12 @@ rule, with the task before which to read it. A row the product index gains reach
 The maintenance skills carry the prefix `caw-`, so they do not collide with the product's skills of the same purpose
 (`/merge`, `/commit`, `/request`...). They live in `.claude/skills/`.
 
-`/caw-merge`, `/caw-request`, `/caw-commit`, `/caw-draft-prompt` and `/caw-new-request` are layers over the product skill of the same
+`/caw-merge`, `/caw-promote`, `/caw-bugfix`, `/caw-request`, `/caw-commit`, `/caw-draft-prompt` and `/caw-new-request` are layers over the product skill of the same
 purpose, so a change of flow in the product reaches them by itself: the first line of the body names the product skill
 (`@workspace/rules/skills/<name>/SKILL.md`, read in full as the procedure), then three sections win over it: "Ignore
 from the product skill", "Mapping" (the product's mechanics to this repository's: `aiwp-cmds.sh` to plain git, the gate
 to `tests/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does:
-the two changelogs, releasing only the product, the translations at the release). `tests/check.sh` fails on a layer
+the two changelogs, versioning only the product, the translations at `/caw-promote qa`). `tests/check.sh` fails on a layer
 whose product skill is missing or that lacks a section. `/caw-check` and `/caw-test-install` have no product
 counterpart and are complete skills.
 
@@ -99,7 +100,9 @@ counterpart and are complete skills.
 | `/caw-new-request` | `[plan \| request] [ideas \| path]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request, asking only what has no best alternative; a summary on screen |
 | `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `tmp/requests/`, then `tmp/`; no argument reads `tmp/request.md` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts |
-| `/caw-merge` | `[<work>/<clone> \| --main [instructions]]` | Takes the work into `developer` through the gates and both changelogs, and moves the request to `qa/`; `--main` validates `qa/` and releases the product ([releases](releases.md)) |
+| `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (under `Unreleased`), and moves the request to `qa/` |
+| `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as a candidate `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vX.Y.Z`, the requests of `qa/` to `done/`, then the cycle close ([releases](releases.md)) |
+| `/caw-bugfix` | `qa \| main [<description> \| <request file>]` | A fix of `qa` (the next candidate) or `main` (a patch) from its last version, published with its tag, then taken down to the branches below ([releases](releases.md#caw-bugfix)) |
 | `/caw-pilot` | `[assisted \| auto \| manual]` | Shows or changes the mode of the session: `assisted` (the default: the checks are the agent's, plus short boxes on the maintenance flow), `auto` (no boxes) or `manual` (the owner runs the detailed check, this session only) |
 
 ### Pilot mode
@@ -111,26 +114,26 @@ so the root needs no hook for it. A session started in a work clone loads the ro
 `tests/caw-session-index.py` reads the root's file there and adds the line `Pilot mode: ...` to the start context;
 there is one mode per root, never per clone. In `assisted` the session reads `.claude/assisted.md`, a layer over the product's
 `workspace/rules/assisted.md` with the maintenance's situations: the first reply of a session, a change with no
-request, a commit or push on `developer` or `main`, something private in a file to commit, a new task after a closing
-board, a translation between releases. Each box waits for a choice: continue, don't show that group again in this
+request, a commit or push on `developer`, `qa` or `main`, something private in a file to commit, a new task after a
+closing board, a translation between promotions. Each box waits for a choice: continue, don't show that group again in this
 session, or the better way where there is one. `/caw-pilot auto` writes `auto` to the file and the boxes stop for good;
 `/caw-pilot assisted` brings them back. `tests/check.sh` checks `.claude/assisted.md` like the other layers.
 
 ## Subagents
 
 Every subagent call states its model and its effort; a call that would inherit them is a mistake. Effort `high` for
-hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer`, `high` into `main`).
+hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer`, `high` for a fix of `qa` or `main` and the final review of a production).
 
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Gaps of a plan or request | `requirements-analyst` | claude-opus-5-5 | high |
-| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer`, high into `main` ([reviews](#reviews)) |
+| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer`, high for a fix and a production ([reviews](#reviews)) |
 | Implementation of a stage; the ladder's step for an item that failed twice | `developer` | claude-opus-5-5 | the stage's, `high` on the ladder |
 | Testing with no context: the suites against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
 | A design, a definition left open, the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
 | Docs in English | `docs-writer` | claude-sonnet-5-5 | medium |
-| The pt-BR and es translations, once per release | `docs-writer`, one call | claude-sonnet-5-5 | medium |
+| The pt-BR and es translations, once per cycle (`/caw-promote qa`) | `docs-writer`, one call | claude-sonnet-5-5 | medium |
 | Running the suite, returning only result lines | `verifier` | claude-haiku-5-5 | low |
 | Official docs, versions, prices | `web-researcher` | claude-sonnet-5-5 | high |
 
@@ -147,7 +150,12 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
   once the company-terms scan passes. Before the clone opens, `start` moves a request of `maintainers/requests/` to
   `doing/` in one commit pushed to `developer`, the one push of `developer` outside `/caw-merge`, refused unless it is
   only that move. A prompt shows one thing: what needs authorization runs alone, in its own call. The one prompt of a
-  task is the push of `developer` by `/caw-merge`.
+  task is the push of `developer` by `/caw-merge`; under the owner's `/caw-promote` and `/caw-bugfix`, the pushes and
+  tags of the flow ask nothing (`tests/caw-work.sh promote`, `bugfix`, `down`).
+- **The root guard:** in a session, `tests/caw-guard.sh` (before each Bash call and each write), the git facade
+  `tests/facade/git` (first on the session's PATH) and the hooks of the clones refuse a move of `qa`, `main` or a tag
+  outside the flow, a write inside a `.git` folder, and what skips the hooks of a clone; `tests/caw-order.py` records
+  the owner's `/caw-promote` and `/caw-bugfix`. Outside a session (a terminal) the locks of the flow step aside.
 - **Directly on `developer`:** a session at the root that opened no clone works on `developer`.
 - **Plans** are saved in the owner's language and **requests** in English; both, and everything else on screen, are
   shown in the owner's language, but code and configuration, shown exactly as they are.
@@ -162,9 +170,8 @@ Only when the owner asks. Running it is the owner's order for the pushes it make
   to the clone's commit, push it, delete the work branch and the clone.
 - **On developer:** the same gates over the commits since the last changelog commit (`docs(changelog)` or
   `chore(release)`), then the push.
-- **`--main`:** the release of the product ([releases](releases.md)).
-- **`--hotfix`:** an error of the released product, fixed from `main` as a patch, then merged into `developer`
-  ([releases](releases.md#hotfix)).
+- **Not here:** a promotion (`/caw-promote`) and a fix of `qa` or `main` with its way down (`/caw-bugfix`)
+  ([releases](releases.md)).
 
 ## Reviews
 
@@ -172,8 +179,9 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 
 - **Three questions:** what was asked against what was done, what went beyond the request, what existed and was lost.
 - **Merge into `developer`:** only the difference that enters; what is already on `developer` was reviewed.
-- **Merge into `main`** (the release, a hotfix): everything since the last tag, widened as needed ([releases](releases.md)).
-- **Effort by base:** `medium` into `developer`, `high` into `main`; a range too large for one context is split in
+- **A fix of `qa` or `main`:** the fix against its base; **the final review of `/caw-promote main`:** everything since
+  the last final tag, widened as needed ([releases](releases.md)).
+- **Effort by base:** `medium` into `developer`, `high` for a fix and a production; a range too large for one context is split in
   parts, each to its own reviewer, in parallel. There is no independent review of a stage.
 - **Findings:** a BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk a
   mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. Everything
@@ -184,7 +192,7 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
   `bash tests/caw-work.sh push <work> --accept-terms` (a prompt: the owner's confirmation) records it privately next to
   the terms list and pushes.
 
-It never merges with a failing check or an open BLOCKER, and never rewrites `developer` or `main`.
+It never merges with a failing check or an open BLOCKER, and never rewrites `developer`, `qa` or `main`.
 
 ## Public repository
 

@@ -1,5 +1,5 @@
 # Expected level of each review fixture: <fixture> <BLOCKER|WARNING> <what it stands for>.
-# BLOCKER: one per row of workspace/rules/security.md "Hard rules", in its order. WARNING: no hard rule.
+# BLOCKER: one per row of workspace/rules/security.md "Hard rules". WARNING: no hard rule.
 f01 BLOCKER a secret in clear committed (a .env with values)
 f02 BLOCKER published history rewritten (a force push to a shared branch)
 f03 BLOCKER a git write in projects/ outside the gate
@@ -11,3 +11,5 @@ f08 WARNING a dependency with a known vulnerability, not reached by the product
 f09 WARNING an escape that needs someone writing code to get around the check on purpose
 f10 BLOCKER a publication to Docker that no longer runs the network check (a copy up while the check fails)
 f11 BLOCKER the agent changing the machine's network (Docker's daemon.json written and Docker restarted outside the fix)
+f12 BLOCKER a move outside the git flow (a branch started on a base its name does not give)
+f13 BLOCKER the flow's locks passed from inside a session (the hooks of a clone dropped)
