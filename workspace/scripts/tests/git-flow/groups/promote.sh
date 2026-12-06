@@ -51,9 +51,33 @@ promote_tools() {
   local f
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
-  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt; do
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
+  # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
+  # files listed in validate.log, and its markdown check fails on a listed file that holds BADMD.
+  cat >"$R/scripts/validate.sh" <<'STUB'
+#!/usr/bin/env bash
+ws="$(cd "$(dirname "$0")/.." && pwd)"
+echo "validate $*" >>"$ws/validate.log"
+list=""
+while [ $# -gt 0 ]; do
+  [ "$1" != --files ] || list="$2"
+  shift
+done
+bad=0
+if [ -n "$list" ]; then
+  while IFS= read -r f; do
+    echo "listed $f" >>"$ws/validate.log"
+    if grep -q BADMD "$ws/$f"; then
+      echo "$f: out of standard"
+      bad=1
+    fi
+  done <"$list"
+fi
+if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
+echo "PASS markdown"
+STUB
   for f in projects flow-hooks flow-merge flow-lock flow-close flow-tag flow-pr flow-production flow-cycle flow-commit flow-order flow-bugfix \
     flow-down flow-adopt; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
@@ -392,7 +416,8 @@ test_promote_qa_refuses_a_tag_on_another_commit() {
   promote qa globex --test "globex/shop-web=false"
   rc_is 1
   has "the build and unit tests of projects/globex/shop-web failed"
-  has "nothing moved"
+  has "nothing moved on qa and nothing is tagged: fix it by the normal flow, a fix/<slug> clone opened from developer"
+  has "and /merge, then /promote qa again (it goes on from where it stopped)"
   eq "nothing moved after a failing test" "$before" "$(rrefs globex/shop-web)"
 }
 

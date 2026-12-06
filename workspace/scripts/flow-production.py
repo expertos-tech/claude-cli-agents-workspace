@@ -33,8 +33,10 @@ plan        The projects named plus every project they depend on (scripts/flow-d
             candidate no final version comes from; a pull request not merged yet; pending work on qa or developer):
             the whole promotion stops before anything changes, naming it.
             Per repo also: proof yes when its full suite runs (the repo changes in this production, or depends on
-            one that does, by the graph; never the others), maps (<dep path>=<rc label>=<final label>;... the
-            candidates of its dependencies that a final version comes from) and lock (its lockfiles to regenerate,
+            one that does, by the graph; never the others; the readable plan names the difference of a repo promoted,
+            main..<candidate>, which the plan of the proof reads and whose documents scripts/flow-docs.py proves),
+            maps (<dep path>=<rc label>=<final label>;... the candidates of its dependencies that a final version
+            comes from) and lock (its lockfiles to regenerate,
             comma separated, or -). --tsv prints for scripts: path, project, role, action, tag, label, sha (promote,
             join: the candidate's commit; tag: main; done, reuse: the final's commit), rc, main, proof, maps, lock
             and why, tab separated.
@@ -517,6 +519,13 @@ def readable(result):
         lines.append(f'  {r["path"]} ({r["role"]}): {what}{at}: {r["why"]}')
         if r['proof'] == 'yes':
             lines.append('    proof: its full suite (--test, or --untested when it has none)')
+        if r['action'] in ('promote', 'join') and r['main'] != '-':
+            # What the production takes to main: the diff the plan of the proof reads (BR-4 of git-flow part 2).
+            since, to = r['main'][:12], r['sha'][:12]
+            lines.append(
+                f'    difference: main {since}..{to} (git -C {r["path"]} diff --stat {since} {to}): the plan of the '
+                'proof reads it; its documents get the document proof (scripts/flow-docs.py)'
+            )
         if r['maps'] != '-' and r['action'] in ('promote', 'join'):
             lines.append(f'    references made final: {r["maps"]}')
         if r['lock'] != '-':

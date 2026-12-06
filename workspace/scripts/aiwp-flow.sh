@@ -26,10 +26,10 @@ promote qa --plan [<project>...]
       projects of projects/ with something to promote, each repo with its versions, and the ones left out with why
       (scripts/flow-projects.py). With projects: the plan of their promotion (scripts/flow-promote.py plan): the
       projects they depend on joined by the graph (scripts/flow-deps.py), and per repo, in promotion order, what the
-      promotion does: promote <tag> (the next candidate X.Y.Z-rc.N), reuse <tag> (nothing new, or a dependency
-      unchanged since its version in use: no branch moves, BR-17), the resumption of one that stopped (push, tag,
-      done), left out, or STOP (pending work on developer, a state no step matches), with the reason. Exit 1 when it
-      stops.
+      promotion does: promote <tag> (the next candidate X.Y.Z-rc.N) with the difference its proof covers
+      (origin/qa..<tip of developer>), reuse <tag> (nothing new, or a dependency unchanged since its version in use:
+      no branch moves, BR-17), the resumption of one that stopped (push, tag, done), left out, or STOP (pending work
+      on developer, a state no step matches), with the reason. Exit 1 when it stops.
 promote qa <project>...
       The promotion of the last version of developer to qa of every repo of the projects named and of the projects
       they depend on, in dependency order, the root repo of a project last. Inside a Claude Code session it runs only
@@ -42,10 +42,13 @@ promote qa <project>...
          no step stops the whole promotion before anything changes, naming the project and what is pending.
       2. Per repo to promote: the version commit "chore(release): <tag>" on the tip of the remote's developer, made
          without touching the checkout: its CHANGELOG.md with Unreleased released as the candidate (the open cycle
-         renamed in place; a project root repo also gets its "Components" table). Then the build and unit tests of
-         the repo (--test <repo>=<command>, run with bash -c in a temporary worktree of that exact commit,
-         tmp/flow/<repo>/, outside tmp/work/; the tracked files must stay unchanged), or --untested <repo> when the
-         repo has neither, said in the report. Every repo is tested before any of them is pushed.
+         renamed in place; a project root repo also gets its "Components" table). Then the proof of the difference
+         from qa to developer, once: the build and the unit tests of what is new, what changed and what calls it
+         (--test <repo>=<command>, run with bash -c in a temporary worktree of that exact commit, tmp/flow/<repo>/,
+         outside tmp/work/; the tracked files must stay unchanged), or --untested <repo> when the repo has neither,
+         said in the report. Every repo is tested before any of them is pushed. A failing test: nothing moved on qa
+         and nothing is tagged; the fix goes by a fix/<slug> clone opened from developer and /merge, then the same
+         promotion again.
       3. Per repo, in order: the tag is checked first (a tag of that name on another commit, here or on the remote:
          refused, nothing moved); then one atomic push of developer and qa to the version commit (fast-forwards) and
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
@@ -69,7 +72,9 @@ promote main --plan [<project>...]
       stays out), and promote <tag> from <candidate>, join (the first production of a main holding code never
       homologated), tag, close (the cycle close left), reuse, left out or STOP; whether its full suite runs (proof:
       the repos this production changes and the ones that depend on them, by the graph; never the others); the
-      references to its dependencies' candidates made final, and its lockfiles to regenerate. Exit 1 when it stops.
+      difference a repo promoted takes to main (main..<candidate>, the diff the plan of the proof reads, and its
+      documents the document proof judges); the references to its dependencies' candidates made final, and its
+      lockfiles to regenerate. Exit 1 when it stops.
 promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [--untested <repo>]...
                           [--lock <repo>=<command>]...
       The production of the homologated candidates, under the person's /promote main (the order of promote qa, for
@@ -86,8 +91,12 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          compared), then the version commit on it; no history is rewritten.
       3. The proof: the full suite of each repo due (--test <repo>=<command>, the production proof of a repository,
          on the exact commit main gets, in tmp/flow/<repo>/), or --untested <repo>. Every suite runs, a failing one
-         does not stop the others, the results are consolidated ("proof: N passed, M failed"), and nothing moves
-         while one fails.
+         does not stop the others, the results are consolidated ("proof: N passed, M failed"). Then the document
+         proof of each repo promoted: the *.md files that differ from main to the version commit, each in its place,
+         with no reference from it or to it broken (scripts/flow-docs.py check), and to its standard
+         (scripts/validate.sh --only markdown on those files, in tmp/flow/<repo>/). Nothing moves on main and
+         nothing is tagged while a suite or a document fails; the fix goes by /bugfix qa, then the same production
+         again, on the new candidate.
       4. Per repo, dependencies first: the tag checked (a tag of that name on another commit: refused, nothing
          moved), then one atomic push of main (a fast-forward) and the annotated tag. A remote that refuses main (a
          protected main): the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or
@@ -137,7 +146,8 @@ CLOSED=()
 WORKTREE=""
 SCRATCH=""
 LOG_NAME="promote-qa"
-AGAIN="fix it on developer through a request and /merge, then /promote qa again"
+# The route of a finding of the promotion (rules/skills/promote/SKILL.md "What a promotion finds").
+AGAIN="fix it by the normal flow, a fix/<slug> clone opened from developer (bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>) and /merge, then /promote qa again (it goes on from where it stopped)"
 
 # Prints an error and exits with the given code.
 die() {
@@ -204,7 +214,7 @@ run_tests() {
   local src="$1" path="$2" sha="$3" command="$4" rc=0
   echo "tests: $path at ${sha:0:12}: $command"
   worktree_run "$src" "$path" "$sha" "$command" || rc=$?
-  [ "$rc" = 0 ] || die 1 "the build and unit tests of $path failed on ${sha:0:12} (exit $rc); nothing moved: $AGAIN"
+  [ "$rc" = 0 ] || die 1 "the build and unit tests of $path failed on ${sha:0:12} (exit $rc); nothing moved on qa and nothing is tagged: $AGAIN"
   echo "tests passed: $path at ${sha:0:12}"
 }
 

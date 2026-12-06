@@ -20,9 +20,11 @@ plan        The projects named plus every project they depend on (scripts/flow-d
   promote   developer holds commits qa lacks: a version commit "chore(release): <tag>" on the tip of developer, its
             CHANGELOG.md with Unreleased released as the next candidate (scripts/flow-version.py next and to-rc: a
             new X.Y.Z-rc.1, or rc.N+1 of the cycle in QA renamed in place), then the tests, then developer, qa and
-            the annotated tag on that one commit. An Unreleased with no entries (promoting is the human's decision,
-            even when only documentation changed: BR-9) gets one "### Changed" entry per commit that enters, its
-            subject (merges left out), and the version is a patch (a major only with --major). A repo of a project
+            the annotated tag on that one commit; its readable line names the difference the tests prove
+            (<remote>/qa..<tip of developer>: what is new, what changed and what calls it). An Unreleased with no
+            entries (promoting is the human's decision, even when only documentation changed: BR-9) gets one
+            "### Changed" entry per commit that enters, its subject (merges left out), and the version is a patch (a
+            major only with --major). A repo of a project
             the promotion only joined by the graph is promoted only when it changed since its version in use
             (flow-version.py unchanged), else reused.
   push      the tip of developer is the version commit of <tag>, which qa does not hold yet (a promotion that stopped
@@ -486,7 +488,9 @@ def plan(root, names, remote='origin', date=None, majors=()):
     stop = list(listing['stop']) + [f'{r["path"]}: {r["why"]}' for r in rows if r['action'] == 'stop']
     unknown = sorted(majors - {r['path'] for r in rows})
     stop += [f'--major names {m}, which is no repo of this promotion' for m in unknown]
-    return {'date': date, 'selected': sorted(set(names)), 'joined': joined, 'rows': rows, 'stop': stop}
+    return {
+        'date': date, 'selected': sorted(set(names)), 'joined': joined, 'rows': rows, 'stop': stop, 'remote': remote,
+    }  # fmt: skip
 
 
 def readable(result):
@@ -501,6 +505,13 @@ def readable(result):
         lines.append(f'  {r["path"]} ({r["role"]}): {what}{at}: {r["why"]}')
         if r['components'] != '-':
             lines.append(f'    components: {r["components"]}')
+        if r['action'] == 'promote':
+            # The proof of /promote qa (BR-3 of git-flow part 2): the difference from qa to developer, once.
+            base = f'{result.get("remote", "origin")}/{DESTINATION}'
+            lines.append(
+                f'    difference: {base}..{r["sha"][:12]} (git -C {r["path"]} diff --stat {base} {r["sha"][:12]}): '
+                'its proof, the build and the unit tests of what is new, what changed and what calls it'
+            )
     if result['stop']:
         lines.append('stop: the promotion stops before anything changes:')
         lines += [f'  {item}' for item in result['stop']]

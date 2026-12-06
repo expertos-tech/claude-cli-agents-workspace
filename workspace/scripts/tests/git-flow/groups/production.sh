@@ -438,3 +438,57 @@ test_production_then_promote_qa_reuses_the_final_release() {
   hasnt "already promoted: projects/globex/shop-web"
   eq "qa unchanged" "$final" "$(rsha globex/shop-web qa)"
 }
+
+# AC-3 of git-flow part 2 (BR-5): the document proof of /promote main. main of billing-sdk holds a README.md and a docs/
+# index that link docs/guide.md; its candidate renames that guide and adds a misnamed decision record out of standard.
+# Every finding is reported (the links to the renamed guide from the other files, the record's place, its standard by
+# validate.sh on the version commit), nothing moves on main, and the stop names /bugfix qa and the rerun. The plan
+# names the difference the plan of the proof reads.
+test_production_proves_the_documents() {
+  promote_fixture
+  local other="$BASE/other.$CURRENT" before
+  rm -rf "$other"
+  git clone -q -b main "$(promote_remote billing-sdk)" "$other"
+  mkdir -p "$other/docs"
+  printf '# SDK\n\nSee [the guide](docs/guide.md).\n' >"$other/README.md"
+  printf '# Docs\n\n- [Guide](guide.md)\n- [Decisions](decisions/)\n' >"$other/docs/README.md"
+  printf '# Guide\n\nThe client retries a failed call once, after one second, and then gives up.\n' >"$other/docs/guide.md"
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "docs: the guide"
+  git -C "$other" push -q origin main main:qa main:developer
+  git -C "$other" mv docs/guide.md docs/howto.md
+  mkdir -p "$other/docs/decisions"
+  printf '# Retry\n\nBADMD\n' >"$other/docs/decisions/adr-retry.md"
+  python3 - "$other/CHANGELOG.md" <<'PY'
+import sys
+text = open(sys.argv[1], encoding='utf-8').read()
+open(sys.argv[1], 'w', encoding='utf-8').write(text.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Changed\n\n- The guide is a how-to.\n', 1))
+PY
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "docs: the how-to"
+  git -C "$other" push -q origin HEAD:developer
+  prod_qa billing-sdk --untested billing-sdk
+  before="$(rrefs billing-sdk)"
+  promote main --plan billing-sdk
+  has "    difference: main $(rsha billing-sdk main | cut -c1-12)..$(rsha billing-sdk v1.1.0-rc.1 | cut -c1-12) (git -C projects/billing-sdk diff --stat"
+  promote_order main
+  promote main billing-sdk --untested billing-sdk
+  rc_is 1
+  has "documents: projects/billing-sdk at"
+  has "broken: README.md:3: docs/guide.md (docs/guide.md was renamed to docs/howto.md by this promotion)"
+  has "broken: docs/README.md:3: guide.md (docs/guide.md was renamed to docs/howto.md by this promotion)"
+  has "place: docs/decisions/adr-retry.md: a decision record is named NNNN-<kebab-title>.md"
+  has "place: docs/howto.md: no index of its docs/ folder links it"
+  has "FAIL markdown"
+  has "FAILED (above)"
+  has "the documents of projects/billing-sdk have findings (above); nothing moved on main and nothing is tagged: fix it by /bugfix qa"
+  has "then /promote main again, on that candidate"
+  eq "nothing moved on main, no tag" "$before" "$(rrefs billing-sdk)"
+  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files ' "$R/validate.log"
+  check "the standard by validate.sh, on the worktree of the version commit" $?
+  eq "the documents listed: the ones that differ from main" \
+    "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
+    "$(grep '^listed ' "$R/validate.log" | tr '\n' ' ' | sed 's/ $//')"
+  [ ! -e "$R/tmp/flow/billing-sdk" ]
+  check "the worktree removed" $?
+}

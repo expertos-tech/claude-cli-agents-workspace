@@ -328,6 +328,13 @@ class TestPlan(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn(f'  projects/acme (joined): promote v1.1.0-rc.1 at {"D" * 12}: w', out)
             self.assertIn('    components: c', out)
+            tip = 'D' * 12
+            self.assertIn(
+                f'    difference: origin/qa..{tip} (git -C projects/acme diff --stat origin/qa {tip}): its proof,'
+                ' the build and the unit tests of what is new, what changed and what calls it',
+                out,
+            )
+            self.assertNotIn('projects/b diff', out)
             code, out, err = run('plan', '--tsv', 'acme')
             self.assertEqual(out.splitlines()[0].split('\t')[3], 'promote')
             self.assertIn('stop: pending', err)

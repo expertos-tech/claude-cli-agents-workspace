@@ -525,6 +525,7 @@ class TestPlanCommand(unittest.TestCase):
             tag='v1.1.0',
             rc='v1.1.0-rc.1',
             sha='R' * 40,
+            main='M' * 40,
             proof='yes',
             maps='m',
             why='first',
@@ -538,6 +539,12 @@ class TestPlanCommand(unittest.TestCase):
                 f'  projects/acme (selected): join, then promote v1.1.0 from v1.1.0-rc.1 at {"R" * 12}: first', out
             )
             self.assertIn('    references made final: m', out)
+            since, to = 'M' * 12, 'R' * 12
+            self.assertIn(
+                f'    difference: main {since}..{to} (git -C projects/acme diff --stat {since} {to}): '
+                'the plan of the proof reads it; its documents get the document proof (scripts/flow-docs.py)',
+                out,
+            )
             result['stop'] = ['x']
             code, out, err = run('plan', '--tsv', 'acme')
         self.assertEqual(code, 1)

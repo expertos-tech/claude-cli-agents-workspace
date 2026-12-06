@@ -39,7 +39,7 @@ Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/mer
 
 - The reviewer never edits, and never re-runs a check that passed on the tree it reviews. Nothing with valid evidence for the same state of code, configuration and environment runs again (the check ledger, `rules/scripts.md`).
 - The `qa` of the merge ("QA at the merge") runs before the review; its result goes into the reviewer's brief as evidence, never as a verdict.
-- `/promote main` also checks the CHANGELOG against question 1 (an entry with no change behind it, a change a user would notice with no entry). A fix of `qa` or `main` (`/bugfix`) goes straight to homologation or production: every change beyond the defect described is a BLOCKER, even when it is right, and so is a commit that depends on anything not on its destination.
+- `/promote main` also checks the CHANGELOG against question 1 (an entry with no change behind it, a change a user would notice with no entry), and its brief adds a fourth question, on the documents the range promotes (each Markdown file it adds, changes or renames): "4. For each document promoted, does what it says conflict with another document (of the repo, of the project, or a rule it cites)? Name both, with path:line." A conflict is a finding like any other. Its place, its references and its standard are the script's document proof, never the reviewer's (`rules/skills/promote/SKILL.md`). A fix of `qa` or `main` (`/bugfix`) goes straight to homologation or production: every change beyond the defect described is a BLOCKER, even when it is right, and so is a commit that depends on anything not on its destination.
 
 ## Profiles the reviewer calls
 

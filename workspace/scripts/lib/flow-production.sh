@@ -10,6 +10,9 @@
 
 LOCKS_GIVEN=()
 DATE=""
+DOCS_FAILED=()
+# The route of a finding of the production (rules/skills/promote/SKILL.md "What a promotion finds").
+AGAIN_MAIN="fix it by /bugfix qa (a new candidate of qa), then /promote main again, on that candidate"
 
 # Prints the --lock command of a repo (projects/<path>), or fails when none was given.
 lock_of() {
@@ -183,9 +186,54 @@ publish_main() {
   flow_has_remote "$src" && flow_pr_leave "$src" "$(flow_pr_branch promote-main "$tag")" main || true
 }
 
+# The document proof of each repo promoted (BR-5 of git-flow part 2): the documents the production takes to main (the
+# *.md files that differ from main to the version commit, scripts/flow-docs.py list), each in its place and with no
+# reference from it or to it broken (scripts/flow-docs.py check), and each to its standard (scripts/validate.sh --only
+# markdown on those files, in a temporary worktree of the version commit). Every repo is proven; one line per repo and
+# per finding. Sets DOCS_FAILED, the repos with a finding. A tree a run that stopped proved is not proven again.
+prove_documents() {
+  local rows="$1" path action main i=0 target src tree out list rel rc args
+  DOCS_FAILED=()
+  while IFS=$'\t' read -r path _ _ action _ _ _ _ main _ <&3; do
+    i=$((i + 1))
+    case "$action" in promote | join) ;; *) continue ;; esac
+    target="${PRODUCED[i]}"
+    src="$(repo_src "$path")"
+    flow_log_open "$root" "$src" "$LOG_NAME" || die 1 "could not open the log of $path"
+    tree="$(git -C "$src" rev-parse "$target^{tree}")"
+    if flow_logged documents "tree=$tree"; then
+      echo "documents: $path at ${target:0:12}: passed before this run (its log)"
+      continue
+    fi
+    args=(--repo "$src" --to "$target")
+    [ "$main" = - ] || args+=(--from "$main")
+    rc=0
+    echo "documents: $path at ${target:0:12}: their place and references, scripts/flow-docs.py check"
+    out="$(flow_py flow-docs.py check "${args[@]}" 2>&1)" || rc=$?
+    printf '%s\n' "$out" | grep -v '^document: ' | sed 's/^/  /'
+    list="$(flow_py flow-docs.py list "${args[@]}")" || rc=1
+    if [ -n "$list" ]; then
+      worktree_add "$src" "$target" || die 1 "the worktree of $path for the standard of its documents could not be made; nothing moved"
+      rel="${WORKTREE#*|}"
+      rel="${rel#"$root"/}"
+      printf '%s\n' "$list" | awk -v at="$rel/" '{ print at $0 }' >"$SCRATCH/documents.list"
+      echo "documents: $path: their standard, scripts/validate.sh --only markdown on $(grep -c . <<<"$list") file(s)"
+      bash "$root/scripts/validate.sh" --path "$rel" --only markdown --files "$SCRATCH/documents.list" || rc=1
+      remove_worktree
+    fi
+    if [ "$rc" = 0 ]; then
+      echo "documents: $path at ${target:0:12}: passed"
+      flow_log documents "done" "tree=$tree sha=$target" || true
+    else
+      echo "documents: $path at ${target:0:12}: FAILED (above)"
+      DOCS_FAILED+=("$path")
+    fi
+  done 3<<<"$rows"
+}
+
 # Runs the proof of each repo it is due to (the plan's proof column): every suite runs, a failing one does not stop
-# the others, the results are consolidated, and nothing moves while one fails. A tree a run that stopped proved is
-# not proven again.
+# the others, the results are consolidated; then the document proof of each repo promoted (prove_documents); nothing
+# moves while a suite or a document fails. A tree a run that stopped proved is not proven again.
 prove_all() {
   local rows="$1" path project action tag sha main proof i=0 target tree command rc passed=0 failed=() none=()
   local -a results=()
@@ -225,7 +273,11 @@ prove_all() {
   done 3<<<"$rows"
   printf '%s\n' ${results[@]+"${results[@]}"}
   echo "proof: ${passed} passed, ${#failed[@]} failed, ${#none[@]} untested"
-  [ "${#failed[@]}" -eq 0 ] || die 1 "the full suites of ${failed[*]} failed (above); nothing moved: fix it through a request, /merge and a new /promote qa, then /promote main"
+  prove_documents "$rows"
+  local why=""
+  [ "${#failed[@]}" -eq 0 ] || why="the full suites of ${failed[*]} failed"
+  [ "${#DOCS_FAILED[@]}" -eq 0 ] || why="${why:+$why; }the documents of ${DOCS_FAILED[*]} have findings"
+  [ -z "$why" ] || die 1 "$why (above); nothing moved on main and nothing is tagged: $AGAIN_MAIN"
 }
 
 # promote main <project>...: the production (scripts/aiwp-flow.sh --help).
