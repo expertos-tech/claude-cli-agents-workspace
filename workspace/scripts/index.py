@@ -100,6 +100,24 @@ Commands:
           cycle          no cycle in the required afters
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
+  shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] | shape <commit> <name>... --add
+        Read only: whether a commit of the git repository holding the data root, against its one parent, is the
+        operation on those items and nothing else, compared field by field (a commit of an operation is checked
+        before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
+        it changes is an index.json of the data root or a file of a named item; every other entry of every index,
+        and each index's fields besides items, is equal. Each named item:
+          a move (its status changed): only status, path, since and history differ, the status change an allowed
+          transition (to --to when given), each path the folder of its status, since a date, history the parent's
+          plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
+          file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
+          same blob);
+          --set <fields>: those fields may change too (/merge's repos); --edited: the file's content may change (a
+          commit of content, /merge's Execution block), never its mode; with no status change, one of the two is
+          needed and status, path, since and history stay as they were;
+          --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
+          history, its file added at its path (open's commit of a request written by hand).
+        Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
+        "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
 
 The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
   merge-driver <base> <ours> <theirs> <path>
@@ -1601,6 +1619,236 @@ def cmd_archive(ctx, opts, _args):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# The shape of a commit
+
+ITEM_MODE = '100644'
+
+
+def git_raw(args, cwd):
+    """The bytes a read-only git command prints, or None when it fails."""
+    try:
+        done = subprocess.run(
+            ['git', '-C', cwd, *args],
+            capture_output=True,
+            check=False,
+            env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def commit_changes(top, parent, sha):
+    """{path: (old mode, new mode, old blob, new blob)} of every path a commit changes against its parent, renames
+    seen as a deletion and an addition (an absent side: mode 000000)."""
+    raw = git_raw(['diff-tree', '-r', '-z', '--no-renames', '--raw', parent, sha], top)
+    if raw is None:
+        raise Refused(f'git cannot read the changes of {sha[:12]}')
+    fields = raw.decode('utf-8', 'surrogateescape').split('\0')
+    changes = {}
+    for pos in range(0, len(fields) - 1, 2):
+        old_mode, new_mode, old_blob, new_blob, _status = fields[pos].lstrip(':').split(' ')
+        changes[fields[pos + 1]] = (old_mode, new_mode, old_blob, new_blob)
+    return changes
+
+
+def tree_records(top, rev, prefix):
+    """({(kind, name): (collection, entry)}, {collection: the index without its items}, [failures]) of the indexes of
+    the data root at a commit (prefix: the data root's path in the repository, with its final /)."""
+    records, docs, fails = {}, {}, []
+    for coll in COLLECTIONS:
+        rel = f'{prefix}{coll}/{INDEX}'
+        blob = git_raw(['cat-file', 'blob', f'{rev}:{rel}'], top)
+        if blob is None:
+            docs[coll] = None
+            continue
+        try:
+            data = json.loads(blob.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError) as error:
+            fails.append(f'{rel} at {rev[:12]}: not valid JSON ({error})')
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+            fails.append(f'{rel} at {rev[:12]}: not an index')
+            continue
+        docs[coll] = {k: v for k, v in data.items() if k != 'items'}
+        for item in data['items']:
+            if not is_named(item):
+                fails.append(f'{rel} at {rev[:12]}: an item with no kind and name')
+                continue
+            key = (item['kind'], item['name'])
+            if key in records:
+                fails.append(f'{rel} at {rev[:12]}: {label(item)} is there twice')
+            records[key] = (coll, item)
+    return records, docs, fails
+
+
+def is_named(item):
+    """True when an entry is an object with a text kind and name."""
+    return isinstance(item, dict) and isinstance(item.get('kind'), str) and isinstance(item.get('name'), str)
+
+
+def appended(history, before, event):
+    """True when a history is the one before plus one entry at its end: the event given and an at of the clock's
+    form, nothing else."""
+    if not isinstance(history, list) or not isinstance(before, list) or len(history) != len(before) + 1:
+        return False
+    last = history[-1]
+    if not isinstance(last, dict) or not NOW_RE.fullmatch(str(last.get('at'))):
+        return False
+    return same_json(history[:-1], before) and same_json(last, {'at': last['at'], **event})
+
+
+def shape_key(spec, old, new):
+    """The (kind, name) a name of shape names among the entries of the two sides; unknown or ambiguous: usage."""
+    given, name = parse_name(spec)
+    keys = sorted({k for k in (*old, *new) if k[0] in KINDS and k[1] == name and given in (None, k[0])})
+    if not keys:
+        raise Usage(f'shape: no entry {spec} in the commit or its parent')
+    if len(keys) > 1:
+        raise Usage(f'{name} is both a plan and a request: say plan:{name} or request:{name}')
+    return keys[0]
+
+
+def item_file(ctx, prefix, path):
+    """The repository path of an entry's path (relative to the folder above the data root), or None for a path
+    outside the data root."""
+    if not isinstance(path, str) or not path.startswith(f'{ctx.top}/'):
+        return None
+    return prefix + path[len(ctx.top) + 1 :]
+
+
+def shape_item(ctx, prefix, key, old, new, changes, opts):
+    """The failures of one item of the operation: its entry and its file. Returns (failures, its repository paths)."""
+    who = f'{key[0]}:{key[1]}'
+    if '--add' in opts:
+        if old is not None:
+            return [f'{who}: already in the indexes of the parent, not an addition'], set()
+        if new is None:
+            return [f'{who}: no entry in the commit'], set()
+        _coll, entry = new
+        fails = []
+        status = INITIAL[key[0]]
+        if entry.get('status') != status:
+            fails.append(f'{who}: an addition is {status}, not {entry.get("status")}')
+        if not appended(entry.get('history'), [], {'event': 'status', 'from': None, 'to': status}):
+            fails.append(f'{who}: the history of an addition is its creation alone')
+        path = item_file(ctx, prefix, entry.get('path'))
+        if path is None or entry.get('path') != expected_path(ctx, key[0], key[1], status):
+            fails.append(f'{who}: path {entry.get("path")} is not the folder of {status}')
+            return fails, set()
+        change = changes.get(path)
+        if change is None or change[0] != '000000' or change[1] != ITEM_MODE:
+            fails.append(f'{who}: its file {path} is not added, as a regular file, by the commit')
+        return fails, {path}
+    if old is None:
+        return [f'{who}: no entry in the parent: an addition is shape --add'], set()
+    if new is None:
+        return [f'{who}: its entry left the indexes'], set()
+    (_old_coll, before), (new_coll, after) = old, new
+    fails = []
+    extra = set(opts.get('--set', '').split(',')) - {''}
+    for field in sorted(set(before) | set(after)):
+        if field in MOVED or field in extra:
+            continue
+        if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+            was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
+            fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of this operation')
+    source, target = before.get('status'), after.get('status')
+    old_path, new_path = item_file(ctx, prefix, before.get('path')), item_file(ctx, prefix, after.get('path'))
+    if source == target:
+        for field in MOVED:
+            if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+                fails.append(f'{who}: {field} changed with no status change')
+        if '--to' in opts and target != opts['--to']:
+            fails.append(f'{who}: is {target}, not {opts["--to"]}')
+        if not extra and '--edited' not in opts:
+            fails.append(f'{who}: its status did not change: not a move')
+        change = changes.get(old_path) if old_path else None
+        if change is not None and ('--edited' not in opts or change[0] != ITEM_MODE or change[1] != ITEM_MODE):
+            fails.append(f'{who}: its file {old_path} changed (content or mode), not part of this operation')
+        return fails, {old_path} if old_path else set()
+    allowed = TRANSITIONS.get(key[0], {}).get(source, ())
+    if target not in allowed:
+        fails.append(f'{who}: {source} -> {target} is not an allowed transition')
+    if '--to' in opts and target != opts['--to']:
+        fails.append(f'{who}: moved to {target}, not {opts["--to"]}')
+    if target not in ALL_STATUSES or new_coll != collection_of(key[0], target):
+        fails.append(f'{who}: its entry is in {new_coll}/{INDEX}, not the collection of {target}')
+    for side, item, status in (('parent', before, source), ('commit', after, target)):
+        if item.get('path') != expected_path(ctx, key[0], key[1], status):
+            fails.append(f'{who}: path {item.get("path")} in the {side} is not the folder of {status}')
+    if not isinstance(after.get('since'), str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', after['since']):
+        fails.append(f'{who}: since {shown_value(after.get("since"))} is not a date')
+    if not appended(after.get('history'), before.get('history'), {'event': 'status', 'from': source, 'to': target}):
+        event = f'{{"at", "event": "status", "from": {shown_value(source)}, "to": {shown_value(target)}}}'
+        fails.append(f'{who}: history must gain exactly one entry, {event}, and keep the others as they were')
+    if old_path is None or new_path is None or old_path == new_path:
+        return fails, set()
+    gone, came = changes.get(old_path), changes.get(new_path)
+    if gone is None or gone[1] != '000000' or came is None or came[0] != '000000':
+        fails.append(f'{who}: its file does not move from {old_path} to {new_path} in the commit')
+    elif gone[0] != ITEM_MODE or came[1] != ITEM_MODE:
+        fails.append(f'{who}: its file is not a regular file on both sides ({gone[0]} -> {came[1]})')
+    elif gone[2] != came[3] and '--edited' not in opts:
+        fails.append(f'{who}: its file {old_path} -> {new_path} is not a pure rename: its content changed')
+    return fails, {old_path, new_path}
+
+
+def cmd_shape(ctx, opts, args):
+    """Says whether a commit of the repository holding the data root is the operation on the items given and nothing
+    else."""
+    if '--add' in opts and ('--to' in opts or '--set' in opts):
+        raise Usage('shape: --add goes alone (an addition is in its first status)')
+    for field in opts.get('--set', '').split(','):
+        if field and (field in MOVED or field in FIXED or field not in SETTABLE['request'] + SETTABLE['plan']):
+            raise Usage(f'shape --set: {field} is not a field set by set')
+    if '--to' in opts and opts['--to'] not in ALL_STATUSES:
+        raise Usage(f'shape --to: unknown status {opts["--to"]!r}')
+    top = git(['rev-parse', '--show-toplevel'], ctx.root)
+    if top is None:
+        raise Refused(f'{ctx.top}/ is not in a git work tree')
+    top = os.path.realpath(top.strip())
+    prefix = os.path.relpath(os.path.realpath(ctx.root), top).replace(os.sep, '/')
+    prefix = '' if prefix == '.' else prefix + '/'
+    revs = (git(['rev-list', '--parents', '-n', '1', f'{args[0]}^{{commit}}', '--'], top) or '').split()
+    if not revs:
+        raise Usage(f'shape: not a commit: {args[0]}')
+    if len(revs) != 2:
+        raise Refused(f'{revs[0][:12]} has {len(revs) - 1} parents: a commit of an operation has one')
+    sha, parent = revs
+    old, old_docs, fails = tree_records(top, parent, prefix)
+    new, new_docs, new_fails = tree_records(top, sha, prefix)
+    fails += new_fails
+    keys = [shape_key(spec, old, new) for spec in args[1:]]
+    for coll in COLLECTIONS:
+        before, after = old_docs.get(coll), new_docs.get(coll)
+        if before is not None and after is not None and not same_json(before, after):
+            fails.append(f'{prefix}{coll}/{INDEX}: its fields besides items changed')
+    for key in sorted(set(old) | set(new)):
+        if key in keys:
+            continue
+        before, after = old.get(key), new.get(key)
+        if before is None or after is None or before[0] != after[0] or canonical(before[1]) != canonical(after[1]):
+            fails.append(f'{key[0]}:{key[1]}: its entry changed, and it is not an item of this operation')
+    changes = commit_changes(top, parent, sha)
+    allowed = {f'{prefix}{coll}/{INDEX}' for coll in COLLECTIONS}
+    for key in keys:
+        item_fails, paths = shape_item(ctx, prefix, key, old.get(key), new.get(key), changes, opts)
+        fails += item_fails
+        allowed |= paths
+    for path in sorted(changes):
+        if path not in allowed:
+            fails.append(f'{path}: changed by the commit, and not a file of this operation')
+        elif path.endswith(f'/{INDEX}') and changes[path][1] not in (ITEM_MODE, '000000'):
+            fails.append(f'{path}: not a regular file')
+    if fails:
+        lines = fail_lines([('shape', f) for f in fails])
+        raise Refused('\n'.join([f'{sha[:12]} is not that operation alone:', *lines]))
+    print(f'shape: ok {sha[:12]} ({", ".join(f"{k}:{n}" for k, n in keys)})')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # The merge driver
 
 
@@ -1874,6 +2122,7 @@ COMMANDS = {
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
+    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False}, 2, None),
 }
 HANDLERS = {
     'list': cmd_list,
@@ -1889,6 +2138,7 @@ HANDLERS = {
     'progress': cmd_progress,
     'eligible': cmd_eligible,
     'check': cmd_check,
+    'shape': cmd_shape,
 }
 
 

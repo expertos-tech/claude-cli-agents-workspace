@@ -5,7 +5,8 @@
 # plain text merge, with no error, when it is declared and not configured: hence the refusal before the merge and the
 # check after it. Sourced by scripts/aiwp-cmds.sh (open), scripts/aiwp-gate.sh (phase 1), scripts/setup-claude.sh
 # (custom/) and the maintenance (tests/caw-work.sh open and run, tests/lib/flow.sh). A repository with no index (no path
-# with the attribute) is never touched by the refusal or the check. Functions return 1, saying why on stderr.
+# with the attribute) is never touched by the refusal or the check. Functions return 1, saying why on stderr. Below
+# them, the commits of an operation on an index, checked by index.py shape before HEAD moves (index_commit).
 
 INDEX_DRIVER=aiwp-index
 INDEX_DRIVER_NAME="the index.json merge of scripts/index.py"
@@ -94,4 +95,91 @@ index_check_changed() {
     fi
   done <<<"$roots"
   return "$rc"
+}
+
+# The commits of an operation on an index (python3 -I -B scripts/index.py --help, "shape"): made on a temporary git
+# index from HEAD, so the index file and the working tree of the repository, which another session may use, are never
+# touched but for the paths of the operation; checked by index.py shape before HEAD moves; HEAD moved only from the
+# commit read (compare and swap), once more on the new HEAD when another commit came meanwhile (the shape check then
+# refuses a path that commit changed). Sourced by scripts/aiwp-cmds.sh (open --request, close --discard, merged).
+
+# index_commit_object <repo> <index.py> <data root> <message> <shape arguments> <head> <path>...
+# Prints a commit of the paths given (relative to the repository; a path missing on disk is removed) on <head>,
+# referenced by no branch, once index.py shape <commit> <shape arguments> passed on it (its lines on stderr). Returns
+# 0, 1 when it fails or the shape is refused (said on stderr), 3 when the paths hold nothing new.
+index_commit_object() {
+  local repo="$1" script="$2" data="$3" msg="$4" shape="$5" head="$6" dir idx p blob mode tree commit
+  local shape_args=()
+  shift 6
+  read -r -a shape_args <<<"$shape"
+  dir="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-commit.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
+  idx="$dir/index"
+  if ! GIT_INDEX_FILE="$idx" git -C "$repo" read-tree "$head"; then
+    rm -rf "$dir"
+    echo "the tree of $head could not be read in $repo" >&2
+    return 1
+  fi
+  for p in "$@"; do
+    if [ -L "$repo/$p" ]; then
+      rm -rf "$dir"
+      echo "$p is a link: an operation of the index commits regular files only; nothing committed" >&2
+      return 1
+    elif [ -f "$repo/$p" ]; then
+      mode=100644
+      [ ! -x "$repo/$p" ] || mode=100755
+      if ! blob="$(git -C "$repo" hash-object -w -- "$p")" ||
+        ! GIT_INDEX_FILE="$idx" git -C "$repo" update-index --add --cacheinfo "$mode,$blob,$p"; then
+        rm -rf "$dir"
+        echo "$p could not be staged on the temporary index; nothing committed" >&2
+        return 1
+      fi
+    else
+      GIT_INDEX_FILE="$idx" git -C "$repo" update-index --force-remove -- "$p" || { rm -rf "$dir"; return 1; }
+    fi
+  done
+  tree="$(GIT_INDEX_FILE="$idx" git -C "$repo" write-tree)" || { rm -rf "$dir"; return 1; }
+  rm -rf "$dir"
+  [ "$tree" != "$(git -C "$repo" rev-parse "$head^{tree}")" ] || return 3
+  commit="$(printf '%s\n' "$msg" | git -C "$repo" commit-tree "$tree" -p "$head" -F -)" || return 1
+  python3 -I -B "$script" --root "$data" shape "$commit" "${shape_args[@]}" >&2 || return 1
+  printf '%s\n' "$commit"
+}
+
+# index_commit <repo> <index.py> <data root> <message> <shape arguments> <path>...
+# Commits the paths of an operation (index_commit_object) and moves HEAD to it from the commit it was made on; HEAD
+# moved meanwhile: made and checked once more on the new HEAD. Then the paths' entries of the repository's own index
+# are set to HEAD (git reset), so they show no change. Prints the commit. Returns 0; 1 refused or failed, HEAD as it
+# was (said on stderr); 3 nothing new to commit.
+index_commit() {
+  local repo="$1" script="$2" data="$3" msg="$4" shape="$5" head commit rc attempt
+  shift 5
+  for attempt in 1 2; do
+    head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
+    rc=0
+    commit="$(index_commit_object "$repo" "$script" "$data" "$msg" "$shape" "$head" "$@")" || rc=$?
+    [ "$rc" -eq 0 ] || return "$rc"
+    if git -C "$repo" update-ref -m "aiwp: ${msg%%$'\n'*}" HEAD "$commit" "$head" 2>/dev/null; then
+      git -C "$repo" reset -q -- "$@" 2>/dev/null ||
+        echo "attention: the index file of $repo could not be set to the new commit for $*: git -C $repo reset -- <those paths>" >&2
+      printf '%s\n' "$commit"
+      return 0
+    fi
+    [ "$attempt" -eq 2 ] || echo "HEAD of $repo moved while the commit was made: made again on the new HEAD" >&2
+  done
+  echo "HEAD of $repo moved twice while the commit was made: nothing committed" >&2
+  return 1
+}
+
+# index_restore <repo> <index.json> <its hash as the operation wrote it> <from> <to> <the hash of <to> it wrote>
+# Puts back, after a refused commit, a move an operation wrote on disk and did not commit: the index file (relative
+# to the repository) as HEAD holds it, and the item's file from <to> back to <from> (each relative to the
+# repository), its content as it is, only while both are still what the operation wrote (each that hash) and <from>
+# is free; otherwise nothing is touched. Returns 0 when it put them back, 1 when it left them.
+index_restore() {
+  local repo="$1" index="$2" written="$3" from="$4" to="$5" moved="$6"
+  [ "$(git -C "$repo" hash-object -- "$index" 2>/dev/null)" = "$written" ] || return 1
+  [ -f "$repo/$to" ] && [ ! -L "$repo/$to" ] && [ ! -e "$repo/$from" ] || return 1
+  [ "$(git -C "$repo" hash-object -- "$to")" = "$moved" ] || return 1
+  git -C "$repo" checkout -q HEAD -- "$index" 2>/dev/null || return 1
+  mkdir -p "$(dirname "$repo/$from")" && mv -- "$repo/$to" "$repo/$from"
 }

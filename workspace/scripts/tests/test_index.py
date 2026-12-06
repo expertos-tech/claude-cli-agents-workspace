@@ -1210,5 +1210,205 @@ class Paths(unittest.TestCase):
         self.assertEqual(len(ix.status_folders()), 10)
 
 
+class Shape(Base):
+    """shape: a commit of a git repository holding the data root, against its parent, is the operation alone."""
+
+    def setUp(self):
+        """A git repository at the folder above the data root, a request r and a request o committed in to-do."""
+        super().setUp()
+        self.git_bin = shutil.which('git')
+        if self.git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        self.env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        self.run_git('init', '-q')
+        self.write('maintainers/README.md', '# maintainers\n')
+        self.commit('base')
+        for name in ('r', 'o'):
+            self.write(f'maintainers/requests/to-do/{name}.md', f'# {name}\n')
+            self.ok('add', 'request', name, f'summary={name}', 'ready=true')
+        self.commit('add r and o')
+
+    def run_git(self, *args):
+        """Runs git in the folder; returns its stdout."""
+        done = subprocess.run([self.git_bin, '-C', str(self.base), *args], check=True, capture_output=True,
+                              text=True, env=self.env)  # fmt: skip
+        return done.stdout.strip()
+
+    def commit(self, message):
+        """Commits everything; returns the sha."""
+        self.run_git('add', '-A')
+        self.run_git('commit', '-q', '--allow-empty', '-m', message)
+        return self.run_git('rev-parse', 'HEAD')
+
+    def shape(self, *argv):
+        """Runs shape on HEAD with the arguments; returns (exit code, stdout + stderr)."""
+        with mock.patch.dict(os.environ, self.env):
+            code, out, err = self.ix('shape', 'HEAD', *argv)
+        return code, out + err
+
+    def refused(self, *argv, expect):
+        """shape must refuse, naming expect."""
+        code, out = self.shape(*argv)
+        self.assertEqual(code, 1, out)
+        self.assertIn('is not that operation alone', out)
+        self.assertIn(expect, out)
+
+    def test_a_move_alone(self):
+        """A move by move, committed alone: ok, to the status given; another status or a name not moved: refused."""
+        self.ok('move', 'r', 'doing')
+        self.commit('start r')
+        code, out = self.shape('request:r', '--to', 'doing')
+        self.assertEqual(code, 0, out)
+        self.assertIn('shape: ok', out)
+        self.assertEqual(self.shape('r.md')[0], 0)
+        self.refused('r', '--to', 'dev', expect='request:r: moved to doing, not dev')
+        self.refused('r', 'o', expect='request:o: its status did not change: not a move')
+
+    def test_an_extra_file_an_extra_field_another_entry(self):
+        """The move with a file beside it, a field of the entry no move changes, another entry: each named."""
+        self.ok('move', 'r', 'doing')
+        self.write('maintainers/notes.md', 'x\n')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        for item in data['items']:
+            if item['name'] == 'r':
+                item['priority'] = 'low'
+            else:
+                item['summary'] = 'changed'
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        self.commit('start r, and more')
+        code, out = self.shape('r', '--to', 'doing')
+        self.assertEqual(code, 1, out)
+        self.assertIn('FAIL shape: maintainers/notes.md: changed by the commit, and not a file of this operation', out)
+        self.assertIn('FAIL shape: request:r: field priority changed ((none) -> low)', out)
+        self.assertIn('FAIL shape: request:o: its entry changed, and it is not an item of this operation', out)
+
+    def test_a_changed_content_or_a_file_not_moved(self):
+        """The file renamed with its content changed: not a pure rename, unless --edited; the entry moved and the
+        file not: named."""
+        self.ok('move', 'r', 'doing')
+        self.write('maintainers/requests/doing/r.md', '# r\n\n## Execution\n')
+        self.commit('start r, edited')
+        self.refused('r', '--to', 'doing', expect='is not a pure rename: its content changed')
+        self.assertEqual(self.shape('r', '--to', 'doing', '--edited')[0], 0)
+        self.run_git('mv', 'maintainers/requests/doing/r.md', 'maintainers/requests/to-do/r.md')
+        self.commit('the file back alone')
+        self.refused('r', expect='maintainers/requests/to-do/r.md: changed by the commit, and not a file of this')
+
+    def test_history_since_path_and_transition(self):
+        """History rewritten or two entries, a path outside its folder, a since not a date, a transition not allowed,
+        the entry in another collection."""
+        self.ok('move', 'r', 'doing')
+        self.commit('start r')
+        base = json.loads(self.run_git('show', 'HEAD~1:maintainers/requests/index.json'))
+        before = next(i for i in base['items'] if i['name'] == 'r')
+        cases = [
+            (dict(history=before['history'] + [moved(before, 'doing')['history'][-1]] * 2), 'must gain exactly'),
+            (dict(history=[]), 'history must gain exactly'),
+            (dict(since='today'), 'since today is not a date'),
+            (dict(path='maintainers/requests/dev/r.md'), 'path maintainers/requests/dev/r.md in the commit'),
+        ]
+        for fields, expect in cases:
+            with self.subTest(expect=expect):
+                self.run_git('reset', '-q', '--hard', 'HEAD')
+                data = json.loads((self.root / 'requests' / 'index.json').read_text())
+                for item in data['items']:
+                    if item['name'] == 'r':
+                        item.update(fields)
+                (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+                self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
+                self.refused('r', expect=expect)
+                self.run_git('reset', '-q', '--hard', 'HEAD@{1}')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        for item in data['items']:
+            if item['name'] == 'r':
+                item.update(moved(before, 'main'))
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        (self.root / 'requests' / 'main').mkdir()
+        self.run_git('mv', 'maintainers/requests/doing/r.md', 'maintainers/requests/main/r.md')
+        self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
+        self.refused('r', expect='to-do -> main is not an allowed transition')
+
+    def test_set_fields_and_no_status_change(self):
+        """--set lets the fields named change, with the move or alone; a status field changed with no move: named."""
+        self.ok('move', 'r', 'dev')
+        self.ok('set', 'r', 'repos=[{"name": "billing-api", "sha": "3f9c2e1"}]')
+        self.commit('merged r')
+        self.refused('r', '--to', 'dev', expect='field repos changed')
+        self.assertEqual(self.shape('r', '--to', 'dev', '--set', 'repos')[0], 0)
+        self.ok('set', 'r', 'repos=[{"name": "billing-api", "sha": "a71d0b4"}]')
+        self.commit('merged r again')
+        self.assertEqual(self.shape('r', '--to', 'dev', '--set', 'repos')[0], 0)
+        self.refused('r', '--to', 'qa', '--set', 'repos', expect='request:r: is dev, not qa')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        next(i for i in data['items'] if i['name'] == 'r')['since'] = '2026-01-01'
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        self.commit('since by hand')
+        self.refused('r', '--set', 'repos', expect='request:r: since changed with no status change')
+
+    def test_an_addition(self):
+        """--add: the file and the entry added; already in the parent, a history beyond the creation, the file not
+        added: named."""
+        self.write('maintainers/requests/to-do/n.md', '# n\n')
+        self.ok('add', 'request', 'n', 'summary=n', 'ready=true')
+        self.commit('add n')
+        self.assertEqual(self.shape('n', '--add')[0], 0)
+        self.refused('n', expect='no entry in the parent: an addition is shape --add')
+        self.refused('r', '--add', expect='request:r: already in the indexes of the parent')
+        self.ok('move', 'n', 'doing')
+        self.commit('start n')
+        self.run_git('reset', '-q', '--soft', 'HEAD~2')
+        self.run_git('commit', '-q', '-m', 'add and start n')
+        code, out = self.shape('n', '--add')
+        self.assertEqual(code, 1, out)
+        self.assertIn('an addition is to-do, not doing', out)
+        self.assertIn('the history of an addition is its creation alone', out)
+        self.assertIn('is not the folder of to-do', out)
+
+    def test_an_index_that_is_not_one(self):
+        """An index of the commit that is not JSON, not an index, with an item twice or one with no name: named."""
+        index = self.root / 'requests' / 'index.json'
+        good = json.loads(index.read_text())
+        cases = [
+            ('{', 'not valid JSON'),
+            ('[]', 'not an index'),
+            (json.dumps({**good, 'items': good['items'] + good['items'][:1]}), 'is there twice'),
+            (json.dumps({**good, 'items': good['items'] + [{'kind': 'request'}]}), 'an item with no kind and name'),
+            (json.dumps({**good, 'version': 2}), 'its fields besides items changed'),
+        ]
+        for text, expect in cases:
+            with self.subTest(expect=expect):
+                index.write_text(text)
+                self.commit(expect)
+                self.refused('r', '--edited', expect=expect)
+                self.run_git('reset', '-q', '--hard', 'HEAD~1')
+
+    def test_usage_and_refusals(self):
+        """Options that do not go together, an unknown field or status, no commit, a merge commit, outside git."""
+        for argv in (('r', '--add', '--to', 'doing'), ('r', '--set', 'status'), ('r', '--set', 'bogus'),
+                     ('r', '--to', 'nowhere'), ('nope',)):  # fmt: skip
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.ix('shape', 'not-a-commit', 'r')[0], 2)
+        self.run_git('checkout', '-q', '-b', 'side')
+        self.commit('side')
+        self.run_git('checkout', '-q', '-')
+        self.commit('main')
+        self.run_git('merge', '-q', '--no-edit', 'side')
+        code, out = self.shape('r', '--edited')
+        self.assertEqual(code, 1, out)
+        self.assertIn('has 2 parents', out)
+        outside = Path(self.tmp.name) / 'outside' / 'maintainers'
+        outside.mkdir(parents=True)
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {**self.env, 'GIT_CEILING_DIRECTORIES': str(outside.parent)}):
+            with contextlib.redirect_stderr(err):
+                code = ix.main(['--root', str(outside), 'shape', 'HEAD', 'r'])
+        self.assertEqual(code, 1)
+        self.assertIn('is not in a git work tree', err.getvalue())
+
+
 if __name__ == '__main__':
     unittest.main()

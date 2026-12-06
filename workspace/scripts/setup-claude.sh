@@ -73,7 +73,9 @@ USAGE
 # --root given once by the wrapper, a second one refused): it reads and moves the requests and plans of custom/ and
 # writes their index.json files, never anything outside custom/, never git. aiwp-cmds.sh drop and archive move
 # requests and plans of custom/ to its archive/ through that script, then commit and push only those paths of
-# custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open.
+# custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open. aiwp-cmds.sh
+# merged (/merge step 8) moves the request of a clone phase 2 merged to dev/ with its Execution block and the sha
+# phase 1 judged, in one commit of custom/ checked by index.py shape (that file and that entry only), then pushes it.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -83,6 +85,7 @@ core_allow=(
   "Bash(bash scripts/aiwp-cmds.sh up *)"
   "Bash(bash scripts/aiwp-cmds.sh down *)"
   "Bash(bash scripts/aiwp-cmds.sh index *)"
+  "Bash(bash scripts/aiwp-cmds.sh merged *)"
   "Bash(bash scripts/aiwp-cmds.sh drop *)"
   "Bash(bash scripts/aiwp-cmds.sh archive)"
   "Bash(bash scripts/aiwp-cmds.sh archive *)"

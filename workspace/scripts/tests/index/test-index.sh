@@ -466,6 +466,103 @@ test_driver_configuration_refusal_and_check() {
   eq "untouched" "" "$OUT"
 }
 
+# A stand-in for index.py that runs it, then, once (its marker file), makes a commit on HEAD of the repository by
+# plumbing, as another session would, between the shape check of index_commit and its compare and swap: ELSEWHERE=other
+# adds other.txt; ELSEWHERE=index changes the summary of billing-api in custom/requests/index.json.
+elsewhere_once() {
+  cat >"$W/scripts/elsewhere.py" <<'PY'
+import os, subprocess, sys, tempfile
+here = os.path.dirname(os.path.abspath(__file__))
+code = subprocess.call([sys.executable, '-I', '-B', os.path.join(here, 'index.py'), *sys.argv[1:]])
+mark = os.path.join(here, 'elsewhere.done')
+if not os.path.exists(mark):
+    open(mark, 'w').close()
+    repo = os.path.dirname(here)
+    def git(*args, data=None, env=None):
+        return subprocess.run(['git', '-C', repo, *args], input=data, capture_output=True, check=True,
+                              env={**os.environ, **(env or {})}).stdout.decode().strip()
+    head = git('rev-parse', 'HEAD')
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {'GIT_INDEX_FILE': os.path.join(tmp, 'index')}
+        git('read-tree', head, env=env)
+        if os.environ.get('ELSEWHERE') == 'index':
+            rel = 'custom/requests/index.json'
+            text = git('show', f'HEAD:{rel}').replace('the billing-api request', 'changed elsewhere') + '\n'
+        else:
+            rel, text = 'other.txt', 'elsewhere\n'
+        blob = git('hash-object', '-w', '--stdin', data=text.encode())
+        git('update-index', '--add', '--cacheinfo', f'100644,{blob},{rel}', env=env)
+        tree = git('write-tree', env=env)
+    git('update-ref', 'HEAD', git('commit-tree', tree, '-p', head, '-m', 'elsewhere'), head)
+sys.exit(code)
+PY
+  rm -f "$W/scripts/elsewhere.done"
+}
+start_paths=(custom/requests/index.json custom/requests/to-do/invoice-export.md custom/requests/doing/invoice-export.md)
+start() { # index.py to run (default scripts/index.py): the start commit of invoice-export by index_commit
+  OUT="$(index_commit "$W" "${1:-$W/scripts/index.py}" "$W/custom" "chore(requests): start invoice-export" \
+    "request:invoice-export --to doing" "${start_paths[@]}" 2>&1)"
+  RC=$?
+}
+
+# index_commit and index_restore of lib/index-driver.sh (index-json part 3, BR-1): the commit of an operation is made
+# on a temporary git index, so the repository's own index and its other changes stay as they are; it is checked by
+# shape before HEAD moves; nothing new: 3; HEAD moved meanwhile: made again on the new HEAD, and refused when that
+# commit changed the index; a refused move is put back while it is what the operation wrote.
+test_index_commit_compare_and_swap_and_restore() {
+  local written
+  merge_repo invoice-export billing-api
+  printf 'draft\n' >"$W/notes.md"
+  printf 'staged\n' >"$W/staged.md"
+  git -C "$W" add staged.md
+  ix move invoice-export doing
+  start
+  rc_is 0
+  has "shape: ok"
+  eq "HEAD is the commit" "$(git -C "$W" rev-parse HEAD)" "$(printf '%s\n' "$OUT" | tail -n 1)"
+  eq "the move alone" "$(printf 'M\tcustom/requests/index.json\nR100\tcustom/requests/to-do/invoice-export.md\tcustom/requests/doing/invoice-export.md')" \
+    "$(git -C "$W" show -M --format= --name-status HEAD | sort)"
+  eq "the rest untouched" "$(printf '?? notes.md\nA  staged.md')" "$(git -C "$W" status --porcelain --untracked-files=all | sort)"
+  start
+  rc_is 3
+  # HEAD moved meanwhile by a commit of another file: made again on it, both kept.
+  ix move invoice-export to-do
+  git -C "$W" add -A custom
+  git -C "$W" commit -q -m back -- custom
+  ix move invoice-export doing
+  elsewhere_once
+  ELSEWHERE=other start "$W/scripts/elsewhere.py"
+  rc_is 0
+  has "HEAD of $W moved while the commit was made: made again on the new HEAD"
+  eq "on top of the other commit" "elsewhere" "$(git -C "$W" log -1 --format=%s HEAD~1)"
+  eq "the move alone again" "3" "$(git -C "$W" show --no-renames --format= --name-only HEAD | wc -l | tr -d ' ')"
+  # HEAD moved by a commit that changed the index: the commit made again would undo it, so it is refused.
+  ix move invoice-export to-do
+  git -C "$W" add -A custom
+  git -C "$W" commit -q -m back -- custom
+  ix move invoice-export doing
+  written="$(git -C "$W" hash-object custom/requests/index.json)"
+  elsewhere_once
+  ELSEWHERE=index start "$W/scripts/elsewhere.py"
+  rc_is 1
+  has "FAIL shape: request:billing-api: its entry changed, and it is not an item of this operation"
+  eq "HEAD is the other commit" "elsewhere" "$(git -C "$W" log -1 --format=%s)"
+  index_restore "$W" custom/requests/index.json "$written" custom/requests/to-do/invoice-export.md \
+    custom/requests/doing/invoice-export.md "$(git -C "$W" rev-parse HEAD:custom/requests/to-do/invoice-export.md)"
+  RC=$?
+  rc_is 0
+  eq "put back" "" "$(git -C "$W" status --porcelain -- custom)"
+  # What no longer is what the operation wrote stays: nothing touched.
+  ix move invoice-export doing
+  printf 'more\n' >>"$W/custom/requests/doing/invoice-export.md"
+  index_restore "$W" custom/requests/index.json "$(git -C "$W" hash-object custom/requests/index.json)" \
+    custom/requests/to-do/invoice-export.md custom/requests/doing/invoice-export.md \
+    "$(git -C "$W" rev-parse HEAD:custom/requests/to-do/invoice-export.md)"
+  RC=$?
+  rc_is 1
+  exists custom/requests/doing/invoice-export.md
+}
+
 # /request from the index (index-json part 2, AC-3): a request with step 1 done resumes at step 2, and each start and
 # end goes to history with its time; a required still pending refuses it, naming it; /request --status has no basis
 # for a forecast before a step is done (AC-4).
