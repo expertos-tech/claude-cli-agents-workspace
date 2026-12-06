@@ -13,18 +13,23 @@ The format of the `question` field, each title alone on its line (no number; mar
 allowed), a blank line before each title from the second, text right below each title:
   [an optional one-line context]
   Problem identified / Example / Alternatives / Recommendation / Decision
-Alternatives holds at least two alternatives, each a line "<name>: <what it is>" followed by a line
-"Result: <what happens>"; the Decision ends in "?". The titles are recognized in English, Portuguese and Spanish, case
-and accents ignored.
+At most one non-blank line comes before the first title. Alternatives holds at least two alternatives, each a line
+"<name>: <what it is>" followed by a line "Result: <what happens>"; the Decision ends in "?". The titles are recognized
+in English, Portuguese and Spanish, case and accents ignored. The options: the first one is the recommended one, its
+label holds "(Recommended)" (any case), and the Recommendation starts with that label without "(Recommended)" (case
+and accents ignored).
 
 Not checked: the checkbox selections of /run-tools and of the rounds of /import-workspace (multiSelect, with the
-header `Tools` or `Round` their skills give) and a selection that shows an ASSISTED box in its options' preview
-(rules/assisted.md): their form is defined by their own procedure. Any other multiSelect question is checked.
+header `Tools` or `Round` their skills give), the link question of /import-workspace (header `Link`, a single choice
+of bring, keep or remove) and a selection that shows an ASSISTED box in its options' preview (rules/assisted.md):
+their form is defined by their own procedure. Any other multiSelect question is checked.
 
 Once per session across scopes: installed both in the user settings and in a workspace (or this repository's root),
 each moment acts once. The copy that speaks first claims the event in a marker under the system temp folder
-(<tmp>/aiwp-ask-question-format-<uid>/, mode 700); the other stays quiet. A marker folder it cannot trust is ignored:
-then both speak, never neither.
+(<tmp>/aiwp-ask-question-format-<uid>/, mode 700); the other stays quiet. A claim stands 30 seconds for a session start,
+a prompt, or a refusal whose input has no tool_use_id (keyed by the questions, so the same question asked again later
+is checked again), and until pruned (24 h) for a refusal keyed by its tool_use_id. A marker folder it cannot trust
+is ignored: then both speak, never neither.
 
 It gates the form of Claude's own questions, never what the person asked: any internal error, or a hook input it cannot
 read, lets the question pass (exit 0, no output).
@@ -55,6 +60,10 @@ MARKERS = r'[\s#*_`<>/b]*'  # markdown or <b> around a title
 ASSISTED_BOX = '╭─ ASSISTED'  # the first line of a box of rules/assisted.md
 # The headers of the checkbox selections a product procedure defines: /run-tools and the rounds of /import-workspace.
 SELECTION_HEADERS = ('Tools', 'Round')
+# The headers of the single-choice questions a product procedure defines: the L-n question of /import-workspace.
+CHOICE_HEADERS = ('Link',)
+RECOMMENDED = re.compile(r'\s*\(recommended\)\s*', re.IGNORECASE)
+LEADING_MARKERS = re.compile(r'^[\s#*_`>]+')
 
 TEMPLATE = """<optional context, one line>
 
@@ -72,7 +81,7 @@ Result: <what happens if it is chosen: gain and cost>
 Result: <what happens if it is chosen: gain and cost>
 
 Recommendation:
-<the recommended alternative>, because <a reason tied to the example>.
+<Alternative A>, because <a reason tied to the example>.
 
 Decision:
 <the question, ending in ?>"""
@@ -84,19 +93,21 @@ TITLES_BY_LANGUAGE = """Titles by language (write them in the person's preferred
 - Spanish: Problema identificado / Ejemplo / Alternativas / Resultado / Recomendación (", porque") / Decisión"""
 
 RULES = """Rules:
+- At most one line of context before the first title.
 - Each title alone on its line, with no number, and its text on the line below.
 - A blank line before each title and between the alternatives.
 - In Alternatives, each one takes two lines: "<Name>: <what it is>" and "Result: <...>". The name is the option's label.
 - The example is about the real case (data, file, command, value), never about the question itself.
-- The recommended option comes first, with "(Recommended)" in its label, and matches the Recommendation.
+- The recommended option comes first, its label "<Name> (Recommended)", and the Recommendation starts with that name.
 - Write the question and the options in the person's preferred language.
-- Not checked: the checkbox selections of /run-tools and /import-workspace and the ASSISTED boxes."""
+- Not checked: the checkbox selections of /run-tools and /import-workspace, the link question of /import-workspace
+  (header Link) and the ASSISTED boxes."""
 
 REMINDER = (
     "Reminder: AskUserQuestion needs the decision format in its question field, in the person's preferred language. "
     'Titles alone on their line, no number, text below, a blank line between them: Problem identified / Example (a '
-    'real case) / Alternatives (each: "<Name>: <what it is>" + "Result: <...>") / Recommendation / Decision (ending '
-    'in ?).'
+    'real case) / Alternatives (each: "<Name>: <what it is>" + "Result: <...>") / Recommendation (starting with the '
+    'first option\'s name, labeled "<Name> (Recommended)") / Decision (ending in ?).'
 )
 
 CLAIM_WINDOW = 30  # seconds a SessionStart or UserPromptSubmit claim stands against another scope's copy
@@ -128,6 +139,8 @@ def problems(question):
         return 'missing titles (each alone on its line, no number, text on the line below): ' + ', '.join(missing)
     if idx != sorted(idx):
         return 'the titles are out of order'
+    if sum(1 for line in lines[: idx[0]] if line.strip()) > 1:
+        return 'more than one line before Problem identified (one optional line of context allowed)'
     glued = [SECTIONS[n][0] for n in range(1, len(SECTIONS)) if lines[idx[n] - 1].strip()]
     if glued:
         return 'no blank line before: ' + ', '.join(glued)
@@ -151,10 +164,32 @@ def problems(question):
     return None
 
 
+def option_problems(question, options):
+    """What breaks the rule of the options, or None: the first label holds "(Recommended)", and the Recommendation
+    starts with that label without it (case and accents ignored)."""
+    first = options[0] if isinstance(options, list) and options else None
+    label = str(first.get('label') or '') if isinstance(first, dict) else ''
+    if not RECOMMENDED.search(label):
+        return 'the first option is not the recommended one: its label must hold "(Recommended)"'
+    name = normalize(RECOMMENDED.sub(' ', label)).strip()
+    lines = normalize(question).split('\n')
+    start = next((i for i, line in enumerate(lines) if TITLES[3].match(line)), None)
+    if start is None:
+        return None  # the missing title is named by problems()
+    text = next((line for line in lines[start + 1 :] if line.strip()), '')
+    if not name or not LEADING_MARKERS.sub('', text).startswith(name):
+        shown = RECOMMENDED.sub(' ', label).strip()
+        return f'the Recommendation does not start with the first option\'s name "{shown}"'
+    return None
+
+
 def exempt(question):
     """True for a question whose form a product procedure defines: the multiSelect selection of /run-tools or of a
-    round of /import-workspace (header Tools or Round), or an ASSISTED box."""
+    round of /import-workspace (header Tools or Round), the link question of /import-workspace (header Link), or an
+    ASSISTED box."""
     if question.get('multiSelect') is True and question.get('header') in SELECTION_HEADERS:
+        return True
+    if question.get('header') in CHOICE_HEADERS:
         return True
     options = question.get('options') or []
     return any(isinstance(o, dict) and ASSISTED_BOX in str(o.get('preview') or '') for o in options)
@@ -265,13 +300,18 @@ def check(data):
     for n, question in enumerate(questions, 1):
         if not isinstance(question, dict) or exempt(question):
             continue
-        problem = problems(str(question.get('question') or ''))
+        text = str(question.get('question') or '')
+        found = [p for p in (problems(text), option_problems(text, question.get('options'))) if p]
+        problem = '; '.join(found)
         if problem:
             errors.append(f'question {n} ({question.get("header", "?")}): {problem}')
     if not errors:
         return
-    key = str(data.get('tool_use_id') or json.dumps(tool_input, sort_keys=True))
-    if not claim(data, 'PreToolUse', key, None):
+    # A tool_use_id names one call: its claim stands until pruned. Without one the key is the questions themselves,
+    # so the claim stands only the short window: the same question asked again later is checked again.
+    use_id = str(data.get('tool_use_id') or '')
+    key = use_id or json.dumps(tool_input, sort_keys=True)
+    if not claim(data, 'PreToolUse', key, None if use_id else CLAIM_WINDOW):
         return
     emit(
         'PreToolUse',

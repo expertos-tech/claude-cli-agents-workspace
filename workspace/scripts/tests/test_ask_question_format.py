@@ -79,9 +79,17 @@ Fusionar developer, porque las pruebas ven 3cab740.
 ¿Fusionar developer en la rama ahora?"""
 
 
-def question(text, **extra):
-    """One question of AskUserQuestion with two plain options."""
-    return {'question': text, 'header': 'Branch', 'options': [{'label': 'A'}, {'label': 'B'}], **extra}
+# The options of each sample: the recommended one first, its label the name the Recommendation starts with.
+OPTIONS = {
+    'en': [{'label': 'Merge developer (Recommended)'}, {'label': 'Go on'}],
+    'pt': [{'label': 'Mesclar developer (Recommended)'}, {'label': 'Seguir'}],
+    'es': [{'label': 'Fusionar Developer (recommended)'}, {'label': 'Seguir'}],
+}
+
+
+def question(text, options=None, **extra):
+    """One question of AskUserQuestion with the options of the English sample unless others are given."""
+    return {'question': text, 'header': 'Branch', 'options': options or OPTIONS['en'], **extra}
 
 
 def run(mode, data):
@@ -120,9 +128,39 @@ class FormatTests(Base):
     """AC-2: what is refused, and that the format passes in three languages."""
 
     def test_format_passes_in_english_portuguese_spanish(self):
-        for text in (ENGLISH, PORTUGUESE, SPANISH):
+        for text, lang in ((ENGLISH, 'en'), (PORTUGUESE, 'pt'), (SPANISH, 'es')):
             self.assertIsNone(hook.problems(text), text[:40])
-            self.assertEqual(run('check', self.ask(question(text))), (0, None))
+            self.assertIsNone(hook.option_problems(text, OPTIONS[lang]), lang)
+            self.assertEqual(run('check', self.ask(question(text, OPTIONS[lang]), tool_use_id=lang)), (0, None))
+
+    def test_first_option_must_be_recommended(self):
+        for options in ([{'label': 'Merge developer'}, {'label': 'Go on (Recommended)'}], [], None):
+            asked = {'question': ENGLISH, 'header': 'Branch', 'options': options}
+            out = run('check', self.ask(asked, tool_use_id=str(options)))[1]
+            reason = out['hookSpecificOutput']['permissionDecisionReason']
+            self.assertIn('question 1 (Branch): the first option is not the recommended one', reason)
+
+    def test_recommendation_must_start_with_the_first_option(self):
+        options = [{'label': 'Go on (Recommended)'}, {'label': 'Merge developer'}]
+        self.assertIn('does not start with the first option\'s name "Go on"', hook.option_problems(ENGLISH, options))
+        out = run('check', self.ask(question(ENGLISH, options)))[1]
+        self.assertIn('the Recommendation does not start', out['hookSpecificOutput']['permissionDecisionReason'])
+        bold = ENGLISH.replace('Merge developer, because', '**Merge developer**, because')
+        self.assertIsNone(hook.option_problems(bold, OPTIONS['en']))
+        self.assertIsNotNone(hook.option_problems(ENGLISH, [{'label': '(Recommended)'}, {'label': 'B'}]))
+
+    def test_format_and_option_problems_are_both_named(self):
+        out = run('check', self.ask(question('Go on?', [{'label': 'A'}, {'label': 'B'}])))[1]
+        reason = out['hookSpecificOutput']['permissionDecisionReason']
+        self.assertIn('question 1 (Branch): missing titles', reason)
+        self.assertIn('; the first option is not the recommended one', reason)
+
+    def test_one_context_line_at_most(self):
+        two = 'First line of context.\n' + ENGLISH
+        self.assertEqual(
+            hook.problems(two), 'more than one line before Problem identified (one optional line of context allowed)'
+        )
+        self.assertIsNone(hook.problems('\n\n' + ENGLISH))
 
     def test_without_context_line_passes(self):
         self.assertIsNone(hook.problems(ENGLISH.split('\n', 2)[2]))
@@ -191,6 +229,14 @@ class ExemptionTests(Base):
             asked = question('Which ones?', multiSelect=True, header=header)
             self.assertEqual(run('check', self.ask(asked, tool_use_id=header)), (0, None), header)
 
+    def test_link_question_of_import_workspace_passes_as_single_choice(self):
+        options = [{'label': 'Bring (Recommended)'}, {'label': 'Keep'}, {'label': 'Remove'}]
+        for extra in ({}, {'multiSelect': False}):
+            asked = {'question': 'L-1: ../shared is not in this workspace.', 'header': 'Link', 'options': options}
+            self.assertEqual(run('check', self.ask({**asked, **extra}, tool_use_id=str(extra))), (0, None), extra)
+        skill = MODULE_PATH.parent.parent / 'rules' / 'skills' / 'import-workspace' / 'SKILL.md'
+        self.assertIn('the header `Link`', skill.read_text(encoding='utf-8'))
+
     def test_other_multiselect_is_checked(self):
         for extra in ({'header': 'Pick'}, {'header': 'Tools', 'multiSelect': False}):
             asked = {**question('Which ones?'), 'multiSelect': True, **extra}
@@ -239,6 +285,26 @@ class OnceTests(Base):
         self.assertIsNone(run('remind', prompt)[1])
         bad = self.ask(question('Go on?'))
         self.assertIsNotNone(run('check', bad)[1])
+        self.assertIsNone(run('check', bad)[1])
+
+    def test_without_tool_use_id_the_claim_stands_the_short_window(self):
+        bad = self.ask(question('Go on?'))
+        del bad['tool_use_id']
+        self.assertIsNotNone(run('check', bad)[1])
+        self.assertIsNone(run('check', bad)[1])
+        folder = hook.marker_dir()
+        old = time.time() - hook.CLAIM_WINDOW - 5
+        for name in os.listdir(folder):
+            os.utime(os.path.join(folder, name), (old, old))
+        self.assertIsNotNone(run('check', bad)[1])
+
+    def test_with_tool_use_id_the_claim_outlasts_the_window(self):
+        bad = self.ask(question('Go on?'))
+        self.assertIsNotNone(run('check', bad)[1])
+        folder = hook.marker_dir()
+        old = time.time() - hook.CLAIM_WINDOW - 5
+        for name in os.listdir(folder):
+            os.utime(os.path.join(folder, name), (old, old))
         self.assertIsNone(run('check', bad)[1])
 
     def test_new_call_and_other_session_speak(self):
