@@ -18,6 +18,18 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_ENV_FILE
 # Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
 export CLAUDECODE=1
+# A session started at the root has the root's git facade first on PATH (tests/caw-guard.py session-env): the
+# scenarios put the fixture's facade on PATH themselves, so an inherited facade folder would change which git a
+# facade finds after itself and which git REAL_GIT is. Every facade folder leaves the inherited PATH.
+inherited=""
+IFS=: read -r -a path_entries <<<"${PATH:-}"
+for entry in ${path_entries[@]+"${path_entries[@]}"}; do
+  case "${entry%/}" in */tests/facade | */scripts/facade) continue ;; esac
+  inherited="$inherited:$entry"
+done
+PATH="${inherited#:}"
+export PATH
+unset inherited path_entries entry
 CLONE="claude-cli-agents-workspace"
 M="$BASE/main"
 C="$M/tmp/work/2026-12-05-sample/$CLONE"
