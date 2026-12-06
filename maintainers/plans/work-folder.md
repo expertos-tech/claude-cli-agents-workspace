@@ -1,6 +1,6 @@
 # Pasta `.work` para o que não pode ser apagado, `tmp/` só para o descartável
 
-Status: draft (2026-12-06). Criticality: high.
+Status: draft (2026-12-06), decisões do dono respondidas em 2026-12-06; falta o pedido. Criticality: high.
 
 ## Contexto
 
@@ -46,3 +46,88 @@ Status: draft (2026-12-06). Criticality: high.
      `CLAUDE.md` passam para `.work/`?
    - No produto, `/import-workspace` e `aiwp remove` (plano `aiwp-remove`) leem `tmp/work` de um workspace: passam a ler
      os dois lugares?
+
+## Avaliação (2026-12-06)
+
+- `tmp/work` aparece cerca de 170 vezes na raiz (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`) e cerca de 620 no
+  produto, inclusive nos guards (`workspace/scripts/guard-bash.py`, `guard_flow.py`), em `aiwp-cmds.sh` e em
+  `/import-workspace`.
+- Hoje, na raiz, `tmp/` mistura o que não existe em outro lugar (os clones de `tmp/work/`, os rascunhos de
+  `tmp/pending-requests/`, as análises de `tmp/analyses/`, notas e handoffs soltos) com o que um comando regenera (as
+  instalações de teste, cerca de 0,5 GB; as cópias de ensaio de importação `tmp/import-*`, cerca de 11 GB; logs de
+  checagem).
+- Cada clone guarda o caminho absoluto dos seus hooks (`core.hooksPath` em `.git/config`): mover a pasta de um clone
+  sem reescrever esse valor deixa o clone sem hooks, ou seja, sem o push e sem a varredura de termos.
+- No produto, `tmp/` está na lista de pastas graváveis (`AIWP_WRITABLE_ROOT` em `workspace/scripts/aiwp.sh`): incluir
+  `.work` mexe numa regra de `.claude/rules/product.md` e foi decidido aqui (D-1).
+
+## Problema
+
+`tmp/` não pode ser apagada sem perder trabalho. Uma limpeza, ou um `rm -rf tmp` dado por engano, leva junto commits
+não enviados e textos não commitados, na manutenção e em todo workspace instalado.
+
+## Opções
+
+- **A. Produto e raiz, por substituição de caminhos.** O produto passa a usar `.work/` para o que não pode ser
+  apagado; a manutenção segue por camada. Ganho: o mesmo risco some nos workspaces instalados, e produto e manutenção
+  continuam iguais (o que ajuda `scripts-no-copy`). Custo: pedido maior, guards em esforço `high`, `/caw-test-install`.
+- **B. Só a raiz.** Entrega rápida; produto e manutenção divergem e o produto mantém o risco.
+- **C. Sem mudar caminhos, só proteger `tmp/`** (um guard ou uma lista do que não se apaga). Não resolve: `tmp/`
+  continua não descartável, que é o problema.
+
+## Recomendação
+
+A, decidida pelo dono (D-1): uma substituição direta dos caminhos importantes. Nos `.md` é texto; nos scripts, a
+substituição é conferida pelo diff e testada. Nada de máquina permanente para vigiar `tmp/`: a migração roda uma vez
+só, num script temporário, e depois disso `tmp/` só recebe o que é de fato temporário.
+
+## Desenho
+
+1. **Critério (I-1).** `.work/` guarda o que não existe em outro lugar: um commit não enviado, um texto não
+   commitado, um clone de trabalho. `tmp/` guarda só ações de fato temporárias, cuja exclusão não afeta nem o
+   mantenedor nem o produto instalado. A regra fica escrita uma vez no produto (`workspace/rules/rules.md`
+   "Workspace layout" e `workspace/rules/git.md` "Work area") e a manutenção a herda pela camada.
+2. **Estrutura: substituição direta.** Cada caminho importante `tmp/<x>` vira `.work/<x>`, com o mesmo nome de
+   subpasta: `tmp/work/` → `.work/work/`, `tmp/request.md` → `.work/request.md`, e assim por diante. Uma regra só,
+   sem reestruturar nada, para o diff ser lido como substituição (assumida, D-3).
+3. **A lista do que muda** é verificada na implementação, na hora do merge, contra o uso real. Candidatos de hoje:
+   - Raiz, para `.work/`: `tmp/work/` (os clones e `tmp/work/merges/`), `tmp/request.md`, `tmp/analyses/`,
+     `tmp/pending-requests/`, notas e handoffs soltos (`tmp/*.md`).
+   - Raiz, ficam em `tmp/`: `tmp/test-install/`, `tmp/import-*`, `tmp/iw-*`, `tmp/nr-*`, `tmp/proof/`,
+     `tmp/baselines/`, `tmp/review-fixtures/`, os `*.log`.
+   - Produto, para `.work/`: `tmp/work/`, `tmp/worktrees/`, `tmp/request.md` (a entrada padrão de `/request`); a
+     verificar caso a caso: `tmp/qa/`, `tmp/playground/`, `tmp/flow/`, `tmp/deploy/`, `tmp/normalize/`,
+     `tmp/custom-repos/`, `tmp/run-tools/`.
+   - Ficam como estão: os caminhos `tmp/...` dos testes, que são pastas de cenário dentro de uma raiz temporária.
+4. **O que acompanha a substituição.** `.work/` no `.gitignore` da raiz e no de `workspace/`; `.work` na lista
+   gravável de `aiwp.sh`; na raiz, `claudeMdExcludes` e a permissão `Edit(/tmp/work/**)` de `.claude/settings.json`
+   e o trilho sem pergunta do `CLAUDE.md` passam para `.work/work/`.
+5. **Migração da raiz: um script temporário, executado uma vez.** O dono pede às outras sessões que parem, executa o
+   script e depois avisa todas para usarem `.work/`. O script move para `.work/` o que a lista marcou, reescreve o
+   `core.hooksPath` de cada clone movido para o novo caminho, confere cada clone (status, branch, hooks) e lista o
+   que moveu; não apaga nada. A "limpeza" é só essa mudança de lugar: o que fica em `tmp/` é o descartável. O script
+   não fica no repositório depois da migração.
+6. **Migração do produto.** Um workspace instalado recebe a mesma mudança de lugar na atualização (`aiwp update`),
+   pela nota de migração da versão (`workspace/migrations/`), com o mesmo ajuste de `core.hooksPath`.
+   `/import-workspace` lê os dois lugares de um workspace antigo (`tmp/work` e `.work/work`), porque a origem de uma
+   importação pode ser anterior à mudança (assumida, D-5).
+7. **Clones abertos durante o pedido.** As outras branches (`index-json`, `plans-and-requests-branch` e a deste
+   plano) são movidas pelo script como qualquer clone. Ao serem mescladas depois, elas trazem `developer` para a
+   branch antes do teste e aplicam a mesma substituição às linhas novas que ainda digam `tmp/work` (assumida, D-4).
+
+## Decisões
+
+- **D-1** Escopo: produto e raiz, por substituição direta dos caminhos importantes; `.md` por texto, scripts
+  conferidos pelo diff e testados. *(dono, 2026-12-06)*
+- **D-2** Melhorias: só o critério (I-1) entra, como o estado final de `tmp/`. A limpeza automática (I-2), o guard que
+  protege `.work/` (I-3) e a checagem que barra um `tmp/work` novo (I-4) ficam fora: a migração é uma vez só, por um
+  script temporário que o dono executa com as outras sessões paradas. *(dono, 2026-12-06)*
+- **D-3** Estrutura de `.work/`: `tmp/<x>` → `.work/<x>`, mesmos nomes de subpasta. *(assumida; o dono pode mudar)*
+- **D-4** Branches abertas: movidas pelo script; ao mesclar, trazem `developer` e recebem a mesma substituição.
+  *(assumida)*
+- **D-5** `/import-workspace` e `aiwp remove` leem `.work/`; `/import-workspace` também lê o `tmp/work` de um
+  workspace antigo. *(assumida)*
+- **D-6** Estágios: (1) produto: a substituição, a regra I-1, a lista gravável, o `.gitignore` e a nota de migração,
+  esforço `high` (guards, instalador); (2) manutenção: a camada, `tests/`, `.claude/settings.json`, `CLAUDE.md`,
+  esforço `high` (hooks da raiz); (3) o script temporário de migração da raiz, esforço `high` (ação de risco), com
+  `/caw-test-install` antes do merge. *(assumida)*
