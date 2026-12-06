@@ -102,6 +102,7 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/session-rename-now.md` | this merge | AC-1, AC-2 by real sessions before the change; AC-4, AC-6 by the skill texts and unit tests; AC-3 in part; AC-5, AC-7 dropped with the owner's smaller scope |
 | `qa/session-names-maintenance.md` | this merge | AC-1 proven by scenarios and real headless sessions in a work clone (at the root once merged); AC-2, AC-3, AC-6 by scenarios; AC-4 by the skill text; AC-5 by the test installation (run by the owner outside a session) and its real sessions for AC-1 |
 | `qa/plans-and-requests-branch.md` | this merge | AC-4 proven by a rehearsal with the real scripts; AC-1 to AC-3 by the skill text, their session run pending |
 | `qa/git-flow.md` | this merge, with `git-flow-2` | All proven: AC-1 to AC-17 by three end-to-end runs and the git-flow suite; AC-3, AC-4, AC-5 and AC-7 with the deviations of E-4 and E-5/E-6 (no human release in a session, no deploy branch) |
