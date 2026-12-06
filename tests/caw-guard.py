@@ -9,11 +9,12 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
   that would move a permanent branch (developer, qa, main) or a tag, a subcommand the flow guard does not judge, and a
   git config of the clone's own settings (caw.*, aiwp.*); at the root, a git command that would move qa or main or
   make, move or push a tag: they move only by the scripts of /caw-promote and /caw-bugfix (bash tests/caw-work.sh
-  promote, bugfix, down). developer moves at the root by /caw-merge (its push asks the owner) and by the start commit
-  of a request. Also anywhere: git's own program run by its file, a write of the hooks or configuration of a clone,
-  a change of CLAUDECODE or CLAUDE_CODE_SESSION_ID, a write under .history/merge-orders/ of the root and a line that
-  may run tests/caw-order.py (the owner's orders of /caw-promote and /caw-bugfix). Asks when it cannot read a line
-  that names git, and for a git -c that can hide a command. Anything else: silent, the permission mode decides.
+  promote, bugfix, down). developer moves at the root by /caw-merge (its push asks the owner) and by the transition
+  commits of bash tests/caw-work.sh (start, put back, drop, archive). Also anywhere: git's own program run by its
+  file, a write of the hooks or configuration of a clone, a change of CLAUDECODE or CLAUDE_CODE_SESSION_ID, a write
+  under .history/merge-orders/ of the root and a line that may run tests/caw-order.py (the owner's orders of
+  /caw-promote and /caw-bugfix). Asks when it cannot read a line that names git, and for a git -c that can hide a
+  command. Anything else: silent, the permission mode decides.
 - write (PreToolUse, Write|Edit|NotebookEdit): denies a path inside a .git folder and one under .history/merge-orders/
   of the root.
 - facade <real-git> [<git arguments>...]: the check of tests/facade/git, for a command from a session (CLAUDECODE set,
@@ -131,7 +132,8 @@ adapt_to_the_maintenance()
 @contextlib.contextmanager
 def developer_free():
     """While judging the root repository: developer is no permanent branch, since it moves there by /caw-merge (its
-    push asks the owner) and by the start commit of a request; qa, main, master and the tags stay locked."""
+    push asks the owner) and by the transition commits of bash tests/caw-work.sh (start, put back, drop, archive); qa,
+    main, master and the tags stay locked."""
     original = FLOW.Flow.__dict__['permanents']
     locked = FLOW.Flow.permanents() - {'developer'}
     FLOW.Flow.permanents = classmethod(lambda cls: set(locked))

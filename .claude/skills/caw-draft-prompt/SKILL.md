@@ -1,7 +1,7 @@
 ---
 name: caw-draft-prompt
-description: "Organize a loose text of the owner into a draft plan in maintainers/plans/, in the owner's language, placed in the priority order of its README with a criticality, or printed with screen; /caw-new-request turns it into a request. Use only when the owner asks."
-argument-hint: "[screen] [text | path]"
+description: "Organize a loose text of the owner into a draft plan in maintainers/plans/planning/ of a work clone (docs/<slug>), recorded in the index with its criticality and priority and committed there, in the owner's language, or printed with screen; /caw-new-request turns it into a request; --drop drops a plan still in planning. Use only when the owner asks."
+argument-hint: "[screen] [text | path] | --drop <name> [reason] [--by <name>]"
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: medium
@@ -15,26 +15,53 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- Saving to `custom/plans/` and the commit and push in `custom/`: here the files go to `maintainers/plans/` and are
-  committed only when the owner asks (`/caw-commit`).
-- The README of the plans in the person's language: `maintainers/plans/README.md` is in English, a translated
-  document of this public repository (its translations follow at the release, `.claude/rules/docs.md`).
+- Saving to `custom/plans/planning/`, the checkout or clone of `custom/` it writes in, and its commit and push: here
+  the files go to `maintainers/plans/planning/` of a work clone of this repository (CAW rules).
+- "Drop", its one call with `--reason` and `--by` and its two commits in `custom/`: here "Drop" of CAW rules.
+- The `focus` of the plan: one project here, so it is left out.
 
 ## Mapping
 
 | Product | Here |
 | --- | --- |
-| `custom/plans/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/plans/<kebab-name>.md` |
-| `custom/plans/README.md`, its section "Pending, by priority" | `maintainers/plans/README.md`, its section "Pending, by priority"; the other plans in "Other plans" |
+| `custom/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/plans/planning/<kebab-name>.md` of the clone |
+| `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
+| `plans/index.json` of `custom/` | `maintainers/plans/index.json` of the clone |
+| `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
-| `/new-request <file>` | `/caw-new-request <file>` |
+| `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
+| a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
+| `/merge` | `/caw-merge` |
 | the person | the owner |
 
 ## CAW rules
 
-- Read the existing `maintainers/plans/` and `maintainers/requests/` to place the row: a pending plan or request
-  this one depends on, or one of the same subject, is named among the gaps.
-- The plan is saved in the owner's language (`CLAUDE.md` "Language"); its README row in English.
+- Ask the index for the pending plans and requests of the subject (`bash tests/caw-work.sh index find <words>`, then
+  `index show <name>` and only the file it gives), never listing a folder of `maintainers/`: one this plan depends on,
+  or one of the same subject, is named among the gaps.
+- The plan is saved in the owner's language (`CLAUDE.md` "Language"), its `summary` and `keywords` too; no status
+  line: its status, criticality and priority live only in the index.
 - Public text: no company names, no customer or project names, no personal paths, no internal URLs
   (`.claude/rules/security.md`).
-- Nothing is committed; the summary ends with `➜ Next: /caw-new-request maintainers/plans/<name>.md`.
+- Never written at the root (`.claude/rules/git.md` "Remote"). Before the first write, `screen` aside, open a work
+  clone: `bash tests/caw-work.sh open docs/<slug>`, the slug in kebab-case from the subject, and write only there, by
+  the clone's absolute path. A later change in the same conversation reuses that clone.
+- Commit each save, every later change too, by path in the clone: the plan and `maintainers/plans/index.json`, a
+  `docs(plans): ...` message (`.claude/rules/git.md`) in the clone's `tmp/caw-commit-msg.txt`, then
+  `bash tests/caw-work.sh run <work> -- git add -- <paths>` and
+  `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out. The
+  clone's hooks push the branch after the company-terms scan; a refused push is reported, never worked around. No
+  suite here: it runs at `/caw-merge`.
+- The summary's `File:` line is the plan's path in the clone, and it ends with
+  `➜ Next: /caw-new-request <the plan's path in the clone>, on the same branch; then /caw-merge from the clone`. A
+  request runs (`/caw-request`) only once `/caw-merge` took it into `developer`.
+
+### Drop
+
+`--drop <name> [reason] [--by <name>]`: at the root, alone, `bash tests/caw-work.sh drop plan:<name>`, the transition
+commit of the move alone, pushed to `developer` within its checks (`.claude/rules/git.md` "Remote"); refused (a plan
+`promoted`, which `/caw-archive` takes; one not on `origin/developer` yet): show its reasons, never work around them.
+A reason or a substitute given: then a clone opened after the drop, `bash tests/caw-work.sh open docs/drop-<name>`,
+where `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index set plan:<name> reason=<text> by=<substitute>`
+records them, committed by path (`maintainers/archive/index.json`) in a `chore(plans): ...` commit, and
+`➜ Next: /caw-merge from the clone`. Neither given: nothing more.

@@ -129,8 +129,9 @@ test_bash_in_a_clone() {
   asked "$C" 'git -c alias.st=push st origin HEAD:qa'
 }
 
-# git-flow BR-6, A-12: at the root, developer moves (/caw-merge, the start commit of a request); qa, main and the tags
-# only by the scripts of /caw-promote and /caw-bugfix, which the denial names.
+# git-flow BR-6, A-12: at the root, developer moves (/caw-merge; the transition commits of bash tests/caw-work.sh: start,
+# put back, drop, archive); qa, main and the tags only by the scripts of /caw-promote and /caw-bugfix, which the denial
+# names.
 test_bash_at_the_root() {
   silent "$M" 'git push origin developer'
   silent "$M" 'git merge --ff-only feat/sample'

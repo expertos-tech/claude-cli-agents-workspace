@@ -25,9 +25,8 @@ You own and maintain this project. A session opened at this root changes the pro
 ## Language
 
 English in every file: code, docs, requests, messages, commits; the one exception is a plan of `maintainers/plans/`,
-saved in the owner's language (the setting below, else the language the owner writes in), but the labels of its status
-line (`Status:`, `Criticality:`), while `maintainers/plans/README.md` stays in English; plans written before stay as
-they are. Reply in the preferred language, the Claude Code setting `language` (`.claude/settings.local.json` here, or
+saved in the owner's language (the setting below, else the language the owner writes in), with no status line: its
+status and criticality live in the index (`workspace/rules/index.md`); plans written before stay as they are. Reply in the preferred language, the Claude Code setting `language` (`.claude/settings.local.json` here, or
 the user's `~/.claude/settings.json`), even when a request file is in English. With none set, the SessionStart hook
 `tests/caw-language.py` has the session ask for it first and write it; until then, reply in the language the person
 writes in. Whatever is shown to the owner is in that language, whatever the language of its source: a plan, a request,
@@ -71,7 +70,7 @@ session follows a product file as instructions; nothing else of `workspace/` is 
 `tests/check.sh` checks every layer.
 
 `.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
-the installer), `maintainers/` (`plans/`, `requests/` with `qa/` and `done/`, `reviews/`: public), `tmp/` (git-ignored: test
+the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked through `bash tests/caw-work.sh index`; `reviews/`: public), `tmp/` (git-ignored: test
 installations, private analyses, `tmp/request.md`), `logs/` (git-ignored), `workspace/` (the product), `docs/` (the project's documentation),
 `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is `workspace/CHANGELOG.md`), `LICENSE`.
 
@@ -83,7 +82,8 @@ Detail in `.claude/rules/process.md`.
    measurements. Findings that name a company, customer or project stay in the git-ignored `tmp/` or the owner's
    custom layer, never in this repository.
 2. **Plan** in `maintainers/plans/`: options, a recommendation and numbered decisions for the owner. A plan the owner
-   approves in a session is recorded at once as a pending request in `maintainers/requests/`.
+   approves in a session is recorded at once as a request in `to-do`. What exists and what runs next: ask
+   `bash tests/caw-work.sh index next` (`workspace/rules/index.md`), never a table or a folder.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages with
    effort (`/caw-new-request`).
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `tmp/work/`,

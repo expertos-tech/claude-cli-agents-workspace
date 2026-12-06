@@ -148,7 +148,8 @@ test_real_tree() {
   for name in quality.md rules/rules.md frontend.md infra.md machine-load.md "$FALLBACK"; do
     lacks "$name"
   done
-  has "- \`maintainers/requests/README.md\`: before writing, ordering or running a request"
+  has "- \`workspace/rules/index.md\`: before finding, listing, running, dropping or archiving a request or plan of \`maintainers/\`; before writing, ordering or running a request: ask \`bash tests/caw-work.sh index <command>\`"
+  lacks "maintainers/requests/README.md"
   has "- \`workspace/templates/request.md\`, \`workspace/rules/request-writing.md\`: before writing a functional request"
 }
 
