@@ -2837,6 +2837,32 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   W="$TODAY-sample-change"
 }
 
+# index passes maintainers/ and the group alias all=prod to the product's script of the same checkout and adds
+# nothing: the same output and exit code as the script (AC-7).
+test_index_is_the_product_script_on_maintainers() {
+  fixture
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index add request sample-change summary="A sample" ready=true focus=all
+  rc_is 0
+  has "added: request:sample-change to-do maintainers/requests/to-do/sample-change.md"
+  local direct args
+  for args in "list" "next" "next all" "check" "show sample-change"; do
+    # shellcheck disable=SC2086  # the words of args are the arguments
+    direct="$(cd "$R" && python3 -I -B workspace/scripts/index.py --root maintainers --group-alias all=prod $args 2>&1)"
+    # shellcheck disable=SC2086
+    run index $args
+    rc_is 0
+    eq "index $args" "$direct" "$OUT"
+  done
+  has "focus: all"
+  run index next
+  has "prod  request:sample-change  to-do"
+  run index show nope
+  rc_is 2
+}
+
 test_usage() {
   fixture
   run --help
@@ -2848,6 +2874,7 @@ test_usage() {
   has "start <name> [--branch <type>/<slug>]"
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
+  has "index <command> [args]"
   run
   rc_is 2
   run nope

@@ -18,7 +18,7 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in tmp/work/, the
-                                aiwp-cmds.sh commands open, status, push, up and down, exactly the three
+                                aiwp-cmds.sh commands open, status, push, up, down and index, exactly the three
                                 pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
                                 the session (scripts/session-rename.py) and the reads of the git flow
                                 (python3 -I scripts/git-flow.py); deny and ask still win)
@@ -66,7 +66,9 @@ USAGE
 # skills rename the session with scripts/session-rename.py, whose workspace is always the folder above its scripts/ (it
 # has no option to name another): whatever the arguments, it writes only .history/session-names/ of this workspace
 # and reads a request file only inside it. scripts/git-flow.py, which the skills and the session ask for the flow (the
-# type and base of a branch, its table), only reads.
+# type and base of a branch, its table), only reads. aiwp-cmds.sh index runs scripts/index.py on custom/ only (its
+# --root given once by the wrapper, a second one refused): it reads and moves the requests and plans of custom/ and
+# writes their index.json files, never anything outside custom/, never git.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -75,6 +77,7 @@ core_allow=(
   "Bash(bash scripts/aiwp-cmds.sh push *)"
   "Bash(bash scripts/aiwp-cmds.sh up *)"
   "Bash(bash scripts/aiwp-cmds.sh down *)"
+  "Bash(bash scripts/aiwp-cmds.sh index *)"
   "Bash(bash scripts/pilot-mode.sh show)"
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"

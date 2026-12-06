@@ -169,6 +169,10 @@ Commands:
         --stop stops its processes (the folder and its logs stay); --destroy stops it and deletes the folder (close
         and the gate's merge do it for a copy); --status: "playground: <target> running|partial|stopped
         ports=<service>:<port>,...", with each address and what was left out for one target.
+  index <command> [args]
+        The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
+        python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
+        set, move, drop, archive, history, check: python3 -I -B scripts/index.py --help). Exit codes are its own.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
         into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
@@ -1579,6 +1583,7 @@ case "$command" in
   deploy) cmd_deploy "$@" ;;
   rollback) cmd_rollback "$@" ;;
   playground) cmd_playground "$@" ;;
+  index) exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@" ;;
   _destroy-copies)
     # The copy groups and the playgrounds of a work (every clone) or of one clone: close and the gate's merge.
     [ $# -eq 1 ] || die 2 "usage: _destroy-copies <work>[/<clone>]"

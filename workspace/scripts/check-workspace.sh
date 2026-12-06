@@ -16,6 +16,7 @@ tests/guard-subagent-model/test-guard-subagent-model.sh
 tests/guard-bash/test-guard-bash.sh
 tests/setup-claude/test-setup-claude.sh
 tests/attempts/test-attempts.sh
+tests/index/test-index.sh
 tests/heavy-run/test-heavy-run.sh
 tests/aiwp-cmds/test-aiwp-cmds.sh
 tests/aiwp-gate/test-aiwp-gate.sh
@@ -531,7 +532,7 @@ suite_inputs() {
     tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json guard_flow.py guard-write.sh facade tests/test_guard_flow.py git-flow.py git-flow.json" ;;
     tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json facade" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
-    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh lib/flow-order.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
+    tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh index.py index.schema.json git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh lib/flow-order.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
     tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh lib/flow-hooks.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh lib/flow-commit.sh lib/flow-pr.sh session-title.py" ;;
     tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json aiwp-cmds.sh lib/flow-hooks.sh lib/projects.sh tests/git-flow tests/test_git_flow.py aiwp-gate.sh aiwp-project-state.sh agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh guard_flow.py guard-bash.sh guard-bash.py guard-write.sh facade setup-claude.sh aiwp-flow.sh flow-promote.py lib/flow-tag.sh flow-projects.py flow-deps.py flow-version.py session-title.py flow-production.py flow-refs.py lib/flow-production.sh lib/flow-cycle.sh flow-bugfix.py lib/flow-commit.sh lib/flow-pr.sh lib/flow-order.sh lib/flow-bugfix.sh lib/flow-down.sh flow-adopt.py lib/flow-adopt.sh tests/test_flow_adopt.py flow-docs.py" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
@@ -547,6 +548,7 @@ suite_inputs() {
     tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;
     tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
     tests/attempts/test-attempts.sh) echo "attempts.py tests/attempts tests/test_attempts.py" ;;
+    tests/index/test-index.sh) echo "index.py index.schema.json tests/index tests/test_index.py" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
     tests/workspace-import/test-workspace-import-folders.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
     tests/workspace-import/test-workspace-import-git.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;

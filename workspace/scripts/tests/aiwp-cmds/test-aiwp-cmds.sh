@@ -1676,6 +1676,32 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
   has "attention: feat/fresh is not on the remote of app: it starts from developer"
 }
 
+# index passes custom/ to scripts/index.py and adds nothing: the same output and exit code as the script (AC-7).
+test_index_is_the_script_on_custom() {
+  fixture
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# invoice export\n' >"$R/custom/requests/to-do/invoice-export.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index add request invoice-export summary="Export invoices" ready=true
+  rc_is 0
+  has "added: request:invoice-export to-do custom/requests/to-do/invoice-export.md"
+  local direct args
+  for args in "list" "next" "check" "show invoice-export"; do
+    # shellcheck disable=SC2086  # the words of args are the arguments
+    direct="$(cd "$R" && python3 -I -B scripts/index.py --root custom $args 2>&1)"
+    # shellcheck disable=SC2086
+    run index $args
+    rc_is 0
+    eq "index $args" "$direct" "$OUT"
+  done
+  has "status: to-do"
+  run index show nope
+  rc_is 2
+  run index --root /tmp list
+  rc_is 2
+  has "--root given twice"
+}
+
 test_usage() {
   fixture
   run --help
@@ -1684,6 +1710,7 @@ test_usage() {
   has "open <work> <repo>... [--branch <branch>] [--request <file>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "gate, apply, developer, checkpoint, bring, bring-branch"
+  has "index <command> [args]"
   has "bugfix plan <work> | bugfix publish <work>"
   hasnt "hotfix"
   has "promote main --plan [<project>...] | promote main <project>..."

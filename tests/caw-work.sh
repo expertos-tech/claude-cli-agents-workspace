@@ -202,6 +202,12 @@ one atomic push.
         lower branch inside it), the way-down branch leaves the remote, and the next step runs. Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
 
+  index <command> [args]
+        The index of the requests and plans of maintainers/ (requests/, plans/, archive/, one index.json each): the
+        product's script of this checkout, python3 -I -B workspace/scripts/index.py --root maintainers --group-alias
+        all=prod <command> [args], adding nothing (list, show, find, next, add, set, move, drop, archive, history,
+        check: its --help). The focus all counts as the group prod. Exit codes are its own.
+
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
   pre-commit                 the commit lock of the git flow, in a session only: a commit goes on the clone's own
@@ -263,6 +269,8 @@ Examples:
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
   bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
   bash tests/caw-work.sh down 2026-12-06-login-null
+  bash tests/caw-work.sh index next
+  bash tests/caw-work.sh index show index-json-part-1
 USAGE
 }
 
@@ -1812,5 +1820,6 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
+  index) exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod "$@" ;;
   *) echo "error: unknown command: $command" >&2; usage >&2; exit 2 ;;
 esac
