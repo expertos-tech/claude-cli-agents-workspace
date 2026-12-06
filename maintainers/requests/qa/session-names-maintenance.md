@@ -98,19 +98,21 @@ The subagents of each step run with the step's effort, passed in the call.
   store) and in real headless sessions in the work clone (`caw-01`, then `caw-02` and `caw-03` for two sessions
   started together, in the main root's store); a real session at the root pending: the root's settings get the hook
   with this merge. AC-2, AC-3 and AC-6 proven by the scenarios of `tests/test-caw-session-name.py`, their real
-  sessions not run. AC-4 by the text of `/caw-new-request` (the product's step), not run. AC-5 pending:
-  `tests/test-install.sh` stops inside a session (the git facade refuses the tag of its throwaway repository); the
-  product's suites `test_session_title.py` (62) and `test_session_rename.py` (16) pass; the test installation and
-  AC-1 and AC-4 of `session-names` in its real sessions are the owner's, in a terminal (W-3 of the merge's board).
+  sessions not run. AC-4 by the text of `/caw-new-request` (the product's step), not run. AC-5 proven in part: the
+  owner's `bash tests/test-install.sh` in a terminal (the git facade refuses it inside a session) passed every check
+  on the snapshot of this branch, and in that installation two headless sessions started together got
+  `ai-workspace-01` and `ai-workspace-02` (AC-1 of `session-names`); AC-4 of `session-names` there only by its
+  scenarios (W-3 of the merge's board).
 - **Checks:** `python3 workspace/scripts/tests/test_session_title.py` (62 OK), `test_session_rename.py` (17 OK),
   `python3 tests/test-caw-session-name.py` (10 OK), ruff and shellcheck clean; the merge's
   `bash tests/check.sh --base origin/developer --i18n-pending`: its result on the sha merged is in the summary of the
   merge (a first run failed: the stub missing in the check tree of `test-caw-work.sh`, fixed in b5d2e0d, and the
   facade test of `test-caw-guard.sh`, fixed on `developer` by 88ced5a and 6047818, merged in 01747ed);
-  `bash tests/test-install.sh`: not run in the session (above).
+  `bash tests/test-install.sh`: result PASS, run by the owner in a terminal (above); `origin/developer` merged in
+  again (6d0e102) before the last run.
 - **Warnings:** the stage's board: W-1 (names unique across the machine, also in an installed workspace) accept;
   W-2 (`fix-done-` never applied by `/bugfix`) fix in 823bbbf. The merge's board (qa and review, no BLOCKER): W-1
   (the project warning of `/request` lost when `session-rename.py` fails to load, in an installed workspace only)
   accept; W-2 (untested lookups and kept number, a stale README row and docstring) fix in b744e29; W-3 (AC-5 and the
-  test installation of a changed hook) the owner runs `bash tests/test-install.sh` in a terminal before phase 2.
+  test installation of a changed hook) fix: the owner ran `bash tests/test-install.sh` in a terminal, PASS.
 - **Left:** nothing.
