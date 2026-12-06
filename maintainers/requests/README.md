@@ -58,7 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `plans-and-requests-branch.md` | pending | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
+| 0 | `plans-and-requests-branch.md` | doing | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
