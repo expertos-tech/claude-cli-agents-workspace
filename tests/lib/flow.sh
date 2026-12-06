@@ -110,10 +110,15 @@ PRODUCT_SERIES=v
 MAINTENANCE_SERIES=vm
 # The product: a change there is a product change (its changelog, workspace/VERSION, a tag vX.Y.Z).
 PRODUCT_PATHS=(workspace install.sh)
-# The maintenance's own files: everything else but its records, documents the document proof judges at the production
-# (the root CHANGELOG.md, which records every publication of the product, maintainers/ and the translations of i18n/).
+# The maintenance's own files, the inputs of its suites: everything else but its records and documents, which no suite
+# of the maintenance reads and the document proof judges at the production (the root CHANGELOG.md, which records every
+# publication of the product, maintainers/, the translations of i18n/, the root docs/ and README.md).
 MAINTENANCE_PATHS=(. ':(exclude)workspace' ':(exclude)install.sh' ':(exclude)CHANGELOG.md' ':(exclude)maintainers'
-  ':(exclude)i18n')
+  ':(exclude)i18n' ':(exclude)docs' ':(exclude)README.md')
+# The maintenance's documents the gate's own checks judge (the translations of the product gate's i18n check, strict at
+# the production): the root docs/ and README.md, every README.md of maintainers/, and i18n/. Changed with no suite
+# due, the gate's checks run alone (--part product --floor: no suite).
+DOCUMENT_PATHS=(docs README.md ':(glob)maintainers/**/README.md' i18n)
 
 # The newest tag of a series that a ref holds: series_tag <repo> <ref> <v|vm> rc|final; nothing when none.
 series_tag() {
@@ -148,10 +153,11 @@ root_pending_refuse() {
 # Prints the plan of the proof of a promotion (BR-3) or production (BR-4, BR-6 of git-flow part 2): the product is
 # proven only when workspace/ or install.sh changed since <product base>, the maintenance only when its own files
 # (MAINTENANCE_PATHS) changed since <maintenance base>; the root changelog of a product publication alone is a
-# document, proven by the document proof of the production. Then the commands the session runs in the clone.
+# document, proven by the document proof of the production. With neither, a change of the documents the gate judges
+# (DOCUMENT_PATHS) gets the gate's checks alone, no suite. Then the commands the session runs in the clone.
 # proof_plan <clone> qa|main <start> <product base> <maintenance base>; a base is a ref, or "" for none yet.
 proof_plan() {
-  local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n p=0 m=0 since base cmd=""
+  local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n p=0 m=0 d=0 since base cmd=""
   n="$(changed_count "$clone" "$pbase" "$start" "${PRODUCT_PATHS[@]}")"
   since="since ${pbase:-the first commit}"
   [ "$target" = main ] || since="since qa"
@@ -166,22 +172,31 @@ proof_plan() {
   [ "$target" = main ] || since="since qa"
   if [ "$n" -gt 0 ]; then
     m=1
-    echo "proof: the maintenance changed $since ($n commit(s) outside workspace/, install.sh and its records): its suites"
+    echo "proof: the maintenance changed $since ($n commit(s) outside workspace/, install.sh and its records and documents): its suites"
   else
-    echo "proof: the maintenance unchanged $since (only its records: CHANGELOG.md, maintainers/, i18n/): none of its suites"
+    echo "proof: the maintenance unchanged $since (only its records and documents: CHANGELOG.md, maintainers/, i18n/, docs/, README.md): none of its suites"
+  fi
+  if [ "$p$m" = 00 ]; then
+    n="$(changed_count "$clone" "$mbase" "$start" "${DOCUMENT_PATHS[@]}")"
+    if [ "$n" -gt 0 ]; then
+      d=1
+      echo "proof: the documents the gate judges changed $since ($n commit(s) in docs/, README.md, the README.md of maintainers/, i18n/): the gate's checks, no suite"
+    fi
   fi
   if [ "$target" = qa ]; then
-    case "$p$m" in
-      11) cmd="bash tests/check.sh --base origin/qa --i18n-pending" ;;
-      10) cmd="bash tests/check.sh --part product --base origin/qa --i18n-pending" ;;
-      01) cmd="bash tests/check.sh --part maintenance --base origin/qa --i18n-pending" ;;
+    case "$p$m$d" in
+      11*) cmd="bash tests/check.sh --base origin/qa --i18n-pending" ;;
+      10*) cmd="bash tests/check.sh --part product --base origin/qa --i18n-pending" ;;
+      01*) cmd="bash tests/check.sh --part maintenance --base origin/qa --i18n-pending" ;;
+      001) cmd="bash tests/check.sh --part product --floor --base origin/qa --i18n-pending" ;;
     esac
   else
     base="${pbase:-origin/main}"
-    case "$p$m" in
-      11) cmd="bash tests/check.sh --all --base $base; bash tests/test-install.sh" ;;
-      10) cmd="bash tests/check.sh --part product --all --base $base; bash tests/test-install.sh" ;;
-      01) cmd="bash tests/check.sh --part maintenance --all --base ${mbase:-origin/main}" ;;
+    case "$p$m$d" in
+      11*) cmd="bash tests/check.sh --all --base $base; bash tests/test-install.sh" ;;
+      10*) cmd="bash tests/check.sh --part product --all --base $base; bash tests/test-install.sh" ;;
+      01*) cmd="bash tests/check.sh --part maintenance --all --base ${mbase:-origin/main}" ;;
+      001) cmd="bash tests/check.sh --part product --floor --all --base ${mbase:-origin/main}" ;;
     esac
   fi
   echo "proof: run in the clone: ${cmd:-no suite}"
@@ -401,8 +416,8 @@ flow_publish() {
   push_refs "$root" "$@" || rc=$?
   case "$rc" in
     0) ;;
-    1) die 1 "the remote refused the push of ${*##*:} (a protected branch, or one that moved): nothing moved and nothing is tagged; tell the owner" ;;
-    *) die 1 "the remote refused a ref (above) after the ones said pushed moved; tell the owner, then run this again: it goes on from there" ;;
+    3) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    *) die 1 "the remote refused the push of ${*##*:} (a protected branch, or one that moved): nothing moved and nothing is tagged; tell the owner" ;;
   esac
   for spec in "$@"; do
     case "$spec" in *:refs/heads/*) flow_local_destination "$root" "${spec##*:refs/heads/}" "$sha" || true ;; esac
@@ -415,11 +430,10 @@ flow_publish() {
 # from <branch> (gh, or AIWP_GH), nothing tagged, and this dies saying so; the same command after its merge goes on
 # (flow_pr_merged_tip). Then the root's local branches and tag follow what the remote holds.
 flow_publish_or_pr() {
-  local sha="$1" tags="$2" dest="$3" branch="$4" title="$5" spec=- rc=0 name list=() tag
+  local sha="$1" tags="$2" dest="$3" branch="$4" title="$5" spec=- rc=0 name list=()
   shift 5
   FLOW_TAG_OBJS=()
   read -r -a list <<<"$tags"
-  tag="${list[0]:-}"
   if [ "${#list[@]}" -gt 0 ]; then
     flow_tags_set "$sha" "${list[@]}"
     if [ "${#FLOW_TAG_SPECS[@]}" -gt 0 ]; then
@@ -438,7 +452,8 @@ flow_publish_or_pr() {
     5) die 1 "the pull request of ${sha:0:12} ($branch -> $dest) waits for its merge (above): once the owner merges it, the same command goes on" ;;
     1) die 1 "the remote refused $dest and the branch of its pull request (above): nothing moved and nothing is tagged; tell the owner" ;;
     2) die 1 "the remote refused $dest; $branch is pushed, but its pull request could not be opened: open it on the git server ($branch -> $dest); nothing is tagged" ;;
-    *) die 1 "the remote refused the tag $tag after $dest moved to ${sha:0:12}: tell the owner, then run this again" ;;
+    6) die 1 "the remote has no atomic push (above): nothing moved and nothing is tagged; tell the owner" ;;
+    *) die 1 "the remote refused the tags of $dest at ${sha:0:12} (above): none is pushed; tell the owner, then run this again" ;;
   esac
   flow_local_destination "$root" "$dest" "$sha" || true
   for spec in "$@"; do
@@ -477,16 +492,60 @@ flow_closing() {
   return "$bad"
 }
 
-# The document proof of a production (git-flow part 2, BR-5, BR-6): the documents main gets from <sha> (the Markdown
-# files that differ from main, the root CHANGELOG.md among them), each in its place and with no reference from it or to
-# it broken: the product's workspace/scripts/flow-docs.py check. Dies, with nothing moved, on a finding.
+# The document proof of a production (git-flow part 2, BR-5, BR-6), the product's rule for the maintenance and the
+# product alike: the documents main gets from <sha> (the Markdown files that differ from main, the root CHANGELOG.md,
+# docs/, README.md and maintainers/ among them: workspace/scripts/flow-docs.py list), each in its place and with no
+# reference from it or to it broken (flow-docs.py check), and each to its standard (flow_documents_standard). A finding
+# counts only when this promotion introduced it; a document main already holds is not judged again, and pre-existing
+# debt is printed, never judged. Dies, with nothing moved, on a finding.
 flow_prove_documents() {
-  local clone="$1" sha="$2" from out rc=0
+  local clone="$1" sha="$2" from out list rc=0
   from="$(git -C "$clone" rev-parse refs/remotes/origin/main)"
   echo "documents: main ${from:0:12} to ${sha:0:12}: their place and references (workspace/scripts/flow-docs.py check)"
   out="$(python3 -I "$root/workspace/scripts/flow-docs.py" check --repo "$clone" --from "$from" --to "$sha" 2>&1)" || rc=$?
   printf '%s\n' "$out" | { grep -v '^document: ' || true; } | sed 's/^/  /'
+  list="$(python3 -I "$root/workspace/scripts/flow-docs.py" list --repo "$clone" --from "$from" --to "$sha")" || rc=1
+  if [ -n "$list" ]; then
+    echo "documents: their standard, workspace/scripts/validate.sh --only markdown on $(grep -c . <<<"$list") file(s)"
+    flow_documents_standard "$clone" "$from" "$sha" "$list" || rc=1
+  fi
   [ "$rc" = 0 ] || die 1 "the documents of the production have findings (above); nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate"
+}
+
+# The standard of the documents <list> (paths of the repository, one per line) as <sha> of <clone> holds them, judged
+# as the product judges its own: workspace/scripts/validate.sh --only markdown (markdownlint with the product's
+# configuration), then, when it fails, workspace/scripts/flow-docs.py standard, which keeps the findings on the lines
+# the range <from>..<sha> wrote. validate.sh judges only files of workspace/: a copy of each document, made under the
+# git-ignored workspace/tmp/ of the root and removed after, holds those outside workspace/ too (validate.sh, like the
+# product's proof, leaves out those of .claude/). Prints its lines; returns 1 on a finding or when it could not run.
+flow_documents_standard() {
+  local clone="$1" from="$2" sha="$3" docs="$4" dir at p out rc=0
+  if ! mkdir -p "$root/workspace/tmp" || ! dir="$(mktemp -d "$root/workspace/tmp/caw-documents.XXXXXX")"; then
+    echo "  the copy of the documents under workspace/tmp/ could not be made"
+    return 1
+  fi
+  at="tmp/${dir##*/}"
+  : >"$dir.list"
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    if ! mkdir -p "$dir/$(dirname "$p")" || ! git -C "$clone" show "$sha:$p" >"$dir/$p"; then
+      echo "  $p could not be read at ${sha:0:12}"
+      rc=1
+      continue
+    fi
+    printf '%s/%s\n' "$at" "$p" >>"$dir.list"
+  done <<<"$docs"
+  if [ "$rc" = 0 ]; then
+    if bash "$root/workspace/scripts/validate.sh" --path "$at" --only markdown --files "$dir.list" --verbose >"$dir.lint" 2>&1; then
+      echo "  standard: passed"
+    else
+      out="$(python3 -I "$root/workspace/scripts/flow-docs.py" standard --repo "$clone" --from "$from" --to "$sha" \
+        --at "$at" --output "$dir.lint" 2>&1)" || rc=1
+      printf '%s\n' "$out" | sed -e "s#$at/##g" -e 's/^/  /'
+    fi
+  fi
+  rm -rf "${dir:?}" "$dir.list" "$dir.lint"
+  [ "$rc" = 0 ]
 }
 
 # Publishes a promotion clone (see usage).

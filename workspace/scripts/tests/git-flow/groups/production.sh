@@ -118,9 +118,20 @@ test_production_promotes_the_homologated_candidate() {
   has "nothing moved"
   eq "both suites ran" 2 "$(grep -c . "$BASE/suites.$CURRENT.log")"
   eq "nothing moved anywhere" "$before" "$(rrefs billing-sdk) $(rrefs acme/billing-api) $(rrefs acme)"
+  # W-15: an --untested repo is never logged as proven: the rerun names it again, or stops before anything changes.
+  promote main acme --rc acme/billing-api=v1.1.0-rc.1 --test "$(prod_suite billing-sdk)" \
+    --test "$(prod_suite acme/billing-api)" --lock "$(prod_lock)"
+  rc_is 2
+  has "(or --untested <repo> when it has none) for: projects/acme; nothing changed"
+  hasnt "passed before this run"
   prod_all
   rc_is 0
   has "made before this run"
+  has "proof: projects/billing-sdk at $(git -C "$R/projects/billing-sdk" rev-parse --short=12 "$(rsha billing-sdk v1.1.0)"): passed, reused from run "
+  has "proof: projects/acme at "
+  has ": untested, not run (--untested: the repo has no suite)"
+  has "proof: 2 passed, 0 failed, 1 untested (not run: projects/acme)"
+  has "untested, not run (--untested: no suite), never counted passed: projects/acme"
   has "promotion done"
   has "closing check: passed"
   api="$(rsha acme/billing-api v1.1.0)"
@@ -214,19 +225,22 @@ test_production_joins_a_main_ahead_of_the_candidate() {
 # tag duplicated and no version changed twice; a state no step matches stops.
 test_production_resumes_after_each_step() {
   promote_fixture
-  local remote final qa0 dev0
+  local remote final qa0 dev0 main0
   remote="$(promote_remote globex/shop-web)"
   prod_qa globex --untested globex/shop-web
   prod_push globex/shop-web developer more.txt "- More." >/dev/null
+  # 1. A remote with no atomic push (W-12 of git-flow part 2, BR-11): the impediment, nothing pushed, never main or
+  # the tag on its own.
+  main0="$(rsha globex/shop-web main)"
   git -C "$remote" config receive.advertiseAtomic false
-  # 1. main taken, the tag refused.
-  prod_refuse globex/shop-web "refs/tags/*"
   promote_order main
   promote main globex --untested globex/shop-web
   rc_is 1
-  has "refused the tag v1.0.1 after main moved"
-  final="$(rsha globex/shop-web main)"
+  has "impediment: the remote of projects/globex/shop-web has no atomic push"
+  has "nothing moved on main and nothing is tagged"
+  eq "main did not move" "$main0" "$(rsha globex/shop-web main)"
   eq "no tag" none "$(rsha globex/shop-web v1.0.1)"
+  git -C "$remote" config receive.advertiseAtomic true
   # 2. Again, the cycle close refused: main tagged, qa and developer as they were.
   qa0="$(rsha globex/shop-web qa)"
   dev0="$(rsha globex/shop-web developer)"
@@ -234,14 +248,17 @@ test_production_resumes_after_each_step() {
   promote main globex --untested globex/shop-web
   rc_is 1
   has "refused the cycle close of v1.0.1"
-  eq "the tag on main as it was" "$final" "$(rsha globex/shop-web v1.0.1)"
-  eq "main did not move again" "$final" "$(rsha globex/shop-web main)"
+  final="$(rsha globex/shop-web main)"
+  [ "$final" != "$main0" ]
+  check "main took the version commit" $?
+  eq "the tag on main" "$final" "$(rsha globex/shop-web v1.0.1)"
   eq "qa as it was" "$qa0" "$(rsha globex/shop-web qa)"
-  # 3. Again, developer refused alone (no atomic push): qa closes.
+  # 3. Again, developer refused alone: the cycle close is one atomic push, so qa does not close either.
   prod_refuse globex/shop-web "refs/heads/developer"
   promote main globex --untested globex/shop-web
   rc_is 1
-  eq "qa closed: at the final commit" "$final" "$(rsha globex/shop-web qa)"
+  eq "main did not move again" "$final" "$(rsha globex/shop-web main)"
+  eq "qa as it was, with developer" "$qa0" "$(rsha globex/shop-web qa)"
   eq "developer as it was" "$dev0" "$(rsha globex/shop-web developer)"
   # 4. Again, everything taken.
   prod_refuse globex/shop-web
@@ -298,7 +315,7 @@ test_production_protected_main_goes_through_a_pull_request() {
   promote main globex --test "$(prod_suite globex/shop-web)"
   rc_is 0
   has "promotion done"
-  has "passed before this run"
+  has "proof: projects/globex/shop-web at ${merged:0:12}: passed, reused from run "
   eq "the tag after the merge, on main" "$merged" "$(rsha globex/shop-web v1.0.1)"
   eq "on the tree the proof judged" "$(git -C "$remote" rev-parse "$head^{tree}")" "$(git -C "$remote" rev-parse "v1.0.1^{tree}")"
   eq "the suite ran once, on the version commit" "globex/shop-web $head" "$(cat "$BASE/suites.$CURRENT.log")"
@@ -449,14 +466,17 @@ test_production_proves_the_documents() {
   local other="$BASE/other.$CURRENT" before
   rm -rf "$other"
   git clone -q -b main "$(promote_remote billing-sdk)" "$other"
-  mkdir -p "$other/docs"
+  mkdir -p "$other/docs/decisions"
   printf '# SDK\n\nSee [the guide](docs/guide.md).\n' >"$other/README.md"
-  printf '# Docs\n\n- [Guide](guide.md)\n- [Decisions](decisions/)\n' >"$other/docs/README.md"
+  printf '# Docs\n\n- [Guide](guide.md)\n- [API](api.md)\n- [Decisions](decisions/)\n' >"$other/docs/README.md"
+  printf '# Decisions\n' >"$other/docs/decisions/README.md"
   printf '# Guide\n\nThe client retries a failed call once, after one second, and then gives up.\n' >"$other/docs/guide.md"
+  printf '# API\n\nIntro.\n\nBADMD legacy\n' >"$other/docs/api.md"
   git -C "$other" add -A
   git -C "$other" commit -q -m "docs: the guide"
   git -C "$other" push -q origin main main:qa main:developer
   git -C "$other" mv docs/guide.md docs/howto.md
+  printf '# API\n\nIntro, updated.\n\nBADMD legacy\n' >"$other/docs/api.md"
   mkdir -p "$other/docs/decisions"
   printf '# Retry\n\nBADMD\n' >"$other/docs/decisions/adr-retry.md"
   python3 - "$other/CHANGELOG.md" <<'PY'
@@ -479,16 +499,88 @@ PY
   has "broken: docs/README.md:3: guide.md (docs/guide.md was renamed to docs/howto.md by this promotion)"
   has "place: docs/decisions/adr-retry.md: a decision record is named NNNN-<kebab-title>.md"
   has "place: docs/howto.md: no index of its docs/ folder links it"
-  has "FAIL markdown"
+  has "  standard: docs/decisions/adr-retry.md:3: error MD999/badmd out of standard"
+  # W-6: the debt docs/api.md already had, on a line this promotion did not change, is said and never judged.
+  has "pre-existing: standard: docs/api.md:5: error MD999/badmd"
+  hasnt "  standard: docs/api.md"
   has "FAILED (above)"
   has "the documents of projects/billing-sdk have findings (above); nothing moved on main and nothing is tagged: fix it by /bugfix qa"
   has "then /promote main again, on that candidate"
   eq "nothing moved on main, no tag" "$before" "$(rrefs billing-sdk)"
-  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files ' "$R/validate.log"
-  check "the standard by validate.sh, on the worktree of the version commit" $?
+  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
+  check "the standard by validate.sh --verbose (every finding, not the last 30 lines), on the worktree of the version commit" $?
   eq "the documents listed: the ones that differ from main" \
-    "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
+    "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/api.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
     "$(grep '^listed ' "$R/validate.log" | tr '\n' ' ' | sed 's/ $//')"
   [ ! -e "$R/tmp/flow/billing-sdk" ]
   check "the worktree removed" $?
+}
+
+# W-5 and W-6 of git-flow part 2: a project with its own layout (no docs/ index, no docs/decisions/) adds a record named
+# its own way and a page no index links, and changes a document whose old line is out of the standard: the place is
+# never judged by the workspace's layout and the old debt never blocks, so the production goes through; the debt is
+# said.
+test_production_documents_judge_only_what_the_promotion_wrote() {
+  promote_fixture
+  local other="$BASE/other.$CURRENT"
+  rm -rf "$other"
+  git clone -q -b main "$(promote_remote billing-sdk)" "$other"
+  printf '# SDK\n\nBADMD legacy\n\nIntro.\n' >"$other/README.md"
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "docs: the readme"
+  git -C "$other" push -q origin main main:qa main:developer
+  printf '# SDK\n\nBADMD legacy\n\nIntro, longer.\n' >"$other/README.md"
+  mkdir -p "$other/docs/decisions"
+  printf '# Cart\n' >"$other/docs/decisions/adr-cart.md"
+  printf '# Notes\n' >"$other/docs/notes.md"
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "docs: notes"
+  git -C "$other" push -q origin HEAD:developer
+  prod_push billing-sdk developer notes.txt "- Notes on the cart." >/dev/null
+  prod_qa billing-sdk --untested billing-sdk
+  promote_order main
+  promote main billing-sdk --untested billing-sdk
+  rc_is 0
+  hasnt "place:"
+  has "pre-existing: standard: README.md:3: error MD999/badmd"
+  has "standard: 0 finding(s) of this promotion, 1 pre-existing (not judged)"
+  has "documents: projects/billing-sdk at"
+  has "promotion done"
+}
+
+# W-14 of git-flow part 2: evidence is never reused from an earlier production cycle, nor for another composition: a
+# dependency promoted again makes its dependent's suite run again though the dependent's own tree did not change; within
+# the same promotion, a rerun reuses a suite passed on the same code, dependencies, command and composition, and says
+# from which run. Every suite runs even when one fails.
+test_production_never_reuses_evidence_of_another_cycle() {
+  prod_fixture
+  local log="$BASE/suites.$CURRENT.log" api_tree
+  promote_order main
+  prod_all
+  rc_is 0
+  eq "cycle 1: both suites ran" 2 "$(grep -c . "$log")"
+  grep -q "	production	done	run=" "$R/tmp/work/merges/acme--billing-api/promote-main.log"
+  check "the finished production ends its cycle in the log" $?
+  api_tree="$(rsha acme/billing-api main)"
+  # Cycle 2: only the dependency changes.
+  prod_push billing-sdk developer backoff.txt "- Backs off between retries." >/dev/null
+  prod_qa billing-sdk --untested billing-sdk
+  rm -f "$log"
+  promote main --plan acme
+  has "projects/acme/billing-api (selected): reuse v1.1.0"
+  promote_order main
+  promote main acme --test "$(prod_suite billing-sdk fail)" --test "$(prod_suite acme/billing-api)" --untested acme
+  rc_is 1
+  eq "the dependent's tree did not change" "$api_tree" "$(rsha acme/billing-api main)"
+  eq "its suite ran again, with the new dependency" 1 "$(grep -c '^acme/billing-api ' "$log")"
+  eq "the failing suite did not stop it" 1 "$(grep -c '^billing-sdk ' "$log")"
+  hasnt "reused from run"
+  has "proof: 1 passed, 1 failed"
+  promote main acme --test "$(prod_suite billing-sdk)" --test "$(prod_suite acme/billing-api)" --untested acme
+  rc_is 0
+  has "proof: projects/acme/billing-api at ${api_tree:0:12}: passed, reused from run "
+  has "of this promotion (the same code, dependencies, command and composition)"
+  eq "reused within the promotion: not run again" 1 "$(grep -c '^acme/billing-api ' "$log")"
+  eq "the dependency ran again once fixed" 2 "$(grep -c '^billing-sdk ' "$log")"
+  has "promotion done"
 }

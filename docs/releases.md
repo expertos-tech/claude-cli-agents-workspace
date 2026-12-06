@@ -58,7 +58,8 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
 
 1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
    candidates, and the plan of the proof: the product's suites only when the product changed, the maintenance's only
-   when its own files changed (not its records: the root `CHANGELOG.md`, `maintainers/`, `i18n/`). Refused, with
+   when its own files changed (not its records and documents: the root `CHANGELOG.md`, `maintainers/`, `i18n/`,
+   `docs/`, the root `README.md`; a change of the documents alone gets the gate's checks, no suite). Refused, with
    nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
    not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
@@ -87,10 +88,12 @@ production yet, `vX.Y.Z`.
    (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
    judged at its expected level is a warning of the production.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
-   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa` or a new candidate. The
+   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then `/caw-promote main` again. The
    warnings go to the numbered warnings board, each answered `fix`, `request` or `accept`.
-6. `bash tests/caw-work.sh promote main <work> <sha>`: first the document proof, the documents `main` gets (each in
-   its place, no reference from it or to it broken: `workspace/scripts/flow-docs.py check`), a finding stops it with
+6. `bash tests/caw-work.sh promote main <work> <sha>`: first the document proof, the documents `main` gets, of the
+   product and of the root alike (each in its place, no reference from it or to it broken:
+   `workspace/scripts/flow-docs.py check`; each to its standard: `workspace/scripts/validate.sh --only markdown`; a
+   document `main` already holds is not judged again), a finding stops it with
    nothing moved; then `main` (and `qa` when it is the candidate) to the version commit and its tags, in one atomic
    push, only on the commit the checks judged.
 7. The cycle close: `bash tests/caw-work.sh down <work>` takes the final commit into `qa` and `developer`, one step at a

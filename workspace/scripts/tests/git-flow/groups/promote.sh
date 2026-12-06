@@ -55,7 +55,8 @@ promote_tools() {
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
-  # files listed in validate.log, and its markdown check fails on a listed file that holds BADMD.
+  # files listed in validate.log, and its markdown check fails on each line of a listed file that holds BADMD, named
+  # as markdownlint names a finding.
   cat >"$R/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash
 ws="$(cd "$(dirname "$0")/.." && pwd)"
@@ -69,10 +70,10 @@ bad=0
 if [ -n "$list" ]; then
   while IFS= read -r f; do
     echo "listed $f" >>"$ws/validate.log"
-    if grep -q BADMD "$ws/$f"; then
-      echo "$f: out of standard"
+    for n in $(grep -n BADMD "$ws/$f" | cut -d: -f1); do
+      echo "$f:$n error MD999/badmd out of standard"
       bad=1
-    fi
+    done
   done <"$list"
 fi
 if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
@@ -157,6 +158,15 @@ promote_refuse() { # repo, pattern
   # shellcheck disable=SC2016  # the hook's own $1, expanded when it runs
   printf '#!/usr/bin/env bash\ncase "$1" in %s) echo "protected: $1" >&2; exit 1 ;; esac\nexit 0\n' "$2" >"$hook"
   chmod +x "$hook"
+}
+# The state a run of an older version left (a ref pushed on its own) or a move by hand: developer of the remote of a
+# repo at the version commit <tag> the last promote made (its "version:" line in OUT), qa not. Prints that commit.
+promote_left_developer() { # repo, tag
+  local v
+  v="$(printf '%s\n' "$OUT" | sed -n "s|^version: projects/$1: $2, commit \([0-9a-f]*\) .*|\1|p")"
+  v="$(git -C "$R/projects/$1" rev-parse "$v^{commit}")"
+  git -C "$R/projects/$1" push -q origin "$v:refs/heads/developer"
+  printf '%s\n' "$v"
 }
 
 # AC-5: two projects, one of them depending on an unchanged SDK: only the build and unit tests ran, on the commit that
@@ -284,26 +294,24 @@ test_promote_qa_resumes_after_each_step() {
   git -C "$R/custom" commit -q -m "requests"
   dev0="$(rsha globex/shop-web developer)"
   qa0="$(rsha globex/shop-web qa)"
-  # 1. A remote with no atomic push that refuses qa: developer takes the version commit, qa does not, no tag.
-  git -C "$remote" config receive.advertiseAtomic false
+  # 1. The remote refuses qa: the atomic push moves nothing, no tag; a remote left with developer at the version
+  # commit and qa not (an older run, or by hand) is the state the next steps resume from.
   promote_refuse globex/shop-web "refs/heads/qa"
   promote_order
   promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
   rc_is 1
-  has "no atomic push"
-  v="$(rsha globex/shop-web developer)"
-  [ "$v" != "$dev0" ]
-  check "developer took the version commit" $?
+  eq "developer did not move" "$dev0" "$(rsha globex/shop-web developer)"
   eq "qa did not move" "$qa0" "$(rsha globex/shop-web qa)"
   eq "no tag on the remote" none "$(rsha globex/shop-web v1.0.1-rc.1)"
   eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list v1.0.1-rc.1)"
-  # 2. Again, with qa taken and the tags refused: qa moves to the same commit, no new version commit, no test again.
+  v="$(promote_left_developer globex/shop-web v1.0.1-rc.1)"
+  # 2. Again, with the tags refused: qa and the tag refused together, no new version commit, no test again.
   promote_refuse globex/shop-web "refs/tags/*"
   promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
   rc_is 1
   has "passed before this run"
   eq "developer: no second version commit" "$v" "$(rsha globex/shop-web developer)"
-  eq "qa at the version commit" "$v" "$(rsha globex/shop-web qa)"
+  eq "qa still where it was" "$qa0" "$(rsha globex/shop-web qa)"
   eq "still no tag" none "$(rsha globex/shop-web v1.0.1-rc.1)"
   eq "the tests ran once" 1 "$(grep -c . "$BASE/tests.$CURRENT.log")"
   # 3. Again, everything taken: the tag on that commit; the requests get their line.
@@ -387,17 +395,41 @@ test_promote_qa_a_refused_qa_tags_nothing() {
   eq "the local developer unchanged" "$(rsha globex/shop-web developer)" "$(git -C "$R/projects/globex/shop-web" rev-parse developer)"
 }
 
+# W-12 of git-flow part 2 (BR-11): the refs of a promotion go in one atomic push or not at all. A remote with no atomic
+# push is an impediment said on the output, with nothing pushed one ref at a time: no branch moved, no tag; the same
+# promotion goes on once the remote takes atomic pushes.
+test_promote_qa_no_atomic_push_publishes_nothing() {
+  promote_fixture
+  local remote before
+  remote="$(promote_remote globex/shop-web)"
+  before="$(rrefs globex/shop-web)"
+  git -C "$remote" config receive.advertiseAtomic false
+  promote_order
+  promote qa globex --untested globex/shop-web
+  rc_is 1
+  has "impediment: the remote of projects/globex/shop-web has no atomic push"
+  has "nothing moved and nothing is tagged"
+  hasnt "one ref at a time"
+  eq "no branch moved, no tag" "$before" "$(rrefs globex/shop-web)"
+  eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list 'v1.0.1*')"
+  git -C "$remote" config receive.advertiseAtomic true
+  promote qa globex --untested globex/shop-web
+  rc_is 0
+  eq "developer, qa and the tag together" "$(rsha globex/shop-web developer) $(rsha globex/shop-web developer)" \
+    "$(rsha globex/shop-web qa) $(rsha globex/shop-web v1.0.1-rc.1)"
+}
+
 # BR-15, BR-28: the tag of the version commit already on another commit is refused before anything moves; a test
 # command missing, or a failing test, moves nothing either.
 test_promote_qa_refuses_a_tag_on_another_commit() {
   promote_fixture
   local remote before
   remote="$(promote_remote globex/shop-web)"
-  git -C "$remote" config receive.advertiseAtomic false
   promote_refuse globex/shop-web "refs/heads/qa"
   promote_order
   promote qa globex --test "$(promote_test globex/shop-web cart.txt)"
   rc_is 1
+  promote_left_developer globex/shop-web v1.0.1-rc.1 >/dev/null
   promote_refuse globex/shop-web
   git -C "$remote" tag -a -m elsewhere v1.0.1-rc.1 "v1.0.0^{commit}"
   before="$(rrefs globex/shop-web)"
@@ -515,4 +547,24 @@ test_promote_qa_an_empty_unreleased_is_promoted_as_a_patch() {
   eq "qa at the candidate" "$sha" "$(rsha billing-sdk qa)"
   eq "the section with the commit subject" "## [1.0.1-rc.1]|### Changed|- fix: guide.txt" \
     "$(rshow billing-sdk qa CHANGELOG.md | grep -E '^(## \[1\.0\.1|### |- fix: )' | head -n 3 | sed 's/ - 20.*//' | tr '\n' '|' | sed 's/|$//')"
+}
+
+# W-15 of git-flow part 2: a repo promoted --untested is never read as tested by a run that resumes: the rerun names it
+# again (--untested, or a test), else it stops before anything changes, and it is never "passed before this run".
+test_promote_qa_untested_is_never_passed_on_a_rerun() {
+  promote_fixture
+  promote_refuse globex/shop-web "refs/heads/qa"
+  promote_order
+  promote qa globex --untested globex/shop-web
+  rc_is 1
+  has "tests: projects/globex/shop-web: none (--untested"
+  promote_left_developer globex/shop-web v1.0.1-rc.1 >/dev/null
+  promote_refuse globex/shop-web
+  promote qa globex
+  rc_is 2
+  has "(or --untested <repo> when it has none) for: projects/globex/shop-web; nothing changed"
+  promote qa globex --untested globex/shop-web
+  rc_is 0
+  hasnt "passed before this run"
+  has "tests: projects/globex/shop-web: none (--untested"
 }

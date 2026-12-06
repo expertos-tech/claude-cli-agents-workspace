@@ -292,6 +292,29 @@ test_bugfix_resumes_after_each_step() {
   rm -rf "$other"
 }
 
+# W-12 of git-flow part 2 (BR-11): the destination and the tag of a fix go in one atomic push or not at all. A remote
+# with no atomic push is an impediment said on the output: no branch moved, no tag, no pull request; the same publish
+# goes on once the remote takes atomic pushes.
+test_bugfix_no_atomic_push_publishes_nothing() {
+  bugfix_fixture
+  local remote before
+  remote="$(promote_remote billing-sdk)"
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  before="$(rrefs billing-sdk)"
+  git -C "$remote" config receive.advertiseAtomic false
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 1
+  has "impediment: the remote of projects/billing-sdk has no atomic push"
+  has "nothing moved and nothing is tagged"
+  hasnt "pull request"
+  eq "no branch moved, no tag" "$before" "$(rrefs billing-sdk)"
+  git -C "$remote" config receive.advertiseAtomic true
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  eq "main and the tag together" "$(rsha billing-sdk main)" "$(rsha billing-sdk v1.0.1)"
+}
+
 # AC-2: a way-down branch is never the session's: open refuses it, and the flow's own opener needs the /bugfix; a fix
 # branch carrying a commit of developer is refused by the publication, which judges the merge lock again.
 test_bugfix_way_down_and_merge_lock_are_the_flows() {

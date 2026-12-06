@@ -19,7 +19,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Gate: all of it but "Never merge with a BLOCKER open or a failing check", which holds for `developer`, `qa` and
   `main` here, the bullet of `/merge` never promoting, of a way down pending, and of one operation at a time: the
   gate is `/caw-merge` (`.claude/skills/caw-merge/SKILL.md`), never a script run by hand; a protected `qa` or `main`
-  opens no pull request here (the script refuses, nothing moves; the owner decides).
+  takes the pull-request route of `/caw-promote` and `/caw-bugfix`, with nothing published before its merge.
 - Waves: replaced by the stages and the closing board of `process.md` steps 4 and 6; its warnings board (step 2 and
   the board) holds here, through `process.md` step 6.
 - Commits: the hooks that refuse a secret (no product hook runs here); the workspace, custom layer and project scopes

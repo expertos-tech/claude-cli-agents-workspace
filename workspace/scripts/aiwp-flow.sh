@@ -52,8 +52,8 @@ promote qa <project>...
       3. Per repo, in order: the tag is checked first (a tag of that name on another commit, here or on the remote:
          refused, nothing moved); then one atomic push of developer and qa to the version commit (fast-forwards) and
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
-         tagged; a remote with no atomic push gets them one by one, developer, qa, then the tag. Then the local
-         developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
+         tagged; a remote with no atomic push is an impediment said to the person: nothing pushed, never one ref at
+         a time. Then the local developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
       4. Each request of custom/requests/qa/<project>/ with no "Published in qa" line gets "Published in qa <tag>"
          (the root repo's tag, else each repo's "<repo> <tag>"), committed by path in custom/ and pushed when it has
          a remote (BR-39).
@@ -90,18 +90,23 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          homologated: first a commit with the candidate's tree whose parents are main and the candidate (the trees
          compared), then the version commit on it; no history is rewritten.
       3. The proof: the full suite of each repo due (--test <repo>=<command>, the production proof of a repository,
-         on the exact commit main gets, in tmp/flow/<repo>/), or --untested <repo>. Every suite runs, a failing one
-         does not stop the others, the results are consolidated ("proof: N passed, M failed"). Then the document
-         proof of each repo promoted: the *.md files that differ from main to the version commit, each in its place,
-         with no reference from it or to it broken (scripts/flow-docs.py check), and to its standard
-         (scripts/validate.sh --only markdown on those files, in tmp/flow/<repo>/). Nothing moves on main and
+         on the exact commit main gets, in tmp/flow/<repo>/), or --untested <repo> (no suite: never run, never
+         counted passed), named again by every run. Every suite runs, a failing one does not stop the others, the
+         results are consolidated ("proof: N passed, M failed, K untested"). A suite passed is reused only by a run
+         of the same promotion (its resumption) on the same code, dependencies, command and composition, and said
+         with its run; never from an earlier production. Then the document proof of each repo promoted: the *.md
+         files that differ from main to the version commit, each in its place, with no reference from it or to it
+         broken (scripts/flow-docs.py check), and to its standard (scripts/validate.sh --only markdown on those
+         files, in tmp/flow/<repo>/, the repo's own markdownlint config applying); only what the promotion
+         introduced blocks, the pre-existing debt is said (scripts/flow-docs.py standard). Nothing moves on main and
          nothing is tagged while a suite or a document fails; the fix goes by /bugfix qa, then the same production
          again, on the new candidate.
       4. Per repo, dependencies first: the tag checked (a tag of that name on another commit: refused, nothing
-         moved), then one atomic push of main (a fast-forward) and the annotated tag. A remote that refuses main (a
-         protected main): the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or
-         AIWP_GH); nothing is tagged, and the same /promote main after its merge tags main when it holds the tree the
-         proof judged (else it stops).
+         moved), then one atomic push of main (a fast-forward) and the annotated tag, all or none (a remote with no
+         atomic push: the impediment, nothing pushed). A remote that refuses it (a protected main): nothing
+         published, the version commit is pushed to promote-main/<tag> and a pull request opened (gh, or AIWP_GH);
+         nothing is tagged, and the same /promote main after its merge tags main, the tags in one atomic push, when
+         it holds the tree the proof judged (else it stops).
       5. The cycle close of each repo (scripts/lib/flow-cycle.sh): qa and developer take the final commit, by a
          fast-forward or a close commit "chore(release): close <tag>" whose tree is their own with the candidate
          sections made [X.Y.Z] with exactly the published entries (later ones back to Unreleased) and the references
@@ -252,8 +257,8 @@ publish_repo() {
     push_refs "$src" "${specs[@]}" || rc=$?
     case "$rc" in
       0) ;;
-      1) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected qa?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote qa again)" ;;
-      *) die 1 "the remote of $path refused a ref (above) after the ones said pushed moved: nothing is tagged that did not move; tell the human, then /promote qa again goes on from here" ;;
+      3) die 1 "the remote of $path has no atomic push (above): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes atomic pushes: /promote qa again)" ;;
+      *) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected qa?): nothing moved and nothing is tagged; tell the human (the promotion goes on from here once the remote takes it: /promote qa again)" ;;
     esac
   fi
   flow_log pushed "done" "tag=$tag sha=$sha" || true
@@ -450,7 +455,7 @@ cmd_promote() {
       flow_log tested "done" "sha=${COMMITS[i]}" || true
     else
       echo "tests: $path: none (--untested: the repo has no build nor unit tests)"
-      flow_log tested "done" "sha=${COMMITS[i]} untested=1" || true
+      flow_log untested "done" "sha=${COMMITS[i]}" || true
     fi
   done 3<<<"$rows"
   # 3. The pushes, in order; then the local refs.
