@@ -32,5 +32,6 @@ rotate it; the project's report gives only their number.
 ## Result
 
 - Checkpoint tags: `<tag> <sha>`, `<tag> <sha>`.
-- Branch: `<feat/ai-workspace-migration>` at `<sha>`; `developer` at `<sha>`; `main` at `<sha> | pull request <link>`.
+- Branch: `<feat/ai-workspace-migration>` merged at `<sha>`; `developer` at `<sha>`; `main` at `<sha>`, not moved.
+- `qa`: `<created at <sha>, <the evidence or the tip of main> | present at <sha>>`; way down pending: `<none | the fix <work>, /bugfix <qa|main>>`.
 - Test: `<what ran and the result | untested, by the person's choice>`.

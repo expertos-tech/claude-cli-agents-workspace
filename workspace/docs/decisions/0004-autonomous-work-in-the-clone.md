@@ -1,6 +1,6 @@
 # 0004 Autonomous work in the clone, a Docker copy per task, the merge only by the person
 
-Status: partly superseded by 0005
+Status: partly superseded by 0005 and 0006
 
 Note: 0005 supersedes the review effort by content (`xhigh` for code, `high` for documents) and the independent review
 of a stage; the review effort now follows its base, and the other parts of this record stand.
@@ -74,3 +74,4 @@ and image tags), and the hook asked before deleting any Docker volume, so a test
 ## Change history
 
 2026-11-18 — the review effort by content and the review of a stage superseded by 0005 — validators block only hard rules — the owner
+2026-12-05 — the review into `main` (release, hotfix) replaced by the reviews of `/promote main` and `/bugfix` — the git flow, 0006 — the owner

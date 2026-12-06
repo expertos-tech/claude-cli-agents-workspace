@@ -1,6 +1,6 @@
 # 0005 Validators refuse only hard rules; the rest is a warning
 
-Status: accepted
+Status: partly superseded by 0006
 
 ## Context
 
@@ -62,3 +62,4 @@ warning would. The agent works for the person, who knows their machine and their
 2026-11-18 — the one-line format stays the validators' output; the session shows each warning numbered, with its risk
 (`HIGH`, `MEDIUM`, `LOW`) and a suggestion, in a warnings board before the closing board of a wave and before `/merge`
 merges, and both wait for a decision on each (`rules/security.md` "Warnings", `rules/git.md` "Waves") — the owner
+2026-12-05 — the questions of `release` and the `hotfix` commands replaced by the human's orders `/promote` and `/bugfix`, with no question in between; the hotfix scope rule gone — the git flow, 0006 — the owner

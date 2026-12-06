@@ -1,6 +1,6 @@
 # 0002 Workspace projects and their normalization
 
-Status: accepted
+Status: partly superseded by 0006
 
 ## Context
 
@@ -79,3 +79,5 @@ cheap, and bringing its code to the standard, which is a product decision.
   leaves `feat/ai-workspace-migration` on the remote as its record.
 
 ## Change history
+
+2026-12-05 — the release of `main` at the end of a normalization replaced by the adoption of `qa` (`migrations/0.2.0.md`); the guard warns before `qa --create` — the git flow, 0006 — the owner
