@@ -29,35 +29,128 @@ Status: draft (2026-12-05). Criticality: medium.
 
 ### Remover um workspace (`aiwp remove <pasta>`)
 
+- Construir o comando (decidido pelo owner, 2026-12-05), em vez de só documentar melhor a linha manual.
+- Exclusivo do produto (decidido pelo owner, 2026-12-05): o `aiwp remove` só existe no `aiwp`
+  (`workspace/scripts/`) e só age em workspaces instalados. Não ganha camada nem contraparte `caw-` na manutenção.
+- Remove um workspace só (decidido pelo owner, 2026-12-06): o workspace e a entrada dele na lista de instalados.
+  Não remove os módulos do workspace nem nada fora da pasta.
+- Remove o workspace, não os projetos (decidido pelo owner, 2026-12-06): a pasta fica, só com os dados da pessoa e
+  um `README.md` novo ("Preservar os dados da pessoa").
 - Partir do desenho do request `aiwp-remove.md`: só age numa pasta que é um workspace (tem `.aiwp/manifest.json`) ou
   que está na lista de instalados; resolve links antes de decidir; nunca dentro de uma sessão do Claude Code
   (`aiwp` recusa e o `guard-bash` nega).
 - Antes de apagar, listar o que se perderia, só lendo: `custom/` e cada repositório de `projects/` e clone de
   `tmp/work/` com mudanças sem commit, commits ou branches sem push, sem remoto; um processo `claude` rodando na pasta.
-- Confirmação: sem nada em risco, um `[y/N]`; com algo em risco, digitar o nome da pasta; sem terminal, recusa sem
-  `--yes`, e com algo em risco recusa também sem `--force`.
-- Apagar: liberar a escrita só dentro daquela pasta, apagar, tirar da lista. Uma falha no meio deixa uma mensagem
-  clara com o que sobrou.
+- Decidido pelo owner (2026-12-05), sobre `tmp/work/` e `custom/`:
+  - `tmp/work/`: o ideal é não ter nenhum clone de trabalho. Havendo algum, o comando revisa se cada branch está toda
+    commitada e no remoto.
+  - `custom/`: a mesma revisão. No fluxo novo (git flow), nada fica pendente na raiz do `custom/`: tudo commitado e no
+    `developer` do remoto. Uma mudança sem commit, um commit fora do `developer` do remoto ou um branch fora dele é
+    uma pendência.
+- Pendência encontrada (decidido pelo owner, 2026-12-05): qualquer arquivo sem commit ou qualquer coisa fora do remoto
+  faz o comando informar o que é, onde está, e parar, sem apagar nada. Não há confirmação nem opção que force a
+  remoção com pendência: a pessoa resolve e roda de novo. Para `projects/` e `custom/`, que agora são preservados,
+  vale a decisão de 2026-12-06 em "Preservar os dados da pessoa": a pendência deles não para o comando.
+- Pergunta só sem pendência: nenhum arquivo sem commit e tudo no remoto. Então ele pergunta uma vez se segue,
+  dizendo antes quais clones de `tmp/work/` ainda existem, quando houver. Sem terminal, recusa sem `--yes`.
+- Apagar: liberar a escrita só dentro daquela pasta, apagar o que não é preservado, tirar da lista. Uma falha no meio
+  deixa uma mensagem clara com o que sobrou.
 - Nunca tocar na pasta de dados, no comando `aiwp` nem em outros workspaces.
 - README, `docs/usage.md` e traduções trocam a linha manual pelo comando.
 
+### Preservar os dados da pessoa (decidido pelo owner, 2026-12-06)
+
+Pedido do owner, a analisar, elaborar e evoluir:
+
+1. Criar uma pasta temporária `<workspace>/.pre-remove`.
+2. Mover para ela, do jeito que são e estão, `projects/`, `custom/` e as pastas de planos, requests e arquivo
+   (`plans/`, `requests/`, `archive/`). Links simbólicos nunca têm o conteúdo copiado: são recriados no destino.
+3. Apagar tudo o que não foi para a `.pre-remove`: a pasta do workspace fica só com ela.
+4. Mover as pastas de volta para a raiz do workspace, de novo com os links simbólicos como links.
+5. Remover a `.pre-remove`, já vazia.
+6. Criar na raiz um `README.md` novo dizendo o que foi feito e onde estão as coisas.
+
+Primeira análise:
+
+- No produto de hoje, e no fluxo novo do `index-json`, os planos, os requests e o arquivo moram dentro de `custom/`
+  (`custom/plans/`, `custom/requests/` e o arquivo deles): vão junto com ele. A lista do passo 2 vale também para
+  essas pastas na raiz, caso o fluxo novo as leve para lá.
+- Mover dentro do mesmo disco é um rename: os links simbólicos seguem como links, sem copiar o destino deles.
+- Um link relativo entre pastas preservadas continua valendo, porque elas voltam ao mesmo lugar. Um link que aponta
+  para o que foi apagado (o núcleo, `tmp/`, `tools/`) fica quebrado.
+- A `.pre-remove` também protege uma falha no meio: o que é da pessoa está nela ou já de volta na raiz, nunca
+  apagado.
+- Isso muda as decisões sobre pendências: o que é preservado não se perde. Só se perde o que é apagado: o núcleo,
+  `tmp/` (os clones de `tmp/work/`), `.claude/` e as saídas das ferramentas.
+
+Decisões do owner sobre a análise (2026-12-06):
+
+- Pendências: o comando só para no que se apaga. Uma pendência em `tmp/work/` (e no resto que é apagado) para o
+  comando, como antes. Uma pendência em `projects/` ou `custom/` não para: aparece no resumo e no `README.md` novo,
+  com o que é e onde. Isso substitui, para `projects/` e `custom/`, a regra de parar com qualquer pendência.
+- Também preservados: `logs/` e `.history/`, numa pasta `pre-remove/` na raiz, sem o ponto, como
+  `pre-remove/logs/` e `pre-remove/history/`, também sem o ponto. Fica separada da `.pre-remove` temporária, que
+  some no fim.
+- Links quebrados: um link que apontaria para o que foi apagado não é recriado; o resumo e o `README.md` novo
+  listam cada um, com o caminho e para onde apontava.
+- O `README.md` novo sai no idioma da pessoa: o `language` do `.claude/settings.local.json`, lido antes de apagar;
+  sem ele, em inglês.
+- Um `claude` rodando naquele workspace: o comando mostra cada um (pid), pede para fechar e sai com código 1, sem
+  mexer em nada.
+- Falha no meio: rodar `aiwp remove <pasta>` de novo termina do ponto onde parou. Para isso, o comando grava um
+  `.pre-remove/remove.log` com cada passo, que pode ser consultado e de onde ele retoma. O workspace só sai da lista
+  de instalados no fim. (Decisão assumida, a confirmar: no fim, antes de a `.pre-remove` sumir, o log vai para
+  `pre-remove/remove.log`, para o registro do que foi feito ficar.)
+- Reinstalar na mesma pasta fica fora deste request: o `aiwp new` continua exigindo uma pasta vazia ou que não
+  existe. O `/import-workspace` entender a pasta de um workspace removido e trazer o que está nela para um workspace
+  novo é a ideia do plano `maintainers/plans/import-removed-workspace.md`, em rascunho.
+
 ### Docker do workspace
 
-- Incluir na lista do que se perderia os grupos do compose, os volumes e as redes do workspace.
-- Oferecer derrubá-los antes de apagar a pasta, com os volumes só numa confirmação separada.
+- Decidido pelo owner (2026-12-05): o `aiwp remove` não toca no Docker nem no Kubernetes locais. Não derruba
+  containers, não apaga volumes, redes nem imagens, e não age em nenhum cluster.
+- No fim, ele avisa que o Docker e o Kubernetes locais não foram alterados e precisam ser revisados à mão, e lista os
+  containers ativos (só leitura).
+- Quais containers (decidido pelo owner, 2026-12-06): os do workspace, aqueles cuja pasta do compose
+  (`com.docker.compose.project.working_dir`, um caminho, não o nome fixo do compose) fica dentro da pasta removida,
+  mais uma linha com quantos outros containers estão ativos na máquina.
+- Isso substitui a ideia anterior de listar os grupos do compose, os volumes e as redes do workspace entre o que se
+  perderia e de oferecer derrubá-los.
+- Motivo observado no código: cada compose do produto tem um `name:` fixo (`ai-workspace-tools`,
+  `ai-workspace-sonar`, `observability`...), igual em todos os workspaces da máquina. Um volume com esse nome pode ser
+  usado por outro workspace, então atribuir um grupo do compose a um workspace só pelo nome não é seguro.
 
 ### Pasta sem permissão de leitura
 
-- Nomear a pasta que não dá para ler e dizer como liberá-la, em vez de falhar no meio em silêncio.
+- Decidido pelo owner (2026-12-06): o comando devolve a leitura, sem `sudo`, só às pastas do próprio usuário dentro
+  do workspace. Uma pasta de outro dono (gravada por um container como root, por exemplo) é pendência: diz qual é e
+  como liberá-la, e para.
+- Caso real (2026-12-06): no único workspace registrado na máquina do owner, a pasta ilegível era a própria raiz do
+  workspace, em `d--x--x--x`, com o usuário como dono.
 
-### Desinstalar o `aiwp`
+### Fora deste plano
 
-- Registrar o passo a passo manual de hoje (link, pasta de dados, linha do `PATH`, pools do Docker).
-- O request sugere "agora não" para um `aiwp uninstall`, deixando-o para quando o `tools-hub` criar os itens de menu.
+- Decidido pelo owner (2026-12-06): este plano só elabora o `aiwp remove`. O `aiwp uninstall` não é feito nem
+  planejado aqui, e o v2 não documenta o passo a passo manual de desinstalação.
+- Os pools de endereço do Docker e um aviso de workspace esquecido no `aiwp list` ou no `aiwp check` também ficam
+  fora.
+- A instalação que entende vários workspaces na mesma máquina e o uninstall que tira o controle do `aiwp` da
+  máquina inteira são hipóteses do plano `maintainers/plans/multi-workspace-install.md`, a evoluir em planos
+  próprios.
 
 ### Evoluir a ideia
 
 - O owner pediu para evoluir o desenho a partir do request, não só copiá-lo.
+
+### Aposentar o request atual (decidido pelo owner, 2026-12-05)
+
+- O request `maintainers/requests/aiwp-remove.md` é aposentado: não roda. Vai para `maintainers/requests/done/`, com a
+  linha `Not released on its own: replaced by aiwp-remove-v2.md` na tabela dos liberados do README dos requests, como
+  os outros requests substituídos, e sai da tabela dos pendentes.
+- Um request novo, `maintainers/requests/aiwp-remove-v2.md`, escrito pelo `/caw-new-request` a partir deste plano,
+  toma o lugar dele na mesma rodada (2). Ele aproveita do antigo o que continua valendo (as regras de BR-1 a BR-7 e a
+  "Evidence from use"), com as decisões e as melhorias deste plano, e nunca cita o antigo como pré-requisito.
+- A aposentadoria e o v2 entram no mesmo commit, para que nunca existam os dois pendentes ao mesmo tempo.
 
 ## Orientação final
 
@@ -67,19 +160,28 @@ Status: draft (2026-12-05). Criticality: medium.
    caminho ou uma URL interna numa busca.
 4. Não se prenda só a este texto: evolua a ideia e proponha melhorias.
 5. As lacunas encontradas:
-   - Vale construir o `aiwp remove`, ou basta documentar melhor a linha manual (decisão 1 do request)?
-   - Como achar o Docker de um workspace: pelo label `com.docker.compose.project`, pelo diretório de trabalho do
-     compose, ou por um registro que o próprio workspace grava ao subir uma ferramenta?
-   - Derrubar o Docker é parte do `aiwp remove` ou um comando à parte (por exemplo `aiwp stop <pasta>`), útil também
-     para um workspace que fica instalado mas parado?
-   - Os volumes do banco: apagar, manter, ou oferecer um backup antes?
-   - Qual era a pasta sem permissão de leitura no caso real (dados de uma ferramenta gravados por um container com
-     outro usuário?) e o `aiwp` pode liberá-la sem `sudo`?
-   - O `aiwp uninstall` entra agora, ou espera o `tools-hub` (decisão 2 do request)? E, quando entrar, ele só aceita
-     rodar com a lista de instalados vazia, ou remove os workspaces junto?
-   - Os pools de endereço do Docker: o uninstall os desfaz (reinicia o Docker e pode afetar outros projetos) ou só
-     avisa que ficaram?
-   - Manter o `custom/` a pedido (`--keep-custom`, decisão 3 do request), ou basta a lista do que está em risco?
-   - Um aviso de workspaces esquecidos (parados há semanas, com Docker rodando) no `aiwp list` ou no `aiwp check`
-     resolveria o caso real antes da remoção?
-   - Este plano substitui o desenho do request `aiwp-remove.md` (reescrito pelo `/caw-new-request`) ou o complementa?
+   - ~~Vale construir o `aiwp remove`, ou basta documentar melhor a linha manual?~~ Decidido: construir.
+   - ~~Como achar o Docker de um workspace, derrubá-lo no `aiwp remove` ou num comando à parte, e o que fazer com os
+     volumes do banco?~~ Decidido: o `aiwp remove` não toca no Docker nem no Kubernetes; no fim avisa que não foram
+     alterados e precisam de revisão manual, e lista os containers ativos ("Docker do workspace").
+   - ~~Qual era a pasta sem permissão de leitura no caso real, e o `aiwp` pode liberá-la sem `sudo`?~~ Decidido: era a
+     raiz do workspace, do próprio usuário; libera sem `sudo` só as pastas do usuário ("Pasta sem permissão de
+     leitura").
+   - ~~O `aiwp uninstall` entra agora? E os pools de endereço do Docker?~~ Decidido: fora deste plano ("Fora deste
+     plano").
+   - ~~Manter o `custom/` a pedido (`--keep-custom`)?~~ Resolvido pela regra da pendência: o comando só apaga com o
+     `custom/` todo no `developer` do remoto, então não há o que guardar.
+   - ~~Um aviso de workspaces esquecidos no `aiwp list` ou no `aiwp check`?~~ Decidido: fora deste plano.
+   - ~~Este plano substitui o desenho do request `aiwp-remove.md` ou o complementa?~~ Decidido: substitui; o request
+     atual é aposentado e um `aiwp-remove-v2.md` toma o lugar dele ("Aposentar o request atual").
+6. Este plano é só funcional (decidido pelo owner, 2026-12-05). Ao escrever o `aiwp-remove-v2.md`, o
+   `/caw-new-request` leva em conta o fluxo novo que está em execução ou a caminho, para que o request nasça no
+   formato, no lugar e no ciclo de vida desse fluxo, e não no de hoje:
+   - o git flow `developer → qa → main` (`maintainers/requests/doing/git-flow.md`, desenho em
+     `maintainers/plans/git-flow.md`), em execução;
+   - o fluxo de planos e requests: escritos num branch de trabalho e levados pelo merge como qualquer tarefa
+     (`maintainers/requests/plans-and-requests-branch.md`, desenho em
+     `maintainers/plans/plans-and-requests-branch.md`), e o `index.json` por pasta, com os status e as pastas
+     novas (`maintainers/plans/index-json.md`, ainda rascunho).
+   - Lê o estado de cada um no momento em que escrever: o que já estiver no `developer` vale como está; o que ainda
+     não estiver entra no request como dependência na ordem do README dos requests, nunca como regra copiada para ele.
