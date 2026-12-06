@@ -90,10 +90,11 @@ and hooks to work safely across several projects.
   - **minor** (`0.X.0`): any behavior change, such as a rule that applies differently, a hook that blocks or asks
     something new, a new command or a security fix.
 
-  The release process is `/caw-merge --main` (`.claude/skills/caw-merge/SKILL.md`): `VERSION`, `CHANGELOG.md` in English, the suite and the test
+  The release process is `/caw-promote qa`, then `/caw-promote main` (`.claude/skills/caw-promote/SKILL.md`; aligned
+  in text by `git-flow`, which replaced `/caw-merge --main`): `VERSION`, `CHANGELOG.md` in English, the suite and the test
   installation. If a fix asks something of the projects, it also goes into `migrations/`.
-- RN-8: the push, the tag and the GitHub release are public actions. They happen only with the owner's explicit
-  confirmation, at each step.
+- RN-8: the push, the tag and the GitHub release are public actions. The pushes and the tag happen under the owner's
+  `/caw-promote`, with no confirmation in between (`git-flow` BR-8); the GitHub release only when the owner asks.
 
 ## 4. Acceptance criteria
 

@@ -13,8 +13,8 @@ The design behind a large one is in `maintainers/plans/`.
 | --- | --- | --- |
 | `requests/` | Pending: `idea` (decisions open) or `ready`; Status `pending` | An approved plan, an idea, or a finding of a review; `bash tests/caw-work.sh close <work> --discard` puts one back |
 | `requests/doing/` | In progress: its work is open in a clone of `tmp/work/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
-| `requests/qa/` | On `developer`, not released; an "Execution" block records each merge | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`) |
-| `requests/done/` | Released; "Released in vX.Y.Z" added | `/caw-merge --main` |
+| `requests/qa/` | On `developer`, not in production; an "Execution" block records each merge, and "Published in qa vX.Y.Z-rc.N" each candidate it entered | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`); `/caw-bugfix qa` for its own request |
+| `requests/done/` | In production; each acceptance criterion's status in its "Execution" block, and "Released in vX.Y.Z" added | `/caw-promote main` (the requests its candidates cover); `/caw-bugfix main` for its own request |
 
 A request moves once, to `doing/`, before its clone opens, and never again while its stages run:
 `bash tests/caw-work.sh start <name>` moves it and sets the Status of its row below to `doing`, in one commit pushed
@@ -31,23 +31,21 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
 
 Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode` and `draft-prompt` are in qa. A running request has the Status `doing`.
 
-0. **Round 0, before the first installation and the first release** (`/caw-merge --main`):
+0. **Round 0, before the first installation and the first production** (`/caw-promote main`):
    0. `docker-network-guard`, first and alone, is in qa.
-   1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check`
-      runs in its own session (it changes `workspace/rules/skills/merge/SKILL.md`, as `session-names` did); without
-      it, the first `--main` runs with a known defect.
-      `merge-main-all-projects` is absorbed into `git-flow` (round 1) and does not run.
+   1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check` and
+      `merge-main-all-projects` are absorbed into `git-flow` and do not run.
       `release-developer-moved` is in qa.
-   2. `plans-and-requests-branch`, after `session-names` and never at the same time as `release-main-sha-check`
-      (all change `/caw-merge`); before `merge-queue` and `git-flow`, which build on a `/caw-merge` with no root mode.
+   2. `plans-and-requests-branch`, after `session-names` (both change `/caw-merge`); before `merge-queue`, which
+      builds on a `/caw-merge` with no root mode.
    3. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
-   4. The first installation, then `/caw-merge --main`.
-1. **Round 1, the next release:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
-   first real test of `aiwp update` from the first release, then `measure-quality-indicators` (both change
+   4. The first installation, then `/caw-promote qa` and `/caw-promote main`.
+1. **Round 1, the next version:** `import-workspace-code-folders` is in qa, then `workspace-import-modules`; `import-from-fork`, the
+   first real test of `aiwp update` from the first version in production, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
    changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
-   `quality.md`); `git-flow` last (it changes `/merge`, `/caw-merge`, the release and its proof).
+   `quality.md`); `git-flow` is in progress (it changes `/merge`, `/caw-merge`, the promotions and their proof).
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
    `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
 
@@ -72,12 +70,11 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 ### Ready: findings of the reviews
 
-Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
+Round 1: `merge-queue`.
 
 | Request | Status | What it fixes |
 | --- | --- | --- |
-| `release-main-sha-check.md` | pending | `main` and the tag only on the sha the checks judged, in the product and the maintenance, the tag after a pull request, the Execution block after fixes, the findings commit of the clone path (incorporates three requests now in `done/`; effort high) |
-| `merge-queue.md` | pending | One merge at a time per git repository (developer and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `--sweep`, product and `caw-` (effort high) |
+| `merge-queue.md` | pending | One merge at a time per git repository (developer, qa and main): a new hard rule, a BLOCKER with no override, the queue file, a log per merge, the unfinished merge, the check at each merge and `/merge-sweep`, product and `caw-` (effort high) |
 
 ### Ideas
 
@@ -140,6 +137,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 | Request | Released in |
 | --- | --- |
 | `done/normalize-projects.md` | v0.1.0; a second test on unseen projects is still worth doing |
+| `done/release-main-sha-check.md` | Not released on its own: incorporated into `git-flow.md` (E-1) |
 | `done/release-tag-after-pull-request.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/execution-block-after-fixes.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
 | `done/clone-path-findings-loop.md` | Not released on its own: incorporated into `release-main-sha-check.md` |
