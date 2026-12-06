@@ -32,9 +32,12 @@ skill, flow or collection uses it yet: parts 2 to 4 do.
   `origin/developer`. Once the git flow is on `developer` (`git-flow.md` no longer in `maintainers/requests/doing/` of
   `origin/developer`), it merges only `origin/developer`.
 - BR-3: MANDATORY: the `/caw-merge` of this work runs only once the git flow is on `developer` (the test of BR-2).
-  Before that, it refuses, saying why, and nothing moves. This is the owner's exception of 2026-12-06 (D-27) to D-14
-  of the plan: the work goes on without waiting for the end of the git flow's homologation, and nothing of
-  `feat/git-flow` reaches `developer` through this work.
+  A rule of this request only, for the session: nothing of the workspace (skill, script, hook) changes for it. When
+  part 5 ends, the session shows, in a highlighted board, that `/caw-merge` must not run until the git flow is on
+  `developer`. When the owner then says to go on, the session merges `origin/developer` into the branch again,
+  resolves the conflicts, tests the difference, and only then shows the warnings board of part 5. This is the owner's
+  exception of 2026-12-06 (D-27) to D-14 of the plan: the work goes on without waiting for the end of the git flow's
+  homologation, and nothing of `feat/git-flow` reaches `developer` through this work.
 - BR-4: Every part is written on the code of the git flow as `feat/git-flow` has it, its part 2 (`git-flow-2.md`)
   included: its commands, its version commit, its cycle close, its lock and log per repository, the two tag series of
   the maintenance (`vX.Y.Z`, `vmX.Y.Z`), its testing rules (a stage tests only its difference; the suite of the

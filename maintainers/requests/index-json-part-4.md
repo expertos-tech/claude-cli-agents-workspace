@@ -33,10 +33,11 @@ already make, so no commit is ever made on `qa` outside a promotion or a fix.
 - BR-4: `/caw-merge` moves its request `doing → dev` in the work branch, with the Execution block and the sha phase 1
   judged; the suite (`tests/check.sh`) runs the index `check`.
 - BR-5: `/caw-promote qa` moves `dev → qa`, and `/caw-promote main` `qa → main`, inside the version commit the
-  promotion already makes (D-28): the requests whose recorded sha is an ancestor of the commit promoted. The check of
-  a version commit (`release_tag` of `flow-promote.py`; "the candidate plus its one version commit" of
-  `promote_publish` in `tests/lib/flow.sh`) accepts, besides the changelogs, the index and pure renames of request
-  files. The version commit rises to `main` with the promotion and comes down to `developer` with the cycle close the
+  promotion already makes (D-28): the requests whose recorded sha is an ancestor of the commit promoted. The
+  maintenance's check of its version commit, as `git-flow-2.md` leaves it (today "the candidate plus its one version
+  commit" of `promote_publish` in `tests/lib/flow.sh`), accepts, besides the changelogs, the index and pure renames of
+  request files. The product's check (`release_tag` of `flow-promote.py`, the version commit of a project) does not
+  change: the product's index lives in `custom/` (part 3). The version commit rises to `main` with the promotion and comes down to `developer` with the cycle close the
   git flow already does. A promotion stopped before it moves (`git-flow-2.md` BR-7, BR-8) leaves every request where
   it was. The lines `Published in qa` and `Released in` leave `/caw-promote` and `/caw-bugfix`. The two tag series of
   `git-flow-2.md` (BR-10 to BR-12) hold: a promotion of the maintenance alone moves its requests too.

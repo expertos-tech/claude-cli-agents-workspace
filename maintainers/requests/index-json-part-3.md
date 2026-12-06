@@ -38,8 +38,8 @@ repository when the commit its merge recorded is an ancestor of the commit promo
 - BR-6: The entries a promotion writes into an empty `Unreleased` from the commit subjects leave out the subjects of
   the transition commits (`chore(requests): start`, `put back`, `drop`; `chore(archive): ...`), as merges are left out
   today. It holds for the maintenance too, which uses the same version engine.
-- BR-7: The lines `Published in qa ...`, `Released in ...` and `Merge into developer pending.` are no longer written by
-  any product skill or script; the state of each acceptance criterion stays in the Execution block.
+- BR-7: The line `Published in qa ...` is no longer written by any product skill or script (`publish_requests`); the
+  state of each acceptance criterion stays in the Execution block.
 
 ## 4. Acceptance criteria
 

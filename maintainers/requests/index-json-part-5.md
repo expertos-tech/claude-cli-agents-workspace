@@ -27,8 +27,10 @@ concurrently.
   commit, the two tag series.
 - BR-4: `bash tests/check.sh --base origin/developer --i18n-pending` on the final state, after the last sync of
   part 1 BR-2 and the last migration of part 4 BR-2.
-- BR-5: A BLOCKER found is fixed at once, with no question; every other finding goes to the warnings board for the
-  owner's decision. Then the owner types `/caw-merge`, only when part 1 BR-3 allows it.
+- BR-5: A BLOCKER found is fixed at once, with no question; every other finding waits for the warnings board. First
+  the highlighted board of part 1 BR-3 (no `/caw-merge` until the git flow is on `developer`); when the owner says to
+  go on, the new merge of `origin/developer`, its conflicts resolved and the difference tested, then the warnings
+  board for the owner's decision, then `/caw-merge`, typed by the owner.
 
 ## 4. Acceptance criteria
 
