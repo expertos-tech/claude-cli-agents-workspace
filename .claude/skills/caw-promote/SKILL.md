@@ -37,9 +37,9 @@ keeps asking.
 | `bash scripts/aiwp-cmds.sh promote qa\|main <project>...` | `bash tests/caw-work.sh promote qa\|main --open`, then the publication `bash tests/caw-work.sh promote qa\|main <work> <sha>` (`--help` there) |
 | a pending way down (`attention: way down pending`) | `--open` refuses, naming it; `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
 | the repositories promoted, the plan's `proof` | the two projects of this repository, the product (`workspace/`, `install.sh`, tags `vX.Y.Z`) and the maintenance (the rest, tags `vmX.Y.Z`): the `proof:` lines `--open` prints say which changed |
-| the build and unit tests of qa | the command of the line `proof: run in the clone:` of `--open`, through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product\|maintenance --base origin/qa --i18n-pending`; both changed: no `--part`) |
-| the full suites of main | the commands of the line `proof: run in the clone:` of `--open`, each through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product --all --base <last vX.Y.Z>` and `bash tests/test-install.sh`; `--part maintenance --all --base <last vmX.Y.Z>`; both changed: no `--part`) |
-| the document proof (`scripts/flow-docs.py`, `validate.sh --only markdown`) | `promote main <work> <sha>` runs `workspace/scripts/flow-docs.py check` on the documents `main` gets, the root `CHANGELOG.md` among them, before anything moves; the standard of `workspace/` documents is in the product's suite (its lint of changed files) |
+| the build and unit tests of qa | the command of the line `proof: run in the clone:` of `--open`, through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product\|maintenance --base origin/qa --i18n-pending`; both changed: no `--part`; only the documents the gate judges, `docs/`, `README.md`, the `README.md` of `maintainers/`, `i18n/`: `--part product --floor`, the gate's checks with no suite) |
+| the full suites of main | the commands of the line `proof: run in the clone:` of `--open`, each through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product --all --base <last vX.Y.Z>` and `bash tests/test-install.sh`; `--part maintenance --all --base <last vmX.Y.Z>`; both changed: no `--part`; only the documents the gate judges: `--part product --floor --all --base <last vmX.Y.Z>`) |
+| the document proof (`scripts/flow-docs.py`, `validate.sh --only markdown`) | `promote main <work> <sha>` runs both on the documents `main` gets, those of `workspace/` and of the root alike (the root `CHANGELOG.md`, `docs/`, `README.md`, `maintainers/`), before anything moves: `workspace/scripts/flow-docs.py check`, then `workspace/scripts/validate.sh --only markdown` on a copy of them under `workspace/tmp/`; a document `main` already holds is not judged again |
 | `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
 | the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
 | `rules/review.md` | `.claude/rules/review.md` |
@@ -91,7 +91,8 @@ keeps asking.
 5. The plan of the proof (the product's step 5), from the `proof:` lines (BR-6 of git-flow part 2): the product's full
    proof only when it changed since its last final `vX.Y.Z`, the maintenance's only when its own files changed since
    its last final `vmX.Y.Z`; a root `CHANGELOG.md` that only records a product publication is a document, proven by
-   the document proof of step 7. Write what the promotion can break and the commands, then run each command of the
+   the document proof of step 7, and so are `maintainers/`, `i18n/`, `docs/` and `README.md`, which no suite of the
+   maintenance reads (the last three, and the `README.md` of `maintainers/`, alone: the gate's checks, no suite). Write what the promotion can break and the commands, then run each command of the
    line `proof: run in the clone:` through `bash tests/caw-work.sh run <work> -- ...` (none: say so). Then, once per
    production, the review fixtures
    (`tests/review-fixtures/README.md`): for each path `bash <clone>/tests/review-fixtures.sh list` prints, one
@@ -108,7 +109,8 @@ keeps asking.
    with the failing fixtures, in the warnings board (`fix`: that route; `request`; `accept`), every one decided
    before step 7. Record `git -C <clone> rev-parse HEAD`: anything written after the suite (a request of the board) means step 5's suite again, never the review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`. First the document proof (BR-5): the documents
-   `main` gets, each in its place, no reference from it or to it broken (`workspace/scripts/flow-docs.py check`); a
+   `main` gets, those of `workspace/` and of the root alike, each in its place, no reference from it or to it broken
+   (`workspace/scripts/flow-docs.py check`) and to its standard (`workspace/scripts/validate.sh --only markdown`); a
    finding: `nothing moved on main`, the route `/caw-bugfix qa`, then `/caw-promote main` again. Then one atomic push
    of `main` (and `qa`, when `qa` is the candidate) to the version commit and its annotated tags, after the terms scan.
    `promotion done: <tags>`. A protected `main`: `pull request <url> opened from promote-main/<first tag>` (the

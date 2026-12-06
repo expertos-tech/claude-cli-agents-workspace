@@ -52,6 +52,19 @@ case "$*" in
     ;;
   compose*" config --format json"*) cat "$DSTUB/config.json" ;;
   compose*" up -d --build"*) echo "cwd $PWD" >>"$DOCKER_LOG" ;;
+  # markdownlint of validate.sh: a file holding NOT-STANDARD is out of the standard.
+  compose*" run --rm -T markdownlint "*)
+    rc=0
+    for a in "$@"; do
+      case "$a" in /work/*) ;; *) continue ;; esac
+      echo "markdownlint ${a#/work/tmp/caw-documents.*/}" >>"$DOCKER_LOG"
+      for n in $(grep -n NOT-STANDARD "$WORKSPACE_DIR/${a#/work/}" | cut -d: -f1); do
+        echo "$a:$n error MD000/fake out of the standard"
+        rc=1
+      done
+    done
+    exit "$rc"
+    ;;
 esac
 exit 0
 STUB
@@ -68,6 +81,7 @@ CURRENT=""
 R=""
 REMOTE=""
 C=""
+MAIN0=""
 
 check() { # description, status (0 = ok)
   if [ "$2" -ne 0 ]; then
@@ -2221,7 +2235,10 @@ flow_fixture() { # [workspace|tests] [vm]
   cp "$HERE/caw-guard.py" "$R/tests/"
   cp "$HERE/facade/git" "$R/tests/facade/git"
   cp "$HERE/../workspace/scripts/facade/git" "$R/workspace/scripts/facade/git"
-  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$R/workspace/scripts/"
+  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/validate.sh" \
+    "$HERE/../workspace/scripts/check-ledger.sh" "$R/workspace/scripts/"
+  cp "$HERE/../workspace/scripts/lib/env.sh" "$R/workspace/scripts/lib/"
+  cp "$HERE/../workspace/.markdownlint-cli2.jsonc" "$R/workspace/"
   mkdir -p "$R/workspace"
   printf '0.1.0\n' >"$R/workspace/VERSION"
   printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
@@ -2542,6 +2559,106 @@ test_promote_main_of_a_product_change() {
   eq "one push of main, qa and both tags" "push: refs/heads/main refs/heads/qa refs/tags/v0.2.0 refs/tags/vm0.2.0" "$(cat "$BASE/pushes.log")"
 }
 
+# W-9 of git-flow part 2, BR-5, AC-3: the standard of the documents a production promotes, the root's judged as the
+# product's (validate.sh --only markdown, then flow-docs.py standard): a promoted root document out of it stops
+# /caw-promote main with nothing moved; legacy debt is not judged, in a root document main already holds (never linted)
+# or on a line of a promoted one the range did not write (pre-existing); fixed, the production goes on.
+test_promote_main_proves_the_standard_of_root_documents() {
+  flow_fixture tests vm
+  mkdir -p "$R/docs"
+  printf '# Old\n\nNOT-STANDARD\n' >"$R/docs/old.md"
+  printf '# Legacy\n\nNOT-STANDARD\n' >"$R/docs/legacy.md"
+  git -C "$R" add docs
+  git -C "$R" commit -q -m "docs: legacy pages"
+  git -C "$R" push -q origin developer developer:qa developer:main
+  printf '# Guide\n\nNOT-STANDARD\n' >"$R/docs/guide.md"
+  printf '\nA new line.\n' >>"$R/docs/legacy.md"
+  printf 'more\n' >"$R/tests/more.txt"
+  git -C "$R" add docs tests/more.txt
+  git -C "$R" commit -q -m "feat: a guide"
+  git -C "$R" push -q origin developer
+  promote_to_qa
+  run promote main --open
+  rc_is 0
+  local M="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" main0
+  version_commit "$M"
+  main0="$(remote_sha main)"
+  order promote main
+  : >"$DOCKER_LOG"
+  run promote main "$TODAY-promote-main"
+  rc_is 1
+  has "documents: their standard, workspace/scripts/validate.sh --only markdown on 3 file(s)"
+  has "standard: docs/guide.md:3: error MD000/fake out of the standard"
+  has "pre-existing: standard: docs/legacy.md:3: error MD000/fake"
+  hasnt "old.md"
+  has "nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa"
+  eq "main unchanged" "$main0" "$(remote_sha main)"
+  eq "no tag" none "$(remote_sha tags/vm0.2.0)"
+  grep -qx "markdownlint CHANGELOG.md" "$DOCKER_LOG"; check "the root changelog judged" $?
+  ! grep -q "old.md" "$DOCKER_LOG"; check "the untouched page not judged" $?
+  [ -z "$(find "$R/workspace/tmp" -mindepth 1 2>/dev/null)" ]; check "no copy left under workspace/tmp/" $?
+  git -C "$M" reset -q --soft HEAD~1
+  printf '# Guide\n\nStandard.\n' >"$M/docs/guide.md"
+  version_commit "$M"
+  run promote main "$TODAY-promote-main"
+  rc_is 0
+  has "pre-existing: standard: docs/legacy.md:3: error MD000/fake"
+  has "promotion done: vm0.2.0 at"
+  eq "the tag" "$(git -C "$M" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+}
+
+# W-10 of git-flow part 2: the plan of the proof by what changed. A root document (docs/, README.md) is no input of
+# the maintenance's suites: none of them runs for it, the gate's checks alone do (the translations, strict at the
+# production); so for a translation of i18n/ and a README.md of maintainers/; a record alone (a request, the root
+# CHANGELOG.md) gets nothing; tests/ still gets the maintenance's suites.
+test_proof_plan_by_what_changed() {
+  local where
+  for where in docs i18n/pt-BR/docs; do
+    flow_fixture "$where" vm
+    run promote qa --open
+    rc_is 0
+    has "proof: the maintenance unchanged since qa (only its records and documents"
+    has "proof: the documents the gate judges changed since qa (1 commit(s)"
+    has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
+    hasnt "--part maintenance"
+  done
+  flow_fixture maintainers/requests vm
+  run promote qa --open
+  rc_is 0
+  has "proof: run in the clone: no suite"
+  hasnt "the documents the gate judges changed"
+  run close "$TODAY-promote-qa" --discard
+  printf '# Requests\n' >"$R/maintainers/requests/README.md"
+  printf 'more\n' >"$R/README.md"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "docs: the requests index"
+  git -C "$R" push -q origin developer
+  run promote qa --open
+  rc_is 0
+  has "proof: the documents the gate judges changed since qa (1 commit(s)"
+  has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
+  promote_to_qa_opened
+  run promote main --open
+  rc_is 0
+  has "proof: the product unchanged since v0.1.0: none of its suites"
+  has "proof: the maintenance unchanged since vm0.1.0"
+  has "proof: run in the clone: bash tests/check.sh --part product --floor --all --base vm0.1.0"
+  flow_fixture tests vm
+  run promote qa --open
+  rc_is 0
+  has "proof: run in the clone: bash tests/check.sh --part maintenance --base origin/qa --i18n-pending"
+  hasnt "the documents the gate judges changed"
+}
+
+# Publishes the promotion clone to qa that promote qa --open made, under the order, and closes it.
+promote_to_qa_opened() {
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  order promote qa
+  run promote qa "$TODAY-promote-qa"
+  rc_is 0
+  run close "$TODAY-promote-qa"
+}
+
 # Promotes developer to qa as v0.2.0-rc.1 under the order (the start of the production tests).
 promote_to_qa() {
   run promote qa --open
@@ -2836,6 +2953,92 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   export AIWP_GH=false
   B="feat/sample-change"
   W="$TODAY-sample-change"
+}
+
+# A pre-receive hook of the remote that refuses the first push it receives (whatever it holds) and takes the others.
+refuse_once() {
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nif [ ! -e "%s/refused-once" ]; then : >"%s/refused-once"; echo "refused once" >&2; exit 1; fi\nexit 0\n' \
+    "$BASE" "$BASE" >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  rm -f "$BASE/refused-once"
+}
+
+# The remote has published nothing of the production v0.2.0, vm0.2.0: main where it was, neither tag.
+nothing_published() { # main before
+  eq "main where it was" "$1" "$(remote_sha main)"
+  eq "no product tag" none "$(remote_sha tags/v0.2.0)"
+  eq "no maintenance tag" none "$(remote_sha tags/vm0.2.0)"
+}
+
+# A production ready to publish: v0.2.0-rc.1 and vm0.2.0-rc.1 in qa, the clone of main opened with its version commit,
+# and the owner's order; MAIN0 is main on the remote.
+production_ready() {
+  flow_fixture
+  promote_to_qa
+  run promote main --open
+  version_commit "$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  order promote main
+  MAIN0="$(remote_sha main)"
+}
+
+# W-12 of git-flow part 2, BR-11: the refs of a publication go in one atomic push or not at all. A remote with no
+# atomic push is an impediment named to the owner, nothing pushed one ref at a time (qa and main); a refused atomic
+# push publishes no branch and no tag on its own (main), and so after the merge of a pull request (the tags).
+test_publish_is_atomic_or_nothing() {
+  local dev qa0
+  flow_fixture
+  run promote qa --open
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  dev="$(remote_sha developer)"
+  qa0="$(remote_sha qa)"
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  order promote qa
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  has "atomic"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "qa unchanged" "$qa0" "$(remote_sha qa)"
+  eq "no product candidate" none "$(remote_sha tags/v0.2.0-rc.1)"
+  eq "no maintenance candidate" none "$(remote_sha tags/vm0.2.0-rc.1)"
+  git -C "$REMOTE" config receive.advertiseAtomic true
+  run promote qa "$TODAY-promote-qa"
+  rc_is 0
+  # main, a remote with no atomic push.
+  production_ready
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  run promote main "$TODAY-promote-main"
+  rc_not 0
+  has "atomic"
+  nothing_published "$MAIN0"
+  # main, the atomic push refused once: no branch and no tag on its own after it.
+  production_ready
+  refuse_once
+  run promote main "$TODAY-promote-main"
+  rc_not 0
+  nothing_published "$MAIN0"
+  # A protected main: after the merge of its pull request, the tags all or none.
+  production_ready
+  protect "refs/heads/main"
+  run promote main "$TODAY-promote-main"
+  rc_is 1
+  has "opened from promote-main/v0.2.0"
+  merge_on_server promote-main/v0.2.0 main >/dev/null
+  MAIN0="$(remote_sha main)"
+  refuse_once
+  run promote main "$TODAY-promote-main"
+  rc_not 0
+  nothing_published "$MAIN0"
+  git -C "$REMOTE" config receive.advertiseAtomic false
+  run promote main "$TODAY-promote-main"
+  rc_not 0
+  has "atomic"
+  nothing_published "$MAIN0"
+  git -C "$REMOTE" config receive.advertiseAtomic true
+  run promote main "$TODAY-promote-main"
+  rc_is 0
+  eq "both tags on the merge" "$MAIN0 $MAIN0" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
+  export AIWP_GH=false
 }
 
 test_usage() {
