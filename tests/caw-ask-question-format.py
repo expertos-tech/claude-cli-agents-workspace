@@ -1,0 +1,331 @@
+"""The decision format of AskUserQuestion at the maintenance root: where it is installed, chosen once per clone.
+
+The hook is the product's, workspace/scripts/ask-question-format.py of the tree holding this script. The maintainer
+chooses once where it runs, and the choice lives in .claude/ask-question-format.local of the repository root (git
+ignores it; a session started in a work clone, <root>/tmp/work/<work>/claude-cli-agents-workspace, reads and writes
+the main root's):
+  root     sessions started in this repository and its work clones: this script runs the product hook;
+  global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ (a
+           different file already there is kept once as hooks/ask-question-format.py.bak) and its three
+           registrations in settings.json, every other key kept (a backup settings.json.bak.ask-question-format is
+           written once, and only when a registration is added); this script then stays quiet at the root, so each
+           moment acts once.
+
+Usage:
+  python3 -I -B tests/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
+        .claude/settings.json: with no choice recorded, `context` tells the session to ask the maintainer first (right
+        after the preferred-language question of tests/caw-language.py when that one is asked), in the decision
+        format; with `root`, each mode runs the product hook; with `global`, nothing (the user settings' copy acts),
+        but `context` says so when that copy is missing or differs from workspace/scripts/ask-question-format.py of
+        the main root (outdated).
+  python3 -I -B tests/caw-ask-question-format.py set root|global   records the choice; `global` installs first and
+        records only when the install worked.
+  python3 -I -B tests/caw-ask-question-format.py show   prints the choice and where it is recorded.
+
+A hook mode never breaks a session: any failure prints nothing and exits 0. `set` and `show`: 0 done, 1 failed, 2 a
+usage error.
+
+Examples:
+  python3 -I -B tests/caw-ask-question-format.py show
+  python3 -I -B tests/caw-ask-question-format.py set global
+"""
+
+import importlib.util
+import json
+import os
+import re
+import sys
+import tempfile
+
+CHOICE_FILE = os.path.join('.claude', 'ask-question-format.local')
+CHOICES = ('root', 'global')
+PRODUCT_HOOK = os.path.join('workspace', 'scripts', 'ask-question-format.py')
+HOOK_NAME = 'ask-question-format.py'
+BACKUP_SUFFIX = '.bak.ask-question-format'
+CLONE_NAME = 'claude-cli-agents-workspace'
+WORK_NAME = re.compile(r'^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$')
+GLOBAL_COMMAND = 'python3 -I -B "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py" '
+# Event, matcher (None: no matcher) and the hook mode of each registration in the user settings.
+REGISTRATIONS = [
+    ('SessionStart', 'startup|resume|clear|compact|fork', 'context'),
+    ('UserPromptSubmit', None, 'remind'),
+    ('PreToolUse', 'AskUserQuestion', 'check'),
+]
+MAX_READ = 1_000_000
+
+ASK = """Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone has not chosen where the \
+decision format is installed. In your first reply, ask it right after the preferred-language question of \
+tests/caw-language.py when that one is asked, otherwise first, before anything else, even before the task the \
+maintainer asked for: ask it with AskUserQuestion, in the decision format below and in the maintainer's preferred \
+language, with two options:
+- Root: only at this repository root; sessions started here and in its work clones get the format, and nothing \
+outside the repository changes.
+- Global: in the user settings of this machine (a copy of workspace/scripts/ask-question-format.py in \
+~/.claude/hooks/ and its three registrations in ~/.claude/settings.json, every other setting kept): every Claude Code \
+session of the machine gets it.
+Recommend Root, which changes nothing outside the repository, unless the maintainer wants the format everywhere. Then \
+run `python3 -I -B tests/caw-ask-question-format.py set root` or `... set global`, alone in its call, and say what it \
+printed. It is recorded in {choice_file} and never asked again.
+
+"""
+
+GLOBAL_MISSING = (
+    'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} is '
+    'missing, so no session gets the format. Tell the maintainer in one line; '
+    '`python3 -I -B tests/caw-ask-question-format.py set global` installs it again.'
+)
+
+GLOBAL_OUTDATED = (
+    'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} '
+    'differs from {product}, so the global copy is outdated. Tell the maintainer in one line; '
+    '`python3 -I -B tests/caw-ask-question-format.py set global` updates it.'
+)
+
+
+def script_root():
+    """The repository root that holds this script: the parent of its tests/ folder."""
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def main_root(root):
+    """The main root of a work clone <main>/tmp/work/<work>/claude-cli-agents-workspace, else <root> itself."""
+    work = os.path.dirname(root)
+    work_dir = os.path.dirname(work)
+    tmp = os.path.dirname(work_dir)
+    main = os.path.dirname(tmp)
+    shaped = (
+        os.path.basename(root) == CLONE_NAME
+        and WORK_NAME.match(os.path.basename(work))
+        and os.path.basename(work_dir) == 'work'
+        and os.path.basename(tmp) == 'tmp'
+        and os.path.isfile(os.path.join(main, 'CLAUDE.md'))
+    )
+    return main if shaped else root
+
+
+def choice_path(root):
+    """The file of the choice: .claude/ask-question-format.local of the main root."""
+    return os.path.join(main_root(root), CHOICE_FILE)
+
+
+def read_choice(root):
+    """The recorded choice, `root` or `global`; None when missing, a link, unreadable or another value."""
+    path = choice_path(root)
+    try:
+        if os.path.islink(path):
+            return None
+        with open(path, encoding='utf-8') as handle:
+            value = handle.read(100).strip()
+    except (OSError, UnicodeDecodeError):
+        return None
+    return value if value in CHOICES else None
+
+
+def config_dir(environ):
+    """The user config folder: $CLAUDE_CONFIG_DIR, else $HOME/.claude; None when neither is set."""
+    config = environ.get('CLAUDE_CONFIG_DIR', '')
+    if config:
+        return config
+    home = environ.get('HOME', '')
+    return os.path.join(home, '.claude') if home else None
+
+
+def load_product(root):
+    """The product hook module of the tree <root>."""
+    spec = importlib.util.spec_from_file_location('ask_question_format', os.path.join(root, PRODUCT_HOOK))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def drain(stream):
+    """Reads and drops the hook JSON, so the writer never meets a closed pipe."""
+    try:
+        if stream is not None and not stream.isatty():
+            stream.read(MAX_READ)
+    except (OSError, ValueError, UnicodeDecodeError):
+        pass
+
+
+def emit_context(text):
+    """Prints the SessionStart JSON with <text> as additional context."""
+    payload = {'hookSpecificOutput': {'hookEventName': 'SessionStart', 'additionalContext': text}}
+    sys.stdout.write(json.dumps(payload, ensure_ascii=False) + '\n')
+
+
+def run_hook(mode, root, environ):
+    """Runs a hook mode for the session: ask, delegate to the product hook, or stay quiet."""
+    choice = read_choice(root)
+    if choice == 'root':
+        load_product(root).main([HOOK_NAME, mode])
+        return
+    drain(sys.stdin)
+    if mode != 'context':
+        return
+    if choice is None:
+        product = load_product(root)
+        rel = os.path.relpath(choice_path(root), root)
+        emit_context(
+            ASK.format(choice_file=rel)
+            + product.TEMPLATE
+            + '\n\n'
+            + product.TITLES_BY_LANGUAGE
+            + '\n\n'
+            + product.RULES
+        )
+        return
+    config = config_dir(environ)
+    hook = os.path.join(config, 'hooks', HOOK_NAME) if config else '~/.claude/hooks/' + HOOK_NAME
+    if not config or not os.path.isfile(hook):
+        emit_context(GLOBAL_MISSING.format(hook=hook))
+        return
+    product = os.path.join(main_root(root), PRODUCT_HOOK)
+    if read_bytes(hook) != read_bytes(product):
+        emit_context(GLOBAL_OUTDATED.format(hook=hook, product=product))
+
+
+def read_bytes(path):
+    """The content of <path> as bytes, at most MAX_READ * 10 of them."""
+    with open(path, 'rb') as handle:
+        return handle.read(MAX_READ * 10)
+
+
+def write_atomic(path, data, mode):
+    """Writes <data> (bytes) to <path> through a temporary file of its folder, so a reader never sees half of it."""
+    folder = os.path.dirname(path)
+    handle, temp = tempfile.mkstemp(prefix='.ask-question-format.', dir=folder)
+    try:
+        with os.fdopen(handle, 'wb') as out:
+            out.write(data)
+        os.chmod(temp, mode)
+        os.replace(temp, path)
+    except BaseException:
+        if os.path.exists(temp):
+            os.unlink(temp)
+        raise
+
+
+def registered(entries, name):
+    """True when any hook command of the event's <entries> runs a file named <name>."""
+    for entry in entries:
+        for hook in (entry.get('hooks') or []) if isinstance(entry, dict) else []:
+            command = hook.get('command') if isinstance(hook, dict) else None
+            if isinstance(command, str) and f'hooks/{name}' in command:
+                return True
+    return False
+
+
+def register(settings_path):
+    """Adds the three registrations to the user settings, keeping every other key; returns the events added."""
+    path = os.path.realpath(settings_path)
+    data = {}
+    mode = 0o600
+    if os.path.exists(path):
+        with open(path, encoding='utf-8') as handle:
+            data = json.loads(handle.read())
+        if not isinstance(data, dict):
+            raise ValueError(f'{settings_path} is not a JSON object')
+        mode = os.stat(path).st_mode & 0o777
+    hooks = data.setdefault('hooks', {})
+    if not isinstance(hooks, dict):
+        raise ValueError(f'"hooks" of {settings_path} is not a JSON object')
+    added = []
+    for event, matcher, hook_mode in REGISTRATIONS:
+        entries = hooks.setdefault(event, [])
+        if not isinstance(entries, list):
+            raise ValueError(f'"hooks.{event}" of {settings_path} is not a list')
+        if registered(entries, HOOK_NAME):
+            continue
+        entry = {'hooks': [{'type': 'command', 'command': GLOBAL_COMMAND + hook_mode, 'timeout': 10}]}
+        if matcher:
+            entry = {'matcher': matcher, **entry}
+        entries.append(entry)
+        added.append(event)
+    if not added:
+        return added
+    backup = path + BACKUP_SUFFIX
+    if os.path.exists(path) and not os.path.exists(backup):
+        with open(path, 'rb') as src:
+            write_atomic(backup, src.read(), mode)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    write_atomic(path, (json.dumps(data, indent=2, ensure_ascii=False) + '\n').encode('utf-8'), mode)
+    return added
+
+
+def install_global(root, environ, out):
+    """Copies the product hook to <config>/hooks/ and registers it in <config>/settings.json."""
+    config = config_dir(environ)
+    if not config:
+        raise OSError('neither CLAUDE_CONFIG_DIR nor HOME is set')
+    with open(os.path.join(root, PRODUCT_HOOK), 'rb') as src:
+        code = src.read()
+    hooks_dir = os.path.join(config, 'hooks')
+    os.makedirs(hooks_dir, exist_ok=True)
+    target = os.path.join(hooks_dir, HOOK_NAME)
+    current = None
+    if os.path.isfile(target):
+        with open(target, 'rb') as handle:
+            current = handle.read()
+    if current != code:
+        backup = target + '.bak'
+        if current is not None and not os.path.exists(backup):
+            write_atomic(backup, current, 0o644)
+            out.write(f'kept the previous copy: {backup}\n')
+        write_atomic(target, code, 0o755)
+        out.write(f'written: {target}\n')
+    else:
+        out.write(f'up to date: {target}\n')
+    settings = os.path.join(config, 'settings.json')
+    added = register(settings)
+    out.write(f'registered in {settings}: {", ".join(added)}\n' if added else f'already registered: {settings}\n')
+
+
+def set_choice(value, root, environ, out):
+    """Records <value> as the choice of the clone, installing first for `global`."""
+    if value == 'global':
+        install_global(root, environ, out)
+    path = choice_path(root)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    if os.path.islink(path):
+        os.unlink(path)
+    write_atomic(path, (value + '\n').encode('utf-8'), 0o644)
+    out.write(f'choice: {value} (recorded in {path})\n')
+    config = config_dir(environ)
+    if value == 'root' and config and os.path.isfile(os.path.join(config, 'hooks', HOOK_NAME)):
+        out.write(
+            f'note: {os.path.join(config, "hooks", HOOK_NAME)} also runs from the user settings; '
+            "each moment acts once per session when both copies are the product's (set global updates it)\n"
+        )
+
+
+def main(argv, environ=None, root=None, out=None):
+    """Runs the command of <argv> (the arguments after the script name); returns the exit code."""
+    environ = os.environ if environ is None else environ
+    root = script_root() if root is None else root
+    out = sys.stdout if out is None else out
+    if not argv or argv[0] in ('-h', '--help'):
+        print(__doc__.strip(), file=out)
+        return 0 if argv else 2
+    command = argv[0]
+    if command in ('context', 'remind', 'check') and len(argv) == 1:
+        try:
+            run_hook(command, root, environ)
+        except Exception:  # noqa: BLE001 - a hook never breaks a session
+            return 0
+        return 0
+    if command == 'show' and len(argv) == 1:
+        out.write(f'choice: {read_choice(root) or "none"} ({choice_path(root)})\n')
+        return 0
+    if command == 'set' and len(argv) == 2 and argv[1] in CHOICES:
+        try:
+            set_choice(argv[1], root, environ, out)
+        except (OSError, ValueError, UnicodeDecodeError) as error:
+            print(f'error: {error}; nothing recorded', file=sys.stderr)
+            return 1
+        return 0
+    print('error: usage: context|remind|check | set root|global | show (see --help)', file=sys.stderr)
+    return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))

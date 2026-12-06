@@ -74,6 +74,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
   release and hotfix sessions), never one another open session holds; `/rename-workspace`; the request's `**Session:**`
   line.
+- Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
+  their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
 ### Added
 
@@ -219,8 +221,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   folder by the position of the code in the git flow (`to-do`, `doing`, `dev`, `qa`, `main`); moves with no content
   change as transition commits on the source branch, start and promotions included; a structured three-way merge of
   the index; `/new-request --status` to list, `/request --status` to sum up the running session, `--drop` and
-  `/archive`. Its request is written after `git-flow` is on `developer`. Two short plans of next steps:
-  `scripts-no-copy` and `index-everywhere`.
+  `/archive`. Two short plans of next steps: `scripts-no-copy` and `index-everywhere`.
+- The request `index-json`, in five chained parts (`index-json-part-1` to `-part-5`): the index script with its
+  schema and its structured merge (a git merge driver, refused when not configured), the product's requests and plans
+  on it (steps with their model and effort, `--status`, `--drop`, `/archive`), the product's git flow on it, the
+  maintenance and the migration of `maintainers/`, and an end-to-end proof. The promotions move their requests inside
+  the version commit they already make, so no commit is made on `qa` (plan D-28, over D-23). By the owner's exception
+  (D-27) it runs before `git-flow` is on `developer`, in one clone that merges `feat/git-flow`, and its `/caw-merge`
+  waits until `git-flow` is on `developer`.
+- `tests/caw-ask-question-format.py`: in a clone of this repository the question format is asked once, at the
+  root (the root's `.claude/settings.json` runs the product hook) or global (a copy of the hook in `~/.claude/hooks/`
+  registered in `~/.claude/settings.json`, which keeps every other key and a backup); the choice is kept in the
+  git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
+  `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
+  `~/.claude`.
 
 ### Changed
 

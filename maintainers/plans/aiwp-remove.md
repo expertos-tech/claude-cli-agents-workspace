@@ -182,6 +182,6 @@ Decisões do owner sobre a análise (2026-12-06):
    - o fluxo de planos e requests: escritos num branch de trabalho e levados pelo merge como qualquer tarefa
      (`maintainers/requests/plans-and-requests-branch.md`, desenho em
      `maintainers/plans/plans-and-requests-branch.md`), e o `index.json` por pasta, com os status e as pastas
-     novas (`maintainers/plans/index-json.md`, ainda rascunho).
+     novas (`maintainers/plans/index-json.md`, requests `index-json-part-1` a `index-json-part-5`).
    - Lê o estado de cada um no momento em que escrever: o que já estiver no `developer` vale como está; o que ainda
      não estiver entra no request como dependência na ordem do README dos requests, nunca como regra copiada para ele.
