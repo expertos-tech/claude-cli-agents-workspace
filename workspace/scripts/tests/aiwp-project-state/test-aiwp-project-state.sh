@@ -37,7 +37,7 @@ fixture() {
   rm -rf "$R"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations" "$R/custom/pocs"
   cp "$SCRIPTS/aiwp-project-state.sh" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
   printf '%s\n' "$1" >"$R/VERSION"
   local v
   for v in $2; do printf '# %s\n' "$v" >"$R/migrations/$v.md"; done

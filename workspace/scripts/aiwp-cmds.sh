@@ -23,7 +23,9 @@ Commands:
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
         it), and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone
-        named by the last folder, as before 0.2.0, too). For a repo of projects/ it also prints its state
+        named by the last folder, as before 0.2.0, too). Every clone, new or reused, gets the merge driver of the
+        index in its own git config (merge.aiwp-index.driver: python3 -I -B scripts/index.py --help, "The merge
+        driver"; unused where no .gitattributes names it). For a repo of projects/ it also prints its state
         (scripts/aiwp-project-state.sh): with no marker or out of date, an attention: line asks for authorization to
         run /normalize-projects; the work goes on either way.
         <clone>: the repo's path relative to projects/ with each / written as -- (billing-api -> billing-api,
@@ -351,8 +353,8 @@ clone_name() {
   printf '%s\n' "${rel//\//--}"
 }
 
-# Writes the git hooks of a clone; they call this script by its absolute path. The $(...) in the hook text is meant
-# for the hook, not for this script: SC2016 does not apply.
+# Writes the git hooks of a clone, which call this script by its absolute path, and configures the merge driver of the
+# index there. The $(...) in the hook text is meant for the hook, not for this script: SC2016 does not apply.
 # shellcheck disable=SC2016
 write_hooks() {
   local clone="$1" hooks script="$root/scripts/aiwp-cmds.sh"
@@ -366,6 +368,12 @@ write_hooks() {
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: checks what leaves the machine.\nexec bash %q _prepush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/pre-push"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: the commit lock of the git flow.\nexec bash %q _precommit "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/pre-commit"
   chmod +x "$hooks/post-commit" "$hooks/post-rewrite" "$hooks/post-merge" "$hooks/pre-push" "$hooks/pre-commit"
+  # The merge driver of the index (scripts/lib/index-driver.sh), in every clone, new or reused: unused where no
+  # .gitattributes names it, so a repository that holds an index later, or a branch that adds one, is covered too.
+  [ -r "$root/scripts/lib/index-driver.sh" ] || die 1 "scripts/lib/index-driver.sh not found"
+  # shellcheck source=lib/index-driver.sh
+  . "$root/scripts/lib/index-driver.sh"
+  index_driver_configure "$clone" "$root/scripts/index.py" || die 1 "the merge driver of the index could not be configured in $clone"
 }
 
 # Copies the local env files of the source repo (git-ignored, never in a clone) to the same paths in the clone; those

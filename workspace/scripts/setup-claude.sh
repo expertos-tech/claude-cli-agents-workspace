@@ -36,6 +36,9 @@ with an own one (replace); the mandatory core of rules/manifest.json always load
 configuration never fails the setup: it warns and the rest loads (python3 -I -B scripts/rules-config.py --help).
 custom/ is the custom layer: a git repo of its own, ignored by the workspace repo, with what belongs to
 one company and its projects. Name no rule of rules/ custom-*.md: that prefix is the custom layer's.
+custom/, when it is a git repo of its own, gets the merge driver of the index in its own git config (merge.aiwp-index,
+naming scripts/index.py of this workspace by its absolute path: python3 -I -B scripts/index.py --help, "The merge
+driver"), written again when it differs; not with --check, and a failure only warns.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
 mode of the installation (scripts/pilot-mode.sh), is never touched either.
 The session's environment (git-flow BR-6): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
@@ -149,6 +152,21 @@ setup_custom_repo() {
 }
 
 setup_custom_repo
+
+# The merge driver of the index in custom/, a git repo of its own that holds the index of the requests and plans: its
+# own git config names scripts/index.py of this workspace by its absolute path (scripts/lib/index-driver.sh), written
+# again when the workspace moved. Not with --check; a failure only warns.
+setup_custom_driver() {
+  local dir="$root/custom" here
+  [ "$check" -eq 0 ] && [ -d "$dir" ] || return 0
+  [ "$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$dir" && pwd -P)" ] || return 0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  # shellcheck source=/dev/null
+  { [ -r "$here/lib/index-driver.sh" ] && . "$here/lib/index-driver.sh" && index_driver_configure "$dir" "$here/index.py"; } ||
+    echo "warning: the merge driver of the index could not be configured in custom/: a merge of its index.json would be refused by the gate until it is" >&2
+}
+
+setup_custom_driver
 
 # The rules configuration: scripts/rules-config.py writes into a staging folder the effective AGENTS.md, the own
 # items of custom/my-rules/ (custom-*) and the list of core items that must not load. When it cannot run, the whole

@@ -55,6 +55,11 @@ Commands:
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
         ignores it there too), keeping its other keys and never replacing a language it has: "language: <it> (from
         the root .claude/settings.local.json)".
+        Every clone, new or reused (and those of promote, bugfix and down), gets the merge driver of the index in its
+        own git config: merge.aiwp-index.name and merge.aiwp-index.driver, python3 -I -B '<this root>/workspace/
+        scripts/index.py' merge-driver %O %A %B %P, which merges the index.json files .gitattributes names
+        (maintainers/requests/, plans/, archive/) record by record (python3 -I -B workspace/scripts/index.py --help,
+        "The merge driver"). The root checkout is configured by nobody: developer moves only by a fast-forward there.
         --request <name>: the work runs that request: maintainers/requests/doing/<name> must be on origin/developer
         (start moved it there, so the new branch holds the move). Recorded in tmp/work/<work>/.request; refused,
         creating nothing, when another work records it or this work records another request.
@@ -84,6 +89,12 @@ Commands:
         as .markdownlint-cli2.cjs) does whatever it holds, a file that run's own commands wrote included; run checks
         the command line, never what a script does. The terms scan of push and of the hooks still judges what leaves.
         A command with --accept-terms is refused: the owner confirms it as a plain command (below).
+        git merge (the flow merge of the maintenance: the base into the work branch) is refused first, merging
+        nothing, when a path changed on either side since the merge base has the attribute merge=aiwp-index and the
+        clone's merge.aiwp-index.driver is not configured (git would merge the index as plain text, with no error):
+        the message names the configuration and open, which writes it. After a merge that moved HEAD (a --continue
+        too), index.py check runs on the data root of each such index it changed; a failure exits 1 (the merge
+        stands). The way down (down) checks the same after its merge and before it publishes.
   push <work>[/<clone>] [--accept-terms]
         Pushes the branch now, exactly as the hooks do (what an automatic push left behind): the terms scan of what
         leaves runs first, in this script, then git push (never forced) through the clone's pre-push hook, which
@@ -370,7 +381,7 @@ clone_path() {
 }
 
 # Writes the git hooks of a clone into its own .git/hooks and points the clone's core.hooksPath at them, so that a
-# hooks path set elsewhere is never used and never written. The $(...) and $1 in the hook text are meant for the hook,
+# hooks path set elsewhere is never used and never written; then configures the merge driver of the index there. The $(...) and $1 in the hook text are meant for the hook,
 # not for this script: SC2016 does not apply.
 # shellcheck disable=SC2016
 write_hooks() {
@@ -386,6 +397,18 @@ write_hooks() {
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch at the end of a rebase.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/post-rewrite"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: refuses developer, qa, main, tags and force; scans what leaves for company terms.\nexec bash %q _prepush "$(git rev-parse --show-toplevel)" "$1"\n' "$script" >"$hooks/pre-push"
   chmod +x "$hooks/pre-commit" "$hooks/post-commit" "$hooks/post-merge" "$hooks/post-rewrite" "$hooks/pre-push"
+  # The merge driver of the index, in every clone (open, new or reused; the clones of promote, bugfix and down): this
+  # root's workspace/scripts/index.py, so a merge runs the reviewed driver, never the branch's own.
+  index_lib
+  index_driver_configure "$clone" "$root/workspace/scripts/index.py" || die 1 "the merge driver of the index could not be configured in $clone"
+}
+
+# Loads the product's library of the merge driver of the index (workspace/scripts/lib/index-driver.sh), once.
+index_lib() {
+  declare -F index_driver_configure >/dev/null && return 0
+  [ -r "$root/workspace/scripts/lib/index-driver.sh" ] || die 1 "workspace/scripts/lib/index-driver.sh not found"
+  # shellcheck source=../workspace/scripts/lib/index-driver.sh
+  . "$root/workspace/scripts/lib/index-driver.sh"
 }
 
 # Gives a clone the owner's preferred language: the "language" of this repository's .claude/settings.local.json (a
@@ -1125,7 +1148,47 @@ cmd_run() {
     [ -z "$list" ] || export AIWP_TERMS_FILE="$list"
   fi
   cd "$clone"
+  [ "$1" != git ] || [ "${2:-}" != merge ] || run_merge "$clone" "$@"
   exec "$@"
+}
+
+# Runs a git merge of run in the clone (the flow merge of the maintenance: the base into the work branch, /caw-merge
+# step 1), the command line given ("git merge ..."): refused first, merging nothing, when an index.json changed on
+# either side since the merge base takes the merge driver of the index (.gitattributes) and the clone has none
+# configured, since git would merge it as plain text with no error; after a merge that moved HEAD (a --continue too),
+# index.py check on the data root of each index it changed, a failure exiting 1. Exits with the merge's code.
+run_merge() {
+  local clone="$1" before after a i skip=0 rc=0 revs=()
+  shift
+  for a in "${@:3}"; do
+    if [ "$skip" -eq 1 ]; then skip=0; continue; fi
+    case "$a" in
+      --abort) exec "$@" ;;
+      --message) skip=1 ;;
+      --*) ;;
+      -?*)
+        # A group of short flags: m takes the rest of it as its value, or the next argument when it is last.
+        for ((i = 1; i < ${#a}; i++)); do
+          [ "${a:i:1}" = m ] || continue
+          [ "$i" -eq $((${#a} - 1)) ] && skip=1
+          break
+        done
+        ;;
+      *) revs+=("$a") ;;
+    esac
+  done
+  index_lib
+  if [ "${#revs[@]}" -gt 0 ]; then
+    index_driver_require "$clone" "bash tests/caw-work.sh open $(clone_branch "$clone") configures a clone open already" "${revs[@]}" || exit 1
+  fi
+  before="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
+  "$@" || rc=$?
+  after="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
+  if [ "$rc" -eq 0 ] && [ -n "$before" ] && [ "$after" != "$before" ]; then
+    index_check_changed "$clone" "$root/workspace/scripts/index.py" "$before" "$after" ||
+      die 1 "the index check failed after the merge (above); the merge stands: a person, never the model, fixes the index in the clone (workspace/scripts/index.py) and commits"
+  fi
+  exit "$rc"
 }
 
 # Prints the status line of one clone.

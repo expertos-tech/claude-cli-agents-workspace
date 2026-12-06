@@ -95,7 +95,7 @@ fixture() {
   mkdir -p "$R/workspace/scripts/lib"
   cp "$HERE/../workspace/scripts/agent-copy.py" "$HERE/../workspace/scripts/git-flow.py" "$HERE/../workspace/scripts/git-flow.json" \
     "$HERE/../workspace/scripts/flow-version.py" "$R/workspace/scripts/"
-  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$R/workspace/scripts/lib/"
+  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$HERE/../workspace/scripts/lib/index-driver.sh" "$R/workspace/scripts/lib/"
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
@@ -123,6 +123,12 @@ run() {
   RC=$?
 }
 
+# The product's index script on the maintainers/ of a checkout (the root or the clone), as a session writes it.
+ix_at() { # checkout, index.py arguments...
+  local at="$1"
+  shift
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/workspace/scripts/index.py" --root "$at/maintainers" "$@" >/dev/null
+}
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "${1#refs/}" 2>/dev/null || echo none; }
 commit_in() { # file, content, [message]: commits in the clone; the hooks' output lands in OUT
   printf '%s\n' "$2" >"$C/$1"
@@ -2861,6 +2867,60 @@ test_index_is_the_product_script_on_maintainers() {
   has "prod  request:sample-change  to-do"
   run index show nope
   rc_is 2
+}
+
+# index-json BR-10, AC-5: open configures the merge driver of the index in the clone (new or reused); a merge run in the
+# clone where an index changed and the driver is not configured is refused before merging, naming the configuration
+# and open; configured, both changes merge; a merge whose indexes then fail check exits 1, naming the failure.
+test_run_merges_an_index_only_with_its_driver() {
+  local head want
+  fixture
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
+  ix_at "$R" add request sample-change summary="A sample" ready=true
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "the index"
+  git -C "$R" push -q origin developer
+  run open "$B"
+  rc_is 0
+  want="python3 -I -B '$R/workspace/scripts/index.py' merge-driver %O %A %B %P"
+  eq "open configures the driver" "$want" "$(git config --file "$C/.git/config" merge.aiwp-index.driver)"
+  # Adjacent fields of one item: a text conflict as plain text.
+  ix_at "$C" set sample-change priority=high
+  OUT="$(git -C "$C" commit -q -am "priority" 2>&1)"
+  ix_at "$R" set sample-change ready=false
+  git -C "$R" commit -q -am "ready"
+  git -C "$R" push -q origin developer
+  git -C "$C" config --unset merge.aiwp-index.driver
+  head="$(git -C "$C" rev-parse HEAD)"
+  run run "$W" -- git fetch -q origin
+  run run "$W" -- git merge --no-edit -qm "Merge origin/developer into $B" origin/developer
+  rc_is 1
+  has "refused before merging: merge.aiwp-index.driver is not configured in $C, and maintainers/requests/index.json (merge=aiwp-index in .gitattributes) changed since the merge base"
+  has "Configure it: bash tests/caw-work.sh open $B configures a clone open already"
+  eq "nothing merged" "$head" "$(git -C "$C" rev-parse HEAD)"
+  run open "$B"
+  has "(already open)"
+  eq "a reused clone gets it back" "$want" "$(git -C "$C" config merge.aiwp-index.driver)"
+  run run "$W" -- git merge --no-edit -m "Merge origin/developer into $B" origin/developer
+  rc_is 0
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" show sample-change 2>&1)"
+  has "priority: high"
+  has "ready: false"
+  eq "the merge pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  # A merge whose indexes then fail check: exit 1, the failure named.
+  printf '# stray\n' >"$R/maintainers/requests/to-do/stray.md"
+  ix_at "$R" set sample-change summary="A sample, changed"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "a stray file"
+  git -C "$R" push -q origin developer
+  run run "$W" -- git fetch -q origin
+  run run "$W" -- git merge --no-edit -m "Merge origin/developer into $B" origin/developer
+  rc_is 1
+  has "FAIL file-entry: maintainers/requests/to-do/stray.md has no entry"
+  has "the index check failed after the merge"
 }
 
 test_usage() {

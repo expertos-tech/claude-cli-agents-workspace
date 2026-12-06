@@ -3,6 +3,7 @@ script, which moves each file to the folder of its status in the same operation,
 invariants.
 
 Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... <command> [args]
+       python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
        python3 -I -B scripts/index.py --help
 
 --root <data root>   the folder holding the collections: custom/ in a workspace (bash scripts/aiwp-cmds.sh index),
@@ -84,6 +85,33 @@ Commands:
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
 
+The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
+  merge-driver <base> <ours> <theirs> <path>
+        The structured merge of one index.json, run by git (%O %A %B %P) whenever both sides of a merge changed it,
+        with or without a text conflict, only with no --root (a wrapper that passes one never reaches it). Declared
+        by a .gitattributes line "<index.json> merge=aiwp-index" (this repository: maintainers/requests/, plans/ and
+        archive/; the custom layer: requests/, plans/ and archive/, written by aiwp new) and configured in the
+        repository's own git config, merge.aiwp-index.name and merge.aiwp-index.driver = python3 -I -B '<absolute
+        path of this script>' merge-driver %O %A %B %P: by bash scripts/aiwp-cmds.sh open in every clone, new or
+        reused, by scripts/setup-claude.sh in custom/, and by tests/caw-work.sh open in the maintenance's clones.
+        Records match by kind and name, never as lines; only each side's differences apply: an addition, a deletion,
+        a field change; a change both sides made alike enters once. A move (status, path, since, history) is one
+        unit, entering whole or not at all; the histories of the two sides merge as the base plus each side's
+        appended entries, ordered by their at, an entry both appended once. It stops, as a conflict, on: the same
+        field of a record changed two ways; a record changed on one side and removed from this index on the other
+        (deleted, or moved to another collection: archived, dropped); two different transitions of one item (each
+        side moved it, or appended its own status change); a history whose base entries a side rewrote; a side that
+        is not an index. The result is written as every write (sorted, indented) and must pass what its own file can
+        show of check (schema, unique, transition); the full check, files against entries, runs after the merge
+        (below). A conflict leaves ours as it was, exits 1 (git marks the path conflicted) and prints on stderr one
+        line per record and field ("<kind>:<name>: ..."): a person resolves it, never the model.
+  Git falls back to a plain text merge, with no error, when the driver is declared and not configured. So the flow
+  merges of a work branch (scripts/aiwp-gate.sh phase 1; the maintenance's bash tests/caw-work.sh run <work> -- git
+  merge and its way down) first refuse, merging nothing, when a path changed on either side since the merge base has
+  the attribute merge=aiwp-index and merge.aiwp-index.driver is not configured there, naming the configuration and
+  the command that writes it; and after the merge they run check on the data root of each such index
+  (<data root>/<collection>/index.json) and fail on a failure.
+
 Values of <field>=<value>: JSON when they parse as JSON (lists, objects, numbers, true, false, null), else the text;
 null removes the field.
 
@@ -97,8 +125,8 @@ and commits by path; git is only read, by history --git). The same operation run
 a second history entry; a completed one says "already" and exits 0.
 
 Environment: AIWP_INDEX_NOW=<YYYY-MM-DDTHH:MM:SSZ> replaces the clock (tests).
-Exit codes: 0 ok; 1 a refused operation, a failed check or an unreadable index; 2 usage error (an unknown or
-ambiguous name included).
+Exit codes: 0 ok (merge-driver: merged); 1 a refused operation, a failed check, an unreadable index or a merge
+conflict; 2 usage error (an unknown or ambiguous name included).
 
 Examples:
   python3 -I -B scripts/index.py --root custom next
@@ -1414,6 +1442,262 @@ def cmd_archive(ctx, opts, _args):
 
 
 # ---------------------------------------------------------------------------------------------------------------------
+# The merge driver
+
+
+class Conflict(Exception):
+    """An index merge that stops: the records and fields that conflict, for a person."""
+
+    def __init__(self, lines):
+        """Keeps one line per conflict."""
+        super().__init__('\n'.join(lines))
+        self.lines = lines
+
+
+def canonical(value):
+    """A JSON value as comparable text: keys sorted, types kept (1 is not true)."""
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def read_side(path, side):
+    """The entries of one side of a merge, {(kind, name): entry}: an empty or missing file is an empty index (git
+    gives an empty base when both sides added the file). Unreadable, not an index or a duplicated record: Conflict."""
+    raw = read_raw(path)
+    text = raw.decode('utf-8', 'replace') if raw is not None else ''
+    if not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise Conflict([f'{side}: not valid JSON ({error})']) from error
+    if not isinstance(data, dict) or not isinstance(data.get('items'), list) or data.get('version') != VERSION:
+        raise Conflict([f'{side}: not an index of the form {{"version": {VERSION}, "items": [...]}}'])
+    records = {}
+    for pos, item in enumerate(data['items']):
+        if not isinstance(item, dict) or not isinstance(item.get('kind'), str) or not isinstance(item.get('name'), str):
+            raise Conflict([f'{side}: item {pos} has no kind and name'])
+        key = (item['kind'], item['name'])
+        if key in records:
+            raise Conflict([f'{side}: {label(item)} is there twice'])
+        records[key] = item
+    return records
+
+
+MISSING = object()
+
+
+def pick(base, ours, theirs):
+    """The merge of one value of three: (True, value) when at most one side changed it or both changed it alike;
+    (False, None) when the two sides changed it two ways. MISSING stands for an absent field or record."""
+    if pick_same(ours, theirs):
+        return True, ours
+    if pick_same(ours, base):
+        return True, theirs
+    if pick_same(theirs, base):
+        return True, ours
+    return False, None
+
+
+def pick_same(a, b):
+    """True when two values (or MISSING) are equal."""
+    if a is MISSING or b is MISSING:
+        return a is b
+    return canonical(a) == canonical(b)
+
+
+def shown_value(value):
+    """A value as a conflict line names it."""
+    if value is MISSING:
+        return '(none)'
+    return value if isinstance(value, str) else canonical(value)
+
+
+def merge_history(name, base, ours, theirs):
+    """The history of a record both sides changed: the base, then the entries each side appended, ordered by their at
+    (ours first at the same second), an entry both appended once. A side that did not keep the base history, or two
+    sides that both appended a status change, conflict."""
+    base_list = base if isinstance(base, list) else []
+    lists = {'ours': ours if isinstance(ours, list) else [], 'theirs': theirs if isinstance(theirs, list) else []}
+    appended = {}
+    for side, values in lists.items():
+        if [canonical(v) for v in values[: len(base_list)]] != [canonical(v) for v in base_list]:
+            raise Conflict([f'{name}: history rewritten in {side} (the entries of the common base changed)'])
+        appended[side] = values[len(base_list) :]
+    mine = [canonical(v) for v in appended['ours']]
+    rest = list(appended['ours'])
+    for entry in appended['theirs']:
+        key = canonical(entry)
+        if key in mine:
+            mine.remove(key)
+        else:
+            rest.append(entry)
+    ours_status = [e for e in appended['ours'] if isinstance(e, dict) and e.get('event') == 'status']
+    theirs_only = rest[len(appended['ours']) :]
+    theirs_status = [e for e in theirs_only if isinstance(e, dict) and e.get('event') == 'status']
+    if ours_status and theirs_status:
+        return None
+    order = sorted(range(len(rest)), key=lambda i: (str(rest[i].get('at')) if isinstance(rest[i], dict) else '', i))
+    return base_list + [rest[i] for i in order]
+
+
+def merge_transition(name, base, ours, theirs):
+    """The fields of a move (status, path, since, history) of a record both sides changed, as one unit: {field:
+    value or MISSING}. Two different moves, or a move on one side whose status fields the other also changed, conflict,
+    naming the fields."""
+
+    def unit(record):
+        """The status fields of a record, MISSING for an absent one."""
+        return {f: record.get(f, MISSING) for f in MOVED}
+
+    units = {'base': unit(base), 'ours': unit(ours), 'theirs': unit(theirs)}
+    if all(canonical_unit(units[s]) == canonical_unit(units['base']) for s in ('ours', 'theirs')):
+        return units['base']
+    status_fields = [f for f in MOVED if f != 'history']
+    moved = {s: any(not pick_same(units[s][f], units['base'][f]) for f in status_fields) for s in ('ours', 'theirs')}
+    if moved['ours'] and moved['theirs']:
+        alike = all(pick_same(units['ours'][f], units['theirs'][f]) for f in status_fields)
+        if not alike:
+            changed = [f for f in status_fields if not pick_same(units['ours'][f], units['theirs'][f])]
+            raise Conflict([
+                f'{name}: two different transitions ({", ".join(changed)}): {shown_value(units["base"]["status"])} -> '
+                f'{shown_value(units["ours"]["status"])} in ours, -> {shown_value(units["theirs"]["status"])} in '
+                'theirs'
+            ])  # fmt: skip
+    history = merge_history(name, units['base']['history'], units['ours']['history'], units['theirs']['history'])
+    if history is None:
+        raise Conflict([
+            f'{name}: two different transitions (status, history): each side appended its own status change '
+            f'({shown_value(units["base"]["status"])} -> {shown_value(units["ours"]["status"])} in ours, -> '
+            f'{shown_value(units["theirs"]["status"])} in theirs)'
+        ])  # fmt: skip
+    source = units['ours'] if moved['ours'] else units['theirs']
+    result = {f: source[f] for f in status_fields}
+    absent = all(units[s]['history'] is MISSING for s in units)
+    result['history'] = MISSING if absent else history
+    return result
+
+
+def canonical_unit(unit):
+    """The status fields of a record as comparable text."""
+    return canonical({f: ('\0missing' if v is MISSING else v) for f, v in unit.items()})
+
+
+def merge_record(key, base, ours, theirs):
+    """The merge of one record both sides changed, two ways: the move as one unit (merge_transition), every other
+    field on its own. Returns the record; Conflict names each field changed two ways."""
+    name = f'{key[0]}:{key[1]}'
+    base = base if base is not MISSING else {}
+    conflicts, result = [], {}
+    try:
+        unit = merge_transition(name, base, ours, theirs)
+    except Conflict as error:
+        conflicts += error.lines
+        unit = {}
+    result.update({f: v for f, v in unit.items() if v is not MISSING})
+    fields = sorted({*base, *ours, *theirs} - set(MOVED))
+    for field in fields:
+        ok, value = pick(base.get(field, MISSING), ours.get(field, MISSING), theirs.get(field, MISSING))
+        if not ok:
+            conflicts.append(
+                f'{name}: field {field} changed two ways: {shown_value(base.get(field, MISSING))} -> '
+                f'{shown_value(ours.get(field, MISSING))} in ours, -> {shown_value(theirs.get(field, MISSING))} in '
+                'theirs'
+            )  # fmt: skip
+        elif value is not MISSING:
+            result[field] = value
+    if conflicts:
+        raise Conflict(conflicts)
+    return result
+
+
+def merge_indexes(base, ours, theirs):
+    """The merged entries of one index from its three states ({(kind, name): entry} each): what changed on one side
+    only is applied, a change both made alike enters once, a record both changed is merged field by field. A record
+    changed on one side and removed from this index on the other (deleted, or moved to another collection: archived,
+    dropped) conflicts, and so does a record both sides added differently in a field they both set. Returns the
+    items; Conflict lists every conflict."""
+    conflicts, items = [], []
+    for key in sorted({*base, *ours, *theirs}):
+        b, o, t = (side.get(key, MISSING) for side in (base, ours, theirs))
+        ok, value = pick(b, o, t)
+        if ok:
+            if value is not MISSING:
+                items.append(value)
+            continue
+        name = f'{key[0]}:{key[1]}'
+        if o is MISSING or t is MISSING:
+            kept, gone = ('theirs', 'ours') if o is MISSING else ('ours', 'theirs')
+            conflicts.append(
+                f'{name}: changed in {kept} and removed from this index in {gone} (deleted, or moved to another '
+                'collection: archived or dropped)'
+            )  # fmt: skip
+            continue
+        try:
+            items.append(merge_record(key, b, o, t))
+        except Conflict as error:
+            conflicts += error.lines
+    if conflicts:
+        raise Conflict(conflicts)
+    return items
+
+
+def merged_failures(schema, rel, items):
+    """The failures of a merged index that its own file can show (the files and the other indexes are the full check's,
+    after the merge): the schema, kind and name unique and every path once, the last status change an allowed
+    transition. rel is the index's path in the repository (<data root>/<collection>/index.json)."""
+    coll = os.path.basename(os.path.dirname(rel))
+    if coll not in COLLECTIONS:
+        return [('schema', f'{rel}: not the index of a collection ({", ".join(COLLECTIONS)})')]
+    top = os.path.basename(os.path.dirname(os.path.dirname(rel))) or '.'
+    ctx = Context(os.path.join(os.sep, 'merge', top), {}, '', schema)
+    state = {
+        c: {'file': '', 'raw': None, 'data': {'version': VERSION, 'items': []}, 'error': None} for c in COLLECTIONS
+    }
+    state[coll]['data'] = json.loads(dump(items))
+    fails = schema_failures(ctx, state)
+    listed = [(coll, i) for i in items_of(state[coll]) if is_entry(i)]
+    keys, paths = {}, {}
+    for _c, item in listed:
+        keys[(item['kind'], item['name'])] = keys.get((item['kind'], item['name']), 0) + 1
+        if isinstance(item.get('path'), str):
+            paths.setdefault(item['path'], []).append(label(item))
+    fails += [('unique', f'{k}:{n} is there {c} times') for (k, n), c in sorted(keys.items()) if c > 1]
+    fails += [('unique', f'{p} is the path of {", ".join(o)}') for p, o in sorted(paths.items()) if len(o) > 1]
+    fails += transition_failures(listed)
+    return fails
+
+
+def merge_driver(argv, schema_file=SCHEMA_FILE):
+    """git's merge driver of an index: merge-driver <base> <ours> <theirs> <path> (%O %A %B %P). Writes the merged
+    index into <ours> and returns 0; on a conflict leaves <ours> as it was, names each record and field on stderr and
+    returns 1 (git marks the path conflicted)."""
+    if len(argv) != 4:
+        raise Usage('merge-driver <base> <ours> <theirs> <path> (git gives %O %A %B %P)')
+    base_file, ours_file, theirs_file, rel = argv
+    rel = rel.replace(os.sep, '/')
+    try:
+        sides = [read_side(f, s) for f, s in ((base_file, 'base'), (ours_file, 'ours'), (theirs_file, 'theirs'))]
+        items = merge_indexes(*sides)
+        fails = merged_failures(load_schema(schema_file), rel, items)
+        if fails:
+            raise Conflict(['the merged index would fail check:', *fail_lines(fails)])
+    except (Conflict, Refused) as error:
+        lines = error.lines if isinstance(error, Conflict) else [str(error)]
+        print(f'index merge: {rel}: CONFLICT, the merge stops here for a person to resolve:', file=sys.stderr)
+        for text in lines:
+            print(f'  {text}', file=sys.stderr)
+        print(f'  ours (HEAD) is left as it was in {rel}; theirs is the commit merged in. The model never resolves an '
+              'index conflict: a person keeps one side (git checkout --ours or --theirs -- <path>), runs again with '
+              'scripts/index.py the operations of the other side, then git add <path> and commits.',
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    text = dump(items).encode('utf-8')
+    with open(ours_file, 'wb') as handle:
+        handle.write(text)
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
 # Command line
 
 # Per command: its options (name -> takes a value) and its number of arguments (least, most or None).
@@ -1524,9 +1808,14 @@ def main(argv=None, schema_file=SCHEMA_FILE):
         print(__doc__)
         return EXIT_OK
     try:
+        if argv[0] == 'merge-driver':
+            return merge_driver(argv[1:], schema_file)
         root, aliases, rest = parse_global(argv)
         if not rest:
             raise Usage('a command is required (python3 -I -B scripts/index.py --help)')
+        if rest[0] == 'merge-driver':
+            # Only git runs it, with no data root: the wrappers that pass --root never reach it.
+            raise Usage('merge-driver takes no --root: git runs it (python3 -I -B scripts/index.py --help)')
         opts, args = parse_command(rest[0], rest[1:])
         ctx = Context(root, aliases, clock(), load_schema(schema_file))
         return HANDLERS[rest[0]](ctx, opts, args)

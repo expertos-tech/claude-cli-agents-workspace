@@ -30,6 +30,7 @@ check() { # description, status (0 = ok)
 has() { case "$OUT" in *"$1"*) check "has [$1]" 0 ;; *) check "missing [$1]" 1 ;; esac; }
 hasnt() { case "$OUT" in *"$1"*) check "unexpected [$1]" 1 ;; *) check "absent [$1]" 0 ;; esac; }
 rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
+rc_not() { [ "$RC" -ne "$1" ]; check "rc not $1" $?; }
 eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
 exists() { [ -f "$W/$1" ]; check "file $1" $?; }
 gone() { [ ! -e "$W/$1" ]; check "no file $1" $?; }
@@ -51,6 +52,7 @@ fixture() {
 request() {
   local name="$1"
   shift
+  mkdir -p "$W/custom/requests/to-do"
   printf '# %s\n' "$name" >"$W/custom/requests/to-do/$name.md"
   ix add request "$name" "summary=the $name request" "$@"
   rc_is 0
@@ -235,6 +237,233 @@ test_names_and_usage() {
   RC=$?
   rc_is 2
   has "--root given twice"
+}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The merge driver, in a git repository: the workspace of fixture is one, custom/'s indexes declared in .gitattributes,
+# the driver configured by scripts/lib/index-driver.sh unless the scenario says otherwise.
+
+# shellcheck source=/dev/null
+. "$SCRIPTS/lib/index-driver.sh"
+
+# Makes the workspace a repository on main with the requests given (each in to-do, ready), committed; configures the
+# driver unless $1 is --no-driver.
+merge_repo() {
+  local configure=1 n
+  [ "${1:-}" != --no-driver ] || { configure=0; shift; }
+  rm -rf "${BASE:?}/$CURRENT/ws"
+  fixture
+  git -C "$W" init -q -b main
+  printf 'scripts/\n' >"$W/.gitignore"
+  printf '/custom/requests/index.json merge=aiwp-index\n/custom/plans/index.json merge=aiwp-index\n/custom/archive/index.json merge=aiwp-index\n' >"$W/.gitattributes"
+  for n in "$@"; do request "$n" ready=true; done
+  commit base
+  [ "$configure" -eq 0 ] || index_driver_configure "$W" "$W/scripts/index.py"
+}
+commit() { git -C "$W" add -A && git -C "$W" commit -q -m "$1"; }
+branch() { git -C "$W" switch -q -c "$1" main; }
+on_main() { git -C "$W" switch -q main; }
+merge() { # merges a branch into the checked-out one; its output and code in OUT and RC
+  OUT="$(git -C "$W" merge --no-edit "$1" 2>&1)"
+  RC=$?
+}
+field() { # the value of a field of an item, as show prints it
+  ix show "$1"
+  printf '%s\n' "$OUT" | sed -n "s/^$2: //p"
+}
+
+# AC-4: different items, and different fields of one item far apart in the file (no text conflict): both in, check OK.
+test_merge_different_items_and_fields() {
+  merge_repo invoice-export invoice-pdf tax-rates
+  branch side
+  ix set invoice-export priority=high
+  ix set invoice-pdf summary="pdf of an invoice"
+  commit side
+  on_main
+  ix set tax-rates focus=tax
+  ix set invoice-pdf priority=low
+  commit main
+  merge side
+  rc_is 0
+  eq "invoice-export from the branch" "high" "$(field invoice-export priority)"
+  eq "tax-rates from main" "tax" "$(field tax-rates focus)"
+  eq "one item: the branch's field" "pdf of an invoice" "$(field invoice-pdf summary)"
+  eq "one item: main's field" "low" "$(field invoice-pdf priority)"
+  ix check
+  eq "check" "OK" "$OUT"
+}
+
+# AC-4 with a text conflict: adjacent fields of one item conflict as plain text (the driver not configured), and merge
+# by the driver once it is; the same change on both sides enters once.
+test_merge_with_a_text_conflict() {
+  merge_repo --no-driver invoice-export invoice-pdf
+  branch side
+  ix set invoice-export priority=high
+  ix set invoice-pdf priority=medium
+  commit side
+  on_main
+  ix set invoice-export ready=false
+  ix set invoice-pdf priority=medium
+  commit main
+  merge side
+  rc_not 0
+  has "CONFLICT (content): Merge conflict in custom/requests/index.json"
+  git -C "$W" merge --abort
+  index_driver_configure "$W" "$W/scripts/index.py"
+  merge side
+  rc_is 0
+  eq "the branch's priority" "high" "$(field invoice-export priority)"
+  eq "main's ready" "false" "$(field invoice-export ready)"
+  eq "the same change once" "medium" "$(field invoice-pdf priority)"
+  ix check
+  eq "check" "OK" "$OUT"
+}
+
+# AC-4: the same field two ways, a record changed on one side and archived on the other, two different transitions: the
+# merge stops naming the record and the field, ours left as it was.
+test_merge_stops_on_incompatible_changes() {
+  local ours
+  merge_repo invoice-export
+  branch side
+  ix set invoice-export priority=high
+  commit side
+  on_main
+  ix set invoice-export priority=low
+  commit main
+  merge side
+  rc_not 0
+  has "request:invoice-export: field priority changed two ways: (none) -> low in ours, -> high in theirs"
+  has "never resolves an index conflict"
+  eq "the index conflicted" "UU custom/requests/index.json" "$(git -C "$W" status --porcelain -- custom/requests/index.json)"
+  eq "ours as it was" "$(git -C "$W" show HEAD:custom/requests/index.json)" "$(cat "$W/custom/requests/index.json")"
+  git -C "$W" merge --abort
+
+  merge_repo invoice-export
+  ix move invoice-export dev
+  ix move invoice-export qa
+  ix move invoice-export main
+  commit delivered
+  branch side
+  AIWP_INDEX_NOW=2026-12-20T10:00:00Z ix archive
+  has "archived: request:invoice-export"
+  commit archived
+  on_main
+  ix set invoice-export summary="changed meanwhile"
+  commit main
+  merge side
+  rc_not 0
+  has "request:invoice-export: changed in ours and removed from this index in theirs (deleted, or moved to another collection: archived or dropped)"
+  git -C "$W" merge --abort
+
+  merge_repo invoice-export
+  branch side
+  ix move invoice-export dev
+  commit side
+  on_main
+  ix move invoice-export doing
+  commit main
+  ours="$(cat "$W/custom/requests/index.json")"
+  merge side
+  rc_not 0
+  has "request:invoice-export: two different transitions (status, path): to-do -> doing in ours, -> dev in theirs"
+  eq "ours as it was" "$ours" "$(cat "$W/custom/requests/index.json")"
+}
+
+# A missing base (both sides created the index: add/add): the items of both; and a move on one side with a field
+# changed on the other.
+test_merge_a_missing_base_and_a_move() {
+  merge_repo
+  branch side
+  request invoice-pdf ready=true
+  commit side
+  on_main
+  request invoice-export ready=true
+  commit main
+  merge side
+  rc_is 0
+  ix list
+  has "request:invoice-export  to-do"
+  has "request:invoice-pdf  to-do"
+  ix check
+  eq "check" "OK" "$OUT"
+  branch move
+  ix move invoice-pdf doing
+  commit move
+  on_main
+  ix set invoice-pdf priority=high
+  commit main
+  merge move
+  rc_is 0
+  eq "the move whole" "doing" "$(field invoice-pdf status)"
+  eq "with the other side's field" "high" "$(field invoice-pdf priority)"
+  ix check
+  eq "check after the move" "OK" "$OUT"
+}
+
+# AC-5 and the configuration: the refusal names the missing configuration and merges nothing; configured (a path with
+# a space and a quote, written once), the merge goes on; a repository whose indexes take no driver is never refused;
+# the check of the indexes a merge changed.
+test_driver_configuration_refusal_and_check() {
+  local head odd
+  merge_repo --no-driver invoice-export
+  branch side
+  ix set invoice-export priority=high
+  commit side
+  on_main
+  ix set invoice-export ready=false
+  commit main
+  head="$(git -C "$W" rev-parse HEAD)"
+  OUT="$(index_driver_require "$W" "run the opener" side 2>&1)"
+  RC=$?
+  rc_is 1
+  has "refused before merging: merge.aiwp-index.driver is not configured in $W, and custom/requests/index.json (merge=aiwp-index in .gitattributes) changed since the merge base"
+  has "Configure it: run the opener; then merge again. Nothing was merged"
+  eq "nothing merged" "$head" "$(git -C "$W" rev-parse HEAD)"
+  OUT="$(index_driver_require "$W" "x" no-such-branch 2>&1)"
+  RC=$?
+  rc_is 0
+  # Regression: a script whose folder does not exist is refused, never configured as a relative path.
+  OUT="$(index_driver_configure "$W" "$BASE/no-such-folder/index.py" 2>&1)"
+  RC=$?
+  rc_is 1
+  has "the folder of the index script $BASE/no-such-folder/index.py is not found"
+  eq "nothing configured" "" "$(git -C "$W" config merge.aiwp-index.driver)"
+  odd="$BASE/$CURRENT/it's here/scripts"
+  mkdir -p "$odd"
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$odd/"
+  index_driver_configure "$W" "$odd/index.py"
+  RC=$?
+  rc_is 0
+  eq "the driver" "python3 -I -B '$BASE/$CURRENT/it'\\''s here/scripts/index.py' merge-driver %O %A %B %P" "$(git -C "$W" config merge.aiwp-index.driver)"
+  eq "its name" "the index.json merge of scripts/index.py" "$(git -C "$W" config merge.aiwp-index.name)"
+  index_driver_configure "$W" "$odd/index.py"
+  eq "written once" "1" "$(git -C "$W" config --get-all merge.aiwp-index.driver | wc -l | tr -d ' ')"
+  OUT="$(index_driver_require "$W" "x" side 2>&1)"
+  RC=$?
+  rc_is 0
+  merge side
+  rc_is 0
+  OUT="$(index_check_changed "$W" "$W/scripts/index.py" "$head" HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "check passes quietly" "" "$OUT"
+  printf '# stray\n' >"$W/custom/requests/to-do/stray.md"
+  commit stray
+  ix set invoice-export priority=low
+  commit index
+  OUT="$(index_check_changed "$W" "$W/scripts/index.py" HEAD~1 HEAD 2>&1)"
+  RC=$?
+  rc_is 1
+  has "index check failed after the merge (custom of $W)"
+  has "FAIL file-entry: custom/requests/to-do/stray.md has no entry"
+  # No attribute: nothing to require, nothing to check.
+  git -C "$W" rm -q .gitattributes
+  commit "no attribute"
+  git -C "$W" config --unset merge.aiwp-index.driver
+  OUT="$(index_driver_require "$W" "x" HEAD~3 2>&1 && index_check_changed "$W" "$W/scripts/index.py" HEAD~2 HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "untouched" "" "$OUT"
 }
 
 only=""

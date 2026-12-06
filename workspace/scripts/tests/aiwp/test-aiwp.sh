@@ -546,6 +546,12 @@ PY
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "custom/requests/ is in the first commit" $?
   grep -q 'doing/. while in progress' "$WS/custom/README.md"; check "the custom README names requests/doing/" $?
+  # The index of each collection merges by the driver of the index, declared in the first commit.
+  [ "$(git -C "$WS/custom" show HEAD:.gitattributes)" = "/requests/index.json merge=aiwp-index
+/plans/index.json merge=aiwp-index
+/archive/index.json merge=aiwp-index" ]; check "custom/.gitattributes declares the merge driver of the index" $?
+  [ "$(git -C "$WS/custom" check-attr merge -- requests/index.json other/index.json)" = "requests/index.json: merge: aiwp-index
+other/index.json: merge: unspecified" ]; check "only the indexes of the collections take the driver" $?
   # The core cannot be changed in place.
   ! (echo x >>"$WS/AGENTS.md") 2>/dev/null; check "a core file cannot be written" $?
   ! touch "$WS/docs/new-file" 2>/dev/null; check "no file can be created in a core folder" $?

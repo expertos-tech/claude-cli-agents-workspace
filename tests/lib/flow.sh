@@ -2,8 +2,9 @@
 # The operations of the git flow developer -> qa -> main in the maintenance (git-flow BR-11, BR-12, BR-24, BR-29):
 # promote qa|main (/caw-promote), bugfix (/caw-bugfix) and down (the way down of a fix and the cycle close of a
 # production). Sourced by tests/caw-work.sh, which defines die, flow, fetch_origin, write_hooks, copy_language,
-# clone_path, clone_branch, scan_leaving, delete_remote_branch and flow_locks_apply. Every decision comes from the
-# product (workspace/scripts/git-flow.py, flow-version.py) and every move from its libraries (workspace/scripts/lib/:
+# clone_path, clone_branch, scan_leaving, delete_remote_branch, flow_locks_apply and index_lib. Every decision comes
+# from the product (workspace/scripts/git-flow.py, flow-version.py) and every move from its libraries
+# (workspace/scripts/lib/:
 # the lock and log, the tag check and object, the atomic push, the merge lock, the closing check, the owner's order, the
 # pull request of a protected qa or main),
 # with this repository as the one source repository: the root. A move happens only in this file, from the root, under
@@ -784,6 +785,7 @@ down_step() {
   local work="$1" origin="$2" kind="$3" upper="$4" lower="$5" up="$6" dwork dclone dbranch slug line base start sha conflicts url
   dwork="$work-to-$lower"
   dclone="$work_root/$dwork/$clone_dir"
+  index_lib
   if [ -e "$dclone/.git" ]; then
     dbranch="$(clone_branch "$dclone")" || die 1 "tmp/work/$dwork/$clone_dir is not a clone made by this script"
     [ -z "$(git -C "$dclone" status --porcelain)" ] || die 1 "tmp/work/$dwork has files not committed (a conflict not committed?); nothing moved"
@@ -796,6 +798,8 @@ down_step() {
     flow_require_own_commits "$root" "$dclone" "$dbranch" "$lower" || exit 1
     git -C "$dclone" merge-base --is-ancestor "refs/remotes/origin/$lower" "$sha" ||
       die 1 "$lower moved since the way down opened: merge origin/$lower into tmp/work/$dwork, prove it, then this again; nothing moved"
+    index_check_changed "$dclone" "$root/workspace/scripts/index.py" "refs/remotes/origin/$lower" "$sha" ||
+      die 1 "the index check fails in tmp/work/$dwork (above): a person, never the model, fixes the index there (workspace/scripts/index.py), commits, proves it, then this again; nothing moved"
     flow_scan "$dclone" "$sha"
     flow_take_to_root "$dclone" "$sha"
     down_publish "$sha" "$lower" "$dbranch"
@@ -820,8 +824,13 @@ down_step() {
   write_hooks "$dclone"
   copy_language "$dclone"
   echo "path: tmp/work/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
+  # The clone's merge driver of the index is configured (write_hooks): an index both sides changed merges by it.
   if git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
     echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
+    if ! index_check_changed "$dclone" "$root/workspace/scripts/index.py" "$start" HEAD; then
+      echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in tmp/work/$dwork/$clone_dir (workspace/scripts/index.py), commits, proves it; then bash tests/caw-work.sh down $work"
+      return 11
+    fi
     echo "next: prove it (bash tests/caw-work.sh run $dwork -- bash tests/check.sh --base origin/$lower --i18n-pending), then bash tests/caw-work.sh down $work publishes it"
     return 10
   fi

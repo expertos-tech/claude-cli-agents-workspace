@@ -912,6 +912,202 @@ class Check(Base):
         self.broken('steps', 'the file has no step, the index step1')
 
 
+def moved(item, target, at='2026-12-06T10:00:00Z'):
+    """A copy of an entry moved to the target status, as move writes it."""
+    new = json.loads(json.dumps(item))
+    new['history'].append({'at': at, 'event': 'status', 'from': item['status'], 'to': target})
+    new['status'] = target
+    new['path'] = f'maintainers/{ix.folder_of(item["kind"], target)}/{item["name"]}.md'
+    new['since'] = at[:10]
+    return new
+
+
+def changed(item, **fields):
+    """A copy of an entry with fields set (None removes one)."""
+    new = json.loads(json.dumps(item))
+    for key, value in fields.items():
+        if value is None:
+            new.pop(key, None)
+        else:
+            new[key] = value
+    return new
+
+
+def step_event(item, step, to, at='2026-12-06T09:00:00Z'):
+    """A copy of a request with one step status change appended to its history, as set --step writes it."""
+    new = json.loads(json.dumps(item))
+    old = next(s for s in new['steps'] if s['id'] == step)
+    new['history'].append({'at': at, 'event': 'step', 'from': old['status'], 'to': to, 'step': step})
+    old['status'] = to
+    return new
+
+
+class MergeDriver(unittest.TestCase):
+    """merge-driver: the three states of one index, in-process."""
+
+    def setUp(self):
+        """A folder for the three files."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        """Removes the folder."""
+        self.tmp.cleanup()
+
+    def merge(self, base, ours, theirs, rel='maintainers/requests/index.json'):
+        """Writes the three states (a list of entries, or the text of the file), runs the driver; returns (exit code,
+        the entries of ours after it, stderr, the text of ours)."""
+        files = []
+        for name, value in (('base', base), ('ours', ours), ('theirs', theirs)):
+            path = self.dir / name
+            path.write_text(value if isinstance(value, str) else ix.dump(value))
+            files.append(str(path))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = ix.main(['merge-driver', *files, rel])
+        text = Path(files[1]).read_text()
+        try:
+            items = json.loads(text)['items']
+        except (ValueError, KeyError):
+            items = None
+        return code, items, err.getvalue(), text
+
+    def clean(self, *args, **kwargs):
+        """A merge that must succeed; returns {name: entry} of its result, which is written as every write."""
+        code, items, err, text = self.merge(*args, **kwargs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(text, ix.dump(items))
+        return {i['name']: i for i in items}
+
+    def stops(self, base, ours, theirs, *needles, rel='maintainers/requests/index.json'):
+        """A merge that must stop, ours left as it was, naming each needle on stderr; returns stderr."""
+        before = ours if isinstance(ours, str) else ix.dump(ours)
+        code, _items, err, text = self.merge(base, ours, theirs, rel=rel)
+        self.assertEqual(code, 1, err)
+        self.assertEqual(text, before)
+        self.assertIn('CONFLICT', err)
+        self.assertIn('never resolves an index conflict', err)
+        for needle in needles:
+            self.assertIn(needle, err)
+        return err
+
+    def test_different_items(self):
+        """Each side changed or added another item: both in."""
+        a, b = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do')
+        got = self.clean([a, b], [changed(a, priority='high')], [a, b, entry('request', 'c', 'to-do')])
+        self.assertEqual(sorted(got), ['a', 'c'])
+        self.assertEqual(got['a']['priority'], 'high')
+
+    def test_different_fields_of_one_item(self):
+        """Different fields of one item, a field removed on one side: both changes in."""
+        a = entry('request', 'a', 'to-do', ready=True, focus='billing')
+        got = self.clean([a], [changed(a, priority='high', ready=False)], [changed(a, summary='new', focus=None)])
+        self.assertEqual((got['a']['priority'], got['a']['ready'], got['a']['summary']), ('high', False, 'new'))
+        self.assertNotIn('focus', got['a'])
+
+    def test_the_same_change_enters_once(self):
+        """A change both sides made alike enters once, beside one only a side made."""
+        a = entry('request', 'a', 'to-do')
+        got = self.clean([a], [changed(a, priority='high', ready=True)], [changed(a, priority='high')])
+        self.assertEqual((got['a']['priority'], got['a']['ready']), ('high', True))
+        self.assertEqual(len(got['a']['history']), 1)
+
+    def test_a_transition_with_the_step_changes_of_the_other_side(self):
+        """One side moves the item, the other changes a step and a field: the move whole, the histories merged by at."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'high', 'status': 'pending'}]
+        a = entry('request', 'a', 'doing', steps=steps)
+        ours = moved(a, 'dev', at='2026-12-06T10:00:00Z')
+        theirs = changed(step_event(a, 'step1', 'done', at='2026-12-06T09:00:00Z'), priority='low')
+        got = self.clean([a], [ours], [theirs])['a']
+        self.assertEqual((got['status'], got['path'], got['since']), ('dev', ours['path'], '2026-12-06'))
+        self.assertEqual([h['to'] for h in got['history']], ['to-do', 'doing', 'done', 'dev'])
+        self.assertEqual((got['steps'][0]['status'], got['priority']), ('done', 'low'))
+
+    def test_the_same_transition_on_both_sides(self):
+        """The same move on both sides, to the second: once."""
+        a = entry('request', 'a', 'to-do')
+        got = self.clean([a], [moved(a, 'doing')], [changed(moved(a, 'doing'), priority='high')])['a']
+        self.assertEqual([h['to'] for h in got['history']], ['to-do', 'doing'])
+
+    def test_a_missing_base(self):
+        """Both sides added the index (add/add, an empty base): the items of both; one added alike once."""
+        a, b, c = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do'), entry('request', 'c', 'to-do')
+        got = self.clean('', [a, c], [b, c])
+        self.assertEqual(sorted(got), ['a', 'b', 'c'])
+
+    def test_the_same_field_two_ways(self):
+        """The same field changed two ways: stops, naming the record and the field."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [changed(a, priority='high')], [changed(a, priority='low')],
+                   'request:a: field priority changed two ways', 'high in ours', 'low in theirs')  # fmt: skip
+
+    def test_changed_and_archived(self):
+        """A record changed on one side and gone from this index on the other (archived): stops, naming it."""
+        a = entry('request', 'a', 'main')
+        err = self.stops([a], [changed(a, summary='new')], [], 'request:a: changed in ours and removed from this index '
+                         'in theirs', 'archived')  # fmt: skip
+        self.assertIn('maintainers/requests/index.json', err)
+        self.stops(
+            [a], [], [changed(a, summary='new')], 'request:a: changed in theirs and removed from this index in ours'
+        )
+
+    def test_two_different_transitions(self):
+        """Two moves of one item: stops, naming the record and the fields of the move."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [moved(a, 'doing')], [moved(a, 'dev')], 'request:a: two different transitions (status, path)',
+                   'to-do -> doing in ours, -> dev in theirs')  # fmt: skip
+        later = moved(a, 'doing', at='2026-12-06T11:00:00Z')
+        self.stops([a], [moved(a, 'doing')], [later], 'request:a: two different transitions (status, history)')
+        other = changed(a, created='2026-12-02', history=[dict(a['history'][0], at='2026-12-02T09:00:00Z')])
+        self.stops('', [a], [other], 'request:a: two different transitions', 'field created changed two ways')
+
+    def test_every_conflict_is_named(self):
+        """Several records and fields: every one on its own line."""
+        a, b = entry('request', 'a', 'to-do'), entry('plan', 'b', 'planning')
+        ours = [changed(a, priority='high'), changed(b, summary='x', focus='f')]
+        err = self.stops([a, b], ours, [changed(a, priority='low'), changed(b, summary='y', focus='g')])
+        self.assertEqual(err.count('changed two ways'), 3)
+        for needle in ('request:a: field priority', 'plan:b: field summary', 'plan:b: field focus'):
+            self.assertIn(needle, err)
+
+    def test_a_rewritten_history(self):
+        """A side that changed the entries of the base history: stops."""
+        a = entry('request', 'a', 'to-do')
+        rewritten = changed(moved(a, 'doing'), history=[dict(a['history'][0], at='2026-11-30T09:00:00Z')])
+        rewritten['history'].append(moved(a, 'doing')['history'][-1])
+        self.stops([a], [rewritten], [changed(a, priority='high')], 'request:a: history rewritten in ours')
+
+    def test_the_result_must_pass_what_its_file_shows_of_check(self):
+        """A merge whose result breaks the schema, uniqueness or the last transition: stops, with the FAIL lines."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [changed(a, status='dev', path='maintainers/requests/dev/a.md')], [changed(a, priority='high')],
+                   'the merged index would fail check', 'FAIL transition: request:a: the last status event goes to '
+                   'to-do, status is dev')  # fmt: skip
+        self.stops([a], [changed(a, priority='urgent')], [a], 'FAIL schema')
+        b = entry('request', 'b', 'to-do')
+        self.stops(
+            [a], [a, changed(b, path=a['path'])], [a], 'FAIL unique: maintainers/requests/to-do/a.md is the path'
+        )
+        self.stops([], [entry('plan', 'p', 'planning')], [], 'FAIL schema', 'a plan in the requests index')
+
+    def test_sides_that_are_no_index(self):
+        """Not JSON, not an index, an item with no name, a record twice, or a path of no collection: stops."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], '{', [a], 'ours: not valid JSON')
+        self.stops([a], [a], '{"version": 2, "items": []}', 'theirs: not an index')
+        self.stops('{"version": 1, "items": [{"kind": "request"}]}', [a], [a], 'base: item 0 has no kind and name')
+        self.stops([a], [a, a], [a], 'ours: request:a is there twice')
+        self.stops([a], [changed(a, priority='high')], [a], 'not the index of a collection', rel='other/index.json')
+
+    def test_usage(self):
+        """Four arguments, never with --root: a usage error (exit 2), nothing written."""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(ix.main(['merge-driver', 'a', 'b']), 2)
+            self.assertEqual(ix.main(['--root', str(self.dir), 'merge-driver', 'a', 'b', 'c', 'd']), 2)
+        self.assertIn('merge-driver takes no --root', err.getvalue())
+
+
 class Paths(unittest.TestCase):
     """The folders of the statuses."""
 

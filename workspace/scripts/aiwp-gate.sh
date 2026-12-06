@@ -22,7 +22,11 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       out of date or a way down pending, an attention: line, never a failure. The merge lock, before anything changes:
       the branch brings only its own commits, nothing of another permanent branch (git-flow.py check-merge: a fix-qa/
       carrying a commit of developer, or a branch that merged qa in, is refused, a merge commit included). In the
-      clone: merge the updated destination into the branch and push it; run the
+      clone: merge the updated destination into the branch and push it (refused first, merging nothing, when a path
+      changed on either side has the attribute merge=aiwp-index of the index and the clone's merge.aiwp-index.driver
+      is not configured: git would merge it as plain text; the message names the configuration and aiwp-cmds.sh open,
+      which writes it; then index.py check on the data root of each such index the branch brings in, a failure
+      refuses: python3 -I -B scripts/index.py --help, "The merge driver"); run the
       full test command (--test, required unless every changed file is documentation and --docs-only is given); run
       scripts/validate.sh --path <clone>: first its secrets check alone (gitleaks and trivy's secret scanner; a
       failure refuses: a secret, or a tracked .env or local.settings.json, is a hard rule, rules/security.md), then
@@ -266,7 +270,7 @@ shown() {
 # /bugfix order of a way down). The other commands never need them.
 load_flow_libs() {
   local f
-  for f in flow-merge.sh flow-lock.sh flow-close.sh flow-order.sh; do
+  for f in flow-merge.sh flow-lock.sh flow-close.sh flow-order.sh index-driver.sh; do
     [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
     # shellcheck source=/dev/null
     . "$root/scripts/lib/$f"
@@ -436,6 +440,15 @@ validate_warn() {
   done
 }
 
+# Prints the <repo> argument of aiwp-cmds.sh open for a source repo: its path relative to projects/, or custom,
+# custom/pocs/<name>, custom/tools/<name>.
+open_arg() {
+  case "$1" in
+    "$root/projects/"*) printf '%s\n' "${1#"$root"/projects/}" ;;
+    *) printf '%s\n' "${1#"$root"/}" ;;
+  esac
+}
+
 # gate phase 1: checks and audit.
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
@@ -469,10 +482,17 @@ cmd_gate_check() {
   git -C "$clone" cat-file -e "$base_sha^{commit}" 2>/dev/null ||
     timeout 120 git -C "$clone" fetch -q origin "$base" 2>/dev/null || true
   git -C "$clone" cat-file -e "$base_sha^{commit}" 2>/dev/null || git -C "$clone" fetch -q "$src" "$base_sha"
+  # An index.json the branch or the base changed is merged by the driver of the index, never as plain text, which git
+  # does with no error when the driver is not configured (scripts/lib/index-driver.sh).
+  index_driver_require "$clone" "bash scripts/aiwp-cmds.sh open $work $(open_arg "$src") --branch $branch configures a clone open already" "$base_sha" ||
+    die 1 "the merge driver of the index is missing (above)"
   if ! git -C "$clone" merge -q --no-edit "$base_sha" 2>&1; then
     git -C "$clone" merge --abort 2>/dev/null || true
     die 1 "conflict merging $base: resolve it in the clone (git merge origin/$base), commit, and run the gate again"
   fi
+  # What enters the base passes the full check of each index it changes: files against entries too.
+  index_check_changed "$clone" "$root/scripts/index.py" "$base_sha" HEAD ||
+    die 1 "the index check failed with $base merged in (above): a person, never the model, fixes the index in the clone (scripts/index.py), commits, and runs the gate again"
   bash "$cmds" push "$work/$name" || die 1 "the branch is not on the remote: run the gate again after the push works"
   sha="$(git -C "$clone" rev-parse HEAD)"
   range="$base_sha..$sha"

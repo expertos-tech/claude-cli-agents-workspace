@@ -58,7 +58,7 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/migrations"
   cp "$SCRIPTS/custom-repos.sh" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/git-flow.py" \
     "$SCRIPTS/git-flow.json" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
   printf '0.2.0\n' >"$R/VERSION"
   printf '# 0.2.0\n' >"$R/migrations/0.2.0.md"
   git init -q -b main "$C"

@@ -1,0 +1,5 @@
+# The index of each collection of maintainers/ merges by the merge driver of the index, never as plain text
+# (python3 -I -B workspace/scripts/index.py --help, "The merge driver"); bash tests/caw-work.sh open configures it.
+/maintainers/requests/index.json merge=aiwp-index
+/maintainers/plans/index.json merge=aiwp-index
+/maintainers/archive/index.json merge=aiwp-index

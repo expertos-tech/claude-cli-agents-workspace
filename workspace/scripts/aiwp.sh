@@ -1371,7 +1371,7 @@ run_setup() {
 
 # Writes the skeleton of a new custom layer into $1 (an empty git repo) and commits it.
 custom_skeleton() {
-  local dir="$1"
+  local dir="$1" line
   cat >"$dir/README.md" <<'EOF'
 # Custom layer
 
@@ -1392,6 +1392,8 @@ It is a git repository of its own. Put here:
   (`/promote main`).
 - `config/prompt-log/sources.json`: other folders whose sessions the prompt log reads (the log itself is in `logs/`).
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
+- `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index
+  (`python3 -I -B scripts/index.py --help`), never as plain text.
 EOF
   cat >"$dir/core-terms.txt" <<'EOF'
 # Terms that must never reach a public repository: one extended regular expression per line, matched in any case.
@@ -1404,6 +1406,15 @@ env/
 *.env
 .env
 EOF
+  # The index of each collection merges by the driver of the index (python3 -I -B scripts/index.py --help, "The merge
+  # driver"), which scripts/setup-claude.sh configures in custom/: only the lines missing are added, the others kept.
+  # A last line with no newline would run into the first line added.
+  if [ -s "$dir/.gitattributes" ] && [ -n "$(tail -c 1 "$dir/.gitattributes")" ]; then echo >>"$dir/.gitattributes"; fi
+  for line in "/requests/index.json merge=aiwp-index" "/plans/index.json merge=aiwp-index" \
+    "/archive/index.json merge=aiwp-index"; do
+    [ -f "$dir/.gitattributes" ] && grep -qxF -- "$line" "$dir/.gitattributes" && continue
+    printf '%s\n' "$line" >>"$dir/.gitattributes"
+  done
   # requests/ exists from the start, as the README says; git keeps an empty folder only through a file.
   mkdir -p "$dir/requests"
   : >"$dir/requests/.gitkeep"

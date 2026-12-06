@@ -73,7 +73,7 @@ fixture() {
   rm -rf "$R" "$BASE/remote.$CURRENT.git"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
   cp "$SCRIPT" "$R/scripts/aiwp-cmds.sh"
-  cp "$(dirname "$SCRIPT")/lib/projects.sh" "$(dirname "$SCRIPT")/lib/flow-hooks.sh" "$R/scripts/lib/"
+  cp "$(dirname "$SCRIPT")/lib/projects.sh" "$(dirname "$SCRIPT")/lib/flow-hooks.sh" "$(dirname "$SCRIPT")/lib/index-driver.sh" "$R/scripts/lib/"
   cp "$(dirname "$SCRIPT")/agent-copy.py" "$(dirname "$SCRIPT")/docker-network.py" "$R/scripts/"
   cp "$(dirname "$SCRIPT")/git-flow.py" "$(dirname "$SCRIPT")/git-flow.json" "$R/scripts/"
   # The network check reads the docker of PATH (the stub, or the real one) unless a test gives it the fake engine.
@@ -160,9 +160,16 @@ test_open_creates_a_pushed_clone() {
   [ -x "$(git -C "$c" rev-parse --git-path hooks)/pre-push" ] || [ -x "$c/.git/hooks/pre-push" ]; check "pre-push hook" $?
   [ -f "$c/.env" ]; check ".env copied" $?
   eq "base recorded" developer "$(git -C "$c" config aiwp.base)"
+  # The merge driver of the index (index-json BR-10), in the clone's own configuration, the workspace's index.py.
+  eq "the driver of the index" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" \
+    "$(git config --file "$c/.git/config" merge.aiwp-index.driver)"
+  eq "its name" "the index.json merge of scripts/index.py" "$(git -C "$c" config merge.aiwp-index.name)"
+  git -C "$c" config --unset merge.aiwp-index.driver
   run open "$W" app
   rc_is 0
   has "(already open)"
+  eq "a reused clone gets it back" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" \
+    "$(git -C "$c" config merge.aiwp-index.driver)"
 }
 
 # W-16 of git-flow: open of a clone already open writes its hooks again and points its core.hooksPath at them (the
@@ -370,6 +377,8 @@ test_open_custom_for_a_poc() {
   c="$(clone custom)"
   eq "base of a repo with no developer" main "$(git -C "$c" config aiwp.base)"
   hasnt "the git flow is not adopted"
+  eq "a clone of custom/ gets the driver of the index" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" \
+    "$(git -C "$c" config merge.aiwp-index.driver)"
   commit_in "$c" pocs.md poc
   eq "pushed to custom itself" "$(git -C "$c" rev-parse HEAD)" "$(git -C "$R/custom" rev-parse refs/heads/poc/sample)"
 }
