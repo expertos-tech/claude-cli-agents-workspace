@@ -229,6 +229,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the version commit they already make, so no commit is made on `qa` (plan D-28, over D-23). By the owner's exception
   (D-27) it runs before `git-flow` is on `developer`, in one clone that merges `feat/git-flow`, and its `/caw-merge`
   waits until `git-flow` is on `developer`.
+- The plan `aiwp-remove`, with the owner's decisions: `aiwp remove <folder>`, product only, removes one installed
+  workspace but keeps the person's data (`projects/`, `custom/`, and `logs/` and `.history/` under `pre-remove/`)
+  through a temporary `.pre-remove` with a log a second run resumes from, and a new `README.md` in the person's
+  language; it stops only on what would be lost (a work clone not on its remote, a running `claude`); it never
+  touches Docker or Kubernetes and lists the workspace's running containers at the end. The request
+  `aiwp-remove` gains the evidence from use and is to be retired for an `aiwp-remove-v2` written for the new git
+  flow. Three draft plans: `commit-message-file`, `multi-workspace-install` (several workspaces on one machine and
+  an uninstall, hypotheses) and `import-removed-workspace` (`/import-workspace` from the folder a remove leaves).
 - `tests/caw-ask-question-format.py`: in a clone of this repository the question format is asked once, at the
   root (the root's `.claude/settings.json` runs the product hook) or global (a copy of the hook in `~/.claude/hooks/`
   registered in `~/.claude/settings.json`, which keeps every other key and a backup); the choice is kept in the
