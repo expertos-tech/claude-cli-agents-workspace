@@ -46,6 +46,8 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
    changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
    `quality.md`); `git-flow` is in progress (it changes `/merge`, `/caw-merge`, the promotions and their proof).
+   `index-json-part-1` to `-part-5` run in one clone from now, by the owner's exception, and enter `developer` only
+   after `git-flow`.
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
    `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
 
@@ -56,7 +58,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `plans-and-requests-branch.md` | pending | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
+| 0 | `plans-and-requests-branch.md` | doing | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
@@ -67,6 +69,11 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `projects-pre-push.md` | pending | After `git-flow`: a pre-push hook in every repository of `projects/` that refuses a session's push to `developer`, `qa`, `main` or a tag even when git bypasses the facade; the flow's scripts and the human outside Claude Code still push; a hooks setting written by `git config --file` into another repository's configuration refused from any folder; source: the warnings board of `git-flow` (W-6, W-20); effort high |
 | 1 | `promote-blocker-check.md` | pending | After `git-flow`: a machine-readable record of BLOCKERs and acceptance criteria in the Execution block, written by `/merge`, and a script check that stops `/promote` and `/bugfix` on an open one (BR-36); source: the warnings board of `git-flow` (W-14); effort high |
 | 1 | `fast-suites.md` | pending | After `git-flow`: the five script suites over the 60 s budget of `quality.md` (`aiwp-gate`, `caw-work`, `check-workspace`, `aiwp`, `aiwp-cmds`) brought within it, measured, no scenario dropped or weakened; the bash fast path of the product's git facade shared with `tests/facade/git`, not copied; source: the warnings board of `git-flow` (W-17); effort medium |
+| 1 | `index-json-part-1.md` | doing | The index script, its schema and its structured merge; opens the clone of `feat/index-json` from `developer` with `feat/git-flow` merged in, by the owner's exception (plan D-27): it runs before `git-flow` is on `developer`, but its `/caw-merge` only after; parts 1 to 5 run one after the other in that one clone, each in its own session, and enter `developer` together; design: `plans/index-json.md` (effort high) |
+| 1 | `index-json-part-2.md` | pending | The product's requests and plans on the index: `/new-request`, `/request`, steps with model and effort, `--status`, `--drop`, `/archive`; runs only in the clone of `index-json-part-1`, after part 1, moved to `doing/` in its branch, never by `start` (effort high) |
+| 1 | `index-json-part-3.md` | pending | The product's git flow on the index: `open --request`, `/merge`, `/promote qa` and `main`, `custom/` by compare and swap; runs only in the clone of `index-json-part-1`, after part 2, moved to `doing/` in its branch, never by `start` (effort high) |
+| 1 | `index-json-part-4.md` | pending | The maintenance on the index: the migration of `maintainers/`, `caw-work.sh`, `/caw-promote` moving in its version commit, the hard rule's exception, the layers; runs only in the clone of `index-json-part-1`, after part 3, moved to `doing/` in its branch, never by `start` (effort high) |
+| 1 | `index-json-part-5.md` | pending | The proof of the five parts: end-to-end run, maintenance rehearsal, `qa`, the suite, then `/caw-merge` once `git-flow` is on `developer`; runs only in the clone of `index-json-part-1`, after part 4, moved to `doing/` in its branch, never by `start` (effort high) |
 | 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
@@ -87,7 +94,7 @@ Round 1: `merge-queue`.
 | 1 | `measure-quality-indicators.md` | pending | Three decisions; after `import-from-fork` (both change `measure.py`) |
 | 2 | `prompt-log-results.md` | pending | Two decisions |
 | 2 | `gate-audit-gaps.md` | pending | Three decisions |
-| 2 | `aiwp-remove.md` | pending | Whether to build it |
+| 2 | `aiwp-remove.md` | pending | Whether to build it; Docker, unreadable folder and uninstall added from use |
 | 2 | `onboard.md` | pending | Four decisions; needs `rules`; design: `plans/distribution.md` |
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |

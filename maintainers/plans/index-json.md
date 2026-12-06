@@ -1,6 +1,6 @@
 # Um `index.json` por pasta de coleção: requests, planos e arquivo
 
-Status: draft (2026-12-05). Criticality: medium.
+Status: request: maintainers/requests/index-json-part-1.md a index-json-part-5.md (2026-12-06). Criticality: medium.
 
 ## Problema
 
@@ -610,6 +610,22 @@ A, depois que o `git-flow` estiver em `developer`: os status `dev` e `qa` só t�
   falta, pelo `history` com data e hora.
 - **D-26.** (2026-12-05) `/draft-prompt --drop <name>` e `/request --drop <name>` descartam um plano ou um request
   por um commit de transição; o motivo e o `--by` são opcionais, a skill não pergunta nada, e os dois vão numa branch.
+
+- **D-27.** (2026-12-06) Exceção ao D-14, para seguir sem esperar o fim da homologação do `git-flow`: o request é
+  escrito agora, sobre o código da branch `feat/git-flow` (a parte 2, `git-flow-2.md`, incluída); o clone abre a partir
+  de `developer` e puxa `origin/feat/git-flow`, de novo antes de cada etapa; quando o `git-flow` entrar em
+  `developer`, a branch de trabalho volta a sincronizar só com `developer`. **Regra mandatória:** o `/caw-merge` deste
+  trabalho só roda depois que o `git-flow` chegar em `developer`.
+- **D-28.** (2026-12-06) Substitui o D-23 e a parte das promoções do D-13: as mudanças de status das promoções
+  (`dev → qa`, `qa → main`) entram no commit de versão que o `/promote` já faz (na manutenção) ou no passo do fluxo
+  que hoje escreve as linhas em `custom/` (no produto), nunca num commit de transição em `qa`. Motivo: o
+  `/promote main` publica a `rc` mais nova, nunca a ponta de `qa`, e um commit em `qa` depois da `rc` fica fora de
+  `main`. Tudo como no `git-flow-2.md` (as duas séries de tags da manutenção, a rota de um achado de promoção, os
+  testes por etapa). A exceção da regra rígida fica só com start, put back, drop e archive.
+- **D-29.** (2026-12-06) Partes encadeadas em prompts separados (`index-json-part-1` a `-part-5`), só para limpar o
+  contexto da sessão: todas no mesmo clone e branch, nenhuma vai para `developer` sozinha; um `/caw-merge` ao fim.
+- **D-30.** (2026-12-06) As melhorias I-1 (deny de edição em `index.json`) e I-2 (`--dry-run` desde o início) não
+  entram; o plano `flow-dry-run` será descartado.
 
 ## Decisões assumidas (o dono pode reverter)
 
