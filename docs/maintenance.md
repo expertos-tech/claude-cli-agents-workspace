@@ -41,8 +41,9 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each merge into `developer` (only what
    changed; `/caw-promote main` runs it strict); `/caw-test-install` when the installer, a hook or `setup-claude.sh`
    changes.
-6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product is
-   versioned by the git flow `developer` → `qa` → `main`: `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
+6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product
+   (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow `developer` → `qa` → `main`:
+   `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
 
 ## `maintainers/`
 
@@ -88,7 +89,7 @@ purpose, so a change of flow in the product reaches them by itself: the first li
 (`@workspace/rules/skills/<name>/SKILL.md`, read in full as the procedure), then three sections win over it: "Ignore
 from the product skill", "Mapping" (the product's mechanics to this repository's: `aiwp-cmds.sh` to plain git, the gate
 to `tests/check.sh`, `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does:
-the two changelogs, versioning only the product, the translations at `/caw-promote qa`). `tests/check.sh` fails on a layer
+the two changelogs, the two tag series of the product and of the maintenance, the translations at `/caw-promote qa`). `tests/check.sh` fails on a layer
 whose product skill is missing or that lacks a section. `/caw-check` and `/caw-test-install` have no product
 counterpart and are complete skills.
 
@@ -101,7 +102,7 @@ counterpart and are complete skills.
 | `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `tmp/requests/`, then `tmp/`; no argument reads `tmp/request.md` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (under `Unreleased`), and moves the request to `qa/` |
-| `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as a candidate `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vX.Y.Z`, the requests of `qa/` to `done/`, then the cycle close ([releases](releases.md)) |
+| `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa/` to `done/`, then the cycle close ([releases](releases.md)) |
 | `/caw-bugfix` | `qa \| main [<description> \| <request file>]` | A fix of `qa` (the next candidate) or `main` (a patch) from its last version, published with its tag, then taken down to the branches below ([releases](releases.md#caw-bugfix)) |
 | `/caw-pilot` | `[assisted \| auto \| manual]` | Shows or changes the mode of the session: `assisted` (the default: the checks are the agent's, plus short boxes on the maintenance flow), `auto` (no boxes) or `manual` (the owner runs the detailed check, this session only) |
 

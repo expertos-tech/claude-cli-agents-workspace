@@ -7,7 +7,7 @@ set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/check.sh [check-workspace.sh options] [--help]
+Usage: tests/check.sh [--part product|maintenance] [check-workspace.sh options] [--help]
 
 Runs the gate of the repository, from any cwd:
   1. workspace/scripts/check-workspace.sh with the options given (for example --all, --base <ref>, --floor,
@@ -44,6 +44,15 @@ Runs the gate of the repository, from any cwd:
      BLOCKER fixture per hard rule of workspace/rules/security.md), with made-up reports. The fixtures themselves run
      against the reviewer only at the production (/caw-promote main): they call the model.
 
+--part product|maintenance: one of the two projects of this repository, for the proof of a promotion that changed
+only one of them (/caw-promote, git-flow part 2 BR-6; bash tests/caw-work.sh promote ... --open prints which).
+  product      steps 1 and 2 (repo-terms) only: the product gate with the options given; none of the maintenance's
+               suites (caw-layers to review-fixtures).
+  maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
+               checks (i18n of the documents of the repository, decisions, terms, the lint of changed files) still
+               run.
+Without it, both.
+
 Terms list (company terms that must never reach the public repository), the first that exists:
   1. $AIWP_TERMS_FILE (set but missing: the gate fails);
   2. $AIWP_WORKSPACE/custom/core-terms.txt, the custom layer of a work workspace;
@@ -58,12 +67,40 @@ Exit codes: 0 every check passed; 1 a check failed; 2 usage error.
 Examples:
   bash tests/check.sh --all
   bash tests/check.sh --all --base "$(git rev-list --max-parents=0 HEAD)"   # judge every file since the first commit
+  bash tests/check.sh --part product --all --base v0.2.0                     # the product's full proof of a production
 USAGE
 }
 
 for arg in "$@"; do
   case "$arg" in --help | -h) usage; exit 0 ;; esac
 done
+
+# --part, taken out of the options the product gate gets.
+part=""
+gate_args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --part)
+      [ $# -ge 2 ] || { echo "error: --part needs product or maintenance" >&2; exit 2; }
+      part="$2"
+      shift 2
+      ;;
+    --part=*)
+      part="${1#--part=}"
+      shift
+      ;;
+    *)
+      gate_args+=("$1")
+      shift
+      ;;
+  esac
+done
+case "$part" in
+  "" | product) ;;
+  maintenance) gate_args+=(--floor) ;;
+  *) echo "error: --part takes product or maintenance, not $part" >&2; exit 2 ;;
+esac
+set -- ${gate_args[@]+"${gate_args[@]}"}
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 gate="$repo/workspace/scripts/check-workspace.sh"
@@ -99,63 +136,71 @@ rc=$?
 [ "$rc" -eq 0 ] || failed=1
 
 echo "== repository"
-if check_caw_layers "$repo"; then
-  echo "PASS caw-layers"
+# The suites of the maintenance (none with --part product).
+maintenance_suites() {
+  if check_caw_layers "$repo"; then
+    echo "PASS caw-layers"
+  else
+    echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
+      "sections, and the settings must register the session index hook (CLAUDE.md, tests/lib/layers.sh)"
+    failed=1
+  fi
+  if layers_out="$(bash "$repo/tests/test-caw-layers.sh" 2>&1)"; then
+    echo "PASS caw-layers-tests"
+  else
+    printf '%s\n' "$layers_out"
+    echo "FAIL caw-layers-tests: the scenarios of tests/lib/layers.sh above failed (bash tests/test-caw-layers.sh)"
+    failed=1
+  fi
+  if index_out="$(bash "$repo/tests/test-caw-session-index.sh" 2>&1)"; then
+    echo "PASS caw-session-index"
+  else
+    printf '%s\n' "$index_out"
+    echo "FAIL caw-session-index: the scenarios of tests/caw-session-index.py above failed" \
+      "(bash tests/test-caw-session-index.sh)"
+    failed=1
+  fi
+  if language_out="$(bash "$repo/tests/test-caw-language.sh" 2>&1)"; then
+    echo "PASS caw-language"
+  else
+    printf '%s\n' "$language_out"
+    echo "FAIL caw-language: the scenarios of tests/caw-language.py above failed (bash tests/test-caw-language.sh)"
+    failed=1
+  fi
+  if format_out="$(python3 -I -B "$repo/tests/test-caw-ask-question-format.py" 2>&1)"; then
+    echo "PASS caw-ask-question-format"
+  else
+    printf '%s\n' "$format_out"
+    echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
+      "(python3 -I -B tests/test-caw-ask-question-format.py)"
+    failed=1
+  fi
+  if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then
+    echo "PASS caw-work"
+  else
+    printf '%s\n' "$caw_out"
+    echo "FAIL caw-work: the scenarios of tests/caw-work.sh above failed (bash tests/test-caw-work.sh)"
+    failed=1
+  fi
+  if guard_out="$(bash "$repo/tests/test-caw-guard.sh" 2>&1)"; then
+    echo "PASS caw-guard"
+  else
+    printf '%s\n' "$guard_out"
+    echo "FAIL caw-guard: the scenarios of the root guard above failed (bash tests/test-caw-guard.sh)"
+    failed=1
+  fi
+  if fixtures_out="$(bash "$repo/tests/test-review-fixtures.sh" 2>&1)"; then
+    echo "PASS review-fixtures"
+  else
+    printf '%s\n' "$fixtures_out"
+    echo "FAIL review-fixtures: the review fixtures or their judge above (bash tests/test-review-fixtures.sh)"
+    failed=1
+  fi
+}
+if [ "$part" = product ]; then
+  echo "SKIP the maintenance's suites (--part product): caw-layers to review-fixtures"
 else
-  echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
-    "sections, and the settings must register the session index hook (CLAUDE.md, tests/lib/layers.sh)"
-  failed=1
-fi
-if layers_out="$(bash "$repo/tests/test-caw-layers.sh" 2>&1)"; then
-  echo "PASS caw-layers-tests"
-else
-  printf '%s\n' "$layers_out"
-  echo "FAIL caw-layers-tests: the scenarios of tests/lib/layers.sh above failed (bash tests/test-caw-layers.sh)"
-  failed=1
-fi
-if index_out="$(bash "$repo/tests/test-caw-session-index.sh" 2>&1)"; then
-  echo "PASS caw-session-index"
-else
-  printf '%s\n' "$index_out"
-  echo "FAIL caw-session-index: the scenarios of tests/caw-session-index.py above failed" \
-    "(bash tests/test-caw-session-index.sh)"
-  failed=1
-fi
-if language_out="$(bash "$repo/tests/test-caw-language.sh" 2>&1)"; then
-  echo "PASS caw-language"
-else
-  printf '%s\n' "$language_out"
-  echo "FAIL caw-language: the scenarios of tests/caw-language.py above failed (bash tests/test-caw-language.sh)"
-  failed=1
-fi
-if format_out="$(python3 -I -B "$repo/tests/test-caw-ask-question-format.py" 2>&1)"; then
-  echo "PASS caw-ask-question-format"
-else
-  printf '%s\n' "$format_out"
-  echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
-    "(python3 -I -B tests/test-caw-ask-question-format.py)"
-  failed=1
-fi
-if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then
-  echo "PASS caw-work"
-else
-  printf '%s\n' "$caw_out"
-  echo "FAIL caw-work: the scenarios of tests/caw-work.sh above failed (bash tests/test-caw-work.sh)"
-  failed=1
-fi
-if guard_out="$(bash "$repo/tests/test-caw-guard.sh" 2>&1)"; then
-  echo "PASS caw-guard"
-else
-  printf '%s\n' "$guard_out"
-  echo "FAIL caw-guard: the scenarios of the root guard above failed (bash tests/test-caw-guard.sh)"
-  failed=1
-fi
-if fixtures_out="$(bash "$repo/tests/test-review-fixtures.sh" 2>&1)"; then
-  echo "PASS review-fixtures"
-else
-  printf '%s\n' "$fixtures_out"
-  echo "FAIL review-fixtures: the review fixtures or their judge above (bash tests/test-review-fixtures.sh)"
-  failed=1
+  maintenance_suites
 fi
 if [ -z "$list" ]; then
   echo "SKIP repo-terms: no terms list (set AIWP_TERMS_FILE or AIWP_WORKSPACE)"

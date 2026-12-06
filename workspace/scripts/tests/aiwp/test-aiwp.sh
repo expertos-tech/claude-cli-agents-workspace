@@ -46,6 +46,18 @@ test_install_never_takes_a_release_candidate() {
   hasnt "rc.1"
 }
 
+# git-flow part 2, BR-10, AC-6: the maintenance's tags (vmX.Y.Z, vmX.Y.Z-rc.N) of the product repository, newer than
+# every release, are never installed: the newest vX.Y.Z is.
+test_install_never_takes_a_maintenance_tag() {
+  fixture
+  publish_rc vm0.9.0-rc.1
+  publish_rc vm0.9.0
+  run_install
+  rc_is 0
+  [ "$(data_tag)" = v0.1.0 ]; check "checked out the release v0.1.0, not a maintenance tag" $?
+  hasnt "vm0.9"
+}
+
 test_install_warns_about_docker_and_claude() {
   fixture
   local tool

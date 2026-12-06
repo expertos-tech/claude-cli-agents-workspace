@@ -103,14 +103,110 @@ flow_rewrite() {
   rm -f "$out"
 }
 
-# The newest candidate tag qa holds on the remote (vX.Y.Z-rc.N), or nothing.
-newest_candidate() {
-  git -C "$1" tag --merged refs/remotes/origin/qa --list 'v[0-9]*-rc.*' --sort=-v:refname | head -n 1
+# The two tag series of this repository (git-flow part 2, BR-10): the product's vX.Y.Z (candidates vX.Y.Z-rc.N) and
+# the maintenance's vmX.Y.Z (vmX.Y.Z-rc.N), each with its own counter; the installer reads only vX.Y.Z. A publication
+# with a product change makes both tags, in one atomic push; one without, only the maintenance's (BR-11).
+PRODUCT_SERIES=v
+MAINTENANCE_SERIES=vm
+# The product: a change there is a product change (its changelog, workspace/VERSION, a tag vX.Y.Z).
+PRODUCT_PATHS=(workspace install.sh)
+# The maintenance's own files: everything else but its records, documents the document proof judges at the production
+# (the root CHANGELOG.md, which records every publication of the product, maintainers/ and the translations of i18n/).
+MAINTENANCE_PATHS=(. ':(exclude)workspace' ':(exclude)install.sh' ':(exclude)CHANGELOG.md' ':(exclude)maintainers'
+  ':(exclude)i18n')
+
+# The newest tag of a series that a ref holds: series_tag <repo> <ref> <v|vm> rc|final; nothing when none.
+series_tag() {
+  local repo="$1" ref="$2" series="$3" kind="$4"
+  if [ "$kind" = rc ]; then
+    git -C "$repo" tag --merged "$ref" --list "${series}[0-9]*-rc.*" --sort=-v:refname | head -n 1
+  else
+    git -C "$repo" tag --merged "$ref" --list "${series}[0-9]*" --sort=-v:refname | { grep -v -- '-rc' || true; } | head -n 1
+  fi
 }
 
-# The newest final tag a branch of the remote holds (vX.Y.Z), or nothing.
-newest_final() {
-  git -C "$1" tag --merged "refs/remotes/origin/$2" --list 'v[0-9]*' --sort=-v:refname | grep -v -- '-rc' | head -n 1
+# The number of commits of <from>..<to> (no <from>: every commit of <to>) that touch the paths given.
+changed_count() {
+  local repo="$1" from="$2" to="$3"
+  shift 3
+  git -C "$repo" rev-list --count ${from:+"^$from"} "$to" -- "$@"
+}
+
+# BR-12 of git-flow part 2: a promotion follows the owner's order, the maintenance alone too, when nothing is pending
+# at the root: no file left uncommitted there, no commit of developer the remote lacks. Dies naming what is pending.
+root_pending_refuse() {
+  local why=""
+  [ -z "$(git -C "$root" status --porcelain 2>/dev/null)" ] || why="files not committed at the root"
+  if git -C "$root" rev-parse -q --verify refs/heads/developer >/dev/null &&
+    git -C "$root" rev-parse -q --verify refs/remotes/origin/developer >/dev/null &&
+    [ "$(git -C "$root" rev-list --count refs/remotes/origin/developer..refs/heads/developer)" != 0 ]; then
+    why="${why:+$why; }developer at the root holds commits origin/developer lacks"
+  fi
+  [ -z "$why" ] || die 1 "pending at the root: $why; settle it first (commit it through /caw-merge, or put it away); nothing was created"
+}
+
+# Prints the plan of the proof of a promotion (BR-3) or production (BR-4, BR-6 of git-flow part 2): the product is
+# proven only when workspace/ or install.sh changed since <product base>, the maintenance only when its own files
+# (MAINTENANCE_PATHS) changed since <maintenance base>; the root changelog of a product publication alone is a
+# document, proven by the document proof of the production. Then the commands the session runs in the clone.
+# proof_plan <clone> qa|main <start> <product base> <maintenance base>; a base is a ref, or "" for none yet.
+proof_plan() {
+  local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n p=0 m=0 since base cmd=""
+  n="$(changed_count "$clone" "$pbase" "$start" "${PRODUCT_PATHS[@]}")"
+  since="since ${pbase:-the first commit}"
+  [ "$target" = main ] || since="since qa"
+  if [ "$n" -gt 0 ]; then
+    p=1
+    echo "proof: the product changed $since ($n commit(s) in workspace/, install.sh): its suites"
+  else
+    echo "proof: the product unchanged $since: none of its suites"
+  fi
+  n="$(changed_count "$clone" "$mbase" "$start" "${MAINTENANCE_PATHS[@]}")"
+  since="since ${mbase:-the first commit}"
+  [ "$target" = main ] || since="since qa"
+  if [ "$n" -gt 0 ]; then
+    m=1
+    echo "proof: the maintenance changed $since ($n commit(s) outside workspace/, install.sh and its records): its suites"
+  else
+    echo "proof: the maintenance unchanged $since (only its records: CHANGELOG.md, maintainers/, i18n/): none of its suites"
+  fi
+  if [ "$target" = qa ]; then
+    case "$p$m" in
+      11) cmd="bash tests/check.sh --base origin/qa --i18n-pending" ;;
+      10) cmd="bash tests/check.sh --part product --base origin/qa --i18n-pending" ;;
+      01) cmd="bash tests/check.sh --part maintenance --base origin/qa --i18n-pending" ;;
+    esac
+  else
+    base="${pbase:-origin/main}"
+    case "$p$m" in
+      11) cmd="bash tests/check.sh --all --base $base; bash tests/test-install.sh" ;;
+      10) cmd="bash tests/check.sh --part product --all --base $base; bash tests/test-install.sh" ;;
+      01) cmd="bash tests/check.sh --part maintenance --all --base ${mbase:-origin/main}" ;;
+    esac
+  fi
+  echo "proof: run in the clone: ${cmd:-no suite}"
+  [ "$target" = qa ] ||
+    echo "proof: the documents from main $(git -C "$clone" rev-parse --short=12 refs/remotes/origin/main), the root CHANGELOG.md among them: the publication proves them (workspace/scripts/flow-docs.py check)"
+}
+
+# The lines a promotion or a fix writes under "### Product" of the root CHANGELOG.md for the publication of product
+# <tag> (BR-11 of git-flow part 2): in qa (a candidate) or released (a final).
+product_entry() {
+  case "$1" in
+    *-rc.*) echo "Product $1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)." ;;
+    *) echo "Product $1 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)." ;;
+  esac
+}
+
+# The next candidate tag of a series from a changelog of the clone (flow-version.py next --prefix): next_candidate
+# <clone> <v|vm> <changelog file|->; prints the tag, or the reason on stderr and fails.
+next_candidate() {
+  local clone="$1" series="$2" file="$3" out
+  out="$(flow_version next --prefix "$series" --repo "$clone" --changelog "$file" 2>&1)" || {
+    printf '%s\n' "${out%%$'\n'*}" >&2
+    return 1
+  }
+  printf '%s\n' "$out" | awk '$1 == "candidate" { print $2; exit }'
 }
 
 # promote qa|main --open: the clone of a promotion, on a detached HEAD at what it promotes, with the version files
@@ -127,12 +223,19 @@ cmd_promote() {
   if [ "$2" = --open ]; then promote_open "$target"; else promote_publish "$target" "$2" "${3:-}"; fi
 }
 
-# Opens the promotion clone (see usage).
+# Opens the promotion clone (see usage). qa: a product tag only when workspace/ or install.sh changed since qa, the
+# maintenance's tag always; main: the final of the newest maintenance candidate of qa, and of the product's when one
+# of its candidates there is not final yet.
 promote_open() {
-  local target="$1" work clone start tag label next rc="" final version moved
-  work="$(date +%Y-%m-%d)-promote-$target"
+  local target="$1" work clone start final moved today ptag="" mtag="" prc="" mrc="" tags pbase mbase
+  today="$(date +%Y-%m-%d)"
+  work="$today-promote-$target"
   clone="$work_root/$work/$clone_dir"
   [ ! -e "$clone" ] || die 1 "tmp/work/$work is open already: publish it (promote $target $work) or close it (close $work --discard)"
+  if [ "$target" = qa ]; then
+    fetch_root || die 1 "could not fetch origin at the root; nothing was created"
+    root_pending_refuse
+  fi
   flow_clone "$work"
   git -C "$clone" rev-parse -q --verify refs/remotes/origin/qa >/dev/null ||
     flow_abandon "$clone" "origin has no qa: this repository has not adopted the git flow yet (docs/releases.md, \"Adoption\")"
@@ -141,53 +244,85 @@ promote_open() {
     git -C "$clone" merge-base --is-ancestor refs/remotes/origin/qa "$start" ||
       flow_abandon "$clone" "qa holds a fix developer lacks: its way down is pending (bash tests/caw-work.sh down <its work>)"
     [ "$(git -C "$clone" rev-parse refs/remotes/origin/qa)" != "$start" ] || flow_abandon "$clone" "nothing to promote: qa is developer"
-    if ! next="$(git -C "$clone" show "$start:workspace/CHANGELOG.md" | flow_version next --repo "$clone" --changelog - 2>&1)"; then
-      flow_abandon "$clone" "nothing to promote: no product change in the Unreleased section of workspace/CHANGELOG.md (${next%%$'\n'*})"
+    if [ "$(changed_count "$clone" refs/remotes/origin/qa "$start" "${PRODUCT_PATHS[@]}")" -gt 0 ]; then
+      ptag="$(git -C "$clone" show "$start:workspace/CHANGELOG.md" | next_candidate "$clone" "$PRODUCT_SERIES" - 2>&1)" ||
+        flow_abandon "$clone" "the product changed since qa (workspace/, install.sh), but workspace/CHANGELOG.md has nothing to release ($ptag): /caw-merge writes its entries"
     fi
-    tag="$(printf '%s\n' "$next" | awk '$1 == "candidate" { print $2; exit }')"
-    label="${tag#v}"
   else
-    rc="$(newest_candidate "$clone")"
-    [ -n "$rc" ] || flow_abandon "$clone" "qa holds no candidate: /caw-promote qa first"
-    start="$(git -C "$clone" rev-parse "$rc^{commit}")"
-    tag="${rc%-rc.*}"
-    version="${tag#v}"
-    ! git -C "$clone" rev-parse -q --verify "refs/tags/$tag" >/dev/null || flow_abandon "$clone" "$tag exists already: $rc is in production"
+    mrc="$(series_tag "$clone" refs/remotes/origin/qa "$MAINTENANCE_SERIES" rc)"
+    [ -n "$mrc" ] || flow_abandon "$clone" "qa holds no candidate (${MAINTENANCE_SERIES}X.Y.Z-rc.N): /caw-promote qa first"
+    start="$(git -C "$clone" rev-parse "$mrc^{commit}")"
+    mtag="${mrc%-rc.*}"
+    ! git -C "$clone" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || flow_abandon "$clone" "$mtag exists already: $mrc is in production"
+    prc="$(series_tag "$clone" refs/remotes/origin/qa "$PRODUCT_SERIES" rc)"
+    if [ -n "$prc" ] && ! git -C "$clone" rev-parse -q --verify "refs/tags/${prc%-rc.*}" >/dev/null; then
+      git -C "$clone" merge-base --is-ancestor "$prc^{commit}" "$start" ||
+        flow_abandon "$clone" "$prc is not in $mrc, the newest candidate of qa: a state no step matches; tell the owner"
+      ptag="${prc%-rc.*}"
+    fi
     git -C "$clone" merge-base --is-ancestor refs/remotes/origin/main "$start" ||
-      flow_abandon "$clone" "main holds commits $rc lacks (code never homologated, git-flow BR-31): tell the owner; nothing moves"
+      flow_abandon "$clone" "main holds commits $mrc lacks (code never homologated, git-flow BR-31): tell the owner; nothing moves"
     moved="$(git -C "$clone" rev-list --count "$start..refs/remotes/origin/qa")"
-    [ "$moved" = 0 ] || echo "attention: $moved commit(s) of qa after $rc stay out of this production"
+    [ "$moved" = 0 ] || echo "attention: $moved commit(s) of qa after $mrc stay out of this production"
   fi
-  [ -n "$tag" ] || flow_abandon "$clone" "no version came out of workspace/scripts/flow-version.py"
   git -C "$clone" switch -q --detach "$start"
   git -C "$clone" for-each-ref --format='%(refname:short)' refs/heads | while IFS= read -r final; do
     git -C "$clone" branch -q -D "$final"
   done
+  if [ "$target" = qa ]; then
+    if [ -n "$ptag" ]; then
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
+        flow_abandon "$clone" "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
+      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
+        flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
+    fi
+    mtag="$(next_candidate "$clone" "$MAINTENANCE_SERIES" "$clone/CHANGELOG.md" 2>&1)" ||
+      flow_abandon "$clone" "nothing to promote: CHANGELOG.md has nothing to release ($mtag)"
+    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
+      flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
+  else
+    if [ -n "$ptag" ]; then
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
+        flow_abandon "$clone" "workspace/CHANGELOG.md could not make $prc final"
+      printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" >"$clone/workspace/VERSION"
+    fi
+    flow_rewrite "$clone" CHANGELOG.md to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
+      flow_abandon "$clone" "CHANGELOG.md could not make $mrc final"
+    if [ -n "$ptag" ]; then
+      flow_rewrite "$clone" CHANGELOG.md entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" \
+        --text "$(product_entry "$ptag")" || flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
+    fi
+  fi
+  tags="${ptag:+$ptag }$mtag"
   git -C "$clone" config caw.branch "promote-$target"
   git -C "$clone" config caw.flow "promote-$target"
   git -C "$clone" config caw.base "$target"
   git -C "$clone" config caw.start "$start"
-  git -C "$clone" config caw.tag "$tag"
-  [ -z "$rc" ] || git -C "$clone" config caw.rc "$rc"
+  git -C "$clone" config caw.tag "$tags"
+  [ -z "$mrc" ] || git -C "$clone" config caw.rc "$mrc"
   write_hooks "$clone"
   copy_language "$clone"
   if [ "$target" = qa ]; then
-    flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$label" --date "$(date +%Y-%m-%d)" ||
-      flow_abandon "$clone" "workspace/CHANGELOG.md could not take $label"
-    flow_rewrite "$clone" CHANGELOG.md to-rc --label "$label" --date "$(date +%Y-%m-%d)" ||
-      echo "attention: the root CHANGELOG.md did not take $label (above): write its section by hand"
-    echo "version: $tag, the candidate of developer at ${start:0:12}"
-    echo "prepared: workspace/CHANGELOG.md and CHANGELOG.md released as [$label]"
+    if [ -n "$ptag" ]; then
+      echo "version: $ptag, the product's candidate (workspace/CHANGELOG.md released as [${ptag#"$PRODUCT_SERIES"}]; CHANGELOG.md records it)"
+    else
+      echo "version: no product version: workspace/ and install.sh unchanged since qa"
+    fi
+    echo "version: $mtag, the maintenance's candidate of developer at ${start:0:12} (CHANGELOG.md released as [${mtag#"$MAINTENANCE_SERIES"}])"
+    pbase=refs/remotes/origin/qa
+    mbase=refs/remotes/origin/qa
   else
-    flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "$version" --date "$(date +%Y-%m-%d)" ||
-      flow_abandon "$clone" "workspace/CHANGELOG.md could not make $rc final"
-    flow_rewrite "$clone" CHANGELOG.md to-final --version "$version" --date "$(date +%Y-%m-%d)" ||
-      echo "attention: the root CHANGELOG.md did not take $version (above): write its section by hand"
-    printf '%s\n' "$version" >"$clone/workspace/VERSION"
-    echo "version: $tag, the production of $rc at ${start:0:12}"
-    echo "prepared: workspace/CHANGELOG.md and CHANGELOG.md made final as [$version], workspace/VERSION $version"
+    if [ -n "$ptag" ]; then
+      echo "version: $ptag, the production of $prc (workspace/CHANGELOG.md made final, workspace/VERSION ${ptag#"$PRODUCT_SERIES"}; CHANGELOG.md records it)"
+    else
+      echo "version: no product version: qa holds no product candidate not in production"
+    fi
+    echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final as [${mtag#"$MAINTENANCE_SERIES"}])"
+    pbase="$(series_tag "$clone" refs/remotes/origin/main "$PRODUCT_SERIES" final)"
+    mbase="$(series_tag "$clone" refs/remotes/origin/main "$MAINTENANCE_SERIES" final)"
   fi
-  echo "next: the rest of the version commit in the clone, then one commit \"chore(release): $tag\"; then bash tests/caw-work.sh promote $target $work"
+  proof_plan "$clone" "$target" "$start" "$pbase" "$mbase"
+  echo "next: the rest of the version commit in the clone, then one commit \"chore(release): $tags\"; then bash tests/caw-work.sh promote $target $work"
   echo "path: tmp/work/$work/$clone_dir"
 }
 
@@ -225,23 +360,43 @@ flow_tag_set() {
   [ -z "$TAG_REMOTE" ] || FLOW_TAG_SPEC=-
 }
 
-# Makes the root's local tag <tag> once the remote holds it (FLOW_TAGOBJ of flow_tag_set).
-flow_local_tag() {
-  local tag="$1"
-  [ -n "$tag" ] || return 0
-  git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null && return 0
-  git -C "$root" update-ref "refs/tags/$tag" "$FLOW_TAGOBJ" "" ||
-    echo "attention: $tag is on the remote, but the local tag could not be made: git fetch --tags origin"
+# Sets FLOW_TAG_SPECS to the push specs of the annotated tags <tag>... on <sha> from the root that the remote does not
+# hold yet, and FLOW_TAG_OBJS to <tag>=<object> of each, every tag checked first (flow_tag_set): the tags of one
+# publication, the product's and the maintenance's, go in its one atomic push (git-flow part 2, BR-11).
+flow_tags_set() {
+  local sha="$1" tag
+  shift
+  FLOW_TAG_SPECS=()
+  FLOW_TAG_OBJS=()
+  for tag in "$@"; do
+    flow_tag_set "$sha" "$tag"
+    FLOW_TAG_OBJS+=("$tag=$FLOW_TAGOBJ")
+    [ "$FLOW_TAG_SPEC" = - ] || FLOW_TAG_SPECS+=("$FLOW_TAG_SPEC")
+  done
 }
 
-# Pushes <specs> (sha:refs/heads/<branch>) and the annotated tag <tag> on <sha> from the root in one atomic push, the
-# tag checked first; then the root's local branches and tag follow. Dies with nothing moved when the remote refuses.
+# Makes the root's local tags of FLOW_TAG_OBJS (flow_tags_set) once the remote holds them.
+flow_local_tags() {
+  local pair tag
+  for pair in ${FLOW_TAG_OBJS[@]+"${FLOW_TAG_OBJS[@]}"}; do
+    tag="${pair%%=*}"
+    git -C "$root" rev-parse -q --verify "refs/tags/$tag" >/dev/null && continue
+    git -C "$root" update-ref "refs/tags/$tag" "${pair#*=}" "" ||
+      echo "attention: $tag is on the remote, but the local tag could not be made: git fetch --tags origin"
+  done
+}
+
+# Pushes <specs> (sha:refs/heads/<branch>) and the annotated tags <tags> (space separated) on <sha> from the root in
+# one atomic push, the tags checked first; then the root's local branches and tags follow. Dies with nothing moved when
+# the remote refuses.
 flow_publish() {
-  local sha="$1" tag="$2" rc=0 spec
+  local sha="$1" tags="$2" rc=0 spec list=()
   shift 2
-  if [ -n "$tag" ]; then
-    flow_tag_set "$sha" "$tag"
-    [ "$FLOW_TAG_SPEC" = - ] || set -- "$@" "$FLOW_TAG_SPEC"
+  FLOW_TAG_OBJS=()
+  read -r -a list <<<"$tags"
+  if [ "${#list[@]}" -gt 0 ]; then
+    flow_tags_set "$sha" "${list[@]}"
+    set -- "$@" ${FLOW_TAG_SPECS[@]+"${FLOW_TAG_SPECS[@]}"}
   fi
   push_refs "$root" "$@" || rc=$?
   case "$rc" in
@@ -252,19 +407,25 @@ flow_publish() {
   for spec in "$@"; do
     case "$spec" in *:refs/heads/*) flow_local_destination "$root" "${spec##*:refs/heads/}" "$sha" || true ;; esac
   done
-  flow_local_tag "$tag"
+  flow_local_tags
 }
 
-# Publishes <sha> to qa or main (<dest>) with the tag <tag> (none: "") and the other <specs> from the root, through the
-# product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
+# Publishes <sha> to qa or main (<dest>) with the tags <tags> (space separated; none: "") and the other <specs> from the
+# root, all in one atomic push, through the product's push or pull request (workspace/scripts/lib/flow-pr.sh): a protected <dest> gets the pull request of <sha>
 # from <branch> (gh, or AIWP_GH), nothing tagged, and this dies saying so; the same command after its merge goes on
 # (flow_pr_merged_tip). Then the root's local branches and tag follow what the remote holds.
 flow_publish_or_pr() {
-  local sha="$1" tag="$2" dest="$3" branch="$4" title="$5" spec=- rc=0 name
+  local sha="$1" tags="$2" dest="$3" branch="$4" title="$5" spec=- rc=0 name list=() tag
   shift 5
-  if [ -n "$tag" ]; then
-    flow_tag_set "$sha" "$tag"
-    spec="$FLOW_TAG_SPEC"
+  FLOW_TAG_OBJS=()
+  read -r -a list <<<"$tags"
+  tag="${list[0]:-}"
+  if [ "${#list[@]}" -gt 0 ]; then
+    flow_tags_set "$sha" "${list[@]}"
+    if [ "${#FLOW_TAG_SPECS[@]}" -gt 0 ]; then
+      spec="${FLOW_TAG_SPECS[0]}"
+      set -- "$@" "${FLOW_TAG_SPECS[@]:1}"
+    fi
   fi
   flow_push_or_pr "$root" "$dest" "$sha" "$spec" "$branch" "$title" \
     "$title (${sha:0:12}), judged by the checks of the maintenance, opened because the remote refused the direct push of $dest. Nothing is tagged before its merge, on this tree." "$@" || rc=$?
@@ -285,7 +446,7 @@ flow_publish_or_pr() {
     name="${spec##*:refs/heads/}"
     [ "$(flow_permanent_sha "$root" "$name" 2>/dev/null)" != "$sha" ] || flow_local_destination "$root" "$name" "$sha" || true
   done
-  flow_local_tag "$tag"
+  flow_local_tags
 }
 
 # Prints the tip of <dest> on the remote that holds the pull request of <sha> from <branch>, once it is merged;
@@ -302,18 +463,30 @@ flow_pr_merged_tip() {
   esac
 }
 
-# Runs the closing check of each <destination> holding <sha> (the product's flow_close_check), with the tag when
-# given; returns 1 when one fails.
+# Runs the closing check of each <destination> holding <sha> (the product's flow_close_check), with the tags <tags>
+# (space separated) when given; returns 1 when one fails.
 flow_closing() {
-  local sha="$1" tag="$2" dest bad=0 args=() out
+  local sha="$1" tags="$2" dest bad=0 args=() out tag
   shift 2
-  [ -z "$tag" ] || args=(--tag "$tag=$sha")
+  for tag in $tags; do args+=(--tag "$tag=$sha"); done
   for dest in "$@"; do
     out="$(flow_close_check "$root" "$dest" "$sha" ${args[@]+"${args[@]}"})" || bad=1
     printf '%s\n' "$out" | grep '^pending: ' || true
   done
   if [ "$bad" -eq 0 ]; then echo "closing check: passed"; else echo "closing check: failed"; fi
   return "$bad"
+}
+
+# The document proof of a production (git-flow part 2, BR-5, BR-6): the documents main gets from <sha> (the Markdown
+# files that differ from main, the root CHANGELOG.md among them), each in its place and with no reference from it or to
+# it broken: the product's workspace/scripts/flow-docs.py check. Dies, with nothing moved, on a finding.
+flow_prove_documents() {
+  local clone="$1" sha="$2" from out rc=0
+  from="$(git -C "$clone" rev-parse refs/remotes/origin/main)"
+  echo "documents: main ${from:0:12} to ${sha:0:12}: their place and references (workspace/scripts/flow-docs.py check)"
+  out="$(python3 -I "$root/workspace/scripts/flow-docs.py" check --repo "$clone" --from "$from" --to "$sha" 2>&1)" || rc=$?
+  printf '%s\n' "$out" | { grep -v '^document: ' || true; } | sed 's/^/  /'
+  [ "$rc" = 0 ] || die 1 "the documents of the production have findings (above); nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa (a new candidate of qa), then /caw-promote main again, on that candidate"
 }
 
 # Publishes a promotion clone (see usage).
@@ -344,16 +517,17 @@ promote_publish() {
   else
     rc="$(git -C "$clone" config --get caw.rc)"
     with_timeout 120 git -C "$clone" fetch -q --tags origin 2>/dev/null || die 1 "could not fetch the tags of origin; nothing moved"
-    now="$(newest_candidate "$clone")"
+    now="$(series_tag "$clone" refs/remotes/origin/qa "$MAINTENANCE_SERIES" rc)"
     [ "$now" = "$rc" ] || die 1 "the newest candidate of qa is ${now:-none}, not $rc: open the production again; nothing moved"
     [ "$(git -C "$clone" rev-parse "$sha^")" = "$start" ] && [ "$(git -C "$clone" rev-list --count "$start..$sha")" = 1 ] ||
       die 1 "the production is $rc plus its one version commit, nothing else; nothing moved"
     # A protected main: the pull request of the version commit (promote-main/<tag>); merged since, main is tagged on
     # the tip that holds its tree.
-    pr="$(flow_pr_branch promote-main "$tag")"
+    pr="$(flow_pr_branch promote-main "${tag%% *}")"
     merged="$(flow_pr_merged_tip main "$pr" "$sha")" || exit 1
     [ -n "$merged" ] || git -C "$clone" merge-base --is-ancestor refs/remotes/origin/main "$sha" ||
       die 1 "main is not in the candidate (no fast-forward); tell the owner; nothing moved"
+    [ -n "$merged" ] || flow_prove_documents "$clone" "$sha"
     [ -n "$merged" ] || [ "$(git -C "$clone" rev-parse refs/remotes/origin/qa)" != "$start" ] || specs+=("$sha:refs/heads/qa")
   fi
   flow_scan "$clone" "$sha"
@@ -368,7 +542,7 @@ promote_publish() {
     [ "$(flow_permanent_sha "$root" qa)" != "$sha" ] || moved+=" qa"
     flow_pr_leave "$root" "$pr" main
   fi
-  flow_log promoted "done" "tag=$tag sha=$sha" || true
+  flow_log promoted "done" "tag=${tag// /,} sha=$sha" || true
   echo "promotion done: $tag at ${sha:0:12} ($moved)"
   rc=0
   if [ "$target" = qa ]; then
@@ -381,12 +555,13 @@ promote_publish() {
   return "$rc"
 }
 
-# bugfix <work> --version: the version files of the fix prepared in its clone; bugfix <work> <tag>: its publication.
+# bugfix <work> --version: the version files of the fix prepared in its clone; bugfix <work> <tag>...: its publication.
 cmd_bugfix() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
-  [ $# -eq 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>"
+  [ $# -ge 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>..."
+  [ "$2" != --version ] || [ $# -eq 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>..."
   flow_libs
-  local clone branch kind dest
+  local clone branch kind dest work="$1"
   clone="$(clone_path "$1")"
   branch="$(clone_branch "$clone")"
   kind="$(flow type "$branch" 2>/dev/null)" || kind=""
@@ -394,51 +569,93 @@ cmd_bugfix() {
     fix-qa | fix-main) dest="${kind#fix-}" ;;
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
-  if [ "$2" = --version ]; then bugfix_version "$clone" "$dest"; else bugfix_publish "$1" "$clone" "$branch" "$dest" "$2"; fi
+  shift
+  if [ "$1" = --version ]; then bugfix_version "$clone" "$dest"; else bugfix_publish "$work" "$clone" "$branch" "$dest" "$*"; fi
 }
 
-# Prepares the version of a fix (see usage): qa, the next candidate of its cycle; main, the patch of its last version.
+# The patch tag of the newest final version of a series main holds: patch_tag <clone> <v|vm>; for a series with no
+# final tag on main yet, the patch of the newest final section of its changelog (the maintenance's CHANGELOG.md
+# continues its numbering, A-1 of git-flow part 2). Prints nothing when there is none.
+patch_tag() {
+  local clone="$1" series="$2" last version
+  last="$(series_tag "$clone" refs/remotes/origin/main "$series" final)"
+  if [ -n "$last" ]; then
+    version="${last#"$series"}"
+  elif [ "$series" = "$MAINTENANCE_SERIES" ]; then
+    version="$(flow_version parse --json "$clone/CHANGELOG.md" |
+      python3 -I -c 'import json, sys; print(next((s["version"] for s in json.load(sys.stdin) if s["kind"] == "final"), ""))')"
+  fi
+  [ -n "${version:-}" ] || return 0
+  echo "$series${version%.*}.$((${version##*.} + 1))"
+}
+
+# Prepares the version of a fix (see usage): qa, the next candidates of its cycle; main, the patches of the last
+# versions. The product's tag only when the fix changes workspace/ or install.sh; the maintenance's always, since the
+# root CHANGELOG.md records the fix (git-flow part 2, BR-11).
 bugfix_version() {
-  local clone="$1" dest="$2" next tag label last version today
+  local clone="$1" dest="$2" ptag="" mtag today file fork product=0
   today="$(date +%Y-%m-%d)"
   with_timeout 120 git -C "$clone" fetch -q --tags origin 2>/dev/null || die 1 "could not fetch the tags of origin"
-  if [ "$dest" = qa ]; then
-    next="$(flow_version next --repo "$clone" --changelog "$clone/workspace/CHANGELOG.md" 2>&1)" ||
-      die 1 "no version for the fix: ${next%%$'\n'*} (its entry goes under ## [Unreleased], ### Fixed)"
-    tag="$(printf '%s\n' "$next" | awk '$1 == "candidate" { print $2; exit }')"
-    label="${tag#v}"
-    flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$label" --date "$today" || die 1 "workspace/CHANGELOG.md could not take $label"
-    flow_rewrite "$clone" CHANGELOG.md to-rc --label "$label" --date "$today" ||
-      echo "attention: the root CHANGELOG.md did not take $label (above): write its section by hand"
-  else
-    last="$(newest_final "$clone" main)"
-    [ -n "$last" ] || die 1 "main holds no final version: nothing to fix there"
-    version="${last#v}"
-    version="${version%.*}.$((${version##*.} + 1))"
-    tag="v$version"
-    ! git -C "$clone" rev-parse -q --verify "refs/tags/$tag" >/dev/null || die 1 "$tag exists already: tell the owner"
-    local file
-    for file in workspace/CHANGELOG.md CHANGELOG.md; do
-      if ! flow_rewrite "$clone" "$file" to-rc --label "$version-rc.1" --date "$today" ||
-        ! flow_rewrite "$clone" "$file" to-final --version "$version" --date "$today"; then
-        [ "$file" = CHANGELOG.md ] || die 1 "workspace/CHANGELOG.md could not take $version (its entry goes under ## [Unreleased], ### Fixed)"
-        echo "attention: the root CHANGELOG.md did not take $version (above): write its section by hand"
-      fi
-    done
-    printf '%s\n' "$version" >"$clone/workspace/VERSION"
+  fetch_origin "$clone" || die 1 "could not fetch origin"
+  fork="$(git -C "$clone" merge-base "refs/remotes/origin/$dest" HEAD)" || die 1 "the fix does not share history with $dest"
+  # The product changed: a commit of the fix, or a file not committed yet, in workspace/ or install.sh.
+  if [ "$(changed_count "$clone" "$fork" HEAD "${PRODUCT_PATHS[@]}")" -gt 0 ] ||
+    [ -n "$(git -C "$clone" status --porcelain -- "${PRODUCT_PATHS[@]}")" ]; then
+    product=1
   fi
-  echo "version: $tag"
-  echo "next: the version commit \"chore(release): $tag\" in the clone (the hooks push it), then bash tests/caw-work.sh bugfix <work> $tag"
+  if [ "$dest" = qa ]; then
+    if [ "$product" = 1 ]; then
+      ptag="$(next_candidate "$clone" "$PRODUCT_SERIES" "$clone/workspace/CHANGELOG.md" 2>&1)" ||
+        die 1 "no product version for the fix: $ptag (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
+        die 1 "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
+      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" || die 1 "CHANGELOG.md could not record $ptag"
+    fi
+    mtag="$(next_candidate "$clone" "$MAINTENANCE_SERIES" "$clone/CHANGELOG.md" 2>&1)" ||
+      die 1 "no version for the fix: $mtag (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
+    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
+      die 1 "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
+  else
+    if [ "$product" = 1 ]; then
+      ptag="$(patch_tag "$clone" "$PRODUCT_SERIES")"
+      [ -n "$ptag" ] || die 1 "main holds no final product version: nothing to fix there"
+      ! git -C "$clone" rev-parse -q --verify "refs/tags/$ptag" >/dev/null || die 1 "$ptag exists already: tell the owner"
+      file="${ptag#"$PRODUCT_SERIES"}"
+      if ! flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" ||
+        ! flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "$file" --date "$today"; then
+        die 1 "workspace/CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
+      fi
+      printf '%s\n' "$file" >"$clone/workspace/VERSION"
+      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" || die 1 "CHANGELOG.md could not record $ptag"
+    fi
+    mtag="$(patch_tag "$clone" "$MAINTENANCE_SERIES")"
+    [ -n "$mtag" ] || die 1 "no final version of the maintenance on main nor in CHANGELOG.md: nothing to fix there"
+    ! git -C "$clone" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || die 1 "$mtag exists already: tell the owner"
+    file="${mtag#"$MAINTENANCE_SERIES"}"
+    if ! flow_rewrite "$clone" CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" ||
+      ! flow_rewrite "$clone" CHANGELOG.md to-final --version "$file" --date "$today"; then
+      die 1 "CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
+    fi
+  fi
+  git -C "$clone" config caw.tag "${ptag:+$ptag }$mtag"
+  [ -z "$ptag" ] || echo "version: $ptag, the product's"
+  [ -n "$ptag" ] || echo "version: no product version: the fix leaves workspace/ and install.sh as they are"
+  echo "version: $mtag, the maintenance's"
+  echo "next: the version commit \"chore(release): ${ptag:+$ptag }$mtag\" in the clone (the hooks push it), then bash tests/caw-work.sh bugfix <work> ${ptag:+$ptag }$mtag"
 }
 
 # Publishes a fix of qa or main (see usage).
 bugfix_publish() {
-  local work="$1" clone="$2" branch="$3" dest="$4" tag="$5" sha url rc=0 pr merged
-  case "$dest:$tag" in
-    qa:v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]* | main:v[0-9]*.[0-9]*.[0-9]*) ;;
-    *) die 2 "a fix of $dest publishes $([ "$dest" = qa ] && echo 'a candidate vX.Y.Z-rc.N' || echo 'a final vX.Y.Z'), not $tag" ;;
-  esac
-  [ "$dest" = qa ] || [[ "$tag" != *-rc* ]] || die 2 "a fix of main publishes a final vX.Y.Z, not $tag"
+  local work="$1" clone="$2" branch="$3" dest="$4" tag="$5" sha url rc=0 pr merged t
+  for t in $tag; do
+    case "$dest:$t" in
+      qa:v[0-9]*.[0-9]*.[0-9]*-rc.[0-9]* | qa:vm[0-9]*.[0-9]*.[0-9]*-rc.[0-9]* | main:v[0-9]*.[0-9]*.[0-9]* | main:vm[0-9]*.[0-9]*.[0-9]*) ;;
+      *) die 2 "a fix of $dest publishes $([ "$dest" = qa ] && echo 'candidates vX.Y.Z-rc.N, vmX.Y.Z-rc.N' || echo 'finals vX.Y.Z, vmX.Y.Z'), not $t" ;;
+    esac
+    [ "$dest" = qa ] || [[ "$t" != *-rc* ]] || die 2 "a fix of main publishes finals vX.Y.Z, vmX.Y.Z, not $t"
+  done
+  [ "$tag" = "$(git -C "$clone" config --get caw.tag || true)" ] ||
+    die 2 "the tags of this fix are the ones bugfix $work --version printed ($(git -C "$clone" config --get caw.tag || echo 'none yet')), not $tag"
   flow_require_order bugfix "$dest"
   flow_lock "$root" "$root" "bugfix-$dest" "$branch" || exit 1
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the fix clone has files not committed; nothing moved"
@@ -450,7 +667,7 @@ bugfix_publish() {
     die 1 "the fix is not pushed as it is here: bash tests/caw-work.sh push $work, then this again; nothing moved"
   # A protected destination: the pull request of the version commit (bugfix-<qa|main>/<tag>); merged since, the
   # destination is tagged on the tip that holds its tree.
-  pr="$(flow_pr_branch "bugfix-$dest" "$tag")"
+  pr="$(flow_pr_branch "bugfix-$dest" "${tag%% *}")"
   merged="$(flow_pr_merged_tip "$dest" "$pr" "$sha")" || exit 1
   if [ -z "$merged" ]; then
     flow_require_own_commits "$root" "$clone" "$branch" "$dest" || exit 1
@@ -461,7 +678,7 @@ bugfix_publish() {
   flow_take_to_root "$clone" "$sha"
   flow_publish_or_pr "${merged:-$sha}" "$tag" "$dest" "$pr" "Fix $tag"
   sha="${merged:-$sha}"
-  flow_log published "done" "tag=$tag sha=$sha" || true
+  flow_log published "done" "tag=${tag// /,} sha=$sha" || true
   url="$(git -C "$clone" remote get-url origin)"
   delete_remote_branch "$url" "$branch"
   flow_pr_leave "$root" "$pr" "$dest"
@@ -522,7 +739,8 @@ cmd_down() {
 down_slug() {
   local origin="$1" kind="$2" slug
   if [ "$kind" = promote-main ]; then
-    slug="close-$(git -C "$origin" config --get caw.tag | tr '.' '-')"
+    slug="$(git -C "$origin" config --get caw.tag)"
+    slug="close-$(printf '%s\n' "${slug%% *}" | tr '.' '-')"
     printf '%s\n' "${slug//v/}"
   else
     slug="$(clone_branch "$origin")"

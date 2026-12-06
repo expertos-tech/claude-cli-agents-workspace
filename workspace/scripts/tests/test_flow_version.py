@@ -466,6 +466,74 @@ class TestToFinal(unittest.TestCase):
             fv.to_final(CHANGELOG, '1.3.0', '20-12-2026')
 
 
+class TestSeries(unittest.TestCase):
+    """Independent tag series in one repository (git-flow part 2, BR-10): vX.Y.Z and vmX.Y.Z."""
+
+    TAGS = ('v0.1.0', 'v0.2.0-rc.1', 'vm0.5.0', 'vm0.6.0-rc.3')
+
+    def test_a_series_reads_only_its_prefix(self):
+        """--prefix v ignores the vm tags, and vm the v tags, though a vm version is the highest."""
+        product, maintenance = fv.tag_format(self.TAGS, VERSIONS, 'v'), fv.tag_format(self.TAGS, VERSIONS, 'vm')
+        self.assertEqual(
+            (product.prefix, product.last(False).name, product.last(True).name), ('v', 'v0.1.0', 'v0.2.0-rc.1')
+        )
+        self.assertEqual((maintenance.prefix, maintenance.last(False).name), ('vm', 'vm0.5.0'))
+        self.assertEqual(fv.propose(CHANGELOG, product)['candidate_tag'], 'v0.2.0-rc.2')
+        self.assertEqual(fv.propose(CHANGELOG, maintenance)['candidate_tag'], 'vm0.6.0-rc.4')
+        self.assertEqual(fmt(*self.TAGS).prefix, 'vm')
+
+    def test_a_series_with_no_tag_yet_continues_the_changelog(self):
+        """A-1 of git-flow part 2: no vm tag, the newest final section of the changelog is the base, never a v tag."""
+        found = fv.tag_format(('v1.2.0', 'v1.3.0-rc.1'), VERSIONS, 'vm')
+        self.assertEqual((found.source, found.prefix, found.marker), ('defaults', 'vm', '-rc.'))
+        data = fv.propose(CHANGELOG, found)
+        self.assertEqual((data['candidate_tag'], data['candidate_label']), ('vm1.3.0-rc.1', '1.3.0-rc.1'))
+
+
+class TestEntry(unittest.TestCase):
+    """An entry added to a section of a changelog (the publication of the product in the root changelog)."""
+
+    def test_last_in_its_category_of_unreleased(self):
+        """After the items of the category, the continuation line of the last one included; again: unchanged."""
+        text, note = fv.add_entry(CHANGELOG, 'Added', 'Product v1.3.0 published.')
+        self.assertIn('### Added\n\n- Export of invoices\n  as CSV.\n- Product v1.3.0 published.\n\n## [1.2.0]', text)
+        self.assertIn('under ### Added of [Unreleased]', note)
+        again, note = fv.add_entry(text, 'Added', 'Product v1.3.0 published.')
+        self.assertEqual(again, text)
+        self.assertIn('already done', note)
+
+    def test_a_new_category_first_in_the_section(self):
+        """No such category: added first, with its blank lines; an Unreleased with no body too."""
+        text, _ = fv.add_entry(CHANGELOG, 'Product', 'P.')
+        self.assertIn('## [Unreleased]\n\n### Product\n\n- P.\n\n### Fixed\n', text)
+        bare = '# C\n\n## [Unreleased]\n## [1.0.0] - 2026-01-01\n\n- x\n'
+        self.assertEqual(
+            fv.add_entry(bare, 'Product', 'P.')[0],
+            '# C\n\n## [Unreleased]\n\n### Product\n\n- P.\n\n## [1.0.0] - 2026-01-01\n\n- x\n',
+        )
+        empty = '# C\n\n## [Unreleased]\n\n### Product\n\n## [1.0.0] - 2026-01-01\n'
+        self.assertIn('### Product\n\n- P.\n\n## [1.0.0]', fv.add_entry(empty, 'Product', 'P.')[0])
+
+    def test_a_released_section_and_a_missing_unreleased(self):
+        """--section: the section of that label; none: refused; no Unreleased: added on top first."""
+        text, _ = fv.add_entry(CHANGELOG, 'Added', 'Released.', '1.2.0')
+        self.assertTrue(text.endswith('- Invoices.\n- Released.\n'))
+        with self.assertRaises(fv.Refused):
+            fv.add_entry(CHANGELOG, 'Added', 'x', '9.9.9')
+        text, _ = fv.add_entry('# C\n\n## [1.0.0] - 2026-01-01\n\n- x\n', 'Fixed', 'y')
+        self.assertEqual(text, '# C\n\n## [Unreleased]\n\n### Fixed\n\n- y\n\n## [1.0.0] - 2026-01-01\n\n- x\n')
+
+    def test_crlf_kept_and_bad_input(self):
+        """CRLF and a BOM kept; an entry or category of more than one line, or empty: usage."""
+        raw = ('﻿' + CHANGELOG).replace('\n', '\r\n')
+        text, _ = fv.add_entry(raw, 'Fixed', 'Z.')
+        self.assertTrue(text.startswith('﻿'))
+        self.assertIn('- The total of an invoice.\r\n- Z.\r\n', text)
+        for category, entry in (('Fixed', 'a\nb'), ('Fixed', ' '), ('', 'a'), ('A\nB', 'a')):
+            with self.assertRaises(fv.Usage):
+                fv.add_entry(CHANGELOG, category, entry)
+
+
 class FakeReader:
     """The reads of Reader, answered from refs, ancestry and counts given."""
 
@@ -576,6 +644,21 @@ class TestCommandLine(unittest.TestCase):
         self.assertIn('"candidate_tag": "v1.3.0-rc.1"', first[1])
         code, out, _ = run('next', '--tags-file', self.tags, '--changelog', self.changelog)
         self.assertIn('candidate v1.3.0-rc.1 (section [1.3.0-rc.1], new cycle)', out)
+
+    def test_a_series_and_an_entry_on_the_command_line(self):
+        """--prefix of tags and next; entry prints the text and says what it did, a missing section exits 1."""
+        Path(self.tags).write_text('v1.2.0\nvm2.0.0\nvm2.1.0-rc.1\n', encoding='utf-8')
+        self.assertIn('last_final: vm2.0.0', run('tags', '--prefix', 'vm', '--tags-file', self.tags)[1])
+        out = run('next', '--prefix', 'v', '--tags-file', self.tags, '--changelog', self.changelog)[1]
+        self.assertIn('candidate v1.3.0-rc.1', out)
+        out = run('next', '--prefix', 'vm', '--tags-file', self.tags, '--changelog', self.changelog)[1]
+        self.assertIn('candidate vm2.1.0-rc.2', out)
+        code, out, err = run('entry', '--category', 'Product', '--text', 'P.', self.changelog)
+        self.assertEqual(code, 0)
+        self.assertIn('### Product\n\n- P.\n', out)
+        self.assertIn('entry added', err)
+        self.assertEqual(run('entry', '--category', 'P', '--text', 'x', '--section', '9.0.0', self.changelog)[0], 1)
+        self.assertEqual(run('entry', '--category', 'P', self.changelog)[0], 2)
 
     def test_transformations_print_the_text(self):
         """to-rc and to-final print the new text and say what they did; nothing to release exits 1."""
