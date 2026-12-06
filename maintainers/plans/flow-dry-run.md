@@ -1,6 +1,6 @@
 # `--dry-run` nos comandos do fluxo, sempre antes do comando real
 
-Status: ready. Criticality: high.
+Status: dropped (2026-12-06): the owner had asked for something else. Criticality: high.
 
 ## Contexto
 
