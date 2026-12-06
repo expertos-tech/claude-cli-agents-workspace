@@ -6,8 +6,8 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**State:** ready. Size: feature. Source: the warnings board of `git-flow` (W-6, the owner's answer `request`,
-2026-12-06). Depends on: `git-flow` merged into `developer` (required: it creates the facade, the flow guard, the
+**State:** ready. Size: feature. Source: the warnings board of `git-flow` (W-6 and W-20, the owner's answer
+`request` to each, 2026-12-06). Depends on: `git-flow` merged into `developer` (required: it creates the facade, the flow guard, the
 session test and the flow scripts this hook relies on).
 
 ## 1. Objective
@@ -17,6 +17,12 @@ The repositories of `projects/` have no git hooks today: inside a Claude Code se
 a git that does not go through it (called by its full path, such as `/usr/bin/git`, or from a command a script builds
 at run time) is not judged. Each of those repositories gets a pre-push hook that judges a push by where it goes, so a
 session that bypasses the facade still cannot move a permanent branch or a tag.
+
+The hooks themselves can also be turned off from outside their repository (W-20): the facade judges a `git config`
+that writes core.hooksPath, hook.*, include.* or includeIf.* only in the repository the command runs in, and in the
+global and system configuration; a `git config --file` that names another repository's `.git/config` (from the root,
+`git config --file tmp/work/<work>/<clone>/.git/config core.hooksPath /tmp/x`) is not judged, and the write hook
+(`workspace/scripts/guard-write.sh`) refuses only the editing tools' writes inside a `.git` folder, not that command.
 
 ## 3. Business rules
 
@@ -36,6 +42,10 @@ session that bypasses the facade still cannot move a permanent branch or a tag.
   repository whose own setup would keep the workspace's hook from running (a hooks path of its own, a hooks manager) is
   named at the session start, with nothing changed in it.
 - BR-7: The session cannot change, move or remove the hook, as it cannot those of the clones of `tmp/work/`.
+- BR-8: A session's write of core.hooksPath, hook.*, include.* or includeIf.* (or an edit of the whole file) into the
+  configuration file of any repository the facade judges (a clone of `tmp/work/`, a repository of `projects/`) is
+  refused, whatever the working folder and however the file is named (`--file`, `-f`, a relative path, a link); a read
+  of it still runs (W-20).
 
 ## 4. Acceptance criteria
 
@@ -49,6 +59,10 @@ session that bypasses the facade still cannot move a permanent branch or a tag.
   the session start and the project's hook still runs; given one with a hooks path of its own, then it is named and
   unchanged.
 - AC-5: Given a session line that writes, moves or deletes the hook, then it is refused.
+- AC-6: Given a session at the workspace root, when it runs `git config --file <clone>/.git/config core.hooksPath
+  /tmp/x`, and the same with hook.*, include.* and includeIf.* keys, for a clone of `tmp/work/` and a repository of
+  `projects/`, through the facade or the write hook, then each is refused, the file is unchanged and the
+  clone's hooks still run; a `git config --file <clone>/.git/config --get core.hooksPath` runs.
 
 ## 7. Out of scope
 
@@ -61,7 +75,7 @@ session that bypasses the facade still cannot move a permanent branch or a tag.
 
 | Step | Profile | Effort | Why |
 | --- | --- | --- | --- |
-| The hook, its recognition of the session and of the flow's scripts, its install in every repository of `projects/` and its protection | developer, qa to prove | high | a hook and a protection |
+| The hook, its recognition of the session and of the flow's scripts, its install in every repository of `projects/`, its protection and the refusal of a hooks setting written into another repository's configuration file | developer, qa to prove | high | a hook and a protection |
 
 The subagents of each step run with the step's effort, passed in the call.
 
@@ -71,4 +85,4 @@ The subagents of each step run with the step's effort, passed in the call.
   facade still judges it meanwhile, and the start is where the workspace already prepares the session.
 - Open: whether the hook joins the mandatory core. Decided: yes, as the other pieces of the flow (E-8 of `git-flow`).
   Reason: a protection that a configuration could turn off would not close W-6.
-- Open: acceptance criteria. Decided: AC-1 to AC-5, derived from the BRs. Reason: the warning brings the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the warnings bring the rules.
