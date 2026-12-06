@@ -425,5 +425,74 @@ The subagents of each step run with the step's effort, passed in the call.
 ## Continues in part 2 — 2026-12-06
 
 Stages 1 to 8 and the final warnings board are done on `feat/git-flow`. Before it enters `developer`, the owner added
-part 2: `maintainers/requests/doing/git-flow-2.md` (the proof of each step, the fix route of a promotion, the
+part 2: `maintainers/requests/qa/git-flow-2.md` (the proof of each step, the fix route of a promotion, the
 maintenance tags, a full end-to-end run). Both enter `developer` together by one `/caw-merge`, after part 2.
+
+---
+
+## Execution — 2026-12-06, merged into developer at the sha of this merge, together with `git-flow-2`
+
+### Done, by stage
+
+1. The execution plan (`maintainers/plans/git-flow.md` "Plano de execução"), approved with A-1 to A-12 and W-3; the
+   owner's decisions E-1 to E-8.
+2. 2a (59b67bc): the source of truth `workspace/scripts/git-flow.json` and `git-flow.py`; the creation, commit and push
+   locks. 2b (99880dc; fixes bebab8c, 5168736, a551f52): the git facade, the flow guard `guard_flow.py`, the write hook
+   `guard-write.sh`, the session test.
+3. 3 (d8d5cf7; fixes 47257a0, 5168736): `/merge` with no parameter, the destination by branch type, the merge lock by
+   sha and by content, the repository lock and log, the work branch deleted, the closing check.
+4. 4a (800b6f9; fixes 71761cc, 801b918): `flow-projects.py`, `flow-deps.py`, `flow-version.py` (at most a minor, a
+   major only on the human's request). 4b (76bddbd): `/promote qa`. 4c (54aa852): `/promote main`, the first
+   production, the proportional proof, the cycle close.
+5. 5 (06810da): `/bugfix qa|main`, the way down in a chain; the hotfix commands removed.
+6. 6 (ffd837a): the adoption of `qa`, migration 0.2.0; rules, skills, `AGENTS.md`, docs, decision record
+   `0006-git-flow.md`.
+7. 7 (effe8a1): POCs and tools of `custom/` as repositories of their own (`custom-repos.sh`).
+8. 8 (592687b, 2684692): the root guard, facade and order hook; `/caw-merge` with no parameter, `/caw-promote`,
+   `/caw-bugfix`; `/caw-merge --main` removed; `release-main-sha-check` incorporated (E-1).
+9. The final warnings board of part 1 (72f5878, a1656dd, 749db6d), then part 2 (`git-flow-2`) in the same branch.
+
+### Decisions taken while running
+
+- E-1 to E-8 and the warnings boards of stages 2b, 3 and 4a and of the final run: in the plan, "Decisões do dono", and
+  in `git-flow-2` "The final warnings board of part 1". E-4 became option (2) (W-1 of 2b/3/4a): no human release inside
+  Claude Code, `!` included; `GIT_GATE_OVERRIDE` is read nowhere.
+- E-5/E-6: `/promote` only fast-forwards, tags and pushes; no deploy branch (the assumed decision on its name falls).
+
+### Deviations
+
+- AC-3 and AC-4: the `!` and `GIT_GATE_OVERRIDE=human` paths no longer exist (E-4 option (2)); a human operation runs
+  in a terminal outside Claude Code, proven by step 7d of run 3.
+- AC-5 and AC-7: no deploy branch (E-5/E-6); the tag names the fixed commit instead.
+
+### Acceptance criteria
+
+The end-to-end runs: `tmp/test-install/20261205-git-flow-e2e/git-flow-e2e-3.md` (run 3, on 72f5878, 12 steps PASS)
+and the run of `git-flow-2` (on 3297b5d, the same 12 steps PASS); both git-ignored.
+
+- AC-1: proven, run 3 step 2; `test_merge_an_ordinary_branch_moves_only_developer`.
+- AC-2: proven by the merge and content groups of the git-flow suite and `test_git_flow.py`; run 3 steps 2 and 7c.
+- AC-3: proven, run 3 steps 7a-7d and 8 (Deviations).
+- AC-4: proven by `test_guard_facade_holds_a_session_command_with_the_old_release` and the guard tests (Deviations).
+- AC-5: proven, run 3 step 3 (Deviations).
+- AC-6: proven, run 3 step 4; `test_promote_qa_twice_in_one_cycle`.
+- AC-7: proven, run 3 step 5; the reuse of a proof of another cycle fixed by `git-flow-2` W-14 (Deviations).
+- AC-8: proven, run 3 steps 6 and 10; the bugfix group.
+- AC-9: proven by the `resumes_after_each_step` scenarios of promote, production and bugfix, and the adoption group.
+- AC-10: proven by the closing check scenarios of the merge group; every step of run 3.
+- AC-11: proven, run 3 step 1; the adoption group.
+- AC-12: proven by `test_production_joins_a_main_ahead_of_the_candidate`.
+- AC-13: proven, run 3 step 11; `custom-repos.sh` tests.
+- AC-14: proven: the old forms remain only in history (the decision record) and in the tests that refuse them.
+- AC-15: proven: every run used local bare remotes and a fake publisher.
+- AC-16: proven by `test_promote_qa_two_projects_and_an_unchanged_sdk` and `test_promote_qa_stops_on_pending_work`.
+- AC-17: proven, run 3 steps 1 to 5; `test_production_moves_the_requests_to_done_and_pushes_them`.
+
+### Checks
+
+- The stages' own tests, an independent `qa` per stage, three end-to-end runs; the suite and the review of this merge
+  in the Execution block of `git-flow-2`.
+
+### Left
+
+- The adoption of `qa` on this repository (`docs/releases.md`), by the owner outside Claude Code.

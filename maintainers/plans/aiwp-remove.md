@@ -182,7 +182,7 @@ Decisões do owner sobre a análise (2026-12-06):
 6. Este plano é só funcional (decidido pelo owner, 2026-12-05). Ao escrever o `aiwp-remove-v2.md`, o
    `/caw-new-request` leva em conta o fluxo novo que está em execução ou a caminho, para que o request nasça no
    formato, no lugar e no ciclo de vida desse fluxo, e não no de hoje:
-   - o git flow `developer → qa → main` (`maintainers/requests/doing/git-flow.md`, desenho em
+   - o git flow `developer → qa → main` (`maintainers/requests/qa/git-flow.md`, desenho em
      `maintainers/plans/git-flow.md`), em execução;
    - o fluxo de planos e requests: escritos num branch de trabalho e levados pelo merge como qualquer tarefa
      (`maintainers/requests/plans-and-requests-branch.md`, desenho em

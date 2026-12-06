@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**State:** ready. **Origin:** `maintainers/requests/doing/git-flow.md` (part 1), design `maintainers/plans/git-flow.md`.
+**State:** ready. **Origin:** `maintainers/requests/qa/git-flow.md` (part 1), design `maintainers/plans/git-flow.md`.
 **Where it runs:** the same work clone and branch as part 1 (`tmp/work/2026-12-04-git-flow`, `feat/git-flow`); part 1
 and part 2 enter `developer` together, by one `/caw-merge`, only after part 2 is done. Source: the owner, 2026-12-06.
 
@@ -191,3 +191,72 @@ The commits of `origin/developer..feat/git-flow` (40 when this was written), in 
 2. Stage 4: the end-to-end run of BR-13, its fixes and the warnings board.
 3. `/caw-merge`, typed by the owner: the suite of the difference and the review; then the adoption of `qa` on this
    repository (`docs/releases.md`), run by the owner outside Claude Code.
+
+---
+
+## Execution — 2026-12-06, merged into developer at the sha of this merge, together with `git-flow`
+
+### Done, by stage
+
+1. Rules text (e6adb64, effort medium): BR-1, BR-2, BR-3, BR-7 to BR-9 in `workspace/rules/review.md`, `quality.md`,
+   the developer profile, `/promote`, `/bugfix`, `.claude/rules/process.md`, `.claude/rules/review.md`, the `caw-*`
+   layers, `CLAUDE.md`, `docs/maintenance.md`.
+2. Product (5c12bce, high): the `difference:` line of `/promote qa` (BR-3); the plan of the proof of `/promote main`
+   (BR-4); `flow-docs.py`, the document proof (BR-5); the conflict question of the review (AC-4); nothing moves and the
+   fix route named (BR-7, BR-8).
+3. Maintenance (3297b5d, high): `vmX.Y.Z` beside `vX.Y.Z` with their own rc counters (`flow-version.py --prefix`),
+   both in one atomic push, the root changelog's own version, the maintenance promoted alone, `check.sh --part`
+   (BR-6, BR-10 to BR-12).
+4. The end-to-end run of BR-13 (on 3297b5d), its BLOCKER F-1 fixed (381ab40: the git facade looped with a git wrapper
+   before it on PATH), and the warnings fixed (86b7087, d7d2f79, ae30f8e).
+
+### Decisions taken while running
+
+- The owner's decisions on the warnings board (2026-12-06): W-1 accept (the validation matches the exact code `qa`
+  receives; evidence still valid is not repeated); W-2 accept (a WARNING needs the human's decision, a BLOCKER stops
+  with no option to skip it); W-3, W-4 accept; W-5 fix (the workspace's documentation standard for the product and the
+  maintenance; a project's own conventions respected, never the workspace's imposed); W-6 fix (no block for
+  pre-existing documentation debt unrelated to the promotion); W-7 accept; W-8 accept (coverage measured by the gate
+  of `/caw-merge`, never recorded as approved before); W-9 fix (the same document rule for the root documents); W-10
+  fix (only demonstrated misclassifications, through the existing mechanism); W-11 accept (untracked files never
+  removed or committed automatically); W-12 fix (all refs atomically or none, no fallback); W-13 accept; W-14 fix (no
+  evidence from another production cycle; a changed dependency invalidates its dependents); W-15 fix (passed, failed
+  and untested strictly apart); W-16 accept. W-12, W-14 and W-15: violations of the business rules.
+- W-15: `--untested` stays allowed, declared again at each run, for a repository with no suite; it is never counted as
+  passed, and a repository due a proof with neither `--test` nor `--untested` stops the promotion.
+- W-12: a refused atomic push while the destination is behind takes the pull-request route with nothing published;
+  the tags go together after its merge.
+
+### Deviations
+
+- None from the business rules. Item outside the warnings, from W-6 and W-9: `/promote main` passes `--verbose` to the
+  markdownlint run, and the broken tables of `maintainers/plans/git-flow.md` were escaped.
+
+### Acceptance criteria
+
+Record of the run: `tmp/test-install/20261206-git-flow-2-e2e/git-flow-2-e2e.md` (git-ignored).
+
+- AC-1: proven by a search: no rule, skill, agent or `CLAUDE.md` says a stage closes with the suite or runs
+  `check.sh` at each change.
+- AC-2: proven, run P2-5; the promote skill.
+- AC-3: proven, run P2-5 (a renamed document with a link to it, an orphan page, a markdownlint finding: `main` not
+  moved); `test_production_proves_the_documents`, `test_production_documents_judge_only_what_the_promotion_wrote`.
+- AC-4: proven by reading `workspace/rules/review.md` (the fourth question of `/promote main`).
+- AC-5: proven, runs P2-2 to P2-6.
+- AC-6: proven, runs M-2, M-4, M-7, M-11; `test_promote_the_maintenance_alone`, `test_promote_qa`,
+  `test_install_never_takes_a_maintenance_tag`.
+- AC-7: proven, runs M-6 and M-10 (the plan and its command); the full suites of `/caw-promote main` were not run in
+  the run (cost), `test_promote_main_of_a_product_change`.
+- AC-8: proven: the run passed, F-1 fixed after it and proven by `test-check-workspace.sh` 833/0 inside a session.
+
+### Checks
+
+- Stages: the tests of their difference. After the fixes: `test-caw-work.sh` 74/74, git-flow groups promote 12,
+  production 12, bugfix 10, merge 8, `aiwp-gate` 52/52, `test-check-workspace.sh` 833/0 with and without the facade,
+  `test-caw-guard.sh`, unit tests of `flow-docs`, `flow-production`, `flow-version`; shellcheck and ruff.
+- The suite and the review of this merge: below the warnings of the merge, in the summary of `/caw-merge`.
+
+### Left
+
+- The adoption of `qa` on this repository (`docs/releases.md`), by the owner outside Claude Code; then the first
+  `/caw-promote qa`.

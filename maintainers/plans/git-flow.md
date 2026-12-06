@@ -1,6 +1,6 @@
 # Git flow developer → qa → main, no workspace e no produto
 
-Status: request: maintainers/requests/git-flow.md (2026-12-04). Criticality: high.
+Status: built: maintainers/requests/qa/git-flow.md and maintainers/requests/qa/git-flow-2.md (qa, 2026-12-06). Criticality: high.
 
 ## Contexto
 
@@ -372,7 +372,7 @@ Opção C, numa entrega só, com a facade dentro (resposta 14). O pedido é `mai
 
 ## Plano de execução
 
-Etapa 1 do pedido `maintainers/requests/doing/git-flow.md` (2026-12-04), escrito sobre o código do clone
+Etapa 1 do pedido `maintainers/requests/qa/git-flow.md` (2026-12-04), escrito sobre o código do clone
 `tmp/work/2026-12-04-git-flow/`. O pedido é a lei: o que este plano propõe diferente dele está em "Divergências
 (avisos)", no fim, e só vale se o dono aceitar. Nenhum código mudou nesta etapa. Cada afirmação sobre o código de hoje
 cita `caminho:linha` lido; as contagens de consumidores vêm de uma busca (Grep) no clone.

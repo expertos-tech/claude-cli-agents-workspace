@@ -45,7 +45,7 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    first real test of `aiwp update` from the first version in production, then `measure-quality-indicators` (both change
    `measure.py`); `merge-queue` (it also changes `/caw-merge`: after the release fixes of round 0; `profiles`, which
    changes the same skills, is already in qa); `test-the-difference`, after `profiles` (both change the agents and
-   `quality.md`); `git-flow` is in progress (it changes `/merge`, `/caw-merge`, the promotions and their proof).
+   `quality.md`); `git-flow` is in qa (it changes `/merge`, `/caw-merge`, the promotions and their proof).
    `index-json-part-1` to `-part-5` run in one clone from now, by the owner's exception, and enter `developer` only
    after `git-flow`.
 2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
@@ -63,8 +63,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at the end, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
-| 1 | `git-flow.md` | doing | Last of round 1, after `release-main-sha-check`, `merge-queue` and `test-the-difference` (it changes `/merge`, `/caw-merge`, the release and its proof): the git flow `developer → qa → main` here and in the product, `/merge` with no parameter, `/promote`, `/bugfix`, facade, guard and hooks from one source of truth; absorbs `merge-main-all-projects` and `qa-validation-on-developer`, now in `done/`; design: `plans/git-flow.md` (effort high) |
-| 1 | `git-flow-2.md` | doing | Part 2 of `git-flow`, same clone and branch, merged with it by one `/caw-merge`: the tests of a work session (only the new, the changed and their callers), of `/promote qa` (the difference, once) and of `/promote main` (the only full proof, only of what is published, documents included); a finding of `/promote qa` fixed by `fix/` + `/merge`, of `/promote main` by `/bugfix qa`; the maintenance tags `vmX.Y.Z` beside the product's `vX.Y.Z`; a full end-to-end run before the final warnings board (this request only); effort high |
 | 1 | `split-guard-flow.md` | pending | After `git-flow`: `guard_flow.py` split by responsibility, behavior unchanged; source: the warnings board of `git-flow` (W-8); effort high |
 | 1 | `projects-pre-push.md` | pending | After `git-flow`: a pre-push hook in every repository of `projects/` that refuses a session's push to `developer`, `qa`, `main` or a tag even when git bypasses the facade; the flow's scripts and the human outside Claude Code still push; a hooks setting written by `git config --file` into another repository's configuration refused from any folder; source: the warnings board of `git-flow` (W-6, W-20); effort high |
 | 1 | `promote-blocker-check.md` | pending | After `git-flow`: a machine-readable record of BLOCKERs and acceptance criteria in the Execution block, written by `/merge`, and a script check that stops `/promote` and `/bugfix` on an open one (BR-36); source: the warnings board of `git-flow` (W-14); effort high |
@@ -104,6 +102,8 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/git-flow.md` | this merge, with `git-flow-2` | All proven: AC-1 to AC-17 by three end-to-end runs and the git-flow suite; AC-3, AC-4, AC-5 and AC-7 with the deviations of E-4 and E-5/E-6 (no human release in a session, no deploy branch) |
+| `qa/git-flow-2.md` | this merge, with `git-flow` | All proven: AC-1 and AC-4 by reading, AC-2, AC-3, AC-5 to AC-8 by the end-to-end run of BR-13 and the suites; the full suites of `/caw-promote main` not run in it (cost) |
 | `qa/ask-question-format.md` | this merge | All proven: AC-1 to AC-3 in sessions of a test installation (AC-2 on a pty), AC-4 by `test-install.sh`, AC-5 to AC-7 by unit and scenario tests; the global install on this machine pending, by the owner |
 | `qa/session-names.md` | this merge | AC-1, AC-3 to AC-8 proven by scenario tests, AC-1, AC-3 and AC-4 also in real headless sessions of a test installation (with a fork and two sessions started together); AC-2 (`/clear`) by its scenario only |
 | `qa/attempts-counter.md` | this merge | All proven by the suites: AC-1 to AC-3 by `attempts`, AC-4 and AC-5 by the close tests of `aiwp-cmds` and `caw-work` |
