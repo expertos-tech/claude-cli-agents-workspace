@@ -86,7 +86,11 @@ class NoChoiceTests(Scenario):
         out = self.hook('context', {'session_id': 's', 'source': 'startup'})
         text = out['hookSpecificOutput']['additionalContext']
         self.assertEqual(out['hookSpecificOutput']['hookEventName'], 'SessionStart')
-        self.assertIn('before anything else', text)
+        self.assertIn(
+            'right after the preferred-language question of tests/caw-language.py when that one is asked, otherwise '
+            'first, before anything else',
+            text,
+        )
         self.assertIn('- Root:', text)
         self.assertIn('- Global:', text)
         self.assertIn('set root', text)
@@ -235,6 +239,20 @@ class GlobalTests(Scenario):
         (self.config / 'hooks' / 'ask-question-format.py').unlink()
         out = self.hook('context', {'session_id': 's', 'source': 'resume'})
         self.assertIn('is missing', out['hookSpecificOutput']['additionalContext'])
+
+    def test_global_root_says_when_the_copy_is_outdated(self):
+        self.run_script('set', 'global')
+        copy = self.config / 'hooks' / 'ask-question-format.py'
+        self.assertEqual(copy.read_bytes(), PRODUCT.read_bytes())
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'startup'}))
+        copy.write_bytes(PRODUCT.read_bytes() + b'# an older version\n')
+        out = self.hook('context', {'session_id': 's', 'source': 'resume'})
+        text = out['hookSpecificOutput']['additionalContext']
+        self.assertIn('the global copy is outdated', text)
+        self.assertIn('set global` updates it', text)
+        self.assertIsNone(self.hook('remind', {'session_id': 's', 'prompt': 'hi'}))
+        self.assertEqual(self.run_script('set', 'global').returncode, 0)
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'clear'}))
 
     def test_both_scopes_each_moment_once(self):
         self.run_script('set', 'global')

@@ -21,8 +21,11 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   sessions started here and in its work clones) or global (your user settings, `~/.claude/settings.json` and a copy
   in `~/.claude/hooks/`: every Claude Code session of the machine). The answer is kept in the git-ignored
   `.claude/ask-question-format.local`; `python3 -I -B tests/caw-ask-question-format.py show` prints it, and
-  `... set root` or `... set global` changes it. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`;
-  exercise hooks in a test installation (`/caw-test-install`).
+  `... set root` or `... set global` changes it. That question comes right after the preferred-language question
+  when that one is asked. With `global`, a session start says so when the copy in `~/.claude/hooks/` is missing or
+  differs from `workspace/scripts/ask-question-format.py` (outdated); `... set global` updates it. Never run
+  `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test installation
+  (`/caw-test-install`).
 
 ## The process
 

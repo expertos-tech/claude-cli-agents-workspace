@@ -13,9 +13,11 @@ the main root's):
 
 Usage:
   python3 -I -B tests/caw-ask-question-format.py context|remind|check   the hook (JSON on stdin), registered in
-        .claude/settings.json: with no choice recorded, `context` tells the session to ask the maintainer first, in
-        the decision format; with `root`, each mode runs the product hook; with `global`, nothing (the user settings'
-        copy acts), but `context` says so when that copy is missing.
+        .claude/settings.json: with no choice recorded, `context` tells the session to ask the maintainer first (right
+        after the preferred-language question of tests/caw-language.py when that one is asked), in the decision
+        format; with `root`, each mode runs the product hook; with `global`, nothing (the user settings' copy acts),
+        but `context` says so when that copy is missing or differs from workspace/scripts/ask-question-format.py of
+        the main root (outdated).
   python3 -I -B tests/caw-ask-question-format.py set root|global   records the choice; `global` installs first and
         records only when the install worked.
   python3 -I -B tests/caw-ask-question-format.py show   prints the choice and where it is recorded.
@@ -52,9 +54,10 @@ REGISTRATIONS = [
 MAX_READ = 1_000_000
 
 ASK = """Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone has not chosen where the \
-decision format is installed. In your first reply, before anything else, even before the task the maintainer asked \
-for, ask it with AskUserQuestion, in the decision format below and in the maintainer's preferred language, with two \
-options:
+decision format is installed. In your first reply, ask it right after the preferred-language question of \
+tests/caw-language.py when that one is asked, otherwise first, before anything else, even before the task the \
+maintainer asked for: ask it with AskUserQuestion, in the decision format below and in the maintainer's preferred \
+language, with two options:
 - Root: only at this repository root; sessions started here and in its work clones get the format, and nothing \
 outside the repository changes.
 - Global: in the user settings of this machine (a copy of workspace/scripts/ask-question-format.py in \
@@ -70,6 +73,12 @@ GLOBAL_MISSING = (
     'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} is '
     'missing, so no session gets the format. Tell the maintainer in one line; '
     '`python3 -I -B tests/caw-ask-question-format.py set global` installs it again.'
+)
+
+GLOBAL_OUTDATED = (
+    'Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone chose `global`, but {hook} '
+    'differs from {product}, so the global copy is outdated. Tell the maintainer in one line; '
+    '`python3 -I -B tests/caw-ask-question-format.py set global` updates it.'
 )
 
 
@@ -169,6 +178,16 @@ def run_hook(mode, root, environ):
     hook = os.path.join(config, 'hooks', HOOK_NAME) if config else '~/.claude/hooks/' + HOOK_NAME
     if not config or not os.path.isfile(hook):
         emit_context(GLOBAL_MISSING.format(hook=hook))
+        return
+    product = os.path.join(main_root(root), PRODUCT_HOOK)
+    if read_bytes(hook) != read_bytes(product):
+        emit_context(GLOBAL_OUTDATED.format(hook=hook, product=product))
+
+
+def read_bytes(path):
+    """The content of <path> as bytes, at most MAX_READ * 10 of them."""
+    with open(path, 'rb') as handle:
+        return handle.read(MAX_READ * 10)
 
 
 def write_atomic(path, data, mode):
