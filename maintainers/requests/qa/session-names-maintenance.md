@@ -86,6 +86,9 @@ The subagents of each step run with the step's effort, passed in the call.
   `/caw-request`, `/caw-merge`, `/caw-promote`, `/caw-bugfix` and `/caw-new-request` follow the product's session
   name, mapped; `CLAUDE.md` and `docs/maintenance.md` (5f3a00d). `/bugfix` of the product gives `fix-done-<words>`
   right before its publication, and `/caw-bugfix` maps it (823bbbf, W-2 of the stage's board). Changelogs (a8f366f).
+  At the merge: `origin/developer` merged in (01747ed); the check tree of `tests/test-caw-work.sh` stubs the new suite
+  (b5d2e0d); the tests of the request lookups, of `/caw-bugfix <file>.md` and of the kept `caw-NN`, the scripts README
+  and a docstring (b744e29, W-2 of the merge's board).
 - **Decisions:** the profile lives in `session-rename.py` (the store), so `session-title.py` loads it as before; the
   maintenance finds the main root through `main_root_of_clone` of `tests/caw-session-index.py`, not a copy; a
   `/caw-promote` takes no project, so its release words are the environment.
@@ -98,11 +101,16 @@ The subagents of each step run with the step's effort, passed in the call.
   sessions not run. AC-4 by the text of `/caw-new-request` (the product's step), not run. AC-5 pending:
   `tests/test-install.sh` stops inside a session (the git facade refuses the tag of its throwaway repository); the
   product's suites `test_session_title.py` (62) and `test_session_rename.py` (16) pass; the test installation and
-  AC-1 and AC-4 of `session-names` in its real sessions are the owner's, in a terminal.
-- **Checks:** the stage's tests: `python3 workspace/scripts/tests/test_session_title.py` (62 OK),
-  `test_session_rename.py` (16 OK), `python3 tests/test-caw-session-name.py` (7 OK), `check_caw_layers` OK, ruff
-  and shellcheck clean; the merge's `bash tests/check.sh --base origin/developer --i18n-pending`: see the merge's
-  summary; `bash tests/test-install.sh`: not run (refused inside a session, above).
+  AC-1 and AC-4 of `session-names` in its real sessions are the owner's, in a terminal (W-3 of the merge's board).
+- **Checks:** `python3 workspace/scripts/tests/test_session_title.py` (62 OK), `test_session_rename.py` (17 OK),
+  `python3 tests/test-caw-session-name.py` (10 OK), ruff and shellcheck clean; the merge's
+  `bash tests/check.sh --base origin/developer --i18n-pending`: its result on the sha merged is in the summary of the
+  merge (a first run failed: the stub missing in the check tree of `test-caw-work.sh`, fixed in b5d2e0d, and the
+  facade test of `test-caw-guard.sh`, fixed on `developer` by 88ced5a and 6047818, merged in 01747ed);
+  `bash tests/test-install.sh`: not run in the session (above).
 - **Warnings:** the stage's board: W-1 (names unique across the machine, also in an installed workspace) accept;
-  W-2 (`fix-done-` never applied by `/bugfix`) fix in 823bbbf.
+  W-2 (`fix-done-` never applied by `/bugfix`) fix in 823bbbf. The merge's board (qa and review, no BLOCKER): W-1
+  (the project warning of `/request` lost when `session-rename.py` fails to load, in an installed workspace only)
+  accept; W-2 (untested lookups and kept number, a stale README row and docstring) fix in b744e29; W-3 (AC-5 and the
+  test installation of a changed hook) the owner runs `bash tests/test-install.sh` in a terminal before phase 2.
 - **Left:** nothing.
