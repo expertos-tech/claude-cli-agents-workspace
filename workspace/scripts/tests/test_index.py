@@ -453,6 +453,71 @@ class Queries(Base):
         data = json.loads(self.ok('next', '--json', '--all'))
         self.assertEqual([(g['group'], [i['name'] for i in g['items']]) for g in data][0], ('all', ['all-1']))
 
+    def test_eligible(self):
+        """/request refuses a required pending, naming it, and warns of a suggested one out of order (part 2 AC-3)."""
+        self.put(
+            entry('request', 'base', 'to-do', ready=True),
+            entry('request', 'part-2', 'to-do', ready=True, after=[{'name': 'base', 'order': 'required'}]),
+            entry('request', 'later', 'to-do', ready=True, after=[{'name': 'base'}, {'name': 'd'}]),
+            entry('request', 'd', 'dev'),
+            entry('request', 'busy', 'doing'),
+        )
+        code, out, _ = self.ix('eligible', 'part-2')
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), 'not eligible: request:part-2: required base is to-do')
+        out = self.ok('eligible', 'later.md')
+        self.assertEqual(out.splitlines(), [
+            'warning: suggested base is to-do: later runs out of that order',
+            'eligible: request:later',
+        ])  # fmt: skip
+        self.assertEqual(self.ok('eligible', 'request:base').strip(), 'eligible: request:base')
+        self.assertIn('status is doing, not to-do', self.ix('eligible', 'busy')[1])
+        self.put(entry('request', 'old', 'archived'), entry('plan', 'p', 'planning'))
+        self.assertIn('archived in the archive', self.ix('eligible', 'old')[2])
+        self.assertEqual(self.ix('eligible', 'plan:p')[0], 2)
+
+    def test_progress(self):
+        """Percent by effort weights, time running and the forecast from history; no step done: no basis yet."""
+
+        def step(n, effort, status):
+            """A step of the index."""
+            return {'id': f'step{n}', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': effort,
+                    'status': status}  # fmt: skip
+
+        def event(at, n, source, target):
+            """A step event of history."""
+            return {'at': f'2026-12-06T{at}:00Z', 'event': 'step', 'from': source, 'to': target, 'step': f'step{n}'}
+
+        fresh = entry('request', 'fresh', 'doing', steps=[step(1, 'high', 'doing'), step(2, 'low', 'pending')])
+        fresh['history'].append(event('09:30', 1, 'pending', 'doing'))
+        busy = entry('request', 'busy', 'doing', steps=[step(1, 'medium', 'done'), step(2, 'high', 'doing'),
+                                                       step(3, 'low', 'pending')])  # fmt: skip
+        busy['history'] += [event('07:00', 1, 'pending', 'doing'), event('08:00', 1, 'doing', 'done'),
+                            event('09:00', 2, 'pending', 'doing')]  # fmt: skip
+        self.put(fresh, busy, entry('request', 'empty', 'to-do'))
+        out = self.ok('progress', 'fresh')
+        self.assertIn('step1  doing  high  claude-opus-5-5  30m so far', out)
+        self.assertIn('step2  pending  low  claude-opus-5-5\n', out)
+        self.assertIn('current: step1', out)
+        self.assertIn('done: 0 of 4 effort units, 0%', out)
+        self.assertIn('running: 30m', out)
+        self.assertIn('forecast: no basis yet', out)
+        out = self.ok('progress', 'busy')
+        self.assertIn('step1  done  medium  claude-opus-5-5  1h00m', out)
+        self.assertIn('step2  doing  high  claude-opus-5-5  1h00m so far', out)
+        self.assertIn('current: step2', out)
+        self.assertIn('done: 2 of 6 effort units, 33%', out)
+        self.assertIn('running: 2h00m', out)
+        self.assertIn('forecast: 2h00m for the 4 units left (30m per unit, from the 2 units done)', out)
+        data = json.loads(self.ok('progress', 'busy', '--json'))
+        self.assertEqual((data['percent'], data['runningSeconds'], data['forecastSeconds']), (33, 7200, 7200))
+        out = self.ok('progress', 'empty')
+        self.assertIn('steps: none in the index', out)
+        self.assertIn('forecast: no basis yet', out)
+        finished = entry('request', 'over', 'doing', steps=[step(1, 'low', 'done')])
+        self.put(finished)
+        self.assertIn('forecast: nothing left', self.ok('progress', 'over'))
+
 
 class Writes(Base):
     """add, set, move, drop, archive and the refusals (AC-2, AC-6)."""
@@ -720,6 +785,30 @@ class Writes(Base):
         self.assertEqual(self.item('requests', 'y')['notWith'], ['new'])
         self.assertTrue(self.exists('maintainers/archive/dropped/old.md'))
         self.assertIn('already', self.ok('drop', 'old'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_drop_then_reason_and_by_in_a_write_of_their_own(self):
+        """drop alone moves; set reason= by= on the dropped request then moves the references (part 2 BR-6, AC-5)."""
+        self.put(
+            entry('request', 'old', 'to-do'),
+            entry('request', 'new', 'to-do'),
+            entry('request', 'x', 'to-do', after=[{'name': 'old', 'order': 'required'}], notWith=['old']),
+            entry('plan', 'gone', 'dropped'),
+        )
+        out = self.ok('drop', 'old')
+        self.assertIn('referenced by: request:x (after)\n', out)
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'old', 'order': 'required'}])
+        requests = self.raw('requests')
+        out = self.ok('set', 'old', 'reason=absorbed', 'by=new.md')
+        self.assertIn('set: request:old reason, by', out)
+        self.assertIn('referenced by: request:x (after), now new', out)
+        self.assertIn('referenced by: request:x (notWith), now new', out)
+        self.assertEqual(self.item('archive', 'old')['by'], 'new')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'new', 'order': 'required'}])
+        self.assertEqual(self.item('requests', 'x')['notWith'], ['new'])
+        self.assertNotEqual(self.raw('requests'), requests)
+        self.assertIn('already', self.ok('set', 'old', 'by=new'))
+        self.assertEqual(self.ix('set', 'old', 'by=nope')[0], 2)
         self.assertEqual(self.ok('check').strip(), 'OK')
 
     def test_drop_refusals(self):

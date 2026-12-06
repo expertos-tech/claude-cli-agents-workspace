@@ -466,6 +466,43 @@ test_driver_configuration_refusal_and_check() {
   eq "untouched" "" "$OUT"
 }
 
+# /request from the index (index-json part 2, AC-3): a request with step 1 done resumes at step 2, and each start and
+# end goes to history with its time; a required still pending refuses it, naming it; /request --status has no basis
+# for a forecast before a step is done (AC-4).
+test_request_resumes_at_the_first_step_not_done() {
+  fixture
+  request base ready=true
+  printf '# r\n\n## 11. Steps and effort\n\n### step1: a\n\n### step2: b\n' >"$W/custom/requests/to-do/r.md"
+  ix add request r summary=r ready=true 'after=[{"name":"base","order":"required"}]' \
+    'steps=[{"id":"step1","profile":["developer"],"model":"claude-opus-5-5","effort":"medium","status":"pending"},{"id":"step2","profile":["developer"],"model":"claude-opus-5-5","effort":"medium","status":"pending"}]'
+  rc_is 0
+  ix eligible r
+  rc_is 1
+  eq "refused naming the required" "not eligible: request:r: required base is to-do" "$OUT"
+  ix progress r
+  has "current: step1"
+  has "forecast: no basis yet"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z ix set r --step step1 status=doing
+  AIWP_INDEX_NOW=2026-12-06T10:40:00Z ix set r --step step1 status=done
+  ix move base dev
+  ix eligible r
+  rc_is 0
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix progress r
+  has "step1  done  medium  claude-opus-5-5  40m"
+  has "current: step2"
+  has "done: 2 of 4 effort units, 50%"
+  has "forecast: 40m for the 2 units left (20m per unit, from the 2 units done)"
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z ix set r --step step2 status=doing
+  AIWP_INDEX_NOW=2026-12-06T11:30:00Z ix set r --step step2 effort=high
+  ix history r
+  has "2026-12-06T10:00:00Z  step step1  pending -> doing"
+  has "2026-12-06T10:40:00Z  step step1  doing -> done"
+  has "2026-12-06T11:00:00Z  step step2  pending -> doing"
+  has "2026-12-06T11:30:00Z  effort step2  medium -> high"
+  ix check
+  eq "check" "OK" "$OUT"
+}
+
 only=""
 [ "${1:-}" != "--only" ] || only="${2:-}"
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"

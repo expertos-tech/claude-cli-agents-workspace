@@ -71,7 +71,9 @@ USAGE
 # and reads a request file only inside it. scripts/git-flow.py, which the skills and the session ask for the flow (the
 # type and base of a branch, its table), only reads. aiwp-cmds.sh index runs scripts/index.py on custom/ only (its
 # --root given once by the wrapper, a second one refused): it reads and moves the requests and plans of custom/ and
-# writes their index.json files, never anything outside custom/, never git.
+# writes their index.json files, never anything outside custom/, never git. aiwp-cmds.sh drop and archive move
+# requests and plans of custom/ to its archive/ through that script, then commit and push only those paths of
+# custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open.
 core_allow=(
   "Edit(/tmp/work/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -81,6 +83,9 @@ core_allow=(
   "Bash(bash scripts/aiwp-cmds.sh up *)"
   "Bash(bash scripts/aiwp-cmds.sh down *)"
   "Bash(bash scripts/aiwp-cmds.sh index *)"
+  "Bash(bash scripts/aiwp-cmds.sh drop *)"
+  "Bash(bash scripts/aiwp-cmds.sh archive)"
+  "Bash(bash scripts/aiwp-cmds.sh archive *)"
   "Bash(bash scripts/pilot-mode.sh show)"
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"

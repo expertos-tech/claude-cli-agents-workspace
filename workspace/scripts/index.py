@@ -55,7 +55,10 @@ Commands:
   set <name> <field>=<value>... [--step <id>]
         Changes planning and content fields: summary keywords focus criticality priority, and for a request ready
         type round after notWith branch plan repos steps, for a plan request; on an archived item only reason and by.
-        status, path, since, history, kind, name and created are refused (move, drop and archive change them).
+        by= on a dropped request also moves every after and notWith reference to it in requests/ to that item, as
+        drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
+        write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
+        change them).
         --step <id>: status= and effort= of that step, each change appended to history (event step or effort).
   move <name> <status> [--request <request>]
         Moves an item within its collection: status, path, since, one history entry, and the file. to-do -> doing
@@ -68,6 +71,19 @@ Commands:
   archive [--plans|--requests] [--days <n>]
         The requests in main and the plans promoted since more than <n> days (default 7) go to archive/requests/ and
         archive/plans/ (status archived); prints them. Nothing to archive: says so and writes nothing.
+  progress <name> [--json]
+        A request's steps from the index and its history: one line per step "<id>  <status>  <effort>  <model>
+        <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
+        done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
+        the effort done over the total in units (low 1, medium 2, high 3) and the percent, the time running (the steps
+        done plus the current one), and the forecast: the time per unit of the steps done with their start and end in
+        history, times the units left; none such: "forecast: no basis yet"; every step done: "forecast: nothing
+        left". Read only.
+  eligible <name>
+        Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
+        request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not
+        true; a notWith in doing; not in to-do). Before it, one "warning: suggested <x> is <status>: <name> runs out of
+        that order" line per suggested after still in to-do or doing. Read only.
   history <name> [--git]
         One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>" (- for null). --git adds the short sha
         and date of the commit that first held the entry in an index of the data root (read only); outside a git
@@ -214,6 +230,8 @@ SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECAS
 HEADING_RE = re.compile(r'^(#{1,6})\s')
 STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
 DEFAULT_DAYS = 7
+# The units of effort of a step, for the progress of a request.
+EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3}
 
 
 class Usage(Exception):
@@ -1061,6 +1079,134 @@ def cmd_check(ctx, _opts, _args):
     return EXIT_OK
 
 
+def parse_at(text):
+    """The datetime of a history at (YYYY-MM-DDTHH:MM:SSZ), or None."""
+    try:
+        return datetime.datetime.strptime(str(text), '%Y-%m-%dT%H:%M:%SZ')
+    except ValueError:
+        return None
+
+
+def step_times(history, step_id):
+    """(start, end) datetimes of a step from its history: its last start (to doing) and the done after it."""
+    start = end = None
+    for event in history:
+        if not isinstance(event, dict) or event.get('event') != 'step' or event.get('step') != step_id:
+            continue
+        if event.get('to') == 'doing':
+            start, end = parse_at(event.get('at')), None
+        elif event.get('to') == 'done':
+            end = parse_at(event.get('at'))
+    return start, end
+
+
+def duration(seconds):
+    """A duration in whole minutes: 45m, 2h05m."""
+    minutes = int(seconds) // 60
+    return f'{minutes // 60}h{minutes % 60:02d}m' if minutes >= 60 else f'{minutes}m'
+
+
+def progress_of(ctx, item):
+    """The progress of a request from its steps and history: units by effort, time running and the forecast."""
+    history = item.get('history') if isinstance(item.get('history'), list) else []
+    steps = [s for s in item.get('steps') or [] if isinstance(s, dict)]
+    now = parse_at(ctx.now)
+    rows, total, done, basis_units, basis_seconds, running = [], 0, 0, 0, 0, 0
+    current = None
+    for step in steps:
+        units = EFFORT_WEIGHT.get(step.get('effort'), EFFORT_WEIGHT['medium'])
+        total += units
+        start, end = step_times(history, step.get('id'))
+        seconds = None
+        if step.get('status') == 'done':
+            done += units
+            if start and end and end >= start:
+                seconds = (end - start).total_seconds()
+                basis_units += units
+                basis_seconds += seconds
+                running += seconds
+        elif step.get('status') == 'doing':
+            current = current or step.get('id')
+            if start and now >= start:
+                seconds = (now - start).total_seconds()
+                running += seconds
+        rows.append({**{k: step.get(k) for k in STEP_ORDER}, 'units': units, 'seconds': seconds})
+    if current is None:
+        current = next((s.get('id') for s in steps if s.get('status') != 'done'), None)
+    left = total - done
+    forecast = basis_seconds / basis_units * left if basis_units else None
+    return {
+        'item': label(item),
+        'status': item.get('status'),
+        'path': item.get('path'),
+        'steps': rows,
+        'current': current,
+        'doneUnits': done,
+        'totalUnits': total,
+        'percent': done * 100 // total if total else None,
+        'runningSeconds': running,
+        'basisUnits': basis_units,
+        'forecastSeconds': forecast,
+    }
+
+
+def cmd_progress(ctx, opts, args):
+    """Prints the steps of a request, the effort done, the time running and the forecast."""
+    state = load_state(ctx)
+    _kind, _name, hits = resolve(state, args[0], kind='request')
+    data = progress_of(ctx, hits[0][1])
+    if '--json' in opts:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    print(f'{data["item"]}  {data["status"]}  {data["path"]}')
+    if not data['steps']:
+        print('steps: none in the index')
+    for row in data['steps']:
+        time = ''
+        if row['seconds'] is not None:
+            time = f'  {duration(row["seconds"])}{" so far" if row["status"] == "doing" else ""}'
+        print(f'{row["id"]}  {row["status"]}  {row["effort"]}  {row["model"]}{time}')
+    print(f'current: {data["current"] or "none (every step done)"}')
+    if data['totalUnits']:
+        print(f'done: {data["doneUnits"]} of {data["totalUnits"]} effort units, {data["percent"]}% '
+              '(weights low 1, medium 2, high 3)')  # fmt: skip
+    print(f'running: {duration(data["runningSeconds"])} (the steps done, plus the current one since its start)')
+    left = data['totalUnits'] - data['doneUnits']
+    if data['steps'] and not left:
+        print('forecast: nothing left')
+    elif data['forecastSeconds'] is None:
+        print('forecast: no basis yet (no step done with its start and end in history)')
+    else:
+        per_unit = duration(data['forecastSeconds'] / left)
+        print(f'forecast: {duration(data["forecastSeconds"])} for the {left} units left ({per_unit} per unit, from '
+              f'the {data["basisUnits"]} units done)')  # fmt: skip
+    return EXIT_OK
+
+
+def cmd_eligible(ctx, _opts, args):
+    """Says whether a request in to-do may start now: what refuses it, and the suggested order it leaves."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0], kind='request')
+    hit = active_hit(kind, name, hits)
+    if hit is None:
+        raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive')
+    item = hit[1]
+    problems = eligibility(state, item)
+    requests = {i.get('name'): i for _c, i in entries(state) if i.get('kind') == 'request'}
+    afters = item.get('after') if isinstance(item.get('after'), list) else []
+    for after in afters:
+        if not isinstance(after, dict) or after.get('order', 'suggested') != 'suggested':
+            continue
+        other = requests.get(after.get('name'))
+        if other is not None and other.get('status') not in SATISFIED:
+            print(f'warning: suggested {after.get("name")} is {other.get("status")}: {name} runs out of that order')
+    if problems:
+        print(f'not eligible: {kind}:{name}: {"; ".join(problems)}')
+        return EXIT_FAILED
+    print(f'eligible: {kind}:{name}')
+    return EXIT_OK
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # Writes
 
@@ -1204,17 +1350,30 @@ def cmd_set(ctx, opts, args):
                 raise Refused(f'{field} never changes')
             if field not in allowed:
                 raise Usage(f'unknown field {field} here: one of {", ".join(allowed)}')
+            if field == 'by' and isinstance(value, str):
+                value = resolve(state, value, kind=kind)[1]
             if value is None:
                 new.pop(field, None)
             else:
                 new[field] = value
             changed.append(field)
-    if new == item:
+    changes = {coll: replaced(items_of(state[coll]), item, new)}
+    refs = []
+    by = new.get('by') if coll == 'archive' and new.get('status') == 'dropped' and kind == 'request' else None
+    if isinstance(by, str) and by != name:
+        refs = [(r, f) for r, f in references_to(state, kind, name) if f in ('after', 'notWith')]
+        if refs:
+            changes['requests'] = [
+                rewritten(i, name, by) if any(i is r for r, _f in refs) else i for i in items_of(state['requests'])
+            ]
+    if new == item and not refs:
         print(f'already: {kind}:{name} has those values')
         return EXIT_OK
     files = scan_files(ctx)
-    commit(ctx, state, files, {coll: replaced(items_of(state[coll]), item, new)})
+    commit(ctx, state, files, changes)
     print(f'set: {kind}:{name} {", ".join(changed)}')
+    for ref, field in refs:
+        print(f'referenced by: {label(ref)} ({field}), now {by}')
     return EXIT_OK
 
 
@@ -1712,6 +1871,8 @@ COMMANDS = {
     'drop': ({'--reason': True, '--by': True}, 1, 1),
     'archive': ({'--plans': False, '--requests': False, '--days': True}, 0, 0),
     'history': ({'--git': False}, 1, 1),
+    'progress': ({'--json': False}, 1, 1),
+    'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
 }
 HANDLERS = {
@@ -1725,6 +1886,8 @@ HANDLERS = {
     'drop': cmd_drop,
     'archive': cmd_archive,
     'history': cmd_history,
+    'progress': cmd_progress,
+    'eligible': cmd_eligible,
     'check': cmd_check,
 }
 

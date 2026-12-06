@@ -174,7 +174,24 @@ Commands:
   index <command> [args]
         The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
         python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
-        set, move, drop, archive, history, check: python3 -I -B scripts/index.py --help). Exit codes are its own.
+        set, move, drop, archive, progress, eligible, history, check: python3 -I -B scripts/index.py --help). Exit
+        codes are its own. It writes files only; drop and archive below also commit and push custom/.
+  drop <name> [--reason <text>] [--by <name>]
+        Drops a request in to-do or a plan in planning (/request --drop, /draft-prompt --drop), asking nothing: index
+        drop moves its file and entry to custom/archive/dropped/, committed alone by path in custom/ ("chore(requests):
+        drop <name>", "chore(plans): ..." for a plan: the move and the status only); then, with --reason or --by,
+        index set <name> reason= by= records them and moves every after and notWith reference to it to the substitute,
+        and the archive's README.md is written when it is missing, in a second commit right after ("chore(requests):
+        record the drop of <name>"); then custom/ is pushed once (no remote, or a failed push: the commits stay, with
+        an attention: line). Refused with the reason, nothing changed: a request a work of tmp/work/ records (its
+        clone open: close <work> --discard first), a request in doing, dev, qa or main, a plan promoted (/archive
+        takes it); changes not committed in the indexes or the item's file (another session's: commit them first).
+  archive [--plans|--requests] [--days <n>]
+        The requests in main and the plans promoted for more than <n> days (default 7; --plans or --requests: only
+        those) go to custom/archive/requests/ and plans/ (index archive), each listed ("archived: <kind>:<name>
+        <path>"), with the archive's README.md when it is missing, in one commit of custom/ by path ("chore(archive):
+        archive <n> requests and <m> plans"), pushed. Nothing old enough: "nothing to archive: nothing committed".
+        Refused, nothing changed: changes not committed in the indexes, requests/main/, plans/promoted/ or archive/.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
         into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
@@ -686,13 +703,19 @@ push_custom() {
 # Commits the paths given (relative to custom/) by path in custom/, then pushes custom/. A commit made inside Claude
 # Code ends with [#automatic-agent-commit] (rules/git.md "Commits"). Returns 1 when the commit failed.
 commit_custom() {
+  commit_custom_only "$@" || return 1
+  push_custom
+}
+
+# Commits the paths given (relative to custom/) by path in custom/, with no push. Returns 1 when the commit failed.
+commit_custom_only() {
   local title="$1" body="$2" msg
   shift 2
-  msg="$title"$'\n\n'"$body"
+  msg="$title"
+  [ -z "$body" ] || msg+=$'\n\n'"$body"
   [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
   git -C "$custom_root" commit -q -m "$msg" -- "$@" || return 1
   echo "committed in custom/: $(git -C "$custom_root" rev-parse --short HEAD) $title"
-  push_custom
 }
 
 # Resolves the --request of open to "<state> <name> [<blob>]": pending (custom/requests/<name>, checked by
@@ -1298,6 +1321,138 @@ cmd_close() {
   fi
 }
 
+# The index script on custom/ (bash scripts/aiwp-cmds.sh index).
+index_cmd() { python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"; }
+
+# Fails, before anything changes, unless custom/ is a git repo whose paths given (relative to custom/) have no change
+# left uncommitted: a commit of drop or archive then holds only what the script wrote.
+require_clean_custom() {
+  local dirty
+  [ "$(git -C "$custom_root" rev-parse --show-toplevel 2>/dev/null)" = "$(physical "$custom_root" || true)" ] ||
+    die 1 "custom/ is not a git repo (bash scripts/setup-claude.sh clones it); nothing was changed"
+  dirty="$(git -C "$custom_root" status --porcelain --untracked-files=all -- "$@")"
+  [ -z "$dirty" ] ||
+    die 1 "custom/ has changes not committed in what this commit would hold (another session's?): $(printf '%s' "$dirty" | tr '\n' ';' | sed 's/;$//'); commit them by path first; nothing was changed"
+}
+
+# Writes custom/archive/README.md when it is missing; prints its path (relative to custom/) when it wrote it.
+archive_readme() {
+  [ ! -e "$custom_root/archive/README.md" ] || return 0
+  mkdir -p "$custom_root/archive"
+  cat >"$custom_root/archive/README.md" <<'README'
+# Archive
+
+What left the work: `requests/` (requests in production for more than the days of `/archive`), `plans/` (plans
+promoted for more than those days) and `dropped/` (requests and plans dropped by `/request --drop` and
+`/draft-prompt --drop`), each with its entry in `index.json`, written only by `scripts/index.py`.
+
+Nothing here is read unless the person asks: no skill, rule or session lists these folders or opens their files on
+its own. `/new-request --status --archive <days>` lists what was archived in the last days.
+README
+  echo "archive/README.md"
+}
+
+# drop <name> [--reason <text>] [--by <name>]: a request in to-do or a plan in planning goes to the archive's dropped/
+# in a commit of the move alone, then its reason, its substitute and the references moved to it in a second commit;
+# both pushed once. Refused with the reason, nothing changed: a request in doing (its clone open, or not), in dev, qa
+# or main, a plan promoted.
+cmd_drop() {
+  local spec="" reason="" by="" has_reason=0 has_by=0 out kind name status path works scope source target readme
+  local details=() paths=()
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --reason) [ $# -ge 2 ] || die 2 "--reason needs a text"; reason="$2"; has_reason=1; shift ;;
+      --by) [ $# -ge 2 ] || die 2 "--by needs a name"; by="$2"; has_by=1; shift ;;
+      -*) die 2 "usage: drop <name> [--reason <text>] [--by <name>]" ;;
+      *) [ -z "$spec" ] || die 2 "usage: drop <name> [--reason <text>] [--by <name>]"; spec="$1" ;;
+    esac
+    shift
+  done
+  [ -n "$spec" ] || die 2 "usage: drop <name> [--reason <text>] [--by <name>]"
+  require_clean_custom requests/index.json plans/index.json archive/index.json
+  out="$(index_cmd show "$spec" --json 2>&1)" || [ "$?" -eq 1 ] || die 2 "${out#error: }"
+  read -r kind name status path < <(printf '%s' "$out" | python3 -I -c '
+import json, sys
+item = json.load(sys.stdin)["item"]
+print(item["kind"], item["name"], item["status"], item["path"])') || die 1 "the index could not be read: bash scripts/aiwp-cmds.sh index check"
+  if [ "$kind" = request ]; then
+    works="$(works_recording "custom/requests/doing/$name.md" | tr '\n' ' ')"
+    [ -z "$works" ] ||
+      die 1 "refused: request:$name is in progress in tmp/work/${works% } (its clone is open): a drop never deletes the work of another session; close it first (bash scripts/aiwp-cmds.sh close ${works%% *} --discard), then drop; nothing was changed"
+  fi
+  case "$kind:$status" in
+    request:doing)
+      die 1 "refused: request:$name is in doing: only a request in to-do drops (/request $name resumes it or starts it over); nothing was changed" ;;
+    request:dev | request:qa | request:main)
+      die 1 "refused: request:$name is in $status: its code already entered $status; nothing was changed" ;;
+    plan:promoted)
+      die 1 "refused: plan:$name is promoted (its request carries it): it goes to the archive by /archive; nothing was changed" ;;
+  esac
+  scope="requests"
+  [ "$kind" = request ] || scope="plans"
+  source="${path#custom/}"
+  target="archive/dropped/$name.md"
+  paths=("$scope/index.json" archive/index.json "$source" "$target")
+  if [ "$status" != dropped ]; then require_clean_custom "$source"; fi
+  index_cmd drop "$kind:$name" || exit $?
+  git -C "$custom_root" add -A -- "${paths[@]}" || die 1 "git add failed in custom/: the drop is written, not committed; commit ${paths[*]} by path in custom/"
+  if ! git -C "$custom_root" diff --cached --quiet -- "${paths[@]}"; then
+    commit_custom_only "chore($scope): drop $name" "- custom/$source -> custom/$target" "${paths[@]}" ||
+      die 1 "the commit of the drop failed: it is written, not committed; commit ${paths[*]} by path in custom/"
+  fi
+  [ "$has_reason" -eq 0 ] || details+=("reason=$(python3 -I -c 'import json, sys; print(json.dumps(sys.argv[1]))' "$reason")")
+  [ "$has_by" -eq 0 ] || details+=("by=$by")
+  [ "${#details[@]}" -eq 0 ] || index_cmd set "$kind:$name" "${details[@]}" ||
+    die 1 "the reason or the substitute of $kind:$name was not recorded (above): the drop is committed; run bash scripts/aiwp-cmds.sh index set $kind:$name ${details[*]}, then commit by path in custom/"
+  readme="$(archive_readme)"
+  paths=(archive/index.json)
+  [ ! -e "$custom_root/requests/index.json" ] || paths+=(requests/index.json)
+  [ -z "$readme" ] || paths+=("$readme")
+  git -C "$custom_root" add -- "${paths[@]}" || die 1 "git add failed in custom/: commit ${paths[*]} by path in custom/"
+  if ! git -C "$custom_root" diff --cached --quiet -- "${paths[@]}"; then
+    commit_custom_only "chore($scope): record the drop of $name" \
+      "$([ "$has_reason" -eq 0 ] || printf -- '- reason: %s\n' "$reason")$([ "$has_by" -eq 0 ] || printf -- '- by: %s, the references to it moved there\n' "$by")$([ -z "$readme" ] || printf -- '- the README of the archive')" \
+      "${paths[@]}" || die 1 "the second commit of the drop failed: commit ${paths[*]} by path in custom/"
+  fi
+  push_custom
+}
+
+# archive [--plans|--requests] [--days <n>]: the requests in main and the plans promoted for more than <n> days
+# (default 7) go to the archive, listed first, in one commit of custom/, pushed; nothing to archive: nothing committed.
+cmd_archive() {
+  local out kind name rel readme requests=0 plans=0 body="" paths=(archive/index.json) coll
+  require_clean_custom requests/index.json plans/index.json archive/index.json requests/main plans/promoted archive
+  local rc=0
+  out="$(index_cmd archive "$@" 2>&1)" || rc=$?
+  [ "$rc" -eq 0 ] || { printf '%s\n' "$out" >&2; exit "$rc"; }
+  if [ "$out" = "nothing to archive" ]; then
+    echo "nothing to archive: nothing committed"
+    return 0
+  fi
+  printf '%s\n' "$out"
+  while read -r _ kind rel; do
+    name="${kind#*:}"
+    kind="${kind%%:*}"
+    rel="${rel#custom/}"
+    if [ "$kind" = request ]; then
+      requests=$((requests + 1))
+      paths+=("requests/main/$name.md" "$rel")
+    else
+      plans=$((plans + 1))
+      paths+=("plans/promoted/$name.md" "$rel")
+    fi
+    body+="- $kind:$name -> custom/$rel"$'\n'
+  done < <(printf '%s\n' "$out" | grep '^archived: ')
+  for coll in requests plans; do [ ! -e "$custom_root/$coll/index.json" ] || paths+=("$coll/index.json"); done
+  readme="$(archive_readme)"
+  if [ -n "$readme" ]; then paths+=("$readme"); body+="- the README of the archive"$'\n'; fi
+  git -C "$custom_root" add -A -- "${paths[@]}" ||
+    die 1 "git add failed in custom/: the archive is written, not committed; commit ${paths[*]} by path in custom/"
+  commit_custom_only "chore(archive): archive $requests requests and $plans plans" "${body%$'\n'}" "${paths[@]}" ||
+    die 1 "the commit of the archive failed: it is written, not committed; commit ${paths[*]} by path in custom/"
+  push_custom
+}
+
 # Succeeds when an argument names a clone of tmp/work/: <work>/<clone>, tmp/work/<work>/<clone> or its absolute path.
 is_clone_arg() {
   local given="${1#tmp/work/}"
@@ -1592,6 +1747,8 @@ case "$command" in
   rollback) cmd_rollback "$@" ;;
   playground) cmd_playground "$@" ;;
   index) exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@" ;;
+  drop) cmd_drop "$@" ;;
+  archive) cmd_archive "$@" ;;
   _destroy-copies)
     # The copy groups and the playgrounds of a work (every clone) or of one clone: close and the gate's merge.
     [ $# -eq 1 ] || die 2 "usage: _destroy-copies <work>[/<clone>]"

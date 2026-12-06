@@ -1711,6 +1711,149 @@ test_index_is_the_script_on_custom() {
   has "--root given twice"
 }
 
+# A custom/ with a bare remote, the index script, and the items given added through it and committed (index-json
+# part 2): "request <name> [field=value...]" or "plan <name> [field=value...]", one per argument string.
+indexed_custom() {
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  local spec kind name folder
+  for spec in "$@"; do
+    read -r kind name _ <<<"$spec"
+    folder="requests/to-do"
+    [ "$kind" = request ] || folder="plans/planning"
+    mkdir -p "$R/custom/$folder"
+    printf '# %s\n' "$name" >"$R/custom/$folder/$name.md"
+    # shellcheck disable=SC2086  # the words of spec are the arguments
+    (cd "$R" && python3 -I -B scripts/index.py --root custom add $spec >/dev/null) || echo "FAIL fixture: add $spec"
+  done
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "add the items"
+  git -C "$R/custom" push -q origin main
+}
+ixc() { (cd "$R" && python3 -I -B scripts/index.py --root custom "$@"); }
+
+# /request --drop: the move alone in one commit, the reason, the substitute and the references in a second, pushed
+# once, nothing asked (index-json part 2 BR-6, AC-5).
+test_drop_moves_then_records_in_a_second_commit() {
+  fixture
+  export AIWP_INDEX_NOW=2026-12-06T10:00:00Z
+  indexed_custom "request old summary=old" "request new summary=new" \
+    'request x summary=x after=[{"name":"old","order":"required"}] notWith=["old"]'
+  local before
+  before="$(custom_commits)"
+  run drop old --reason "absorbed by new" --by new </dev/null
+  rc_is 0
+  has "dropped: request:old to-do -> dropped custom/archive/dropped/old.md"
+  has "chore(requests): drop old"
+  has "chore(requests): record the drop of old"
+  has "pushed: custom/ main"
+  eq "two commits" "$((before + 2))" "$(custom_commits)"
+  eq "the first commit is the move and the status" "$(printf 'M\tarchive/index.json\nM\trequests/index.json\nR100\trequests/to-do/old.md\tarchive/dropped/old.md')" \
+    "$(git -C "$R/custom" show -M --format= --name-status HEAD~1 | sed 's/^A\tarchive\/index.json/M\tarchive\/index.json/' | LC_ALL=C sort)"
+  eq "the first holds no reason" "" "$(git -C "$R/custom" show HEAD~1:archive/index.json | grep -E '"(reason|by)"')"
+  eq "the second: the details, the references and the README" "$(printf 'A\tarchive/README.md\nM\tarchive/index.json\nM\trequests/index.json')" \
+    "$(git -C "$R/custom" show --format= --name-status HEAD | LC_ALL=C sort)"
+  eq "the reason and the substitute" '"absorbed by new" new' "$(ixc show old --json | python3 -I -c 'import json, sys; i = json.load(sys.stdin)["item"]; print(json.dumps(i["reason"]), i["by"])')"
+  eq "the references moved" '[{"name": "new", "order": "required"}] ["new"]' "$(ixc show x --json | python3 -I -c 'import json, sys; i = json.load(sys.stdin)["item"]; print(json.dumps(i["after"]), json.dumps(i["notWith"]))')"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  eq "nothing left" "" "$(git -C "$R/custom" status --porcelain --untracked-files=all)"
+  eq "check" "OK" "$(ixc check)"
+  grep -q 'Nothing here is read unless the person asks' "$R/custom/archive/README.md"
+  check "the archive README" $?
+  # A plan with no reason: the move alone, one commit (the README is there already).
+  mkdir -p "$R/custom/plans/planning"
+  printf '# p\n' >"$R/custom/plans/planning/p.md"
+  ixc add plan p summary=p >/dev/null
+  git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "add p"
+  before="$(custom_commits)"
+  run drop plan:p
+  rc_is 0
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its title" "chore(plans): drop p" "$(custom_title)"
+  unset AIWP_INDEX_NOW
+}
+
+# A drop is refused with the reason, nothing changed: a request whose clone is open, one in dev, a plan promoted,
+# uncommitted changes in an index (index-json part 2 BR-6, AC-5).
+test_drop_refuses_and_changes_nothing() {
+  fixture
+  export AIWP_INDEX_NOW=2026-12-06T10:00:00Z
+  indexed_custom "request busy summary=busy ready=true" "request merged summary=merged" "plan p summary=p" \
+    "request r summary=r"
+  ixc move busy doing >/dev/null
+  ixc move merged dev >/dev/null
+  ixc move plan:p promoted --request r >/dev/null
+  git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "moves"
+  mkdir -p "$R/tmp/work/$W"
+  printf 'custom/requests/doing/busy.md\n' >"$R/tmp/work/$W/.request"
+  local state
+  state="$(custom_state)"
+  run drop busy --reason "not needed"
+  rc_is 1
+  has "refused: request:busy is in progress in tmp/work/$W (its clone is open)"
+  has "close $W --discard"
+  rm -rf "$R/tmp/work/$W"
+  run drop busy
+  rc_is 1
+  has "refused: request:busy is in doing"
+  run drop merged
+  rc_is 1
+  has "refused: request:merged is in dev"
+  run drop plan:p
+  rc_is 1
+  has "refused: plan:p is promoted"
+  run drop nope
+  rc_is 2
+  run drop
+  rc_is 2
+  eq "nothing changed" "$state" "$(custom_state)"
+  printf ' ' >>"$R/custom/requests/index.json"
+  run drop r
+  rc_is 1
+  has "changes not committed"
+  eq "the file stays" "yes" "$([ -f "$R/custom/requests/to-do/r.md" ] && echo yes)"
+  unset AIWP_INDEX_NOW
+}
+
+# /archive: a plan promoted 8 days ago is listed and archived in one commit; nothing old enough commits nothing
+# (index-json part 2 BR-7, AC-6).
+test_archive_lists_and_commits_once_or_not_at_all() {
+  fixture
+  export AIWP_INDEX_NOW=2026-11-28T10:00:00Z
+  indexed_custom "plan old summary=old" "plan fresh summary=fresh" "request r summary=r"
+  ixc move plan:old promoted --request r >/dev/null
+  git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "promote old"
+  export AIWP_INDEX_NOW=2026-12-05T10:00:00Z
+  ixc move plan:fresh promoted --request r >/dev/null
+  git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "promote fresh"
+  git -C "$R/custom" push -q origin main
+  export AIWP_INDEX_NOW=2026-12-06T10:00:00Z
+  local before
+  before="$(custom_commits)"
+  run archive --plans
+  rc_is 0
+  has "archived: plan:old custom/archive/plans/old.md"
+  hasnt "plan:fresh"
+  has "chore(archive): archive 0 requests and 1 plans"
+  has "pushed: custom/ main"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its paths" "$(printf 'A\tarchive/README.md\nA\tarchive/index.json\nM\tplans/index.json\nR100\tplans/promoted/old.md\tarchive/plans/old.md')" \
+    "$(git -C "$R/custom" show -M --format= --name-status HEAD | LC_ALL=C sort)"
+  eq "nothing left" "" "$(git -C "$R/custom" status --porcelain --untracked-files=all)"
+  eq "check" "OK" "$(ixc check)"
+  before="$(custom_commits)"
+  run archive
+  rc_is 0
+  has "nothing to archive: nothing committed"
+  eq "no commit" "$before" "$(custom_commits)"
+  run archive --plans --requests
+  rc_is 2
+  eq "no commit either" "$before" "$(custom_commits)"
+  unset AIWP_INDEX_NOW
+}
+
 test_usage() {
   fixture
   run --help
@@ -1720,6 +1863,8 @@ test_usage() {
   has "close <work> [--discard [--start-over]]"
   has "gate, apply, developer, checkpoint, bring, bring-branch"
   has "index <command> [args]"
+  has "drop <name> [--reason <text>] [--by <name>]"
+  has "archive [--plans|--requests] [--days <n>]"
   has "bugfix plan <work> | bugfix publish <work>"
   hasnt "hotfix"
   has "promote main --plan [<project>...] | promote main <project>..."
