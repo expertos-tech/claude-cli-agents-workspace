@@ -50,7 +50,9 @@ gate --merge <work>/<clone> <sha>
       the remote, and only when the destination did not move; the merge lock again, on that sha. One operation at a
       time per repository: the lock of tmp/work/merges/<repo>/ (scripts/lib/flow-lock.sh); another one running there
       is refused, naming it. Pushes the sha to the destination of the remote (a fast-forward; a refused push changes
-      nothing), then moves the local destination (a merge --ff-only when it is checked out, else the ref; one that
+      nothing; the way down of a production fix into a protected qa: the sha pushed to bugfix-qa/<its branch, / as ->
+      and a pull request of it opened, gh or AIWP_GH, scripts/lib/flow-pr.sh, and the same gate --merge after its
+      merge goes on from the tip of qa that holds it, then deletes that branch too, its sha recorded), then moves the local destination (a merge --ff-only when it is checked out, else the ref; one that
       cannot follow, a lock file in the checkout, is an attention: line naming what blocks it, and the merge goes on);
       then records in the log the shas a way down or a resumption needs (the branch, its tip, the destination before
       and after), and only then deletes the work branch from the remote, the normalization branch included (its sha is
@@ -265,6 +267,17 @@ shown() {
 load_flow_libs() {
   local f
   for f in flow-merge.sh flow-lock.sh flow-close.sh flow-order.sh; do
+    [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
+    # shellcheck source=/dev/null
+    . "$root/scripts/lib/$f"
+  done
+}
+
+# Loads the pull-request route of a protected qa or main (scripts/lib/flow-pr.sh, with the push of
+# scripts/lib/flow-commit.sh), only for a merge into one of them.
+load_pr_libs() {
+  local f
+  for f in flow-commit.sh flow-pr.sh; do
     [ -r "$root/scripts/lib/$f" ] || die 1 "scripts/lib/$f not found"
     # shellcheck source=/dev/null
     . "$root/scripts/lib/$f"
@@ -624,6 +637,27 @@ record_merge() {
     echo "attention: could not record this merge in ${ORDER_FILE#"$root"/}, so the /merge stays open: tell the person"
 }
 
+# The move of qa or main to the sha by the gate (the way down of a production fix into qa): the fast-forward of
+# flow_move_destination, but a remote that refuses it (a protected branch) gets the pull request of the sha from
+# <pr branch> instead (scripts/lib/flow-pr.sh), and the merge stops there until the person merges it.
+merge_or_pull_request() {
+  local src="$1" dest="$2" sha="$3" base_then="$4" branch="$5" pr="$6" work="$7" name="$8" rc=0
+  git -C "$src" merge-base --is-ancestor "$base_then" "$sha" ||
+    die 1 "$dest cannot fast-forward to $sha: run the gate again; nothing changed"
+  flow_push_or_pr "$src" "$dest" "$sha" - "$pr" "Way down: $branch into $dest" \
+    "The way down of a production fix ($branch, ${sha:0:12}) into $dest, judged by the gate, opened because the remote refused the direct push of $dest." || rc=$?
+  case "$rc" in
+    0) flow_local_destination "$src" "$dest" "$sha" || true ;;
+    3)
+      echo "pull request: $FLOW_PR_URL"
+      die 1 "the remote refused the push of $dest (a protected $dest): pull request $FLOW_PR_URL opened from $pr; nothing merged. Once the person merges it, the same bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha goes on from there"
+      ;;
+    2) die 1 "the remote refused $dest; $pr is pushed, but the pull request could not be opened: open it on the git server ($pr -> $dest); nothing merged" ;;
+    5) die 1 "the pull request of $branch ($pr -> $dest) waits for its merge (above); nothing merged" ;;
+    *) die 1 "the remote refused the push of $dest and of $pr (above); nothing changed: tell the human" ;;
+  esac
+}
+
 # gate phase 2: the merge of the checked sha into the destination its type gives. The person's order comes first
 # (require_merge_order), then the lock of the repository (flow_lock), held to the end. It acts from the state of the
 # destination (flow_merge_state, BR-28 of git-flow): still at the commit phase 1 judged, it merges; already at the sha
@@ -631,7 +665,7 @@ record_merge() {
 # the remote and the closing check, each step done only when the state and the log show it is not done yet.
 cmd_gate_merge() {
   local given="$1" want="$2" clone src base branch work name record sha base_then dest home pending lower state kind \
-    fix_work=""
+    fix_work="" pr_branch="" pr_state judged=""
   clone="$(clone_path "$given")"
   work="$(basename "$(dirname "$clone")")"
   name="$(basename "$clone")"
@@ -666,6 +700,29 @@ cmd_gate_merge() {
   [ -z "$(git -C "$clone" status --porcelain --untracked-files=no)" ] || die 1 "the clone has tracked changes after phase 1: run the gate again"
   home="$(flow_checkout_home "$src" "$dest")"
   require_clean_on "$src" "$home"
+  # A way down into qa or main (of a production fix) with a remote that refuses it goes through a pull request
+  # (scripts/lib/flow-pr.sh): one opened for this sha and merged since (a merge commit or a fast-forward) resumes from
+  # the tip of the destination that holds it; one not merged yet stops.
+  case "$kind:$dest" in
+    fix-qa-down:qa | fix-qa-down:main | fix-main-down:qa | fix-main-down:main)
+      if flow_has_remote "$src"; then
+        load_pr_libs
+        pr_branch="$(flow_pr_branch "bugfix-$dest" "$branch")"
+        if [ "$(flow_pr_sha "$pr_branch")" = "$sha" ]; then
+          pr_state="$(flow_pr_state "$src" "$dest" "$sha")" || die 1 "could not read $dest of the remote of $(shown "$src")"
+          case "$pr_state" in
+            merged\ *)
+              echo "pull request merged: $pr_branch into $dest at ${pr_state#merged }"
+              judged="$sha"
+              sha="${pr_state#merged }"
+              ;;
+            waiting) die 1 "the pull request of $branch ($pr_branch -> $dest) waits for its merge: once the person merges it, the same gate --merge goes on; nothing changed" ;;
+            *) die 1 "$dest of the remote moved since the pull request of $branch ($pr_branch) and does not hold its tree: tell the human; nothing changed" ;;
+          esac
+        fi
+      fi
+      ;;
+  esac
   state="$(flow_merge_state "$src" "$dest" "$sha" "$base_then")" || die 1 "could not read $dest of the remote of $(shown "$src")"
   [ "$state" != past ] ||
     die 1 "$dest of the remote holds $sha but moved past it since: no step of phase 2 goes on from that state; nothing changed: tell the human"
@@ -690,7 +747,11 @@ cmd_gate_merge() {
         [ "$(git -C "$src" rev-parse "refs/heads/$branch")" = "$sha" ] || die 1 "$branch in ${src#"$root"/} is not $sha"
       fi
       flow_log phase2 started "sha=$sha destination=$dest" || echo "attention: could not write the log of this merge"
-      flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+      if [ -n "$pr_branch" ]; then
+        merge_or_pull_request "$src" "$dest" "$sha" "$base_then" "$branch" "$pr_branch" "$work" "$name"
+      else
+        flow_move_destination "$src" "$dest" "$sha" "$base_then" || exit 1
+      fi
       echo "merged: $sha into $dest of ${src#"$root"/}"
       if flow_has_remote "$src"; then echo "pushed: $dest"; else echo "no remote: $dest moved locally only"; fi
       ;;
@@ -705,6 +766,7 @@ cmd_gate_merge() {
   else
     echo "attention: the shas of this merge could not be recorded under tmp/work/merges/: $branch stays on the remote"
   fi
+  [ -z "$pr_branch" ] || flow_pr_leave "$src" "$pr_branch" "$dest"
   # The task's Docker copy served its purpose: its groups go, by label and agent_ name only. A failure is said and
   # never undoes or fails the merge.
   bash "$cmds" _destroy-copies "$work/$name" ||
@@ -717,7 +779,8 @@ cmd_gate_merge() {
     done < <(printf '%s\n' "$pending" | awk -v d="$dest" '$1 == d')
   fi
   # The record of phase 1 stays until the closing check passes: phase 2 again resumes from it.
-  if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --recorded "$FLOW_LOG"; then
+  if flow_close_check "$src" "$dest" "$sha" --branch "$branch" --clone "$clone" --judged "${judged:-$sha}" \
+    --recorded "$FLOW_LOG"; then
     flow_log close passed "sha=$sha" || true
     rm -f "$record"
   else

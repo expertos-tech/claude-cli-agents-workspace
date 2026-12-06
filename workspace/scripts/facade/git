@@ -31,6 +31,30 @@ for entry in "${entries[@]}"; do
 done
 [ -n "$real" ] || { echo "git: not found on PATH (the git facade of $here skips itself)" >&2; exit 127; }
 
+# The fast path (W-8 of git-flow): a subcommand of NEVER_MOVES of guard_flow.py, read from that file (the one list),
+# runs at once with no Python started, as guard_flow.py facade lets every one of them run (none takes the hooks away:
+# none is in HOOKED). The subcommand is found as guard_flow.py split_global finds it: past the global options, the
+# value of -C, -c, --git-dir, --work-tree, --namespace, --super-prefix and --config-env skipped. A list that cannot be
+# read takes the full check.
+sub=""
+skip=0
+for word in "$@"; do
+  if [ "$skip" -eq 1 ]; then
+    skip=0
+    continue
+  fi
+  case "$word" in
+    -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env) skip=1 ;;
+    -*) ;;
+    *) sub="$word"; break ;;
+  esac
+done
+if [ -n "$sub" ]; then
+  never="$(awk -v q="'" '/^NEVER_MOVES = \{/ { on = 1; next } on && /^\}/ { exit } on { gsub("[" q ",]", " "); printf "%s ", $0 }' \
+    "$here/../guard_flow.py" 2>/dev/null)"
+  case " $never " in *" $sub "*) exec "$real" "$@" ;; esac
+fi
+
 python3 -I -B "$here/../guard_flow.py" facade "$real" "$@" </dev/null
 rc=$?
 case "$rc" in

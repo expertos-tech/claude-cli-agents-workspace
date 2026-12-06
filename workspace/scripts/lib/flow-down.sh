@@ -23,12 +23,13 @@ down_branch() {
 }
 
 # Prints the commit the next step carries after a step done: the tip the gate recorded when it merged the step's
-# branch (its log), else the commit the step carried (the branch below already held it).
+# branch (its log; the branch of a pull request has a record of its own, never taken), else the commit the step
+# carried (the branch below already held it).
 down_next_sha() {
   local src="$1" branch="$2" carried="$3" log tip
   log="$root/tmp/work/merges/$(flow_repo_key "$root" "$src")/${branch//\//_}.log"
-  tip="$(awk -F '\t' '$2 == "recorded" && $3 == "done" && match(" " $4 " ", / tip=[0-9a-f]+ /) {
-    t = substr(" " $4 " ", RSTART + 5, RLENGTH - 6) } END { print t }' "$log" 2>/dev/null)"
+  tip="$(awk -F '\t' -v want="branch=$branch" '$2 == "recorded" && $3 == "done" && index(" " $4 " ", " " want " ") &&
+    match(" " $4 " ", / tip=[0-9a-f]+ /) { t = substr(" " $4 " ", RSTART + 5, RLENGTH - 6) } END { print t }' "$log" 2>/dev/null)"
   printf '%s\n' "${tip:-$carried}"
 }
 

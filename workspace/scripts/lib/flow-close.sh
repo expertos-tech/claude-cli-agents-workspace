@@ -4,13 +4,14 @@
 # and nothing of it is left pending. Deterministic, from git only; it changes nothing but the remote-tracking refs it
 # fetches. Sourced by scripts/aiwp-gate.sh and the flow scripts.
 #
-# flow_close_check <repo> <destination> <sha> [--branch <work branch>] [--clone <clone>] [--recorded <log>]
-#                  [--tag <tag>=<sha>]... [--down]
+# flow_close_check <repo> <destination> <sha> [--branch <work branch>] [--clone <clone>] [--judged <sha>]
+#                  [--recorded <log>] [--tag <tag>=<sha>]... [--down]
 #   <repo>: the source repository (projects/<repo>, a physical path). Always checked: <sha> is on <destination> of the
 #   remote (with no remote: of the repository) and on its local <destination>, and the checkout of <repo> has no
 #   change. --branch: the work branch is gone from the remote (no remote: from <repo>). --clone: the clone has no
 #   change, no file never added (git-ignored ones aside; the first ten named), no stash and no commit of its branch
-#   beyond <sha>. --recorded: the log holds the shas recorded before the
+#   beyond <sha> (or the commit --judged names: the one the clone holds when the destination took it through a pull
+#   request, at a merge commit the clone never fetched). --recorded: the log holds the shas recorded before the
 #   work branch left (a "recorded" line with tip=<sha>). --tag: the tag is on the remote (no remote: in <repo>) on that
 #   commit. --down: no way down pending (way_down_pending).
 # Prints one "pending: <what>" line per item left, then "closing check: passed" or "closing check: failed (<n>
@@ -56,12 +57,13 @@ way_down_pending() {
 # The closing check (see the head of this file).
 flow_close_check() {
   local src="$1" dest="$2" sha="$3" branch="" clone="" log="" down=0 tags=() pending=() remote=0 tip rc t name want \
-    have lines changes n pair status added
+    have lines changes n pair status added judged="$3"
   shift 3
   while [ $# -gt 0 ]; do
     case "$1" in
       --branch) branch="$2"; shift ;;
       --clone) clone="$2"; shift ;;
+      --judged) judged="$2"; shift ;;
       --recorded) log="$2"; shift ;;
       --tag) tags+=("$2"); shift ;;
       --down) down=1 ;;
@@ -106,7 +108,7 @@ flow_close_check() {
     fi
     [ -z "$(git -C "$clone" stash list 2>/dev/null)" ] || pending+=("a stash in the clone ${clone##*/}")
     if [ -n "$branch" ] && git -C "$clone" rev-parse -q --verify "refs/heads/$branch" >/dev/null; then
-      n="$(git -C "$clone" rev-list --count "refs/heads/$branch" "^$sha" 2>/dev/null || echo '?')"
+      n="$(git -C "$clone" rev-list --count "refs/heads/$branch" "^$judged" 2>/dev/null || echo '?')"
       [ "$n" = 0 ] || pending+=("$n commit(s) of $branch in the clone ${clone##*/} not on $dest")
     fi
   fi

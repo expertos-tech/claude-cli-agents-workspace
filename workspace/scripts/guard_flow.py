@@ -864,29 +864,31 @@ def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_sessi
     core.hooksPath comes from the line, the environment or a file it names). In a clone of the work trail and in a
     repository of projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
     scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root). The custom layer and
-    anything else are not judged. in_session: asked only when the command needs judging (None: it comes from a
-    session)."""
+    anything else are not judged. in_session: asked only for a command that would be refused (None: it comes from a
+    session), so a read or a move of another branch never walks the process tree."""
     location, keys, sub, rest = split_global(args)
     if not sub or asks_help(sub, rest):
         return None
     hooks_off = sub in HOOKED and 'core.hookspath' in keys + environment_keys(env)
     if sub in NEVER_MOVES and not hooks_off:
         return None
-    if in_session is not None and not in_session():
-        return None
+    # The verdict from the arguments and the repository first: the process tree is walked (in_session, owned) only
+    # for a command that would be refused, never for a read or a move of another branch.
     repo = GitReader([real, *location], facade_folder(location, cwd), run)
+    projects = False
     if hooks_off or (sub in HOOKED and file_hooks(repo, env)):
-        return HOOKS_REASON
-    reason = global_hooks(rest, env) if sub == 'config' else None
-    if reason:
-        return reason
-    common = repo.common_dir()
-    if in_clone(common, root):
-        return verdict(sub, rest, repo)
-    if not in_projects(common, root):
+        reason = HOOKS_REASON
+    else:
+        reason = global_hooks(rest, env) if sub == 'config' else None
+    if not reason:
+        common = repo.common_dir()
+        projects = not in_clone(common, root) and in_projects(common, root)
+        reason = verdict(sub, rest, repo) if projects or in_clone(common, root) else None
+    if not reason or (in_session is not None and not in_session()):
         return None
-    reason = verdict(sub, rest, repo)
-    if not reason or (owned() if owned is not None else flow_owned(flow_scripts(root))):
+    if not projects:
+        return reason
+    if owned() if owned is not None else flow_owned(flow_scripts(root)):
         return None
     return reason.rstrip('.') + '.' + PROJECTS_HINT
 

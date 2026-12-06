@@ -51,8 +51,11 @@ publish <work>
          (--test <repo>=<command>, in tmp/flow/<repo>/) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
          push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
-         nothing (a protected main: tell the human). The local refs follow; the shas are recorded in the log before
-         the fix branch leaves the remote.
+         nothing. A protected destination (the remote refuses it alone): the version commit is pushed to
+         bugfix-<qa|main>/<tag> and a pull request of it opened (gh, or AIWP_GH; scripts/lib/flow-pr.sh); nothing is
+         tagged, and the same publish after its merge tags the destination on that tree (a merge commit, a
+         fast-forward or a squash), deletes that branch (its sha recorded in the log first) and goes on. The local
+         refs follow; the shas are recorded in the log before the fix branch leaves the remote.
       4. The closing check of the publication (the commit on the destination, the tag on it, the fix branch gone),
          then the first step of the way down (down, below).
 down <work>
@@ -66,7 +69,8 @@ down <work>
       version renamed; Unreleased and the newer sections stay: the development version never goes back). A conflict
       in another file stops, naming it: adapt it in the clone (keep the fix and the newer work), commit, and go on.
       Then the gate's phase 1 on that clone, the review, and gate --merge under the same /bugfix (the session), then
-      down again. When no step is left: the closing check of the fix (the tag, the version on every branch of the
+      down again; a protected qa: gate --merge opens the pull request of the step from bugfix-qa/<step branch, its /
+      written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there. When no step is left: the closing check of the fix (the tag, the version on every branch of the
       chain, no way down pending, the fix branch gone), "fix done", and the order is spent ("fixed").
 Every command reads the state first and goes on from where one stopped (BR-28 of git-flow): no version made twice,
 no tag duplicated or moved, no branch created twice; a state no step matches stops, naming it. It never deploys.
@@ -182,9 +186,11 @@ log_value() {
 
 # The state of one repo of the fix, before anything moves (step 1 of publish). Prints
 # "<state> <judged sha> <destination before> <version sha or -> <tag or -> <label or ->", state one of publish (to
-# push), pushed (the remote holds it: the local refs and the record left) or published; dies on anything else.
+# push), pushed (the remote holds it: the local refs and the record left), merged (the pull request of a protected
+# destination merged: the version sha is the destination's tip, which holds the tree judged; the tag goes there) or
+# published; dies on anything else, a pull request not merged yet included.
 fix_state() {
-  local path="$1" clone="$2" src name record sha base_then state v tag label remote_branch pending
+  local path="$1" clone="$2" src name record sha base_then state v tag label remote_branch pending pr
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
   v="$(log_value published sha "destination=$FIX_TARGET")"
@@ -200,6 +206,19 @@ fix_state() {
   v="$(log_value version sha "base=$sha")"
   tag="$(log_value version tag "base=$sha")"
   label="$(log_value version label "base=$sha")"
+  # A protected destination: the pull request of the version commit (fix_publish_repo) is merged, or waits.
+  pr="$(flow_pr_branch "bugfix-$FIX_TARGET" "${tag:--}")"
+  if [ -n "$v" ] && [ "$(flow_pr_sha "$pr")" = "$v" ]; then
+    state="$(flow_pr_state "$src" "$FIX_TARGET" "$v")" || die 1 "could not read $FIX_TARGET of the remote of $path"
+    case "$state" in
+      merged\ *)
+        echo "merged $sha $base_then ${state#merged } $tag $label"
+        return 0
+        ;;
+      waiting) die 1 "$path: the pull request of $tag ($pr -> $FIX_TARGET) waits for its merge: once the person merges it, the same command tags $FIX_TARGET (on that tree) and goes on; nothing changed" ;;
+      *) die 1 "$path: $FIX_TARGET of the remote moved since the pull request of $tag ($pr) and does not hold its tree: tell the human; nothing changed" ;;
+    esac
+  fi
   state="$(flow_merge_state "$src" "$FIX_TARGET" "${v:-$sha}" "$base_then")" || die 1 "could not read $FIX_TARGET of the remote of $path"
   if [ -n "$v" ] && [ "$state" = merged ]; then
     echo "pushed $sha $base_then $v $tag $label"
@@ -240,28 +259,35 @@ fix_version_commit() {
   echo "$commit $tag $label"
 }
 
-# Publishes one repo: the destination and the tag in one atomic push, then the local refs, the record and the
-# deletion of the fix branch.
+# Publishes one repo: the destination and the tag in one atomic push (a protected destination: the pull request of
+# the version commit from bugfix-<qa|main>/<tag>, scripts/lib/flow-pr.sh, nothing tagged until its merge), then the
+# local refs, the record and the deletion of the fix branch.
 fix_publish_repo() {
-  local src="$1" path="$2" state="$3" v="$4" tag="$5" base_then="$6" tagobj specs=() rc=0
+  local src="$1" path="$2" state="$3" v="$4" tag="$5" base_then="$6" tagobj spec=- branch rc=0
   tag_check "$src" "$tag" "$v" "nothing moved" || exit 1
   if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
   else
     tagobj="$(tag_object "$src" "$tag" "$v")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
   fi
-  [ "$state" != publish ] || specs+=("$v:refs/heads/$FIX_TARGET")
-  [ -n "$TAG_REMOTE" ] || specs+=("$tagobj:refs/tags/$tag")
-  if flow_has_remote "$src" && [ "${#specs[@]}" -gt 0 ]; then
-    push_refs "$src" "${specs[@]}" || rc=$?
+  if flow_has_remote "$src"; then
+    branch="$(flow_pr_branch "bugfix-$FIX_TARGET" "$tag")"
+    [ -n "$TAG_REMOTE" ] || spec="$tagobj:refs/tags/$tag"
+    flow_push_or_pr "$src" "$FIX_TARGET" "$v" "$spec" "$branch" "Fix $tag" \
+      "The fix $tag of $FIX_TARGET ($FIX_BRANCH, ${v:0:12}), proven by /bugfix, opened because the remote refused the direct push of $FIX_TARGET. The tag goes on $FIX_TARGET after the merge, on this tree." || rc=$?
     case "$rc" in
       0) ;;
-      1) die 1 "the remote of $path refused the push of ${specs[*]##*:} (a protected $FIX_TARGET?): nothing moved and nothing is tagged; tell the human (the same command goes on from here once the remote takes it)" ;;
-      *) die 1 "the remote of $path refused a ref (above) after the ones said pushed moved: tell the human, then the same command goes on from here" ;;
+      1) die 1 "the remote of $path refused $FIX_TARGET, and the branch of its pull request too (above): nothing moved and nothing is tagged; tell the human" ;;
+      2) die 1 "the remote of $path refused $FIX_TARGET; $branch is pushed, but the pull request could not be opened: open it on the git server ($branch -> $FIX_TARGET); nothing is tagged" ;;
+      3)
+        echo "pull request: $FLOW_PR_URL"
+        die 1 "the remote of $path refused the push of $FIX_TARGET (a protected $FIX_TARGET): pull request $FLOW_PR_URL opened from $branch; nothing is tagged. Once the person merges it, the same command (bugfix publish $FIX_WORK) tags $FIX_TARGET on that tree and goes on with the way down"
+        ;;
+      5) die 1 "$path: the pull request of $tag ($branch -> $FIX_TARGET) waits for its merge (above); nothing is tagged" ;;
+      *) die 1 "the remote of $path refused the tag $tag after $FIX_TARGET moved to ${v:0:12}: tell the human; the same command again tags it" ;;
     esac
-  elif ! flow_has_remote "$src"; then
-    [ "$state" != publish ] || flow_local_destination "$src" "$FIX_TARGET" "$v" >&2 ||
-      die 1 "$FIX_TARGET of $path could not move (above); nothing moved"
+  elif [ "$state" = publish ]; then
+    flow_local_destination "$src" "$FIX_TARGET" "$v" >&2 || die 1 "$FIX_TARGET of $path could not move (above); nothing moved"
   fi
   flow_log published "done" "tag=$tag sha=$v destination=$FIX_TARGET before=$base_then" || true
   flow_local_destination "$src" "$FIX_TARGET" "$v" || true
@@ -272,9 +298,11 @@ fix_publish_repo() {
 }
 
 # Ends the publication of one repo: the shas recorded before the fix branch leaves the remote (BR-26), the branch
-# deleted, the record of phase 1 removed.
+# deleted (and the branch of the pull request of a protected destination, once merged), the record of phase 1
+# removed.
 fix_leave_branch() {
-  local src="$1" v="$2" base_then="$3" clone="$4"
+  local src="$1" v="$2" base_then="$3" clone="$4" tag="$5"
+  ! flow_has_remote "$src" || flow_pr_leave "$src" "$(flow_pr_branch "bugfix-$FIX_TARGET" "$tag")" "$FIX_TARGET"
   if flow_logged recorded "tip=$v" ||
     flow_log recorded "done" "branch=$FIX_BRANCH tip=$v destination=$FIX_TARGET before=$base_then"; then
     flow_delete_work_branch "$src" "$FIX_BRANCH" "$FIX_TARGET" "$v"
@@ -409,7 +437,7 @@ cmd_bugfix_publish() {
     src="$(repo_src "$path")"
     flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
     [ "$state" = published ] || fix_publish_repo "$src" "$path" "$state" "$v" "$tag" "$base_then"
-    fix_leave_branch "$src" "$v" "$(log_value published before "sha=$v")" "${FIX_CLONES[i]}"
+    fix_leave_branch "$src" "$v" "$(log_value published before "sha=$v")" "${FIX_CLONES[i]}" "$tag"
   done
   # 4. The closing check of the publication, then the way down.
   missing=()

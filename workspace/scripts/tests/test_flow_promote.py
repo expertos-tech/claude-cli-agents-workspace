@@ -207,8 +207,39 @@ class TestState(unittest.TestCase):
         self.assertTrue(row['why'].startswith('2 commit(s); '))
         with mock.patch.object(fpm, 'read_blob', return_value=None):
             self.assertIn('no CHANGELOG.md', found.promote('2026-12-05', False)['why'])
+
+    def test_an_empty_unreleased_is_promoted_as_a_patch(self):
+        """W-1 of git-flow (BR-9): commits to promote and no Unreleased entry: one ### Changed entry per commit
+        subject, the version a patch (a major only when asked); in a cycle in QA, its next candidate."""
+        found = plan_repo({'v1.0.0': 'A'}, ancestors={('Q', 'D')}, counts={('D', 'Q'): 2})
+        found.reader.read = mock.Mock(return_value='docs: the install guide\nchore: a typo\n')
         with mock.patch.object(fpm, 'read_blob', return_value=EMPTY):
-            self.assertEqual(found.promote('2026-12-05', False)['action'], 'stop')
+            row = found.promote('2026-12-05', False)
+            self.assertEqual((row['action'], row['tag']), ('promote', 'v1.0.1-rc.1'))
+            self.assertIn(
+                'Unreleased had no entries: 2 entry(ies) from the commit subjects under ### Changed', row['why']
+            )
+            self.assertIn('a patch: 1.0.1', row['why'])
+            self.assertEqual(found.promote('2026-12-05', True)['tag'], 'v2.0.0-rc.1')
+        found.reader.read.assert_any_call('log', '--no-merges', '--reverse', '--format=%s', 'Q..D')
+        cycle = plan_repo({'v1.0.0': 'A', 'v1.1.0-rc.1': 'R'}, ancestors={('Q', 'D')}, counts={('D', 'Q'): 1})
+        cycle.reader.read = mock.Mock(return_value='docs: a note\n')
+        with mock.patch.object(fpm, 'read_blob', return_value=EMPTY):
+            self.assertEqual(cycle.promote('2026-12-05', False)['tag'], 'v1.1.0-rc.2')
+
+    def test_commit_subjects_and_the_generated_entries(self):
+        """Merges are left out unless every commit is one; the entries go under ### Changed of an empty Unreleased,
+        never into one with entries; release_text releases them."""
+        reader = mock.Mock()
+        reader.read.side_effect = ['', 'Merge branch x\n']
+        self.assertEqual(fpm.commit_subjects(reader, 'D', None), ['Merge branch x'])
+        reader.read.assert_any_call('log', '--reverse', '--format=%s', 'D')
+        self.assertFalse(fpm.has_entries(EMPTY))
+        self.assertTrue(fpm.has_entries(LOG))
+        self.assertEqual(fpm.with_entries(EMPTY, []), EMPTY)
+        self.assertEqual(fpm.with_entries(LOG, ['docs: x']), LOG)
+        text = fpm.release_text(EMPTY, '1.0.1-rc.1', '2026-12-05', subjects=['docs: x', 'chore: y'])
+        self.assertIn('## [1.0.1-rc.1] - 2026-12-05\n\n### Changed\n\n- docs: x\n- chore: y\n', text)
 
     def test_a_root_repo(self):
         """The version of a root repo follows its repos' levels, a minor at most unless major, never below its
@@ -308,6 +339,18 @@ class TestPlan(unittest.TestCase):
             argv = ('changelog', '--repo', '/r', '--rev', 'D', '--label', '1.1.0-rc.1', '--date', '2026-12-05')
             self.assertEqual(run(*argv, '--components', 'billing-api=1.1.0-rc.1=new')[0], 0)
         self.assertIn('### Components', written.call_args[0][0])
+        reader = mock.Mock()
+        reader.read.return_value = 'docs: x\n'
+        with (
+            mock.patch.object(fpm, 'read_blob', return_value=EMPTY),
+            mock.patch.object(fpm.fp, 'ProjectReader', return_value=reader),
+            mock.patch.object(fpm.gf, 'permanent_tip', return_value=('refs/remotes/origin/qa', 'Q')),
+            mock.patch.object(fv, 'write_text') as written,
+        ):
+            argv = ('changelog', '--repo', '/r', '--rev', 'D', '--label', '1.0.1-rc.1', '--date', '2026-12-05')
+            self.assertEqual(run(*argv)[0], 0)
+        self.assertIn('### Changed\n\n- docs: x\n', written.call_args[0][0])
+        reader.read.assert_any_call('log', '--no-merges', '--reverse', '--format=%s', 'Q..D')
 
 
 if __name__ == '__main__':

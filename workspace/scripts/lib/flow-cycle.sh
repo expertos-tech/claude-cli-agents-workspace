@@ -62,17 +62,19 @@ close_branch() {
 }
 
 # The closing check of one repo of a production: the final commit on main and its tag on the remote, the closed qa and
-# developer on the remote and in projects/<repo>, main in qa and qa in developer (no way down pending), the checkout
-# clean. Prints the pending items, each with the repo; fails when any.
+# developer on the remote and in projects/<repo>, main in qa and qa in developer (no way down pending), the branch of
+# its pull request gone (a protected main), the checkout clean. Prints the pending items, each with the repo; fails
+# when any.
 cycle_check() {
-  local path="$1" tag="$2" entry src final qa dev out
+  local path="$1" tag="$2" entry src final qa dev out pr=()
   for entry in ${CLOSED[@]+"${CLOSED[@]}"}; do
     [ "${entry%%|*}" = "$path" ] || continue
     IFS='|' read -r _ _ final qa dev <<<"$entry"
   done
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$LOG_NAME" || true
-  if out="$(flow_close_check "$src" main "$final" --tag "$tag=$final" && flow_close_check "$src" qa "$qa" &&
+  [ -z "$(flow_pr_sha "$(flow_pr_branch promote-main "$tag")")" ] || pr=(--branch "$(flow_pr_branch promote-main "$tag")")
+  if out="$(flow_close_check "$src" main "$final" --tag "$tag=$final" ${pr[@]+"${pr[@]}"} && flow_close_check "$src" qa "$qa" &&
     flow_close_check "$src" developer "$dev" --down)"; then
     flow_log close passed "tag=$tag sha=$final" || true
     return 0

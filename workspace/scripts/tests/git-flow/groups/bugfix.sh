@@ -238,8 +238,9 @@ test_bugfix_resumes_after_each_step() {
   remote="$(promote_remote billing-sdk)"
   bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
   bugfix_order main
-  # 1. The remote refuses main: nothing moved, nothing tagged; the version commit is logged.
-  prod_refuse billing-sdk "refs/heads/main"
+  # 1. The remote refuses main and the branch of its pull request: nothing moved, nothing tagged; the version commit is
+  # logged.
+  prod_refuse billing-sdk "refs/heads/main|refs/heads/bugfix-main/*"
   bugfix publish "$BWORK" --test "billing-sdk=git rev-parse HEAD >>$BASE/tests.$CURRENT.log"
   rc_is 1
   has "nothing moved and nothing is tagged"
@@ -411,4 +412,83 @@ test_bugfix_way_down_carries_the_fix_not_the_upper_tip() {
   check "the fix carried down" $?
   ! git -C "$c" merge-base --is-ancestor "$later" HEAD
   check "the newer commit of qa stays out" $?
+}
+
+# W-4 and W-2 of git-flow: with main and qa protected on the server, /bugfix main publishes through a pull request
+# from bugfix-main/<tag> (gh stubbed by AIWP_GH), tags nothing until its merge, and after it tags main on the tree
+# judged and deletes that branch (its sha in the log first); its way down into qa does the same through
+# bugfix-qa/<step>, and the fix ends with no work branch left.
+test_bugfix_protected_main_and_qa_go_through_pull_requests() {
+  bugfix_fixture
+  local remote main0 head merged step c sha qa0
+  remote="$(promote_remote billing-sdk)"
+  # shellcheck disable=SC2016  # the stub's own expansions, made when it runs
+  printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/gh.log"\necho https://example.com/acme/billing-sdk/pull/$(( $(wc -l <"%s/gh.log") ))\n' \
+    "$BASE" "$BASE" >"$BASE/gh.sh"
+  chmod +x "$BASE/gh.sh"
+  : >"$BASE/gh.log"
+  export AIWP_GH="$BASE/gh.sh"
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  prod_refuse billing-sdk "refs/heads/main|refs/heads/qa"
+  main0="$(rsha billing-sdk main)"
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 1
+  has "pull request https://example.com/acme/billing-sdk/pull/1 opened from bugfix-main/v1.0.1"
+  grep -q "pr create --base main --head bugfix-main/v1.0.1" "$BASE/gh.log"
+  check "gh opened the pull request of the fix" $?
+  eq "main unchanged" "$main0" "$(rsha billing-sdk main)"
+  eq "nothing tagged" none "$(rsha billing-sdk v1.0.1)"
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 1
+  has "waits for its merge"
+  eq "no second pull request" 1 "$(grep -c 'pr create' "$BASE/gh.log")"
+  # The person merges it on the server: a merge commit of the tree of the version commit.
+  head="$(rsha billing-sdk refs/heads/bugfix-main/v1.0.1)"
+  merged="$(git -C "$remote" commit-tree "$head^{tree}" -p main -p "$head" -m "Merge pull request 1")"
+  git -C "$remote" update-ref refs/heads/main "$merged"
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  has "published: projects/billing-sdk: main at ${merged:0:12}, tagged v1.0.1"
+  eq "the tag on main after the merge" "$merged" "$(rsha billing-sdk v1.0.1)"
+  eq "on the tree judged" "$(git -C "$remote" rev-parse "$head^{tree}")" "$(git -C "$remote" rev-parse "v1.0.1^{tree}")"
+  has "deleted from the remote: bugfix-main/v1.0.1"
+  eq "the pull request branch left the remote" none "$(rsha billing-sdk refs/heads/bugfix-main/v1.0.1)"
+  grep -q "recorded	done	branch=bugfix-main/v1.0.1 tip=$head" "$R/tmp/work/merges/billing-sdk/fix-main_total-cents.log"
+  check "its sha recorded before it left" $?
+  has "fix not done: 1 way-down step(s) left"
+  # The way down into the protected qa: the gate opens the pull request of the step.
+  c="$R/tmp/work/$BWORK-to-qa/billing-sdk"
+  step="$(git -C "$c" config aiwp.branch)"
+  qa0="$(rsha billing-sdk qa)"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 1
+  [[ "$STEP_OUT" == *"opened from bugfix-qa/${step//\//-}"* ]]
+  check "the step goes through a pull request" $?
+  eq "qa unchanged" "$qa0" "$(rsha billing-sdk qa)"
+  sha="$(git -C "$c" rev-parse HEAD)"
+  merge_gate gate --merge "$BWORK-to-qa/billing-sdk" "$sha"
+  rc_is 1
+  has "waits for its merge"
+  head="$(rsha billing-sdk "refs/heads/bugfix-qa/${step//\//-}")"
+  eq "the pull request carries the judged step" "$sha" "$head"
+  merged="$(git -C "$remote" commit-tree "$head^{tree}" -p qa -p "$head" -m "Merge pull request 2")"
+  git -C "$remote" update-ref refs/heads/qa "$merged"
+  merge_gate gate --merge "$BWORK-to-qa/billing-sdk" "$sha"
+  rc_is 0
+  has "pull request merged: bugfix-qa/${step//\//-} into qa"
+  has "closing check: passed"
+  eq "the step's pull request branch left the remote" none "$(rsha billing-sdk "refs/heads/bugfix-qa/${step//\//-}")"
+  bugfix down "$BWORK"
+  rc_is 0
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done: fix-main/total-cents"
+  bugfix_in billing-sdk "$merged" developer && bugfix_in billing-sdk main qa
+  check "main in qa in developer" $?
+  eq "no work branch left" "" "$(bugfix_work_heads billing-sdk)"
+  export AIWP_GH=false
+  prod_refuse billing-sdk
 }

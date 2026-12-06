@@ -525,17 +525,17 @@ check_validate() {
 # The hooks these suites check live in rules/agents/settings.json, outside scripts/.
 suite_inputs() {
   case "$1" in
-    tests/test-projects-layout.sh) echo "tests/test-projects-layout.sh init-repo.sh history.sh lib/projects.sh ../VERSION" ;;
+    tests/test-projects-layout.sh) echo "tests/test-projects-layout.sh init-repo.sh custom-repos.sh history.sh lib/projects.sh ../VERSION" ;;
     tests/check-workspace/test-check-workspace.sh) echo "check-workspace.sh check-ledger.sh validate.sh lib/env.sh tests/check-workspace" ;;
     tests/guard-subagent-model/test-guard-subagent-model.sh) echo "guard-subagent-model.sh guard-subagent-model.py tests/guard-subagent-model ../rules/agents/settings.json" ;;
     tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json guard_flow.py guard-write.sh facade tests/test_guard_flow.py git-flow.py git-flow.json" ;;
     tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json facade" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
     tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh lib/flow-order.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py" ;;
-    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh session-title.py" ;;
-    tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json aiwp-cmds.sh lib/projects.sh tests/git-flow tests/test_git_flow.py aiwp-gate.sh aiwp-project-state.sh agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh guard_flow.py guard-bash.sh guard-bash.py guard-write.sh facade setup-claude.sh aiwp-flow.sh flow-promote.py lib/flow-tag.sh flow-projects.py flow-deps.py flow-version.py session-title.py flow-production.py flow-refs.py lib/flow-production.sh lib/flow-cycle.sh flow-bugfix.py lib/flow-commit.sh lib/flow-order.sh lib/flow-bugfix.sh lib/flow-down.sh flow-adopt.py lib/flow-adopt.sh tests/test_flow_adopt.py" ;;
+    tests/aiwp-gate/test-aiwp-gate.sh) echo "aiwp-gate.sh aiwp-cmds.sh lib/flow-hooks.sh git-flow.py git-flow.json agent-copy.py aiwp-project-state.sh lib/projects.sh tests/aiwp-gate lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh lib/flow-commit.sh lib/flow-pr.sh session-title.py" ;;
+    tests/git-flow/test-git-flow.sh) echo "git-flow.py git-flow.json aiwp-cmds.sh lib/flow-hooks.sh lib/projects.sh tests/git-flow tests/test_git_flow.py aiwp-gate.sh aiwp-project-state.sh agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh guard_flow.py guard-bash.sh guard-bash.py guard-write.sh facade setup-claude.sh aiwp-flow.sh flow-promote.py lib/flow-tag.sh flow-projects.py flow-deps.py flow-version.py session-title.py flow-production.py flow-refs.py lib/flow-production.sh lib/flow-cycle.sh flow-bugfix.py lib/flow-commit.sh lib/flow-pr.sh lib/flow-order.sh lib/flow-bugfix.sh lib/flow-down.sh flow-adopt.py lib/flow-adopt.sh tests/test_flow_adopt.py" ;;
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
-    tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/projects.sh aiwp-cmds.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos" ;;
+    tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/projects.sh aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos" ;;
     tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
     tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update" ;;
     tests/aiwp-update-list/test-aiwp-update-list.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update-list" ;;
@@ -543,13 +543,13 @@ suite_inputs() {
     tests/sync-env/test-sync-env.sh) echo "sync-env.sh lib/env.sh tests/sync-env" ;;
     tests/run-tools/test-run-tools.sh) echo "run-tools.sh run-tools.py docker-network.py tests/docker-network/fake-docker.py tests/run-tools tests/test_run_tools.py ../tools/compose.yaml ../tools/observability/compose.yaml ../tools/login-simulator/compose.yaml ../tools/safe-browsing-simulator/compose.yaml ../tools/azurite-console/compose.yaml" ;;
     tests/docker-network/test-docker-network.sh) echo "docker-network.py sonar.sh lib/env.sh tests/docker-network tests/test_docker_network.py" ;;
-    tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py guard_flow.py git-flow.py git-flow.json" ;;
+    tests/playground/test-playground.sh) echo "playground.py aiwp-cmds.sh lib/flow-hooks.sh agent-copy.py docker-network.py guard-bash.sh guard-bash.py lib/projects.sh tests/playground tests/test_playground.py guard_flow.py git-flow.py git-flow.json" ;;
     tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;
     tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
     tests/attempts/test-attempts.sh) echo "attempts.py tests/attempts tests/test_attempts.py" ;;
-    tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
-    tests/workspace-import/test-workspace-import-folders.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
-    tests/workspace-import/test-workspace-import-git.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
+    tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
+    tests/workspace-import/test-workspace-import-folders.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
+    tests/workspace-import/test-workspace-import-git.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh" ;;
   esac
 }
 

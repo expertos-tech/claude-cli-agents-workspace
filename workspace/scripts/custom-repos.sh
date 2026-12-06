@@ -650,6 +650,7 @@ case "$cmd" in
   undo) cmd_undo "$@" ;;
   tag) cmd_tag "$@" ;;
   check) cmd_check "$@" ;;
+  _ready) require_custom; require_clean_gitignore "${1:-the item}" || exit 1 ;;
   _build) work="$3"; build_item "$1" "$2" ;;
   _commit) work="$5"; commit_parent "$1" "$2" "$3" "$4" ;;
   *) die 2 "unknown command: $cmd" ;;

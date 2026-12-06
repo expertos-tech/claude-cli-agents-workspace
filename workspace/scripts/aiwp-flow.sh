@@ -115,7 +115,7 @@ USAGE
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-production.sh flow-cycle.sh \
+for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-pr.sh flow-production.sh flow-cycle.sh \
   flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh; do
   [ -r "$root/scripts/lib/$lib" ] || {
     echo "error: scripts/lib/$lib not found" >&2

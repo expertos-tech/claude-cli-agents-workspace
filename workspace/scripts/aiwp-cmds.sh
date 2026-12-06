@@ -352,9 +352,10 @@ clone_name() {
 # shellcheck disable=SC2016
 write_hooks() {
   local clone="$1" hooks script="$root/scripts/aiwp-cmds.sh"
-  hooks="$(git -C "$clone" rev-parse --git-path hooks)"
-  case "$hooks" in /*) ;; *) hooks="$clone/$hooks" ;; esac
-  mkdir -p "$hooks"
+  [ -r "$root/scripts/lib/flow-hooks.sh" ] || die 1 "scripts/lib/flow-hooks.sh not found"
+  # shellcheck source=lib/flow-hooks.sh
+  . "$root/scripts/lib/flow-hooks.sh"
+  hooks="$(flow_hooks_dir "$clone")" || die 1 "the hooks of $clone could not be written"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after each commit.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-commit"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after a rebase or an amend.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-rewrite"
   printf '#!/usr/bin/env bash\n# Written by scripts/aiwp-cmds.sh open: pushes the branch after a merge or a pull.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-merge"
@@ -851,6 +852,8 @@ cmd_open() {
       [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 "tmp/work/$work/$name exists and is not a clone of $repo"
       out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
       [ "$out" = "$branch" ] || die 1 "tmp/work/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
+      # An old clone, or one whose hooks were removed, gets them back (scripts/lib/flow-hooks.sh).
+      write_hooks "$clone"
       echo "path: tmp/work/$work/$name (already open)"
       continue
     fi

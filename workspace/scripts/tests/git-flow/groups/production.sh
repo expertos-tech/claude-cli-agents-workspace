@@ -304,6 +304,11 @@ test_production_protected_main_goes_through_a_pull_request() {
   eq "the suite ran once, on the version commit" "globex/shop-web $head" "$(cat "$BASE/suites.$CURRENT.log")"
   git -C "$remote" merge-base --is-ancestor main qa
   check "the cycle closed: main in qa" $?
+  # W-2 (BR-26): the branch of the pull request leaves the remote once main holds it, its sha in the log first.
+  has "deleted from the remote: promote-main/v1.0.1"
+  eq "promote-main/v1.0.1 left the remote" none "$(rsha globex/shop-web refs/heads/promote-main/v1.0.1)"
+  grep -q "recorded	done	branch=promote-main/v1.0.1 tip=$head" "$R/tmp/work/merges/globex--shop-web/promote-main.log"
+  check "its sha recorded before it left" $?
 }
 
 # BR-15, BR-28: a final tag of the version already on another commit is refused before anything moves; so is a

@@ -13,6 +13,8 @@ BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'real_cleanup; chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+# The pull-request route never runs the real gh: a test that needs it gives its own stub (AIWP_GH).
+export AIWP_GH=false
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AIWP_TERMS_FILE CLAUDE_CODE_SESSION_ID
 # Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
 export CLAUDECODE=1
@@ -2262,6 +2264,41 @@ test_open_takes_the_base_from_the_flow() {
   W="$TODAY-sample-change"
 }
 
+# W-16 of git-flow: open of a clone already open, from a session behind the root's facade, writes its hooks again and
+# points its core.hooksPath at them through the product's trusted path (workspace/scripts/lib/flow-hooks.sh): a clone
+# opened before a hook existed gets it and its locks hold.
+test_open_repairs_the_hooks_of_an_old_clone() {
+  flow_fixture
+  run open "$B"
+  rc_is 0
+  local h
+  rm -f "$C/.git/hooks/pre-commit" "$C/.git/hooks/pre-push" "$C/.git/hooks/post-commit"
+  git -C "$C" config --unset core.hooksPath
+  git -C "$C" config --add core.hooksPath "$BASE/no-hooks"
+  git -C "$C" config --add core.hooksPath "$BASE/no-hooks-either"
+  # The facade refuses the session's own git config of the hooks in a clone.
+  OUT="$(cd "$C" && PATH="$R/tests/facade:$PATH" CLAUDECODE=1 git config core.hooksPath "$C/.git/hooks" 2>&1)"
+  RC=$?
+  rc_not 0
+  run open "$B"
+  rc_is 0
+  has "(already open)"
+  eq "hooks path repaired, one value" "$C/.git/hooks" "$(git -C "$C" config --get-all core.hooksPath)"
+  for h in pre-commit pre-push post-commit post-merge post-rewrite; do
+    [ -x "$C/.git/hooks/$h" ]; check "hook $h back" $?
+  done
+  git -C "$C" switch -q --detach
+  commit_in d.txt four
+  rc_not 0
+  has "never on a detached HEAD"
+  git -C "$C" reset -q
+  rm -f "$C/d.txt"
+  git -C "$C" switch -q "$B"
+  commit_in e.txt five
+  rc_is 0
+  eq "the push hook runs again" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+}
+
 # BR-11, BR-14, BR-8: /caw-promote qa: the candidate prepared in a clone, published only under the owner's order, with
 # developer, qa and the annotated tag in one push, the closing check, and the order spent.
 test_promote_qa() {
@@ -2501,6 +2538,106 @@ test_bugfix_main_and_its_way_down() {
   has "way down: developer at"
   has "fix done"
   git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# A pre-receive hook of the remote that refuses the refs matching a case pattern (a protected branch), and a stub of gh
+# (AIWP_GH) that records its call and prints the URL of a pull request; nothing is published.
+protect() { # pattern
+  # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
+  printf '#!/usr/bin/env bash\nwhile read -r old new ref; do case "$ref" in %s) echo "protected: $ref" >&2; exit 1 ;; esac; done\nexit 0\n' "$1" \
+    >"$REMOTE/hooks/pre-receive"
+  chmod +x "$REMOTE/hooks/pre-receive"
+  printf '#!/usr/bin/env bash\necho "gh $*" >>"%s/gh.log"\necho https://example.com/acme/sample/pull/1\n' "$BASE" >"$BASE/gh.sh"
+  chmod +x "$BASE/gh.sh"
+  : >"$BASE/gh.log"
+  export AIWP_GH="$BASE/gh.sh"
+}
+# The owner merges the branch of a pull request into <dest> on the server: a merge commit of its tree.
+merge_on_server() { # branch, dest
+  local head merged
+  head="$(git -C "$REMOTE" rev-parse "refs/heads/$1")"
+  merged="$(git -C "$REMOTE" commit-tree "$head^{tree}" -p "$2" -p "$head" -m "Merge pull request")"
+  git -C "$REMOTE" update-ref "refs/heads/$2" "$merged"
+  echo "$merged"
+}
+
+# W-4, W-2 of git-flow: /caw-promote main with a protected main: the pull request of the version commit from
+# promote-main/<tag> through the product's route, nothing tagged until its merge; then main tagged on the merge and the
+# branch off the remote.
+test_promote_main_protected_goes_through_a_pull_request() {
+  flow_fixture
+  promote_to_qa
+  run promote main --open
+  local P="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" main0 merged
+  version_commit "$P" v0.2.0
+  protect "refs/heads/main"
+  main0="$(remote_sha main)"
+  order promote main
+  run promote main "$TODAY-promote-main"
+  rc_is 1
+  has "pull request https://example.com/acme/sample/pull/1 opened from promote-main/v0.2.0"
+  grep -q "pr create --base main --head promote-main/v0.2.0" "$BASE/gh.log"; check "gh opened it" $?
+  eq "main unchanged" "$main0" "$(remote_sha main)"
+  eq "nothing tagged" none "$(remote_sha tags/v0.2.0)"
+  run promote main "$TODAY-promote-main"
+  rc_is 1
+  has "waits for its merge"
+  merged="$(merge_on_server promote-main/v0.2.0 main)"
+  run promote main "$TODAY-promote-main"
+  rc_is 0
+  has "promotion done: v0.2.0 at ${merged:0:12}"
+  eq "the tag on the merge" "$merged" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
+  has "deleted from the remote: promote-main/v0.2.0"
+  eq "the branch of the pull request left" none "$(remote_sha heads/promote-main/v0.2.0)"
+  export AIWP_GH=false
+}
+
+# W-4, W-2 of git-flow: /caw-bugfix main with main and qa protected: the publication and the way down into qa go
+# through pull requests (bugfix-main/<tag>, bugfix-qa/<step>); after each merge the same command goes on, and the fix
+# ends with no branch of a pull request left.
+test_bugfix_main_protected_goes_through_pull_requests() {
+  flow_fixture
+  B="fix-main/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  commit_in fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  version_commit "$C" v0.1.1
+  local merged step
+  protect "refs/heads/main|refs/heads/qa"
+  order bugfix main
+  run bugfix "$W" v0.1.1
+  rc_is 1
+  has "opened from bugfix-main/v0.1.1"
+  eq "nothing tagged" none "$(remote_sha tags/v0.1.1)"
+  merged="$(merge_on_server bugfix-main/v0.1.1 main)"
+  run bugfix "$W" v0.1.1
+  rc_is 0
+  has "published: main at ${merged:0:12}"
+  eq "the tag on the merge" "$merged" "$(git -C "$REMOTE" rev-parse 'v0.1.1^{commit}')"
+  eq "the branch of the pull request left" none "$(remote_sha heads/bugfix-main/v0.1.1)"
+  eq "the fix branch left" none "$(remote_sha "heads/$B")"
+  run down "$W"
+  rc_is 1
+  step="bugfix-qa/fix-main-${merged:0:12}-login-null"
+  has "opened from $step"
+  run down "$W"
+  rc_is 1
+  has "waits for its merge"
+  merge_on_server "$step" qa >/dev/null
+  run down "$W"
+  has "deleted from the remote: $step"
+  run down "$W"
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor main qa && git -C "$REMOTE" merge-base --is-ancestor qa developer
+  check "main in qa in developer" $?
+  eq "no work branch left" "developer main qa" "$(git -C "$REMOTE" for-each-ref --format='%(refname:lstrip=2)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//')"
+  export AIWP_GH=false
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }

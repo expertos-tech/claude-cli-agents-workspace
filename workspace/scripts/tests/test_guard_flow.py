@@ -513,6 +513,20 @@ class FacadeTests(unittest.TestCase):
         self.assertIsNone(gf.facade_verdict('/usr/bin/git', ['status'], {}, '/w', self.clone_run(), root='/w',
                                             in_session=session(True)))  # fmt: skip
         self.assertEqual(asked, [True, False])
+        # W-8 of git-flow: the verdict comes from the arguments and the repository first; a command that would pass
+        # anyway (a move of the clone's own branch, a fetch, a config read, any git outside the judged repositories)
+        # never walks the process tree.
+        for line, where in (
+            ('push origin HEAD:refs/heads/feat/x', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
+            ('fetch origin', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
+            ('config --get aiwp.branch', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
+            ('push origin HEAD:refs/heads/feat/x', '/w/projects/billing-api/.git'),
+            ('push origin HEAD:main', '/elsewhere/.git'),
+        ):  # fmt: skip
+            self.assertIsNone(gf.facade_verdict('/usr/bin/git', line.split(), {}, '/w',
+                                                self.clone_run(head='feat/x', where=where), root='/w',
+                                                in_session=session(True)), line)  # fmt: skip
+        self.assertEqual(asked, [True, False], 'the session test is asked only for a command that would be refused')
         with (
             mock.patch.object(gf, 'facade_verdict', side_effect=lambda *a, **k: k['in_session']() and 'no') as fake,
             mock.patch.dict(os.environ, {'CLAUDECODE': '1'}),
@@ -780,3 +794,65 @@ class FlowOwnedTests(unittest.TestCase):
             gf.read_process(5)
         ps.assert_called_once_with(5)
         self.assertFalse(gf.flow_owned(self.owners, read=lambda pid: None))
+
+
+class FacadeFastPathTests(unittest.TestCase):
+    """W-8 of git-flow: facade/git runs a subcommand of NEVER_MOVES with no Python started, read from guard_flow.py
+    (the one list); every other command still takes guard_flow.py facade."""
+
+    def setUp(self):
+        """A folder with a python3 that always fails (exit 3), first on PATH, and a folder that is no repository."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        stubs = Path(self.tmp.name) / 'stubs'
+        stubs.mkdir()
+        (stubs / 'python3').write_text('#!/bin/sh\nexit 3\n', encoding='utf-8')
+        (stubs / 'python3').chmod(0o755)
+        self.env = {**os.environ, 'PATH': f'{stubs}:{os.environ["PATH"]}', 'GIT_CONFIG_NOSYSTEM': '1'}
+        self.cwd = Path(self.tmp.name) / 'elsewhere'
+        self.cwd.mkdir()
+
+    def facade(self, *args):
+        """Runs facade/git with the failing python3; returns (exit code, stderr)."""
+        done = subprocess.run(
+            ['bash', str(SCRIPTS / 'facade' / 'git'), *args],
+            cwd=self.cwd,
+            env=self.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=60,
+        )
+        return done.returncode, done.stderr
+
+    def test_the_list_of_the_fast_path_is_never_moves(self):
+        """The awk of facade/git reads exactly NEVER_MOVES out of guard_flow.py."""
+        text = (SCRIPTS / 'facade' / 'git').read_text(encoding='utf-8')
+        program = text.split('awk -v q="\'" \'', 1)[1].split("' \\", 1)[0]
+        done = subprocess.run(
+            ['awk', '-v', "q='", program, str(SCRIPTS / 'guard_flow.py')],
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=30,
+        )
+        self.assertEqual(set(done.stdout.split()), set(gf.NEVER_MOVES))
+        self.assertFalse(gf.NEVER_MOVES & gf.HOOKED)
+
+    def test_a_read_starts_no_python_and_a_move_does(self):
+        """version, -C <folder> -c <key=value> rev-parse and log run with python3 failing; commit, push, config and
+        branch reach guard_flow.py (which cannot run here: refused)."""
+        rc, err = self.facade('version')
+        self.assertEqual((rc, err), (0, ''))
+        rc, err = self.facade('-C', str(self.cwd), '-c', 'core.pager=cat', 'rev-parse', '--git-path', 'x')
+        self.assertNotIn('could not run', err)
+        for args in (
+            ['commit', '-m', 'x'],
+            ['push'],
+            ['config', 'core.hooksPath', '/x'],
+            ['-C', '.', 'branch', 'y'],
+            ['-c', 'status', 'push'],
+        ):
+            rc, err = self.facade(*args)
+            self.assertEqual(rc, 1, args)
+            self.assertIn('the git flow check could not run', err, args)

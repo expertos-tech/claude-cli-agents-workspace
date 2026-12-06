@@ -8,7 +8,6 @@
 # A version commit made and not pushed yet is logged ("version done tag=<tag> base=<candidate> main=<main> sha=<it>")
 # and taken again by a run that resumes, with its proof ("proved done tree=<tree>"), so no version is made twice.
 
-PR_PREFIX="promote-main/"
 LOCKS_GIVEN=()
 DATE=""
 
@@ -142,26 +141,12 @@ production_commit() {
   printf '%s\n' "$sha"
 }
 
-# Opens the pull request of a protected main: the version commit pushed to promote-main/<tag> and a pull request of
-# it into main (gh, or AIWP_GH). The tag waits for its merge: the same /promote main again tags main once it holds that
-# tree.
-open_pull_request() {
-  local src="$1" path="$2" tag="$3" sha="$4" err url
-  err="$(timeout 120 git -C "$src" push -q origin "$sha:refs/heads/$PR_PREFIX$tag" 2>&1)" ||
-    die 1 "the remote of $path refused main, and the branch of its pull request too: ${err%%$'\n'*}; nothing is tagged: tell the human"
-  url="$(cd "$src" && timeout 120 "${AIWP_GH:-gh}" pr create --base main --head "$PR_PREFIX$tag" \
-    --title "Release $tag" \
-    --body "The production of $tag (${sha:0:12}), proven by /promote main, opened because the remote refused the direct push of main. The tag goes on main after the merge, on this tree.")" ||
-    die 1 "the remote of $path refused main; $PR_PREFIX$tag is pushed, but the pull request could not be opened: open it on the git server ($PR_PREFIX$tag -> main); nothing is tagged"
-  flow_log pr "done" "tag=$tag sha=$sha" || true
-  echo "pull request: $url"
-  die 1 "the remote of $path refused the push of main (a protected main): pull request $url opened from $PR_PREFIX$tag; nothing is tagged. Once the person merges it, the same /promote main again tags main (on that tree) and closes the cycle"
-}
-
 # Moves main of one repo to the commit and tags it: one atomic push of main and the annotated tag (a remote that
-# refuses moves none); main refused alone: the pull request instead. Then the local main and tag follow.
+# refuses moves none); main refused alone (a protected main): the version commit pushed to promote-main/<tag> and a
+# pull request of it into main (scripts/lib/flow-pr.sh), nothing tagged: the same /promote main again tags main once it
+# holds that tree, and deletes the branch. Then the local main and tag follow.
 publish_main() {
-  local src="$1" path="$2" tag="$3" sha="$4" tagobj specs=() at=""
+  local src="$1" path="$2" tag="$3" sha="$4" tagobj spec=- branch rc=0
   tag_check "$src" "$tag" "$sha" "nothing moved" || exit 1
   if git -C "$src" rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
     tagobj="$(git -C "$src" rev-parse "refs/tags/$tag")"
@@ -169,18 +154,21 @@ publish_main() {
     tagobj="$(tag_object "$src" "$tag" "$sha")" || die 1 "the tag object of $tag could not be made in $path; nothing moved"
   fi
   if flow_has_remote "$src"; then
-    at="$(flow_permanent_sha "$src" main)" || die 1 "the remote of $path cannot be read; nothing moved"
-    [ "$at" = "$sha" ] || specs+=("$sha:refs/heads/main")
-    [ -n "$TAG_REMOTE" ] || specs+=("$tagobj:refs/tags/$tag")
-    if [ "${#specs[@]}" -gt 0 ] && ! push_refs "$src" "${specs[@]}" 2>/dev/null; then
-      # Refused: main alone first (a protected main gets its pull request), then the tag alone.
-      [ "$(flow_permanent_sha "$src" main)" = "$sha" ] ||
-        timeout 120 git -C "$src" push -q origin "$sha:refs/heads/main" 2>/dev/null ||
-        open_pull_request "$src" "$path" "$tag" "$sha"
-      tag_check "$src" "$tag" "$sha" "main is at ${sha:0:12}, untagged" || exit 1
-      [ -n "$TAG_REMOTE" ] || timeout 120 git -C "$src" push -q origin "$tagobj:refs/tags/$tag" 2>/dev/null ||
-        die 1 "the remote of $path refused the tag $tag after main moved to ${sha:0:12}: tell the human; the same /promote main again tags it"
-    fi
+    branch="$(flow_pr_branch promote-main "$tag")"
+    [ -n "$TAG_REMOTE" ] || spec="$tagobj:refs/tags/$tag"
+    flow_push_or_pr "$src" main "$sha" "$spec" "$branch" "Release $tag" \
+      "The production of $tag (${sha:0:12}), proven by /promote main, opened because the remote refused the direct push of main. The tag goes on main after the merge, on this tree." || rc=$?
+    case "$rc" in
+      0) ;;
+      1) die 1 "the remote of $path refused main, and the branch of its pull request too (above); nothing is tagged: tell the human" ;;
+      2) die 1 "the remote of $path refused main; $branch is pushed, but the pull request could not be opened: open it on the git server ($branch -> main); nothing is tagged" ;;
+      3)
+        echo "pull request: $FLOW_PR_URL"
+        die 1 "the remote of $path refused the push of main (a protected main): pull request $FLOW_PR_URL opened from $branch; nothing is tagged. Once the person merges it, the same /promote main again tags main (on that tree) and closes the cycle"
+        ;;
+      5) die 1 "$path: the pull request of $tag ($branch -> main) waits for its merge (above); nothing is tagged" ;;
+      *) die 1 "the remote of $path refused the tag $tag after main moved to ${sha:0:12}: tell the human; the same /promote main again tags it" ;;
+    esac
   else
     flow_local_destination "$src" main "$sha" >&2 || die 1 "main of $path could not move (above); nothing moved"
   fi
@@ -191,6 +179,8 @@ publish_main() {
     echo "attention: $tag is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
   flow_log tagged "done" "tag=$tag sha=$sha" || true
   echo "in production: $path: main at ${sha:0:12}, tagged $tag"
+  # The branch of a pull request this production opened leaves the remote once main holds it (BR-26).
+  flow_has_remote "$src" && flow_pr_leave "$src" "$(flow_pr_branch promote-main "$tag")" main || true
 }
 
 # Runs the proof of each repo it is due to (the plan's proof column): every suite runs, a failing one does not stop

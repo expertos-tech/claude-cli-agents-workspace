@@ -7,7 +7,7 @@ Usage: python3 -I scripts/flow-promote.py repos [--root <workspace>] <project>..
        python3 -I scripts/flow-promote.py plan [--root <workspace>] [--remote <name>] [--date <YYYY-MM-DD>]
                                                [--major <repo>]... [--tsv] <project>...
        python3 -I scripts/flow-promote.py changelog --repo <path> --rev <commit> --label <label> --date <YYYY-MM-DD>
-                                                    [--major] [--components <spec>]
+                                                    [--major] [--components <spec>] [--remote <name>]
        python3 -I scripts/flow-promote.py --help
 
 repos       The repos of the promotion, one per line, in its order (below): the ones the caller locks and fetches
@@ -20,8 +20,11 @@ plan        The projects named plus every project they depend on (scripts/flow-d
   promote   developer holds commits qa lacks: a version commit "chore(release): <tag>" on the tip of developer, its
             CHANGELOG.md with Unreleased released as the next candidate (scripts/flow-version.py next and to-rc: a
             new X.Y.Z-rc.1, or rc.N+1 of the cycle in QA renamed in place), then the tests, then developer, qa and
-            the annotated tag on that one commit. A repo of a project the promotion only joined by the graph is
-            promoted only when it changed since its version in use (flow-version.py unchanged), else reused.
+            the annotated tag on that one commit. An Unreleased with no entries (promoting is the human's decision,
+            even when only documentation changed: BR-9) gets one "### Changed" entry per commit that enters, its
+            subject (merges left out), and the version is a patch (a major only with --major). A repo of a project
+            the promotion only joined by the graph is promoted only when it changed since its version in use
+            (flow-version.py unchanged), else reused.
   push      the tip of developer is the version commit of <tag>, which qa does not hold yet (a promotion that stopped
             after developer moved): qa and the tag go on that commit.
   tag       developer and qa are at the version commit of <tag>, with no such tag yet: the tag goes on it.
@@ -31,8 +34,8 @@ plan        The projects named plus every project they depend on (scripts/flow-d
             in developer is reused; no branch moves, no commit, version or tag is made.
   skip      the repo has no developer or no qa (the flow is not adopted there): left out, said.
   stop      a state no step matches (qa not in developer, so no fast-forward; the tag of the version commit on
-            another commit; a version commit whose label was already released; nothing to release in Unreleased;
-            no version tag to reuse): the whole promotion stops before anything changes, naming it.
+            another commit; a version commit whose label was already released; no version tag to reuse): the whole
+            promotion stops before anything changes, naming it.
             A project root repo (projects/<project> is a repo itself, BR-37) gets its project version: it is promoted
             when it has commits of its own or when the versions of its repos differ from the "Components" table of
             its newest section; its X.Y.Z is the largest bump of its own entries and of its repos (a minor at most,
@@ -42,15 +45,17 @@ plan        The projects named plus every project they depend on (scripts/flow-d
             commit (promote: the tip of developer; push, tag, done: the version commit; reuse: the tag's commit),
             components (a root repo: <repo>=<label>=new|unchanged,...; else -) and why, tab separated.
 changelog   Prints the CHANGELOG.md of the version commit of a repo: the file as committed on <commit>, released as
-            <label> on <date> (flow-version.py to-rc); --components (the spec of plan --tsv) adds the "Components"
-            table to that section (rules/docs.md "CHANGELOG.md"), an existing one replaced, and the entry above to an
-            empty Unreleased. A leading BOM and the line ends are kept.
+            <label> on <date> (flow-version.py to-rc), an Unreleased with no entries filled from the subjects of
+            the commits of <commit> that qa (<remote>/qa, else the local qa; --remote, default origin) lacks;
+            --components (the spec of plan --tsv) adds the "Components" table to that section (rules/docs.md
+            "CHANGELOG.md"), an existing one replaced, and the entry above to an empty Unreleased. A leading BOM and
+            the line ends are kept.
 
 The version commit is recognized by its subject, "chore(release): <tag>", one parent and CHANGELOG.md as its only
 change: a promotion that stopped goes on from it and never makes a second one (BR-28).
 
-Exit codes: 0 printed; 1 the promotion stops (pending work, a state that matches no step, nothing to release, a
-project not in projects/, a cycle), every reason printed; 2 usage error.
+Exit codes: 0 printed; 1 the promotion stops (pending work, a state that matches no step, a project not in
+projects/, a cycle), every reason printed; 2 usage error.
 Examples:
   python3 -I scripts/flow-promote.py plan acme
   python3 -I scripts/flow-promote.py changelog --repo projects/acme/billing-api --rev 1a2b3c4 --label 1.3.0-rc.1 \\
@@ -88,6 +93,7 @@ RELEASE_SUBJECT = re.compile(r'chore\(release\): (\S+)')
 COMPONENTS = 'Components'
 TABLE_ROW = re.compile(r'\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|.*')
 LEVELS = ('patch', 'minor', 'major')
+GENERATED = 'Changed'
 WRITES = ('promote', 'push', 'tag', 'done')
 
 
@@ -177,16 +183,38 @@ def components_entry(components):
     return 'Components: ' + ', '.join(f'{name} {label}' for name, label, _ in components) + '.'
 
 
-def with_entry(text, components):
-    """The changelog with the Components entry under "### Changed" of Unreleased when Unreleased has no entries."""
+def with_entries(text, entries):
+    """The changelog with the entries under "### Changed" of Unreleased when Unreleased has no entries."""
     log = fv.Changelog(fv.rewrite(fv.Changelog(text)) if not fv.Changelog(text).unreleased() else text)
     section = log.unreleased()
-    if fv.categories(log.body(section)):
+    if fv.categories(log.body(section)) or not entries:
         return log.bom + ''.join(log.lines)
     nl = log.newline
-    new = [nl, f'### Changed{nl}', nl, f'- {components_entry(components)}{nl}', nl]
+    new = [nl, f'### {GENERATED}{nl}', nl] + [f'- {entry}{nl}' for entry in entries] + [nl]
     lines = log.lines[: section.start + 1] + new + log.lines[section.end :]
     return log.bom + ''.join(lines)
+
+
+def with_entry(text, components):
+    """The changelog with the Components entry under "### Changed" of Unreleased when Unreleased has no entries."""
+    return with_entries(text, [components_entry(components)])
+
+
+def has_entries(text):
+    """True when the Unreleased section of a changelog has entries."""
+    log = fv.Changelog(text)
+    section = log.unreleased()
+    return bool(section and fv.categories(log.body(section)))
+
+
+def commit_subjects(reader, tip, base):
+    """The subjects of the commits tip holds and base does not, oldest first, merges left out (every one when all of
+    them are merges): the entries of an Unreleased the human promotes with no entry (BR-9: promoting is the human's
+    decision, even when only documentation changed)."""
+    span = f'{base}..{tip}' if base else tip
+    subjects = reader.read('log', '--no-merges', '--reverse', '--format=%s', span).splitlines()
+    subjects = subjects or reader.read('log', '--reverse', '--format=%s', span).splitlines()
+    return [subject.strip() for subject in subjects if subject.strip()]
 
 
 def with_table(text, label, components):
@@ -230,11 +258,13 @@ def only_entry(text, label, components):
     return log.bom + ''.join(lines)
 
 
-def release_text(text, label, date, major=False, components=None):
+def release_text(text, label, date, major=False, components=None, subjects=()):
     """The CHANGELOG.md of a version commit: Unreleased released as label (with a root repo's Components, only the
-    current entry of them)."""
+    current entry of them; an Unreleased with no entries gets the subjects given, commit_subjects)."""
     if components is not None:
         text = with_entry(text, components)
+    elif subjects:
+        text = with_entries(text, subjects)
     text, _ = fv.to_rc(text, label, date, major)
     if components is None:
         return text
@@ -317,17 +347,27 @@ class RepoPlan:
         text = read_blob(self.repo, self.dev, CHANGELOG)
         if text is None:
             return self.make('stop', f'no {CHANGELOG} on {SOURCE}: /merge writes its Unreleased section')
-        explicit = None
+        explicit, generated = None, 0
         try:
-            if components is not None:
+            if components:
                 text = with_entry(text, components)
                 explicit = self.root_version(text, levels, major)
+            elif not has_entries(text):
+                subjects = commit_subjects(self.reader, self.dev, self.qa)
+                text, generated = with_entries(text, subjects), len(subjects)
+                explicit = None if major else self.bumped(text, 'patch')
             proposal = fv.propose(text, self.fmt, explicit, major)
             release_text(text, proposal['candidate_label'], date, major)
         except Refused as error:
             return self.make('stop', f'{error} (on {SOURCE}, {self.count()} commit(s) to promote)')
         own = f'{self.count()} commit(s)' + ('; the versions of its repos changed (Components)' if components else '')
-        why = f'{own}; {proposal["reason"]}' + (f'; {proposal["note"]}' if proposal['note'] else '')
+        reason = proposal['reason']
+        if generated:
+            reason = (
+                f'Unreleased had no entries: {generated} entry(ies) from the commit subjects under ### {GENERATED}'
+                + ('; major (--major)' if major else f', a patch: {proposal["version"]}')
+            )
+        why = f'{own}; {reason}' + (f'; {proposal["note"]}' if proposal['note'] else '')
         spec = ','.join(f'{n}={v}={"new" if new else "unchanged"}' for n, v, new in components or ()) or '-'
         return self.make(
             'promote', why, tag=proposal['candidate_tag'], label=proposal['candidate_label'], sha=self.dev,
@@ -341,21 +381,27 @@ class RepoPlan:
         base, _ = fv.last_final_version(self.fmt, log)
         released = fv.categories(log.body(log.unreleased()))
         cycle_section = log.open_cycle(base)
-        cycle = cycle_section.version if cycle_section else None
         if cycle_section:
             released += fv.categories(log.body(cycle_section))
-        rc = self.fmt.last(True)
-        if rc and rc.version > base:
-            cycle = max(cycle or rc.version, rc.version)
         level = fv.bump_of(released)[0]
         for other in levels:
             level = max(level, other, key=LEVELS.index)
         if level == 'major' and not major:
             level = 'minor'
+        return self.bumped(text, level)
+
+    def bumped(self, text, level):
+        """The X.Y.Z of a bump level from the last final version, never below the cycle in QA (its candidate section
+        or its newest candidate tag)."""
+        log = fv.Changelog(text)
+        base, _ = fv.last_final_version(self.fmt, log)
+        cycle_section = log.open_cycle(base)
+        cycle = cycle_section.version if cycle_section else None
+        rc = self.fmt.last(True)
+        if rc and rc.version > base:
+            cycle = max(cycle or rc.version, rc.version)
         version = fv.bump(base, level)
-        if cycle and cycle >= version:
-            version = cycle
-        return fv.show_version(version)
+        return fv.show_version(cycle if cycle and cycle >= version else version)
 
     def count(self):
         """The commits of developer not on qa."""
@@ -491,7 +537,12 @@ def cmd_changelog(args):
     if text is None:
         raise Refused(f'no {CHANGELOG} on {args.rev} of {args.repo}')
     components = parse_components(args.components) if args.components is not None else None
-    fv.write_text(release_text(text, args.label, args.date, args.major, components))
+    subjects = ()
+    if components is None and not has_entries(text):
+        reader = fp.ProjectReader(args.repo)
+        found = gf.permanent_tip(reader, args.remote, DESTINATION)
+        subjects = commit_subjects(reader, args.rev, found[1] if found else None)
+    fv.write_text(release_text(text, args.label, args.date, args.major, components, subjects))
     return EXIT_OK
 
 
@@ -517,6 +568,7 @@ def parse_args(argv):
     two.add_argument('--date', required=True)
     two.add_argument('--major', action='store_true')
     two.add_argument('--components')
+    two.add_argument('--remote', default='origin')
     return parser.parse_args(argv)
 
 

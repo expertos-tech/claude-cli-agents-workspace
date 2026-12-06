@@ -73,7 +73,7 @@ fixture() {
   rm -rf "$R" "$BASE/remote.$CURRENT.git"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
   cp "$SCRIPT" "$R/scripts/aiwp-cmds.sh"
-  cp "$(dirname "$SCRIPT")/lib/projects.sh" "$R/scripts/lib/"
+  cp "$(dirname "$SCRIPT")/lib/projects.sh" "$(dirname "$SCRIPT")/lib/flow-hooks.sh" "$R/scripts/lib/"
   cp "$(dirname "$SCRIPT")/agent-copy.py" "$(dirname "$SCRIPT")/docker-network.py" "$R/scripts/"
   cp "$(dirname "$SCRIPT")/git-flow.py" "$(dirname "$SCRIPT")/git-flow.json" "$R/scripts/"
   # The network check reads the docker of PATH (the stub, or the real one) unless a test gives it the fake engine.
@@ -163,6 +163,51 @@ test_open_creates_a_pushed_clone() {
   run open "$W" app
   rc_is 0
   has "(already open)"
+}
+
+# W-16 of git-flow: open of a clone already open writes its hooks again and points its core.hooksPath at them (the
+# clone's own configuration file, scripts/lib/flow-hooks.sh), so a clone opened before a hook existed gets it and its
+# locks hold.
+test_open_repairs_the_hooks_of_an_old_clone() {
+  fixture
+  run open "$W" app
+  rc_is 0
+  local c hooks h
+  c="$(clone)"
+  hooks="$(git -C "$c" rev-parse --absolute-git-dir)/hooks"
+  eq "hooks path is the clone's own" "$hooks" "$(git -C "$c" config core.hooksPath)"
+  # An old clone: no commit lock, no push hooks, and its hooks path pointed elsewhere; a commit of a session
+  # (CLAUDECODE) on a detached HEAD goes through.
+  rm -f "$hooks/pre-commit" "$hooks/pre-push" "$hooks/post-commit"
+  git -C "$c" config core.hooksPath "$BASE/no-hooks"
+  git -C "$c" switch -q --detach
+  printf 'one\n' >"$c/one.txt"
+  git -C "$c" add one.txt
+  OUT="$(CLAUDECODE=1 git -C "$c" commit -q -m one 2>&1)"
+  RC=$?
+  rc_is 0
+  git -C "$c" reset -q --hard HEAD^
+  git -C "$c" switch -q feat/sample-change
+  run open "$W" app
+  rc_is 0
+  has "(already open)"
+  eq "hooks path repaired" "$hooks" "$(git -C "$c" config core.hooksPath)"
+  for h in pre-commit pre-push post-commit post-merge post-rewrite; do
+    [ -x "$hooks/$h" ]; check "hook $h back" $?
+  done
+  git -C "$c" switch -q --detach
+  printf 'two\n' >"$c/two.txt"
+  git -C "$c" add two.txt
+  OUT="$(CLAUDECODE=1 git -C "$c" commit -q -m two 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "the commit lock holds again" $?
+  has "never on a detached HEAD"
+  git -C "$c" reset -q
+  rm -f "$c/two.txt"
+  git -C "$c" switch -q feat/sample-change
+  commit_in "$c" three.txt three
+  rc_is 0
+  eq "the push hook runs again" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha feat/sample-change)"
 }
 
 test_open_refuses_bad_arguments() {

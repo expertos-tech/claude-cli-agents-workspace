@@ -61,13 +61,18 @@ asking.
   move to `maintainers/requests/done/`; its README row. One commit `chore(release): <tag>` (pushed by the hooks), the
   suite again on it.
 - The publication: `bash tests/caw-work.sh bugfix <work> <tag>`: the merge lock (only the fix's own commits), the
-  terms scan, one atomic push of `qa` or `main` and the annotated tag; the fix branch leaves the remote.
+  terms scan, one atomic push of `qa` or `main` and the annotated tag; the fix branch leaves the remote. A protected
+  `qa` or `main`: `pull request <url> opened from bugfix-<qa|main>/<tag>` (the product's route,
+  `workspace/scripts/lib/flow-pr.sh`; gh, or `AIWP_GH`), nothing tagged; tell the owner to merge it, then the same
+  command tags it on the merge that holds that tree and deletes that branch. `waits for its merge`: not merged yet.
 - The way down (the product's "The way down"): `bash tests/caw-work.sh down <work>`, one step each run, until
   `fix done` and `closing check: passed`. A branch inside the one above moves by a fast-forward; otherwise a way-down
   clone `tmp/work/<work>-to-<lower>/` on `fix-<upper>-<sha>/<slug>`, with the upper commit merged: `conflict:` adapt
   the files there (the dated sections below the `Unreleased` one of `developer`; `workspace/VERSION` never lowered),
   `git add`, `git commit`; then the suite there with `--base origin/<lower> --i18n-pending` and, for an adapted
-  conflict, one `reviewer` (effort `medium`) on what the step changes beyond the fix; then `down <work>` again. Then
+  conflict, one `reviewer` (effort `medium`) on what the step changes beyond the fix; then `down <work>` again. A
+  protected `qa`: the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it,
+  `down <work>` again deletes that branch and goes on. Then
   `bash tests/caw-work.sh close` each work.
 - `main` published: the GitHub release only when the owner asks (it asks: `gh release`), and a fresh `install.sh`
   picks up the tag.

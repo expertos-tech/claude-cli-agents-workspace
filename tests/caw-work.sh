@@ -351,10 +351,11 @@ clone_path() {
 # shellcheck disable=SC2016
 write_hooks() {
   local clone="$1" hooks
-  hooks="$(git -C "$clone" rev-parse --absolute-git-dir)/hooks"
-  mkdir -p "$hooks"
-  # Set at the clone (git clone -c), since the facade refuses a session's git config of the hooks in a clone.
-  [ "$(git -C "$clone" config --get core.hooksPath 2>/dev/null)" = "$hooks" ] || git -C "$clone" config core.hooksPath "$hooks"
+  [ -r "$root/workspace/scripts/lib/flow-hooks.sh" ] || die 1 "workspace/scripts/lib/flow-hooks.sh not found"
+  # shellcheck source=../workspace/scripts/lib/flow-hooks.sh
+  . "$root/workspace/scripts/lib/flow-hooks.sh"
+  # The product's trusted path: the clone's own configuration file, never a git config the facade refuses in a clone.
+  hooks="$(flow_hooks_dir "$clone")" || die 1 "the hooks of $clone could not be written"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: the commit lock of the git flow in a session.\nexec bash %q _precommit "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/pre-commit"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch after each commit.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-commit"
   printf '#!/usr/bin/env bash\n# Written by tests/caw-work.sh open: pushes the branch after a merge or a pull.\nexec bash %q _autopush "$(git rev-parse --show-toplevel)"\n' "$script" >"$hooks/post-merge"
@@ -822,6 +823,8 @@ cmd_open() {
       work="$(basename "$(dirname "$c")")"
       [ -z "$request" ] || check_request_record "$work" "$request"
       copy_language "$c"
+      # An old clone, or one whose hooks were removed, gets them back (workspace/scripts/lib/flow-hooks.sh).
+      write_hooks "$c"
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0

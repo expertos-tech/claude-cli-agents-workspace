@@ -3,7 +3,9 @@
 # bare remote holding developer, qa and main with their version tags, a stub for the secret scan, and clones made by
 # scripts/aiwp-cmds.sh open. Each group of scenarios is a stage of the flow; "locks" is the creation, commit and push
 # locks of the clones. Nothing real is touched: every remote is a folder of the test.
-# Run: bash scripts/tests/git-flow/test-git-flow.sh [--group <group>] [--only <test_name>]
+# Run: bash scripts/tests/git-flow/test-git-flow.sh [--group <group>] [--only <test_name>] [--jobs <n>]
+# The scenarios run side by side, each in a process of its own (--jobs, default the processors; --jobs 1: one after
+# the other, in this process).
 # Later groups: groups/<group>.sh (test_<group>_* functions), sourced before the run.
 # check takes the status of the test right before it on purpose: SC2319 does not apply.
 # shellcheck disable=SC2319
@@ -15,6 +17,8 @@ BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+# The pull-request route never runs the real gh: a test that needs it gives its own stub (AIWP_GH).
+export AIWP_GH=false
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # The suite may run from a Claude Code session: every scenario says whether its command is a session's (in_session) or
 # a terminal's (outside), never inheriting it.
@@ -68,7 +72,7 @@ fixture() {
   rm -rf "$R" "$REMOTE"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
   git init -q --bare -b main "$REMOTE"
   local p="$R/projects/billing-api"
   git init -q -b main "$p"
@@ -372,21 +376,55 @@ done
 
 group=""
 only=""
+jobs="${GIT_FLOW_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 while [ $# -gt 0 ]; do
   case "$1" in
     --group) [ $# -ge 2 ] || { echo "error: --group needs a name" >&2; exit 2; }; group="$2"; shift ;;
     --only) [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }; only="$2"; shift ;;
+    --jobs) [ $# -ge 2 ] && [[ "$2" =~ ^[1-9][0-9]*$ ]] || { echo "error: --jobs needs a number" >&2; exit 2; }; jobs="$2"; shift ;;
     *) echo "error: unknown option: $1" >&2; exit 2 ;;
   esac
   shift
 done
+[[ "$jobs" =~ ^[1-9][0-9]*$ ]] || jobs=4
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"
 [ -z "$group" ] || tests="$(printf '%s\n' "$tests" | grep "^test_${group}_" || true)"
 [ -z "$only" ] || tests="$only"
 [ -n "$tests" ] || { echo "error: no test in group $group" >&2; exit 2; }
+if [ -n "$only" ] || [ "$jobs" -eq 1 ] || [ "$(printf '%s\n' "$tests" | grep -c .)" -eq 1 ]; then
+  for t in $tests; do
+    CURRENT="$t"
+    "$t"
+    COUNT=$((COUNT + 1))
+  done
+  if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi
+  exit 0
+fi
+# Every scenario builds its own workspace and remotes in a folder of its own, so they run side by side: each as a
+# process of its own (this script with --only), --jobs at a time (default: the processors; GIT_FLOW_JOBS), the slow
+# groups first; the outputs are printed in the order of the tests. xargs -P keeps it portable (no wait -n on macOS).
+order="$(printf '%s\n' "$tests" | grep -E '^test_(bugfix|production|merge|promote)_' || true)"
+order="$order"$'\n'"$(printf '%s\n' "$tests" | grep -v -E '^test_(bugfix|production|merge|promote)_' || true)"
+results="$BASE/results"
+mkdir -p "$results"
+# shellcheck disable=SC2016  # the variables of the inner bash, expanded when it runs
+printf '%s\n' "$order" | grep . | xargs -P "$jobs" -I{} bash -c 'bash "$0" --only "$1" >"$2/$1.log" 2>&1' \
+  "${BASH_SOURCE[0]}" {} "$results"
 for t in $tests; do
-  CURRENT="$t"
-  "$t"
   COUNT=$((COUNT + 1))
+  last="$(tail -n 1 "$results/$t.log" 2>/dev/null)"
+  case "$last" in
+    "ok: 1 tests") sed '$d' "$results/$t.log" ;;
+    "failed: "*" checks")
+      sed '$d' "$results/$t.log"
+      last="${last#failed: }"
+      FAILED=$((FAILED + ${last% checks}))
+      ;;
+    *)
+      cat "$results/$t.log" 2>/dev/null
+      echo "FAIL $t: the scenario ended with no result"
+      FAILED=$((FAILED + 1))
+      ;;
+  esac
 done
 if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi

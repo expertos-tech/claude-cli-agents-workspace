@@ -54,7 +54,7 @@ promote_tools() {
   for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
-  for f in projects flow-merge flow-lock flow-close flow-tag flow-production flow-cycle flow-commit flow-order flow-bugfix \
+  for f in projects flow-hooks flow-merge flow-lock flow-close flow-tag flow-pr flow-production flow-cycle flow-commit flow-order flow-bugfix \
     flow-down flow-adopt; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
   done
@@ -463,4 +463,31 @@ test_promote_qa_a_promote_order_is_no_merge_order() {
   merge_gate gate --merge "$W/billing-api" "$sha"
   rc_is 0
   has "closing check: passed"
+}
+
+# W-1 of git-flow (BR-9): promoting is the human's decision, even when only documentation changed. A repo with
+# commits on developer and no Unreleased entry is promoted: one ### Changed entry per commit subject, a patch version;
+# a repo with nothing to promote stays as it is (its tag reused).
+test_promote_qa_an_empty_unreleased_is_promoted_as_a_patch() {
+  promote_fixture
+  local sha
+  promote_order qa
+  promote qa billing-sdk --untested billing-sdk
+  rc_is 0
+  has "projects/billing-sdk: reused v1.0.0"
+  eq "nothing to promote: no tag" none "$(rsha billing-sdk v1.0.1-rc.1)"
+  promote_push_elsewhere billing-sdk developer guide.txt >/dev/null
+  git -C "$R/projects/billing-sdk" pull -q --ff-only origin developer
+  promote_order qa
+  promote qa --plan billing-sdk
+  rc_is 0
+  has "promote v1.0.1-rc.1"
+  has "Unreleased had no entries: 1 entry(ies) from the commit subjects under ### Changed, a patch: 1.0.1"
+  promote qa billing-sdk --untested billing-sdk
+  rc_is 0
+  has "promotion done"
+  sha="$(rsha billing-sdk v1.0.1-rc.1)"
+  eq "qa at the candidate" "$sha" "$(rsha billing-sdk qa)"
+  eq "the section with the commit subject" "## [1.0.1-rc.1]|### Changed|- fix: guide.txt" \
+    "$(rshow billing-sdk qa CHANGELOG.md | grep -E '^(## \[1\.0\.1|### |- fix: )' | head -n 3 | sed 's/ - 20.*//' | tr '\n' '|' | sed 's/|$//')"
 }

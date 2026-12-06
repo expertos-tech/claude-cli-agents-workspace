@@ -98,12 +98,18 @@ keeps asking.
    after the suite (a request of the board) means step 5's suite again, never the review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`. One atomic push of `main` (and `qa`, when `qa`
    is the candidate) to the version commit and its annotated tag, after the terms scan. `promotion done: <tag>`.
+   A protected `main`: `pull request <url> opened from promote-main/<tag>` (the product's route,
+   `workspace/scripts/lib/flow-pr.sh`; gh, or `AIWP_GH`), nothing tagged; tell the owner to merge it, then the same
+   command tags `main` on the merge that holds that tree and deletes `promote-main/<tag>`. `waits for its merge`: not
+   merged yet. `qa` then moves at the cycle close.
 8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`. `qa` and
    `developer` inside `main` move by a fast-forward; otherwise a way-down clone `tmp/work/<work>-to-<lower>/` with
    `main` merged. `conflict: <files>`: adapt them there (the dated sections below the `Unreleased` one of
    `developer`; `workspace/VERSION` never lowered), `git add`, `git commit`; clean or adapted: the suite there
    (`bash tests/caw-work.sh run <work>-to-<lower> -- bash tests/check.sh --base origin/<lower> --i18n-pending`), then
-   `bash tests/caw-work.sh down <work>` again, until `cycle closed` and `closing check: passed`. Then
+   `bash tests/caw-work.sh down <work>` again, until `cycle closed` and `closing check: passed`. A protected `qa`:
+   the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it, `down <work>` again
+   deletes that branch and goes on. Then
    `bash tests/caw-work.sh close` each work.
 9. The GitHub release, only when the owner asks, with the section of `workspace/CHANGELOG.md` as its notes (it asks:
    `gh release`). Check that a fresh installation (`install.sh`) picks up the new tag.
