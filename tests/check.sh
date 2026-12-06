@@ -37,6 +37,9 @@ Runs the gate of the repository, from any cwd:
      caw-ask-question-format: tests/test-caw-ask-question-format.py, the scenarios of tests/caw-ask-question-format.py
      (the once-per-clone choice of root or global for the decision format of AskUserQuestion) on throwaway folders,
      never the real user settings, and that .claude/settings.json registers its three moments.
+     caw-migrate-index: tests/test-caw-migrate-index.py, the scenarios of tests/caw-migrate-index.py (the one move of
+     maintainers/ to the index, run once by the owner) on throwaway repositories with a bare origin, and its dry run
+     of this checkout, read only: the committed answers leave no open question and the result passes the check.
   4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under tmp/work/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
@@ -191,6 +194,14 @@ maintenance_suites() {
     printf '%s\n' "$format_out"
     echo "FAIL caw-ask-question-format: the scenarios of tests/caw-ask-question-format.py above failed" \
       "(python3 -I -B tests/test-caw-ask-question-format.py)"
+    failed=1
+  fi
+  if migrate_out="$(python3 -I -B "$repo/tests/test-caw-migrate-index.py" 2>&1)"; then
+    echo "PASS caw-migrate-index"
+  else
+    printf '%s\n' "$migrate_out"
+    echo "FAIL caw-migrate-index: the scenarios of tests/caw-migrate-index.py above failed" \
+      "(python3 -I -B tests/test-caw-migrate-index.py)"
     failed=1
   fi
   if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then

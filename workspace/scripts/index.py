@@ -2,13 +2,19 @@
 script, which moves each file to the folder of its status in the same operation, answers the queries and checks the
 invariants.
 
-Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... <command> [args]
+Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... [--self-repo <name>] <command>
+           [args]
        python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
        python3 -I -B scripts/index.py --help
 
 --root <data root>   the folder holding the collections: custom/ in a workspace (bash scripts/aiwp-cmds.sh index),
                      maintainers/ in the maintenance repository (bash tests/caw-work.sh index). Given once.
 --group-alias <f>=<t> the focus <f> counts as the group <t> in next and list --group (the maintenance passes all=prod).
+--self-repo <name>   the name the repos of the requests record for the git repository holding the data root: show and
+                     reached find that repository there (git rev-parse --show-toplevel from the data root, when it
+                     tracks files of the data root), whatever its folder is named, before any folder of the
+                     workspace; a data root outside git, or untracked there, falls back to the workspace. The
+                     maintenance passes claude-cli-agents-workspace (tests/caw-work.sh, tests/lib/flow.sh). Given once.
 
 Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
 by the first write that needs it (a missing index is an empty collection):
@@ -98,12 +104,13 @@ Commands:
         its repos is an ancestor of <branch> of that repository (origin/<branch> or the local one; --at: of the
         revision given for that repository instead, the candidate a production takes), else "request:<name>  stays:
         <repo> (not in <branch> yet | no such repository or commit here), ..." (no repos: "stays: no repos
-        recorded"). A repository of repos is projects/<name> under the workspace (default: the folder above the
-        data root), else <name> itself (custom, custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa
-        is outside the git flow and neither holds a request back nor moves it, so a request needs at least one
-        repository of the flow. /promote qa and /promote main move the ones reached (scripts/lib/index-driver.sh
-        index_promote_commit). The tag of a repository, here and in show, is the oldest version tag holding the sha
-        (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits after it): never stored in the index.
+        recorded"). A repository of repos is the one holding the data root when its name is --self-repo's, else
+        projects/<name> under the workspace (default: the folder above the data root), else <name> itself (custom,
+        custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa is outside the git flow and neither holds a
+        request back nor moves it, so a request needs at least one repository of the flow. /promote qa and /promote main
+        move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository, here and in
+        show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits
+        after it): never stored in the index.
   check
         The invariants, one "FAIL <id>: <detail>" line per failure, else OK:
           entry-file     every entry has its file
@@ -134,85 +141,6 @@ Commands:
           history, its file added at its path (open's commit of a request written by hand).
         Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
         "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
-  migrate --repo <name> [--base <ref>] [--answers <file>] [--theirs]
-        The maintenance's one move to the index (bash tests/caw-work.sh index migrate ...), deterministic and
-        idempotent: it reads the old layout (requests/*.md, requests/doing/, qa/, done/, plans/*.md, the tables and
-        Round lines of requests/README.md and plans/README.md, the header lines) and git, writes only under the data
-        root and never commits: the session commits its result as one commit. Every file move is a rename with its
-        content as it is, but for the lines below. --repo names the repository a delivered request's sha is recorded
-        for (repos: [{name, sha}]): the name the merges record and reached --at reads, claude-cli-agents-workspace
-        in the maintenance. What it writes:
-          requests/*.md -> to-do/ (ready: its README table, Ready true, Ideas false; else its **State:** ready or
-          idea), doing/ stays (branch: its start commit "start <x> in <branch>", else the one remote branch
-          origin/<type>/<name>; type: the branch's prefix), qa/ -> dev/, or qa/ or main/ when a candidate
-          (X.Y.Z-rc.N) or a final (X.Y.Z) version tag holds its sha, done/ -> main/, or archive/dropped/ when its
-          README row says incorporated into, absorbed into, folded into or replaced by (by: the last request the row
-          names; reason: the row); plans/*.md -> planning/ (a row of the README's pending table, or a status line
-          saying draft or ready) or promoted/ (request: the first request its README row or status line names);
-        the index of each collection, every entry with: summary (the file's first heading, without "Functional
-          request:", "Feature:", "Adjustment:" or "Fix:"), created (the first commit of a file of its name in a
-          folder of its collection, old or new), since and
-          history (its creation at that commit, then the allowed transitions to its status at the commit that
-          brought the file where it is), round (README), criticality of a plan (README or its status line), plan of
-          a request ("design" before a plans/<x>.md in its header or README row, else the plan whose request it is),
-          repos of a delivered request ([{"name": --repo, "sha": ...}]: on the first-parent line of --base, default
-          origin/developer else developer, the first commit that brought its file to requests/qa/, done/, dev/ or
-          main/, the merged side of a merge), and after and notWith (below);
-        the header lines removed: a request's **Project:** and **State:** sentences, a plan's Status: and
-          Criticality: sentences (each from its label to the first period followed by a space or the paragraph's
-          end, in the paragraphs before the first level-2 heading; a paragraph left empty goes), and anywhere
-          outside a fence a line "Published in qa <tags>", "Released in <tag>..." or "Merge into developer pending.";
-        in the two READMEs, every section (a heading and its lines up to the next heading) whose own lines hold a
-          table with a column Request or Plan, or the list of rounds ("N. **Round M"); the rest stays.
-        Dependencies, of a request not dropped, from its header and its README note: "after", "runs after",
-        "needs" and "depends on" followed by backticked names (after), "before" (the named request comes after this
-        one), "never at the same time as" (notWith). A part <x>-part-N comes after <x>-part-(N-1), required.
-        Never invented: what it cannot determine is an open question, and while one is open (or a problem: an
-        indexed item whose file is nowhere or in two places, a file out of its place that no allowed transition
-        explains, an archive file with no entry) it writes nothing, prints one "problem: ..." line per problem and
-        one "open <id>: <question> -- suggested: <answer>" line per question, and exits 1. The answers go in a JSON
-        file outside the data root, {"<id>": "<answer>", ...}, given by --answers:
-          after:<request>:<name>      required | suggested | none | <request> required|suggested (a name that is
-                                      no request needs the last form); suggested: suggested when already broken
-                                      (it started or was delivered while the other is not), required when its text
-                                      says "(required", else suggested
-          notWith:<request>:<name>    <request> | none (a name that is no request)
-          created:<kind>:<name>       YYYY-MM-DD (a file with no commit)
-          plan:<name>                 planning | promoted <request> | dropped [<reason>] (a plan naming no request,
-                                      not pending)
-          sha:<name>                  <commit> | none (a delivered request with no merge on the base: none leaves it
-                                      in dev with no repos until a later run finds the merge)
-          branch:<name>               <branch> | none (a request in doing)
-          done:<name>                 main | dropped [<by>] (a request of done/ whose row says neither)
-          ready:<name>                true | false (a request in to-do with no row and no **State:**)
-          field:<kind>:<name>:<field> a value as set takes it, for any field set changes (focus, type, priority...)
-        Once an item is in the index, a run keeps its fields and never asks about it again; it only reflects where
-        its file went: back to its path when the old layout says the same status, else a move by the allowed
-        transitions, now (to-do -> doing, doing -> to-do, doing or to-do -> dev and on), a delivered request getting
-        its sha. A delivered request with no repos gets the sha once git gives it; a plan in planning whose README
-        row or status line comes back naming a request is promoted. Nothing left to do: "already: ..." (exit 0).
-        The result must pass check, else nothing is written. Printed: "migrated: ...", then one line per move, edited
-        file, README, filled sha, the optional fields left unset, and the answers not used.
-        --theirs: first resolves a merge in progress (the sync below): every conflicted path under the data root
-        takes the side the merge brings (its content, staged; that side has none: removed); conflicts outside the
-        data root are left to the person. Then an indexed item whose file the merge brought back at an old path
-        (developer changed it, the migration had moved and edited it: a change against a deletion) keeps that one:
-        the file at its index path goes, and the one brought moves there. Without it, a conflicted path under the
-        data root refuses the run.
-        The sync with developer, after every merge that brought changes to requests/ or plans/ while developer
-        keeps the old layout, and once more right before the merge into developer, in the work clone:
-          1. bash tests/caw-work.sh run <work> -- git fetch origin
-          2. bash tests/caw-work.sh run <work> -- git merge --no-ff -m "Merge origin/developer into <branch>"
-             origin/developer
-          3. bash tests/caw-work.sh index migrate --repo claude-cli-agents-workspace --answers <file> --theirs (run
-             in the clone): a file the migration changed takes developer's side (a content conflict, a rename on
-             both sides, a rename against a deletion), then the run indexes what is new (a request added at
-             requests/*.md, a row added), reflects what moved (a request started on developer, now in doing/; one
-             merged there, now in qa/) and keeps every field it already holds; its open questions, answered in the
-             same answers file, then run again.
-          4. bash tests/caw-work.sh run <work> -- git add -A maintainers, then git commit --no-edit (the merge, with
-             the run's result); a merge that went through with no conflict: run step 3 all the same and commit its
-             result as its own commit.
 
 The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
   merge-driver <base> <ours> <theirs> <path>
@@ -249,10 +177,9 @@ they would be, and is refused, writing nothing, when the result has a failure th
 index is written whole, indented, one field per line, items sorted by kind and name, UTF-8, through a temporary file
 and a rename, and only when it still holds what was read: changed meanwhile (another session), the write is refused
 and nothing is written. The indexes are written first, then the files move (on the filesystem only: the caller stages
-and commits by path; git is only read, by history --git, but by migrate --theirs, which stages the resolution of a
-merge). The same operation run again completes an interrupted one (an index written and its file not moved, a file
-moved and its index not written, an entry in both indexes) without a second history entry; a completed one says
-"already" and exits 0.
+and commits by path; git is only read, by history --git, show, reached and shape). The same operation run again
+completes an interrupted one (an index written and its file not moved, a file moved and its index not written, an
+entry in both indexes) without a second history entry; a completed one says "already" and exits 0.
 
 Environment: AIWP_INDEX_NOW=<YYYY-MM-DDTHH:MM:SSZ> replaces the clock (tests).
 Exit codes: 0 ok (merge-driver: merged); 1 a refused operation, a failed check, an unreadable index or a merge
@@ -268,7 +195,6 @@ Examples:
   python3 -I -B scripts/index.py --root custom set invoice-export --step step1 status=done
   python3 -I -B scripts/index.py --root custom drop plan:old-export --reason "absorbed" --by invoice-export
   python3 -I -B scripts/index.py --root maintainers --group-alias all=prod next prod --all
-  python3 -I -B scripts/index.py --root maintainers migrate --repo claude-cli-agents-workspace --answers ../answers.json
 """
 
 import copy
@@ -366,9 +292,11 @@ class Refused(Exception):
 class Context:
     """The data root, the clock, the group aliases and the schema of one run."""
 
-    def __init__(self, root, aliases, now, schema):
-        """Keeps the absolute data root, its folder name and parent, the aliases, now and today, and the schema."""
+    def __init__(self, root, aliases, now, schema, self_repo=None):
+        """Keeps the absolute data root, its folder name and parent, the aliases, now and today, the schema, and the
+        name repos records for the repository holding the data root (--self-repo)."""
         self.root = os.path.abspath(root)
+        self.self_repo = self_repo
         self.top = os.path.basename(self.root)
         self.parent = os.path.dirname(self.root)
         self.aliases = aliases
@@ -383,6 +311,17 @@ class Context:
     def absolute(self, rel):
         """The absolute path of a path relative to the folder above the data root."""
         return os.path.join(self.parent, *rel.split('/'))
+
+    def own_repo(self):
+        """(name, folder) of the repository holding the data root, as --self-repo names it; None without the option,
+        outside a git work tree, or when that repository tracks nothing of the data root (a copy of it extracted into
+        a folder of another repository is not that repository)."""
+        if not self.self_repo:
+            return None
+        top = git(['rev-parse', '--show-toplevel'], self.root)
+        if not top or not git(['ls-files', '--', '.'], self.root):
+            return None
+        return self.self_repo, os.path.realpath(top.strip())
 
     def group(self, item):
         """The group of an item: its focus after the aliases, - with none."""
@@ -990,7 +929,7 @@ def cmd_show(ctx, opts, args):
     path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
     text = read_text(ctx.absolute(path)) if path else None
     branch = {source: target for target, source in PROMOTION.items()}.get(item.get('status'))
-    states = repo_states(ctx.parent, item, branch) if item.get('kind') == 'request' else []
+    states = repo_states(ctx.parent, item, branch, own=ctx.own_repo()) if item.get('kind') == 'request' else []
     if '--json' in opts:
         print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
     else:
@@ -1340,10 +1279,12 @@ def cmd_eligible(ctx, _opts, args):
 # The promotions: where the code of a request is, read from git (repos), never stored
 
 
-def repo_location(workspace, name):
-    """The folder of a repository of repos, below the workspace: projects/<name> (a repository of the git flow), else
-    <name> itself (custom, custom/pocs/<x>, custom/tools/<x>); None when neither holds a .git, or for a name that
-    leaves the workspace."""
+def repo_location(workspace, name, own=None):
+    """The folder of a repository of repos: the one holding the data root when own, (name, folder), names it; else
+    below the workspace, projects/<name> (a repository of the git flow), else <name> itself (custom, custom/pocs/<x>,
+    custom/tools/<x>); None when neither holds a .git, or for a name that leaves the workspace."""
+    if own is not None and name == own[0]:
+        return own[1]
     parts = name.split('/') if isinstance(name, str) else []
     if not parts or any(p in ('', '.', '..') for p in parts):
         return None
@@ -1379,18 +1320,18 @@ def oldest_tag(path, sha):
     return min(found)[1] if found else None
 
 
-def repo_states(workspace, item, branch=None, at=None):
+def repo_states(workspace, item, branch=None, at=None, own=None):
     """Per entry of an item's repos: {name, sha, tag, state}. tag: the oldest version tag holding its sha (None: no
     tag yet). state, with a branch: in (the sha is an ancestor of that branch of its repository, origin/<branch> or
     the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
     no developer or no qa: outside the git flow, never promoted) or not found (no such repository, or no such
-    commit in it); None with no branch."""
+    commit in it); None with no branch. own: (name, folder) of the repository holding the data root (--self-repo)."""
     states = []
     for repo in item.get('repos') or []:
         if not isinstance(repo, dict):
             continue
         name, sha = repo.get('name'), repo.get('sha')
-        path = repo_location(workspace, name)
+        path = repo_location(workspace, name, own)
         known = path is not None and git(['cat-file', '-e', f'{sha}^{{commit}}'], path) is not None
         state = None
         if branch is not None:
@@ -1427,7 +1368,7 @@ def cmd_reached(ctx, opts, args):
     workspace = os.path.abspath(opts.get('--workspace', ctx.parent))
     if not os.path.isdir(workspace):
         raise Usage(f'--workspace {workspace}: not a folder')
-    at = {}
+    at, own = {}, ctx.own_repo()
     for pair in [p for p in opts.get('--at', '').split(',') if p]:
         repo, sep, rev = pair.partition('=')
         if not sep or not repo or not rev:
@@ -1438,7 +1379,7 @@ def cmd_reached(ctx, opts, args):
     for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
         if item.get('kind') != 'request' or item.get('status') != source:
             continue
-        states = repo_states(workspace, item, target, at)
+        states = repo_states(workspace, item, target, at, own)
         rows.append({'name': item.get('name'), 'reached': reach_of(states), 'repos': states})
     if '--json' in opts:
         print(json.dumps(rows, indent=2, ensure_ascii=False))
@@ -1849,1114 +1790,6 @@ def cmd_archive(ctx, opts, _args):
     commit(ctx, state, files, changes, moves)
     for item in sorted(done, key=lambda i: (i['kind'], i['name'])):
         print(f'archived: {label(item)} {item.get("path")}')
-    return EXIT_OK
-
-
-# ---------------------------------------------------------------------------------------------------------------------
-# migrate: the maintenance's one move from its folders, README tables and header lines to the index
-
-# The header labels that leave the files: of a request, of a plan (its status line). Longest first.
-HEADER_LABELS = {
-    'request': ('**Project:**', '**State:**'),
-    'plan': ('**Status:**', 'Status:', '**Criticality:**', 'Criticality:'),
-}
-SENTENCE_END_RE = re.compile(r'\.(?=\s|$)')
-STATUS_LINE_RE = re.compile(
-    r'^(?:Published in qa \S.*|Released in \S*[0-9]+\.[0-9]+\.[0-9]+.*|Merge into developer pending\.)\s*$'
-)
-FENCE_RE = re.compile(r'^\s*(```|~~~)')
-H1_RE = re.compile(r'^#\s+(.+?)\s*#*\s*$')
-H2_RE = re.compile(r'^##\s')
-TITLE_PREFIX_RE = re.compile(r'^(?:functional request|feature|adjustment|fix)\s*:\s*', re.IGNORECASE)
-TABLE_ROW_RE = re.compile(r'^\s*\|(.*)\|\s*$')
-TABLE_RULE_RE = re.compile(r'^[\s|:-]*-{3,}[\s|:-]*$')
-ROUND_LINE_RE = re.compile(r'^Round\s+([0-9]+)\s*:(.*)$')
-ROUND_LIST_RE = re.compile(r'^\s*[0-9]+\.\s+\*\*Round\s+[0-9]+')
-TICKED_RE = re.compile(r'`([^`\n]+)`')
-_NAMES = r'((?:`[^`\n]+`(?:\s*,\s*(?:and\s+|or\s+)?|\s+and\s+|\s+or\s+)?)+)'
-AFTER_RE = re.compile(r'\b(?:depends on:?|runs after|after|needs)\s+' + _NAMES, re.IGNORECASE)
-BEFORE_RE = re.compile(r'\bbefore\s+' + _NAMES, re.IGNORECASE)
-NOT_WITH_RE = re.compile(r'\bnever (?:at the same time as|together with|in parallel with)\s+' + _NAMES, re.IGNORECASE)
-REQUIRED_HINT_RE = re.compile(r'^[^.;]{0,160}?\(required\b', re.IGNORECASE)
-ABSORBED_RE = re.compile(r'\b(?:incorporated into|absorbed into|folded into|replaced by)\b', re.IGNORECASE)
-VERSION_WORD_RE = re.compile(r'\b[A-Za-z]*[0-9]+\.[0-9]+\.[0-9]+\b')
-DESIGN_RE = re.compile(
-    r'\bdesign\b[*:]*\s*`?(?:[A-Za-z0-9._-]+/)?plans/([A-Za-z0-9][A-Za-z0-9._-]*)\.md', re.IGNORECASE
-)
-REQUEST_PATH_RE = re.compile(r'(?:^|[\s`(])(?:[A-Za-z0-9._-]+/)?requests/(?:[a-z-]+/)?([A-Za-z0-9][A-Za-z0-9._-]*)\.md')
-START_SUBJECT_RE = re.compile(r'^chore\(requests\): start \S+ in (\S+)$')
-PART_RE = re.compile(r'^(.+)-part-([0-9]+)$')
-DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
-ORDERS = ('required', 'suggested')
-DELIVERED = ('dev', 'qa', 'main')
-
-
-def utc_at(stamp):
-    """The history at of a unix time, in UTC."""
-    return datetime.datetime.fromtimestamp(int(stamp), datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
-
-
-def stamps(out):
-    """The unix times a git log --format=%ct printed."""
-    return [int(t) for t in (out or '').split() if t.isdigit()]
-
-
-def git_write(args, top):
-    """Runs a git command that writes (only migrate --theirs does); a failure is refused."""
-    done = subprocess.run(['git', '-C', top, *args], capture_output=True, check=False)
-    if done.returncode != 0:
-        raise Refused(f'git {" ".join(args)}: {done.stderr.decode("utf-8", "replace").strip()}')
-
-
-def fenced_lines(lines):
-    """Per line, True when it is inside (or opens or closes) a fenced code block."""
-    inside, flags = False, []
-    for text in lines:
-        fence = FENCE_RE.match(text) is not None
-        flags.append(inside or fence)
-        if fence:
-            inside = not inside
-    return flags
-
-
-def header_end(lines, fenced):
-    """The index of the first level-2 heading outside a fence: the header is what comes before it."""
-    return next((i for i, text in enumerate(lines) if not fenced[i] and H2_RE.match(text)), len(lines))
-
-
-def md_title(text, name):
-    """The summary of a file: its first-level heading without the request-kind prefix, else the name."""
-    lines = text.split('\n')
-    fenced = fenced_lines(lines)
-    for pos, line_ in enumerate(lines):
-        found = None if fenced[pos] else H1_RE.match(line_)
-        if found:
-            return TITLE_PREFIX_RE.sub('', found.group(1)).strip() or name
-    return name
-
-
-def header_text(text):
-    """The header of a file (before its first level-2 heading) as one line."""
-    lines = text.split('\n')
-    return ' '.join(lines[: header_end(lines, fenced_lines(lines))])
-
-
-def strip_labels(text, labels):
-    """(the rest, the labels removed) of a paragraph whose start holds labelled sentences: each "<label> ... ." at its
-    start, up to the first period followed by a space or the end, goes, again while the rest starts with one."""
-    removed = []
-    rest = text
-    while True:
-        rest = rest.lstrip()
-        label_ = next((lab for lab in labels if rest.startswith(lab)), None)
-        if label_ is None:
-            return rest, removed
-        end = SENTENCE_END_RE.search(rest, len(label_))
-        rest = rest[end.end() :] if end else ''
-        removed.append(label_.strip('*'))
-
-
-def strip_file(kind, text):
-    """(the new text, the labels removed) of an item file: the labelled status sentences of its header paragraphs
-    (a request: **Project:** and **State:**; a plan: Status: and Criticality:), and anywhere outside a fence a line
-    "Published in qa <tags>", "Released in <tag> ..." or "Merge into developer pending."; a paragraph left empty goes
-    with one blank line next to it. Nothing else changes."""
-    lines = text.split('\n')
-    fenced = fenced_lines(lines)
-    end = header_end(lines, fenced)
-    out, removed, pos = [], [], 0
-    while pos < len(lines):
-        if lines[pos].strip() == '' or fenced[pos]:
-            out.append(lines[pos])
-            pos += 1
-            continue
-        stop = pos
-        while stop < len(lines) and lines[stop].strip() != '' and not fenced[stop]:
-            stop += 1
-        block = lines[pos:stop]
-        if pos < end:
-            rest, gone = strip_labels('\n'.join(block), HEADER_LABELS[kind])
-            if gone:
-                removed += gone
-                block = rest.split('\n') if rest else []
-        kept = [b for b in block if not STATUS_LINE_RE.match(b)]
-        removed += [b.split(' in ')[0] for b in block if STATUS_LINE_RE.match(b)]
-        if kept:
-            out += kept
-        elif stop < len(lines) and lines[stop].strip() == '':
-            stop += 1  # the blank line after the paragraph goes with it
-        elif out and out[-1].strip() == '':
-            out.pop()
-        pos = stop
-    return '\n'.join(out), removed
-
-
-def table_cells(row):
-    """The cells of a markdown table row, an escaped | kept."""
-    inner = TABLE_ROW_RE.match(row).group(1)
-    return [c.replace('\\|', '|').strip() for c in re.split(r'(?<!\\)\|', inner)]
-
-
-def ticked_name(token):
-    """The item name a backticked token gives: x, x.md or a path to x.md; None for anything else."""
-    token = token.strip()
-    if not token or ' ' in token or token.startswith('/'):
-        return None
-    base = token.rsplit('/', 1)[-1]
-    if '/' in token and not base.endswith('.md'):
-        return None
-    base = base[:-3] if base.endswith('.md') else base
-    return base if NAME_RE.fullmatch(base) else None
-
-
-def readme_sections(text):
-    """The tables of a README with the heading over each, and its "Round N: `x`" lines:
-    ([{heading, headers (lower case), rows}], {name: round})."""
-    tables, rounds, heading = [], {}, ''
-    lines = text.split('\n')
-    fenced = fenced_lines(lines)
-    pos = 0
-    while pos < len(lines):
-        text_ = lines[pos]
-        if fenced[pos]:
-            pos += 1
-            continue
-        found = HEADING_RE.match(text_)
-        if found:
-            heading = text_[len(found.group(0)) :].strip()
-        round_ = ROUND_LINE_RE.match(text_.strip())
-        if round_:
-            for token in TICKED_RE.findall(round_.group(2)):
-                name = ticked_name(token)
-                if name:
-                    rounds.setdefault(name, int(round_.group(1)))
-        if TABLE_ROW_RE.match(text_) and pos + 1 < len(lines) and TABLE_RULE_RE.match(lines[pos + 1]):
-            headers = [c.strip('`').lower() for c in table_cells(text_)]
-            rows, pos = [], pos + 2
-            while pos < len(lines) and TABLE_ROW_RE.match(lines[pos]):
-                rows.append(table_cells(lines[pos]))
-                pos += 1
-            tables.append({'heading': heading, 'headers': headers, 'rows': rows})
-            continue
-        pos += 1
-    return tables, rounds
-
-
-def operational_section(body):
-    """True when the own lines of a README section hold a table of items (a column Request or Plan) or a list of
-    rounds ("N. **Round M ...")."""
-    for pos, text in enumerate(body):
-        if ROUND_LIST_RE.match(text):
-            return True
-        if TABLE_ROW_RE.match(text) and pos + 1 < len(body) and TABLE_RULE_RE.match(body[pos + 1]):
-            if {c.strip('`').lower() for c in table_cells(text)} & {'request', 'plan'}:
-                return True
-    return False
-
-
-def strip_readme(text):
-    """(the new text, the headings removed) of a README: every section whose own lines (up to the next heading of any
-    level) hold a table of items or the list of rounds goes, heading and lines; the rest stays as it is."""
-    lines = text.split('\n')
-    fenced = fenced_lines(lines)
-    starts = [i for i, t in enumerate(lines) if not fenced[i] and HEADING_RE.match(t)] + [len(lines)]
-    out = lines[: starts[0]]
-    removed = []
-    for start, stop in zip(starts, starts[1:]):
-        if operational_section(lines[start + 1 : stop]):
-            removed.append(lines[start].lstrip('#').strip())
-        else:
-            out += lines[start:stop]
-    while len(out) > 1 and out[-1].strip() == '' and out[-2].strip() == '':
-        out.pop()
-    return '\n'.join(out), removed
-
-
-def dependencies_in(text):
-    """The dependencies a text states, as (kind, [names], required hint, snippet): after (after, needs, depends on,
-    runs after), before (the others come after it) and notWith (never at the same time as)."""
-    found = []
-    for kind, pattern in (('after', AFTER_RE), ('before', BEFORE_RE), ('notWith', NOT_WITH_RE)):
-        for match in pattern.finditer(text):
-            names = [n for n in (ticked_name(t) for t in TICKED_RE.findall(match.group(1))) if n]
-            if names:
-                hint = REQUIRED_HINT_RE.match(text[match.end() :]) is not None
-                snippet = ' '.join(match.group(0).split())
-                found.append((kind, names, hint, snippet[:120]))
-    return found
-
-
-def transition_path(kind, source, target):
-    """The statuses from source to target through allowed transitions (the shortest), None when there is none."""
-    paths, seen = [[source]], {source}
-    while paths:
-        trail = paths.pop(0)
-        if trail[-1] == target:
-            return trail
-        for nxt in TRANSITIONS[kind].get(trail[-1], ()):
-            if nxt not in seen and nxt != 'archived':
-                seen.add(nxt)
-                paths.append(trail + [nxt])
-    return None
-
-
-def write_text(path, text):
-    """Writes a file through a temporary file and a rename, keeping its mode."""
-    mode = os.stat(path).st_mode & 0o7777 if os.path.exists(path) else 0o644
-    temporary = os.path.join(os.path.dirname(path), f'.{os.path.basename(path)}.{os.getpid()}.tmp')
-    with open(temporary, 'w', encoding='utf-8', newline='') as handle:
-        handle.write(text)
-    os.chmod(temporary, mode)
-    os.replace(temporary, path)
-
-
-def migrate_entry(ctx, kind, name, status, created_at, moved_at, fields):
-    """A new entry: its fields, its creation at created_at and the allowed transitions to its status at moved_at."""
-    initial = INITIAL[kind]
-    trail = transition_path(kind, initial, status)
-    history = [{'at': created_at, 'event': 'status', 'from': None, 'to': initial}]
-    history += [{'at': moved_at, 'event': 'status', 'from': a, 'to': b} for a, b in zip(trail, trail[1:])]
-    since = (moved_at if status != initial else created_at)[:10]
-    return {'kind': kind, 'name': name, 'path': expected_path(ctx, kind, name, status), 'status': status, **fields,
-            'created': created_at[:10], 'since': since, 'history': history}  # fmt: skip
-
-
-def order_suggestion(dependent_status, target_status, required_hint):
-    """The order suggested for a dependency: suggested when it is already broken (the dependent started or was
-    delivered while the other is not delivered), else required when its text says so, else suggested."""
-    if dependent_status != 'to-do' and target_status not in (*DELIVERED, 'archived'):
-        return 'suggested'
-    return 'required' if required_hint else 'suggested'
-
-
-def parse_dependency_answer(value, names):
-    """(name or None, order) of an answer to after:<x>:<y>: required, suggested, none, or <request> <order>; None when
-    it is none of them."""
-    if value in ORDERS:
-        return None, value
-    if value == 'none':
-        return None, 'none'
-    target, _sep, order = value.partition(' ')
-    if target in names and order in ORDERS:
-        return target, order
-    return None
-
-
-class Migration:
-    """One run of migrate: what is on disk, in git and in the indexes, the answers given, and what it found open."""
-
-    def __init__(self, ctx, top, repo, base, answers, theirs=()):
-        """Keeps the run's context (theirs: the paths --theirs took from the merged side, relative to the folder
-        above the data root); reads nothing yet."""
-        self.ctx, self.top, self.repo, self.base, self.answers = ctx, top, repo, base, answers
-        self.theirs, self.removals = set(theirs), []
-        prefix = os.path.relpath(os.path.realpath(ctx.parent), top).replace(os.sep, '/')
-        self.prefix = '' if prefix == '.' else prefix + '/'
-        self.revs = ['HEAD'] + (['MERGE_HEAD'] if git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], top) else [])
-        self.asks, self.problems, self.used, self.filled = [], [], set(), []
-        self.texts, self.answered = {}, set()
-
-    # Answers and questions
-
-    def ask(self, qid, question, suggestion):
-        """The answer given to an open question, else None after recording the question."""
-        if qid in self.answers:
-            self.used.add(qid)
-            return self.answers[qid]
-        self.asks.append((qid, question, suggestion))
-        return None
-
-    def bad(self, qid, value, allowed):
-        """Records an answer that is not one of the allowed forms."""
-        self.problems.append(f'answer {qid}: {value!r} is not {allowed}')
-
-    # Git
-
-    def gpath(self, rel):
-        """A path relative to the folder above the data root, as git names it from the top of the repository."""
-        return self.prefix + rel
-
-    def first_at(self, kind, name):
-        """When a file of that name was first committed in any folder of its collection, the old layout's and the
-        new's (so its moves between them are followed, never a rename to another name), in HEAD (and MERGE_HEAD);
-        None: not in git."""
-        coll = ACTIVE[kind]
-        folders = ['', *STATUSES[kind], *(('done',) if kind == 'request' else ()), f'../archive/{coll}',
-                   '../archive/dropped']  # fmt: skip
-        paths = [self.gpath(os.path.normpath(f'{self.ctx.top}/{coll}/{f}/{name}.md').replace(os.sep, '/'))
-                 for f in folders]  # fmt: skip
-        found = stamps(git(['log', '--no-renames', '--diff-filter=A', '--format=%ct', *self.revs, '--', *paths],
-                           self.top))  # fmt: skip
-        return utc_at(min(found)) if found else None
-
-    def arrived_at(self, rel):
-        """When the file last arrived at that very path in HEAD (and MERGE_HEAD); None: not in git."""
-        args = ['log', '--no-renames', '--diff-filter=A', '--format=%ct', *self.revs, '--', self.gpath(rel)]
-        found = stamps(git(args, self.top))
-        return utc_at(max(found)) if found else None
-
-    def base_sha(self, name):
-        """The sha a request's merge recorded, from git: on the first-parent line of the base, the first commit that
-        brought its file to requests/qa/, done/, dev/ or main/; a merge gives its merged side, the commit it merged.
-        None: no base, or no such commit."""
-        if self.base is None:
-            return None
-        paths = [self.gpath(f'{self.ctx.top}/requests/{f}/{name}.md') for f in ('qa', 'done', 'dev', 'main')]
-        args = ['log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--diff-filter=A', '--no-patch']
-        out = git([*args, '--format=@@ %H %P', self.base, '--', *paths], self.top)
-        records = [r.split()[1:] for r in (out or '').splitlines() if r.startswith('@@ ')]
-        if not records:
-            return None
-        first = records[-1]
-        return first[2] if len(first) > 2 else first[0]
-
-    def tag_status(self, sha):
-        """dev, qa or main by the version tags holding a sha: a final tag (X.Y.Z) main, a candidate (X.Y.Z-rc.N) qa."""
-        tags = [t for t in (git(['tag', '--contains', sha], self.top) or '').split() if VERSION_TAG_RE.fullmatch(t)]
-        if any('-rc.' not in t for t in tags):
-            return 'main'
-        return 'qa' if tags else 'dev'
-
-    def start_branch(self, name):
-        """The branch a request in doing works on: its start commit's subject ("start <x> in <branch>"), else the
-        one remote branch origin/<type>/<name>; None when neither says."""
-        rel = self.gpath(f'{self.ctx.top}/requests/doing/{name}.md')
-        out = git(['log', '-1', '--no-renames', '--diff-filter=A', '--format=%s', *self.revs, '--', rel], self.top)
-        found = START_SUBJECT_RE.match((out or '').strip())
-        if found:
-            return found.group(1)
-        refs = (git(['for-each-ref', '--format=%(refname:short)', 'refs/remotes/origin/'], self.top) or '').split()
-        types = self.ctx.schema['$defs']['type']['enum']
-        hits = [r[len('origin/') :] for r in refs if r.split('/')[1:] in ([t, name] for t in types)]
-        return hits[0] if len(hits) == 1 else None
-
-    def commit_of(self, value):
-        """The full sha of a commit an answer names, or None."""
-        if not re.fullmatch(r'[0-9a-f]{7,40}', value):
-            return None
-        out = git(['rev-parse', '-q', '--verify', f'{value}^{{commit}}'], self.top)
-        return out.strip() if out else None
-
-    # Files
-
-    def text(self, rel):
-        """The text of a file of the data root (read once)."""
-        if rel not in self.texts:
-            self.texts[rel] = read_text(self.ctx.absolute(rel)) or ''
-        return self.texts[rel]
-
-    def survey(self):
-        """{(kind, name): [(path, location)]} of every item file, in the old layout or the new: requests/*.md
-        (old-to-do), requests/done/ (old-done), plans/*.md (old-plan), the status folders, the archive."""
-        top, found = self.ctx.top, {}
-
-        def add(kind, name, rel, loc):
-            """Records one file."""
-            if not NAME_RE.fullmatch(name):
-                self.problems.append(f'{rel}: {name!r} is not an item name')
-                return
-            found.setdefault((kind, name), []).append((rel, loc))
-
-        for kind, folder, loc in (('request', 'requests', 'old-to-do'), ('request', 'requests/done', 'old-done'),
-                                  ('plan', 'plans', 'old-plan')):  # fmt: skip
-            directory = os.path.join(self.ctx.root, *folder.split('/'))
-            if os.path.isdir(directory) and not os.path.islink(directory):
-                for entry in sorted(os.scandir(directory), key=lambda e: e.name):
-                    if (
-                        entry.name.endswith('.md')
-                        and entry.name != 'README.md'
-                        and entry.is_file(follow_symlinks=False)
-                    ):
-                        add(kind, entry.name[:-3], f'{top}/{folder}/{entry.name}', loc)
-        for rel in sorted(scan_files(self.ctx)):
-            parts = rel.split('/')
-            coll, status, name = parts[1], parts[2], parts[3][:-3]
-            if coll == 'archive':
-                kinds = {'requests': ('request',), 'plans': ('plan',)}.get(status, KINDS)
-                loc = 'dropped' if status == 'dropped' else 'archived'
-                for kind in kinds:
-                    add(kind, name, rel, loc)
-            else:
-                add('request' if coll == 'requests' else 'plan', name, rel, status)
-        return found
-
-    def readmes(self):
-        """What the two READMEs say, while their tables are there: the rows of the requests and of the plans, the
-        Round lines."""
-        requests, plans = {}, {}
-        tables, rounds = readme_sections(read_text(os.path.join(self.ctx.root, 'requests', 'README.md')) or '')
-        for table in tables:
-            heads = table['headers']
-            if 'request' not in heads:
-                continue
-            heading = table['heading'].lower()
-            ready = False if 'idea' in heading else True if 'ready' in heading else None
-            notes = [
-                i for i, h in enumerate(heads) if h in ('notes', 'what it fixes', 'what is missing', 'released in')
-            ]
-            for row in table['rows']:
-                cells = row + [''] * (len(heads) - len(row))
-                names = [n for n in (ticked_name(t) for t in TICKED_RE.findall(cells[heads.index('request')])) if n]
-                if not names:
-                    continue
-                round_ = cells[heads.index('round')].strip() if 'round' in heads else ''
-                info = requests.setdefault(names[0], {})
-                info.setdefault('ready', ready)
-                if round_.isdigit():
-                    info.setdefault('round', int(round_))
-                info.setdefault('note', ' '.join(cells[i] for i in notes).strip())
-                info.setdefault('done', 'done' in heading)
-        for name, round_ in rounds.items():
-            requests.setdefault(name, {}).setdefault('round', round_)
-        tables, _rounds = readme_sections(read_text(os.path.join(self.ctx.root, 'plans', 'README.md')) or '')
-        for table in tables:
-            heads = table['headers']
-            if 'plan' not in heads:
-                continue
-            for row in table['rows']:
-                cells = row + [''] * (len(heads) - len(row))
-                names = [n for n in (ticked_name(t) for t in TICKED_RE.findall(cells[heads.index('plan')])) if n]
-                if not names:
-                    continue
-                info = plans.setdefault(names[0], {})
-                info.setdefault('pending', 'pending' in table['heading'].lower())
-                crit = cells[heads.index('criticality')].strip().lower() if 'criticality' in heads else ''
-                if crit in PRIORITY_RANK:
-                    info.setdefault('criticality', crit)
-                if 'request' in heads:
-                    cell = cells[heads.index('request')]
-                    info.setdefault('requests', [m for m in REQUEST_PATH_RE.findall(' ' + cell)])
-        return requests, plans
-
-    # Status of a file found out of the index, or out of its entry's place
-
-    def delivered_sha(self, name):
-        """(sha, answered) of a delivered request: from git, else the answer to sha:<name> (a commit, or none)."""
-        sha = self.base_sha(name)
-        if sha is not None:
-            return sha, False
-        qid = f'sha:{name}'
-        question = f'request:{name} is delivered and no merge of it is on {self.base or "the base"}: the sha its merge '
-        given = self.ask(qid, question + 'recorded?', 'none (it stays in dev until one is recorded)')
-        if given is None:
-            return None, None
-        if given == 'none':
-            return None, True
-        full = self.commit_of(given)
-        if full is None:
-            self.bad(qid, given, 'a commit of this repository or none')
-        return full, True
-
-    def done_status(self, name, readme):
-        """(status, by, reason) of a request of the old done/: its README row names a version (main) or the request
-        that absorbed or replaced it (dropped, by the last request it names); else the answer to done:<name>."""
-        note = readme.get('note', '') if readme.get('done') else ''
-        if note and ABSORBED_RE.search(note):
-            names = [n for n in (ticked_name(t) for t in TICKED_RE.findall(note)) if n and n != name]
-            return 'dropped', (names[-1] if names else None), note
-        if note and VERSION_WORD_RE.search(note):
-            return 'main', None, None
-        qid = f'done:{name}'
-        given = self.ask(qid, f'request:{name} is in requests/done/ and its README row names neither a version nor '
-                              'what absorbed it: main, or dropped [<by>]?', 'main')  # fmt: skip
-        if given is None:
-            return None, None, None
-        if given == 'main':
-            return 'main', None, None
-        word, _sep, by = given.partition(' ')
-        if word != 'dropped':
-            self.bad(qid, given, 'main, dropped or dropped <by>')
-            return None, None, None
-        return 'dropped', (by.strip() or None), note or None
-
-    def request_status(self, name, loc, readme):
-        """{status, sha?, by?, reason?} a request's file location says, or None while a question is open."""
-        if loc in ('old-to-do', 'to-do'):
-            return {'status': 'to-do'}
-        if loc in ('doing', 'dev', 'main'):
-            out = {'status': loc}
-        elif loc == 'qa':
-            out = {'status': None}
-        elif loc == 'old-done':
-            status, by, reason = self.done_status(name, readme)
-            if status is None:
-                return None
-            if status == 'dropped':
-                return {'status': 'dropped', 'by': by, 'reason': reason}
-            out = {'status': 'main'}
-        else:
-            return {'status': loc}
-        if out['status'] in (None, *DELIVERED):
-            sha, answered = self.delivered_sha(name)
-            if sha is None and answered is None:
-                return None
-            out['sha'] = sha
-            if out['status'] is None:
-                out['status'] = self.tag_status(sha) if sha else 'dev'
-        return out
-
-    @staticmethod
-    def plan_links(readme_plan, text):
-        """The requests a plan's README row (its Request cell) and its status line name, in that order."""
-        links = list(readme_plan.get('requests') or [])
-        lines = text.split('\n')
-        fenced = fenced_lines(lines)
-        for pos in range(header_end(lines, fenced)):
-            if lines[pos].lstrip('*').startswith('Status:'):
-                stop = pos
-                while stop < len(lines) and lines[stop].strip():
-                    stop += 1
-                links += REQUEST_PATH_RE.findall(' ' + ' '.join(lines[pos:stop]))
-                break
-        return links
-
-    def plan_status(self, name, loc, readme_plan, text, requests):
-        """{status, request?, reason?} of a plan, or None while a question is open: a row of the README's pending
-        table is planning; a request its row or status line names is promoted; a status line saying draft or ready
-        is planning; else the answer to plan:<name>."""
-        links = [n for n in self.plan_links(readme_plan, text) if n in requests]
-        if loc == 'planning' or (loc == 'old-plan' and readme_plan.get('pending')):
-            return {'status': 'planning'}
-        if links:
-            return {'status': 'promoted', 'request': links[0]}
-        status_word = re.search(r'^\**Status:\**\s*([A-Za-z]+)', text, re.MULTILINE)
-        if loc == 'old-plan' and status_word and status_word.group(1).lower() in ('draft', 'ready'):
-            return {'status': 'planning'}
-        qid = f'plan:{name}'
-        given = self.ask(qid, f'plan:{name} names no request and is not pending in the README: planning, '
-                              'promoted <request>, or dropped [<reason>]?', 'planning')  # fmt: skip
-        if given is None:
-            return None
-        word, _sep, rest = given.partition(' ')
-        if word == 'planning' and not rest:
-            return {'status': 'planning'}
-        if word == 'promoted' and rest.strip() in requests:
-            return {'status': 'promoted', 'request': rest.strip()}
-        if word == 'dropped':
-            return {'status': 'dropped', 'reason': rest.strip() or None}
-        self.bad(qid, given, 'planning, promoted <an existing request> or dropped [<reason>]')
-        return None
-
-    # Fields of a new item
-
-    def created(self, kind, name, rel):
-        """The at of a new item's creation: its first commit, else the answer to created:<kind>:<name>."""
-        at = self.first_at(kind, name)
-        if at is not None:
-            return at
-        qid = f'created:{kind}:{name}'
-        given = self.ask(qid, f'{kind}:{name} ({rel}) has no commit in git: its creation date (YYYY-MM-DD)?',
-                         self.ctx.today)  # fmt: skip
-        if given is None:
-            return None
-        if not DATE_RE.fullmatch(given):
-            self.bad(qid, given, 'a date YYYY-MM-DD')
-            return None
-        return f'{given}T00:00:00Z'
-
-    def ready(self, name, text, readme):
-        """ready of a request in to-do: its README table (Ready true, Ideas false), else its **State:** (ready,
-        idea), else the answer to ready:<name>."""
-        if readme.get('ready') is not None:
-            return readme['ready']
-        found = re.search(r'^\*\*State:\*\*\s*([A-Za-z]+)', text, re.MULTILINE)
-        word = found.group(1).lower() if found else ''
-        if word in ('ready', 'idea'):
-            return word == 'ready'
-        qid = f'ready:{name}'
-        given = self.ask(qid, f'request:{name} is in to-do with no README row and no **State:**: ready?', 'false')
-        if given in ('true', 'false'):
-            return given == 'true'
-        if given is not None:
-            self.bad(qid, given, 'true or false')
-        return None
-
-    def branch(self, name, siblings):
-        """(branch, type) of a request in doing: its start commit or remote branch, else the answer to
-        branch:<name> (a branch or none; suggested: the branch of another part of the same request in doing)."""
-        branch = self.start_branch(name)
-        if branch is None:
-            family = PART_RE.match(name)
-            kin = [n for n in siblings if n != name and family and PART_RE.match(n)
-                   and PART_RE.match(n).group(1) == family.group(1)]  # fmt: skip
-            guess = next((b for b in (self.start_branch(n) for n in sorted(kin)) if b), None)
-            qid = f'branch:{name}'
-            given = self.ask(qid, f'request:{name} is in doing and neither its start commit nor a remote branch names '
-                                  'its branch: the branch?', guess or 'none')  # fmt: skip
-            if given is None or given == 'none':
-                return None, None
-            if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*', given):
-                self.bad(qid, given, 'a branch name or none')
-                return None, None
-            branch = given
-        prefix = branch.split('/', 1)[0]
-        return branch, (prefix if prefix in self.ctx.schema['$defs']['type']['enum'] else None)
-
-    def field_answers(self, kind, name, fields):
-        """Applies the answers field:<kind>:<name>:<field> (any field set may change) to a new item's fields."""
-        for qid, value in self.answers.items():
-            head = f'field:{kind}:{name}:'
-            if not qid.startswith(head):
-                continue
-            self.used.add(qid)
-            field = qid[len(head) :]
-            if field not in SETTABLE[kind]:
-                self.bad(qid, field, f'a field of a {kind}: {", ".join(SETTABLE[kind])}')
-                continue
-            parsed = parse_value(value)
-            self.answered.add((kind, name, field))
-            if parsed is None:
-                fields.pop(field, None)
-            else:
-                fields[field] = parsed
-
-    def classify(self, state):
-        """{(kind, name): {entry?, coll?, rel, keep?, derived?}} of every item, and the request and plan names."""
-        found = self.survey()
-        indexed = {}
-        for coll, item in entries(state):
-            if not is_entry(item):
-                self.problems.append(f'{self.ctx.top}/{coll}/{INDEX}: {label(item)} is not an entry (run check)')
-                continue
-            key = (item['kind'], item['name'])
-            if key in indexed:
-                self.problems.append(f'{label(item)} has two entries (run check)')
-            indexed[key] = (coll, item)
-        for key, locs in list(found.items()):
-            kept = [(rel, loc) for rel, loc in locs if loc not in ARCHIVE_STATUSES or
-                    (key in indexed and indexed[key][1].get('path') == rel)]  # fmt: skip
-            orphans = [rel for rel, loc in locs if loc in ARCHIVE_STATUSES and (rel, loc) not in kept]
-            other = ('plan' if key[0] == 'request' else 'request', key[1])
-            for rel in orphans:
-                owned = other in indexed and indexed[other][1].get('path') == rel
-                if not owned and key[0] == 'request':
-                    self.problems.append(f'{rel} is in the archive with no entry: an archived file is never guessed')
-            if kept:
-                found[key] = kept
-            else:
-                del found[key]
-        names = {k: {n for kk, n in set(indexed) | set(found) if kk == k} for k in KINDS}
-        return found, indexed, names
-
-    def build(self):
-        """(state, changes, moves, edits, readme edits, report) of the run; self.asks and self.problems say what is
-        open, in which case nothing of it is written."""
-        ctx = self.ctx
-        state = load_state(ctx)
-        found, indexed, names = self.classify(state)
-        req_readme, plan_readme = self.readmes()
-        report, items, moves, sources = [], {}, [], {}
-        status_of = {key: hit[1]['status'] for key, hit in indexed.items()}
-        derived = {}
-        for key in sorted(set(indexed) | set(found), key=lambda k: (k[0] != 'request', k)):
-            kind, name = key
-            locs = found.get(key, [])
-            hit = indexed.get(key)
-            if hit and not locs:
-                where = hit[1].get('path')
-                self.problems.append(f'{kind}:{name} is indexed ({where}) and its file is nowhere: restore it '
-                                     '(git show ORIG_HEAD:<path>, or the merged side) and run again')  # fmt: skip
-                continue
-            if hit and len(locs) == 2 and hit[1].get('path') in [r for r, _l in locs]:
-                other = [(r, lo) for r, lo in locs if r != hit[1].get('path')]
-                if other[0][0] in self.theirs:
-                    self.removals.append(hit[1]['path'])
-                    report.append(f'replaced: {hit[1]["path"]} by {other[0][0]}, the side the merge brought')
-                    locs = other
-            if len(locs) > 1:
-                self.problems.append(f'{kind}:{name} has {len(locs)} files ({", ".join(r for r, _l in locs)}): keep '
-                                     'one and run again')  # fmt: skip
-                continue
-            rel, loc = locs[0]
-            sources[key] = rel
-            if hit and rel == hit[1].get('path'):
-                items[key] = hit[1]
-                continue
-            text = self.text(rel)
-            if kind == 'request':
-                info = self.request_status(name, loc, req_readme.get(name, {}))
-            else:
-                info = self.plan_status(name, loc, plan_readme.get(name, {}), text, names['request'])
-            if info is not None:
-                derived[key] = info
-                status_of[key] = info['status']
-        created = {key: hit[1]['history'][0]['at'] for key, hit in indexed.items()
-                   if isinstance(hit[1].get('history'), list) and hit[1]['history']
-                   and isinstance(hit[1]['history'][0], dict)}  # fmt: skip
-        for key, info in sorted(derived.items(), key=lambda e: (e[0][0] != 'request', e[0])):
-            kind, name = key
-            if key in indexed:
-                entry = self.moved_existing(indexed[key][1], info, sources[key])
-                if entry is not None:
-                    items[key] = entry
-                continue
-            entry = self.new_entry(kind, name, info, sources[key], req_readme, plan_readme, derived, created)
-            if entry is not None:
-                items[key] = entry
-                created[key] = entry['history'][0]['at']
-        for key, entry in list(items.items()):
-            if key in indexed and entry is indexed[key][1]:
-                items[key] = self.refreshed(entry, plan_readme.get(key[1], {}), names['request'])
-        for key, entry in sorted(items.items()):
-            if key not in indexed and entry.get('by') and entry['by'] not in names[key[0]]:
-                report.append(f'note: {key[0]}:{key[1]} by {entry.pop("by")}: no {key[0]} by that name, not recorded')
-        self.links(items, indexed, sources, req_readme, status_of, names)
-        changes = self.collections(state, items)
-        for key, entry in items.items():
-            if sources.get(key) and sources[key] != entry['path']:
-                moves.append((sources[key], entry['path']))
-                report.append(f'moved: {sources[key]} -> {entry["path"]}')
-        edits = []
-        for key, entry in sorted(items.items()):
-            if key not in sources:
-                continue
-            text = self.text(sources[key])
-            new, removed = strip_file(key[0], text)
-            if new != text:
-                edits.append((entry['path'], new))
-                report.append(f'edited: {entry["path"]} (removed: {", ".join(removed)})')
-        readme_edits = []
-        for coll in ('requests', 'plans'):
-            path = os.path.join(ctx.root, coll, 'README.md')
-            text = read_text(path)
-            if text is None:
-                continue
-            new, removed = strip_readme(text)
-            if new != text:
-                readme_edits.append((path, new))
-                report.append(f'readme: {shown(ctx, path)} (removed: {"; ".join(removed)})')
-        return state, changes, moves, edits, readme_edits, report
-
-    def moved_existing(self, entry, info, rel):
-        """An indexed item whose file is elsewhere: the same status, its file goes back to its path; another status
-        reachable by allowed transitions, the entry moves there now (status, path, since, history; a delivered
-        request gets its sha); else a problem."""
-        kind, name, status = entry['kind'], entry['name'], entry['status']
-        if info['status'] == status:
-            return entry
-        trail = transition_path(kind, status, info['status'])
-        if trail is None:
-            self.problems.append(f'{kind}:{name} is {status} in the index and its file {rel} says {info["status"]}: '
-                                 'no allowed transition leads there; move the file back and run again')  # fmt: skip
-            return None
-        new = copy.deepcopy(entry)
-        new['history'] = list(new.get('history') or []) + [
-            status_event(self.ctx, a, b) for a, b in zip(trail, trail[1:])
-        ]
-        new.update(
-            status=info['status'], path=expected_path(self.ctx, kind, name, info['status']), since=self.ctx.today
-        )
-        if info.get('sha') and not new.get('repos'):
-            new['repos'] = [{'name': self.repo, 'sha': info['sha']}]
-        if info.get('request'):
-            new['request'] = info['request']
-        for field in ('reason', 'by'):
-            if info.get(field):
-                new[field] = info[field]
-        return new
-
-    def refreshed(self, entry, readme_plan, requests):
-        """An indexed item in its place: a delivered request with no repos gets the sha git now gives; a plan in
-        planning whose README row or status line now names a request is promoted. Else the entry as it is."""
-        if entry['kind'] == 'request' and entry['status'] in DELIVERED and not entry.get('repos'):
-            sha = self.base_sha(entry['name'])
-            if sha is not None:
-                self.filled.append(f'filled: request:{entry["name"]} repos {self.repo} {sha}')
-                return {**entry, 'repos': [{'name': self.repo, 'sha': sha}]}
-        if entry['kind'] == 'plan' and entry['status'] == 'planning':
-            links = [n for n in self.plan_links(readme_plan, self.text(entry['path'])) if n in requests]
-            if links and not readme_plan.get('pending'):
-                return self.moved_existing(entry, {'status': 'promoted', 'request': links[0]}, entry['path'])
-        return entry
-
-    def new_entry(self, kind, name, info, rel, req_readme, plan_readme, derived, created):
-        """The entry of an item the index does not hold yet, or None while a question is open."""
-        text = self.text(rel)
-        created_at = self.created(kind, name, rel)
-        if created_at is None:
-            return None
-        moved_at = max(created_at, self.arrived_at(rel) or created_at)
-        fields = {'summary': md_title(text, name)}
-        status = info['status']
-        if kind == 'request':
-            readme = req_readme.get(name, {})
-            if status == 'to-do':
-                ready = self.ready(name, text, readme)
-                if ready is None:
-                    return None
-                fields['ready'] = ready
-            if readme.get('round') is not None and status in ('to-do', 'doing'):
-                fields['round'] = readme['round']
-            if status == 'doing':
-                siblings = sorted(k[1] for k, d in derived.items() if k[0] == 'request' and d['status'] == 'doing')
-                branch, type_ = self.branch(name, siblings)
-                if branch:
-                    fields['branch'] = branch
-                if type_:
-                    fields['type'] = type_
-            if info.get('sha'):
-                fields['repos'] = [{'name': self.repo, 'sha': info['sha']}]
-        else:
-            crit = plan_readme.get(name, {}).get('criticality')
-            found = re.search(r'Criticality:\**\s*(high|medium|low)\b', '\n'.join(text.split('\n')[:12]))
-            crit = crit or (found.group(1) if found else None)
-            if crit:
-                fields['criticality'] = crit
-            if info.get('request'):
-                fields['request'] = info['request']
-                other = created.get(('request', info['request']))
-                moved_at = max(created_at, other or created_at)
-            else:
-                moved_at = created_at if status == 'planning' else moved_at
-        for field in ('reason', 'by'):
-            if info.get(field):
-                fields[field] = info[field]
-        self.field_answers(kind, name, fields)
-        return migrate_entry(self.ctx, kind, name, status, created_at, moved_at, fields)
-
-    def links(self, items, indexed, sources, req_readme, status_of, names):
-        """The plan of each new request, then the after and notWith of each new request not dropped, from its README
-        note and its header: a part (<x>-part-N) comes after <x>-part-(N-1), required; every other after is asked
-        (after:<request>:<name>), a notWith naming no request too (notWith:<request>:<name>)."""
-        new = {k[1]: items.get(k) for k in sources if k[0] == 'request' and k not in indexed}
-        texts = {
-            n: (header_text(self.text(sources[('request', n)])), req_readme.get(n, {}).get('note', '')) for n in new
-        }
-        plans = {k[1]: e for k, e in items.items() if k[0] == 'plan'}
-        active = {n for n in new if status_of.get(('request', n)) != 'dropped'}
-        for name, entry in sorted(new.items()):
-            if entry is None or 'plan' in entry or ('request', name, 'plan') in self.answered:
-                continue
-            header, note = texts[name]
-            plan = next((p for p in DESIGN_RE.findall(header) + DESIGN_RE.findall(note) if p in names['plan']), None)
-            plan = plan or next((p for p, e in sorted(plans.items()) if e.get('request') == name), None)
-            if plan:
-                entry['plan'] = plan
-        pairs = {}
-        for name in sorted(active):
-            part = PART_RE.match(name)
-            if part and int(part.group(2)) > 1 and f'{part.group(1)}-part-{int(part.group(2)) - 1}' in names['request']:
-                pairs[('after', name, f'{part.group(1)}-part-{int(part.group(2)) - 1}')] = {'parts': True}
-            for source, text in zip(('header', 'README'), texts[name]):
-                for kind, written_names, hint, snippet in dependencies_in(text):
-                    for written in written_names:
-                        dep, target = (written, name) if kind == 'before' else (name, written)
-                        if dep == target or (kind == 'before' and dep not in active):
-                            continue
-                        key = ('notWith' if kind == 'notWith' else 'after', dep, target)
-                        found = pairs.setdefault(
-                            key, {'hint': False, 'source': f'{source} of {name}', 'snippet': snippet}
-                        )
-                        found['hint'] = found.get('hint', False) or hint
-        for (kind, dep, target), found in sorted(pairs.items()):
-            entry = new[dep] if new[dep] is not None else {'name': dep}
-            if ('request', dep, kind) in self.answered:
-                continue
-            if found.get('parts'):
-                self.add_after(entry, target, 'required')
-                continue
-            resolved = target in names['request']
-            where = f'{found["source"]}: "{found["snippet"]}"'
-            if kind == 'notWith':
-                if resolved:
-                    self.add_not_with(entry, target)
-                    continue
-                qid = f'notWith:{dep}:{target}'
-                given = self.ask(qid, f'request:{dep} never at the same time as `{target}`, no request by that name: '
-                                      f'which request, or none? ({where})', 'none')  # fmt: skip
-                if given is None or given == 'none':
-                    continue
-                if given in names['request']:
-                    self.add_not_with(entry, given)
-                else:
-                    self.bad(qid, given, 'a request or none')
-                continue
-            qid = f'after:{dep}:{target}'
-            if resolved:
-                suggestion = order_suggestion(status_of.get(('request', dep)), status_of.get(('request', target)),
-                                              found['hint'])  # fmt: skip
-                question = f'request:{dep} after request:{target}: required, suggested or none? ({where})'
-            else:
-                family = sorted((int(PART_RE.match(n).group(2)), n) for n in names['request']
-                                if PART_RE.match(n) and PART_RE.match(n).group(1) == target)  # fmt: skip
-                order = 'required' if found['hint'] else 'suggested'
-                suggestion = f'{family[-1][1]} {order}' if family else 'none'
-                question = (f'request:{dep} after `{target}`, no request by that name: <request> required|suggested, '
-                            f'or none? ({where})')  # fmt: skip
-            given = self.ask(qid, question, suggestion)
-            if given is None:
-                continue
-            parsed = parse_dependency_answer(given, names['request'])
-            if parsed is None or (not resolved and parsed[1] in ORDERS and parsed[0] is None):
-                self.bad(qid, given, 'required, suggested, none or <request> required|suggested')
-                continue
-            other, order = parsed
-            if order != 'none':
-                self.add_after(entry, other or target, order)
-
-    @staticmethod
-    def add_after(entry, name, order):
-        """Adds an after to an entry, once per name (required wins), sorted by name."""
-        if name == entry['name']:
-            return
-        afters = [dict(a) for a in entry.get('after') or []]
-        twin = next((a for a in afters if a.get('name') == name), None)
-        if twin is None:
-            afters.append({'name': name, 'order': order})
-        elif order == 'required':
-            twin['order'] = 'required'
-        entry['after'] = sorted(afters, key=lambda a: a['name'])
-
-    @staticmethod
-    def add_not_with(entry, name):
-        """Adds a notWith to an entry, once, sorted."""
-        if name != entry['name']:
-            entry['notWith'] = sorted(set(entry.get('notWith') or []) | {name})
-
-    def collections(self, state, items):
-        """{collection: its entries} of the collections whose entries the run changes."""
-        out = {}
-        for coll in COLLECTIONS:
-            want = [e for (kind, _n), e in sorted(items.items()) if collection_of(kind, e['status']) == coll]
-            if dump(want) != dump(items_of(state[coll])):
-                out[coll] = want
-        return out
-
-
-def take_theirs(ctx, top):
-    """Resolves every conflicted path under the data root of a merge in progress to the side the merge brings (stage
-    3: its content, staged; no stage 3: the path removed), and stages it: (the lines it prints, the paths it took
-    from that side, relative to the folder above the data root)."""
-    rel = os.path.relpath(os.path.realpath(ctx.root), top).replace(os.sep, '/')
-    out = git_raw(['ls-files', '-u', '-z', '--', rel], top)
-    stages = {}
-    for record in (out or b'').decode('utf-8', 'surrogateescape').split('\0'):
-        if record:
-            meta, path = record.split('\t', 1)
-            stages.setdefault(path, set()).add(meta.split()[2])
-    if stages and git(['rev-parse', '-q', '--verify', 'MERGE_HEAD'], top) is None:
-        raise Refused(f'conflicted paths under {ctx.top}/ and no merge in progress (a rebase or a cherry-pick?): '
-                      '--theirs takes the side a merge of developer brings, only in a merge')  # fmt: skip
-    lines, taken = [], []
-    above = os.path.relpath(os.path.realpath(ctx.parent), top).replace(os.sep, '/')
-    for path in sorted(stages):
-        if '3' in stages[path]:
-            git_write(['checkout', '--theirs', '--', path], top)
-            git_write(['add', '--', path], top)
-            lines.append(f'theirs: {path}')
-            taken.append(path if above == '.' else os.path.relpath(path, above).replace(os.sep, '/'))
-        else:
-            git_write(['rm', '-q', '-f', '--ignore-unmatch', '--', path], top)
-            lines.append(f'theirs: {path} removed (the merged side has none)')
-    return lines, taken
-
-
-def read_answers(ctx, path):
-    """The answers of --answers: a JSON object of question id -> answer (text), in a file outside the data root."""
-    if path is None:
-        return {}
-    real, root = os.path.realpath(path), os.path.realpath(ctx.root)
-    if real == root or real.startswith(root + os.sep):
-        raise Usage(f'--answers {path}: a file outside {ctx.top}/, never part of the migration')
-    text = read_text(path)
-    try:
-        data = json.loads(text) if text is not None else None
-    except ValueError as error:
-        raise Usage(f'--answers {path}: not JSON: {error}') from error
-    if not isinstance(data, dict) or not all(isinstance(v, str) for v in data.values()):
-        raise Usage(f'--answers {path}: expected {{"<id>": "<answer>", ...}}, each answer a text')
-    return data
-
-
-def migrate_base(ctx, top, given):
-    """The base whose first-parent line gives the sha of a delivered request: --base, else origin/developer, else
-    developer; None when there is none."""
-    candidates = [given] if given else ['origin/developer', 'developer']
-    for ref in candidates:
-        if git(['rev-parse', '-q', '--verify', f'{ref}^{{commit}}'], top):
-            return ref
-    if given:
-        raise Usage(f'--base {given}: no such commit')
-    return None
-
-
-def cmd_migrate(ctx, opts, _args):
-    """The maintenance's one move to the index: computed whole, written only when nothing is open and the result
-    passes check; it never commits."""
-    repo = opts.get('--repo', '')
-    if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._/-]*', repo):
-        raise Usage('migrate needs --repo <name>: the repository the sha of a delivered request is recorded for')
-    top = git(['rev-parse', '--show-toplevel'], ctx.root)
-    if top is None:
-        raise Refused(f'migrate reads git: {ctx.top}/ is not in a git work tree')
-    top = os.path.realpath(top.strip())
-    lines, theirs = take_theirs(ctx, top) if '--theirs' in opts else ([], [])
-    for line_ in lines:
-        print(line_)
-    rel = os.path.relpath(os.path.realpath(ctx.root), top).replace(os.sep, '/')
-    if git(['ls-files', '-u', '--', rel], top):
-        raise Refused(f'a merge left conflicted paths under {ctx.top}/: run migrate --theirs (the sync, in --help)')
-    answers = read_answers(ctx, opts.get('--answers'))
-    run = Migration(ctx, top, repo, migrate_base(ctx, top, opts.get('--base')), answers, theirs)
-    state, changes, moves, edits, readmes, report = run.build()
-    unused = sorted(set(answers) - run.used)
-    if run.problems or run.asks:
-        for problem in run.problems:
-            print(f'problem: {problem}')
-        for qid, question, suggestion in run.asks:
-            print(f'open {qid}: {question} -- suggested: {suggestion}')
-        if unused:
-            print(f'note: answers not used: {", ".join(unused)}')
-        raise Refused(f'{len(run.asks)} open questions, {len(run.problems)} problems: nothing written. Answer each '
-                      f'in a JSON file outside {ctx.top}/, {{"<id>": "<answer>", ...}}, and run again with --answers '
-                      '<file>')  # fmt: skip
-    if not (changes or moves or edits or readmes or run.removals):
-        print(f'already: {ctx.top}/ is on the index; nothing to change')
-        return EXIT_OK
-    files = scan_files(ctx)
-    future_files = dict(files)
-    for path in run.removals:
-        future_files.pop(path, None)
-    for source, target in moves:
-        future_files.pop(source, None)
-        future_files[target] = ctx.absolute(source)
-    future = {coll: dict(col) for coll, col in state.items()}
-    for coll, items in changes.items():
-        future[coll]['data'] = {'version': VERSION, 'items': items}
-        future[coll]['error'] = None
-    fails = check_state(ctx, future, future_files)
-    if fails:
-        raise Refused('\n'.join(['the result would fail check; nothing written:', *fail_lines(fails)]))
-    for coll in COLLECTIONS:
-        if coll in changes:
-            write_index(ctx, state[coll], changes[coll])
-    for path in run.removals:
-        os.remove(ctx.absolute(path))
-    for source, target in moves:
-        move_file(ctx, source, target)
-    for path, text in edits:
-        write_text(ctx.absolute(path), text)
-    for path, text in readmes:
-        write_text(path, text)
-    old = os.path.join(ctx.root, 'requests', 'done')
-    if os.path.isdir(old) and not os.path.islink(old) and not os.listdir(old):
-        os.rmdir(old)
-    counts = {coll: len(items_of(future[coll])) for coll in COLLECTIONS}
-    print(f'migrated: {counts["requests"]} requests, {counts["plans"]} plans, {counts["archive"]} archived or dropped; '
-          f'{len(moves)} moved, {len(edits)} edited, {len(readmes)} READMEs; check OK')  # fmt: skip
-    for line_ in report + run.filled:
-        print(line_)
-    unset = {}
-    for coll in ('requests', 'plans'):
-        for item in items_of(future[coll]):
-            for field in ('focus', 'criticality', 'priority') + (('type',) if item['kind'] == 'request' else ()):
-                if field not in item:
-                    unset[field] = unset.get(field, 0) + 1
-    if unset:
-        print('unset (optional; set <name> <field>=<value> in a branch): '
-              + ', '.join(f'{f} on {n}' for f, n in sorted(unset.items())))  # fmt: skip
-    if unused:
-        print(f'note: answers not used: {", ".join(unused)}')
     return EXIT_OK
 
 
@@ -3466,7 +2299,6 @@ COMMANDS = {
     'check': ({}, 0, 0),
     'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False}, 2, None),
     'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
-    'migrate': ({'--repo': True, '--base': True, '--answers': True, '--theirs': False}, 0, 0),
 }
 HANDLERS = {
     'list': cmd_list,
@@ -3484,7 +2316,6 @@ HANDLERS = {
     'check': cmd_check,
     'shape': cmd_shape,
     'reached': cmd_reached,
-    'migrate': cmd_migrate,
 }
 
 
@@ -3533,10 +2364,10 @@ def clock():
 
 
 def parse_global(argv):
-    """(root, aliases, rest) of the options before the command."""
-    root, aliases = None, {}
+    """(root, aliases, self repo, rest) of the options before the command."""
+    root, aliases, own = None, {}, None
     pos = 0
-    while pos < len(argv) and argv[pos] in ('--root', '--group-alias'):
+    while pos < len(argv) and argv[pos] in ('--root', '--group-alias', '--self-repo'):
         if pos + 1 >= len(argv):
             raise Usage(f'{argv[pos]} needs a value')
         option, value = argv[pos], argv[pos + 1]
@@ -3546,6 +2377,14 @@ def parse_global(argv):
                 raise Usage('--root given twice')
             root = value
             continue
+        if option == '--self-repo':
+            if own is not None:
+                raise Usage('--self-repo given twice')
+            parts = value.split('/')
+            if not NAME_RE.fullmatch(parts[-1]) or any(p in ('', '.', '..') for p in parts):
+                raise Usage(f'--self-repo needs the name repos records, got {value!r}')
+            own = value
+            continue
         source, sep, target = value.partition('=')
         if not sep or not source or not target:
             raise Usage(f'--group-alias needs <from>=<to>, got {value!r}')
@@ -3554,7 +2393,7 @@ def parse_global(argv):
         raise Usage('--root <data root> is required')
     if not os.path.isdir(root):
         raise Usage(f'--root {root}: not a folder')
-    return root, aliases, argv[pos:]
+    return root, aliases, own, argv[pos:]
 
 
 def main(argv=None, schema_file=SCHEMA_FILE):
@@ -3569,14 +2408,14 @@ def main(argv=None, schema_file=SCHEMA_FILE):
     try:
         if argv[0] == 'merge-driver':
             return merge_driver(argv[1:], schema_file)
-        root, aliases, rest = parse_global(argv)
+        root, aliases, own, rest = parse_global(argv)
         if not rest:
             raise Usage('a command is required (python3 -I -B scripts/index.py --help)')
         if rest[0] == 'merge-driver':
             # Only git runs it, with no data root: the wrappers that pass --root never reach it.
             raise Usage('merge-driver takes no --root: git runs it (python3 -I -B scripts/index.py --help)')
         opts, args = parse_command(rest[0], rest[1:])
-        ctx = Context(root, aliases, clock(), load_schema(schema_file))
+        ctx = Context(root, aliases, clock(), load_schema(schema_file), own)
         return HANDLERS[rest[0]](ctx, opts, args)
     except Usage as error:
         print(f'error: {error}', file=sys.stderr)

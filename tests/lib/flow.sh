@@ -296,11 +296,12 @@ promotion_source() {
 # Prints the requests (their names, one per line) of the index of <data root> that index.py reached <qa|main> names as
 # reached at <commit> of <clone> (--at: the commit promoted), and one "stays: request:<name>  <why>" line per request
 # of the status before it that stays; returns 1, saying why on stderr, when the script fails. The repository of their
-# repos is this one, <clone> (maintenance_repo, found under --workspace, the clone's folder).
+# repos is this one, <clone> (maintenance_repo: --self-repo when the data root is in the clone, else found under
+# --workspace, the clone's folder).
 promotion_reached() {
   local data="$1" clone="$2" target="$3" commit="$4" out line
-  out="$(python3 -I -B "$root/workspace/scripts/index.py" --root "$data" reached "$target" \
-    --workspace "$(dirname "$clone")" --at "$maintenance_repo=$commit" 2>&1)" || {
+  out="$(python3 -I -B "$root/workspace/scripts/index.py" --root "$data" --self-repo "$maintenance_repo" \
+    reached "$target" --workspace "$(dirname "$clone")" --at "$maintenance_repo=$commit" 2>&1)" || {
     printf 'index.py reached %s failed: %s\n' "$target" "$out" >&2
     return 1
   }

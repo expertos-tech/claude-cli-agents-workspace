@@ -5,6 +5,7 @@ invented (billing-api, invoice-export).
 """
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -1480,6 +1481,277 @@ class Promotions(Base):
         self.assertTrue(ix.reach_of([{'state': 'outside'}, {'state': 'in'}]))
         for argv in (('reached', 'prod'), ('reached', 'qa', '--at', 'x'), ('reached', 'qa', '--workspace', '/no/such')):
             self.assertEqual(self.ix(*argv)[0], 2, argv)
+
+
+class MiniGit:
+    """A small model of the git reads of index.py (history --git, show, reached, shape and --self-repo), answering
+    them as git would from commits held in memory, so the coverage gate, whose image has no git, measures that code.
+    A commit is {sha, parents, tree {path: (mode, bytes)}, date}; refs map full ref names to shas."""
+
+    def __init__(self, top):
+        """An empty repository at top: no commit, no ref, every path tracked."""
+        self.top = str(top)
+        self.commits, self.refs, self.tracked = {}, {}, True
+
+    def commit(self, tree, *parents, date='2026-12-01', ref='refs/heads/developer'):
+        """Adds a commit of the tree over its parents, moves ref to it, and returns its sha."""
+        tree = {path: (mode, data.encode() if isinstance(data, str) else data) for path, (mode, data) in tree.items()}
+        seed = json.dumps([sorted((p, m, d.hex()) for p, (m, d) in tree.items()), parents, date, len(self.commits)])
+        sha = hashlib.sha1(seed.encode()).hexdigest()
+        self.commits[sha] = {'sha': sha, 'parents': list(parents), 'tree': tree, 'date': date}
+        if ref:
+            self.refs[ref] = sha
+        return sha
+
+    def resolve(self, rev):
+        """The sha of a revision (a sha, a full ref, a short ref name, with ^{commit}), or None."""
+        rev = rev[: -len('^{commit}')] if rev.endswith('^{commit}') else rev
+        if rev in self.commits:
+            return rev
+        for ref in (rev, f'refs/heads/{rev}', f'refs/tags/{rev}', f'refs/remotes/{rev}'):
+            if ref in self.refs:
+                return self.refs[ref]
+        return None
+
+    def ancestors(self, sha):
+        """The commits reachable from sha, itself included."""
+        seen, todo = set(), [sha]
+        while todo:
+            current = todo.pop()
+            if current not in seen:
+                seen.add(current)
+                todo += self.commits[current]['parents']
+        return seen
+
+    @staticmethod
+    def blob_id(data):
+        """The id of a blob, as git names it."""
+        return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+    def __call__(self, args, _cwd):
+        """The text of a read, as index.git gives it; None for a failure."""
+        out = self.raw(args, _cwd)
+        return None if out is None else out.decode('utf-8', 'replace')
+
+    def raw(self, args, _cwd):
+        """The bytes of a read, as index.git_raw gives it; None for a failure."""
+        verb = args[0]
+        if args == ['rev-parse', '--show-toplevel']:
+            return f'{self.top}\n'.encode()
+        if args == ['ls-files', '--', '.']:
+            return b'maintainers/README.md\n' if self.tracked else b''
+        if args[:3] == ['rev-parse', '-q', '--verify'] or args[:2] == ['cat-file', '-e']:
+            sha = self.resolve(args[-1])
+            return None if sha is None else (b'' if verb == 'cat-file' else f'{sha}\n'.encode())
+        if args[:2] == ['cat-file', 'blob']:
+            rev, _sep, path = args[2].partition(':')
+            sha = self.resolve(rev)
+            found = self.commits[sha]['tree'].get(path) if sha else None
+            return None if found is None else found[1]
+        if args[:2] == ['merge-base', '--is-ancestor']:
+            sha, tip = self.resolve(args[2]), self.resolve(args[3])
+            return b'' if sha and tip and sha in self.ancestors(tip) else None
+        if args[:2] == ['for-each-ref', '--contains']:
+            sha = self.resolve(args[2])
+            tags = [r[len('refs/tags/') :] for r, s in sorted(self.refs.items())
+                    if r.startswith('refs/tags/') and sha in self.ancestors(s)]  # fmt: skip
+            return ''.join(f'{t}\n' for t in tags).encode()
+        if args[:2] == ['rev-list', '--count']:
+            low, _sep, high = args[2].partition('..')
+            return f'{len(self.ancestors(self.resolve(high)) - self.ancestors(self.resolve(low)))}\n'.encode()
+        if args[:2] == ['rev-list', '--parents']:
+            sha = self.resolve(args[4])
+            return None if sha not in self.commits else (' '.join([sha, *self.commits[sha]['parents']]) + '\n').encode()
+        if verb == 'log':
+            return self.log(args)
+        if verb == 'diff-tree':
+            return self.diff_tree(
+                self.commits[self.resolve(args[-2])]['tree'], self.commits[self.resolve(args[-1])]['tree']
+            )
+        raise AssertionError(f'MiniGit does not answer git {" ".join(args)}')
+
+    def log(self, args):
+        """git log --reverse --format=%H %h %ad --date=short -- <paths>: the commits of HEAD (developer) that change
+        one of the paths against their first parent, oldest first."""
+        paths = args[args.index('--') + 1 :]
+        head = self.refs['refs/heads/developer']
+        lines = []
+        for sha in [s for s in self.commits if s in self.ancestors(head)]:
+            commit = self.commits[sha]
+            before = self.commits[commit['parents'][0]]['tree'] if commit['parents'] else {}
+            if any(before.get(p) != commit['tree'].get(p) for p in paths):
+                lines.append(f'{sha} {sha[:7]} {commit["date"]}\n')
+        return ''.join(lines).encode()
+
+    def diff_tree(self, old, new):
+        """git diff-tree -r -z --no-renames --raw: one record per path that differs."""
+        out = b''
+        for path in sorted(set(old) | set(new)):
+            if old.get(path) == new.get(path):
+                continue
+            (om, ob), (nm, nb) = old.get(path, ('000000', None)), new.get(path, ('000000', None))
+            ids = [self.blob_id(b) if b is not None else '0' * 40 for b in (ob, nb)]
+            status = 'A' if ob is None else 'D' if nb is None else 'M'
+            out += f':{om} {nm} {ids[0]} {ids[1]} {status}\0{path}\0'.encode()
+        return out
+
+
+class WithoutGit(Base):
+    """history --git, show, reached, --self-repo and shape on MiniGit, with no git binary: the coverage gate's image."""
+
+    def setUp(self):
+        """The model at the folder above the data root, patched in for git and git_raw."""
+        super().setUp()
+        self.mini = MiniGit(self.base)
+        for name, target in (('git', self.mini), ('git_raw', self.mini.raw)):
+            patcher = mock.patch.object(ix, name, target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tree(self):
+        """The tree of the folder above the data root, as files on disk: {path: (mode, bytes)}."""
+        return {str(p.relative_to(self.base)).replace(os.sep, '/'): ('100644', p.read_bytes())
+                for p in sorted(self.base.rglob('*')) if p.is_file()}  # fmt: skip
+
+    def snap(self, *parents, date='2026-12-01', ref='refs/heads/developer'):
+        """Commits the files on disk over the parents given (default: developer's tip); returns the sha."""
+        if not parents and 'refs/heads/developer' in self.mini.refs:
+            parents = (self.mini.refs['refs/heads/developer'],)
+        return self.mini.commit(self.tree(), *parents, date=date, ref=ref)
+
+    def test_the_git_runners(self):
+        """git and git_raw: the output of a command that succeeds, None when it fails or git is missing."""
+        mock.patch.stopall()
+        done = subprocess.CompletedProcess([], 0, stdout=b'ok\n')
+        with mock.patch.object(ix.subprocess, 'run', return_value=done):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), ('ok\n', b'ok\n'))
+        failed = subprocess.CompletedProcess([], 1, stdout=b'')
+        with mock.patch.object(ix.subprocess, 'run', return_value=failed):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
+        with mock.patch.object(ix.subprocess, 'run', side_effect=FileNotFoundError('git')):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
+
+    def test_history_git(self):
+        """--git names the commit that first held each entry; an index that is not JSON in a commit is skipped."""
+        self.write('maintainers/plans/planning/p.md', '# p\n')
+        self.ok('add', 'plan', 'p', 'summary=P')
+        first = self.snap(date='2026-12-02')
+        index = self.root / 'plans' / 'index.json'
+        good = index.read_bytes()
+        index.write_text('{')
+        self.snap(date='2026-12-03')
+        index.write_bytes(good)
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-07T10:00:00Z'}):
+            self.ok('drop', 'p')
+        second = self.snap(date='2026-12-07')
+        lines = self.ok('history', 'p', '--git').splitlines()
+        self.assertEqual(lines[0], f'{NOW}  status  - -> planning  {first[:7]} 2026-12-02')
+        self.assertEqual(lines[1], f'2026-12-07T10:00:00Z  status  planning -> dropped  {second[:7]} 2026-12-07')
+
+    def flow(self, repo):
+        """A repository of the git flow at repo (a .git folder; its refs in the model): main and qa at one commit,
+        then developer one commit ahead; returns that commit."""
+        (repo / '.git').mkdir(parents=True, exist_ok=True)
+        start = self.mini.commit({}, date='2026-11-01', ref='refs/heads/main')
+        self.mini.refs['refs/heads/qa'] = start
+        return self.mini.commit({'a': ('100644', 'a')}, start, date='2026-11-02', ref='refs/heads/developer')
+
+    def test_show_and_reached(self):
+        """A request of projects/acme/api in dev: not in qa yet, then reached with its oldest version tag; --at; a
+        repository outside the flow; a name that leaves the workspace; one not found."""
+        sha = self.flow(self.base / 'projects' / 'acme' / 'api')
+        repos = [{'name': 'acme/api', 'sha': sha}]
+        self.put(entry('request', 'login', 'dev', repos=repos), entry('request', 'bare', 'dev'),
+                 entry('request', 'ghost', 'dev', repos=[{'name': 'acme/gone', 'sha': sha}]))  # fmt: skip
+        self.assertEqual(self.ok('reached', 'qa'), 'request:bare  stays: no repos recorded\nrequest:ghost  stays: '
+                         'acme/gone (no such repository or commit here)\nrequest:login  stays: acme/api (not in qa '
+                         'yet)\n')  # fmt: skip
+        out = self.ok('show', 'login')
+        self.assertIn(f'repo: acme/api {sha[:12]} no tag yet\n', out)
+        self.assertIn('missing: acme/api (not in qa yet): it stays in dev until every one is in qa\n', out)
+        self.mini.refs['refs/remotes/origin/qa'] = sha
+        self.mini.refs['refs/tags/v1.1.0-rc.1'] = sha
+        self.mini.refs['refs/tags/v1.1.0'] = self.mini.commit({}, sha, date='2026-11-03', ref=None)
+        self.mini.refs['refs/tags/checkpoint'] = sha
+        rows = {row['name']: row['reached'] for row in json.loads(self.ok('reached', 'qa', '--json'))}
+        self.assertEqual(rows, {'bare': False, 'ghost': False, 'login': True})
+        self.assertIn('request:login  reached qa\n', self.ok('reached', 'qa'))
+        self.assertEqual(json.loads(self.ok('show', 'login', '--json'))['repos'],
+                         [{'name': 'acme/api', 'sha': sha, 'tag': 'v1.1.0-rc.1', 'state': 'in'}])  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main', '--at', f'acme/api={sha}'), 'requests in qa: none\n')
+        del self.mini.refs['refs/heads/qa'], self.mini.refs['refs/remotes/origin/qa']
+        self.assertEqual(self.ok('reached', 'qa').splitlines()[-1],
+                         'request:login  stays: every repository is outside the git flow')  # fmt: skip
+        self.assertIsNone(ix.repo_location(str(self.base), '../acme/api'))
+
+    def test_self_repo(self):
+        """--self-repo: the repository holding the data root answers for its name, whatever its folder is called;
+        without it, or untracked there, the name is looked up in the workspace and not found."""
+        sha = self.flow(self.base)
+        self.mini.refs['refs/remotes/origin/qa'] = sha
+        repos = [{'name': 'claude-cli-agents-workspace', 'sha': sha}]
+        self.put(entry('request', 'merged', 'dev', repos=repos))
+        self.assertIn('missing: claude-cli-agents-workspace (no such repository or commit here)',
+                      self.ok('show', 'merged'))  # fmt: skip
+        own = ('--self-repo', 'claude-cli-agents-workspace')
+        out = self.ok(*own, 'show', 'merged')
+        self.assertIn(f'repo: claude-cli-agents-workspace {sha[:12]} no tag yet\n', out)
+        self.assertNotIn('missing:', out)
+        self.assertEqual(self.ok(*own, 'reached', 'qa'), 'request:merged  reached qa\n')
+        self.mini.tracked = False
+        self.assertIn('stays: claude-cli-agents-workspace (no such', self.ok(*own, 'reached', 'qa'))
+        for argv in (('--self-repo', '../x', 'list'), ('--self-repo', 'a.md', 'list'), (*own, *own, 'list')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.ix(*argv)[0], 2)
+
+    def shape(self, *argv):
+        """Runs shape on developer's tip; returns (exit code, stdout + stderr)."""
+        code, out, err = self.ix('shape', 'developer', *argv)
+        return code, out + err
+
+    def test_shape(self):
+        """A move alone: ok; the same move with its content changed, a file beside it, another entry changed, a
+        changed mode, an index that is not JSON or not an index: each named; a merge commit and no commit refused."""
+        self.write('maintainers/README.md', '# maintainers\n')
+        for name in ('r', 'o'):
+            self.write(f'maintainers/requests/to-do/{name}.md', f'# {name}\n')
+            self.ok('add', 'request', name, f'summary={name}', 'ready=true')
+        base = self.snap()
+        self.ok('move', 'r', 'doing')
+        moved_tree = self.tree()
+        self.snap()
+        self.assertEqual(
+            self.shape('r', '--to', 'doing'),
+            (0, f'shape: ok {self.mini.refs["refs/heads/developer"][:12]} (request:r)\n'),
+        )
+        self.assertEqual(self.shape('nope')[0], 2)
+        cases = [
+            ({'maintainers/requests/doing/r.md': ('100644', b'# r, edited\n')}, 'is not a pure rename'),
+            ({'maintainers/notes.md': ('100644', b'x\n')}, 'maintainers/notes.md: changed by the commit'),
+            ({'maintainers/requests/doing/r.md': ('100755', b'# r\n')}, 'is not a regular file on both sides'),
+            ({'maintainers/requests/index.json': ('100644', b'{')}, 'not valid JSON'),
+            ({'maintainers/requests/index.json': ('100644', b'[]')}, 'not an index'),
+            (
+                {'maintainers/requests/index.json': ('120000', moved_tree['maintainers/requests/index.json'][1])},
+                'maintainers/requests/index.json: not a regular file',
+            ),
+        ]
+        for extra, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit({**moved_tree, **extra}, base)
+                code, out = self.shape('r', '--to', 'doing')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        other = json.loads(moved_tree['maintainers/requests/index.json'][1])
+        for item in other['items']:
+            if item['name'] == 'o':
+                item['summary'] = 'changed'
+        self.mini.commit({**moved_tree, 'maintainers/requests/index.json': ('100644', json.dumps(other))}, base)
+        self.assertIn('request:o: its entry changed', self.shape('r')[1])
+        self.mini.commit(moved_tree, base, base)
+        self.assertIn('has 2 parents', self.shape('r')[1])
+        self.mini.refs['refs/heads/developer'] = 'f' * 40
+        self.assertEqual(self.shape('r')[0], 2)
 
 
 if __name__ == '__main__':

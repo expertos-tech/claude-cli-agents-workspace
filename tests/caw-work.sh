@@ -275,7 +275,8 @@ one atomic push.
   index <command> [args]
         The index of the requests and plans of maintainers/ (requests/, plans/, archive/, one index.json each): the
         product's script of this checkout, python3 -I -B workspace/scripts/index.py --root maintainers --group-alias
-        all=prod <command> [args], adding nothing (list, show, find, next, add, set, move, drop, archive, history,
+        all=prod --self-repo claude-cli-agents-workspace <command> [args] (show and reached find this repository,
+        whatever its folder is named), adding nothing (list, show, find, next, add, set, move, drop, archive, history,
         check: its --help). The focus all counts as the group prod. Exit codes are its own.
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
@@ -562,9 +563,10 @@ PY
 # Each moves files of maintainers/ that origin/developer holds, and their entries, through the product's script, in one
 # commit at the root checked by index.py shape before a plain push; anything else is rolled back and nothing is pushed.
 
-# The data root of this repository and the name its requests record for it in repos (index.py reached finds it as
-# <workspace>/<that name>: a promotion clone, tmp/work/<work>/claude-cli-agents-workspace, with --workspace
-# tmp/work/<work>).
+# The data root of this repository and the name its requests record for it in repos: index.py --self-repo, so show and
+# reached find it as the git repository holding the data root, whatever its folder is named (a data root outside git,
+# as the extracted maintainers/ of a version check, falls back to <workspace>/<that name>: a promotion clone,
+# tmp/work/<work>/claude-cli-agents-workspace, with --workspace tmp/work/<work>).
 data_dir=maintainers
 maintenance_repo="$clone_dir"
 
@@ -572,7 +574,7 @@ maintenance_repo="$clone_dir"
 ix() {
   local data="$1"
   shift
-  python3 -I -B "$root/workspace/scripts/index.py" --root "$data" "$@"
+  python3 -I -B "$root/workspace/scripts/index.py" --root "$data" --self-repo "$maintenance_repo" "$@"
 }
 
 # Prints the name of a request as the index knows it (start, open --request, close and merged take it with or without
@@ -2139,6 +2141,7 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
-  index) exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod "$@" ;;
+  index) exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
+    --self-repo "$maintenance_repo" "$@" ;;
   *) echo "error: unknown command: $command" >&2; usage >&2; exit 2 ;;
 esac

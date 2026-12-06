@@ -1228,8 +1228,8 @@ test_accept_terms_keeps_the_hard_refusals() {
 }
 
 # tests/check.sh repo-terms in a throwaway repository: the product gate and the caw-work, caw-layers,
-# caw-session-index, caw-language, caw-ask-question-format and caw-guard suites are stubs (the gate copies the terms
-# list it gets to GATE_TERMS_OUT).
+# caw-session-index, caw-language, caw-ask-question-format, caw-migrate-index and caw-guard suites are stubs (the gate
+# copies the terms list it gets to GATE_TERMS_OUT).
 # A throwaway tree for tests/check.sh in $k: the suites are stubs that pass, the product gate one that copies the
 # terms list it gets to GATE_TERMS_OUT and prints its arguments.
 check_tree() {
@@ -1246,6 +1246,7 @@ check_tree() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-language.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
+  printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-migrate-index.py"
   # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \
