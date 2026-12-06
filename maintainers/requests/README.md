@@ -37,7 +37,8 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
       `merge-main-all-projects` are absorbed into `git-flow` and do not run.
       `release-developer-moved` is in qa.
    2. `plans-and-requests-branch`, after `session-names` (both change `/caw-merge`); before `merge-queue`, which
-      builds on a `/caw-merge` with no root mode.
+      builds on a `/caw-merge` with no root mode. It runs now on `feat/git-flow`, by the owner's exception, and enters
+      `developer` only after `git-flow`.
    3. `final-review` last, once everything above is on `developer`, with `rules-size-budget` folded in when the owner
       has answered its decisions.
    4. The first installation, then `/caw-promote qa` and `/caw-promote main`.
@@ -58,7 +59,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `plans-and-requests-branch.md` | doing | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue` and `git-flow` (all change `/caw-merge`); design: `plans/plans-and-requests-branch.md` |
+| 0 | `plans-and-requests-branch.md` | doing | Plans and requests written on a work branch and merged like any task, in the maintenance and in `custom/`; no root commit by `/caw-merge` or `/caw-commit`; after `session-names`, never at the same time as `release-main-sha-check`, before `merge-queue`; runs now on `feat/git-flow` merged into its branch, by the owner's exception (plan D-7), its `/caw-merge` only after `git-flow` is on `developer`; design: `plans/plans-and-requests-branch.md` |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
