@@ -2239,6 +2239,10 @@ flow_fixture() { # [workspace|tests] [vm]
     "$HERE/../workspace/scripts/check-ledger.sh" "$R/workspace/scripts/"
   cp "$HERE/../workspace/scripts/lib/env.sh" "$R/workspace/scripts/lib/"
   cp "$HERE/../workspace/.markdownlint-cli2.jsonc" "$R/workspace/"
+  # The commands of the plan of a proof: stubs that log their call in PROOF_LOG and pass, or fail with PROOF_FAIL set.
+  for f in check.sh test-install.sh; do
+    printf '#!/usr/bin/env bash\necho "%s $*" >>"${PROOF_LOG:-/dev/null}"\n[ -z "${PROOF_FAIL:-}" ]\n' "$f" >"$R/tests/$f"
+  done
   mkdir -p "$R/workspace"
   printf '0.1.0\n' >"$R/workspace/VERSION"
   printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
@@ -2274,6 +2278,24 @@ version_commit() { # clone, [tags]
   git -C "$1" add -A
   OUT="$(git -C "$1" commit -q -m "chore(release): ${2:-$(git -C "$1" config --get caw.tag)}" 2>&1)"
   RC=$?
+}
+
+# The proof of a promotion clone as the session runs it: each command of its plan (caw.proof), through run, which
+# records its pass of HEAD.
+prove() { # target
+  local plan cmd words
+  plan="$(git -C "$R/tmp/work/$TODAY-promote-$1/claude-cli-agents-workspace" config --get caw.proof)"
+  [ -n "$plan" ] || return 0
+  while IFS= read -r cmd; do
+    read -ra words <<<"$cmd"
+    run run "$TODAY-promote-$1" -- "${words[@]}"
+  done <<<"${plan//; /$'\n'}"
+}
+
+# The publication of a promotion clone after its proof: promote <target> <work> <HEAD>.
+publish() { # target
+  prove "$1"
+  run promote "$1" "$TODAY-promote-$1" "$(git -C "$R/tmp/work/$TODAY-promote-$1/claude-cli-agents-workspace" rev-parse HEAD)"
 }
 
 # BR-5 of git-flow: qa, like developer and main, never leaves a work clone in a session; outside a session (a terminal)
@@ -2409,23 +2431,31 @@ test_promote_qa() {
   eq "nothing pushed by the clone" none "$(remote_sha heads/promote-qa)"
   sha="$(git -C "$P" rev-parse HEAD)"
   dev="$(remote_sha developer)"
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_not 0
   has "/caw-promote"
   eq "no order: developer unchanged" "$dev" "$(remote_sha developer)"
-  order promote main
   run promote qa "$TODAY-promote-qa"
+  rc_is 2
+  has "usage: promote qa --open | promote qa <work> <sha>"
+  order promote main
+  publish qa
   rc_not 0
   eq "an order for main is none for qa" none "$(remote_sha tags/v0.2.0-rc.1)"
   order promote qa
   printf 'x\n' >"$P/stray.txt"
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_not 0
   has "not committed"
   eq "a file not committed: developer unchanged" "$dev" "$(remote_sha developer)"
   rm "$P/stray.txt"
+  rm -rf "$P/.history/check-ledger"
+  run promote qa "$TODAY-promote-qa" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-qa -- bash tests/check.sh --part product --base origin/qa --i18n-pending"
+  eq "no recorded proof: developer unchanged" "$dev" "$(remote_sha developer)"
   log_pushes
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_is 0
   has "promotion done: v0.2.0-rc.1 vm0.2.0-rc.1"
   eq "one push of the branches and both tags" \
@@ -2436,7 +2466,7 @@ test_promote_qa() {
   eq "qa" "$sha" "$(remote_sha qa)"
   eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')"
   eq "annotated" tag "$(git -C "$REMOTE" cat-file -t v0.2.0-rc.1)"
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_not 0
   has "already ended"
   run close "$TODAY-promote-qa"
@@ -2452,7 +2482,7 @@ test_promote_stops_on_a_term() {
   version_commit "$P"
   dev="$(remote_sha developer)"
   order promote qa
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_not 0
   has "company term"
   eq "developer unchanged" "$dev" "$(remote_sha developer)"
@@ -2494,7 +2524,7 @@ test_promote_the_maintenance_alone() {
   eq "the version commit names the maintenance's tag" "chore(release): vm0.2.0-rc.1" "$(git -C "$P" log -1 --format=%s)"
   order promote qa
   log_pushes
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_is 0
   has "promotion done: vm0.2.0-rc.1 at"
   eq "one push, the maintenance's tag alone" "push: refs/heads/developer refs/heads/qa refs/tags/vm0.2.0-rc.1" "$(cat "$BASE/pushes.log")"
@@ -2512,7 +2542,7 @@ test_promote_the_maintenance_alone() {
   grep -q '^## \[0.2.0\] - ' "$M/CHANGELOG.md"; check "the root changelog made final" $?
   version_commit "$M"
   order promote main
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   has "documents: main"
   has "promotion done: vm0.2.0 at"
@@ -2542,7 +2572,7 @@ test_promote_main_of_a_product_change() {
   version_commit "$M"
   main0="$(remote_sha main)"
   order promote main
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 1
   has "missing-guide.md"
   has "nothing moved on main and nothing is tagged: fix it by /caw-bugfix qa"
@@ -2553,7 +2583,7 @@ test_promote_main_of_a_product_change() {
   rm "$M/notes.md"
   version_commit "$M"
   log_pushes
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   has "promotion done: v0.2.0 vm0.2.0 at"
   eq "one push of main, qa and both tags" "push: refs/heads/main refs/heads/qa refs/tags/v0.2.0 refs/tags/vm0.2.0" "$(cat "$BASE/pushes.log")"
@@ -2585,7 +2615,7 @@ test_promote_main_proves_the_standard_of_root_documents() {
   main0="$(remote_sha main)"
   order promote main
   : >"$DOCKER_LOG"
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 1
   has "documents: their standard, workspace/scripts/validate.sh --only markdown on 3 file(s)"
   has "standard: docs/guide.md:3: error MD000/fake out of the standard"
@@ -2600,7 +2630,7 @@ test_promote_main_proves_the_standard_of_root_documents() {
   git -C "$M" reset -q --soft HEAD~1
   printf '# Guide\n\nStandard.\n' >"$M/docs/guide.md"
   version_commit "$M"
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   has "pre-existing: standard: docs/legacy.md:3: error MD000/fake"
   has "promotion done: vm0.2.0 at"
@@ -2654,7 +2684,7 @@ test_proof_plan_by_what_changed() {
 promote_to_qa_opened() {
   version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
   order promote qa
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_is 0
   run close "$TODAY-promote-qa"
 }
@@ -2664,7 +2694,7 @@ promote_to_qa() {
   run promote qa --open
   version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace"
   order promote qa
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   run close "$TODAY-promote-qa"
 }
 
@@ -2692,6 +2722,36 @@ test_promote_main_and_the_cycle_close() {
   rc_not 0
   has "the commit the checks judged"
   eq "main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  # W-2 of the merge review: the sha is mandatory, and main moves only on a recorded passing proof of it.
+  run promote main "$TODAY-promote-main"
+  rc_is 2
+  has "usage: promote main --open | promote main <work> <sha>"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/test-install.sh"
+  has "no recorded passing proof of ${sha:0:12}"
+  eq "no proof: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  eq "no proof: no tag" none "$(remote_sha tags/v0.2.0)"
+  PROOF_FAIL=1 run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  rc_is 1
+  has "failed (exit 1) on ${sha:0:12}; nothing recorded"
+  printf 'x\n' >"$P/stray.txt"
+  run run "$TODAY-promote-main" -- bash tests/test-install.sh
+  rc_is 0
+  has "nothing recorded"
+  rm "$P/stray.txt"
+  run run "$TODAY-promote-main" -- bash tests/test-install.sh
+  rc_is 0
+  has "proof: bash tests/test-install.sh: passed on ${sha:0:12}, recorded for its publication"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 1
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
+  hasnt "-- bash tests/test-install.sh"
+  eq "a side of the plan unproven: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  rc_is 0
+  eq "the command ran in the clone" "check.sh --all --base v0.1.0" "$(cat "$BASE/proof.$CURRENT.log")"
   run promote main "$TODAY-promote-main" "$sha"
   rc_is 0
   has "promotion done: v0.2.0"
@@ -2737,7 +2797,7 @@ test_down_stops_on_a_conflict() {
   run promote main --open
   version_commit "$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace"
   order promote main
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   run down "$TODAY-promote-main"
   rc_is 1
@@ -2884,17 +2944,17 @@ test_promote_main_protected_goes_through_a_pull_request() {
   protect "refs/heads/main"
   main0="$(remote_sha main)"
   order promote main
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 1
   has "pull request https://example.com/acme/sample/pull/1 opened from promote-main/v0.2.0"
   grep -q "pr create --base main --head promote-main/v0.2.0" "$BASE/gh.log"; check "gh opened it" $?
   eq "main unchanged" "$main0" "$(remote_sha main)"
   eq "nothing tagged" none "$(remote_sha tags/v0.2.0)"
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 1
   has "waits for its merge"
   merged="$(merge_on_server promote-main/v0.2.0 main)"
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   has "promotion done: v0.2.0 vm0.2.0 at ${merged:0:12}"
   eq "the tag on the merge" "$merged" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
@@ -2994,7 +3054,7 @@ test_publish_is_atomic_or_nothing() {
   qa0="$(remote_sha qa)"
   git -C "$REMOTE" config receive.advertiseAtomic false
   order promote qa
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_not 0
   has "atomic"
   eq "developer unchanged" "$dev" "$(remote_sha developer)"
@@ -3002,40 +3062,40 @@ test_publish_is_atomic_or_nothing() {
   eq "no product candidate" none "$(remote_sha tags/v0.2.0-rc.1)"
   eq "no maintenance candidate" none "$(remote_sha tags/vm0.2.0-rc.1)"
   git -C "$REMOTE" config receive.advertiseAtomic true
-  run promote qa "$TODAY-promote-qa"
+  publish qa
   rc_is 0
   # main, a remote with no atomic push.
   production_ready
   git -C "$REMOTE" config receive.advertiseAtomic false
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_not 0
   has "atomic"
   nothing_published "$MAIN0"
   # main, the atomic push refused once: no branch and no tag on its own after it.
   production_ready
   refuse_once
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_not 0
   nothing_published "$MAIN0"
   # A protected main: after the merge of its pull request, the tags all or none.
   production_ready
   protect "refs/heads/main"
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 1
   has "opened from promote-main/v0.2.0"
   merge_on_server promote-main/v0.2.0 main >/dev/null
   MAIN0="$(remote_sha main)"
   refuse_once
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_not 0
   nothing_published "$MAIN0"
   git -C "$REMOTE" config receive.advertiseAtomic false
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_not 0
   has "atomic"
   nothing_published "$MAIN0"
   git -C "$REMOTE" config receive.advertiseAtomic true
-  run promote main "$TODAY-promote-main"
+  publish main
   rc_is 0
   eq "both tags on the merge" "$MAIN0 $MAIN0" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}') $(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
   export AIWP_GH=false

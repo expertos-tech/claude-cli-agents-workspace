@@ -84,6 +84,10 @@ Commands:
         as .markdownlint-cli2.cjs) does whatever it holds, a file that run's own commands wrote included; run checks
         the command line, never what a script does. The terms scan of push and of the hooks still judges what leaves.
         A command with --accept-terms is refused: the owner confirms it as a plain command (below).
+        In a promotion clone, a command of the plan of its proof ("proof: run in the clone:" of promote --open), word
+        for word: its pass is recorded in the clone's check ledger (workspace/scripts/check-ledger.sh, git-ignored
+        .history/check-ledger) for HEAD, when nothing was left uncommitted before and after and HEAD did not move;
+        "proof: <command>: passed on <sha>, recorded for its publication".
   push <work>[/<clone>] [--accept-terms]
         Pushes the branch now, exactly as the hooks do (what an automatic push left behind): the terms scan of what
         leaves runs first, in this script, then git push (never forced) through the clone's pre-push hook, which
@@ -171,11 +175,13 @@ one atomic push.
         final for main; the maintenance's only when its own files changed, its records and documents CHANGELOG.md,
         maintainers/, i18n/, docs/ and README.md aside; with neither, a change of the documents the gate judges
         (docs/, README.md, the README.md of maintainers/, i18n/) gets the gate's checks alone, no suite; "proof: run
-        in the clone: <commands>") and the path. The session completes the version commit there, one commit
-        "chore(release): <tags>".
-  promote qa|main <work> [<sha>]
-        The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, and <sha>, the
-        commit the checks judged, when given (anything else: refused, nothing moved). qa: developer
+        in the clone: <commands>", recorded in the clone, git config caw.proof) and the path. The session completes
+        the version commit there, one commit "chore(release): <tags>", then runs each command of the plan through run
+        (above), which records its pass.
+  promote qa|main <work> <sha>
+        The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, it is <sha>,
+        the commit the proof judged, and each command of the plan of its proof has a pass of <sha> recorded by run
+        (a command with none is named with the run to make; anything else: refused, nothing moved). qa: developer
         still where the clone opened, the version commit on it, qa inside it; one push of developer and qa to it and
         the tags. main: the newest candidate still the one the clone opened at, HEAD that candidate plus its one
         version commit, main inside it; the document proof first, of the documents main gets, the root
@@ -1121,6 +1127,11 @@ cmd_run() {
     [ -z "$list" ] || export AIWP_TERMS_FILE="$list"
   fi
   cd "$clone"
+  # A command of the plan of the proof of a promotion clone: its pass on HEAD is recorded for the publication.
+  if proof_due "$clone" "$*"; then
+    proof_run "$clone" "$@"
+    exit $?
+  fi
   exec "$@"
 }
 
@@ -1733,7 +1744,7 @@ cmd_prepush() {
   ! scratch_destination "$clone" "$remote" || scratch=1
   ! flow_locks_apply || locks=1
   if [ "$locks" -eq 1 ] && [ -n "$(git -C "$clone" config --local --get caw.flow 2>/dev/null)" ] && [ "${#lines[@]}" -gt 0 ]; then
-    echo "caw-work: refused: a promotion clone pushes nothing: its publication does (bash tests/caw-work.sh promote qa|main <work>)" >&2
+    echo "caw-work: refused: a promotion clone pushes nothing: its publication does (bash tests/caw-work.sh promote qa|main <work> <sha>)" >&2
     return 1
   fi
   for i in ${lines[@]+"${!lines[@]}"}; do
