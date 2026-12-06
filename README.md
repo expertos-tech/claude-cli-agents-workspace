@@ -47,7 +47,7 @@ Each step, with the options, is in [Getting started](docs/getting-started.md).
 | [Product guide](workspace/docs/usage.md) | The daily use of the workspace |
 | [Contributing](docs/contributing.md) | Issues, fork, branch, pull request |
 | [Maintenance](docs/maintenance.md) | How the repository is maintained |
-| [Releases](docs/releases.md) | Branches, changelogs and the product release |
+| [Releases](docs/releases.md) | The git flow `developer` → `qa` → `main`, changelogs, promotions and fixes of the product |
 | [Translations](docs/translations.md) | What is translated and how it is checked |
 | [Repository](docs/repository.md) | The layout of the repository |
 
