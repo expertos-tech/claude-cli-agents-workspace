@@ -58,7 +58,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
-| 1 | `session-names-maintenance.md` | doing | Now, before `index-json` by the owner's decision (2026-12-06; `index-json` moves the session hooks onto the index at its end): the session names of `session-names` also in the maintenance (root and clones: `caw-NN`, the `caw-` request, promotion and fix names), one implementation in the product, unchanged in an installed workspace (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at `/merge`, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
@@ -102,6 +101,7 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/session-names-maintenance.md` | this merge | AC-1 proven by scenarios and real headless sessions in a work clone (at the root once merged); AC-2, AC-3, AC-6 by scenarios; AC-4 by the skill text; AC-5 pending: the test installation, outside a session |
 | `qa/plans-and-requests-branch.md` | this merge | AC-4 proven by a rehearsal with the real scripts; AC-1 to AC-3 by the skill text, their session run pending |
 | `qa/git-flow.md` | this merge, with `git-flow-2` | All proven: AC-1 to AC-17 by three end-to-end runs and the git-flow suite; AC-3, AC-4, AC-5 and AC-7 with the deviations of E-4 and E-5/E-6 (no human release in a session, no deploy branch) |
 | `qa/git-flow-2.md` | this merge, with `git-flow` | All proven: AC-1 and AC-4 by reading, AC-2, AC-3, AC-5 to AC-8 by the end-to-end run of BR-13 and the suites; the full suites of `/caw-promote main` not run in it (cost) |

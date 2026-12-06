@@ -70,3 +70,39 @@ The subagents of each step run with the step's effort, passed in the call.
   in a test installation. Reason: the product already names its sessions (`session-names`, in qa).
 - Open: `/rename-workspace` in the maintenance. Decided: no counterpart. Reason: the ideas do not ask for it.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the ideas bring only the goal.
+
+---
+
+## Execution — 2026-12-06, merged into developer
+
+- **Done:** step 1 (effort high): `workspace/scripts/session-rename.py` gains a `Profile` (the numbered, release and
+  closed-release names, the commands that name a session, the request folders, the rename command, the store), its
+  defaults an installed workspace's; `session-title.py` reads it; the running sessions are every live session of
+  Claude Code's registry, whatever its folder (BR-6) (63be8b4). Step 2 (effort high): `tests/caw-session-name.py`,
+  the thin wrapper that gives the maintenance's profile (`caw-NN`, `/caw-request`, `caw-release-<environment>`,
+  `/caw-bugfix`, `maintainers/requests/`, one store at the main root) and runs the product's `title_for` alone and its
+  rename; registered in `.claude/settings.json` at every SessionStart source and each prompt, with allow rules for
+  `done`, `closed` and `text`; its suite `tests/test-caw-session-name.py` in `tests/check.sh` (67a385f). The layers of
+  `/caw-request`, `/caw-merge`, `/caw-promote`, `/caw-bugfix` and `/caw-new-request` follow the product's session
+  name, mapped; `CLAUDE.md` and `docs/maintenance.md` (5f3a00d). `/bugfix` of the product gives `fix-done-<words>`
+  right before its publication, and `/caw-bugfix` maps it (823bbbf, W-2 of the stage's board). Changelogs (a8f366f).
+- **Decisions:** the profile lives in `session-rename.py` (the store), so `session-title.py` loads it as before; the
+  maintenance finds the main root through `main_root_of_clone` of `tests/caw-session-index.py`, not a copy; a
+  `/caw-promote` takes no project, so its release words are the environment.
+- **Deviations:** `tests/caw-session-name.py` holds both the hook and the rename (one wrapper), where the product has
+  two scripts.
+- **Acceptance criteria:** AC-1 proven: by the scenarios of `tests/test-caw-session-name.py` (root and clone, one
+  store) and in real headless sessions in the work clone (`caw-01`, then `caw-02` and `caw-03` for two sessions
+  started together, in the main root's store); a real session at the root pending: the root's settings get the hook
+  with this merge. AC-2, AC-3 and AC-6 proven by the scenarios of `tests/test-caw-session-name.py`, their real
+  sessions not run. AC-4 by the text of `/caw-new-request` (the product's step), not run. AC-5 pending:
+  `tests/test-install.sh` stops inside a session (the git facade refuses the tag of its throwaway repository); the
+  product's suites `test_session_title.py` (62) and `test_session_rename.py` (16) pass; the test installation and
+  AC-1 and AC-4 of `session-names` in its real sessions are the owner's, in a terminal.
+- **Checks:** the stage's tests: `python3 workspace/scripts/tests/test_session_title.py` (62 OK),
+  `test_session_rename.py` (16 OK), `python3 tests/test-caw-session-name.py` (7 OK), `check_caw_layers` OK, ruff
+  and shellcheck clean; the merge's `bash tests/check.sh --base origin/developer --i18n-pending`: see the merge's
+  summary; `bash tests/test-install.sh`: not run (refused inside a session, above).
+- **Warnings:** the stage's board: W-1 (names unique across the machine, also in an installed workspace) accept;
+  W-2 (`fix-done-` never applied by `/bugfix`) fix in 823bbbf.
+- **Left:** nothing.
