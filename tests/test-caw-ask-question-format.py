@@ -1,0 +1,340 @@
+"""Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the decision format.
+
+Each scenario builds a throwaway tree (a repository root with CLAUDE.md, the product hook copied from this tree, and
+for some a work clone under tmp/work/) and a throwaway user config folder; the real user settings and the real
+.claude/ of this repository are never written. It also checks, read only, that .claude/settings.json of this
+repository registers the three moments.
+
+Usage: python3 -I -B tests/test-caw-ask-question-format.py [-v] [<TestClass.test_name>]
+Exit codes: 0 every scenario passed; 1 one failed.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent
+SCRIPT = HERE / 'caw-ask-question-format.py'
+PRODUCT = REPO / 'workspace' / 'scripts' / 'ask-question-format.py'
+SPEC = importlib.util.spec_from_file_location('caw_ask_question_format', SCRIPT)
+caw = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(caw)
+
+BAD_QUESTION = {'questions': [{'question': 'Go on?', 'header': 'X', 'options': [{'label': 'A'}, {'label': 'B'}]}]}
+
+
+class Scenario(unittest.TestCase):
+    """A throwaway repository root, its user config folder and a private temp folder for the hook's claims."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = Path(self.tmp.name)
+        self.root = base / 'repo'
+        (self.root / 'workspace' / 'scripts').mkdir(parents=True)
+        (self.root / 'tests').mkdir()
+        (self.root / '.claude').mkdir()
+        (self.root / 'CLAUDE.md').write_text('# root\n', encoding='utf-8')
+        shutil.copy(PRODUCT, self.root / 'workspace' / 'scripts' / 'ask-question-format.py')
+        shutil.copy(SCRIPT, self.root / 'tests' / 'caw-ask-question-format.py')
+        self.config = base / 'config'
+        self.claims = base / 'claims'
+        self.claims.mkdir()
+        self.env = {'HOME': str(base / 'home'), 'CLAUDE_CONFIG_DIR': str(self.config), 'TMPDIR': str(self.claims)}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def run_script(self, *args, stdin='', root=None):
+        """Runs the script copy of <root> (default: the throwaway root) as a process; returns the completed run."""
+        script = (root or self.root) / 'tests' / 'caw-ask-question-format.py'
+        return subprocess.run(
+            [sys.executable, '-I', '-B', str(script), *args],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env={**self.env, 'PATH': os.environ.get('PATH', '')},
+            check=False,
+        )
+
+    def hook(self, mode, data, root=None):
+        """Runs a hook mode with <data> as the hook JSON; returns the parsed output or None."""
+        done = self.run_script(mode, stdin=json.dumps(data), root=root)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, '')
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def settings(self):
+        """The throwaway user settings as a dict."""
+        return json.loads((self.config / 'settings.json').read_text(encoding='utf-8'))
+
+
+class NoChoiceTests(Scenario):
+    """AC-5: with no choice recorded, the first session asks root or global before anything else."""
+
+    def test_context_asks_first_with_the_template(self):
+        out = self.hook('context', {'session_id': 's', 'source': 'startup'})
+        text = out['hookSpecificOutput']['additionalContext']
+        self.assertEqual(out['hookSpecificOutput']['hookEventName'], 'SessionStart')
+        self.assertIn(
+            'right after the preferred-language question of tests/caw-language.py when that one is asked, otherwise '
+            'first, before anything else',
+            text,
+        )
+        self.assertIn('- Root:', text)
+        self.assertIn('- Global:', text)
+        self.assertIn('set root', text)
+        self.assertIn('.claude/ask-question-format.local', text)
+        self.assertIn('Problem identified:', text)
+
+    def test_remind_and_check_are_quiet(self):
+        self.assertIsNone(self.hook('remind', {'session_id': 's', 'prompt': 'hi'}))
+        self.assertIsNone(self.hook('check', {'session_id': 's', 'tool_input': BAD_QUESTION}))
+
+    def test_unknown_value_or_link_counts_as_no_choice(self):
+        choice = self.root / '.claude' / 'ask-question-format.local'
+        choice.write_text('everywhere\n', encoding='utf-8')
+        self.assertIsNotNone(self.hook('context', {'source': 'startup'}))
+        choice.unlink()
+        target = self.root / 'elsewhere'
+        target.write_text('root\n', encoding='utf-8')
+        choice.symlink_to(target)
+        self.assertIsNotNone(self.hook('context', {'source': 'startup'}))
+
+
+class RootTests(Scenario):
+    """AC-5 with root: recorded, never asked again, and the product hook acts at the root (AC-1, AC-2)."""
+
+    def test_set_root_then_the_product_hook_acts(self):
+        done = self.run_script('set', 'root')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('choice: root', done.stdout)
+        self.assertEqual((self.root / '.claude' / 'ask-question-format.local').read_text(encoding='utf-8'), 'root\n')
+        self.assertFalse(self.config.exists())
+        context = self.hook('context', {'session_id': 's', 'source': 'startup'})['hookSpecificOutput']
+        self.assertIn('Every AskUserQuestion call goes through a hook', context['additionalContext'])
+        self.assertNotIn('has not chosen', context['additionalContext'])
+        remind = self.hook('remind', {'session_id': 's', 'prompt': 'hi'})['hookSpecificOutput']
+        self.assertTrue(remind['additionalContext'].startswith('Reminder:'))
+        check = self.hook('check', {'session_id': 's', 'tool_use_id': 't', 'tool_input': BAD_QUESTION})
+        self.assertEqual(check['hookSpecificOutput']['permissionDecision'], 'deny')
+
+    def test_work_clone_reads_and_writes_the_main_root(self):
+        clone = self.root / 'tmp' / 'work' / '2026-12-04-some-work' / 'claude-cli-agents-workspace'
+        shutil.copytree(self.root / 'workspace', clone / 'workspace')
+        shutil.copytree(self.root / 'tests', clone / 'tests')
+        (clone / '.claude').mkdir()
+        self.assertIn('has not chosen', json.dumps(self.hook('context', {'source': 'startup'}, root=clone)))
+        self.assertEqual(self.run_script('set', 'root', root=clone).returncode, 0)
+        self.assertTrue((self.root / '.claude' / 'ask-question-format.local').is_file())
+        self.assertFalse((clone / '.claude' / 'ask-question-format.local').exists())
+        out = self.hook('context', {'session_id': 'c', 'source': 'startup'}, root=clone)
+        self.assertIn('Every AskUserQuestion call', out['hookSpecificOutput']['additionalContext'])
+
+    def test_show(self):
+        self.assertIn('choice: none', self.run_script('show').stdout)
+        self.run_script('set', 'root')
+        self.assertIn('choice: root', self.run_script('show').stdout)
+
+    def test_root_notes_a_global_copy(self):
+        (self.config / 'hooks').mkdir(parents=True)
+        (self.config / 'hooks' / 'ask-question-format.py').write_text('# old\n', encoding='utf-8')
+        self.assertIn('also runs from the user settings', self.run_script('set', 'root').stdout)
+
+
+class GlobalTests(Scenario):
+    """AC-5 with global: the copy and its registrations in the user settings, every other key kept; quiet at the
+    root; AC-6: both scopes, each moment once."""
+
+    def test_set_global_installs_and_keeps_other_settings(self):
+        self.config.mkdir()
+        other = {
+            'model': 'opus',
+            'env': {'A': '1'},
+            'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'echo stop'}]}]},
+        }
+        (self.config / 'settings.json').write_text(json.dumps(other), encoding='utf-8')
+        os.chmod(self.config / 'settings.json', 0o640)
+        done = self.run_script('set', 'global')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn('choice: global', done.stdout)
+        copy = self.config / 'hooks' / 'ask-question-format.py'
+        self.assertEqual(copy.read_bytes(), PRODUCT.read_bytes())
+        data = self.settings()
+        self.assertEqual(data['model'], 'opus')
+        self.assertEqual(data['env'], {'A': '1'})
+        self.assertEqual(data['hooks']['Stop'], other['hooks']['Stop'])
+        commands = {
+            event: [h['command'] for e in data['hooks'][event] for h in e['hooks']]
+            for event in ('SessionStart', 'UserPromptSubmit', 'PreToolUse')
+        }
+        self.assertTrue(commands['SessionStart'][0].endswith('hooks/ask-question-format.py" context'))
+        self.assertTrue(commands['UserPromptSubmit'][0].endswith('hooks/ask-question-format.py" remind'))
+        self.assertTrue(commands['PreToolUse'][0].endswith('hooks/ask-question-format.py" check'))
+        self.assertEqual(data['hooks']['PreToolUse'][0]['matcher'], 'AskUserQuestion')
+        self.assertIn('fork', data['hooks']['SessionStart'][0]['matcher'])
+        self.assertEqual(stat.S_IMODE(os.stat(self.config / 'settings.json').st_mode), 0o640)
+        backup = self.config / 'settings.json.bak.ask-question-format'
+        self.assertEqual(json.loads(backup.read_text(encoding='utf-8')), other)
+
+    def test_global_is_idempotent_and_keeps_an_existing_registration(self):
+        self.config.mkdir()
+        mine = 'python3 -I "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py"'
+        existing = {'hooks': {'PreToolUse': [{'matcher': 'AskUserQuestion', 'hooks': [{'command': mine}]}]}}
+        (self.config / 'settings.json').write_text(json.dumps(existing), encoding='utf-8')
+        first = self.run_script('set', 'global')
+        self.assertIn('SessionStart, UserPromptSubmit', first.stdout)
+        self.assertNotIn('PreToolUse', first.stdout)
+        once = self.settings()
+        self.assertEqual(once['hooks']['PreToolUse'], existing['hooks']['PreToolUse'])
+        second = self.run_script('set', 'global')
+        self.assertIn('already registered', second.stdout)
+        self.assertIn('up to date', second.stdout)
+        self.assertEqual(self.settings(), once)
+
+    def test_a_different_hook_is_kept_once(self):
+        (self.config / 'hooks').mkdir(parents=True)
+        mine = self.config / 'hooks' / 'ask-question-format.py'
+        mine.write_text('# the owner reference\n', encoding='utf-8')
+        done = self.run_script('set', 'global')
+        self.assertIn('kept the previous copy', done.stdout)
+        backup = self.config / 'hooks' / 'ask-question-format.py.bak'
+        self.assertEqual(backup.read_text(encoding='utf-8'), '# the owner reference\n')
+        self.assertEqual(mine.read_bytes(), PRODUCT.read_bytes())
+        mine.write_text('# changed again\n', encoding='utf-8')
+        self.run_script('set', 'global')
+        self.assertEqual(backup.read_text(encoding='utf-8'), '# the owner reference\n')
+
+    def test_no_settings_file_is_created(self):
+        self.assertEqual(self.run_script('set', 'global').returncode, 0)
+        self.assertEqual(len(self.settings()['hooks']), 3)
+        self.assertFalse((self.config / 'settings.json.bak.ask-question-format').exists())
+
+    def test_malformed_settings_refused_and_nothing_recorded(self):
+        self.config.mkdir()
+        (self.config / 'settings.json').write_text('{not json', encoding='utf-8')
+        done = self.run_script('set', 'global')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('nothing recorded', done.stderr)
+        self.assertEqual((self.config / 'settings.json').read_text(encoding='utf-8'), '{not json')
+        self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists())
+        for bad in ('[]', '{"hooks": []}', '{"hooks": {"SessionStart": {}}}'):
+            (self.config / 'settings.json').write_text(bad, encoding='utf-8')
+            self.assertEqual(self.run_script('set', 'global').returncode, 1, bad)
+
+    def test_global_root_is_quiet_and_warns_when_the_copy_is_gone(self):
+        self.run_script('set', 'global')
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'startup'}))
+        self.assertIsNone(self.hook('check', {'session_id': 's', 'tool_input': BAD_QUESTION}))
+        (self.config / 'hooks' / 'ask-question-format.py').unlink()
+        out = self.hook('context', {'session_id': 's', 'source': 'resume'})
+        self.assertIn('is missing', out['hookSpecificOutput']['additionalContext'])
+
+    def test_global_root_says_when_the_copy_is_outdated(self):
+        self.run_script('set', 'global')
+        copy = self.config / 'hooks' / 'ask-question-format.py'
+        self.assertEqual(copy.read_bytes(), PRODUCT.read_bytes())
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'startup'}))
+        copy.write_bytes(PRODUCT.read_bytes() + b'# an older version\n')
+        out = self.hook('context', {'session_id': 's', 'source': 'resume'})
+        text = out['hookSpecificOutput']['additionalContext']
+        self.assertIn('the global copy is outdated', text)
+        self.assertIn('set global` updates it', text)
+        self.assertIsNone(self.hook('remind', {'session_id': 's', 'prompt': 'hi'}))
+        self.assertEqual(self.run_script('set', 'global').returncode, 0)
+        self.assertIsNone(self.hook('context', {'session_id': 's', 'source': 'clear'}))
+
+    def test_both_scopes_each_moment_once(self):
+        self.run_script('set', 'global')
+        (self.root / '.claude' / 'ask-question-format.local').write_text('root\n', encoding='utf-8')
+        copy = self.config / 'hooks' / 'ask-question-format.py'
+        events = [
+            ('context', {'session_id': 'two', 'source': 'startup'}),
+            ('remind', {'session_id': 'two', 'prompt': 'hi'}),
+            ('check', {'session_id': 'two', 'tool_use_id': 'u1', 'tool_input': BAD_QUESTION}),
+        ]
+        for mode, data in events:
+            outputs = [self.hook(mode, data)]
+            done = subprocess.run(
+                [sys.executable, '-I', '-B', str(copy), mode],
+                input=json.dumps(data),
+                capture_output=True,
+                text=True,
+                env={**self.env, 'PATH': os.environ.get('PATH', '')},
+                check=False,
+            )
+            outputs.append(json.loads(done.stdout) if done.stdout.strip() else None)
+            self.assertEqual(sum(o is not None for o in outputs), 1, mode)
+
+
+class UsageAndFailureTests(Scenario):
+    """Usage errors, and a hook that never breaks a session."""
+
+    def test_usage(self):
+        self.assertEqual(self.run_script().returncode, 2)
+        self.assertEqual(self.run_script('set', 'nowhere').returncode, 2)
+        self.assertEqual(self.run_script('nope').returncode, 2)
+        done = self.run_script('--help')
+        self.assertEqual(done.returncode, 0)
+        self.assertIn('set root|global', done.stdout)
+
+    def test_missing_product_hook_is_silent(self):
+        (self.root / 'workspace' / 'scripts' / 'ask-question-format.py').unlink()
+        self.assertIsNone(self.hook('context', {'source': 'startup'}))
+        self.run_script('set', 'root')
+        self.assertIsNone(self.hook('check', {'tool_input': BAD_QUESTION}))
+
+    def test_no_home_nor_config(self):
+        out = io.StringIO()
+        with contextlib.redirect_stderr(io.StringIO()) as err:
+            code = caw.main(['set', 'global'], environ={}, root=str(self.root), out=out)
+        self.assertEqual(code, 1)
+        self.assertIn('neither CLAUDE_CONFIG_DIR nor HOME', err.getvalue())
+        self.assertIsNone(caw.config_dir({}))
+        self.assertEqual(caw.config_dir({'HOME': '/h'}), os.path.join('/h', '.claude'))
+
+    def test_global_missing_without_config(self):
+        (self.root / '.claude' / 'ask-question-format.local').write_text('global\n', encoding='utf-8')
+        out = io.StringIO()
+        with mock.patch.object(sys, 'stdin', io.StringIO('{}')), contextlib.redirect_stdout(out):
+            self.assertEqual(caw.main(['context'], environ={}, root=str(self.root)), 0)
+        self.assertIn('is missing', out.getvalue())
+
+
+class RegistrationTests(unittest.TestCase):
+    """This repository's .claude/settings.json registers the three moments (read only)."""
+
+    def test_registered(self):
+        hooks = json.loads((REPO / '.claude' / 'settings.json').read_text(encoding='utf-8'))['hooks']
+        script = '"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py"'
+
+        def commands(event, matcher):
+            """The commands registered for <event> with <matcher> (None: any)."""
+            return [
+                h['command']
+                for e in hooks.get(event, [])
+                if matcher is None or e.get('matcher') == matcher
+                for h in e['hooks']
+            ]
+
+        self.assertIn(f'python3 -I -B {script} context', commands('SessionStart', 'startup|resume|clear|compact|fork'))
+        self.assertIn(f'python3 -I -B {script} remind', commands('UserPromptSubmit', None))
+        self.assertIn(f'python3 -I -B {script} check', commands('PreToolUse', 'AskUserQuestion'))
+
+    def test_choice_file_is_ignored(self):
+        lines = (REPO / '.gitignore').read_text(encoding='utf-8').splitlines()
+        self.assertIn('/.claude/ask-question-format.local', lines)
+
+
+if __name__ == '__main__':
+    unittest.main()

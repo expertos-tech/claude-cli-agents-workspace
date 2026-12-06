@@ -73,7 +73,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 1 | `index-json-part-5.md` | pending | The proof of the five parts: end-to-end run, maintenance rehearsal, `qa`, the suite, then `/caw-merge` once `git-flow` is on `developer`; runs only in the clone of `index-json-part-1`, after part 4, moved to `doing/` in its branch, never by `start` (effort high) |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
-| — | `ask-question-format.md` | doing | Every `AskUserQuestion` in the decision format: a hook in the product (workspace scope only) and, in a clone of this repository, a once-asked choice of root or global; one open question (the refusal against the closed list of `security.md`); effort high |
 
 ### Ready: findings of the reviews
 
@@ -102,6 +101,7 @@ Round 0: `release-main-sha-check`, in its own session; round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/ask-question-format.md` | this merge | All proven: AC-1 to AC-3 in sessions of a test installation (AC-2 on a pty), AC-4 by `test-install.sh`, AC-5 to AC-7 by unit and scenario tests; the global install on this machine pending, by the owner |
 | `qa/session-names.md` | this merge | AC-1, AC-3 to AC-8 proven by scenario tests, AC-1, AC-3 and AC-4 also in real headless sessions of a test installation (with a fork and two sessions started together); AC-2 (`/clear`) by its scenario only |
 | `qa/attempts-counter.md` | this merge | All proven by the suites: AC-1 to AC-3 by `attempts`, AC-4 and AC-5 by the close tests of `aiwp-cmds` and `caw-work` |
 | `qa/import-workspace-code-folders.md` | this merge | All proven: AC-1 to AC-11 by unit and end-to-end scenarios (AC-6, AC-7 as the owner's decision D-7 restates them), AC-5, AC-8, AC-10 to AC-12 also on a copy of a real older workspace; missing objects and gone alternates of a project repository only by scenarios |

@@ -11,8 +11,10 @@ You own and maintain this project. A session opened at this root changes the pro
 - `claudeMdExcludes` patterns match absolute paths. The committed patterns assume the clone folder is named
   `claude-cli-agents-workspace`. In a clone with another name, add the same patterns with your clone's absolute path
   (for example `/abs/path/to/clone/workspace/**`) to `.claude/settings.local.json`, which git ignores.
-- No product hook runs here; the hooks of the root are the session index ("Layout") and the language question
-  ("Language"). Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
+- No product hook runs here but the question format; the hooks of the root are the session index ("Layout"), the
+  language question ("Language") and `tests/caw-ask-question-format.py`, which asks once per clone whether the
+  product's `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine
+  (`global`), and at the root runs it. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
   test installation (`/caw-test-install`).
 
 ## Language

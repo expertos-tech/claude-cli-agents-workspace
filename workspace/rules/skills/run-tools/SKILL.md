@@ -15,7 +15,8 @@ compose file, never read or print a file of `custom/env/`, and never run `docker
 ## Start
 
 1. Run `bash scripts/run-tools.sh list --json`. It fails: show the error and stop.
-2. Show checkboxes in one `AskUserQuestion` call, `multiSelect: true`, one question per kind:
+2. Show checkboxes in one `AskUserQuestion` call, `multiSelect: true`, the header `Tools` on every question (the question format hook lets only that header pass
+   unchecked), one question per kind:
    - "Observability and consoles": every tool whose id does not end in `-simulator`, the machine's console included;
    - "Simulators": the ids ending in `-simulator`.
 
