@@ -23,7 +23,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | --- | --- |
 | `rules/agents/<profile>.md` | `.claude/agents/<profile>.md`, the layer over `workspace/rules/agents/<profile>.md` (read both) |
 | `/merge` and its review | `/caw-merge` and its review (`.claude/rules/review.md`) |
-| a project or a POC changed only in a clone (`AGENTS.md` "Where work happens") | this repository changed only in a clone of `bash tests/caw-work.sh open` (`/caw-request`), or on `developer` at the root as `CLAUDE.md` allows |
+| a project or a POC changed only in a clone (`AGENTS.md` "Where work happens") | this repository changed only in a clone of `bash tests/caw-work.sh open` (`/caw-request`); nothing is committed at the root (`.claude/rules/git.md` "Remote") |
 | `rules/models.md` | `.claude/rules/models.md` |
 | the human | the owner |
 

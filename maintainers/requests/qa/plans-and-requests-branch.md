@@ -86,5 +86,8 @@ The subagents of each step run with the step's effort, passed in the call.
   skipped: no terms list; translations pending). No script, hook or installer changed: no qa, no
   `bash tests/test-install.sh`.
 - **Warnings:** the stage's board, W-1 to W-6, left open by the owner as the idea
-  `maintainers/requests/plans-and-requests-branch-warnings.md`, for `/caw-new-request`.
-- **Left:** AC-1 to AC-3 in a real session; the six open warnings.
+  `maintainers/requests/plans-and-requests-branch-warnings.md`, for `/caw-new-request`. The merge's board: W-1 (`/caw-profile` and
+  `docs/maintenance.md` still on `developer` at the root) fix in the commit after 5858049, which also settles W-1 of
+  the idea; W-2 (the refusal messages of `start`) request: W-7 of the idea; W-3 (the idea's row in round 0) fix,
+  same commit; W-4 (the product changelog entry) fix in 5858049.
+- **Left:** AC-1 to AC-3 in a real session; the open warnings of the idea (W-2 to W-7).

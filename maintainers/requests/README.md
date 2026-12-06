@@ -95,7 +95,7 @@ Round 1: `merge-queue`.
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
 | — | `colima-console-test-on-linux.md` | pending | Three decisions; a real Colima next to docker-ce on Linux to test the Colima console |
-| 0 | `plans-and-requests-branch-warnings.md` | pending | The six warnings of `plans-and-requests-branch` (W-1 to W-6), all open, for `/caw-new-request`; after it is on `developer` |
+| — | `plans-and-requests-branch-warnings.md` | pending | The open warnings of `plans-and-requests-branch` (W-2 to W-7; W-1 fixed at its merge), for `/caw-new-request`; after it is on `developer` |
 
 ## QA
 
