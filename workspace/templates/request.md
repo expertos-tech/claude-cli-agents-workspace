@@ -1,12 +1,12 @@
 # Functional request
 
-**Project:** the repository folder name in `projects/` (for example `billing-api`), or the POC name.
-
 **Session:** rq-<a>-<b> | rq-<c>-<d>: two suggestions for the name of the session that runs the request, each `rq-` and two words (for example `rq-login-sso | rq-sso-session`). `/request` takes the first one no running session holds, else the second; without this line, the first words of the file name.
 
 This prompt is a development environment; our only concern is the security of the data.
 
 Keep the headings and the bold labels of this template in English: the workspace reads them. Write everything else in your own language; a request Claude writes for you (`/new-request`) is saved in English and shown in yours.
+
+The project, the state, the priority and the model and effort of each step are no lines of this file: they live in the index of the requests (`bash scripts/aiwp-cmds.sh index show <name>`), written by `/new-request`.
 
 The request is as large as what you want. Use only the sections your request needs:
 
@@ -83,10 +83,12 @@ A programming language preference, if any, and the reason.
 
 ## 11. Steps and effort
 
-The functional slices of the delivery, in order, each one usable or checkable on its own, with the effort it asks for. `low`: a mechanical change; `medium`: a clear scope, the default; `high`: where verification matters (security, personal data, money, permissions, migration, a destructive step, a bug in code that exists). You set the session's effort with `/effort` before each step. The profile says who runs it: `developer` (the default), `qa` to prove it with no context, `architect` for a definition left open; several in the order they act (`developer, qa to prove`).
+The functional slices of the delivery, in order, each one usable or checkable on its own: one heading per step, numbered from 1, with why it is a step of its own and the BR and AC it covers. Its profile, model, effort and status live only in the index (`steps`), never here: `/new-request` writes them, `claude-opus-5-5` with effort `medium` unless you confirm another. The profile says who runs it: `developer` (the default), `qa` to prove it with no context, `architect` for a definition left open; several in the order they act.
 
-| Step | Profile | Effort | Why |
-| --- | --- | --- | --- |
-| | | | |
+### step1: <what it delivers>
 
-The subagents of each step run with the step's effort, passed in the call.
+Why: <a few words>. Covers: BR-1, AC-1.
+
+### step2: <what it delivers>
+
+Why: <a few words>. Covers: BR-2, AC-2.

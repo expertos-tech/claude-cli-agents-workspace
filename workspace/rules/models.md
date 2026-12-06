@@ -38,7 +38,7 @@ sets behavior, responsibilities and skills, never the model, and lasts for the t
 - One run, one profile; another profile enters only as a subagent, with a brief that carries none of the run's
   context. The main session runs its profile on its own model; a subagent keeps the table above.
 - By skill: `/draft-prompt` none (it only organizes); `/new-request` the architect; `/request` the developer, following
-  the `Profile` column of "Steps and effort" (none: the developer); `/merge` orchestrates, and its review is the
+  the `profile` of each step in the index ("Effort of a step"; none: the developer); `/merge` orchestrates, and its review is the
   reviewer's (`rules/review.md`); `/profile <profile> <task>` the profile given, for that task only.
 - The qa and the reviewer never change what they judge: a BLOCKER they find goes back to the developer; a WARNING goes
   to the warnings board (`rules/git.md` "Waves").
@@ -58,6 +58,10 @@ The developer's effort for an item that does not get fixed. An item is one faili
 | `max` | Never through the ladder |
 
 - Each attempt changes its approach; never the same strategy again.
+- A raise of the ladder inside a step of a request in the index (the `developer` subagent at `high`, the `xhigh` the
+  human grants) is recorded as the step's effort:
+  `bash scripts/aiwp-cmds.sh index set <request> --step <id> effort=<e>`, which appends the raise to `history`; never
+  a lower effort.
 - The counter belongs to the item, whatever the session, context or subagent: `tmp/work/<work>/attempts.json`, kept
   only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in
   effect>` says the step; after it, `record <work> <item> --effort <e> --cause <c> --approach <a> --result
@@ -76,13 +80,25 @@ The developer's effort for an item that does not get fixed. An item is one faili
 
 ## Effort of a step
 
-- A request that gives an effort per step ("Steps and effort", or an `**Effort:**` line): at the start of each step, say in one line the effort it asks for. The human sets the session's level with `/effort`; do not wait for it.
-- Pass the effort of the step in every subagent call of that step. It replaces the default of the table above for that call. Two roles keep their own: `verifier` at `low`, with the exact command in its brief, and `reviewer` by `rules/review.md` ("When" and "The return review"). A step's `Profile` column names who runs it (`rules/skills/request/SKILL.md`).
-- No effort given: the defaults of the table.
+- A request's steps carry their `profile`, `model`, `effort` and `status` in the index (`steps`;
+  `bash scripts/aiwp-cmds.sh index show <request>`), never in its file; an `adjustment` gives one `**Effort:**` line
+  and no steps. `/new-request` writes them: `claude-opus-5-5` with `medium` by default, another model or effort only
+  after the human confirms it (`rules/request-writing.md` "Effort"). `claude-haiku-5-5` never for a step with code;
+  never Fable (only the human, by `/model`).
+- The main session keeps its model, whatever the step. A step whose model is not the session's runs in a subagent of
+  the step's profile (`rules/agents/<profile>.md`), with the step's model and effort in the call: the one exception to
+  "one agent, no subagent" ("When to delegate"), only for that step. Several profiles: each in the order they act.
+- A step on the session's model: at its start, say in one line the effort it asks for. The human sets the session's
+  level with `/effort`; do not wait for it.
+- Pass the effort of the step in every subagent call of that step. It replaces the default of the table above for that
+  call. Two roles keep their own: `verifier` at `low`, with the exact command in its brief, and `reviewer` by
+  `rules/review.md` ("When" and "The return review").
+- The ladder raises the step's effort through the script ("Effort ladder"); `history` keeps every raise.
+- No effort given (no steps and no `**Effort:**` line): the defaults of the table.
 
 ## When to delegate
 
-- Default: one agent, no subagent. A role existing in the table is no reason to use it: a subagent starts with no context and must gather what the session already knows.
+- Default: one agent, no subagent ("Effort of a step" holds the one exception per step). A role existing in the table is no reason to use it: a subagent starts with no context and must gather what the session already knows.
 - Delegate for: independent work that runs in parallel on disjoint files; a search whose output would flood the context; a review, which needs a context that did not write the code.
 - A long, noisy check (a full suite, `scripts/validate.sh`) may run through `verifier`, which returns only the result lines.
 - At most 4 subagents at once. Two writers on overlapping files run one after the other, or each in its own clone (`rules/git.md` "Work area").
