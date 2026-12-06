@@ -171,6 +171,22 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('closed', '--request', 'in-main')[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-in-main')
 
+    def test_a_bare_request_name_is_looked_up_in_the_merged_places_of_a_profile(self):
+        """BR-3: with a profile that has merged_places (the maintenance's, until its maintainers/ is indexed), closed
+        --request <name> the index does not give finds the file in those places, in order (glob patterns allowed);
+        the default profile has none: the index alone."""
+        self.assertEqual(rename.PROFILE.merged_places, ())
+        places = ('m/requests/r.md', 'm/requests/doing/r.md', 'm/requests/qa/billing/r.md')
+        profile = rename.Profile(index_root='m', merged_places=('m/requests', 'm/requests/doing', 'm/requests/qa/*'))
+        with mock.patch.object(rename, 'PROFILE', profile):
+            for place in places:
+                self.write(place, '# r\n')
+            for place in places:
+                found = rename.request_path(self.root, 'r.md')
+                self.assertEqual(found, os.path.realpath(os.path.join(self.root, place)))
+                os.remove(os.path.join(self.root, place))
+            self.assertIsNone(rename.request_path(self.root, 'r.md'))
+
     def test_a_session_with_no_request_has_nothing_to_end(self):
         self.assertEqual(self.run_main('done')[:2], (1, ''))
         self.known('me', applied='ai-workspace-03')

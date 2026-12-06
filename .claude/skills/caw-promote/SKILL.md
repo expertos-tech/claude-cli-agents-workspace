@@ -29,7 +29,6 @@ keeps asking.
   criteria recorded in the "Execution" block committed in `custom/` (main's step 3): here the moves ride in the
   version commit, made by `--open` (index-json part 4, BR-5), and the version commit holds nothing else of
   `maintainers/` (the publication refuses it): the criteria of main go in its summary.
-- "The session name": the hook `session-title.py` and `session-rename.py` do not run here.
 
 ## Mapping
 
@@ -46,6 +45,8 @@ keeps asking.
 | `custom/requests/` and its index; `index reached qa\|main --at <repo>=<candidate>` | `maintainers/requests/` and its index; the `requests:` lines of `promote qa\|main --open`, which runs `workspace/scripts/index.py reached` at the commit promoted (`--at claude-cli-agents-workspace=<it>`) and moves the ones reached, staged for the version commit |
 | the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
 | `rules/review.md` | `.claude/rules/review.md` |
+| the session names `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>` | `caw-release-<environment>` and `caw-closed-release-<environment>` (`caw-release-qa`, `caw-closed-release-main`): `/caw-promote` takes no project; the root's hook `tests/caw-session-name.py hook` gives the first |
+| `python3 -I -B scripts/session-rename.py closed [--suffix]` | `python3 -I -B tests/caw-session-name.py closed [--suffix]`, from the root |
 | `tmp/work/merges/<repo>/promote-<target>.log` | `tmp/work/merges/<key>/` of the root (the lock and log of `workspace/scripts/lib/flow-lock.sh`) |
 
 ## CAW rules

@@ -25,7 +25,7 @@ asking.
 - `bash scripts/aiwp-cmds.sh bugfix publish ... --test`: here the session runs the suite before the publication, and
   the version commit is the session's ("CAW rules").
 - The gate's phase 2 of a way-down clone (`gate --merge`): here `bash tests/caw-work.sh down <work>` publishes it.
-- The request committed by path in `custom/`, and "The session name": here in the fix clone; no session rename.
+- The request committed by path in `custom/`: here in the fix clone.
 
 ## Mapping
 
@@ -40,6 +40,7 @@ asking.
 | `custom/requests/` and its index, `index show <name>` | `maintainers/requests/` and its index, `python3 -I -B workspace/scripts/index.py --root maintainers show <name>` |
 | `CHANGELOG.md` of the repo | the root `CHANGELOG.md` (the maintenance's version) always and, for a fix of the product, `workspace/CHANGELOG.md` (the product's), each under `## [Unreleased]`, `### Fixed` |
 | `rules/review.md` | `.claude/rules/review.md` |
+| `python3 -I -B scripts/session-rename.py done [--suffix]`, `closed` | `python3 -I -B tests/caw-session-name.py done [--suffix]` (`fix-done-<words>`, right before the publication), `closed` (`fix-closed-<words>`), from the root (the root's hook `tests/caw-session-name.py hook` named the session `fix-<words>` at `/caw-bugfix`) |
 
 ## CAW rules
 

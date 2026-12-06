@@ -7,7 +7,11 @@ The model cannot run /rename, so the title comes from here, with the same effect
 which Claude Code applies for UserPromptSubmit and for SessionStart startup, resume and fork, never clear or compact).
 Each rename also tells the model the name, in one context line. The names (scripts/session-rename.py keeps the store,
 one state per session id under the git-ignored .history/session-names/, and the running sessions: Claude Code's
-registry plus that store; a name the workspace gives is never the name of another running session):
+registry, every running session of the machine, plus that store; a name the workspace gives is never the name of
+another running session). These are the names, commands and folders of an installed workspace, the defaults of the
+Profile of session-rename.py; the maintenance of the product's repository runs title_for alone (the names, never the
+orders nor the warning) with a profile of its own (caw-NN, /caw-request, caw-release-<environment>...), through its
+tests/caw-session-name.py:
 - SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the running sessions (two
   digits, three after 99). clear: the next ai-workspace-NN is recorded as wanted for the session id it receives, with
   the name the session had (its title, else the name the registry shows for it, else the state's), and the first
@@ -110,18 +114,21 @@ PROMOTE_TARGETS = ('qa', 'main')
 TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
-def request_file(root, argument):
-    """Returns (file, focus) of what /request reads: tmp/request.md, the file the index of custom/ gives for a bare
-    name with the focus of its entry (session-rename.py indexed_request), or a path relative to the root; the focus
-    is '' when there is none, and the file None for a bare name the index does not give."""
+def request_file(root, argument, places):
+    """Returns (file, focus) of what /request reads: tmp/request.md, for a bare name the file the index of the
+    profile's data root gives with the focus of its entry (session-rename.py indexed_request), else the first of the
+    places (the request_places of the profile; none in an installed workspace) where it exists (none: the first), or a
+    path relative to the root; the focus is '' when there is none, and the file None for a bare name found nowhere."""
     if not argument:
         return os.path.join(root, 'tmp', 'request.md'), ''
     if '/' not in argument:
         found = names().indexed_request(root, argument)
-        if not found:
-            return None, ''
-        focus = found[1].get('focus')
-        return found[0], focus if isinstance(focus, str) else ''
+        if found:
+            focus = found[1].get('focus')
+            return found[0], focus if isinstance(focus, str) else ''
+        candidates = [os.path.join(root, place, argument) for place in places]
+        found = next((candidate for candidate in candidates if os.path.lexists(candidate)), None)
+        return found or (candidates[0] if candidates else None), ''
     return os.path.join(root, argument), ''
 
 
@@ -136,10 +143,10 @@ def names():
     return module
 
 
-def read_request(root, argument):
-    """Returns (path, text, focus) of the request file /request reads for an argument (request_file), or None when there
-    is none, it is outside the root or is no file."""
-    file, focus = request_file(root, argument)
+def read_request(root, argument, places):
+    """Returns (path, text, focus) of the request file /request reads for an argument (places: request_file), or None
+    when there is none, it is outside the root or is no file."""
+    file, focus = request_file(root, argument, places)
     path = os.path.realpath(file) if file else ''
     if not path.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(path):
         return None
@@ -147,10 +154,11 @@ def read_request(root, argument):
         return path, handle.read(MAX_READ), focus
 
 
-def request_argument(prompt):
-    """Returns the file argument of a prompt that runs /request (typed or expanded, slash_command): '' with no
-    argument (tmp/request.md); None for another prompt or more than one argument."""
-    args = slash_command(prompt, 'request')
+def request_argument(prompt, command='request'):
+    """Returns the file argument of a prompt that runs /<command>, the request command of the profile (typed or
+    expanded, slash_command): '' with no argument (tmp/request.md); None for another prompt or more than one
+    argument."""
+    args = slash_command(prompt, command)
     words = args.split() if args is not None else []
     if args is None or len(words) > 1:
         return None
@@ -160,8 +168,9 @@ def request_argument(prompt):
 def request_life(prompt, root, store):
     """For /request <file>: returns ('rq', [the words of each suggestion], the request's file name); None for another
     prompt or a request file that cannot be read."""
-    argument = request_argument(prompt)
-    found = read_request(root, argument) if argument is not None else None
+    profile = store.PROFILE
+    argument = request_argument(prompt, profile.command('request'))
+    found = read_request(root, argument, profile.request_places) if argument is not None else None
     if not found:
         return None
     return 'rq', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
@@ -180,7 +189,7 @@ def fix_life(root, store, project, description):
     from the description, else the project; None when none gives words."""
     words = description.split()
     for word in words:
-        found = read_request(root, word) if word.endswith('.md') else None
+        found = read_request(root, word, store.PROFILE.request_places) if word.endswith('.md') else None
         if found:
             return 'fix', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
     fallback = store.words_of(project.rstrip('/').split('/')[-1]) if project else ''
@@ -190,7 +199,8 @@ def fix_life(root, store, project, description):
 
 def promote_life(args, _root, store):
     """The life of /promote <qa|main> [<project>...]: a release session, named after the first project typed, else
-    after the environment (ai-workspace-release-qa); None for /promote with no environment."""
+    after the environment (ai-workspace-release-qa; the maintenance's /caw-promote takes no project:
+    caw-release-qa); None for /promote with no environment."""
     words = args.split()
     return release_life(store, words[1] if len(words) > 1 else words[0]) if words else None
 
@@ -204,24 +214,25 @@ def bugfix_life(args, root, store):
     return fix_life(root, store, '', ' '.join(words))
 
 
-# The slash commands that name a session after a release or a fix: {command: function(arguments, root, store) -> a
-# life of release_life or fix_life, or None}. /merge is never one: it takes no parameter and keeps the name the
-# session has.
+# The slash commands that name a session after a release or a fix: {role: function(arguments, root, store) -> a
+# life of release_life or fix_life, or None}; the profile gives the command of each role (/promote, /bugfix in an
+# installed workspace). /merge is never one: it takes no parameter and keeps the name the session has.
 LIFE_COMMANDS = {'promote': promote_life, 'bugfix': bugfix_life}
 
 
 def command_life(prompt, root, store):
     """The life a registered command (LIFE_COMMANDS) gives the prompt that runs it, or None."""
-    for command, life in LIFE_COMMANDS.items():
-        args = slash_command(prompt, command)
+    for role, life in LIFE_COMMANDS.items():
+        args = slash_command(prompt, store.PROFILE.command(role))
         if args is not None:
             return life(args, root, store)
     return None
 
 
-def name_of(kind, words):
-    """Returns the start name of a life: rq-<words>, fix-<words> or ai-workspace-release-<project>."""
-    return f'ai-workspace-release-{words}' if kind == 'release' else f'{kind}-{words}'
+def name_of(kind, words, profile):
+    """Returns the start name of a life: rq-<words>, fix-<words> or <release>-<words> of the profile
+    (ai-workspace-release-<project> in an installed workspace)."""
+    return f'{profile.release}-{words}' if kind == 'release' else f'{kind}-{words}'
 
 
 def renamed(event, name):
@@ -235,8 +246,9 @@ def renamed(event, name):
     }
 
 
-def held_note(names_held, current):
-    """Returns the hook output for a request whose suggestions every one is held by another running session."""
+def held_note(names_held, current, rename):
+    """Returns the hook output for a request whose suggestions every one is held by another running session; rename:
+    the command of the profile that records a new name."""
     kind = names_held[0].split('-', 1)[0]
     return {
         'hookSpecificOutput': {
@@ -245,7 +257,7 @@ def held_note(names_held, current):
                 f'session-title: other running sessions already hold {" and ".join(names_held)}, the session names '
                 f'of this request, so this session keeps its name{" " + current if current else ""}. Tell the person '
                 'that another session has the same name and ask for a new one; with the answer, run '
-                f"`python3 -I -B scripts/session-rename.py text --kind {kind} '<the answer>'` (it becomes "
+                f"`{rename} text --kind {kind} '<the answer>'` (it becomes "
                 f'{kind}-<the answer>, applied at the next prompt).'
             ),
         }
@@ -275,7 +287,7 @@ class Naming:
         if self.event == 'UserPromptSubmit':
             life = request_life(self.prompt, self.root, self.store) or command_life(self.prompt, self.root, self.store)
         with self.store.locked(self.root):
-            self.active = self.store.active_sessions(self.root)
+            self.active = self.store.active_sessions()
             if self.event == 'SessionStart' and self.source == 'startup':
                 self.store.forget_ended(self.root, self.active)
             self.state = self.store.read_state(self.root, self.session_id) if self.session_id else None
@@ -327,7 +339,7 @@ class Naming:
             own = state.get('applied') or ''
             keep = (
                 self.source == 'startup'
-                and self.store.NUMBERED.fullmatch(own)
+                and self.store.PROFILE.numbered_pattern().fullmatch(own)
                 and own not in self.taken
                 and not state.get('wanted')
             )
@@ -359,17 +371,17 @@ class Naming:
             if not suggestions:
                 return None
             if kind == 'release':
-                given = name_of(kind, suggestions[0])
+                given = name_of(kind, suggestions[0], self.store.PROFILE)
                 name = self.store.with_suffix(given, self.taken)
                 life = self.store.suffixed_life({'kind': kind, 'words': suggestions[0]}, given, name)
                 return self.apply(name, life)
-            options = [(name_of(kind, words), words) for words in suggestions]
+            options = [(name_of(kind, words, self.store.PROFILE), words) for words in suggestions]
             mine = (self.current, (self.state or {}).get('applied'))
             free = [option for option in options if option[0] not in self.taken]
             free = [option for option in free if option[0] in mine] + free
             if not free:
                 self.hold(kind, request)
-                return held_note([name for name, _ in options], self.current)
+                return held_note([name for name, _ in options], self.current, self.store.PROFILE.rename)
             name, words = free[0]
             return self.apply(name, {'kind': kind, 'words': words, 'request': request})
         if not self.session_id:
@@ -634,7 +646,7 @@ def project_warning(data, root):
     text, focus = prompt[:MAX_READ], []
     argument = request_argument(prompt)
     if argument is not None:
-        found = read_request(root, argument)
+        found = read_request(root, argument, names().PROFILE.request_places)
         if found:
             text += '\n' + found[1]
             focus = [found[2]] if found[2] else []

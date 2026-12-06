@@ -1246,6 +1246,7 @@ check_tree() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-language.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
+  printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-session-name.py"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-migrate-index.py"
   # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"

@@ -29,7 +29,6 @@ the owner to type `/caw-merge` alone.
 - Step 6's question for a base that publishes to production: `developer` publishes nothing here.
 - The review of the product's skill: here `.claude/rules/review.md` (the same three questions, effort `medium` into
   `developer`, and this repository's hard rules).
-- "The session name" and the rename of step 10: the hook `session-title.py` and `session-rename.py` do not run here.
 
 ## Mapping
 
@@ -48,6 +47,7 @@ the owner to type `/caw-merge` alone.
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
 | the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. No Docker copy, Bruno or screens |
 | a request with no file | the loose request's `tmp/requests/<file>`, written as `maintainers/requests/to-do/<name>.md` with its Execution block and recorded with `index.py add request <name>`, committed; then `merged <work> --request <name>` |
+| `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `python3 -I -B tests/caw-session-name.py closed --request <name>.md`, from the root after phase 2 (a bare name is found through the index of `maintainers/`, else in `maintainers/requests/`, `doing/` and `qa/` until `maintainers/` is indexed); `rq-closed-<words>` |
 
 ## CAW rules
 

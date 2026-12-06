@@ -1,0 +1,250 @@
+"""Scenarios of tests/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
+the product's naming run with this repository's profile, at the root and in a work clone, on throwaway copies (a main
+root and a clone of it under tmp/work/, each with the wrapper and the product's two scripts) and a fake Claude Code
+registry; never the real store, registry or settings, which it only reads (.claude/settings.json).
+
+Usage: python3 -I -B tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
+Exit: 0 every test passed; 1 a test failed; 2 usage error (unittest's).
+"""
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+REPO = os.path.dirname(HERE)
+FILES = (
+    'tests/caw-session-name.py',
+    'tests/caw-session-index.py',
+    'workspace/scripts/session-title.py',
+    'workspace/scripts/session-rename.py',
+)
+CLONE = os.path.join('tmp', 'work', '2026-12-06-some-work', 'claude-cli-agents-workspace')
+REQUEST = '# A request\n\n**Project:** claude-cli-agents-workspace\n**Session:** rq-login-sso | rq-sso-login\n'
+
+
+class MaintenanceNamesTests(unittest.TestCase):
+    """BR-1 to BR-8 and AC-1 to AC-4, AC-6 of session-names-maintenance, as far as a script proves them."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        base = os.path.realpath(self.tmp.name)
+        self.main = os.path.join(base, 'main')
+        self.clone = os.path.join(self.main, CLONE)
+        for root in (self.main, self.clone):
+            for rel in FILES:
+                os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
+                shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
+            self.write(root, 'CLAUDE.md', '# CLAUDE.md\n')
+        self.config = os.path.join(base, 'config')
+        os.makedirs(os.path.join(self.config, 'sessions'))
+        self.pids = {}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def write(self, root, rel, text):
+        """Writes a file under a root."""
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+
+    def session(self, session_id, name, cwd):
+        """Registers a running session in the fake registry, as Claude Code keeps it (one file per live process)."""
+        if session_id not in self.pids:
+            process = subprocess.Popen(['sleep', '300'])
+            self.addCleanup(process.wait)
+            self.addCleanup(process.kill)
+            self.pids[session_id] = process.pid
+        info = {'pid': self.pids[session_id], 'sessionId': session_id, 'cwd': cwd, 'name': name}
+        with open(os.path.join(self.config, 'sessions', f'{self.pids[session_id]}.json'), 'w', encoding='utf-8') as f:
+            json.dump(info, f)
+
+    def run_wrapper(self, root, argv, stdin='', session_id=None):
+        """Runs the wrapper of a root (the main root or the clone); returns the completed process."""
+        env = {key: value for key, value in os.environ.items() if key != 'CLAUDE_CODE_SESSION_ID'}
+        env['CLAUDE_CONFIG_DIR'] = self.config
+        if session_id:
+            env['CLAUDE_CODE_SESSION_ID'] = session_id
+        return subprocess.run(
+            [sys.executable, '-I', '-B', os.path.join(root, 'tests', 'caw-session-name.py'), *argv],
+            input=stdin,
+            capture_output=True,
+            text=True,
+            env=env,
+            check=False,
+        )
+
+    def fire(self, root, session_id, prompt=None, source=None, title=None):
+        """Runs the hook of a root for one input; returns its JSON output, or None when it printed nothing."""
+        data = {'hook_event_name': 'SessionStart', 'source': source} if source else {'prompt': prompt}
+        data['session_id'] = session_id
+        if title:
+            data['session_title'] = title
+        done = self.run_wrapper(root, ['hook'], json.dumps(data))
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        return json.loads(done.stdout) if done.stdout.strip() else None
+
+    def name(self, *args, **kwargs):
+        """Returns the title one firing sets, or None."""
+        output = self.fire(*args, **kwargs)
+        return output['hookSpecificOutput'].get('sessionTitle') if output else None
+
+    def stored(self, root, session_id):
+        """Returns the state the store of a root keeps for a session, or None."""
+        path = os.path.join(root, '.history', 'session-names', f'{session_id}.json')
+        if not os.path.isfile(path):
+            return None
+        with open(path, encoding='utf-8') as handle:
+            return json.load(handle)
+
+    def test_root_and_clone_sessions_get_different_caw_numbers_in_one_store(self):
+        """AC-1, BR-2, BR-6: a new session at the root and one in a clone are caw-NN, different, one store at the main
+        root; an installed workspace's numbered session does not count as a caw- number."""
+        self.session('w1', 'ai-workspace-04', '/somewhere/else')
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.session('r1', 'caw-01', self.main)
+        self.assertEqual(self.name(self.clone, 'c1', source='startup'), 'caw-02')
+        self.assertEqual(self.stored(self.main, 'c1')['applied'], 'caw-02')
+        self.assertIsNone(self.stored(self.clone, 'c1'))
+        self.session('c1', 'caw-02', self.clone)
+        self.assertEqual(self.name(self.main, 'r2', source='fork', title='caw-01'), 'caw-03')
+        self.assertIsNone(self.name(self.main, 'r1', source='compact'))
+        self.assertIsNone(self.name(self.main, 'r1', source='resume', title='caw-01'))
+        self.assertIsNone(self.fire(self.main, 'r1-new', source='clear'))
+        self.assertEqual(self.name(self.main, 'r1-new', 'hello'), 'caw-04')
+
+    def test_a_request_names_the_session_to_its_merge(self):
+        """AC-2, BR-3: /caw-request gives rq-<words>, done rq-done-<words>, and closed --request rq-closed-<words>,
+        also from a session that did not run it; a request found in doing/, tmp/requests/ and qa/."""
+        self.write(self.main, 'maintainers/requests/doing/login.md', REQUEST)
+        self.assertEqual(self.name(self.main, 'r1', '/caw-request login.md'), 'rq-login-sso')
+        self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r1').returncode, 0)
+        self.assertEqual(self.name(self.main, 'r1', 'thanks', title='rq-login-sso'), 'rq-done-login-sso')
+        expanded = '<command-name>/caw-request</command-name>\n<command-args>loose.md</command-args>'
+        self.write(self.main, 'tmp/requests/loose.md', '# Loose\n')
+        self.assertEqual(self.name(self.main, 'r2', expanded), 'rq-loose')
+        self.write(self.main, 'maintainers/requests/qa/login.md', REQUEST)
+        done = self.run_wrapper(self.clone, ['closed', '--request', 'login.md'], session_id='c9')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c9')['wanted'], 'rq-closed-login-sso')
+        self.write(self.clone, 'maintainers/requests/qa/other.md', '**Session:** rq-other-one | rq-other-two\n')
+        done = self.run_wrapper(self.clone, ['closed', '--request', 'other.md'], session_id='c8')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
+
+    def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, tmp/requests/, tmp/ (the lookup of
+        .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
+        places = ('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp')
+        for number, place in enumerate(places):
+            self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')
+        for number, place in enumerate(places):
+            self.assertEqual(self.name(self.main, f's{number}', '/caw-request x.md'), f'rq-place-{number}', place)
+            os.remove(os.path.join(self.main, place, 'x.md'))
+        merged = ('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa')
+        for number, place in enumerate(merged):
+            self.write(self.clone, f'{place}/y.md', f'**Session:** rq-merged-{number} | rq-merged-x{number}\n')
+        for number, place in enumerate(merged):
+            done = self.run_wrapper(self.clone, ['closed', '--request', 'y.md'], session_id=f'm{number}')
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertEqual(self.stored(self.main, f'm{number}')['wanted'], f'rq-closed-merged-{number}', place)
+            os.remove(os.path.join(self.clone, place, 'y.md'))
+            # The store keeps the words a session used for y.md and wins over the files: forget it for the next.
+            os.remove(os.path.join(self.main, '.history', 'session-names', f'm{number}.json'))
+        self.assertEqual(self.run_wrapper(self.clone, ['closed', '--request', 'y.md'], session_id='m9').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'm9')['wanted'], 'rq-closed-y')
+
+    def test_bugfix_names_the_session_from_a_request_of_the_maintenance(self):
+        """BR-4: /caw-bugfix main <file>.md takes the words of the request's **Session:** line, found in the
+        maintenance's folders, never the description's."""
+        self.write(self.main, 'maintainers/requests/doing/fix-login.md', REQUEST)
+        self.assertEqual(self.name(self.main, 'r1', '/caw-bugfix main fix-login.md'), 'fix-login-sso')
+        self.assertEqual(self.stored(self.main, 'r1')['request'], 'fix-login.md')
+
+    def test_a_startup_keeps_its_own_caw_number(self):
+        """BR-2, as the product's BR-1: a startup of a session that already holds its caw-NN keeps it, even when a
+        higher number runs."""
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.session('x', 'caw-05', self.clone)
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.assertEqual(self.name(self.main, 'r2', source='startup'), 'caw-06')
+
+    def test_a_held_end_name_exits_3_and_the_held_note_names_the_wrapper(self):
+        """BR-4a of session-names through the wrapper, and BR-2 of it: both suggestions held, the note names the
+        maintenance's command."""
+        self.write(self.main, 'maintainers/requests/login.md', REQUEST)
+        self.assertEqual(self.name(self.main, 'r1', '/caw-request login.md'), 'rq-login-sso')
+        self.session('x', 'rq-done-login-sso', self.clone)
+        self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r1').returncode, 3)
+        self.assertEqual(self.run_wrapper(self.main, ['done', '--suffix'], session_id='r1').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'r1')['wanted'], 'rq-done-login-sso-02')
+        self.session('y', 'rq-login-sso', self.main)
+        self.session('z', 'rq-sso-login', self.clone)
+        note = self.fire(self.main, 'r2', '/caw-request login.md')['hookSpecificOutput']['additionalContext']
+        self.assertIn("`python3 -I -B tests/caw-session-name.py text --kind rq '<the answer>'`", note)
+
+    def test_promote_and_bugfix_name_the_session(self):
+        """AC-3, BR-4: /caw-promote qa is caw-release-qa, its end caw-closed-release-qa; /caw-bugfix main with a
+        description is fix-<words>, its board fix-done-, its end fix-closed-."""
+        self.assertEqual(self.name(self.main, 'r1', '/caw-promote qa'), 'caw-release-qa')
+        self.assertEqual(self.run_wrapper(self.main, ['closed'], session_id='r1').returncode, 0)
+        self.assertEqual(self.name(self.main, 'r1', 'ok', title='caw-release-qa'), 'caw-closed-release-qa')
+        self.assertEqual(self.name(self.main, 'r2', '/caw-bugfix main The login fails on Safari'), 'fix-login-fails')
+        self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r2').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'r2')['wanted'], 'fix-done-login-fails')
+        self.assertEqual(self.run_wrapper(self.main, ['closed'], session_id='r2').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'r2')['wanted'], 'fix-closed-login-fails')
+
+    def test_only_the_names_run_no_order_and_no_project_warning(self):
+        """AC-6, BR-8: the product's commands name nothing here, no prompt records an order, none gets a warning."""
+        self.assertEqual(self.name(self.main, 'r1', source='startup'), 'caw-01')
+        self.write(self.main, 'custom/requests/login.md', REQUEST)
+        os.makedirs(os.path.join(self.main, 'projects', 'billing-api', '.git'))
+        for prompt in ('/merge', '/promote qa', '/bugfix main the login', '/request login.md', '/caw-merge',
+                       '/caw-promote', 'look at projects/billing-api and billing-api'):  # fmt: skip
+            self.assertIsNone(self.fire(self.main, 'r1', prompt, title='caw-01'), prompt)
+        self.assertIsNotNone(self.fire(self.main, 'r2', '/caw-promote main'))
+        for root in (self.main, self.clone):
+            self.assertFalse(os.path.exists(os.path.join(root, '.history', 'merge-orders')))
+
+    def test_failures_stay_silent_and_usage_is_checked(self):
+        """BR-9 of session-names: any failure of the hook leaves the name as it is, exit 0, nothing printed."""
+        for stdin in ('not json', '[]', ''):
+            done = self.run_wrapper(self.main, ['hook'], stdin)
+            self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '', ''), stdin)
+        os.remove(os.path.join(self.main, 'workspace', 'scripts', 'session-rename.py'))
+        start = json.dumps({'hook_event_name': 'SessionStart', 'source': 'startup', 'session_id': 'r1'})
+        done = self.run_wrapper(self.main, ['hook'], start)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, '', ''))
+        self.assertEqual(self.run_wrapper(self.clone, ['done']).returncode, 1)
+        self.assertEqual(self.run_wrapper(self.clone, ['nope']).returncode, 2)
+        self.assertEqual(self.run_wrapper(self.clone, []).returncode, 2)
+        self.assertIn('caw-release-<environment>', self.run_wrapper(self.clone, ['--help']).stdout)
+
+    def test_the_settings_register_the_hook_and_allow_the_rename(self):
+        """The root's .claude/settings.json runs the hook at every SessionStart source and at each prompt, and lets
+        the skills run done, closed and text with no prompt."""
+        with open(os.path.join(REPO, '.claude', 'settings.json'), encoding='utf-8') as handle:
+            settings = json.load(handle)
+        command = 'python3 -I -B "$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+
+        def matchers(event):
+            """The matchers of the groups of an event that run the hook."""
+            groups = settings['hooks'][event]
+            return [group.get('matcher', '') for group in groups if command in [h['command'] for h in group['hooks']]]
+
+        self.assertEqual(set(matchers('SessionStart')[0].split('|')), {'startup', 'resume', 'clear', 'compact', 'fork'})
+        self.assertEqual(matchers('UserPromptSubmit'), [''])
+        allow = settings['permissions']['allow']
+        for verb in ('done*', 'closed*', 'text *'):
+            self.assertIn(f'Bash(python3 -I -B tests/caw-session-name.py {verb})', allow)
+
+
+if __name__ == '__main__':
+    unittest.main()
