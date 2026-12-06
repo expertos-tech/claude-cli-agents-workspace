@@ -53,3 +53,34 @@ remote at a root on `developer` or `main` (and `qa`, once `git-flow` exists).
 | Product: `/draft-prompt` and `/new-request` on a clone of `custom/`, merged by `/merge` | developer | high | changes how the custom layer receives commits |
 
 The subagents of each step run with the step's effort, passed in the call.
+
+## Execution — 2026-12-06, merged into developer
+
+- **Done:** the clone opened from `developer` with `feat/git-flow` merged in, by the owner's exception (plan D-7):
+  4d723df, 25cdf42; then `developer` once `git-flow` reached it, 50277d0. Step 1, the maintenance (dda7a39):
+  `/caw-draft-prompt` and `/caw-new-request` open or reuse a `docs/<slug>` clone before their first write and commit
+  each save by path; a `/caw-new-request` from a draft plan works on the draft's branch; `/caw-request` runs a request
+  only once it is on `origin/developer`; `/caw-merge` and `/caw-commit` refuse at the root with no clone;
+  `.claude/rules/git.md`, `.claude/rules/process.md` and `CLAUDE.md` say so. Step 2, the product (257aabc):
+  `/draft-prompt` and `/new-request` write in a clone of `custom/` on `docs/<slug>` and reach `custom/` only through
+  `/merge`; `/merge` gains "Plans and requests"; `/request` reports a request still in a clone as not merged;
+  `rules/git.md`, `AGENTS.md` and three docs. The exception recorded (406e537), the open warnings as an idea
+  (905cfe4), changelogs (95f080e).
+- **Decisions:** the owner's exception of 2026-12-06 (plan D-7): the request ran on `feat/git-flow` before it was on
+  `developer`, and this merge waited for it. The message of a commit in a clone moved from `.git/CAW_COMMIT_MSG`,
+  which `caw-work.sh run` refuses, to the clone's `tmp/caw-commit-msg.txt`. `/merge` of a plans-and-requests clone of
+  `custom/` runs with `--docs-only`, no qa, no CHANGELOG entry and no request moved (the developer's call, W-2 of the
+  stage). `open --request` still commits a hand-written request in the checkout of `custom/` (BR-5 names only the two
+  skills).
+- **Deviations:** none beyond the decisions above.
+- **Done when:** AC-4 proven by a rehearsal with the real `aiwp-cmds.sh` and `aiwp-gate.sh` in a throwaway workspace,
+  with and without a remote of `custom/`, on the code of `feat/git-flow` (`failed: 0`, run twice): `custom/` with no
+  new commit and no loose file, the branch pushed by the clone's hooks, the request invisible to `/request` before
+  the merge, in `custom/` after it; no lasting scenario (W-5). AC-1, AC-2 and AC-3 are skill text, read and not run
+  in a real session: pending.
+- **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending` on the sha merged: pass (repo-terms
+  skipped: no terms list; translations pending). No script, hook or installer changed: no qa, no
+  `bash tests/test-install.sh`.
+- **Warnings:** the stage's board, W-1 to W-6, left open by the owner as the idea
+  `maintainers/requests/plans-and-requests-branch-warnings.md`, for `/caw-new-request`.
+- **Left:** AC-1 to AC-3 in a real session; the six open warnings.
