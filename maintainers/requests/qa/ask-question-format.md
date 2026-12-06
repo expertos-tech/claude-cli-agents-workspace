@@ -100,3 +100,67 @@ The subagents of each step run with the step's effort, passed in the call.
 ## At the end
 
 On this machine, answer the maintainer's question with global: the hook only in the user settings, not at the root.
+
+---
+
+## Execution — 2026-12-06, merged into developer at the sha of this merge
+
+### Done, by step
+
+1. The hook in the product (1af5179, 7777d0b): `workspace/scripts/ask-question-format.py` with the modes `context`
+   (SessionStart: startup, resume, clear, compact, fork), `remind` (UserPromptSubmit) and `check` (PreToolUse of
+   `AskUserQuestion`, a refusal with the reason and the template); the titles in English, Portuguese and Spanish, case
+   and accents ignored; the exemptions; fail open; registered in `workspace/rules/agents/settings.json` only; its unit
+   tests in `workspace/scripts/tests/test_ask_question_format.py`; the line of BR-9 in `workspace/rules/security.md`;
+   the docs (`workspace/scripts/README.md`, `workspace/README.md`, `docs/hooks.md`).
+2. The maintainer's choice (dbd6056, 7f3e545): `tests/caw-ask-question-format.py`, registered in the root
+   `.claude/settings.json`: with no choice, the session start asks root or global in the decision format; `set root`
+   runs the product hook from `workspace/`; `set global` copies it to `~/.claude/hooks/` (a different file there kept
+   once as `.bak`) and registers the three moments in `~/.claude/settings.json`, keeping every other key, with a
+   backup and an atomic write; the choice in the git-ignored `.claude/ask-question-format.local` of the main root (a
+   work clone reads it there); `show`. Its 20 scenarios in `tests/test-caw-ask-question-format.py`, run by
+   `tests/check.sh`. The single run across scopes (BR-8) is a claim per session, event and key (`tool_use_id` for
+   the refusal) in a private temp folder.
+
+### Decisions taken while running
+
+- BR-4 exemptions by shape: a question whose option preview holds the `ASSISTED` box, and a `multiSelect` question
+  with the header `Tools` (`/run-tools`) or `Round` (`/import-workspace`); both skills now name those headers.
+- The `Decision` line ends in `?`, `？` or `؟`.
+
+### Deviations
+
+- "At the end" (answer global on this machine): not done in the work. The install command
+  `python3 -I -B tests/caw-ask-question-format.py set global` was refused by the session's permission classifier, and
+  the script exists at the root only after this merge: the owner runs it at the root.
+
+### Acceptance criteria
+
+- AC-1: proven. A headless session of a test installation had the template in its context at start; the reminder by
+  the unit tests and its registration, checked in the installed `.claude/settings.json`.
+- AC-2: proven. An interactive session of a test installation (pty) got the refusal with the reason and the template;
+  each defect (missing title, order, glued title, fewer than two alternatives with a Result) and the English,
+  Portuguese and Spanish titles by unit tests.
+- AC-3: proven. In the same session the `ASSISTED` box and a `multiSelect` selection passed; `/run-tools` and
+  `/import-workspace` headers by unit tests.
+- AC-4: proven by `tests/test-install.sh` (b04832e, ff6c725): the hook registered in the workspace, no
+  `ask-question-format` anywhere under the installation's `~/.claude`.
+- AC-5: proven by scenarios (asks first, recorded, not asked again, each scope acts); the real global install on this
+  machine pending (Deviations).
+- AC-6: proven by unit tests and a scenario (two scopes, each moment once; a stale claim taken over; old claims
+  pruned); not in a live session.
+- AC-7: proven by unit tests (unreadable input, any error: the question passes).
+
+### Checks
+
+- `bash tests/check.sh --base origin/developer --i18n-pending`: all PASS (repo-terms SKIP: no terms list).
+- `bash tests/test-install.sh` (`/caw-test-install`): PASS.
+
+### Warnings
+
+- Stage board: W-1 fix in b04832e and ff6c725 (AC-4 proven by the test installation), W-2 fix in 4ac5881 (the
+  `multiSelect` exemption only for the headers `Tools` and `Round`).
+
+### Left
+
+- The owner runs `python3 -I -B tests/caw-ask-question-format.py set global` at the root after the merge.
