@@ -2217,9 +2217,10 @@ sys.exit(int(answer) if answer else 1)
 flow_fixture() { # [workspace|tests] [vm]
   local where="${1:-workspace}"
   fixture
-  mkdir -p "$R/tests/facade"
+  mkdir -p "$R/tests/facade" "$R/workspace/scripts/facade"
   cp "$HERE/caw-guard.py" "$R/tests/"
   cp "$HERE/facade/git" "$R/tests/facade/git"
+  cp "$HERE/../workspace/scripts/facade/git" "$R/workspace/scripts/facade/git"
   cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$R/workspace/scripts/"
   mkdir -p "$R/workspace"
   printf '0.1.0\n' >"$R/workspace/VERSION"

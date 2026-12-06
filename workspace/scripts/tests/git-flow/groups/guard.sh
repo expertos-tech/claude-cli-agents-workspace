@@ -273,15 +273,75 @@ test_guard_facade_lets_the_flow_work() {
     "$(git -C "$R/projects/billing-api" rev-parse feat/scratch)"
   facade_as in_session "$R/projects/billing-api" fetch -q origin
   rc_is 0
+  # No git on PATH but the facade: the git of the system's default PATH, never the facade itself.
   OUT="$(CLAUDECODE=1 PATH="$R/scripts/facade" "$BASH" "$R/scripts/facade/git" --version 2>&1)"
   RC=$?
-  rc_is 127
-  has "git: not found on PATH"
+  rc_is 0
+  has "git version"
   mv "$R/scripts/guard_flow.py" "$R/scripts/guard_flow.off"
   facade_as in_session "$c" status
   rc_not
   has "the git flow check could not run"
   mv "$R/scripts/guard_flow.off" "$R/scripts/guard_flow.py"
+}
+
+# F-1 of the end-to-end run: a git wrapper on PATH that runs the git it found before (the facade) looped forever with
+# it (a project's suite that wraps git hung in a session). Now: a wrapper before the facade runs once and reaches the
+# real git; one after it that runs git by name again is skipped the second time; a loop through another process stops
+# at 16 nested facades; a folder of links (the facade linked as its git, no python3) reads, and still refuses a move.
+# Every lock holds through the wrapper. Each call is bounded by timeout, so a regression fails instead of hanging.
+# shellcheck disable=SC2016  # the stubs expand their own words
+test_guard_facade_never_reenters_itself() {
+  guard_fixture
+  local c before stubs="$BASE/stubs.$CURRENT" log="$BASE/stubs.$CURRENT.log" t
+  c="$(clone)"
+  before="$(guard_refs "$c")"
+  mkdir -p "$stubs/before" "$stubs/after" "$stubs/child" "$stubs/links"
+  printf '#!/bin/sh\necho before >>"%s"\nexec "%s" "$@"\n' "$log" "$R/scripts/facade/git" >"$stubs/before/git"
+  printf '#!/bin/sh\necho after >>"%s"\nPATH="%s:$PATH" exec git "$@"\n' "$log" "$R/scripts/facade" >"$stubs/after/git"
+  # It stops itself at 40 rounds, so a facade with no loop stop fails the test instead of growing processes.
+  printf '#!/bin/sh\n[ "$(wc -l <"%s")" -lt 40 ] || exit 99\necho child >>"%s"\ntimeout 30 "%s" "$@"\n' \
+    "$log.child" "$log.child" "$R/scripts/facade/git" >"$stubs/child/git"
+  : >"$log.child"
+  chmod +x "$stubs/before/git" "$stubs/after/git" "$stubs/child/git"
+  : >"$log"
+  OUT="$(PATH="$stubs/before:$FACADE_PATH" in_session timeout 20 git -C "$c" rev-parse --abbrev-ref HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  has "feat/login-null"
+  eq "the wrapper before the facade ran once" 1 "$(grep -c . "$log")"
+  OUT="$(PATH="$stubs/before:$FACADE_PATH" in_session timeout 20 git -C "$c" push origin HEAD:refs/heads/qa 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: "
+  OUT="$(PATH="$stubs/before:$FACADE_PATH" outside timeout 20 git --version 2>&1)"
+  RC=$?
+  rc_is 0
+  has "git version"
+  : >"$log"
+  OUT="$(PATH="$R/scripts/facade:$stubs/after:$PATH" in_session timeout 20 git -C "$c" status --short 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "the wrapper after the facade ran once" 1 "$(grep -c . "$log")"
+  OUT="$(PATH="$R/scripts/facade:$stubs/after:$PATH" in_session timeout 20 git -C "$c" tag v1.2.0 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: "
+  OUT="$(PATH="$stubs/child:$PATH" in_session timeout 60 "$R/scripts/facade/git" --version 2>&1)"
+  RC=$?
+  rc_is 1
+  has "the git facade ran 16 times nested"
+  ln -s "$R/scripts/facade/git" "$stubs/links/git"
+  for t in env timeout; do ln -s "$(command -v "$t")" "$stubs/links/$t"; done
+  OUT="$(PATH="$stubs/links" CLAUDECODE=1 timeout 20 "$BASH" "$stubs/links/git" -C "$c" rev-parse --abbrev-ref HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  has "feat/login-null"
+  OUT="$(PATH="$stubs/links" CLAUDECODE=1 timeout 20 "$BASH" "$stubs/links/git" -C "$c" branch -f qa HEAD 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: "
+  eq "nothing moved through the wrappers" "$before" "$(guard_refs "$c")"
 }
 
 # W-1 of 2026-12-05: the guard reads no release on the line: a move carrying the variable of the old one is refused
