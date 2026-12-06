@@ -69,9 +69,10 @@ sys.exit(int(answer) if answer else 1)
 # The main root, its remote and one work clone, built once: the tests only read them, or undo what they change.
 fixture() {
   local remote="$BASE/remote.git"
-  mkdir -p "$M/tests/facade" "$M/workspace/scripts"
+  mkdir -p "$M/tests/facade" "$M/workspace/scripts/facade"
   cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
   cp "$HERE/facade/git" "$M/tests/facade/git"
+  cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
   cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$M/workspace/scripts/"
   printf 'tmp/\n.history/\n__pycache__/\n' >"$M/.gitignore"
   git init -q -b developer "$M"
@@ -211,6 +212,47 @@ test_facade() {
   OUT="$(PATH="$M/tests/facade:$PATH" command -v git)"
   [ "$OUT" = "$M/tests/facade/git" ]; check "the facade first on PATH" $?
   [ "$REAL_GIT" != "$OUT" ]; check "the real git elsewhere" $?
+}
+
+# F-1 of the end-to-end run: tests/facade/git is the product's facade with this repository's check, so a git wrapper
+# that runs the git it found before (the facade) no longer loops: one before it runs once and reaches the real git, a
+# loop through another process stops at 16 nested facades, and a folder of links (the facade linked as its git) reads;
+# the locks hold through each. Bounded by timeout: a regression fails instead of hanging.
+test_facade_never_reenters_itself() {
+  local stubs="$BASE/stubs" log="$BASE/stubs.log" t
+  rm -rf "$stubs"
+  mkdir -p "$stubs/before" "$stubs/child" "$stubs/links"
+  printf '#!/bin/sh\necho before >>"%s"\nexec "%s" "$@"\n' "$log" "$M/tests/facade/git" >"$stubs/before/git"
+  # It stops itself at 40 rounds, so a facade with no loop stop fails the test instead of growing processes.
+  printf '#!/bin/sh\n[ "$(wc -l <"%s")" -lt 40 ] || exit 99\necho child >>"%s"\ntimeout 30 "%s" "$@"\n' \
+    "$log.child" "$log.child" "$M/tests/facade/git" >"$stubs/child/git"
+  : >"$log.child"
+  chmod +x "$stubs/before/git" "$stubs/child/git"
+  : >"$log"
+  OUT="$(PATH="$stubs/before:$M/tests/facade:$PATH" timeout 20 git -C "$C" rev-parse --abbrev-ref HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  has "feat/sample"
+  [ "$(grep -c . "$log")" = 1 ]; check "the wrapper ran once" $?
+  OUT="$(PATH="$stubs/before:$M/tests/facade:$PATH" timeout 20 git -C "$C" tag v9.9.9 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "a tag refused through the wrapper" $?
+  has "git: refused:"
+  OUT="$(PATH="$stubs/child:$PATH" timeout 60 "$M/tests/facade/git" --version 2>&1)"
+  RC=$?
+  rc_is 1
+  has "the git facade ran 16 times nested"
+  ln -s "$M/tests/facade/git" "$stubs/links/git"
+  for t in env timeout; do ln -s "$(command -v "$t")" "$stubs/links/$t"; done
+  OUT="$(PATH="$stubs/links" timeout 20 "$BASH" "$stubs/links/git" -C "$C" rev-parse --abbrev-ref HEAD 2>&1)"
+  RC=$?
+  rc_is 0
+  has "feat/sample"
+  OUT="$(PATH="$stubs/links" timeout 20 "$BASH" "$stubs/links/git" -C "$M" branch qa HEAD 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "qa at the root refused through a link" $?
+  has "git: refused:"
+  [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
 }
 
 # The refs of the root and of its remote that must not move: qa, main and the tags.

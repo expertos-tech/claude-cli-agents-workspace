@@ -6,36 +6,143 @@
 # tmp/work/ and in a repository of projects/ a git command that would move a permanent branch (developer, qa, main) or
 # a tag, or write a remote or a ref it cannot judge, and anywhere one that runs without the clones' hooks (python3 -I
 # -B scripts/guard_flow.py --help); in projects/ a git run by the flow's own scripts (scripts/aiwp-gate.sh,
-# scripts/aiwp-flow.sh, told by the process tree) passes. Otherwise, and for everything else, it runs the real git:
-# the first git on PATH that is not this file nor another facade folder, never itself. Outside a session it changes
-# nothing. Nothing releases it inside a session, a ! command the person types included. No lock depends only on it in a
-# clone: the guard and the hooks of the clone hold the same.
+# scripts/aiwp-flow.sh, told by the process tree) passes. Otherwise, and for everything else, it runs the real git.
+# Outside a session it changes nothing. Nothing releases it inside a session, a ! command the person types included. No
+# lock depends only on it in a clone: the guard and the hooks of the clone hold the same.
+#
+# The real git is the next git on PATH after the facade's own folder (wrapping around to the folders before it), never
+# the facade itself, a link to it, another facade folder or a relative entry (a planted ./git); with none, the git of
+# the system's default PATH (getconf PATH), so a folder of tools made of links (a test's limited PATH, its git a link
+# to the facade) still has one. So a git wrapper put before the facade on PATH that runs the git it found before (the
+# facade) reaches the real git, never itself again. A wrapper the facade runs that runs the facade again (in the same
+# process, or as its child) is skipped the second time: AIWP_GIT_FACADE_EXEC holds the process and the gits the facade
+# ran there. AIWP_GIT_FACADE_DEPTH stops any other loop: 16 facades nested, the 17th fails. Neither variable releases
+# a lock: they only choose which git runs, the check runs the same; a session that sets them gets another git or none.
+# A link to the facade is followed to the file, whose folder holds the check, so the read-only fast path below needs
+# no Python there; the check finds python3 on PATH, else in the system's default PATH, and fails closed without it.
+#
+# The maintenance's tests/facade/git sources this file, after setting facade_guard (its check), facade_label,
+# facade_home (its folder) and facade_skip (a pattern of other facade folders); run as git, they are never read.
 # Its options are git's (git --help passes through).
-# Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), or the check could not run; 127 no git.
+# Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), the check could not run, or a facade loop;
+# 127 no git.
 set -uo pipefail
 
-self="${BASH_SOURCE[0]}"
-here="$(cd "$(dirname "$self")" && pwd -P)"
+# The tools the facade itself runs (readlink, getconf, awk): from PATH, else from the system's folders, so a limited
+# PATH (a folder of links) does not take them away; the git it runs keeps the PATH as it is.
+tools="${PATH:-}:/usr/bin:/bin"
 
-# Finds the real git on PATH, skipping this folder, any other facade folder and relative entries (a planted ./git).
-real=""
+# The folder of a path, with no tool of PATH (a limited PATH may hold none).
+facade_dir() { # path
+  case "$1" in
+    */*) [ -n "${1%/*}" ] && printf '%s\n' "${1%/*}" || printf '/\n' ;;
+    *) printf '.\n' ;;
+  esac
+}
+
+# Follows the links of a path to the file itself (no readlink -f: macOS).
+facade_resolve() { # path
+  local path="$1" target hops=0
+  while [ -L "$path" ] && [ "$hops" -lt 40 ]; do
+    target="$(PATH="$tools" readlink "$path")" || break
+    case "$target" in /*) path="$target" ;; *) path="$(facade_dir "$path")/$target" ;; esac
+    hops=$((hops + 1))
+  done
+  printf '%s\n' "$path"
+}
+
+self="$0"
+file="$(facade_resolve "${BASH_SOURCE[0]}")"
+here="$(cd "$(facade_dir "$file")" && pwd -P)"
+own="$(cd "$(facade_dir "$self")" 2>/dev/null && pwd -P)" || own="$here"
+guard="$here/../guard_flow.py"
+label="scripts/guard_flow.py"
+home="$here"
+extra=""
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  guard="${facade_guard:?}"
+  label="${facade_label:?}"
+  home="${facade_home:?}"
+  extra="${facade_skip:?}"
+fi
+
+# The loop stop: any loop the rules below miss fails here, never hangs.
+depth="${AIWP_GIT_FACADE_DEPTH:-0}"
+case "$depth" in '' | *[!0-9]*) depth=0 ;; esac
+[ "${#depth}" -le 3 ] || depth=999
+if [ "$((10#$depth))" -ge 16 ]; then
+  echo "git: refused: the git facade ran 16 times nested (a git wrapper on PATH runs it again); run that wrapper outside the session" >&2
+  exit 1
+fi
+export AIWP_GIT_FACADE_DEPTH="$((10#$depth + 1))"
+
+# The gits a facade ran in this process or its parent (a wrapper that runs the facade again): skipped.
+ran=""
+marker="${AIWP_GIT_FACADE_EXEC:-}"
+case "$marker" in "$$:"* | "$PPID:"*) ran="${marker#*:}" ;; esac
+
+# True when a folder is one of the facade's own or another facade folder.
+facade_folder() { # folder
+  [ "$1" -ef "$own" ] || [ "$1" -ef "$here" ] || [ "$1" -ef "$home" ] && return 0
+  case "${1%/}" in */scripts/facade) return 0 ;; esac
+  [ -n "$extra" ] || return 1
+  # shellcheck disable=SC2254  # the pattern of the maintenance's facade folders, set by tests/facade/git
+  case "${1%/}" in $extra) return 0 ;; esac
+  return 1
+}
+
+# Prints the first usable git of a list of folders (colon-separated), or fails.
+facade_pick() { # folders
+  local entry candidate gone
+  local -a folders gits
+  IFS=: read -r -a folders <<<"$1"
+  IFS=: read -r -a gits <<<"$ran"
+  for entry in ${folders[@]+"${folders[@]}"}; do
+    case "$entry" in /*) ;; *) continue ;; esac
+    facade_folder "$entry" && continue
+    candidate="${entry%/}/git"
+    [ -f "$candidate" ] && [ -x "$candidate" ] || continue
+    [ "$candidate" -ef "$self" ] || [ "$candidate" -ef "$file" ] && continue
+    for gone in ${gits[@]+"${gits[@]}"}; do
+      [ "$candidate" -ef "$gone" ] && continue 2
+    done
+    printf '%s\n' "$candidate"
+    return 0
+  done
+  return 1
+}
+
+# The PATH from the folder after the facade's own (its last place on PATH), wrapping around to the folders before it.
 IFS=: read -r -a entries <<<"${PATH:-}"
-for entry in "${entries[@]}"; do
-  case "$entry" in /*) ;; *) continue ;; esac
-  case "${entry%/}" in */scripts/facade) continue ;; esac
-  candidate="${entry%/}/git"
-  if [ -f "$candidate" ] && [ -x "$candidate" ] && ! [ "$candidate" -ef "$self" ]; then
-    real="$candidate"
-    break
-  fi
+last=-1
+i=0
+for entry in ${entries[@]+"${entries[@]}"}; do
+  case "$entry" in /*) facade_folder "$entry" && last=$i ;; esac
+  i=$((i + 1))
 done
+after=""
+before=""
+i=0
+for entry in ${entries[@]+"${entries[@]}"}; do
+  if [ "$i" -gt "$last" ]; then after="$after:$entry"; else before="$before:$entry"; fi
+  i=$((i + 1))
+done
+system="$(PATH="$tools" getconf PATH 2>/dev/null)" || system=""
+[ -n "$system" ] || system="/usr/bin:/bin"
+real="$(facade_pick "${after#:}:${before#:}")" || real="$(facade_pick "$system")" || real=""
+# Every git skipped as already run: the marker came from elsewhere (a child of that git, never a loop), so ignored.
+if [ -z "$real" ] && [ -n "$ran" ]; then
+  ran=""
+  real="$(facade_pick "${after#:}:${before#:}")" || real="$(facade_pick "$system")" || real=""
+fi
 [ -n "$real" ] || { echo "git: not found on PATH (the git facade of $here skips itself)" >&2; exit 127; }
+export AIWP_GIT_FACADE_EXEC="$$:${ran:+$ran:}$real"
 
 # The fast path (W-8 of git-flow): a subcommand of NEVER_MOVES of guard_flow.py, read from that file (the one list),
 # runs at once with no Python started, as guard_flow.py facade lets every one of them run (none takes the hooks away:
-# none is in HOOKED). The subcommand is found as guard_flow.py split_global finds it: past the global options, the
-# value of -C, -c, --git-dir, --work-tree, --namespace, --super-prefix and --config-env skipped. A list that cannot be
-# read takes the full check.
+# none is in HOOKED), and the maintenance's check the same. The subcommand is found as guard_flow.py split_global finds
+# it: past the global options, the value of -C, -c, --git-dir, --work-tree, --namespace, --super-prefix and
+# --config-env skipped. A list that cannot be read takes the full check.
 sub=""
 skip=0
 for word in "$@"; do
@@ -50,18 +157,19 @@ for word in "$@"; do
   esac
 done
 if [ -n "$sub" ]; then
-  never="$(awk -v q="'" '/^NEVER_MOVES = \{/ { on = 1; next } on && /^\}/ { exit } on { gsub("[" q ",]", " "); printf "%s ", $0 }' \
+  never="$(PATH="$tools" awk -v q="'" '/^NEVER_MOVES = \{/ { on = 1; next } on && /^\}/ { exit } on { gsub("[" q ",]", " "); printf "%s ", $0 }' \
     "$here/../guard_flow.py" 2>/dev/null)"
   case " $never " in *" $sub "*) exec "$real" "$@" ;; esac
 fi
 
-python3 -I -B "$here/../guard_flow.py" facade "$real" "$@" </dev/null
+python="$(command -v python3 2>/dev/null)" || python="$(PATH="$system" command -v python3 2>/dev/null)" || python=python3
+"$python" -I -B "$guard" facade "$real" "$@" </dev/null
 rc=$?
 case "$rc" in
   0) exec "$real" "$@" ;;
   1) exit 1 ;;
   *)
-    echo "git: refused: the git flow check could not run (python3 -I -B scripts/guard_flow.py, exit $rc)" >&2
+    echo "git: refused: the git flow check could not run (python3 -I -B $label, exit $rc)" >&2
     exit 1
     ;;
 esac
