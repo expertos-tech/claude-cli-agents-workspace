@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# The git facade of the maintenance: the product's workspace/scripts/facade/git for this repository's work clones. It
+# is on the PATH only through Claude Code's environment: tests/caw-guard.py session-env, the root's SessionStart hook,
+# writes this folder first on PATH into CLAUDE_ENV_FILE. It asks python3 -I -B tests/caw-guard.py facade (the
+# product's guard_flow.py facade with this repository's tmp/work/), which, for a command from a session, refuses in a
+# work clone a git command that would move a permanent branch or a tag, write a remote or a ref it cannot judge, or run
+# without the clone's hooks; anywhere, what takes the hooks of the clones away. The root itself passes: the flow's
+# scripts move developer, qa, main and the tags there, and the root guard reads the session's own lines. Otherwise it
+# runs the real git: the first git on PATH that is not this file nor a facade folder, never itself. Outside a session
+# it changes nothing. Its options are git's (git --help passes through).
+# Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), or the check could not run; 127 no git.
+set -uo pipefail
+
+self="${BASH_SOURCE[0]}"
+here="$(cd "$(dirname "$self")" && pwd -P)"
+
+# The real git on PATH, skipping this folder, every facade folder (the product's and this one's) and relative entries.
+real=""
+IFS=: read -r -a entries <<<"${PATH:-}"
+for entry in "${entries[@]}"; do
+  case "$entry" in /*) ;; *) continue ;; esac
+  case "${entry%/}" in */scripts/facade | */tests/facade) continue ;; esac
+  candidate="${entry%/}/git"
+  if [ -f "$candidate" ] && [ -x "$candidate" ] && ! [ "$candidate" -ef "$self" ]; then
+    real="$candidate"
+    break
+  fi
+done
+[ -n "$real" ] || { echo "git: not found on PATH (the git facade of $here skips itself)" >&2; exit 127; }
+
+python3 -I -B "$here/../caw-guard.py" facade "$real" "$@" </dev/null
+rc=$?
+case "$rc" in
+  0) exec "$real" "$@" ;;
+  1) exit 1 ;;
+  *)
+    echo "git: refused: the git flow check could not run (python3 -I -B tests/caw-guard.py, exit $rc)" >&2
+    exit 1
+    ;;
+esac

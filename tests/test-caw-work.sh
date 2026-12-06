@@ -13,7 +13,9 @@ BASE="$(cd "$(mktemp -d)" && pwd -P)"
 trap 'real_cleanup; chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
-unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AIWP_TERMS_FILE
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE AIWP_TERMS_FILE CLAUDE_CODE_SESSION_ID
+# Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
+export CLAUDECODE=1
 # No terms list of this machine reaches the tests: each scenario sets its own.
 export AIWP_WORKSPACE="$BASE/no-workspace"
 # A fake docker first on PATH for every test (REAL_PATH keeps the machine's): it records each call in DOCKER_LOG and
@@ -87,14 +89,16 @@ fixture() {
   git init -q -b main "$R"
   mkdir -p "$R/tests/lib"
   cp "$HERE/caw-work.sh" "$R/tests/caw-work.sh"
-  cp "$HERE/lib/terms.sh" "$R/tests/lib/terms.sh"
-  mkdir -p "$R/workspace/scripts"
-  cp "$HERE/../workspace/scripts/agent-copy.py" "$R/workspace/scripts/agent-copy.py"
+  cp "$HERE/lib/terms.sh" "$HERE/lib/flow.sh" "$R/tests/lib/"
+  mkdir -p "$R/workspace/scripts/lib"
+  cp "$HERE/../workspace/scripts/agent-copy.py" "$HERE/../workspace/scripts/git-flow.py" "$HERE/../workspace/scripts/git-flow.json" \
+    "$HERE/../workspace/scripts/flow-version.py" "$R/workspace/scripts/"
+  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$R/workspace/scripts/lib/"
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN CAW_TEST_INSTALL INSTALL_RESULT
-  printf 'tmp/\n.claude/settings.local.json\n' >"$R/.gitignore"
+  printf 'tmp/\n.history/\n__pycache__/\n.claude/settings.local.json\n' >"$R/.gitignore"
   printf '# sample\n' >"$R/README.md"
   git -C "$R" add -A
   git -C "$R" commit -q -m base
@@ -431,6 +435,10 @@ test_protected_refs_are_refused() {
   rc_not 0
   has "never pushes main"
   eq "main unchanged" "$main" "$(remote_sha main)"
+  in_clone push -q origin HEAD:qa
+  rc_not 0
+  has "never pushes qa"
+  eq "no qa" none "$(remote_sha qa)"
   git -C "$C" tag v9.9.9
   in_clone push -q origin v9.9.9
   rc_not 0
@@ -1194,7 +1202,8 @@ test_accept_terms_keeps_the_hard_refusals() {
 }
 
 # tests/check.sh repo-terms in a throwaway repository: the product gate and the caw-work, caw-layers,
-# caw-session-index and caw-language suites are stubs (the gate copies the terms list it gets to GATE_TERMS_OUT).
+# caw-session-index, caw-language and caw-guard suites are stubs (the gate copies the terms list it gets to
+# GATE_TERMS_OUT).
 test_check_repo_terms_skips_accepted_terms() {
   local k="$BASE/check.$CURRENT" list="$BASE/terms.$CURRENT.txt"
   rm -rf "$k"
@@ -1207,6 +1216,7 @@ test_check_repo_terms_skips_accepted_terms() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-layers.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-session-index.sh"
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-language.sh"
+  printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \
@@ -2120,6 +2130,371 @@ test_open_resume() {
   rc_is 0
   has "attention: fix/fresh-start is not on origin: it starts from origin/developer"
   has "pushed: fix/fresh-start"
+}
+
+# The git flow (git-flow stage 8). A command of a terminal outside Claude Code: run in a grandchild whose parent has
+# exited (a double fork), with CLAUDECODE removed, so no Claude Code process is above it even when the suite runs in a
+# session (python3 -I workspace/scripts/git-flow.py session); its exit code comes back through a pipe.
+detached() { # command...
+  env -u CLAUDECODE python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' "$@"
+}
+
+# A root with the product's changelog and version, v0.1.0 on main, and qa adopted at main, all pushed.
+flow_fixture() {
+  fixture
+  mkdir -p "$R/workspace"
+  printf '0.1.0\n' >"$R/workspace/VERSION"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$R/workspace/CHANGELOG.md"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Product\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Product\n\n- the start\n' \
+    >"$R/CHANGELOG.md"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "chore(release): v0.1.0"
+  git -C "$R" tag -a v0.1.0 -m v0.1.0
+  git -C "$R" push -q origin HEAD:main HEAD:developer HEAD:qa v0.1.0
+  printf 'feature\n' >"$R/feature.txt"
+  git -C "$R" add feature.txt
+  git -C "$R" commit -q -m "feat: a feature"
+  git -C "$R" push -q origin developer
+  export CLAUDE_CODE_SESSION_ID=test-session
+  rm -rf "$R/.history"
+}
+
+# The owner's order of the session, as tests/caw-order.py records it: <kind> <target>.
+order() {
+  mkdir -p "$R/.history/merge-orders/$1"
+  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$R/.history/merge-orders/$1/test-session"
+}
+
+# Commits everything changed in a promotion or fix clone as its version commit.
+version_commit() { # clone, tag
+  git -C "$1" add -A
+  OUT="$(git -C "$1" commit -q -m "chore(release): $2" 2>&1)"
+  RC=$?
+}
+
+# BR-5 of git-flow: qa, like developer and main, never leaves a work clone in a session; outside a session (a terminal)
+# the ref locks step aside, and the terms scan still holds.
+test_flow_locks_step_aside_outside_a_session() {
+  fixture
+  git -C "$R" push -q origin main:qa
+  run open "$B"
+  commit_in a.txt one
+  local qa
+  qa="$(remote_sha qa)"
+  in_clone push -q origin HEAD:qa
+  rc_not 0
+  has "never pushes qa"
+  eq "qa unchanged in a session" "$qa" "$(remote_sha qa)"
+  OUT="$(detached git -C "$C" push -q origin HEAD:qa 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "a terminal moves qa" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha qa)"
+  printf 'acmecorp\n' >"$C/t.txt"
+  git -C "$C" add t.txt
+  git -C "$C" commit -q --no-verify -m "a term" >/dev/null 2>&1
+  OUT="$(detached git -C "$C" push -q origin HEAD:refs/heads/chore/term 2>&1)"
+  RC=$?
+  rc_not 0
+  eq "the terms scan holds outside a session" none "$(remote_sha heads/chore/term)"
+}
+
+# BR-4, BR-5: open takes the base and the start from the flow (fix-qa/ from the last version of qa, never its tip),
+# refuses a way-down name, and the commit lock holds the clone's own branch on its base.
+test_open_takes_the_base_from_the_flow() {
+  flow_fixture
+  git -C "$R" commit -q --allow-empty -m "after the version"
+  git -C "$R" push -q origin developer:qa
+  B="fix-qa/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "base" qa "$(git -C "$C" config caw.base)"
+  eq "start: the last version of qa" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD)"
+  run open "fix-qa-abc1234/login-null"
+  rc_is 2
+  has "only by the way down"
+  run open qa
+  rc_is 2
+  commit_in b.txt two
+  rc_is 0
+  git -C "$C" config caw.base developer
+  commit_in c.txt three
+  rc_not 0
+  has "refused"
+  git -C "$C" config caw.base qa
+  git -C "$C" switch -q --detach
+  commit_in d.txt four
+  rc_not 0
+  has "never on a detached HEAD"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-11, BR-14, BR-8: /caw-promote qa: the candidate prepared in a clone, published only under the owner's order, with
+# developer, qa and the annotated tag in one push, the closing check, and the order spent.
+test_promote_qa() {
+  flow_fixture
+  run promote qa --open
+  rc_is 0
+  has "version: v0.2.0-rc.1"
+  local P="$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" sha dev
+  grep -q '^## \[0.2.0-rc.1\] - ' "$P/workspace/CHANGELOG.md"; check "product changelog released as the candidate" $?
+  grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "root changelog too" $?
+  # The session's commands run in the promotion clone like in any work clone (the suite, the translations).
+  run run "$TODAY-promote-qa" -- git rev-parse HEAD
+  rc_is 0
+  has "$(remote_sha developer)"
+  run status
+  has "flow=promote-qa tag=v0.2.0-rc.1"
+  version_commit "$P" v0.2.0-rc.1
+  rc_is 0
+  eq "nothing pushed by the clone" none "$(remote_sha heads/promote-qa)"
+  sha="$(git -C "$P" rev-parse HEAD)"
+  dev="$(remote_sha developer)"
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  has "/caw-promote"
+  eq "no order: developer unchanged" "$dev" "$(remote_sha developer)"
+  order promote main
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  eq "an order for main is none for qa" none "$(remote_sha tags/v0.2.0-rc.1)"
+  order promote qa
+  printf 'x\n' >"$P/stray.txt"
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  has "not committed"
+  eq "a file not committed: developer unchanged" "$dev" "$(remote_sha developer)"
+  rm "$P/stray.txt"
+  run promote qa "$TODAY-promote-qa"
+  rc_is 0
+  has "promotion done: v0.2.0-rc.1"
+  has "closing check: passed"
+  eq "developer" "$sha" "$(remote_sha developer)"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')"
+  eq "annotated" tag "$(git -C "$REMOTE" cat-file -t v0.2.0-rc.1)"
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  has "already ended"
+  run close "$TODAY-promote-qa"
+  rc_is 0
+}
+
+# The company-terms scan of what a promotion sends: a term stops it, nothing moves.
+test_promote_stops_on_a_term() {
+  flow_fixture
+  run promote qa --open
+  local P="$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" dev
+  printf 'acmecorp\n' >>"$P/workspace/CHANGELOG.md"
+  version_commit "$P" v0.2.0-rc.1
+  dev="$(remote_sha developer)"
+  order promote qa
+  run promote qa "$TODAY-promote-qa"
+  rc_not 0
+  has "company term"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "no tag" none "$(remote_sha tags/v0.2.0-rc.1)"
+}
+
+# Promotes developer to qa as v0.2.0-rc.1 under the order (the start of the production tests).
+promote_to_qa() {
+  run promote qa --open
+  version_commit "$R/tmp/work/$TODAY-promote-qa/claude-cli-agents-workspace" v0.2.0-rc.1
+  order promote qa
+  run promote qa "$TODAY-promote-qa"
+  run close "$TODAY-promote-qa"
+}
+
+# BR-11, BR-14, BR-29: /caw-promote main: the newest candidate plus one version commit on main and qa with the final
+# tag; then the cycle close takes it down to developer, which moved since, through a way-down clone.
+test_promote_main_and_the_cycle_close() {
+  flow_fixture
+  promote_to_qa
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --ff-only origin/developer
+  printf 'later\n' >"$R/later.txt"
+  git -C "$R" add later.txt
+  git -C "$R" commit -q -m "feat: later work"
+  git -C "$R" push -q origin developer
+  run promote main --open
+  rc_is 0
+  has "version: v0.2.0"
+  local P="$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" sha D
+  eq "VERSION" 0.2.0 "$(cat "$P/workspace/VERSION")"
+  grep -q '^## \[0.2.0\] - ' "$P/workspace/CHANGELOG.md"; check "final section" $?
+  version_commit "$P" v0.2.0
+  sha="$(git -C "$P" rev-parse HEAD)"
+  order promote main
+  run promote main "$TODAY-promote-main" "$(git -C "$P" rev-parse HEAD^)"
+  rc_not 0
+  has "the commit the checks judged"
+  eq "main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  run promote main "$TODAY-promote-main" "$sha"
+  rc_is 0
+  has "promotion done: v0.2.0"
+  has "down $TODAY-promote-main"
+  eq "main" "$sha" "$(remote_sha main)"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "merged: qa"
+  D="$R/tmp/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  eq "the way-down branch on the remote" "$(git -C "$D" rev-parse HEAD)" "$(remote_sha "heads/$(git -C "$D" config caw.branch)")"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "way down: developer at"
+  has "cycle closed"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the production" $?
+  git -C "$REMOTE" merge-base --is-ancestor "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" main; check "main holds the candidate" $?
+  run down "$TODAY-promote-main"
+  rc_not 0
+  has "already ended"
+  # A second cycle close, under a new order, changes nothing.
+  order promote main
+  local before
+  before="$(remote_sha developer)"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "cycle closed"
+  eq "developer unchanged" "$before" "$(remote_sha developer)"
+}
+
+# BR-24, BR-29: a cycle close whose merge conflicts stops with the files; the session adapts them, commits (the
+# commit lock holds the way-down branch), and the same command publishes it.
+test_down_stops_on_a_conflict() {
+  flow_fixture
+  promote_to_qa
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --ff-only origin/developer
+  sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Added\n\n- later work/' "$R/workspace/CHANGELOG.md" >"$R/c.tmp"
+  mv "$R/c.tmp" "$R/workspace/CHANGELOG.md"
+  git -C "$R" commit -q -am "feat: later work"
+  git -C "$R" push -q origin developer
+  run promote main --open
+  version_commit "$R/tmp/work/$TODAY-promote-main/claude-cli-agents-workspace" v0.2.0
+  order promote main
+  run promote main "$TODAY-promote-main"
+  rc_is 0
+  run down "$TODAY-promote-main"
+  rc_is 1
+  has "conflict: workspace/CHANGELOG.md"
+  local D="$R/tmp/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  run down "$TODAY-promote-main"
+  rc_not 0
+  has "not committed"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- later work\n\n## [0.2.0] - 2026-12-05\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$D/workspace/CHANGELOG.md"
+  git -C "$D" add workspace/CHANGELOG.md
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
+  rc_is 0
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "cycle closed"
+  grep -q '^- later work$' <(git -C "$REMOTE" show developer:workspace/CHANGELOG.md); check "the newer work kept" $?
+  grep -q '^## \[0.2.0\] - ' <(git -C "$REMOTE" show developer:workspace/CHANGELOG.md); check "the final section on developer" $?
+}
+
+# BR-12, BR-23: /caw-bugfix qa: the fix from the last candidate of qa, published as the next candidate of the cycle
+# (the section renamed in place), then down to developer.
+test_bugfix_qa() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "from the candidate" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n\n- the login/' "$C/workspace/CHANGELOG.md" >"$C/c.tmp"
+  mv "$C/c.tmp" "$C/workspace/CHANGELOG.md"
+  commit_in fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "version: v0.2.0-rc.2"
+  grep -q '^## \[0.2.0-rc.2\] - ' "$C/workspace/CHANGELOG.md"; check "renamed in place" $?
+  version_commit "$C" v0.2.0-rc.2
+  order bugfix qa
+  run bugfix "$W" v0.2.0-rc.2
+  rc_is 0
+  has "published: qa at"
+  eq "the tag" "$(git -C "$C" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.2^{commit}')"
+  run down "$W"
+  rc_is 0
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor qa developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-12, BR-23, BR-24: /caw-bugfix main: the fix from the last version of main, its patch tag, the fix branch off the
+# remote, then the way down main -> qa (a fast-forward) -> developer (a way-down clone).
+test_bugfix_main_and_its_way_down() {
+  flow_fixture
+  B="fix-main/login-null"
+  W="$TODAY-login-null"
+  C="$R/tmp/work/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  eq "from the last version of main" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  commit_in fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "version: v0.1.1"
+  eq "VERSION" 0.1.1 "$(cat "$C/workspace/VERSION")"
+  version_commit "$C" v0.1.1
+  local sha
+  sha="$(git -C "$C" rev-parse HEAD)"
+  run bugfix "$W" v0.1.1
+  rc_not 0
+  has "/caw-bugfix"
+  order bugfix main
+  run bugfix "$W" v0.1.1-rc.1
+  rc_is 2
+  run bugfix "$W" v0.1.1
+  rc_is 0
+  has "published: main at"
+  eq "main" "$sha" "$(remote_sha main)"
+  eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.1.1^{commit}')"
+  eq "the fix branch left the remote" none "$(remote_sha "heads/$B")"
+  run down "$W"
+  rc_is 0
+  has "way down: qa fast-forwarded to main"
+  eq "qa" "$sha" "$(remote_sha qa)"
+  run down "$W"
+  has "way down: developer at"
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
 }
 
 test_usage() {

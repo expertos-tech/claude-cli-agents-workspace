@@ -25,6 +25,44 @@
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-language.py\"",
             "timeout": 10
+          },
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-guard.py\" session-env",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tests/caw-guard.sh\" bash",
+            "timeout": 300
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/tests/caw-guard.sh\" write",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-order.py\"",
+            "timeout": 10
           }
         ]
       }
@@ -50,7 +88,8 @@
       "Read(~/.netrc)",
       "Read(~/.docker/config.json)",
       "Read(~/.config/gh/**)",
-      "Edit(/.git/**)"
+      "Edit(/.git/**)",
+      "Edit(/.history/merge-orders/**)"
     ],
     "ask": [
       "Bash(git push *)",

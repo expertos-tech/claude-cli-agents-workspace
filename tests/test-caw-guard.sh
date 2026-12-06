@@ -1,0 +1,325 @@
+#!/usr/bin/env bash
+# Tests of the root guard of the maintenance (git-flow stage 8): tests/caw-guard.py (bash, write, facade, session-env)
+# through its hook command tests/caw-guard.sh, tests/facade/git and tests/caw-order.py, in a throwaway repository: a
+# main root holding copies of them and of the product's scripts they read (workspace/scripts/*.py, *.json), developer,
+# qa and main on a local bare remote, and a work clone under its tmp/work/. This repository is never touched, but its
+# .claude/settings.json is read. Run: bash tests/test-caw-guard.sh [--only <test>]
+# check takes the status of the test right before it on purpose: SC2319 does not apply. The tests run through a list
+# built at run time: SC2329 does not apply. The single-quoted lines are commands for the guard to read, never run:
+# SC2016 does not apply.
+# shellcheck disable=SC2016,SC2319,SC2329
+set -uo pipefail
+
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+BASE="$(cd "$(mktemp -d)" && pwd -P)"
+trap 'chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_ENV_FILE
+# Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
+export CLAUDECODE=1
+CLONE="claude-cli-agents-workspace"
+M="$BASE/main"
+C="$M/tmp/work/2026-12-05-sample/$CLONE"
+REAL_GIT="$(command -v git)"
+FAILED=0
+COUNT=0
+OUT=""
+RC=0
+CURRENT=""
+
+check() { # description, status (0 = ok)
+  if [ "$2" -ne 0 ]; then
+    FAILED=$((FAILED + 1))
+    echo "FAIL $CURRENT: $1 (rc=$RC out=[$OUT])"
+  fi
+}
+has() { printf '%s' "$OUT" | grep -qF -- "$1"; check "missing [$1]" $?; }
+hasnt() { ! printf '%s' "$OUT" | grep -qF -- "$1"; check "unexpected [$1]" $?; }
+rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
+
+# A command of a terminal outside Claude Code: a grandchild whose parent has exited (a double fork), CLAUDECODE
+# removed, so no Claude Code process is above it; its exit code comes back through a pipe.
+detached() { # command...
+  env -u CLAUDECODE python3 -I -c '
+import os, subprocess, sys, time
+read, write = os.pipe()
+middle = os.fork()
+if middle == 0:
+    os.close(read)
+    parent = os.getpid()
+    if os.fork() == 0:
+        while os.getppid() == parent:
+            time.sleep(0.005)
+        code = subprocess.call(sys.argv[1:])
+        os.write(write, str(code).encode())
+    os._exit(0)
+os.close(write)
+os.waitpid(middle, 0)
+answer = b""
+while True:
+    chunk = os.read(read, 16)
+    if not chunk:
+        break
+    answer += chunk
+sys.exit(int(answer) if answer else 1)
+' "$@"
+}
+
+# The main root, its remote and one work clone, built once: the tests only read them, or undo what they change.
+fixture() {
+  local remote="$BASE/remote.git"
+  mkdir -p "$M/tests/facade" "$M/workspace/scripts"
+  cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
+  cp "$HERE/facade/git" "$M/tests/facade/git"
+  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$M/workspace/scripts/"
+  printf 'tmp/\n.history/\n__pycache__/\n' >"$M/.gitignore"
+  git init -q -b developer "$M"
+  git -C "$M" add -A
+  git -C "$M" commit -q -m "chore: start"
+  git init -q --bare "$remote"
+  git -C "$M" remote add origin "$remote"
+  git -C "$M" push -q origin developer developer:qa developer:main
+  git -C "$M" fetch -q origin
+  git clone -q -b developer "$remote" "$C"
+  git -C "$C" switch -q -c feat/sample origin/developer
+  git -C "$C" config caw.branch feat/sample
+  git -C "$C" config caw.base developer
+}
+
+# Runs the bash hook on a command line from a folder: OUT is its decision JSON, or nothing.
+bash_hook() { # cwd, command line
+  OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[2]}, "cwd": sys.argv[1]}))' "$1" "$2" |
+    bash "$M/tests/caw-guard.sh" bash 2>&1)"
+  RC=$?
+}
+denied() { bash_hook "$1" "$2"; rc_is 0; has '"permissionDecision": "deny"'; }
+asked() { bash_hook "$1" "$2"; rc_is 0; has '"permissionDecision": "ask"'; }
+silent() { bash_hook "$1" "$2"; rc_is 0; [ -z "$OUT" ]; check "silent on [$2]" $?; }
+
+# Runs the write hook on a path.
+write_hook() { # path
+  OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1]}}))' "$1" |
+    bash "$M/tests/caw-guard.sh" write 2>&1)"
+  RC=$?
+}
+
+# Runs git through the facade, first on PATH.
+facade() { # git arguments...
+  OUT="$(PATH="$M/tests/facade:$PATH" git "$@" 2>&1)"
+  RC=$?
+}
+
+# git-flow BR-5, BR-6: in a work clone, a session never moves a permanent branch or a tag, never skips the hooks, and
+# never writes the clone's own settings; its ordinary work passes, for the permission mode to decide.
+test_bash_in_a_clone() {
+  denied "$C" 'git push origin HEAD:developer'
+  has "developer"
+  denied "$C" 'git push origin HEAD:qa'
+  denied "$C" 'git push origin HEAD:main'
+  denied "$C" 'git tag v9.9.9'
+  denied "$C" 'git commit --no-verify -m x'
+  denied "$C" 'git config caw.base qa'
+  has "tests/caw-work.sh"
+  denied "$M" "git -C $C push origin HEAD:qa"
+  silent "$C" 'git commit -m "feat: x"'
+  silent "$C" 'git status --short'
+  silent "$C" 'git push origin HEAD:refs/heads/feat/sample'
+  asked "$C" 'git -c alias.st=push st origin HEAD:qa'
+}
+
+# git-flow BR-6, A-12: at the root, developer moves (/caw-merge, the start commit of a request); qa, main and the tags
+# only by the scripts of /caw-promote and /caw-bugfix, which the denial names.
+test_bash_at_the_root() {
+  silent "$M" 'git push origin developer'
+  silent "$M" 'git merge --ff-only feat/sample'
+  denied "$M" 'git push origin developer:qa'
+  has "/caw-promote"
+  hasnt "/promote "
+  denied "$M" 'git push origin HEAD:main'
+  denied "$M" 'git branch -f main HEAD'
+  denied "$M" 'git tag -a v0.2.0 -m v0.2.0'
+  denied "$M" 'git push --no-verify origin developer'
+  silent "$M" 'git log --oneline -3'
+}
+
+# The owner's orders and the session's identity: never written, run or changed by a line of the session.
+test_bash_orders_and_session() {
+  denied "$M" 'python3 tests/caw-order.py'
+  has "/caw-bugfix"
+  denied "$M" "mkdir -p .history/merge-orders/promote && echo order >> .history/merge-orders/promote/s1"
+  denied "$C" "echo order > $M/.history/merge-orders/promote/s1"
+  denied "$M" 'export CLAUDECODE='
+  denied "$M" 'CLAUDE_CODE_SESSION_ID=other bash tests/caw-work.sh promote qa x'
+  denied "$C" 'rm .git/hooks/pre-push'
+  silent "$M" 'ls -la'
+}
+
+# The write hook: never a path inside a .git folder, nor the orders of the main root (from a clone too).
+test_write() {
+  write_hook "$M/.git/config"
+  has '"deny"'
+  write_hook "$C/.git/hooks/pre-push"
+  has '"deny"'
+  write_hook "$M/.history/merge-orders/promote/s1"
+  has '"deny"'
+  has "caw-promote"
+  write_hook "$M/README.md"
+  rc_is 0
+  [ -z "$OUT" ]; check "silent on a file of the root" $?
+  write_hook "$C/README.md"
+  [ -z "$OUT" ]; check "silent on a file of a clone" $?
+}
+
+# git-flow BR-5, BR-6: the facade holds the locks at run time, in a session, in a work clone only; outside a session
+# (a terminal) it steps aside; the real git runs otherwise.
+test_facade() {
+  local head
+  head="$(git -C "$C" rev-parse HEAD)"
+  facade -C "$C" branch -f developer HEAD
+  [ "$RC" -ne 0 ]; check "a permanent branch refused" $?
+  has "git: refused:"
+  facade -C "$C" tag v9.9.9
+  [ "$RC" -ne 0 ]; check "a tag refused" $?
+  [ -z "$(git -C "$C" tag --list v9.9.9)" ]; check "no tag made" $?
+  facade -C "$C" status --short
+  rc_is 0
+  facade -C "$C" -c core.hooksPath=/dev/null commit --allow-empty -m x
+  [ "$RC" -ne 0 ]; check "hooks taken away refused" $?
+  [ "$(git -C "$C" rev-parse HEAD)" = "$head" ]; check "nothing committed" $?
+  # The throwaway repository of tests/test-install.sh, inside the clone's own tmp/: any branch passes the facade.
+  git init -q --bare "$C/tmp/scratch.git"
+  facade -C "$C" push -q "$C/tmp/scratch.git" HEAD:refs/heads/main
+  rc_is 0
+  [ "$(git -C "$C/tmp/scratch.git" rev-parse main)" = "$head" ]; check "main of the scratch repository" $?
+  git init -q --bare "$BASE/elsewhere.git"
+  facade -C "$C" push -q "$BASE/elsewhere.git" HEAD:refs/heads/main
+  [ "$RC" -ne 0 ]; check "a path outside the clone's tmp/ is judged" $?
+  facade -C "$C" -c core.hooksPath=/dev/null push -q "$C/tmp/scratch.git" HEAD:refs/heads/x
+  [ "$RC" -ne 0 ]; check "the hooks still held toward scratch" $?
+  rm -rf "$C/tmp"
+  facade -C "$M" branch -f qa HEAD
+  rc_is 0
+  git -C "$M" branch -q -D qa
+  facade --version
+  rc_is 0
+  has "git version"
+  OUT="$(PATH="$M/tests/facade:$PATH" detached git -C "$C" tag v9.9.8 2>&1)"
+  RC=$?
+  rc_is 0
+  [ -n "$(git -C "$C" tag --list v9.9.8)" ]; check "a terminal makes a tag" $?
+  git -C "$C" tag -d v9.9.8 >/dev/null
+  OUT="$(PATH="$M/tests/facade:$PATH" command -v git)"
+  [ "$OUT" = "$M/tests/facade/git" ]; check "the facade first on PATH" $?
+  [ "$REAL_GIT" != "$OUT" ]; check "the real git elsewhere" $?
+}
+
+# The SessionStart hook puts tests/facade first on PATH, once per CLAUDE_ENV_FILE; no file: nothing.
+test_session_env() {
+  local env_file="$BASE/env.sh"
+  rm -f "$env_file"
+  OUT="$(echo '{}' | env -u CLAUDE_ENV_FILE python3 -I -B "$M/tests/caw-guard.py" session-env 2>&1)"
+  RC=$?
+  rc_is 0
+  [ ! -e "$env_file" ]; check "no file named: nothing written" $?
+  echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env
+  echo '{}' | CLAUDE_ENV_FILE="$env_file" python3 -I -B "$M/tests/caw-guard.py" session-env
+  [ "$(grep -c 'export PATH=' "$env_file")" = 1 ]; check "one PATH line" $?
+  OUT="$(PATH=/usr/bin:/bin bash -c ". '$env_file'; . '$env_file'; printf '%s' \"\$PATH\"")"
+  [ "$OUT" = "$M/tests/facade:/usr/bin:/bin" ]; check "first on PATH, once" $?
+}
+
+# The orders: the owner's /caw-promote and /caw-bugfix recorded with their target, in the main root even for a
+# session started in a clone; anything else, and a session id that is no file name, records nothing.
+test_orders() {
+  local orders="$M/.history/merge-orders"
+  rm -rf "$orders"
+  echo '{"session_id": "s-1", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  grep -qP '^order\t[0-9TZ:-]+\tqa$' "$orders/promote/s-1"; check "promote qa recorded" $?
+  echo '{"session_id": "s-1", "prompt": "/caw-bugfix main the login"}' | python3 -I -B "$M/tests/caw-order.py"
+  grep -qP '\tmain$' "$orders/bugfix/s-1"; check "bugfix main recorded" $?
+  echo '{"session_id": "s-1", "prompt": "please run /promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ "$(wc -l <"$orders/promote/s-1")" = 1 ]; check "the product's /promote is no order here" $?
+  echo '{"session_id": "../x", "prompt": "/caw-promote qa"}' | python3 -I -B "$M/tests/caw-order.py"
+  [ ! -e "$M/.history/x" ] && [ ! -e "$orders/x" ]; check "no path out of the session id" $?
+  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-order.py" 2>&1)"
+  RC=$?
+  rc_is 0
+  mkdir -p "$C/tests"
+  cp "$M/tests/caw-order.py" "$M/tests/caw-guard.py" "$C/tests/"
+  mkdir -p "$C/workspace/scripts"
+  cp "$M"/workspace/scripts/*.py "$M"/workspace/scripts/*.json "$C/workspace/scripts/"
+  echo '{"session_id": "s-2", "prompt": "/caw-promote main"}' | python3 -I -B "$C/tests/caw-order.py"
+  grep -qP '\tmain$' "$orders/promote/s-2"; check "a clone's session records in the main root" $?
+  [ ! -e "$C/.history" ]; check "nothing in the clone" $?
+  git -C "$C" checkout -q -- . 2>/dev/null
+  git -C "$C" clean -qfdx tests workspace
+}
+
+# This repository's .claude/settings.json (read only) registers the guard: Bash and the writes through
+# tests/caw-guard.sh, the facade at every session start, the orders at every prompt, and denies an edit of the orders.
+test_settings_register_the_guard() {
+  OUT="$(python3 -I -B -c '
+import json, sys
+settings = json.load(open(sys.argv[1], encoding="utf-8"))
+hooks = settings["hooks"]
+def commands(event, matcher=None):
+    return [h["command"] for e in hooks.get(event, []) if matcher is None or e.get("matcher") == matcher for h in e["hooks"]]
+root = "\"$CLAUDE_PROJECT_DIR/tests/"
+need = [
+    ("PreToolUse", "Bash", "bash " + root + "caw-guard.sh\" bash"),
+    ("PreToolUse", "Write|Edit|NotebookEdit", "bash " + root + "caw-guard.sh\" write"),
+    ("SessionStart", "startup|resume|clear|compact", "python3 -I -B " + root + "caw-guard.py\" session-env"),
+    ("UserPromptSubmit", None, "python3 -I -B " + root + "caw-order.py\""),
+]
+for event, matcher, command in need:
+    if command not in commands(event, matcher):
+        print("missing: " + event + " " + command)
+if "Edit(/.history/merge-orders/**)" not in settings["permissions"]["deny"]:
+    print("missing: the deny of the orders")
+' "$HERE/../.claude/settings.json" 2>&1)"
+  RC=$?
+  rc_is 0
+  [ -z "$OUT" ]; check "the settings register the guard" $?
+}
+
+test_usage() {
+  OUT="$(python3 -I -B "$M/tests/caw-guard.py" --help 2>&1)"
+  RC=$?
+  rc_is 0
+  has "Usage: python3 -I -B tests/caw-guard.py bash|write"
+  OUT="$(python3 -I -B "$M/tests/caw-guard.py" nope 2>&1)"
+  RC=$?
+  rc_is 2
+  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-guard.py" bash 2>&1)"
+  RC=$?
+  rc_is 2
+  # The hook command never passes in silence what it cannot judge: it asks.
+  OUT="$(echo 'not json' | bash "$M/tests/caw-guard.sh" bash 2>&1)"
+  RC=$?
+  rc_is 0
+  has '"permissionDecision":"ask"'
+  OUT="$(echo '{}' | bash "$M/tests/caw-guard.sh" write 2>&1)"
+  has '"permissionDecision":"ask"'
+  OUT="$(bash "$M/tests/caw-guard.sh" nope 2>&1)"
+  RC=$?
+  rc_is 2
+  OUT="$(python3 -I -B "$M/tests/caw-order.py" --help 2>&1)"
+  RC=$?
+  rc_is 0
+}
+
+fixture
+only=""
+if [ "${1:-}" = "--only" ]; then
+  [ $# -ge 2 ] || { echo "error: --only needs a test name" >&2; exit 2; }
+  only="$2"
+fi
+tests="$(declare -F | awk '{print $3}' | grep '^test_')"
+[ -z "$only" ] || tests="$only"
+for t in $tests; do
+  CURRENT="$t"
+  "$t"
+  COUNT=$((COUNT + 1))
+done
+if [ "$FAILED" -eq 0 ]; then echo "ok: $COUNT tests"; else echo "failed: $FAILED checks"; exit 1; fi
