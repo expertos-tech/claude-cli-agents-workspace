@@ -12,9 +12,8 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 
 | # | Plan | Criticality | Summary |
 | --- | --- | --- | --- |
-| 1 | `index-json.md` | medium | An `index.json` per collection folder as the one source (requests, plans, archive), written only by a product script, no file index in any `.md`; request status and folder `to-do`, `doing`, `dev`, `qa`, `main`; plans `planning`, `promoted`; transition commits on the source branch (start, put back, drop, archive, before each promotion); structured three-way merge of the index; `maintainers/archive/` and `/archive`; `/new-request --status` lists, `/request --status` summarizes the running session; `--drop`; its request written only after `git-flow` is on `developer` |
-| 2 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
-| 3 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
+| 1 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
+| 2 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
 
 ## Other plans
 
@@ -40,5 +39,6 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | `test-the-difference.md` | The developer flow (compile and unit tests while implementing, one proof of the difference at the end), the release proven by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers in the maintenance | `requests/test-the-difference.md` |
 | `terms-list.md` | The company-terms list of the maintainer machine, the commit e-mail, a visible SKIP when there is none | none: option A (as today) decided |
 | `git-flow.md` | The git flow `developer → qa → main` here and in the product: one source of truth with facade, guard and hooks, the branch type from its name, `/merge` with no parameter, `/promote`, `/bugfix`, the chain down, release candidates, dependencies and artifacts, the cycle close | `requests/git-flow.md` |
+| `index-json.md` | An `index.json` per collection folder as the one source of requests, plans and the archive, written only by a product script; status folders `to-do`, `doing`, `dev`, `qa`, `main`; transition commits for start, put back, drop and archive, the promotions' moves in their version commit; structured merge of the index; `--status`, `--drop`, `/archive` | `requests/index-json-part-1.md` to `requests/index-json-part-5.md` |
 
 The order in which they run is in `maintainers/requests/README.md`.
