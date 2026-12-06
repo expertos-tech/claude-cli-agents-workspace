@@ -91,6 +91,24 @@ rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
 eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
 file_has() { grep -qF -- "$2" "$1"; check "$1 has [$2]" $?; }
 
+# Checks one field of a request's entry in the index of custom/ (scripts/index.py show): name, field, value (a text as
+# it is, anything else as JSON: true, false, a list).
+index_field() {
+  local got
+  local read='import json, sys; v = json.load(sys.stdin)["item"].get(sys.argv[1])
+print(v if isinstance(v, str) else json.dumps(v))'
+  got="$(cd "$W" && python3 -I -B scripts/index.py --root custom show "request:$1" --json 2>&1 |
+    python3 -I -c "$read" "$2" 2>&1)"
+  eq "index $1 $2" "$3" "$got"
+}
+
+# Checks that the index of custom/ passes its check (scripts/index.py check).
+index_ok() {
+  local got
+  got="$(cd "$W" && python3 -I -B scripts/index.py --root custom check 2>&1)"
+  eq "index check" "OK" "$got"
+}
+
 # Runs the script from the workspace root.
 imp() {
   OUT="$(cd "$W" && timeout 120 python3 -I -B scripts/workspace-import.py "$@" 2>&1)"
@@ -117,7 +135,7 @@ workspace() {
   W="$BASE/ws.$CURRENT"
   mkdir -p "$W/scripts/lib" "$W/projects" "$W/tmp" "$W/custom" "$W/tools/observability/src"
   cp "$SCRIPTS/workspace-import.py" "$SCRIPTS/prompt-log.py" "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" \
-    "$SCRIPTS/custom-repos.sh" "$W/scripts/"
+    "$SCRIPTS/custom-repos.sh" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$W/scripts/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$W/scripts/lib/"
   cat >"$W/scripts/validate.sh" <<'STUB'
 #!/usr/bin/env bash

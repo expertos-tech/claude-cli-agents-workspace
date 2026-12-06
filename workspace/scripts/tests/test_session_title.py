@@ -25,7 +25,35 @@ RENAME_PATH = Path(__file__).resolve().parent.parent / 'session-rename.py'
 RENAME_SPEC = importlib.util.spec_from_file_location('session_rename_for_title', RENAME_PATH)
 rename = importlib.util.module_from_spec(RENAME_SPEC)
 RENAME_SPEC.loader.exec_module(rename)
-REQUEST = '# Login\n\n**Project:** billing-api\n\n**Session:** rq-login-sso | rq-sso-login\n\ntext\n'
+REQUEST = '# Login\n\n**Session:** rq-login-sso | rq-sso-login\n\ntext\n'
+INDEX_PATH = Path(__file__).resolve().parent.parent / 'index.py'
+# The real subprocess.run, for the index of a test that fakes it (ProjectWarningTests).
+REAL_RUN = subprocess.run
+# The statuses of a request in the order the flow moves it.
+FLOW = ('to-do', 'doing', 'dev', 'qa', 'main')
+
+
+def index(root, *argv):
+    """Runs scripts/index.py on custom/ of a throwaway workspace; returns its output, failing the test on an error."""
+    command = ['python3', '-I', '-B', str(INDEX_PATH), '--root', os.path.join(root, 'custom'), *argv]
+    done = REAL_RUN(command, capture_output=True, text=True, check=False)
+    if done.returncode != 0:
+        raise AssertionError(f'index.py {" ".join(argv)}: {done.stderr}')
+    return done.stdout
+
+
+def indexed(root, name, text, status='to-do', **fields):
+    """Writes a request in custom/requests/to-do/, adds it to the index with the script (ready, with its fields) and
+    moves it along the flow to its status; returns its path from the root."""
+    path = os.path.join(root, 'custom', 'requests', 'to-do', f'{name}.md')
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'w', encoding='utf-8') as handle:
+        handle.write(text)
+    pairs = [f'{key}={value}' for key, value in fields.items()]
+    index(root, 'add', 'request', name, f'summary={name}', 'ready=true', *pairs)
+    for step in FLOW[1 : FLOW.index(status) + 1]:
+        index(root, 'move', name, step)
+    return f'custom/requests/{status}/{name}.md'
 
 
 class SessionTitleTests(unittest.TestCase):
@@ -224,7 +252,7 @@ class SessionTitleTests(unittest.TestCase):
     def test_request_names_the_session_with_the_first_free_suggestion(self):
         """AC-3, BR-2: the first suggestion of the session line, the second when a running session holds the first;
         both held: no rename, and the model is told to ask for a new name."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         output = self.fire('s1', '/request a.md')['hookSpecificOutput']
         self.assertEqual(output['sessionTitle'], 'rq-login-sso')
         self.assertIn('this session is now named rq-login-sso', output['additionalContext'])
@@ -252,7 +280,7 @@ class SessionTitleTests(unittest.TestCase):
     def test_a_name_given_when_both_suggestions_are_held_follows_the_request_to_its_merge(self):
         """AC-3, AC-5, BR-2, BR-3: both suggestions held, the person names the session (text); its done and a closed
         --request from any session take the words of that name, never the request's session line."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.session('x', 'rq-login-sso')
         self.session('y', 'rq-sso-login')
         self.assertEqual(self.name('s3', source='startup'), 'ai-workspace-01')
@@ -266,14 +294,14 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.rename_as('s3', 'done'), 0)
         self.assertEqual(self.name('s3', 'thanks', session_title='rq-login-v2'), 'rq-done-login-v2')
         self.session('s3', 'rq-done-login-v2')
-        self.assertEqual(rename.request_life(self.root, 'custom/requests/a.md'), ('rq', 'login-v2'))
+        self.assertEqual(rename.request_life(self.root, 'custom/requests/to-do/a.md'), ('rq', 'login-v2'))
         self.assertEqual(self.rename_as('merger', 'closed', '--request', 'a.md'), 0)
         self.assertEqual(self.state('merger')['wanted'], 'rq-closed-login-v2')
 
     def test_request_in_the_expanded_form_names_the_session(self):
         """W-4: /request as Claude Code may pass it (<command-name>/request</command-name> first, the file in
         <command-args>) names the session as the typed form does."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.write('tmp/request.md', '# Scratch\n')
         expanded = '<command-message>request</command-message>\n<command-name>/request</command-name>\n'
         self.assertEqual(self.name('s1', expanded + '<command-args>a.md</command-args>'), 'rq-login-sso')
@@ -303,7 +331,7 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIsNone(title.slash_command('/mergex', 'merge'))
 
     def test_a_session_that_already_has_a_suggestion_keeps_it(self):
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.known('s1', 'rq-sso-login')
         self.assertIsNone(self.name('s1', '/request a.md', session_title='rq-sso-login'))
         self.assertIsNone(self.name('s1', '/request a.md'))
@@ -313,8 +341,8 @@ class SessionTitleTests(unittest.TestCase):
 
     def test_a_request_without_the_session_line_takes_its_words_from_its_file_name(self):
         """BR-8: the first two words of the file name, then the first three, the date left out."""
-        self.write('custom/requests/2026-11-20-add-login-sso.md', '# Add login\n\n**Project:** billing-api\n')
-        self.write('custom/requests/doing/fix.md', '# Fix\n')
+        indexed(self.root, '2026-11-20-add-login-sso', '# Add login\n')
+        indexed(self.root, 'fix', '# Fix\n', status='doing')
         self.write('tmp/request.md', '# Scratch\n')
         self.assertEqual(self.name('s1', '/request 2026-11-20-add-login-sso.md'), 'rq-add-login')
         self.session('s1', 'rq-add-login')
@@ -323,20 +351,97 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.name('s4', '/request'), 'rq-request')
 
     def test_where_the_request_file_is_read_from(self):
-        self.write('custom/requests/doing/r.md', '**Session:** rq-in-progress | rq-progress-one\n')
-        self.assertEqual(self.name(None, '/request r.md'), 'rq-in-progress')
-        self.write('custom/requests/r.md', '**Session:** rq-pending-one | rq-pending-two\n')
+        """BR-9 of index-json-part-2: a bare name, with or without .md, is the file the index gives, in any status of
+        the flow; a path from the root and tmp/request.md as before; a file the index does not hold is never found by
+        trying folders."""
+        self.write('custom/requests/r.md', '**Session:** rq-loose-one | rq-loose-two\n')
+        self.write('custom/requests/loose.md', '**Session:** rq-loose-one | rq-loose-two\n')
+        self.write('custom/requests/doing/loose.md', '**Session:** rq-loose-one | rq-loose-two\n')
+        self.known('me', 'ai-workspace-02')
+        self.assertIsNone(self.name('me', '/request r.md'), 'no index: no request')
+        self.assertIsNone(self.name('me', '/request loose.md'), 'no index: no request')
+        indexed(self.root, 'r', '**Session:** rq-pending-one | rq-pending-two\n')
         self.assertEqual(self.name(None, '/request r.md'), 'rq-pending-one')
+        self.assertEqual(self.name(None, '/request r'), 'rq-pending-one')
+        index(self.root, 'move', 'r', 'doing')
+        self.assertEqual(self.name(None, '/request r.md'), 'rq-pending-one')
+        for status in ('dev', 'qa', 'main'):
+            indexed(self.root, f'in-{status}', f'**Session:** rq-in-{status} | rq-two\n', status=status)
+            self.assertEqual(self.name(None, f'/request in-{status}'), f'rq-in-{status}')
         self.write('docs/req.md', '**Session:** `rq-by-path` | `rq-path-two`\n')
         self.assertEqual(self.name(None, '/request docs/req.md'), 'rq-by-path')
-        self.write('custom/requests/qa/billing-api/a.md', '**Session:** rq-in-qa | rq-qa-two\n')
-        self.assertEqual(self.name(None, '/request custom/requests/qa/billing-api/a.md'), 'rq-in-qa')
-        self.known('me', 'ai-workspace-02')
-        for prompt in ('/request missing.md', '/request ../outside.md', '/request /etc/passwd'):
+        self.assertEqual(self.name(None, '/request custom/requests/qa/in-qa.md'), 'rq-in-qa')
+        self.write('tmp/request.md', '**Session:** rq-scratch | rq-scratch-two\n')
+        self.assertEqual(self.name(None, '/request'), 'rq-scratch')
+        for prompt in ('/request missing.md', '/request ../outside.md', '/request /etc/passwd', '/request --status',
+                       '/request loose.md'):  # fmt: skip
             self.assertIsNone(self.name('me', prompt), prompt)
 
+    def test_a_request_the_index_does_not_give_names_nothing_and_never_fails(self):
+        """BR-9 of index-json-part-2: a plan of that name, a dropped request, a broken index, a script that fails or
+        passes its deadline: no request, no error, the prompt goes on; a name that is no index name never runs it."""
+        self.known('me', 'ai-workspace-02')
+        os.makedirs(os.path.join(self.root, 'custom', 'plans', 'planning'))
+        self.write('custom/plans/planning/p.md', '**Session:** rq-plan-one | rq-plan-two\n')
+        index(self.root, 'add', 'plan', 'p', 'summary=p')
+        indexed(self.root, 'gone', '**Session:** rq-gone-one | rq-gone-two\n')
+        index(self.root, 'drop', 'gone')
+        indexed(self.root, 'a', REQUEST)
+        for prompt in ('/request p.md', '/request gone.md'):
+            self.assertIsNone(self.name('me', prompt), prompt)
+        with mock.patch.object(rename.subprocess, 'run', side_effect=subprocess.TimeoutExpired('python3', 3)):
+            self.assertIsNone(self.name('me', '/request a.md'))
+        with mock.patch.object(rename.subprocess, 'run', side_effect=OSError('no python')):
+            self.assertIsNone(self.name('me', '/request a.md'))
+        with mock.patch.object(rename.subprocess, 'run') as run:
+            run.return_value = subprocess.CompletedProcess([], 0, '{"item": {"status": "to-do", "path": "../x"}}', '')
+            self.assertIsNone(self.name('me', '/request a.md'))
+            run.return_value = subprocess.CompletedProcess([], 0, 'not json', '')
+            self.assertIsNone(self.name('me', '/request a.md'))
+            run.reset_mock()
+            for prompt in ('/request -x', '/request .hidden', '/request --root=/etc'):
+                self.assertIsNone(self.name('me', prompt), prompt)
+            run.assert_not_called()
+        self.write('custom/requests/index.json', '{broken')
+        self.assertIsNone(self.name('me', '/request a.md'))
+        output = title.hook_output({'prompt': '/request a.md', 'session_id': 'me'}, self.root)
+        self.assertIsNone(output)
+
+    def test_a_running_request_is_found_through_the_index_script(self):
+        """AC-7 of index-json-part-2: given a request in doing, the hook, run as Claude Code runs it, names the session
+        after it through scripts/index.py (show request:<name>), and the rename of its merge finds it the same way."""
+        indexed(self.root, '2026-12-01-billing-export', '# Export\n\n**Session:** rq-billing-export | rq-export\n',
+                status='doing', focus='billing-api')  # fmt: skip
+        calls = []
+
+        def spy(argv, **kwargs):
+            """Records each command and runs it."""
+            calls.append(argv)
+            return REAL_RUN(argv, **kwargs)
+
+        with mock.patch.object(rename.subprocess, 'run', side_effect=spy):
+            self.assertEqual(self.name('s1', '/request 2026-12-01-billing-export'), 'rq-billing-export')
+        shows = [argv for argv in calls if str(INDEX_PATH) in argv]
+        self.assertEqual(shows[0][-3:], ['show', 'request:2026-12-01-billing-export', '--json'])
+        self.assertEqual(shows[0][1:3], ['-I', '-B'])
+        self.assertEqual(self.state('s1')['request'], '2026-12-01-billing-export.md')
+        prompt = json.dumps({'prompt': '/request 2026-12-01-billing-export.md', 'session_id': 's2'})
+        done = subprocess.run(
+            ['python3', '-I', '-B', str(MODULE_PATH), self.root],
+            input=prompt,
+            capture_output=True,
+            text=True,
+            env={**os.environ, 'CLAUDE_CONFIG_DIR': self.config},
+            check=False,
+        )
+        # s1 holds the first suggestion: the hook, as a process of its own, gives the second.
+        self.assertEqual(json.loads(done.stdout)['hookSpecificOutput']['sessionTitle'], 'rq-export')
+        self.assertEqual(self.rename_as('merger', 'closed', '--request', '2026-12-01-billing-export'), 0)
+        # The words the newest /request of it used (s2's).
+        self.assertEqual(self.state('merger')['wanted'], 'rq-closed-export')
+
     def test_other_prompts_are_left_alone(self):
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.known('me', 'ai-workspace-02')
         for prompt in (
             '',
@@ -412,7 +517,7 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.state('s1'), {**self.state('s1'), 'kind': 'fix', 'words': 'login-fails'})
         self.session('s1', 'fix-login-fails')
         self.assertEqual(self.name('s2', '/bugfix qa the login fails on Safari'), 'fix-login-fails-safari')
-        self.write('custom/requests/2026-11-20-login.md', REQUEST)
+        indexed(self.root, '2026-11-20-login', REQUEST)
         self.assertEqual(self.name('s3', '/bugfix main see 2026-11-20-login.md please'), 'fix-login-sso')
         self.assertEqual(self.state('s3')['request'], '2026-11-20-login.md')
         self.assertEqual(self.name('s4', expanded), 'fix-total-loses')
@@ -425,7 +530,7 @@ class SessionTitleTests(unittest.TestCase):
 
     def test_the_rename_is_applied_at_the_next_firing_and_told_to_the_model(self):
         """AC-4, BR-3, BR-9: the rename records the wanted name; the next prompt applies it, once."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.assertEqual(self.name('s1', '/request a.md'), 'rq-login-sso')
         state = self.state('s1')
         self.assertEqual(self.want('s1', rename.end_name('done', state['kind'], state['words']))[0], 'ok')
@@ -436,7 +541,7 @@ class SessionTitleTests(unittest.TestCase):
 
     def test_a_rename_title_is_overwritten_by_the_rename_at_the_board(self):
         """AC-8, BR-6: a /rename title during a request is left alone until the next rename of the workspace."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.assertEqual(self.name('s1', '/request a.md'), 'rq-login-sso')
         self.assertIsNone(self.name('s1', 'go on', session_title='my own title'))
         self.want('s1', 'rq-done-login-sso', {'kind': 'rq', 'words': 'login-sso'})
@@ -472,7 +577,7 @@ class SessionTitleTests(unittest.TestCase):
     def test_a_session_renamed_to_another_topic_leaves_its_request(self):
         """W-3: /request a.md, then a name of another topic: a /merge of a.md from another session gives a.md's
         words, never the other topic."""
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         self.assertEqual(self.name('s1', '/request a.md'), 'rq-login-sso')
         self.session('s1', 'rq-login-sso')
         self.assertEqual(self.rename_as('s1', 'text', 'other topic'), 0)
@@ -561,7 +666,7 @@ class SessionTitleTests(unittest.TestCase):
         return out.getvalue()
 
     def test_main_prints_the_output_and_never_fails(self):
-        self.write('custom/requests/a.md', REQUEST)
+        indexed(self.root, 'a', REQUEST)
         printed = self.run_main(json.dumps({'prompt': '/request a.md'}), ['x', self.root])
         self.assertEqual(json.loads(printed)['hookSpecificOutput']['sessionTitle'], 'rq-login-sso')
         start = json.dumps({'hook_event_name': 'SessionStart', 'source': 'startup', 'session_id': 's1'})
@@ -813,7 +918,9 @@ class ProjectWarningTests(unittest.TestCase):
         self.tmp.cleanup()
 
     def fake_run(self, argv, **kwargs):
-        """Answers like the state script: one porcelain line per known target."""
+        """Answers like the state script: one porcelain line per known target; the index script runs for real."""
+        if str(INDEX_PATH) in argv:
+            return REAL_RUN(argv, **kwargs)
         self.calls.append((argv, kwargs))
         targets = argv[argv.index('--') + 1 :]
         out = ''.join(self.rows[t] + '\n' for t in targets if t in self.rows)
@@ -879,8 +986,10 @@ class ProjectWarningTests(unittest.TestCase):
         self.rows['custom/pocs/cache-test'] = porcelain('poc', 'custom/pocs/cache-test', 'none')
         self.repo('ledger-app', 'none')
         self.assertIn('/normalize-projects custom/pocs/cache-test', self.warning('see custom/pocs/cache-test'))
-        self.write('custom/requests/a.md', '# A\n\n**Project:** ledger-app\n')
+        indexed(self.root, 'a', '# A\n', focus='ledger-app')
         self.assertIn('`/normalize-projects ledger-app`', self.warning('/request a.md'))
+        indexed(self.root, 'b', '# B\n\n**Project:** ledger-app\n')
+        self.assertIn('`/normalize-projects ledger-app`', self.warning('/request b'))
         expanded = '<command-name>/request</command-name>\n<command-args>a.md</command-args>'
         self.assertIn('`/normalize-projects ledger-app`', self.warning(expanded))
         self.assertIn('`/normalize-projects ledger-app`', self.warning('**Project:** `ledger-app`'))
@@ -922,7 +1031,8 @@ class ProjectWarningTests(unittest.TestCase):
 
     def test_the_hook_output_joins_the_title_and_the_warning(self):
         self.repo('ledger-app', 'none')
-        self.write('custom/requests/a.md', '**Project:** ledger-app\n\n**Session:** rq-ledger-login | rq-login\n')
+        text = '**Session:** rq-ledger-login | rq-login\n'
+        indexed(self.root, 'a', text, status='doing', focus='projects/ledger-app')
         with mock.patch.dict(os.environ, {'CLAUDE_CONFIG_DIR': os.path.join(self.root, 'cfg')}):
             os.makedirs(os.path.join(self.root, 'cfg', 'sessions'))
             output = title.hook_output({'prompt': '/request a.md', 'session_id': 's1'}, self.root)

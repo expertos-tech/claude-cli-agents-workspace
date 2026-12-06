@@ -18,7 +18,10 @@ MODULE_PATH = Path(__file__).resolve().parent.parent / 'session-rename.py'
 SPEC = importlib.util.spec_from_file_location('session_rename', MODULE_PATH)
 rename = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rename)
-REQUEST = '# Login\n\n**Project:** billing-api\n\n**Session:** rq-login-sso | rq-sso-login\n'
+REQUEST = '# Login\n\n**Session:** rq-login-sso | rq-sso-login\n'
+INDEX_PATH = Path(__file__).resolve().parent.parent / 'index.py'
+# The statuses of a request in the order the flow moves it.
+FLOW = ('to-do', 'doing', 'dev', 'qa', 'main')
 
 
 class SessionRenameTests(unittest.TestCase):
@@ -56,6 +59,21 @@ class SessionRenameTests(unittest.TestCase):
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
+
+    def index(self, *argv):
+        """Runs scripts/index.py on custom/ of the throwaway workspace, failing the test on an error."""
+        command = ['python3', '-I', '-B', str(INDEX_PATH), '--root', os.path.join(self.root, 'custom'), *argv]
+        done = subprocess.run(command, capture_output=True, text=True, check=False)
+        self.assertEqual(done.returncode, 0, done.stderr)
+
+    def indexed(self, name, text, status='to-do'):
+        """Writes a request in custom/requests/to-do/, adds it to the index with the script and moves it along the
+        flow to its status; returns its path from the root."""
+        self.write(f'custom/requests/to-do/{name}.md', text)
+        self.index('add', 'request', name, f'summary={name}', 'ready=true')
+        for step in FLOW[1 : FLOW.index(status) + 1]:
+            self.index('move', name, step)
+        return f'custom/requests/{status}/{name}.md'
 
     def known(self, session_id, **state):
         """Gives a session a state, as if the hook had named it."""
@@ -108,22 +126,50 @@ class SessionRenameTests(unittest.TestCase):
     def test_closed_takes_the_words_the_request_used(self):
         """AC-5, BR-3: a merge in a session that did not run the request takes the words its /request used, else the
         first suggestion of its session line, else its file name."""
-        self.write('custom/requests/qa/billing/a.md', REQUEST)
+        path = self.indexed('a', REQUEST, status='dev')
         self.known('runner', applied='rq-sso-login', kind='rq', words='sso-login', request='a.md')
-        self.assertEqual(self.run_main('closed', '--request', 'custom/requests/qa/billing/a.md')[0], 0)
+        self.assertEqual(self.run_main('closed', '--request', path)[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-sso-login')
         for session_id in ('runner', 'me'):
             os.remove(os.path.join(rename.store_folder(self.root), f'{session_id}.json'))
         self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-login-sso')
-        self.write('custom/requests/doing/2026-11-20-add-export.md', '# Export\n')
+        self.index('move', 'a', 'qa')
+        self.assertEqual(self.run_main('closed', '--request', 'a')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-login-sso')
+        self.indexed('2026-11-20-add-export', '# Export\n', status='doing')
         self.assertEqual(self.run_main('closed', '--request', '2026-11-20-add-export.md')[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-add-export')
         self.assertEqual(self.run_main('closed', '--request', 'gone-away.md')[0], 0)
         self.assertEqual(self.wanted(), 'rq-closed-gone-away')
         self.assertEqual(rename.request_path(self.root, '../outside.md'), None)
-        self.assertEqual(rename.request_path(self.root, 'custom/requests/qa/billing/a.md'),
-                         os.path.realpath(os.path.join(self.root, 'custom/requests/qa/billing/a.md')))  # fmt: skip
+        self.assertEqual(rename.request_path(self.root, 'custom/requests/qa/a.md'),
+                         os.path.realpath(os.path.join(self.root, 'custom/requests/qa/a.md')))  # fmt: skip
+        self.assertEqual(rename.request_path(self.root, 'a'),
+                         os.path.realpath(os.path.join(self.root, 'custom/requests/qa/a.md')))  # fmt: skip
+
+    def test_a_bare_name_is_found_only_through_the_index(self):
+        """BR-9 of index-json-part-2: a bare name is the request the index gives, in to-do, doing, dev, qa or main, with
+        or without .md, and the words its /request used match either form; a file the index does not hold, a broken
+        index or a failed run of the script: no file, and the words come from the name alone."""
+        self.write('custom/requests/doing/loose.md', REQUEST)
+        self.assertIsNone(rename.request_path(self.root, 'loose.md'))
+        for status in FLOW:
+            path = self.indexed(f'in-{status}', REQUEST, status=status)
+            for name in (f'in-{status}', f'in-{status}.md'):
+                self.assertEqual(rename.request_path(self.root, name), os.path.realpath(os.path.join(self.root, path)))
+        self.assertIsNone(rename.request_path(self.root, 'loose.md'))
+        self.assertEqual(self.run_main('closed', '--request', 'in-doing')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-login-sso')
+        self.known('runner', applied='rq-sso-login', kind='rq', words='sso-login', request='in-qa.md')
+        self.assertEqual(self.run_main('closed', '--request', 'in-qa')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-sso-login')
+        with mock.patch.object(rename.subprocess, 'run', side_effect=subprocess.TimeoutExpired('python3', 3)):
+            self.assertIsNone(rename.request_path(self.root, 'in-doing'))
+        self.write('custom/requests/index.json', '[]')
+        self.assertIsNone(rename.request_path(self.root, 'in-doing'))
+        self.assertEqual(self.run_main('closed', '--request', 'in-main')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-closed-in-main')
 
     def test_a_session_with_no_request_has_nothing_to_end(self):
         self.assertEqual(self.run_main('done')[:2], (1, ''))
@@ -158,7 +204,7 @@ class SessionRenameTests(unittest.TestCase):
     def test_text_keeps_the_request_whose_suggestions_were_held(self):
         """BR-2, BR-3, AC-5: the hook recorded the request with no words (both suggestions held); the name the person
         gives keeps it, so a closed --request from another session takes those words."""
-        self.write('custom/requests/a.md', REQUEST)
+        self.indexed('a', REQUEST)
         self.known('me', applied='ai-workspace-01', kind='rq', request='a.md')
         self.assertEqual(self.run_main('text', 'login v2')[0], 0)
         state = rename.read_state(self.root, 'me')
@@ -192,7 +238,7 @@ class SessionRenameTests(unittest.TestCase):
     def test_text_drops_the_request_the_session_ran_before(self):
         """W-3: a session that ran /request a.md and is then renamed to another topic no longer answers for a.md: a
         closed --request a.md from another session takes a.md's own words, never the other topic."""
-        self.write('custom/requests/qa/billing/a.md', REQUEST)
+        self.indexed('a', REQUEST, status='qa')
         self.known('me', applied='rq-login-sso', kind='rq', words='login-sso', request='a.md')
         self.assertEqual(self.run_main('text', 'other topic')[0], 0)
         state = rename.read_state(self.root, 'me')
