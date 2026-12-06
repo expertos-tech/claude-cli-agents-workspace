@@ -254,7 +254,16 @@ Record of the run: `tmp/test-install/20261206-git-flow-2-e2e/git-flow-2-e2e.md` 
 - Stages: the tests of their difference. After the fixes: `test-caw-work.sh` 74/74, git-flow groups promote 12,
   production 12, bugfix 10, merge 8, `aiwp-gate` 52/52, `test-check-workspace.sh` 833/0 with and without the facade,
   `test-caw-guard.sh`, unit tests of `flow-docs`, `flow-production`, `flow-version`; shellcheck and ruff.
-- The suite and the review of this merge: below the warnings of the merge, in the summary of `/caw-merge`.
+- The merge (2026-12-06): `bash tests/check.sh --base origin/developer --i18n-pending` PASS on 38f0db5 (run again on
+  the final sha before the push); `tests/test-install.sh` PASS; a `qa` (effort high) with no BLOCKER; the review in
+  three parts (effort medium), no BLOCKER.
+- The owner's decisions on the merge warnings board: W-1 fix (b3698db: a test that fails without the cycle marker of
+  the production evidence); W-2 fix (b3698db: `promote qa|main` need the sha and a recorded pass of each command of
+  the proof plan); W-3 fix (b3698db: `vm` and `-rc` tags in the test installation's remote); W-4, W-6, W-7, W-8, W-9,
+  W-10 fix (4150ad2: the base of the qa proof, the pull-request route of a protected `qa` or `main`,
+  `test-the-difference` aligned with BR-1 and BR-2, the `/bugfix` pull request in `security.md`, `## [Unreleased]`
+  headers, one fix route in `docs/releases.md`); W-5 fix, no change needed: `workspace/rules/review.md` already holds
+  the `/bugfix` rule.
 
 ### Left
 
