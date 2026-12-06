@@ -140,7 +140,7 @@ class SessionTitleTests(unittest.TestCase):
         machine, whatever folder it was opened in (another installed workspace, the maintenance's root or a clone)."""
         self.session('s1', 'ai-workspace-01')
         self.session('elsewhere', 'ai-workspace-30', cwd='/other/folder')
-        self.session('clone', 'rq-login-sso', cwd='/other/tmp/work/2026-12-06-x/claude-cli-agents-workspace')
+        self.session('clone', 'rq-login-sso', cwd='/other/.work/work/2026-12-06-x/claude-cli-agents-workspace')
         self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-31')
         self.write('custom/requests/a.md', REQUEST)
         self.assertEqual(self.name('s2', '/request a.md'), 'rq-sso-login')
@@ -154,7 +154,7 @@ class SessionTitleTests(unittest.TestCase):
             release='caw-release',
             closed_release='caw-closed-release',
             commands=(('request', 'caw-request'), ('promote', 'caw-promote'), ('bugfix', 'caw-bugfix')),
-            request_places=('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp'),
+            request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work'),
             merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
             rename='python3 -I -B tests/caw-session-name.py',
             store=store,
@@ -168,7 +168,7 @@ class SessionTitleTests(unittest.TestCase):
             self.write('maintainers/requests/doing/a.md', REQUEST)
             self.assertIsNone(self.name('s1', '/request a.md'))
             self.assertEqual(self.name('s1', '/caw-request a.md'), 'rq-login-sso')
-            self.write('tmp/requests/b.md', '**Session:** rq-loose-one | rq-loose-two\n')
+            self.write('.work/requests/b.md', '**Session:** rq-loose-one | rq-loose-two\n')
             self.assertEqual(self.name('s2', '/caw-request b.md'), 'rq-loose-one')
             self.assertEqual(self.name('s3', '/caw-promote qa'), 'caw-release-qa')
             self.assertEqual(self.rename_as('s3', 'closed'), 0)
