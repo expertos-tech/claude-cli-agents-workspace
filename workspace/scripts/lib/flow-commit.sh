@@ -20,7 +20,10 @@ worktree_run() {
   local src="$1" path="$2" sha="$3" command="$4" dir rc=0
   worktree_add "$src" "$sha" || return 1
   dir="${WORKTREE#*|}"
-  (cd "$dir" && bash -c "$command" </dev/null) >&2 || rc=$?
+  # Below a shell of its own, which waits for it, so the command is never a child of this script: the git facade
+  # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
+  # shellcheck disable=SC2016  # the inner shell expands its own argument
+  (cd "$dir" && bash -c 'bash -c "$1"; exit $?' flow-command "$command" </dev/null) >&2 || rc=$?
   if [ "$rc" = 0 ] && [ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]; then
     echo "the command on $path changed tracked files:" >&2
     git -C "$dir" status --short --untracked-files=no >&2

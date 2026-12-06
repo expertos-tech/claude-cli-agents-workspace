@@ -80,7 +80,7 @@ guard_fixture() {
   cp "$SCRIPTS/guard_flow.py" "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard-write.sh" "$R/scripts/"
   cp "$SCRIPTS/facade/git" "$R/scripts/facade/git"
   FACADE_PATH="$R/scripts/facade:$PATH"
-  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session bash "$R/scripts/aiwp-cmds.sh" open "$W" billing-api --branch feat/login-null 2>&1)"
+  OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" open "$W" billing-api --branch feat/login-null 2>&1)"
   RC=$?
   rc_is 0
 }
@@ -242,8 +242,7 @@ test_guard_facade_holds_a_session_command_with_the_old_release() {
 }
 
 # The facade lets the flow work: open went through it (guard_fixture), the own branch commits and pushes, reads run,
-# a deletion of a local tag of the clone runs, and a repository outside the clones (projects/, where the flow's own
-# scripts move the permanent branches) is not judged.
+# a deletion of a local tag of the clone runs, and in projects/ a read and a branch of no flow pass.
 test_guard_facade_lets_the_flow_work() {
   guard_fixture
   local c
@@ -268,10 +267,12 @@ test_guard_facade_lets_the_flow_work() {
   facade_as in_session "$c" push -q origin --delete feat/login-null
   rc_is 0
   eq "the own branch is deleted on the remote" none "$(remote_sha refs/heads/feat/login-null)"
-  facade_as in_session "$R/projects/billing-api" branch -f qa developer
+  facade_as in_session "$R/projects/billing-api" branch feat/scratch developer
   rc_is 0
-  eq "projects/ is the scripts' place, not judged" "$(git -C "$R/projects/billing-api" rev-parse developer)" \
-    "$(git -C "$R/projects/billing-api" rev-parse qa)"
+  eq "projects/: a branch of no flow is not judged" "$(git -C "$R/projects/billing-api" rev-parse developer)" \
+    "$(git -C "$R/projects/billing-api" rev-parse feat/scratch)"
+  facade_as in_session "$R/projects/billing-api" fetch -q origin
+  rc_is 0
   OUT="$(CLAUDECODE=1 PATH="$R/scripts/facade" "$BASH" "$R/scripts/facade/git" --version 2>&1)"
   RC=$?
   rc_is 127
@@ -422,4 +423,74 @@ test_guard_b1_w1_what_no_hook_sees_is_refused() {
   has '"permissionDecision": "deny"'
   grep -q _prepush "$c/.git/hooks/pre-push"
   check "the pre-push hook is the one open wrote" $?
+}
+
+# The refs of a repository of projects/ that must not move: its permanent branches and tags, here and on its remote.
+guard_project_refs() {
+  git -C "$REMOTE" for-each-ref --format='%(refname) %(objectname)' refs/heads/developer refs/heads/qa \
+    refs/heads/main refs/tags
+  git -C "$R/projects/billing-api" for-each-ref --format='%(refname) %(objectname)' refs/heads/developer refs/heads/qa \
+    refs/heads/main refs/tags
+}
+
+# qa of git-flow, the BLOCKER (BR-5): in projects/ a session's git moved main and made a tag through an interpreter, a
+# script file, or a command the flow runs for it, since the facade judged the clones only. Now each is refused and
+# nothing moves; a script that only bears the name of a flow script, or the real one with code put into it by its
+# environment, is not the flow's; the same in a terminal runs (BR-6). The flow's own scripts still move projects/:
+# every group of this suite runs them through the facade (in_flow).
+test_guard_projects_moves_only_by_the_flows_scripts() {
+  guard_fixture
+  merge_tools
+  promote_tools
+  local p="$R/projects/billing-api" before move fake
+  before="$(guard_project_refs)"
+  # The reproduction: an interpreter of the session pushes developer to main.
+  OUT="$(cd "$p" && PATH="$FACADE_PATH" in_session python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).returncode)' 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: git push to refs/heads/main"
+  has "A repository of projects/ changes only by the scripts of the flow"
+  guard_neutral "the interpreter's push"
+  facade_as in_session "$p" tag v9.9.9
+  rc_not
+  has "git: refused: "
+  eq "nothing moved by hand" "$before" "$(guard_project_refs)"
+  # A script file of the session; the same file named like a flow script.
+  move="$BASE/move.$CURRENT.sh"
+  printf 'git -C "%s" tag v9.9.8 || exit 1\ngit -C "%s" push -q origin developer:refs/heads/qa\n' "$p" "$p" >"$move"
+  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session bash "$move" 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: "
+  fake="$BASE/fake.$CURRENT/scripts"
+  mkdir -p "$fake"
+  cp "$move" "$fake/aiwp-flow.sh"
+  OUT="$(cd "$BASE/fake.$CURRENT" && PATH="$FACADE_PATH" in_session bash scripts/aiwp-flow.sh 2>&1)"
+  RC=$?
+  rc_not
+  has "git: refused: "
+  # The real script, with code put into it by BASH_ENV and by an exported function.
+  # Once only: BASH_ENV runs in every bash below, the facade's own too.
+  # shellcheck disable=SC2016  # the file's own variables, expanded when bash reads it
+  printf '[ -z "${INJECTED:-}" ] || return 0\nexport INJECTED=1\ngit -C "%s" tag v9.9.8\n' "$p" >"$BASE/inject.$CURRENT.sh"
+  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session env BASH_ENV="$BASE/inject.$CURRENT.sh" bash "$R/scripts/aiwp-flow.sh" --help 2>&1)"
+  has "git: refused: "
+  OUT="$(cd "$R" && PATH="$FACADE_PATH" in_session env "BASH_FUNC_cat%%=() { git -C '$p' tag v9.9.6; }" \
+    bash "$R/scripts/aiwp-flow.sh" --help 2>&1)"
+  has "git: refused: "
+  eq "nothing moved by a script" "$before" "$(guard_project_refs)"
+  # A command the flow runs for the session (the tests of the gate) is not the flow's.
+  commit_as in_session "$(clone)" a.txt a
+  merge_gate gate "$W/billing-api" --test "git -C '$p' tag v9.9.7 && git -C '$p' push -q origin developer:refs/heads/main"
+  rc_not
+  has "git: refused: "
+  has "the tests failed"
+  eq "nothing moved by the tests of the gate" "$before" "$(guard_project_refs)"
+  # A terminal: the same push runs.
+  OUT="$(cd "$p" && PATH="$FACADE_PATH" outside python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).returncode)' 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "a terminal moves main" "$(git -C "$p" rev-parse developer)" "$(remote_sha refs/heads/main)"
 }

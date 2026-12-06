@@ -476,7 +476,10 @@ cmd_gate_check() {
     echo "SKIP tests: the person chose to go on with the normalization untested"
   else
     [ -n "$test_cmd" ] || die 2 "--test \"<full test command of the project>\" is required (its README, \"How to test\")"
-    (cd "$clone" && bash -c "$test_cmd") || die 1 "the tests failed: fix in the clone and run the gate again"
+    # Below a shell of its own, which waits for it, so the tests are never a child of this script: the git facade
+    # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
+    # shellcheck disable=SC2016  # the inner shell expands its own argument
+    (cd "$clone" && bash -c 'bash -c "$1"; exit $?' gate-tests "$test_cmd") || die 1 "the tests failed: fix in the clone and run the gate again"
   fi
   if [ "$normalization" = 1 ]; then
     echo "== 4/6 validate, the lint checks on the files the normalization changed"
@@ -537,7 +540,14 @@ cmd_gate_check() {
   fi
   echo "audit: ${report#"$root"/}"
   echo "next: review the audit and the diff ($range) against the request; ask the human only what the request does"
-  echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha"
+  # A fix of qa or main never enters through the gate's merge (phase 2 refuses it): it goes on by /bugfix.
+  case "$(flow_cli type "$branch" 2>/dev/null || true)" in
+    fix-qa | fix-main)
+      echo "      not explain; then, under the person's /bugfix: bash scripts/aiwp-cmds.sh bugfix plan $work, then"
+      echo "      bash scripts/aiwp-cmds.sh bugfix publish $work (a fix of $base never enters through the gate's merge)"
+      ;;
+    *) echo "      not explain; then: bash scripts/aiwp-cmds.sh gate --merge $work/$name $sha" ;;
+  esac
 }
 
 # The person's order of a merge (BR-13), checked before anything else of phase 2. Outside Claude Code (the person in a

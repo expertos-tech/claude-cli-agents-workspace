@@ -8,10 +8,14 @@
   (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
   from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
-  session) it refuses at run time, in a clone of tmp/work/, the same moves the guard reads on the line, what a script
-  or an interpreter builds included; anywhere else, or outside a session, it is a pure pass-through. Nothing releases
-  it inside a session, a ! command the person types included: an exceptional operation runs from a terminal outside
-  Claude Code.
+  session) it refuses at run time, in a clone of tmp/work/ and in a repository of projects/, the same moves the guard
+  reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass: a git
+  run by scripts/aiwp-gate.sh or scripts/aiwp-flow.sh of this workspace, told by the process tree (flow_owned: the bash
+  process that runs the script file itself, with no code put into it by its environment, or a subshell of it, is the
+  parent of the git, or of the timeout that runs it); a command the flow runs for the session (a --test) runs below a
+  shell of its own and is not theirs. Anywhere else, or outside a session, the facade is a pure pass-through. Nothing
+  releases it inside a session, a ! command the person types included: an exceptional operation runs from a terminal
+  outside Claude Code.
 - scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
   the configuration, the refs of a repository) is refused.
 
@@ -73,12 +77,12 @@ HOOKS_REASON = (
 )
 CONFIG_HOOKS_REASON = (
     'core.hooksPath would take the hooks of the clone away, which hold the commit lock of the git flow and the scans '
-    'before each push; keep the hooks open wrote'
+    'before each push; leave core.hooksPath unset, so the hooks that open wrote keep running'
 )
 CONFIG_HOOKS_OTHER_REASON = (
     'this git config sets what runs as the hooks of the clone, or brings in configuration this check cannot read, '
     'which could take away the commit lock of the git flow and the scans before each push; keep the configuration '
-    'open wrote'
+    'that open wrote'
 )
 CONFIG_CLONE_REASON = (
     "the aiwp.* settings of a clone are written only by bash scripts/aiwp-cmds.sh open, and its hooks read the clone's "
@@ -384,6 +388,12 @@ def in_clone(path, root=ROOT):
     return bool(path) and path.startswith(work + os.sep)
 
 
+def in_projects(path, root=ROOT):
+    """True when a path lies in a repository of projects/: <root>/projects/<...>, at any depth."""
+    projects = os.path.join(os.path.realpath(root), 'projects')
+    return bool(path) and path.startswith(projects + os.sep)
+
+
 # --- The judges of a clone ------------------------------------------------------------------------------------------
 
 
@@ -655,6 +665,147 @@ def switched_to(sub, args):
     return words[0] if words and words[0] in Flow.permanents() else None
 
 
+# --- The flow's own processes ---------------------------------------------------------------------------------------
+
+# The scripts of this workspace that move the permanent branches and the tags of projects/, with the libraries they
+# source: the gate (/merge; developer, checkpoint and bring of the adoption) and the flow (/promote, /bugfix, qa).
+FLOW_SCRIPTS = ('aiwp-gate.sh', 'aiwp-flow.sh')
+# The variables that put other code into a bash process before or while it runs its script file.
+INJECTING = re.compile(r'^(BASH_ENV|ENV|SHELLOPTS|BASHOPTS|PS4|LD_PRELOAD|LD_AUDIT|GCONV_PATH)$|^BASH_FUNC_')
+# The file descriptor bash reads its script file from.
+SCRIPT_FD = 255
+MAX_CHAIN = 64
+PS_TIMEOUT = 5
+PROJECTS_HINT = (
+    ' A repository of projects/ changes only by the scripts of the flow (bash scripts/aiwp-cmds.sh gate, promote, '
+    'bugfix, qa, developer, checkpoint).'
+)
+
+
+def flow_scripts(root=ROOT):
+    """The real paths of the flow's own scripts of a workspace (FLOW_SCRIPTS in its scripts/)."""
+    return [os.path.realpath(os.path.join(root, 'scripts', name)) for name in FLOW_SCRIPTS]
+
+
+def proc_process(pid):
+    """What flow_owned reads of a process from /proc (Linux): its parent, executable, arguments (empty ones kept),
+    working folder, environment (the raw entries it started with) and the (device, inode) of the file on SCRIPT_FD
+    (None when it has none); None when any of the first five cannot be read."""
+    base = f'/proc/{pid}'
+    try:
+        with open(base + '/stat', encoding='utf-8', errors='replace') as handle:
+            stat = handle.read()
+        with open(base + '/cmdline', 'rb') as handle:
+            raw = handle.read()
+        with open(base + '/environ', 'rb') as handle:
+            env = tuple(entry for entry in handle.read().split(b'\0') if entry)
+        exe, cwd = os.readlink(base + '/exe'), os.readlink(base + '/cwd')
+    except OSError:
+        return None
+    fields = stat[stat.rfind(')') + 1 :].split()
+    if len(fields) < 2 or not fields[1].isdigit():
+        return None
+    words = raw.split(b'\0')
+    args = [word.decode('utf-8', 'surrogateescape') for word in (words[:-1] if raw.endswith(b'\0') else words)]
+    try:
+        found = os.stat(f'{base}/fd/{SCRIPT_FD}')
+        script = (found.st_dev, found.st_ino)
+    except OSError:
+        script = None
+    return SimpleNamespace(ppid=int(fields[1]), exe=exe, args=args, cwd=cwd, env=env, script=script)
+
+
+def ps_process(pid, run=subprocess.run):
+    """The same read with ps, on a system with no /proc (macOS): its parent, its command as the executable, its
+    arguments split on spaces; no folder, environment or script file (None). None when ps cannot tell."""
+    try:
+        head = run(['ps', '-o', 'ppid=', '-o', 'comm=', '-p', str(pid)], capture_output=True, text=True, check=False,
+                   timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+        line = run(['ps', '-o', 'args=', '-p', str(pid)], capture_output=True, text=True, check=False,
+                   timeout=PS_TIMEOUT, stdin=subprocess.DEVNULL)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return None
+    parent, _, comm = head.stdout.strip().partition(' ')
+    if head.returncode != 0 or line.returncode != 0 or not parent.isdigit():
+        return None
+    args = line.stdout.split()
+    return SimpleNamespace(ppid=int(parent), exe=comm.strip(), args=args, cwd=None, env=None, script=None)
+
+
+def read_process(pid):
+    """What flow_owned reads of a process: from /proc when there is one, else from ps."""
+    return proc_process(pid) if os.path.isdir('/proc/self') else ps_process(pid)
+
+
+def injected(env):
+    """True when the environment a bash process started with puts other code into it (INJECTING)."""
+    for entry in env:
+        name, _, value = entry.partition(b'=')
+        name = name.decode('utf-8', 'replace')
+        if INJECTING.match(name) and (value or name.startswith('BASH_FUNC_')):
+            return True
+    return False
+
+
+def flow_main(info, owners):
+    """True when a process is bash running one of the owners (real paths) as its script file: its first argument
+    names that file (from its working folder when relative) and is no option; with /proc, the file bash reads its
+    script from is that same file and its environment puts no other code into it; without /proc (ps), the path must
+    be absolute."""
+    if len(info.args) < 2 or not os.path.basename(info.exe).startswith('bash') or info.args[1].startswith('-'):
+        return False
+    path = info.args[1]
+    if not os.path.isabs(path):
+        if info.cwd is None:
+            return False
+        path = os.path.join(info.cwd, path)
+    real = os.path.realpath(path)
+    if real not in owners:
+        return False
+    if info.env is None:
+        return os.path.isabs(info.args[1])
+    try:
+        found = os.stat(real)
+    except OSError:
+        return False
+    return info.script == (found.st_dev, found.st_ino) and not injected(info.env)
+
+
+def runs_git(info):
+    """True when a process is timeout running git (timeout [options] <duration> git ...): the scripts bound their
+    pushes and fetches with it."""
+    if os.path.basename(info.exe) != 'timeout' and os.path.basename(info.args[0] if info.args else '') != 'timeout':
+        return False
+    words = [word for word in info.args[1:] if not word.startswith('-')]
+    return len(words) >= 2 and os.path.basename(words[1]) == 'git'
+
+
+def flow_owned(owners, pid=None, read=read_process):
+    """True when the git this facade judges runs for one of the owners (real paths of the flow's scripts): its caller
+    (pid; default the parent of the facade, this process's parent), or the timeout that runs it and then that
+    timeout's parent, is either flow_main or a subshell of it: the same program, arguments and environment as its own
+    parent, up a chain that reaches flow_main. Anything else, a process it cannot read or a chain longer than MAX_CHAIN
+    is not the flow's: a command the flow runs for the session runs below a shell of its own, whose arguments differ."""
+    if pid is None:
+        facade = read(os.getppid())
+        if facade is None:
+            return False
+        pid = facade.ppid
+    info = read(pid)
+    if info is not None and runs_git(info):
+        info = read(info.ppid)
+    for _ in range(MAX_CHAIN):
+        if info is None:
+            return False
+        if flow_main(info, owners):
+            return True
+        parent = read(info.ppid) if info.ppid > 1 else None
+        if parent is None or (parent.exe, parent.args, parent.env) != (info.exe, info.args, info.env):
+            return False
+        info = parent
+    return False
+
+
 # --- The facade -----------------------------------------------------------------------------------------------------
 
 
@@ -707,13 +858,14 @@ def file_hooks(repo, env):
     return any(repo.read('config', '--file', path, '--includes', '--get', 'core.hooksPath') for path in files)
 
 
-def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None):
+def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_session=None, owned=None):
     """Returns why the facade refuses a git command of a session, or None. Anywhere: what takes the hooks of the
     clones away (a git config of the hooks in the global or system configuration; a hooked command whose
-    core.hooksPath comes from the line, the environment or a file it names). The moves are judged only in a clone of
-    the work trail: projects/, the custom layer and the core are where the flow's own scripts move the permanent
-    branches, and the guard already refuses a session's git that writes there. in_session: asked only when the command
-    needs judging (None: it comes from a session)."""
+    core.hooksPath comes from the line, the environment or a file it names). In a clone of the work trail and in a
+    repository of projects/: a move of a permanent branch or a tag (verdict); in projects/ a git run by the flow's own
+    scripts passes (owned: asked only for a move there; None: flow_owned of the scripts of root). The custom layer and
+    anything else are not judged. in_session: asked only when the command needs judging (None: it comes from a
+    session)."""
     location, keys, sub, rest = split_global(args)
     if not sub or asks_help(sub, rest):
         return None
@@ -728,9 +880,15 @@ def facade_verdict(real, args, env, cwd, run=subprocess.run, root=ROOT, in_sessi
     reason = global_hooks(rest, env) if sub == 'config' else None
     if reason:
         return reason
-    if not in_clone(repo.common_dir(), root):
+    common = repo.common_dir()
+    if in_clone(common, root):
+        return verdict(sub, rest, repo)
+    if not in_projects(common, root):
         return None
-    return verdict(sub, rest, repo)
+    reason = verdict(sub, rest, repo)
+    if not reason or (owned() if owned is not None else flow_owned(flow_scripts(root))):
+        return None
+    return reason.rstrip('.') + '.' + PROJECTS_HINT
 
 
 def cmd_facade(argv):

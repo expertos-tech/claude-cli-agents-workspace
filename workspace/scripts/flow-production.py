@@ -380,12 +380,13 @@ def close_text(text, published, version):
 
 def components_final(text, version, maps):
     """The final section of a root repo with its components' candidates made final ({name: {rc: final}}), in the
-    Components table and its entry; a candidate no final comes from stops."""
+    Components table and its entry, the first one (the newest): the entry of an earlier candidate a section renamed in
+    place still holds is dropped; a candidate no final comes from stops."""
     log = fv.Changelog(text)
     section = log.find('final', version=fv.parse_version(version))
     if not section:
         return text, []
-    rows, lines = [], list(log.lines)
+    rows, lines, entry = [], list(log.lines), False
     for index in range(section.start + 1, section.end):
         line = lines[index]
         cells = [c.strip() for c in line.strip().strip('|').split('|')] if line.lstrip().startswith('|') else []
@@ -397,7 +398,8 @@ def components_final(text, version, maps):
             for name, mapping in maps.items():
                 for rc, final in mapping.items():
                     line = line.replace(f'{name} {rc}', f'{name} {final}')
-            lines[index] = line
+            lines[index] = '' if entry else line
+            entry = True
     return log.bom + ''.join(lines), rows
 
 

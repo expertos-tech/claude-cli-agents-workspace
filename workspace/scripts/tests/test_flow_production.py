@@ -354,6 +354,19 @@ class TestTexts(unittest.TestCase):
         with self.assertRaises(fpr.Refused):
             fpr.components_final(text, '1.1.0', {})
 
+    def test_components_made_final_keep_one_entry(self):
+        """e2e of git-flow: a final section that still holds the entry of an earlier candidate keeps only the newest."""
+        text = (
+            '# Changelog\n\n## [Unreleased]\n\n## [0.2.0] - 2026-12-06\n\n### Changed\n\n'
+            '- Components: billing-api 0.2.0-rc.2, billing-web 0.1.0.\n'
+            '- Components: billing-api 0.2.0-rc.1, billing-web 0.1.0.\n\n### Components\n\n'
+            '| Repository | Version | Changes |\n| --- | --- | --- |\n'
+            '| billing-api | 0.2.0-rc.2 | [changelog](billing-api/CHANGELOG.md) |\n'
+        )
+        new, _ = fpr.components_final(text, '0.2.0', {'billing-api': {'0.2.0-rc.2': '0.2.0'}})
+        self.assertEqual(new.count('- Components: '), 1, new)
+        self.assertIn('- Components: billing-api 0.2.0, billing-web 0.1.0.\n\n### Components', new)
+
     def test_the_production_versions_table(self):
         """Added at the end, replaced in place, a date kept for an unchanged version, CRLF kept, copied."""
         added = fpr.production_table('# acme\n\nThe billing.\n', [('billing-api', '1.1.0', '2026-12-05')])

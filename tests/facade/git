@@ -4,10 +4,10 @@
 # writes this folder first on PATH into CLAUDE_ENV_FILE. It asks python3 -I -B tests/caw-guard.py facade (the
 # product's guard_flow.py facade with this repository's tmp/work/), which, for a command from a session, refuses in a
 # work clone a git command that would move a permanent branch or a tag, write a remote or a ref it cannot judge, or run
-# without the clone's hooks; anywhere, what takes the hooks of the clones away. The root itself passes: the flow's
-# scripts move developer, qa, main and the tags there, and the root guard reads the session's own lines. Otherwise it
-# runs the real git: the first git on PATH that is not this file nor a facade folder, never itself. Outside a session
-# it changes nothing. Its options are git's (git --help passes through).
+# without the clone's hooks; at the root, a move of qa, main or a tag, but by the flow's own tests/caw-work.sh (told by
+# the process tree); anywhere, what takes the hooks of the clones away. Otherwise it runs the real git: the first git
+# on PATH that is not this file nor a facade folder, never itself. Outside a session it changes nothing. Its options
+# are git's (git --help passes through).
 # Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), or the check could not run; 127 no git.
 set -uo pipefail
 

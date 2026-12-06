@@ -19,9 +19,10 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
 - facade <real-git> [<git arguments>...]: the check of tests/facade/git, for a command from a session (CLAUDECODE set,
   or Claude Code among the processes above it, or that cannot be told): in a work clone, the moves the bash guard
   reads on the line, what a script builds included, but a push to a scratch destination inside the clone's own tmp/
-  (the throwaway repository of tests/test-install.sh, which its pre-push still guards); anywhere, what takes the hooks
-  of the clones away. The root
-  itself and anything else pass: the flow's scripts move developer, qa, main and the tags there.
+  (the throwaway repository of tests/test-install.sh, which its pre-push still guards); at the root, a move of qa,
+  main or a tag (developer is free there, as on the line), but a git run by the flow's own script, tests/caw-work.sh
+  of the main root (promote, bugfix, down, start, close), told by the process tree (the product's flow_owned);
+  anywhere, what takes the hooks of the clones away. Anything else passes.
 - session-env (SessionStart): puts tests/facade first on the PATH of the session, once per CLAUDE_ENV_FILE.
 
 A speed bump with the owner behind it, not a sandbox (the product's guard-bash.py says the same): text a shell builds at
@@ -280,20 +281,45 @@ def scratch_push(real, args, cwd, run=subprocess.run):
     return args[: len(args) - len(rest) - 1] + ['push', words[0]]
 
 
+def root_verdict(real, args, cwd, main, run=subprocess.run, in_session=None, owned=None):
+    """Returns why the facade refuses a git command of a session in the root repository of <main>, or None: a move of
+    qa, main or a tag (developer free, developer_free), unless the git runs for tests/caw-work.sh of <main> (owned:
+    None asks the product's flow_owned). in_session: asked only for a move (None: a session's)."""
+    location, _keys, sub, rest = FLOW.split_global(args)
+    if not sub or FLOW.asks_help(sub, rest) or sub in FLOW.NEVER_MOVES:
+        return None
+    repo = FLOW.GitReader([real, *location], FLOW.facade_folder(location, cwd), run)
+    if repo.common_dir() != os.path.realpath(os.path.join(main, '.git')):
+        return None
+    with developer_free():
+        reason = FLOW.verdict(sub, rest, repo)
+    if not reason or (in_session is not None and not in_session()):
+        return None
+    script = os.path.realpath(os.path.join(main, 'tests', 'caw-work.sh'))
+    if owned() if owned is not None else FLOW.flow_owned([script]):
+        return None
+    return reason.rstrip('.') + '.' + ROOT_HINT
+
+
 def cmd_facade(argv, root=ROOT):
     """Judges one git command for tests/facade/git; returns the exit code."""
     if not argv:
         print('error: facade needs the real git and its arguments', file=sys.stderr)
         return EXIT_USAGE
-    env = dict(os.environ)
+    env, asked = dict(os.environ), []
+
+    def in_session():
+        """The session test, asked once."""
+        if not asked:
+            asked.append(bool(FLOW.Flow.load()[0].session_reason(env)))
+        return asked[0]
+
+    main = main_root(root)
     reason = FLOW.facade_verdict(
-        argv[0],
-        scratch_push(argv[0], argv[1:], os.getcwd()),
-        env,
-        os.getcwd(),
-        root=main_root(root),
-        in_session=lambda: bool(FLOW.Flow.load()[0].session_reason(env)),
+        argv[0], scratch_push(argv[0], argv[1:], os.getcwd()), env, os.getcwd(), root=main, in_session=in_session
     )
+    if not reason:
+        reason = root_verdict(argv[0], argv[1:], os.getcwd(), main, in_session=in_session)
     if reason:
         print(f'git: refused: {reason}', file=sys.stderr)
         return EXIT_REFUSED

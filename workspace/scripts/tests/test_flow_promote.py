@@ -134,6 +134,18 @@ class TestTexts(unittest.TestCase):
         with self.assertRaises(fpm.Refused):
             fpm.with_table(LOG, '9.9.9', spec)
 
+    def test_a_new_candidate_keeps_only_its_components_entry(self):
+        """e2e of git-flow: a second rc of the cycle renames the section in place; the entry of the first one goes."""
+        first = [('billing-api', '1.1.0-rc.1', True), ('billing-web', '2.0.0', False)]
+        second = [('billing-api', '1.1.0-rc.2', True), ('billing-web', '2.0.0', False)]
+        text = fpm.release_text(EMPTY, '1.1.0-rc.1', '2026-12-05', components=first)
+        text = fpm.release_text(text, '1.1.0-rc.2', '2026-12-06', components=second)
+        section = text.split('## [1.1.0-rc.2] - 2026-12-06')[1].split('\n## [')[0]
+        self.assertEqual(section.count('- Components: '), 1, section)
+        self.assertIn('- Components: billing-api 1.1.0-rc.2, billing-web 2.0.0.', section)
+        self.assertNotIn('1.1.0-rc.1', text)
+        self.assertEqual(fpm.only_entry(text, '9.9.9', second), text)
+
     def test_read_blob(self):
         """A file, none, a git that cannot run, a file that is not UTF-8."""
         done = mock.Mock(returncode=0, stdout=b'text')

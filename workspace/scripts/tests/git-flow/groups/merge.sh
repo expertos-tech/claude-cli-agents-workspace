@@ -31,7 +31,7 @@ merge_tools() {
 
 # The gate as the session runs it (CLAUDECODE, its session id); output in OUT, status in RC.
 merge_gate() {
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-gate.sh" "$@" 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-gate.sh" "$@" 2>&1)"
   RC=$?
 }
 # The person's /merge in that session, as the UserPromptSubmit hook records it: a plain order, no parameter.

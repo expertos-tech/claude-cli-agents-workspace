@@ -119,8 +119,9 @@ Both follow `workspace/rules/docs.md` "CHANGELOG.md": the entries go under `## [
 ### The adoption of the flow
 
 Once, right after the merge that brings the git flow (`git-flow` BR-30, AC-11), the owner creates `qa` on the remote
-at `main` (`v0.1.0`), in a terminal outside Claude Code, at the root (the root guard refuses a push of `qa` from a
-session): the exact commands are in `docs/releases.md` "Adoption". Until then, `/caw-promote` refuses (`origin has no
+at the tip of `origin/main`, only when the remote has no `qa` yet (checked first; an existing `qa` is never moved), in
+a terminal outside Claude Code, at the root (the root guard refuses a push of `qa` from a session): the exact commands
+are in `docs/releases.md` "Adoption". Until then, `/caw-promote` refuses (`origin has no
 qa`). Say it in the summary of that merge.
 
 Never merge with a failing check or an open BLOCKER. Never move `developer` by any other command (but the start commit

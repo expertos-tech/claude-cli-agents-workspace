@@ -95,17 +95,22 @@ is forced, and a tag is never moved, deleted or reused.
 
 ## Adoption
 
-Once, right after the merge that brings the git flow into `developer`: `qa` is created on the remote at `main`
-(`v0.1.0`). The owner runs it in a terminal outside Claude Code, at the root of this repository (in a session, the root
-guard refuses a push of `qa`):
+Once, right after the merge that brings the git flow into `developer`: `qa` is created on the remote at the tip of
+`main` (this repository has no code published in QA, so `qa` starts where production is). The owner runs it in a
+terminal outside Claude Code, at the root of this repository (in a session, the root guard refuses a push of `qa`):
 
 ```bash
 git fetch -q origin
-test "$(git rev-parse origin/main)" = "$(git rev-parse 'v0.1.0^{commit}')" && git push origin origin/main:refs/heads/qa
+git ls-remote --exit-code --heads origin qa >/dev/null; rc=$?
+case "$rc" in
+  0) echo "qa is already on origin: left as it is" ;;
+  2) git push origin refs/remotes/origin/main:refs/heads/qa ;;
+  *) echo "origin could not be read: nothing pushed" ;;
+esac
 ```
 
-The test makes sure `main` is still the version in production; when it fails, nothing is pushed: tell the
-maintainers. From then on the whole flow holds: `/caw-promote qa` takes the first candidate from `developer`.
+It reads the remote first: a `qa` already there is never moved, and a remote it cannot read pushes nothing. `main` does
+not move. From then on the whole flow holds: `/caw-promote qa` takes the first candidate from `developer`.
 
 ## Installers and tags
 

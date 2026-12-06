@@ -213,12 +213,32 @@ def with_table(text, label, components):
     return log.bom + ''.join(lines)
 
 
+def only_entry(text, label, components):
+    """The changelog with one Components entry in the section of label, the current one: the entry of an earlier
+    candidate of the same cycle, joined into it when its section was renamed in place, is dropped."""
+    log = fv.Changelog(text)
+    section = log.find('candidate', label=label) or log.find('final', label=label)
+    if not section:
+        return text
+    current = f'- {components_entry(components)}'
+    lines = [
+        line
+        for index, line in enumerate(log.lines)
+        if not (section.start < index < section.end and line.strip().startswith('- Components: ')
+                and line.strip() != current)
+    ]  # fmt: skip
+    return log.bom + ''.join(lines)
+
+
 def release_text(text, label, date, major=False, components=None):
-    """The CHANGELOG.md of a version commit: Unreleased released as label (with a root repo's Components)."""
+    """The CHANGELOG.md of a version commit: Unreleased released as label (with a root repo's Components, only the
+    current entry of them)."""
     if components is not None:
         text = with_entry(text, components)
     text, _ = fv.to_rc(text, label, date, major)
-    return with_table(text, label, components) if components is not None else text
+    if components is None:
+        return text
+    return with_table(only_entry(text, label, components), label, components)
 
 
 # ----- the plan -----

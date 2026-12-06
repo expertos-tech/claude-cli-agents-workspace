@@ -80,7 +80,7 @@ promote_fixture() {
 
 # aiwp-cmds.sh promote as the session runs it; output in OUT, status in RC.
 promote() {
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID="$PSESSION" bash "$R/scripts/aiwp-cmds.sh" promote "$@" 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID="$PSESSION" bash "$R/scripts/aiwp-cmds.sh" promote "$@" 2>&1)"
   RC=$?
 }
 # The person's /promote <environment> in that session, as the UserPromptSubmit hook records it.
@@ -306,6 +306,9 @@ test_promote_qa_resumes_after_each_step() {
   eq "the request marked before is committed now, marked once" "1 " \
     "$(grep -c '^Published in qa' "$R/custom/requests/qa/globex/2026-12-02-pay.md") $(git -C "$R/custom" status --porcelain)"
   has "projects/globex/shop-web: v1.0.1-rc.1 at $v"
+  # e2e of git-flow: a repo the plan marks done is said already promoted, never promoted again.
+  has "already promoted: projects/globex/shop-web: developer and qa at ${v:0:12}, tagged v1.0.1-rc.1; nothing pushed"
+  eq "a done repo is not said promoted" 0 "$(printf '%s\n' "$OUT" | grep -c '^promoted: projects/globex/shop-web')"
   eq "the local qa follows" "$v" "$(git -C "$R/projects/globex/shop-web" rev-parse qa)"
   eq "the local tag is the remote's" "$(git -C "$remote" rev-parse v1.0.1-rc.1)" "$(git -C "$R/projects/globex/shop-web" rev-parse v1.0.1-rc.1)"
   eq "still one line per request" 1 "$(grep -c '^Published in qa' "$R/custom/requests/qa/globex/2026-12-01-cart.md")"
@@ -391,6 +394,23 @@ test_promote_qa_refuses_a_tag_on_another_commit() {
   has "the build and unit tests of projects/globex/shop-web failed"
   has "nothing moved"
   eq "nothing moved after a failing test" "$before" "$(rrefs globex/shop-web)"
+}
+
+# BR-15 of git-flow: a tag of the candidate's name made on another commit after the plan (here by the test command,
+# between the version commit and the push) is refused by the check before the push: nothing moves, the tag stays.
+test_promote_qa_refuses_a_tag_made_after_the_plan() {
+  promote_fixture
+  local remote before elsewhere
+  remote="$(promote_remote globex/shop-web)"
+  before="$(rsha globex/shop-web developer) $(rsha globex/shop-web qa)"
+  elsewhere="$(rsha globex/shop-web 'v1.0.0^{commit}')"
+  promote_order
+  promote qa globex --test "globex/shop-web=git --git-dir='$remote' tag -a -m elsewhere v1.0.1-rc.1 $elsewhere"
+  rc_is 1
+  has "v1.0.1-rc.1 exists on the remote on another commit; a tag is never moved: nothing moved"
+  eq "developer and qa as they were" "$before" "$(rsha globex/shop-web developer) $(rsha globex/shop-web qa)"
+  eq "the tag of the remote untouched" "$elsewhere" "$(rsha globex/shop-web 'v1.0.1-rc.1^{commit}')"
+  eq "no local tag" "" "$(git -C "$R/projects/globex/shop-web" tag --list v1.0.1-rc.1)"
 }
 
 # A-3: inside a session the promotion needs the person's /promote qa, recorded by the hook; a /merge is no such order,

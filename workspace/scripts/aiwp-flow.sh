@@ -253,7 +253,11 @@ publish_repo() {
     git -C "$src" update-ref "refs/tags/$tag" "$tagobj" "" ||
     echo "attention: $tag is on the remote, but the local tag of $path could not be made: git -C $path fetch --tags origin"
   flow_log tagged "done" "tag=$tag sha=$sha" || true
-  echo "promoted: $path: developer and qa at ${sha:0:12}, tagged $tag"
+  if [ "${#specs[@]}" -eq 0 ]; then
+    echo "already promoted: $path: developer and qa at ${sha:0:12}, tagged $tag; nothing pushed"
+  else
+    echo "promoted: $path: developer and qa at ${sha:0:12}, tagged $tag"
+  fi
   return 0
 }
 

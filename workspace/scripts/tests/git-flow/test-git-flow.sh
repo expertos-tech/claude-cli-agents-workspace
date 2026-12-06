@@ -46,6 +46,16 @@ eq() { [ "$2" = "$3" ]; check "$1: expected [$2] got [$3]" $?; }
 # person types included) carrying GIT_GATE_OVERRIDE=human, the variable of the release the flow had before W-1 of
 # 2026-12-05: nothing releases the locks inside a session, so it is held like any session command.
 in_session() { env CLAUDECODE=1 "$@"; }
+# A script of the flow as the session runs it: in a session, with the git facade of the workspace R first on PATH (as
+# scripts/setup-claude.sh puts it), so every git the script runs is judged as a session's and its own moves pass.
+in_flow() {
+  if [ ! -x "$R/scripts/facade/git" ]; then
+    mkdir -p "$R/scripts/facade"
+    cp "$SCRIPTS/facade/git" "$R/scripts/facade/git"
+    cp "$SCRIPTS/guard_flow.py" "$R/scripts/"
+  fi
+  env CLAUDECODE=1 PATH="$R/scripts/facade:$PATH" "$@"
+}
 outside() { env -u CLAUDECODE "$@"; }
 with_old_release() { env CLAUDECODE=1 GIT_GATE_OVERRIDE=human "$@"; }
 
@@ -98,7 +108,7 @@ STUB
 
 # aiwp-cmds.sh from the workspace root, as a session runs it.
 run() {
-  OUT="$(cd "$R" && in_session bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)"
+  OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)"
   RC=$?
 }
 clone() { echo "$R/tmp/work/${2:-$W}/${1:-billing-api}"; }

@@ -112,8 +112,12 @@ fixture() {
   C="$R/tmp/work/$W/claude-cli-agents-workspace"
 }
 
+# caw-work.sh from the root, as the session runs it; with the root's git facade first on PATH once the fixture has it
+# (flow_fixture), so its own moves of qa, main and the tags are judged and pass.
 run() {
-  OUT="$(cd "$R" && bash "$R/tests/caw-work.sh" "$@" 2>&1)"
+  local facade=""
+  [ ! -x "$R/tests/facade/git" ] || facade="$R/tests/facade:"
+  OUT="$(cd "$R" && PATH="$facade$PATH" bash "$R/tests/caw-work.sh" "$@" 2>&1)"
   RC=$?
 }
 
@@ -2164,6 +2168,10 @@ sys.exit(int(answer) if answer else 1)
 # A root with the product's changelog and version, v0.1.0 on main, and qa adopted at main, all pushed.
 flow_fixture() {
   fixture
+  mkdir -p "$R/tests/facade"
+  cp "$HERE/caw-guard.py" "$R/tests/"
+  cp "$HERE/facade/git" "$R/tests/facade/git"
+  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$R/workspace/scripts/"
   mkdir -p "$R/workspace"
   printf '0.1.0\n' >"$R/workspace/VERSION"
   printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \

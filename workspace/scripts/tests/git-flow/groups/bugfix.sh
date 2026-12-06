@@ -31,7 +31,7 @@ bugfix_fixture() {
 # aiwp-cmds.sh bugfix as the session runs it (the gate's session, so one /bugfix covers both); output in OUT, status
 # in RC.
 bugfix() {
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" bugfix "$@" 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" bugfix "$@" 2>&1)"
   RC=$?
 }
 # The person's /bugfix <environment> in that session, as the UserPromptSubmit hook records it.
@@ -65,6 +65,9 @@ bugfix_ready() { # work, branch, repo:file:entry...
     bugfix_commit "$c" "${spec%%:*}" "${spec#*:}"
     merge_gate gate "$work/${repo//\//--}" --test true
     [ "$RC" = 0 ] || echo "FIXTURE $CURRENT: the gate of $repo failed: $OUT"
+    # e2e of git-flow: phase 1 of a fix points to /bugfix, never to the gate's merge, which refuses it.
+    has "bash scripts/aiwp-cmds.sh bugfix publish $work"
+    hasnt "gate --merge"
   done
 }
 # The session's part of a way-down step: the gate's two phases on each clone of the work, under the /bugfix; the
@@ -297,7 +300,7 @@ test_bugfix_way_down_and_merge_lock_are_the_flows() {
   run open "$w-to-developer" billing-api --branch "fix-qa-${SHA_RC1:0:12}/login-null"
   rc_is 2
   has "never by open"
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" _open-way-down \
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" _open-way-down \
     "$w-to-developer" billing-api --branch "fix-qa-${SHA_RC1:0:12}/login-null" --fix "$w" 2>&1)"
   RC=$?
   rc_is 1
@@ -338,7 +341,7 @@ test_bugfix_orders_never_mix() {
   merge_order
   mkdir -p "$R/.history/merge-orders/promote"
   printf 'order\t%s\tqa\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$R/.history/merge-orders/promote/sess-merge"
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" bugfix publish "$BWORK" --untested acme/billing-api 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" bugfix publish "$BWORK" --untested acme/billing-api 2>&1)"
   RC=$?
   rc_is 1
   has "no /bugfix from this session yet (a /merge or a /promote is no order to fix)"
@@ -354,7 +357,7 @@ test_bugfix_orders_never_mix() {
   # A /bugfix is no /promote: only the bugfix order of this session.
   rm -f "$R/.history/merge-orders/promote/sess-merge" "$R/.history/merge-orders/sess-merge"
   bugfix_order qa
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" promote qa globex --untested globex/shop-web 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" promote qa globex --untested globex/shop-web 2>&1)"
   RC=$?
   rc_is 1
   has "no /promote from this session yet"
@@ -379,4 +382,33 @@ test_bugfix_orders_never_mix() {
   RC=$?
   rc_is 0
   has "fix done"
+}
+
+# BR-24 of git-flow: the way down carries the fix only: qa moved past the fix (a commit merged there after the step
+# main -> qa) before the step qa -> developer opens; that step merges the commit the first step left on qa, never the
+# newer tip of qa.
+test_bugfix_way_down_carries_the_fix_not_the_upper_tip() {
+  bugfix_fixture
+  local carried later c
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  bugfix_step "$BWORK-to-qa"
+  rc_is 0
+  later="$(prod_push billing-sdk qa later.txt "- Later on qa." Fixed)"
+  bugfix down "$BWORK"
+  rc_is 0
+  c="$R/tmp/work/$BWORK-to-developer/billing-sdk"
+  [ -d "$c" ]
+  check "step 2 opened" $?
+  carried="$(git -C "$c" config aiwp.branch)"
+  carried="${carried#fix-qa-}"
+  carried="$(git -C "$c" rev-parse "${carried%%/*}^{commit}")"
+  git -C "$(promote_remote billing-sdk)" merge-base --is-ancestor "$carried" "$later~1"
+  check "it carries a commit the first step left on qa, before the newer one" $?
+  git -C "$c" merge-base --is-ancestor "$carried" HEAD && git -C "$c" merge-base --is-ancestor "$(rsha billing-sdk v1.0.1)" HEAD
+  check "the fix carried down" $?
+  ! git -C "$c" merge-base --is-ancestor "$later" HEAD
+  check "the newer commit of qa stays out" $?
 }

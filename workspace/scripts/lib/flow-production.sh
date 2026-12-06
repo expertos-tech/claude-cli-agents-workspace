@@ -59,7 +59,10 @@ regenerate_locks() {
   worktree_add "$src" "$tmp" || return 1
   dir="${WORKTREE#*|}"
   echo "lockfiles: $path: $command" >&2
-  (cd "$dir" && bash -c "$command" </dev/null) >&2 || rc=$?
+  # Below a shell of its own, which waits for it, so the command is never a child of this script: the git facade
+  # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
+  # shellcheck disable=SC2016  # the inner shell expands its own argument
+  (cd "$dir" && bash -c 'bash -c "$1"; exit $?' flow-command "$command" </dev/null) >&2 || rc=$?
   if [ "$rc" != 0 ]; then
     remove_worktree
     echo "error: the lockfile command of $path failed (exit $rc); nothing moved" >&2

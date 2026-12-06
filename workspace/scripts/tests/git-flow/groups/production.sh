@@ -278,7 +278,7 @@ test_production_protected_main_goes_through_a_pull_request() {
   prod_refuse globex/shop-web "refs/heads/main"
   before="$(rsha globex/shop-web main)"
   promote_order main
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID="$PSESSION" AIWP_GH="$BASE/gh.sh" bash "$R/scripts/aiwp-cmds.sh" \
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID="$PSESSION" AIWP_GH="$BASE/gh.sh" bash "$R/scripts/aiwp-cmds.sh" \
     promote main globex --test "$(prod_suite globex/shop-web)" 2>&1)"
   RC=$?
   rc_is 1
@@ -354,4 +354,61 @@ test_production_needs_the_main_order() {
   rc_is 0
   has "promotion done"
   has "projects/globex/shop-web: v1.0.1 at $(rsha globex/shop-web v1.0.1)"
+}
+
+# e2e of git-flow: a request of custom/requests/qa/<project>/ tracked in custom/ and now in production moves to
+# done/<project>/ in a commit of custom/, pushed (the commit failed: git add named the old path, gone after git mv).
+test_production_moves_the_requests_to_done_and_pushes_them() {
+  promote_fixture
+  local custom="$R/custom" remote="$BASE/custom.$CURRENT.git"
+  mkdir -p "$custom/requests/qa/globex"
+  git init -q -b main "$custom"
+  git init -q --bare -b main "$remote"
+  printf '# Cart\n\nRequested.\n' >"$custom/requests/qa/globex/2026-12-01-cart.md"
+  git -C "$custom" add -A
+  git -C "$custom" commit -q -m "requests"
+  git -C "$custom" remote add origin "$remote"
+  git -C "$custom" push -q -u origin main
+  prod_qa globex --untested globex/shop-web
+  eq "the request records its candidate" 1 "$(grep -c '^Published in qa v1.0.1-rc.1$' "$custom/requests/qa/globex/2026-12-01-cart.md")"
+  promote_order main
+  promote main globex --untested globex/shop-web
+  rc_is 0
+  has "in production, to done/: requests/qa/globex/2026-12-01-cart.md requests/done/globex/2026-12-01-cart.md"
+  hasnt "could not be committed"
+  hasnt "fatal:"
+  eq "custom/ clean" "" "$(git -C "$custom" status --porcelain)"
+  eq "the commit of the move" "docs(requests): globex in production" "$(git -C "$custom" log -1 --format=%s)"
+  eq "pushed" "$(git -C "$custom" rev-parse HEAD)" "$(git -C "$remote" rev-parse main)"
+  eq "on the remote: in done/, gone from qa/" "requests/done/globex/2026-12-01-cart.md" \
+    "$(git -C "$remote" ls-tree -r --name-only main requests | tr '\n' ' ' | sed 's/ $//')"
+}
+
+# BR-29 of git-flow: a branch that already holds the commit of its cycle close (developer merged main outside the
+# flow while the close waited) is kept as it is: no close commit on it, a second run changes nothing.
+test_production_cycle_close_keeps_a_branch_already_closed() {
+  promote_fixture
+  local remote other="$BASE/other.$CURRENT" final dev
+  remote="$(promote_remote globex/shop-web)"
+  prod_qa globex --untested globex/shop-web
+  prod_push globex/shop-web developer more.txt "- More." >/dev/null
+  prod_refuse globex/shop-web "refs/heads/qa|refs/heads/developer"
+  promote_order main
+  promote main globex --untested globex/shop-web
+  rc_is 1
+  has "refused the cycle close of v1.0.1"
+  prod_refuse globex/shop-web
+  final="$(rsha globex/shop-web main)"
+  rm -rf "$other"
+  git clone -q -b developer "$remote" "$other"
+  git -C "$other" merge -q --no-edit -X ours -m "Merge main into developer" origin/main
+  git -C "$other" push -q origin developer
+  dev="$(rsha globex/shop-web developer)"
+  git -C "$R/projects/globex/shop-web" fetch -q origin
+  promote main globex --untested globex/shop-web
+  rc_is 0
+  has "closing check: passed"
+  eq "qa closed at the final commit" "$final" "$(rsha globex/shop-web qa)"
+  eq "developer already holds it: as it was" "$dev" "$(rsha globex/shop-web developer)"
+  hasnt "developer gets a close commit"
 }

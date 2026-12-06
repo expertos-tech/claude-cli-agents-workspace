@@ -74,6 +74,14 @@ class ReasonTests(unittest.TestCase):
             neutral(self, reason)
         self.assertFalse(hasattr(gf, 'names_release'), 'no text is read for a release: there is none')
 
+    def test_the_reasons_end_in_a_sentence(self):
+        # e2e of git-flow: the refusal of core.hooksPath ended "keep the hooks open wrote".
+        for reason in (gf.CONFIG_HOOKS_REASON, gf.CONFIG_HOOKS_OTHER_REASON):
+            self.assertNotRegex(reason, r'(hooks|configuration) open wrote', reason)
+            self.assertIn('that open wrote', reason)
+        self.assertTrue(gf.PROJECTS_HINT.startswith(' ') and gf.PROJECTS_HINT.endswith('.'))
+        neutral(self, gf.PROJECTS_HINT)
+
 
 class OptionTests(unittest.TestCase):
     def test_commit_options(self):
@@ -390,9 +398,38 @@ class FacadeTests(unittest.TestCase):
         for line in ('status', 'log --oneline', '-c user.name=x diff', '', 'push --help', '--version'):
             self.assertIsNone(self.facade(line, run), line)
         self.assertEqual(run.calls, [])
-        for where in ('/w/projects/billing-api/.git', '/elsewhere/.git'):
+        for where in ('/w/custom/.git', '/elsewhere/.git'):
             self.assertIsNone(self.facade('push origin HEAD:main', self.clone_run(where=where)), where)
         self.assertIsNone(self.facade('push origin HEAD:main', FakeRun()))
+
+    def test_blocker_projects_are_judged_but_for_the_flows_scripts(self):
+        # qa of git-flow, the BLOCKER (BR-5): a session's git in a repository of projects/ (any depth) moved main and
+        # made tags; now judged like a clone, and passed only when it runs for the flow's own scripts.
+        asked = []
+
+        def owned(answer):
+            """A flow_owned stand-in that records the call."""
+            return lambda: asked.append(answer) or answer
+
+        for where in ('/w/projects/billing-api/.git', '/w/projects/acme/billing-web/.git'):
+            run = self.clone_run(head='developer', where=where)
+            for line in ('push origin developer:main', 'tag v9.9.9', 'branch -f qa HEAD', 'commit -m x',
+                         'update-ref refs/heads/main HEAD', 'send-pack /r main'):  # fmt: skip
+                reason = gf.facade_verdict('/usr/bin/git', line.split(), {}, '/w', run, root='/w', owned=owned(False))
+                self.assertTrue(reason, line)
+                self.assertTrue(reason.endswith(gf.PROJECTS_HINT), reason)
+                neutral(self, reason)
+                self.assertIsNone(gf.facade_verdict('/usr/bin/git', line.split(), {}, '/w', run, root='/w',
+                                                    owned=owned(True)), line)  # fmt: skip
+        before = len(asked)
+        run = self.clone_run(head='developer', where='/w/projects/billing-api/.git')
+        for line in ('fetch origin', 'push origin HEAD:refs/heads/feat/x', 'branch feat/x', 'status'):
+            self.assertIsNone(gf.facade_verdict('/usr/bin/git', line.split(), {}, '/w', run, root='/w',
+                                                owned=owned(False)), line)  # fmt: skip
+        self.assertEqual(len(asked), before, 'the process tree is read only for a move')
+        self.assertTrue(gf.in_projects('/w/projects/a/b/.git', '/w'))
+        self.assertFalse(gf.in_projects('/w/projectsx/a/.git', '/w'))
+        self.assertFalse(gf.in_projects('', '/w'))
 
     def test_the_folder_and_the_location_reach_the_reads(self):
         run = self.clone_run()
@@ -512,7 +549,11 @@ class FacadeTests(unittest.TestCase):
             reason = self.facade(line)
             self.assertIn('no command the git flow check reads', reason, line)
             neutral(self, reason)
-        self.assertIsNone(self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/projects/p/.git')))
+        self.assertIn(
+            'no command the git flow check reads',
+            self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/projects/p/.git')),
+        )
+        self.assertIsNone(self.facade('send-pack origin HEAD:main', self.clone_run(where='/w/custom/.git')))
         self.assertIsNone(self.facade('send-pack --help'))
 
     def test_split_global(self):
@@ -629,3 +670,113 @@ class RealRepositoryTests(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class FlowOwnedTests(unittest.TestCase):
+    """The BLOCKER of git-flow: the flow's own scripts are told by the process tree, nothing the session can set."""
+
+    def setUp(self):
+        """A workspace with the real script, a copy elsewhere, and a fake process table."""
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        root = Path(self.folder.name)
+        (root / 'scripts').mkdir()
+        self.script = root / 'scripts' / 'aiwp-flow.sh'
+        self.script.write_text('echo flow\n')
+        self.copy = root / 'aiwp-flow.sh'
+        self.copy.write_text('echo flow\n')
+        self.owners = gf.flow_scripts(str(root))
+        self.root = str(root)
+        self.table = {}
+
+    def ident(self, path):
+        """The (device, inode) of a file, as SCRIPT_FD shows it."""
+        found = os.stat(path)
+        return found.st_dev, found.st_ino
+
+    def proc(self, pid, ppid, args, exe='/usr/bin/bash', cwd=None, env=(b'PATH=/usr/bin',), script=None):
+        """Adds one process to the table."""
+        self.table[pid] = SimpleNamespace(ppid=ppid, exe=exe, args=args, cwd=cwd or self.root, env=env, script=script)
+
+    def owned(self, pid=10):
+        """flow_owned of the git caller pid on the table."""
+        return gf.flow_owned(self.owners, pid=pid, read=self.table.get)
+
+    def test_the_script_and_its_subshells_and_timeout(self):
+        flow = ['bash', str(self.script), 'promote', 'qa']
+        self.proc(20, 1, flow, script=self.ident(self.script))
+        self.proc(10, 20, flow)
+        self.assertTrue(self.owned(10))
+        self.assertTrue(self.owned(20))
+        self.proc(11, 10, ['timeout', '120', 'git', 'push'], exe='/usr/bin/timeout')
+        self.assertTrue(self.owned(11))
+        self.proc(12, 20, ['bash', 'scripts/aiwp-flow.sh', 'qa'], cwd=self.root, script=self.ident(self.script))
+        self.assertTrue(self.owned(12), 'a relative path read from its folder')
+        gate = str(self.script.parent.resolve() / 'aiwp-gate.sh')
+        self.assertEqual(sorted(self.owners), [str(self.script.resolve()), gate])
+
+    def test_what_is_not_the_flows(self):
+        flow = ['bash', str(self.script), 'promote', 'qa']
+        self.proc(20, 1, flow, script=self.ident(self.script))
+        cases = {
+            'a command the flow runs below a shell of its own': (['bash', '-c', 'bash -c "$1"; exit $?', '_', 'x'], {}),
+            'python of the session': (['python3', '-c', 'x'], {'exe': '/usr/bin/python3'}),
+            'an option before the script': (['bash', '-c', 'git push', str(self.script)], {}),
+            'a subshell whose environment differs': (flow, {'env': (b'PATH=/x',)}),
+            'timeout running something else': (['timeout', '5', 'sh', 'x'], {'exe': '/usr/bin/timeout'}),
+        }
+        for name, (args, extra) in cases.items():
+            self.table = {20: self.table[20]}
+            self.proc(10, 20, args, **extra)
+            self.assertFalse(self.owned(10), name)
+        # The file it reads is another one (a copy named like it, or the same name with the path re-pointed).
+        for script in (None, self.ident(self.copy)):
+            self.table = {}
+            self.proc(10, 1, flow, script=script)
+            self.assertFalse(self.owned(10), script)
+        self.table = {}
+        self.proc(10, 1, ['bash', str(self.copy)], script=self.ident(self.copy))
+        self.assertFalse(self.owned(10), 'a copy elsewhere')
+        # Code put into the script by its environment.
+        for env in ((b'BASH_ENV=/tmp/x',), (b'BASH_FUNC_cat%%=() { git tag v9; }',), (b'LD_PRELOAD=/tmp/x.so',),
+                    (b'SHELLOPTS=xtrace', b'PS4=$(git tag v9)')):  # fmt: skip
+            self.table = {}
+            self.proc(10, 1, flow, env=env, script=self.ident(self.script))
+            self.assertFalse(self.owned(10), env)
+        self.table = {}
+        self.proc(10, 1, flow, env=(b'BASH_ENV=',), script=self.ident(self.script))
+        self.assertTrue(self.owned(10), 'an empty BASH_ENV puts nothing in')
+        self.assertFalse(gf.flow_owned(self.owners, pid=99, read=self.table.get), 'a process it cannot read')
+        loop = SimpleNamespace(ppid=10, exe='/usr/bin/bash', args=['bash', 'x'], cwd='/', env=(), script=None)
+        self.table = {10: loop}
+        self.assertFalse(self.owned(10), 'a loop ends')
+
+    def test_without_proc_only_an_absolute_path(self):
+        self.proc(10, 1, ['bash', str(self.script)], env=None, cwd=None)
+        self.table[10].cwd = None
+        self.table[10].env = None
+        self.assertTrue(self.owned(10))
+        self.table[10].args = ['bash', 'scripts/aiwp-flow.sh']
+        self.assertFalse(self.owned(10))
+
+    def test_the_real_process_tree(self):
+        # The facade's default: this process stands for the facade, its parent for the git caller; a test runner is
+        # no flow script.
+        self.assertFalse(gf.flow_owned(self.owners))
+        info = gf.proc_process(os.getpid()) if os.path.isdir('/proc/self') else gf.ps_process(os.getpid())
+        self.assertIsNotNone(info)
+        self.assertEqual(info.ppid, os.getppid())
+
+    def test_ps_and_proc_reads(self):
+        # Without /proc the process is read with ps; a ps that fails, hangs or gives no parent number tells nothing.
+        answers = iter([Completed(0, ' 7 /bin/bash\n'), Completed(0, 'bash /w/scripts/aiwp-flow.sh qa\n')])
+        info = gf.ps_process(9, run=lambda *a, **k: next(answers))
+        self.assertEqual((info.ppid, info.exe, info.env), (7, '/bin/bash', None))
+        self.assertEqual(info.args, ['bash', '/w/scripts/aiwp-flow.sh', 'qa'])
+        self.assertIsNone(gf.ps_process(9, run=lambda *a, **k: Completed(0, 'x y\n')))
+        self.assertIsNone(gf.ps_process(9, run=mock.Mock(side_effect=OSError('no ps'))))
+        self.assertIsNone(gf.proc_process(-1))
+        with mock.patch.object(gf.os.path, 'isdir', return_value=False), mock.patch.object(gf, 'ps_process') as ps:
+            gf.read_process(5)
+        ps.assert_called_once_with(5)
+        self.assertFalse(gf.flow_owned(self.owners, read=lambda pid: None))

@@ -171,8 +171,8 @@ test_write() {
   [ -z "$OUT" ]; check "silent on a file of a clone" $?
 }
 
-# git-flow BR-5, BR-6: the facade holds the locks at run time, in a session, in a work clone only; outside a session
-# (a terminal) it steps aside; the real git runs otherwise.
+# git-flow BR-5, BR-6: the facade holds the locks at run time, in a session, in a work clone (and at the root, below);
+# outside a session (a terminal) it steps aside; the real git runs otherwise.
 test_facade() {
   local head
   head="$(git -C "$C" rev-parse HEAD)"
@@ -198,9 +198,8 @@ test_facade() {
   facade -C "$C" -c core.hooksPath=/dev/null push -q "$C/tmp/scratch.git" HEAD:refs/heads/x
   [ "$RC" -ne 0 ]; check "the hooks still held toward scratch" $?
   rm -rf "$C/tmp"
-  facade -C "$M" branch -f qa HEAD
+  facade -C "$M" update-ref refs/heads/developer HEAD
   rc_is 0
-  git -C "$M" branch -q -D qa
   facade --version
   rc_is 0
   has "git version"
@@ -212,6 +211,64 @@ test_facade() {
   OUT="$(PATH="$M/tests/facade:$PATH" command -v git)"
   [ "$OUT" = "$M/tests/facade/git" ]; check "the facade first on PATH" $?
   [ "$REAL_GIT" != "$OUT" ]; check "the real git elsewhere" $?
+}
+
+# The refs of the root and of its remote that must not move: qa, main and the tags.
+root_refs() {
+  git -C "$M" for-each-ref --format='%(refname) %(objectname)' refs/heads/qa refs/heads/main refs/tags
+  git -C "$BASE/remote.git" for-each-ref --format='%(refname) %(objectname)' refs/heads/qa refs/heads/main refs/tags
+}
+
+# qa of git-flow, the BLOCKER (BR-5) at the root: a session's interpreter or script moved main and made tags there,
+# since the facade judged the clones only. Now qa, main and the tags move at the root only by tests/caw-work.sh of the
+# main root (told by the process tree: a script of the same name elsewhere, or the real one with code put into it by
+# BASH_ENV, is not it); developer stays free (/caw-merge); a terminal is not judged (BR-6).
+test_facade_at_the_root() {
+  local before move qa saved="$BASE/caw-work.saved"
+  before="$(root_refs)"
+  qa="$(git -C "$BASE/remote.git" rev-parse qa)"
+  facade -C "$M" branch qa HEAD
+  [ "$RC" -ne 0 ]; check "qa at the root refused" $?
+  has "At the root, qa, main and the tags move only by the scripts"
+  facade -C "$M" tag v9.9.9
+  [ "$RC" -ne 0 ]; check "a tag at the root refused" $?
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" python3 -I -c 'import subprocess, sys
+sys.exit(subprocess.run(["git", "push", "-q", "origin", "developer:main"]).returncode)' 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "the interpreter's push of main refused" $?
+  has "git: refused: git push to refs/heads/main"
+  move="$BASE/move.sh"
+  printf 'git tag v9.9.8 || exit 1\ngit push -q origin HEAD:refs/heads/qa\n' >"$move"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash "$move" 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "a script file refused" $?
+  # A script of that name elsewhere, run by a relative path, that goes to the root first: the file bash reads is not
+  # the root's.
+  mkdir -p "$BASE/fake/tests"
+  { printf 'cd %q || exit 1\n' "$M"; cat "$move"; } >"$BASE/fake/tests/caw-work.sh"
+  OUT="$(cd "$BASE/fake" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  RC=$?
+  [ "$RC" -ne 0 ]; check "a script named like the flow's refused" $?
+  # Once only: BASH_ENV runs in every bash below, the facade's own too.
+  printf '[ -z "${INJECTED:-}" ] || return 0\nexport INJECTED=1\ngit tag v9.9.8\n' >"$BASE/inject.sh"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" BASH_ENV="$BASE/inject.sh" bash tests/caw-work.sh --help 2>&1)"
+  has "git: refused: "
+  [ "$(root_refs)" = "$before" ]; check "nothing moved" $?
+  # The flow's own script: tests/caw-work.sh of the main root (here a stand-in at that path) moves qa and tags.
+  cp "$M/tests/caw-work.sh" "$saved"
+  cp "$move" "$M/tests/caw-work.sh"
+  OUT="$(cd "$M" && PATH="$M/tests/facade:$PATH" bash tests/caw-work.sh 2>&1)"
+  RC=$?
+  cp "$saved" "$M/tests/caw-work.sh"
+  rc_is 0
+  [ "$(git -C "$BASE/remote.git" rev-parse qa)" = "$(git -C "$M" rev-parse HEAD)" ]; check "the flow's script moved qa" $?
+  git -C "$M" tag -d v9.9.8 >/dev/null
+  git -C "$BASE/remote.git" update-ref refs/heads/qa "$qa"
+  git -C "$M" fetch -q origin
+  OUT="$(PATH="$M/tests/facade:$PATH" detached git -C "$M" tag v9.9.7 2>&1)"
+  RC=$?
+  rc_is 0
+  git -C "$M" tag -d v9.9.7 >/dev/null
 }
 
 # The SessionStart hook puts tests/facade first on PATH, once per CLAUDE_ENV_FILE; no file: nothing.

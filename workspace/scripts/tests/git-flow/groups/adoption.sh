@@ -27,7 +27,7 @@ adopt_fixture() {
 }
 # aiwp-cmds.sh qa as the session runs it; output in OUT, status in RC.
 adopt() {
-  OUT="$(cd "$R" && in_session env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" qa "$@" 2>&1)"
+  OUT="$(cd "$R" && in_flow env CLAUDE_CODE_SESSION_ID=sess-merge bash "$R/scripts/aiwp-cmds.sh" qa "$@" 2>&1)"
   RC=$?
 }
 # A tag on a commit of projects/billing-api, pushed to its remote.
