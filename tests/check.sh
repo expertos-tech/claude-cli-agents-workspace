@@ -37,7 +37,7 @@ Runs the gate of the repository, from any cwd:
      caw-session-name: tests/test-caw-session-name.py, the scenarios of tests/caw-session-name.py (the session names
      of the maintenance, the product's naming with this repository's profile) on throwaway copies of a root and a
      clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename.
-  4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under tmp/work/, their
+  4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under .work/work/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
      caw-guard: tests/test-caw-guard.sh, the scenarios of the root guard (tests/caw-guard.py and its hook command

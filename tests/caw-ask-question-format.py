@@ -2,7 +2,7 @@
 
 The hook is the product's, workspace/scripts/ask-question-format.py of the tree holding this script. The maintainer
 chooses once where it runs, and the choice lives in .claude/ask-question-format.local of the repository root (git
-ignores it; a session started in a work clone, <root>/tmp/work/<work>/claude-cli-agents-workspace, reads and writes
+ignores it; a session started in a work clone, <root>/.work/work/<work>/claude-cli-agents-workspace, reads and writes
 the main root's):
   root     sessions started in this repository and its work clones: this script runs the product hook;
   global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ (a
@@ -88,16 +88,16 @@ def script_root():
 
 
 def main_root(root):
-    """The main root of a work clone <main>/tmp/work/<work>/claude-cli-agents-workspace, else <root> itself."""
+    """The main root of a work clone <main>/.work/work/<work>/claude-cli-agents-workspace, else <root> itself."""
     work = os.path.dirname(root)
     work_dir = os.path.dirname(work)
-    tmp = os.path.dirname(work_dir)
-    main = os.path.dirname(tmp)
+    dot_work = os.path.dirname(work_dir)
+    main = os.path.dirname(dot_work)
     shaped = (
         os.path.basename(root) == CLONE_NAME
         and WORK_NAME.match(os.path.basename(work))
         and os.path.basename(work_dir) == 'work'
-        and os.path.basename(tmp) == 'tmp'
+        and os.path.basename(dot_work) == '.work'
         and os.path.isfile(os.path.join(main, 'CLAUDE.md'))
     )
     return main if shaped else root

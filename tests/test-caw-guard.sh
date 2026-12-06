@@ -2,7 +2,7 @@
 # Tests of the root guard of the maintenance (git-flow stage 8): tests/caw-guard.py (bash, write, facade, session-env)
 # through its hook command tests/caw-guard.sh, tests/facade/git and tests/caw-order.py, in a throwaway repository: a
 # main root holding copies of them and of the product's scripts they read (workspace/scripts/*.py, *.json), developer,
-# qa and main on a local bare remote, and a work clone under its tmp/work/. This repository is never touched, but its
+# qa and main on a local bare remote, and a work clone under its .work/work/. This repository is never touched, but its
 # .claude/settings.json is read. Run: bash tests/test-caw-guard.sh [--only <test>]
 # check takes the status of the test right before it on purpose: SC2319 does not apply. The tests run through a list
 # built at run time: SC2329 does not apply. The single-quoted lines are commands for the guard to read, never run:
@@ -32,7 +32,7 @@ export PATH
 unset inherited path_entries entry
 CLONE="claude-cli-agents-workspace"
 M="$BASE/main"
-C="$M/tmp/work/2026-12-05-sample/$CLONE"
+C="$M/.work/work/2026-12-05-sample/$CLONE"
 REAL_GIT="$(command -v git)"
 FAILED=0
 COUNT=0
@@ -86,7 +86,7 @@ fixture() {
   cp "$HERE/facade/git" "$M/tests/facade/git"
   cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
   cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$M/workspace/scripts/"
-  printf 'tmp/\n.history/\n__pycache__/\n' >"$M/.gitignore"
+  printf 'tmp/\n.work/\n.history/\n__pycache__/\n' >"$M/.gitignore"
   git init -q -b developer "$M"
   git -C "$M" add -A
   git -C "$M" commit -q -m "chore: start"

@@ -65,8 +65,8 @@ use that release to test `aiwp update` on a real installed workspace.
   a gate step or a mandatory step.
 - AC-2: Given the release, when the owner runs `aiwp update` on the dedicated workspace, then it lists the installed
   workspaces with "Update all" as the default, the data folder moves to the new tag, only the changed core files are
-  swapped, permissions are back to 555/444, `custom/`, `projects/` and `tmp/` are untouched, and a new session there
-  loads the new rules.
+  swapped, permissions are back to 555/444, `custom/`, `projects/`, `.work/` and `tmp/` are untouched, and a new
+  session there loads the new rules.
 - AC-3: Given the updated workspace, when the owner runs `aiwp rollback` and then `aiwp update`, then it returns to the
   previous version and back to the new one.
 - AC-4: Given a session opened in that workspace before the update, then the SessionStart notice told it to close and

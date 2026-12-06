@@ -21,7 +21,7 @@ session that bypasses the facade still cannot move a permanent branch or a tag.
 The hooks themselves can also be turned off from outside their repository (W-20): the facade judges a `git config`
 that writes core.hooksPath, hook.*, include.* or includeIf.* only in the repository the command runs in, and in the
 global and system configuration; a `git config --file` that names another repository's `.git/config` (from the root,
-`git config --file tmp/work/<work>/<clone>/.git/config core.hooksPath /tmp/x`) is not judged, and the write hook
+`git config --file .work/work/<work>/<clone>/.git/config core.hooksPath /tmp/x`) is not judged, and the write hook
 (`workspace/scripts/guard-write.sh`) refuses only the editing tools' writes inside a `.git` folder, not that command.
 
 ## 3. Business rules
@@ -41,9 +41,9 @@ global and system configuration; a `git config --file` that names another reposi
 - BR-6: A pre-push hook the project already has keeps running: the workspace's hook never replaces it, and a
   repository whose own setup would keep the workspace's hook from running (a hooks path of its own, a hooks manager) is
   named at the session start, with nothing changed in it.
-- BR-7: The session cannot change, move or remove the hook, as it cannot those of the clones of `tmp/work/`.
+- BR-7: The session cannot change, move or remove the hook, as it cannot those of the clones of `.work/work/`.
 - BR-8: A session's write of core.hooksPath, hook.*, include.* or includeIf.* (or an edit of the whole file) into the
-  configuration file of any repository the facade judges (a clone of `tmp/work/`, a repository of `projects/`) is
+  configuration file of any repository the facade judges (a clone of `.work/work/`, a repository of `projects/`) is
   refused, whatever the working folder and however the file is named (`--file`, `-f`, a relative path, a link); a read
   of it still runs (W-20).
 
@@ -60,7 +60,7 @@ global and system configuration; a `git config --file` that names another reposi
   unchanged.
 - AC-5: Given a session line that writes, moves or deletes the hook, then it is refused.
 - AC-6: Given a session at the workspace root, when it runs `git config --file <clone>/.git/config core.hooksPath
-  /tmp/x`, and the same with hook.*, include.* and includeIf.* keys, for a clone of `tmp/work/` and a repository of
+  /tmp/x`, and the same with hook.*, include.* and includeIf.* keys, for a clone of `.work/work/` and a repository of
   `projects/`, through the facade or the write hook, then each is refused, the file is unchanged and the
   clone's hooks still run; a `git config --file <clone>/.git/config --get core.hooksPath` runs.
 
@@ -69,7 +69,7 @@ global and system configuration; a `git config --file` that names another reposi
 - A push that skips the hooks from a command built at run time (`--no-verify`, a hooks path given at run time): the
   hook complements the facade and the guard, it does not close the residual risk of one OS user (W-2 of `git-flow`).
 - Commit and merge locks in `projects/`: the merges into the permanent branches stay with the flow's scripts.
-- The clones of `tmp/work/`, which already have their hooks.
+- The clones of `.work/work/`, which already have their hooks.
 
 ## 11. Steps and effort
 

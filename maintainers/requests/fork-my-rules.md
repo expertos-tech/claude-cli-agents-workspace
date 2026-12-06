@@ -31,7 +31,7 @@ the fork in the person's GitHub account and opens the pull requests, with descri
   that changes the core rule.
 - RN-6: the fork is created in the person's account (`gh repo fork ... --clone=false`), with a repository description
   written by Claude; when it exists, it is updated from the original. The work happens in a clone in
-  `tmp/work/<date>-fork-my-rules/`, one branch per item, in the format and language of the core rules, with the
+  `.work/work/<date>-fork-my-rules/`, one branch per item, in the format and language of the core rules, with the
   project suite run before sending.
 - RN-7: the pull request description says what changes, why, the reason the person gave, the expected effect on
   sessions, and that the contribution is under the project's MIT license. What did not go up shows only in categories
@@ -40,7 +40,7 @@ the fork in the person's GitHub account and opens the pull requests, with descri
 - RN-8: at the end, it shows the links of the fork, the pull requests and the issues, and records in `custom/` what was
   sent and when, so the next round does not repeat it.
 - RN-9: without a GitHub account or an authenticated `gh`, it writes the patch and the pull request text in
-  `tmp/work/` for sending by hand.
+  `.work/work/` for sending by hand.
 - RN-11: the evaluation (the filters, the reviewer, the reasons, the approval and the final scan) is one reusable
   piece, separate from the delivery. Delivery modes: fork and pull request (the default), or `--local <clone>`: a
   branch `rules/<subject>` in a local clone of the repository, with `tests/check.sh` run, a commit, and a short

@@ -28,7 +28,8 @@ and hooks to work safely across several projects.
    source of updates.
 3. **The work workspaces**, created by `aiwp new`:
    - a copy of `workspace/` only, without `.git`, with the core in 555/444;
-   - writable only in `custom/`, `projects/`, `tmp/`, `.claude/`, `.history/` and a closed list of tool outputs.
+   - writable only in `custom/`, `projects/`, `tmp/`, `.work/`, `.claude/`, `.history/` and a closed list of tool
+     outputs.
 
 **How it works:**
 
@@ -38,7 +39,7 @@ and hooks to work safely across several projects.
   custom layer's configuration (`custom/rules-config.json` and `custom/my-rules/`).
 - **Custom:** the custom layer is the installer's private repository. It keeps the own rules, the identity, the env
   files (`custom/env/`), the requests and the prompt log.
-- **Projects:** each project in `projects/` is its own repository. Work happens in clones in `tmp/work/` and enters
+- **Projects:** each project in `projects/` is its own repository. Work happens in clones in `.work/work/` and enters
   through the gate (`/merge`), on the `developer` branch.
 - **Hooks:**
   - `guard-bash`: guards commands;
@@ -109,7 +110,7 @@ and hooks to work safely across several projects.
   GitHub, and a test workspace updates to it through `aiwp`.
 - AC-5: Given a real installed workspace on the previous version, with real projects in it (a dedicated one, not the
   owner's main workspace and not a test fixture), when the owner opens it with `aiwp` after the release, then the data folder moves to the new tag, only the changed core files are swapped, permissions are back
-  to 555/444, `custom/`, `projects/` and `tmp/` are untouched, and `aiwp rollback` followed by `aiwp update` returns to
+  to 555/444, `custom/`, `projects/`, `.work/` and `tmp/` are untouched, and `aiwp rollback` followed by `aiwp update` returns to
   the new version. This is the first update between two real releases; any failure is a finding of this review.
 
 ## 7. Out of scope

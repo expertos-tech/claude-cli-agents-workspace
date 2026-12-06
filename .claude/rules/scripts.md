@@ -25,6 +25,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `scripts/`, `scripts/README.md`, `scripts/tests/`, `scripts/check-workspace.sh` | `workspace/scripts/`, its `README.md`, `workspace/scripts/tests/`, `workspace/scripts/check-workspace.sh` |
 | `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>` | `bash tests/caw-work.sh run <work> -- <command>` |
 | `tmp/` of the workspace | `tmp/` of this repository |
+| `.work/` of the workspace | `.work/` of this repository |
 
 ## CAW rules
 

@@ -6,8 +6,11 @@ CLAUDE.local.md
 /.claude/pilot-mode.local.md
 # Where this clone installs the decision format of AskUserQuestion (root or global), written by tests/caw-ask-question-format.py
 /.claude/ask-question-format.local
-# Scratch files, test installations (tmp/test-install/), private analyses of real use and tmp/request.md
+# Scratch only, deletable at any time with no loss: test installations (tmp/test-install/), rehearsals, proofs
 /tmp/
+# What exists nowhere else: the work clones (.work/work/), .work/request.md, loose requests (.work/requests/), private
+# analyses of real use and notes
+/.work/
 # Check ledger and hook state of the gate (scripts/check-ledger.sh writes it at the git root)
 /.history/
 # Python bytecode

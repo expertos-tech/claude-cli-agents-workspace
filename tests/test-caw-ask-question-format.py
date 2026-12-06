@@ -1,7 +1,7 @@
 """Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the decision format.
 
 Each scenario builds a throwaway tree (a repository root with CLAUDE.md, the product hook copied from this tree, and
-for some a work clone under tmp/work/) and a throwaway user config folder; the real user settings and the real
+for some a work clone under .work/work/) and a throwaway user config folder; the real user settings and the real
 .claude/ of this repository are never written. It also checks, read only, that .claude/settings.json of this
 repository registers the three moments.
 
@@ -130,7 +130,7 @@ class RootTests(Scenario):
         self.assertEqual(check['hookSpecificOutput']['permissionDecision'], 'deny')
 
     def test_work_clone_reads_and_writes_the_main_root(self):
-        clone = self.root / 'tmp' / 'work' / '2026-12-04-some-work' / 'claude-cli-agents-workspace'
+        clone = self.root / '.work' / 'work' / '2026-12-04-some-work' / 'claude-cli-agents-workspace'
         shutil.copytree(self.root / 'workspace', clone / 'workspace')
         shutil.copytree(self.root / 'tests', clone / 'tests')
         (clone / '.claude').mkdir()

@@ -1,6 +1,6 @@
 """Scenarios of tests/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
 the product's naming run with this repository's profile, at the root and in a work clone, on throwaway copies (a main
-root and a clone of it under tmp/work/, each with the wrapper and the product's two scripts) and a fake Claude Code
+root and a clone of it under .work/work/, each with the wrapper and the product's two scripts) and a fake Claude Code
 registry; never the real store, registry or settings, which it only reads (.claude/settings.json).
 
 Usage: python3 -I -B tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
@@ -23,7 +23,7 @@ FILES = (
     'workspace/scripts/session-title.py',
     'workspace/scripts/session-rename.py',
 )
-CLONE = os.path.join('tmp', 'work', '2026-12-06-some-work', 'claude-cli-agents-workspace')
+CLONE = os.path.join('.work', 'work', '2026-12-06-some-work', 'claude-cli-agents-workspace')
 REQUEST = '# A request\n\n**Project:** claude-cli-agents-workspace\n**Session:** rq-login-sso | rq-sso-login\n'
 
 
@@ -121,13 +121,13 @@ class MaintenanceNamesTests(unittest.TestCase):
 
     def test_a_request_names_the_session_to_its_merge(self):
         """AC-2, BR-3: /caw-request gives rq-<words>, done rq-done-<words>, and closed --request rq-closed-<words>,
-        also from a session that did not run it; a request found in doing/, tmp/requests/ and qa/."""
+        also from a session that did not run it; a request found in doing/, .work/requests/ and qa/."""
         self.write(self.main, 'maintainers/requests/doing/login.md', REQUEST)
         self.assertEqual(self.name(self.main, 'r1', '/caw-request login.md'), 'rq-login-sso')
         self.assertEqual(self.run_wrapper(self.main, ['done'], session_id='r1').returncode, 0)
         self.assertEqual(self.name(self.main, 'r1', 'thanks', title='rq-login-sso'), 'rq-done-login-sso')
         expanded = '<command-name>/caw-request</command-name>\n<command-args>loose.md</command-args>'
-        self.write(self.main, 'tmp/requests/loose.md', '# Loose\n')
+        self.write(self.main, '.work/requests/loose.md', '# Loose\n')
         self.assertEqual(self.name(self.main, 'r2', expanded), 'rq-loose')
         self.write(self.main, 'maintainers/requests/qa/login.md', REQUEST)
         done = self.run_wrapper(self.clone, ['closed', '--request', 'login.md'], session_id='c9')
@@ -139,9 +139,9 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
     def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
-        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, tmp/requests/, tmp/ (the lookup of
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/ (the lookup of
         .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
-        places = ('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp')
+        places = ('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work')
         for number, place in enumerate(places):
             self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')
         for number, place in enumerate(places):

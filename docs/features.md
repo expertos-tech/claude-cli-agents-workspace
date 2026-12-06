@@ -14,7 +14,7 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/features.md) · [Español](.
   infrastructure, scripts, documentation and research, each with its model and effort.
 - **Hooks** that hold only what must never happen without you: git writes outside the gate, cloud changes, database
   deletions, secrets in a commit. [Hooks that run on your machine](hooks.md) lists them all.
-- **A merge gate**: work happens in a clone under `tmp/work/`, and `/merge` brings it to the project's `developer`
+- **A merge gate**: work happens in a clone under `.work/work/`, and `/merge` brings it to the project's `developer`
   branch after the full test suite, the validations, a secret scan and a review against your request.
 - **A custom layer**: your own private git repository in `custom/` for your company, cloud, visual identity, projects
   list, requests and lessons. It never goes into this repository.

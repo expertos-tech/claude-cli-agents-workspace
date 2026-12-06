@@ -26,7 +26,7 @@ There are three places:
 | --- | --- |
 | This repository | Where the workspace is developed. Releases are tags `vX.Y.Z` |
 | Your local data folder: `${XDG_DATA_HOME:-~/.local/share}/claude-cli-agents-workspace` on Linux and WSL, `~/Library/Application Support/claude-cli-agents-workspace` on macOS | The full repository, cloned by the installer. `aiwp` moves it to the newest release tag. Nobody edits it |
-| Each workspace you create | A copy of `workspace/` only, plus your `custom/`, `projects/` and `tmp/` |
+| Each workspace you create | A copy of `workspace/` only, plus your `custom/`, `projects/`, `.work/` and `tmp/` |
 
 The data folder keeps `workspaces.json`, the registry of every installed workspace (path, version, created, updated).
 `aiwp new` registers a workspace, and the first `aiwp` run in one that is not registered adds it. `aiwp list` shows each
@@ -51,8 +51,8 @@ with its state: up to date, update available, core changed, folder missing, pinn
   error: arguments for `claude` go after `--`.
 - **Read-only core:** the product files in a workspace are read-only (folders and executables 555, files 444), and the
   workspace has no `.git`: `custom/` and each project are the repositories. Writable are only `custom/`, `projects/`,
-  `tmp/`, `.claude/`, `.history/` and a closed list of generated tool outputs (the Grafana data, `node_modules`, built
-  pages and console binaries). To remove a workspace, give write permission back first:
+  `tmp/`, `.work/`, `.claude/`, `.history/` and a closed list of generated tool outputs (the Grafana data,
+  `node_modules`, built pages and console binaries). To remove a workspace, give write permission back first:
   `chmod -R u+w <folder> && rm -rf <folder>` (push `custom/` and your projects before).
 - **Manifest:** each workspace records the version and the hash of every file it got. An update replaces only what the
   new release changed, deletes what it removed, and skips a workspace whose core differs from the manifest (the update

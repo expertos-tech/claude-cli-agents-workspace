@@ -70,7 +70,7 @@ asking.
   command tags it on the merge that holds that tree and deletes that branch. `waits for its merge`: not merged yet.
 - The way down (the product's "The way down"): `bash tests/caw-work.sh down <work>`, one step each run, until
   `fix done` and `closing check: passed`. A branch inside the one above moves by a fast-forward; otherwise a way-down
-  clone `tmp/work/<work>-to-<lower>/` on `fix-<upper>-<sha>/<slug>`, with the upper commit merged: `conflict:` adapt
+  clone `.work/work/<work>-to-<lower>/` on `fix-<upper>-<sha>/<slug>`, with the upper commit merged: `conflict:` adapt
   the files there (the dated sections below the `Unreleased` one of `developer`; `workspace/VERSION` never lowered),
   `git add`, `git commit`; then the suite there with `--base origin/<lower> --i18n-pending` and, for an adapted
   conflict, one `reviewer` (effort `medium`) on what the step changes beyond the fix; then `down <work>` again. A
