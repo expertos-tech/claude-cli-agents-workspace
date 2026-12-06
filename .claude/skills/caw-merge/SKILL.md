@@ -76,6 +76,16 @@ row in the README, both written in the clone after the board; then the suite run
 - This session opened a clone (`tmp/work/<work>/<clone>`, named in the conversation) on an ordinary branch
   (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
   `developer`.
+- A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose
+  range (`origin/developer..HEAD`, its merges of `developer` aside) changes only `maintainers/plans/` and
+  `maintainers/requests/` (their READMEs included). The product's "Plans and requests" with the mapping, over "The
+  request to qa" and "The two changelogs" below: the session ran no request, so none is taken as "the one the session
+  ran"; no Execution block and nothing moved to `qa/`: the requests it brings stay pending in
+  `maintainers/requests/`, so `/caw-request <name>` takes them after the merge; no qa; the review's request is the
+  owner's text and answers in the conversation that wrote them, quoted with where they came from. Changelogs: no
+  entry in `workspace/CHANGELOG.md`, and one line in the root `CHANGELOG.md` under `### Added` (a plan or a request
+  added) or `### Changed`, naming the files. The summary offers `/caw-request <name>.md` for each request it brought
+  in.
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
   Say so and offer `/caw-bugfix` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
 - No clone (none opened in this conversation, and the session not started in one): refuse, commit and push nothing, and say why: nothing is committed at the root
@@ -91,7 +101,8 @@ row in the README, both written in the clone after the board; then the suite run
 
 ### The request to qa
 
-The product's step 8, in the clone, before phase 1 ("Ignore from the product skill"): the request is the one the work records (the `request=` line of
+The product's step 8, in the clone, before phase 1 ("Ignore from the product skill"); never for a clone of plans and
+requests ("Where the session is"): the request is the one the work records (the `request=` line of
 `bash tests/caw-work.sh status <work>`), else the one the session ran. Its Execution block appended, then `git mv` from
 `maintainers/requests/doing/<name>` (where `bash tests/caw-work.sh start` put it), or from
 `maintainers/requests/<name>` for one that never went through `doing/`, to `maintainers/requests/qa/<name>`; in
@@ -114,7 +125,7 @@ Both follow `workspace/rules/docs.md` "CHANGELOG.md": the entries go under `## [
   the workspace, with what they must do after updating, if anything.
 - **Repository**, `CHANGELOG.md` at the root: every change. A change of the maintenance (`CLAUDE.md`, `.claude/`,
   `tests/`, `maintainers/`, `i18n/`, `docs/`, the root `README.md`) in detail, under its type; a product change as
-  one summary line under `### Product`. Its sections are released with the product's, by `/caw-promote`.
+  one summary line under `### Product`; a clone of plans and requests, its one line ("Where the session is"). Its sections are released with the product's, by `/caw-promote`.
 
 ### The adoption of the flow
 

@@ -72,6 +72,10 @@ The subagents of each step run with the step's effort, passed in the call.
   `custom/` runs with `--docs-only`, no qa, no CHANGELOG entry and no request moved (the developer's call, W-2 of the
   stage). `open --request` still commits a hand-written request in the checkout of `custom/` (BR-5 names only the two
   skills).
+- **The merge's review:** one BLOCKER, fixed: `/caw-merge` had no rule for a `docs/<slug>` clone of plans and
+  requests, so it would have moved the request just written to `qa/` and AC-2 would fail; `/caw-merge` "Where the
+  session is" now follows the product's "Plans and requests" for it (no request moved, no Execution block, no qa, one
+  line in the root `CHANGELOG.md`). `developer` brought in again before phase 1 (3bac5c8).
 - **Deviations:** none beyond the decisions above.
 - **Done when:** AC-4 proven by a rehearsal with the real `aiwp-cmds.sh` and `aiwp-gate.sh` in a throwaway workspace,
   with and without a remote of `custom/`, on the code of `feat/git-flow` (`failed: 0`, run twice): `custom/` with no
