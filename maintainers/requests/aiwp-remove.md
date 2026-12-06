@@ -92,9 +92,9 @@ The owner did not discuss this command directly; it came from the open points of
 2. **Also `aiwp uninstall`** (data folder, the `aiwp` link, menu items, after every workspace is removed or forgotten)?
    Recommended: not now; add it with `tools-hub`, which creates the menu items. Revisit with the manual list of
    "Evidence from use": until then, the docs should at least say how to uninstall by hand.
-4. **Docker of the workspace** ("Evidence from use"): list and offer to bring down its compose groups, with the
+3. **Docker of the workspace** ("Evidence from use"): list and offer to bring down its compose groups, with the
    volumes on a separate confirmation? Recommended: yes, it is the part a forgotten workspace keeps costing.
-5. **Keep `custom/` on request** (`aiwp remove <folder> --keep-custom`, moving it next to the folder)? Recommended: no;
+4. **Keep `custom/` on request** (`aiwp remove <folder> --keep-custom`, moving it next to the folder)? Recommended: no;
    `custom/` is a git repository and the at-risk list already covers it.
 
 ## 11. Stages and effort

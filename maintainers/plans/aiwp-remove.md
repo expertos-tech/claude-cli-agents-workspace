@@ -1,4 +1,4 @@
-# Remover um workspace instalado e desinstalar o `aiwp`
+# Remover um workspace instalado
 
 Status: draft (2026-12-05). Criticality: medium.
 
@@ -65,6 +65,7 @@ Pedido do owner, a analisar, elaborar e evoluir:
 1. Criar uma pasta temporária `<workspace>/.pre-remove`.
 2. Mover para ela, do jeito que são e estão, `projects/`, `custom/` e as pastas de planos, requests e arquivo
    (`plans/`, `requests/`, `archive/`). Links simbólicos nunca têm o conteúdo copiado: são recriados no destino.
+   (Ver as decisões abaixo: o `custom/` não é movido, e um link que ficaria quebrado não é recriado.)
 3. Apagar tudo o que não foi para a `.pre-remove`: a pasta do workspace fica só com ela.
 4. Mover as pastas de volta para a raiz do workspace, de novo com os links simbólicos como links.
 5. Remover a `.pre-remove`, já vazia.
@@ -77,7 +78,8 @@ Primeira análise:
   essas pastas na raiz, caso o fluxo novo as leve para lá.
 - Mover dentro do mesmo disco é um rename: os links simbólicos seguem como links, sem copiar o destino deles.
 - Um link relativo entre pastas preservadas continua valendo, porque elas voltam ao mesmo lugar. Um link que aponta
-  para o que foi apagado (o núcleo, `tmp/`, `tools/`) fica quebrado.
+  para o que foi apagado (o núcleo, `tmp/`, `tools/`) ficaria quebrado (a decisão "Links quebrados", abaixo,
+  prevalece: ele não é recriado).
 - A `.pre-remove` também protege uma falha no meio: o que é da pessoa está nela ou já de volta na raiz, nunca
   apagado.
 - Isso muda as decisões sobre pendências: o que é preservado não se perde. Só se perde o que é apagado: o núcleo,
@@ -93,6 +95,9 @@ Decisões do owner sobre a análise (2026-12-06):
   some no fim.
 - Links quebrados: um link que apontaria para o que foi apagado não é recriado; o resumo e o `README.md` novo
   listam cada um, com o caminho e para onde apontava.
+- O `custom/` fica onde está, sem mudar nada (decidido pelo owner, 2026-12-06): é um repositório separado, que não
+  faz parte do workspace removido. Não passa pela `.pre-remove`, não é movido nem apagado, e os planos, requests e
+  arquivo que moram nele ficam com ele. Isso substitui o `custom/` no passo 2 do pedido.
 - O `README.md` novo sai no idioma da pessoa: o `language` do `.claude/settings.local.json`, lido antes de apagar;
   sem ele, em inglês.
 - Um `claude` rodando naquele workspace: o comando mostra cada um (pid), pede para fechar e sai com código 1, sem
@@ -169,8 +174,8 @@ Decisões do owner sobre a análise (2026-12-06):
      leitura").
    - ~~O `aiwp uninstall` entra agora? E os pools de endereço do Docker?~~ Decidido: fora deste plano ("Fora deste
      plano").
-   - ~~Manter o `custom/` a pedido (`--keep-custom`)?~~ Resolvido pela regra da pendência: o comando só apaga com o
-     `custom/` todo no `developer` do remoto, então não há o que guardar.
+   - ~~Manter o `custom/` a pedido (`--keep-custom`)?~~ Resolvido: o `custom/` fica onde está, sem mudar nada,
+     porque é um repositório separado ("Preservar os dados da pessoa").
    - ~~Um aviso de workspaces esquecidos no `aiwp list` ou no `aiwp check`?~~ Decidido: fora deste plano.
    - ~~Este plano substitui o desenho do request `aiwp-remove.md` ou o complementa?~~ Decidido: substitui; o request
      atual é aposentado e um `aiwp-remove-v2.md` toma o lugar dele ("Aposentar o request atual").
