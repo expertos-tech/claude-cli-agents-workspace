@@ -62,8 +62,9 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 - A stage: the tests of its difference only (step 4). Every merge into `developer`:
   `bash tests/check.sh --base origin/developer --i18n-pending`, run by `/caw-merge` with the review (`/caw-check`
-  when the owner asks): only what changed, with the translations left pending. `/caw-promote qa` runs it from the
-  newest tag with the translations brought up to date; `/caw-promote main` runs it strict:
+  when the owner asks): only what changed, with the translations left pending. `/caw-promote qa` runs it once on
+  the difference it promotes (`--base origin/qa --i18n-pending`), after its step 2 brought the translations up to
+  date; `/caw-promote main` runs it strict:
   `--all --base <last final tag>`. A failing check is fixed, never skipped.
   The production also runs the review fixtures once (`tests/review-fixtures/`): they call the model, so never at each
   commit; a failing one is a warning of the production.

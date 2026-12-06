@@ -12,7 +12,7 @@ A section records, under "Product", the publication of the product version it sh
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the versions
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.2.0] - Unreleased
+## [Unreleased]
 
 ### Product
 

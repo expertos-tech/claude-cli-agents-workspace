@@ -25,10 +25,11 @@ warning. The rule lives once, in the product, and the maintenance uses it as a l
 
 - BR-1: The development flow, in `workspace/rules/quality.md`, for every language: 1. understand and validate the
   request; 2. research; 3. implement the code and its unit tests; 4. compile (the language's build or syntax check);
-  5. run what changed once, on its main path, by "Verification mode"; 6. when everything is done, one proof of the
-  difference: the gate with the base the work merges into, which picks the suites, the lint and the format of the
-  changed files and of what depends on them. Steps 3 to 5 never run an end-to-end suite, a lint in batch, the gate or
-  `validate.sh`. A failure at step 6: that test alone, the fix, then the gate once more. A heavy proof (a run on a
+  5. run what changed once, on its main path, by "Verification mode"; 6. the one proof of the difference, the gate
+  with the base the work merges into (the suites, the lint and the format of the changed files and of what depends
+  on them), runs at `/merge` (`/caw-merge`) with the review, never at the end of a stage (`git-flow-2` BR-1, BR-2).
+  Steps 3 to 5 never run an end-to-end suite, a lint in batch, the gate or `validate.sh`. A failure of the gate: that
+  test alone, the fix, then the gate once more. A heavy proof (a run on a
   real copy, a test installation) runs again only when what it proves changed. A subagent brief follows the same
   flow.
 - BR-2: Into `developer`, only the difference: the suites of `tests/check.sh` itself (`caw-work`, `caw-layers-tests`,

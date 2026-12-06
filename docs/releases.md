@@ -88,7 +88,7 @@ production yet, `vX.Y.Z`.
    (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
    judged at its expected level is a warning of the production.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
-   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa` or a new candidate. The
+   questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then `/caw-promote main` again. The
    warnings go to the numbered warnings board, each answered `fix`, `request` or `accept`.
 6. `bash tests/caw-work.sh promote main <work> <sha>`: first the document proof, the documents `main` gets, of the
    product and of the root alike (each in its place, no reference from it or to it broken:
