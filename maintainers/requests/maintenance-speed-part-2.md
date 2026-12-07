@@ -34,7 +34,16 @@ part 3 itself only if one is.
   temporary repository of `tests/flow-lab.sh`, step by step, never by scenarios that build a repository each. A
   behaviour that no longer holds is fixed in that request, with its proof in the rehearsal. Source: the owner,
   2026-12-07 ("garantir que o que foi validado na primeira implementação continua funcionando usando os novos
-  scripts e novo processo").
+  scripts e novo processo"). The review of part 1 found these behaviours, proven before by scenarios or by hand,
+  that its rehearsal does not cover yet, each to be proven there: a protected `qa` or `main` taking the
+  pull-request route, for a promotion and a fix; a publication that is atomic or nothing; a promotion of the
+  maintenance alone (only `vm` tags, independent rc counters) and a production with a product change only; the
+  document-standard refusals of a production (a broken link, an orphan document, a Markdown finding: `main` not
+  moved); a proof not reused across production cycles; a way down or a fix refused when the lower branch moved
+  meanwhile, and the commit lock of a way-down clone; the moves of requests to `qa/` and `done/`, and a rerun of the
+  cycle close doing nothing; `install.sh` choosing a `vX` tag over a `vmX` tag. The real maintenance flow has never
+  run on this repository's remote (no `qa`, no `vm` or rc tag): the note of `git.md` that says so stays until this
+  request has run.
 - BR-1: It measures and evaluates; it builds nothing. No rule, skill, agent or script changes here: what it
   delivers is the request of BR-0, the numbers, the evaluation written into the plan, and the request of part 3 when
   one is needed.
