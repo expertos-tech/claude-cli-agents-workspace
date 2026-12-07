@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-Plan: `new-request-status-script` (its decisions D-1 to D-7).
+Plan: `new-request-status-script` (its decisions D-1 to D-9).
 
 ## 1. Objective
 
@@ -26,7 +26,7 @@ show, as text and JSON, and the skills only show what it prints.
   is for the screen.
 - BR-5: A request in `doing` is never offered to run: it shows `<name> in progress: <work>`, or
   `<name> in progress: no open work` when no open work records it. The open works reach the command from its wrapper,
-  as a parameter (`--works <json>`) the wrapper fills from its own `status` (assumed decision).
+  as a parameter (`--works <json>`) the wrapper fills from its own `status`.
 - BR-6: Refused in one line on stderr, with the usage exit code and nothing on stdout: `--archive` with no days or
   with days that are not a whole number (the whole archive is never listed), two views at once, an unknown option.
 - BR-7: The same command serves the product (`aiwp-cmds.sh index status`) and the maintenance
@@ -52,7 +52,8 @@ show, as text and JSON, and the skills only show what it prints.
 - AC-5: Given `--archive` with no days, `--archive x`, or `--doing --done`, when `status` runs, then one line goes to
   stderr, nothing to stdout, and the exit code is the usage one.
 - AC-6: Given `/new-request --status` and `/caw-new-request --status`, when either runs, then the session makes one
-  call of the command and the reply holds its output unchanged.
+  call of the command and the reply holds its output unchanged. Checked by reading the "Status" section of each
+  skill (one command, one code block, at most one line before it) and by one observed run of each.
 
 ## 7. Out of scope
 
@@ -77,8 +78,6 @@ Why: the skills change only once the command exists. Covers: BR-8, AC-6.
   readable in the terminal and stable byte for byte.
 - Open: the language of the labels. Decided: fixed in English, the output shown verbatim. Reason: a command's literal
   output is quoted as it is, and a translation would make the output depend on a setting.
-- Open: how the open works reach the command. Decided: a `--works <json>` parameter the wrapper fills from its own
-  `status`. Reason: only the wrapper knows the clones, and a parameter gives the tests a fixed input.
 - Open: what the skill adds to the output. Decided: at most one line before it, in the person's language. Reason: the
   rest is the command's.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan brings only the rules.
