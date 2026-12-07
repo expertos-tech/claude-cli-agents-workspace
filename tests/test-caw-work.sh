@@ -1009,6 +1009,105 @@ LIST
   eq "the revert pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
 }
 
+# The steps of a record, one per line: n script step exit_code result commit dirty session (- when it has none).
+record_steps() { # request-steps.json
+  python3 -I -c 'import json, sys
+for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
+    print(s["n"], s["script"], s["step"], s["exit_code"], s["result"], s["commit"], s["dirty"], s.get("session", "-"))
+' "$1"
+}
+
+# The execution record of a work branch (workspace/scripts/run-record.py, in the root as the product has it; the other
+# scenarios run with no such file, so open and run are there exactly what they were): open gives the clone its
+# identity, out of git, and its folder of logs at the root; run keeps the output, the exit code and the refusals of the
+# command and records each step; nothing of it is ever committed or left as a file not committed at the root.
+test_open_and_run_keep_the_execution_record() {
+  fixture
+  local record="$R/workspace/scripts/run-record.py" id logs base head
+  cp "$HERE/../workspace/scripts/run-record.py" "$record"
+  git -C "$R" add workspace/scripts/run-record.py
+  git -C "$R" commit -q -m "the execution record"
+  git -C "$R" push -q origin developer
+  base="$(remote_sha developer)"
+  run open "$B"
+  rc_is 0
+  has "pushed: $B"
+  hasnt "attention:"
+  hasnt "id:"
+  id="$(head -n 1 "$C/.work-branch-hash" 2>/dev/null)"
+  [[ "$id" =~ ^[0-9a-f]{12}$ ]]; check "the id is line 1 of .work-branch-hash: [$id]" $?
+  eq "the branch, its base and its start" "branch: $B|base: developer|start: $base" "$(sed -n 2,4p "$C/.work-branch-hash" | tr '\n' '|' | sed 's/|$//')"
+  eq "the identity is out of git" "" "$(git -C "$C" status --porcelain)"
+  eq "by the clone's exclude file, not .gitignore" "1 0" "$(grep -cx '/.work-branch-hash' "$C/.git/info/exclude") $(grep -c 'work-branch' "$C/.gitignore")"
+  logs="$R/.work/logs/$id"
+  [ -d "$logs" ]; check "the folder of the logs at the root" $?
+  eq "root untouched" "" "$(git -C "$R" status --porcelain)"
+  eq "root .gitignore as it was" "" "$(git -C "$R" diff --name-only)"
+  # A clone already open keeps its identity.
+  run open "$B"
+  rc_is 0
+  has "(already open)"
+  eq "the same id" "$id" "$(head -n 1 "$C/.work-branch-hash")"
+  eq "one exclude line" "1" "$(grep -cx '/.work-branch-hash' "$C/.git/info/exclude")"
+  # run: the output and the exit code as they are, the output in the log, the step in the record.
+  printf 'echo "ok-sh $*"\necho to-err >&2\nexit 3\n' >"$C/step.sh"
+  run run "$W" -- bash step.sh one two
+  rc_is 3
+  eq "the output as it is" "ok-sh one two"$'\n'"to-err" "$OUT"
+  eq "the log" "ok-sh one two"$'\n'"to-err" "$(cat "$logs/bash/001-step.log" 2>&1)"
+  run run "$W" -- git status --short
+  rc_is 0
+  eq "git through the record" "?? step.sh" "$OUT"
+  CLAUDE_CODE_SESSION_ID=session-acme-1 run run "$W/claude-cli-agents-workspace" -- python3 -m unittest --help
+  rc_is 0
+  has "usage:"
+  # A refused command runs nothing and records nothing.
+  run run "$W" -- touch marker ../../escape
+  rc_is 1
+  has "../../escape: a path outside the clone"
+  run run "$W" -- curl example.com
+  rc_is 1
+  has "not on run's list"
+  # A commit through run: the hooks push it, and the identity is never in it.
+  run run "$W" -- git add --all
+  rc_is 0
+  run run "$W" -- git commit -q -m "a step"
+  rc_is 0
+  head="$(git -C "$C" rev-parse HEAD)"
+  eq "the commit holds the script only" "step.sh" "$(git -C "$C" show --name-only --format= HEAD)"
+  eq "the hooks pushed it" "$head" "$(remote_sha "heads/$B")"
+  # A clone opened before the record (no identity) gets the same one at its first run: its branch and start are the same.
+  rm "$C/.work-branch-hash"
+  run run "$W" -- bash step.sh
+  rc_is 3
+  eq "the identity is back" "$id" "$(head -n 1 "$C/.work-branch-hash" 2>/dev/null)"
+  eq "the steps" "1 bash step 3 fail $base True -
+2 git status 0 pass $base True -
+3 python3 unittest 0 pass $base True session-acme-1
+4 git add 0 pass $base True -
+5 git commit 0 pass $base True -
+6 bash step 3 fail $head False -" "$(record_steps "$logs/request-steps.json" 2>&1)"
+  eq "one log per step" "bash/001-step.log bash/006-step.log git/002-status.log git/004-add.log git/005-commit.log python3/003-unittest.log" \
+    "$(cd "$logs" && find . -name '*.log' | sed 's|^\./||' | sort | tr '\n' ' ' | sed 's/ $//')"
+  # The record is read, never produced by running again: last and show of the product's script.
+  OUT="$(python3 -I -B "$record" last --root "$R" --clone "$C" --step step 2>&1)"
+  RC=$?
+  rc_is 0
+  has '"n": 6'
+  has '"exit_code": 3'
+  OUT="$(python3 -I -B "$record" last --root "$R" --clone "$C" --step deploy 2>&1)"
+  RC=$?
+  rc_is 1
+  OUT="$(python3 -I -B "$record" show --root "$R" --clone "$C" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "id: $id  branch: $B  base: developer"
+  eq "no session id in a folder or file name" "" "$(find "$R/.work" -name '*session-acme*')"
+  eq "the clone is clean" "" "$(git -C "$C" status --porcelain)"
+  eq "the root has no file not committed" "" "$(git -C "$R" status --porcelain)"
+  eq ".work/ is out of git at the root by its exclude file" "1" "$(grep -cx '/.work/' "$R/.git/info/exclude")"
+}
+
 test_a_missing_pre_push_still_blocks_a_term() {
   fixture
   run open "$B"

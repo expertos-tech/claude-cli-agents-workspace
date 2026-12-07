@@ -2,10 +2,12 @@
 # Work clones of the maintenance of this repository: each change is made in a local clone under tmp/work/, on its own
 # branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
-# under tmp/work/, the owner's accepted terms next to the terms list, and one commit on developer at the root for the
-# move of a request to maintainers/requests/doing/ and back (start, close --discard), pushed only after the checks of
-# that one move; the promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move developer, qa, main and
-# the version tags from the root, under the owner's order. Modeled on workspace/scripts/aiwp-cmds.sh.
+# under tmp/work/, the execution record of each work branch under .work/logs/ (open, run:
+# workspace/scripts/run-record.py), the owner's accepted terms next to the terms list, and one commit on developer at
+# the root for the move of a request to maintainers/requests/doing/ and back (start, close --discard), pushed only
+# after the checks of that one move; the promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move
+# developer, qa, main and the version tags from the root, under the owner's order. Modeled on
+# workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -18,9 +20,10 @@ The maintenance works in tmp/work/<work>/claude-cli-agents-workspace/: a local c
 of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
-under tmp/work/; start and close --discard also make one commit on developer at the root, a move of a request, pushed
-to origin/developer only within the checks of start (below); promote, bugfix and down move developer, qa, main and the
-version tags on the remote, from the root, under the owner's order (below).
+under tmp/work/ and, for the execution record of a work branch (open, run), under .work/logs/; start and close
+--discard also make one commit on developer at the root, a move of a request, pushed to origin/developer only within
+the checks of start (below); promote, bugfix and down move developer, qa, main and the version tags on the remote,
+from the root, under the owner's order (below).
 
 Commands:
   start <name> [--branch <type>/<slug>]
@@ -55,6 +58,11 @@ Commands:
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
         ignores it there too), keeping its other keys and never replacing a language it has: "language: <it> (from
         the root .claude/settings.local.json)".
+        A new or reused clone also gets the identity of its work branch (python3 -I -B
+        workspace/scripts/run-record.py init: .work-branch-hash in the clone, kept out of git by the clone's
+        .git/info/exclude, never committed) and its folder of logs .work/logs/<id>/ at this root (.work/ kept out of
+        git by this repository's .git/info/exclude when it is not ignored); one it has is kept. It prints nothing;
+        when it fails, "attention: the execution record of the clone was not started: <why>" and open goes on.
         --request <name>: the work runs that request: maintainers/requests/doing/<name> must be on origin/developer
         (start moved it there, so the new branch holds the move). Recorded in tmp/work/<work>/.request; refused,
         creating nothing, when another work records it or this work records another request.
@@ -84,6 +92,12 @@ Commands:
         as .markdownlint-cli2.cjs) does whatever it holds, a file that run's own commands wrote included; run checks
         the command line, never what a script does. The terms scan of push and of the hooks still judges what leaves.
         A command with --accept-terms is refused: the owner confirms it as a plain command (below).
+        The command runs through the execution record of the work branch (python3 -I -B
+        workspace/scripts/run-record.py run): its output and its exit code as they are, its output also in
+        .work/logs/<id>/<first word>/<nnn>-<step>.log at this root and its step (command, start, end, exit code, the
+        commit and the session it ran on) in .work/logs/<id>/request-steps.json; python3 -I -B
+        workspace/scripts/run-record.py show --root . --clone tmp/work/<work>/claude-cli-agents-workspace lists them.
+        A record that cannot be written never stops the command.
         In a promotion clone, a command of the plan of its proof ("proof: run in the clone:" of promote --open), word
         for word: its pass is recorded in the clone's check ledger (workspace/scripts/check-ledger.sh, git-ignored
         .history/check-ledger) for HEAD, when nothing was left uncommitted before and after and HEAD did not move;
@@ -474,6 +488,21 @@ main()
 PY
 }
 
+# The execution record of a work branch, the product's (python3 -I -B workspace/scripts/run-record.py --help) with this
+# repository's paths, no logic of its own here: the identity of the branch in the clone (.work-branch-hash) and its
+# steps and logs under .work/logs/<id>/ of this root.
+record_py="$root/workspace/scripts/run-record.py"
+
+# Gives a clone the identity of its work branch and its folder of logs; a clone that has one keeps it. Never stops
+# open or run: with no run-record.py at this root, nothing; a failure is one "attention:" line.
+record_init() {
+  local clone="$1" base why
+  [ -f "$record_py" ] || return 0
+  base="$(clone_base "$clone")"
+  why="$(python3 -I -B "$record_py" init --root "$root" --clone "$clone" --base "$base" 2>&1 >/dev/null)" ||
+    echo "attention: the execution record of the clone was not started: ${why#error: }"
+}
+
 # Requests in progress (start, open --request, close --discard): a request moves from maintainers/requests/ to
 # maintainers/requests/doing/ (and back) in one commit on developer at the root, pushed only when it is that move and
 # nothing else (the one exception to "developer moved outside /caw-merge", .claude/rules/security.md).
@@ -851,6 +880,7 @@ cmd_open() {
       copy_language "$c"
       # An old clone, or one whose hooks were removed, gets them back (workspace/scripts/lib/flow-hooks.sh).
       write_hooks "$c"
+      record_init "$c"
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0
@@ -905,6 +935,7 @@ cmd_open() {
   git -C "$clone" config caw.base "$base"
   write_hooks "$clone"
   copy_language "$clone"
+  record_init "$clone"
   if [ "$resumed" -eq 1 ]; then
     git -C "$clone" branch -q --set-upstream-to="origin/$branch"
     git -C "$clone" config caw.pushed "$(git -C "$clone" rev-parse HEAD)"
@@ -1132,7 +1163,11 @@ cmd_run() {
     proof_run "$clone" "$@"
     exit $?
   fi
-  exec "$@"
+  # Through the execution record: the output and the exit code as they are, the output also in a log and the step in
+  # request-steps.json, under .work/logs/ of this root. With no run-record.py at this root, the command as it is.
+  [ -f "$record_py" ] || exec "$@"
+  [ -f "$clone/.work-branch-hash" ] || record_init "$clone" >/dev/null
+  exec python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" -- "$@"
 }
 
 # Prints the status line of one clone.

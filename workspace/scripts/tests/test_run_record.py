@@ -1,0 +1,805 @@
+"""Unit tests of scripts/run-record.py, in-process so the coverage gate measures them, on a throwaway root and a
+throwaway clone.
+
+The script only asks git a few read-only questions, so most tests answer them with a stand-in for git, first on PATH
+(FAKE_GIT: it answers from the files of <folder>/.fake/), and run where there is no git; RealGit asks the same of a
+real repository and is skipped without git. What only a process of its own shows (stdout and stderr in one pipe, the
+standard input, several writers at once, a signal sent to the script) runs the script as python3 -I -B. The names are
+invented (billing-api).
+"""
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+SCRIPT = SCRIPTS / 'run-record.py'
+SPEC = importlib.util.spec_from_file_location('run_record', SCRIPT)
+rr = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(rr)
+
+BRANCH = 'feat/sample'
+BASE = 'trunk'
+BASE_SHA = 'a' * 40
+HEAD_SHA = 'b' * 40
+NEXT_SHA = 'c' * 40
+STAMP = r'^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d$'
+# The questions run-record.py asks git, answered from <folder>/.fake/: head (the commit of HEAD), branch (none:
+# detached), base.<ref with _ for /> (the merge base of HEAD and that ref), changes (the lines of status --porcelain),
+# ignored (present: git ignores every path asked). A folder with no .fake/ is no git work tree (128).
+FAKE_GIT = """#!/bin/sh
+[ "$1" = "-C" ] || exit 2
+state="$2/.fake"
+shift 2
+[ -d "$state" ] || exit 128
+case "$*" in
+  'rev-parse --verify --quiet HEAD') cat "$state/head" 2>/dev/null || exit 1 ;;
+  'symbolic-ref --quiet --short HEAD') cat "$state/branch" 2>/dev/null || exit 1 ;;
+  'merge-base HEAD '*) cat "$state/base.$(echo "$3" | tr / _)" 2>/dev/null || exit 1 ;;
+  'status --porcelain') cat "$state/changes" 2>/dev/null; exit 0 ;;
+  'check-ignore --quiet -- '*) [ ! -f "$state/ignored" ] || exit 0; exit 1 ;;
+  'rev-parse --git-path info/exclude') echo .git/info/exclude ;;
+  *) echo "fake git: not answered: $*" >&2; exit 2 ;;
+esac
+"""
+GIT_ENV = {
+    'GIT_CONFIG_GLOBAL': os.devnull,
+    'GIT_CONFIG_NOSYSTEM': '1',
+    'GIT_AUTHOR_NAME': 't',
+    'GIT_AUTHOR_EMAIL': 't@example.com',
+    'GIT_COMMITTER_NAME': 't',
+    'GIT_COMMITTER_EMAIL': 't@example.com',
+}
+
+
+def digest(branch, start):
+    """The id of a branch that started from a commit."""
+    return hashlib.sha256(f'{branch}\n{start}'.encode()).hexdigest()[:12]
+
+
+def real_git(*args):
+    """Runs the real git; returns its stdout, stripped."""
+    return subprocess.run(['git', *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+class Common(unittest.TestCase):
+    """A throwaway root (a plain folder) and the path of a clone, with no session id."""
+
+    def setUp(self):
+        """Creates the root; the clone is made by the classes below."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = os.path.realpath(self.tmp.name)
+        self.root = os.path.join(self.base, 'root')
+        self.clone = os.path.join(self.base, 'billing-api')
+        os.mkdir(self.root)
+        self.patch_env({})
+        os.environ.pop('CLAUDE_CODE_SESSION_ID', None)
+
+    def patch_env(self, values):
+        """Sets environment variables until the test ends."""
+        patcher = mock.patch.dict(os.environ, values)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def run_main(self, *argv):
+        """Runs main in-process; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = rr.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def call(self, command, *extra):
+        """One command of the script on the root and the clone; returns (exit code, stdout, stderr)."""
+        return self.run_main(command, '--root', self.root, '--clone', self.clone, *extra)
+
+    def step(self, *command, options=()):
+        """run of a command; returns (exit code, stdout, stderr)."""
+        return self.call('run', *options, '--', *command)
+
+    def argv(self, command, *extra):
+        """The command line of the script as a process of its own (python3 -I -B)."""
+        return [sys.executable, '-I', '-B', str(SCRIPT), command, '--root', self.root, '--clone', self.clone, *extra]
+
+    def identity(self):
+        """The text of the identity file of the clone."""
+        return Path(self.clone, rr.IDENTITY_FILE).read_text(encoding='utf-8')
+
+    def ident(self):
+        """The id the clone has, from line 1 of its identity file."""
+        return self.identity().splitlines()[0]
+
+    def logs(self):
+        """The folder of the record of the clone."""
+        return Path(self.root, '.work', 'logs', self.ident())
+
+    def record(self):
+        """The record of the clone, parsed."""
+        return json.loads((self.logs() / 'request-steps.json').read_text(encoding='utf-8'))
+
+    def exclude(self, repo):
+        """The lines of .git/info/exclude of a repository."""
+        return Path(repo, '.git', 'info', 'exclude').read_text(encoding='utf-8').splitlines()
+
+
+class Base(Common):
+    """The clone answered by the stand-in for git: on feat/sample at HEAD_SHA, started from BASE_SHA of trunk."""
+
+    def setUp(self):
+        """Puts the stand-in first on PATH and gives the clone its state."""
+        super().setUp()
+        folder = os.path.join(self.base, 'bin')
+        os.mkdir(folder)
+        fake = Path(folder, 'git')
+        fake.write_text(FAKE_GIT, encoding='utf-8')
+        fake.chmod(0o755)
+        self.patch_env({'PATH': folder + os.pathsep + os.environ.get('PATH', '')})
+        os.makedirs(os.path.join(self.clone, '.fake'))
+        self.state('head', HEAD_SHA)
+        self.state('branch', BRANCH)
+        self.state(f'base.refs_heads_{BASE}', BASE_SHA)
+
+    def state(self, name, text=None, folder=None):
+        """Sets one answer of the stand-in for a folder (the clone), or takes it away."""
+        path = Path(folder or self.clone, '.fake', name)
+        if text is None:
+            path.unlink()
+        else:
+            path.write_text(text + '\n', encoding='utf-8')
+
+
+class Helpers(unittest.TestCase):
+    """The pure helpers."""
+
+    def test_safe_name(self):
+        """Only letters, digits, dots, dashes and underscores stay; never empty, never a dot at an end."""
+        self.assertEqual(rr.safe_name('check'), 'check')
+        self.assertEqual(rr.safe_name('unit tests/fast'), 'unit-tests-fast')
+        self.assertEqual(rr.safe_name('../..'), 'step')
+        self.assertEqual(rr.safe_name('.hidden.'), 'hidden')
+        self.assertEqual(rr.safe_name('', 'command'), 'command')
+        self.assertEqual(len(rr.safe_name('a' * 200)), rr.NAME_MAX)
+
+    def test_derived_names(self):
+        """The script is the first word; the step the file an interpreter runs, the git subcommand, else the word."""
+        for command, script, step in (
+            (['bash', 'tests/check.sh', '--base', 'origin/developer'], 'bash', 'check'),
+            (['python3', '-I', '-B', 'scripts/tests/test_attempts.py'], 'python3', 'test_attempts'),
+            (['python3', '-m', 'unittest', 'tests/test_x.py'], 'python3', 'unittest'),
+            (['python3', 'tool.py', '-m', 'fast'], 'python3', 'tool'),
+            (['python3', '-m'], 'python3', 'python3'),
+            (['sh', '-c', 'echo a; exit 3'], 'sh', 'sh'),
+            (['bash'], 'bash', 'bash'),
+            (['git', '-C', 'x', 'status', '--short'], 'git', 'x'),
+            (['git', 'status', '--short'], 'git', 'status'),
+            (['git'], 'git', 'git'),
+            (['/usr/bin/shellcheck', 'a.sh'], 'shellcheck', 'shellcheck'),
+            (['./tools/lint.sh', 'a'], 'lint.sh', 'lint'),
+        ):
+            self.assertEqual((rr.derive_script(command), rr.derive_step(command)), (script, step), command)
+
+    def test_exit_code_of(self):
+        """A signal is 128+N, as a shell gives it."""
+        self.assertEqual(rr.exit_code_of(0), 0)
+        self.assertEqual(rr.exit_code_of(3), 3)
+        self.assertEqual(rr.exit_code_of(-signal.SIGTERM), 128 + signal.SIGTERM)
+
+    def test_parse_identity(self):
+        """Line 1 is the id; the other lines are read by key; no id fails."""
+        text = '0123456789ab\nbranch: feat/x\nbase: developer\nstart: abc\ncreated: now\nother: kept out\n'
+        ident = rr.parse_identity(text, 'p')
+        self.assertEqual(ident, {'id': '0123456789ab', 'branch': 'feat/x', 'base': 'developer', 'start': 'abc',
+                                 'created': 'now'})  # fmt: skip
+        self.assertEqual(rr.parse_identity('0123456789ab\n', 'p')['branch'], '')
+        for bad in ('', 'feat/x\n', '0123456789AB\n', '0123456789abc\n'):
+            with self.assertRaises(rr.Failed, msg=bad):
+                rr.parse_identity(bad, 'p')
+
+    def test_same_file(self):
+        """One open file is the same; two files, or a stream with no descriptor, are not."""
+        with tempfile.TemporaryFile() as one, tempfile.TemporaryFile() as two:
+            with os.fdopen(os.dup(one.fileno()), 'wb') as again:
+                self.assertTrue(rr.same_file(one, again))
+            self.assertFalse(rr.same_file(one, two))
+            self.assertFalse(rr.same_file(one, io.StringIO()))
+
+    def test_start_failure(self):
+        """Not found is 127, anything else 126, each with one line naming the command."""
+        message, code = rr.start_failure(['nope'], FileNotFoundError(2, 'No such file or directory'))
+        self.assertEqual((message, code), (b'run-record.py: nope: not found\n', 127))
+        message, code = rr.start_failure(['x.sh'], PermissionError(13, 'Permission denied'))
+        self.assertEqual((message, code), (b'run-record.py: x.sh: Permission denied\n', 126))
+
+    def test_emit(self):
+        """A text stream gets the text, a closed one is given up."""
+        text = io.StringIO()
+        self.assertTrue(rr.emit(text, b'a\n'))
+        self.assertEqual(text.getvalue(), 'a\n')
+        text.close()
+        self.assertFalse(rr.emit(text, b'a\n'))
+
+    def test_table(self):
+        """One row per step; a running step has no exit code and no duration; a * marks uncommitted changes."""
+        record = {'id': 'i', 'branch': 'feat/x', 'base': '', 'steps': [
+            {'n': 1, 'script': 'bash', 'step': 'check', 'result': 'pass', 'exit_code': 0, 'duration': 1.26,
+             'commit': 'abcdef0123', 'dirty': True, 'start': 's1'},
+            {'n': 12, 'script': 'python3', 'step': 'unit', 'result': 'running', 'exit_code': None, 'duration': None,
+             'commit': None, 'dirty': None, 'start': 's2'},
+        ]}  # fmt: skip
+        lines = rr.table(record).splitlines()
+        self.assertEqual(lines[0], 'id: i  branch: feat/x  base: -')
+        self.assertEqual(lines[1].split(), list(rr.COLUMNS))
+        self.assertEqual(lines[2].split(), ['1', 'bash', 'check', 'pass', '0', '1.3', 'abcdef0*', 's1'])
+        self.assertEqual(lines[3].split(), ['12', 'python3', 'unit', 'running', '-', '-', '-', 's2'])
+
+    def test_close_streams(self):
+        """A stdout whose reader is gone is pointed at the null device, with no error."""
+        reader, writer = os.pipe()
+        os.close(reader)
+        with os.fdopen(writer, 'w') as stream:
+            stream.write('lost')
+            with mock.patch.object(sys, 'stdout', stream), mock.patch.object(sys, 'stderr', io.StringIO()):
+                rr.close_streams()
+            stream.flush()
+
+    def test_signals_before_and_after_the_command_starts(self):
+        """A signal that came before the command started reaches it once it has; a later one goes straight."""
+        sent = []
+        process = mock.Mock()
+        process.send_signal.side_effect = sent.append
+        forwarding = rr.Forwarding()
+        forwarding.forward(signal.SIGTERM, None)
+        self.assertEqual(sent, [])
+        forwarding.attach(process)
+        forwarding.forward(signal.SIGHUP, None)
+        self.assertEqual(sent, [signal.SIGTERM, signal.SIGHUP])
+        process.send_signal.side_effect = ProcessLookupError()
+        forwarding.forward(signal.SIGTERM, None)
+
+
+class Init(Base):
+    """init: the identity, kept out of git, and the folder of the logs."""
+
+    def test_writes_the_identity_and_the_folder(self):
+        """Line 1 is the id of the branch and the commit it started from; the rest names them."""
+        code, out, err = self.call('init', '--base', BASE)
+        self.assertEqual(code, 0, err)
+        lines = self.identity().splitlines()
+        expected = digest(BRANCH, BASE_SHA)
+        self.assertEqual(lines[0], expected)
+        self.assertEqual(out, f'id: {expected}\n')
+        self.assertEqual(lines[1:4], [f'branch: {BRANCH}', f'base: {BASE}', f'start: {BASE_SHA}'])
+        self.assertRegex(lines[4], '^created: ' + STAMP[1:])
+        self.assertEqual(len(lines), 5)
+        self.assertTrue(Path(self.root, '.work', 'logs', expected).is_dir())
+
+    def test_the_identity_is_kept_out_of_git_with_no_gitignore(self):
+        """The line is in the clone's .git/info/exclude; no .gitignore is written, in the clone or at the root."""
+        self.call('init')
+        self.assertEqual(self.exclude(self.clone), ['/.work-branch-hash'])
+        self.assertEqual(sorted(os.listdir(self.clone)), ['.fake', '.git', '.work-branch-hash'])
+        self.assertEqual(os.listdir(self.root), ['.work'])
+
+    def test_an_exclude_file_with_lines_keeps_them(self):
+        """The line is added after what the file holds, a last line with no line break included."""
+        os.makedirs(os.path.join(self.clone, '.git', 'info'))
+        Path(self.clone, '.git', 'info', 'exclude').write_text('# local\n*.swp', encoding='utf-8')
+        self.call('init')
+        self.assertEqual(self.exclude(self.clone), ['# local', '*.swp', '/.work-branch-hash'])
+
+    def test_a_second_init_keeps_the_id(self):
+        """Idempotent: the same file after a new commit, another base and a second run; one exclude line."""
+        self.call('init', '--base', BASE)
+        before = self.identity()
+        self.state('head', NEXT_SHA)
+        code, out, _ = self.call('init')
+        self.assertEqual((code, out), (0, f'id: {before.splitlines()[0]}\n'))
+        self.assertEqual(self.identity(), before)
+        self.assertEqual(self.exclude(self.clone), ['/.work-branch-hash'])
+        self.assertEqual(sorted(os.listdir(self.clone)), ['.fake', '.git', '.work-branch-hash'])
+
+    def test_the_id_depends_on_the_branch_and_the_start(self):
+        """No base, or a base the clone does not have: the start is HEAD. Another branch: another id."""
+        self.call('init')
+        self.assertEqual(self.ident(), digest(BRANCH, HEAD_SHA))
+        os.unlink(os.path.join(self.clone, '.work-branch-hash'))
+        self.state('branch', 'fix/other')
+        self.call('init', '--base', 'no-such-branch')
+        self.assertEqual(self.ident(), digest('fix/other', HEAD_SHA))
+        self.assertIn('base: no-such-branch\n', self.identity())
+
+    def test_the_base_on_origin_comes_first(self):
+        """The start is the merge base with origin/<base> when the clone has it, else with the local <base>."""
+        self.state(f'base.refs_remotes_origin_{BASE}', NEXT_SHA)
+        self.call('init', '--base', BASE)
+        self.assertEqual(self.ident(), digest(BRANCH, NEXT_SHA))
+
+    def test_a_detached_head(self):
+        """With no branch checked out the branch is HEAD."""
+        self.state('branch')
+        self.call('init')
+        self.assertIn('branch: HEAD\n', self.identity())
+        self.assertEqual(self.ident(), digest('HEAD', HEAD_SHA))
+
+    def test_a_root_under_git_gets_work_excluded(self):
+        """/.work/ goes to the exclude file of a root that is a git work tree, once; its .gitignore is not written."""
+        os.mkdir(os.path.join(self.root, '.fake'))
+        self.call('init')
+        self.call('init')
+        self.assertEqual(self.exclude(self.root), ['/.work/'])
+        self.assertEqual(sorted(os.listdir(self.root)), ['.fake', '.git', '.work'])
+
+    def test_nothing_is_added_when_git_ignores_it_already(self):
+        """A project, or a root, that ignores the path itself gets no exclude line."""
+        os.mkdir(os.path.join(self.root, '.fake'))
+        self.state('ignored', '')
+        self.state('ignored', '', folder=self.root)
+        self.assertEqual(self.call('init')[0], 0)
+        self.assertFalse(Path(self.clone, '.git').exists())
+        self.assertFalse(Path(self.root, '.git').exists())
+
+    def test_refusals_and_failures(self):
+        """A missing folder or a bad base is a usage error; a clone that is no git tree, or a file that is no
+        identity, fails; nothing is written."""
+        code, _, err = self.run_main('init', '--root', self.root, '--clone', os.path.join(self.root, 'nope'))
+        self.assertEqual(code, 2)
+        self.assertIn('--clone needs an existing folder', err)
+        code, _, err = self.run_main('init', '--root', os.path.join(self.root, 'nope'), '--clone', self.clone)
+        self.assertEqual(code, 2)
+        self.assertIn('--root needs an existing folder', err)
+        code, _, err = self.call('init', '--base', 'bad base')
+        self.assertEqual(code, 2)
+        self.assertIn('--base must be a branch name', err)
+        code, _, err = self.run_main('init', '--root', self.root, '--clone', self.root)
+        self.assertEqual(code, 1)
+        self.assertIn('not a git work tree', err)
+        self.assertEqual(os.listdir(self.root), [])
+        Path(self.clone, '.work-branch-hash').write_text('not an id\n', encoding='utf-8')
+        code, _, err = self.call('init')
+        self.assertEqual(code, 1)
+        self.assertIn('not an identity', err)
+        os.unlink(os.path.join(self.clone, '.work-branch-hash'))
+        os.symlink(os.path.join(self.root, 'elsewhere'), os.path.join(self.clone, '.work-branch-hash'))
+        code, _, err = self.call('init')
+        self.assertEqual(code, 1)
+        self.assertFalse(Path(self.root, 'elsewhere').exists())
+        self.assertEqual(os.listdir(self.root), [])
+
+    def test_no_git_on_the_machine(self):
+        """With no git to ask, init fails and writes nothing."""
+        empty = os.path.join(self.base, 'empty')
+        os.mkdir(empty)
+        with mock.patch.dict(os.environ, {'PATH': empty}):
+            code, _, err = self.call('init')
+        self.assertEqual(code, 1)
+        self.assertIn('not a git work tree', err)
+        self.assertEqual(sorted(os.listdir(self.clone)), ['.fake'])
+
+    def test_folders_that_cannot_be_written(self):
+        """A root that is a file's place, or an exclude file that is a folder: init fails with the path."""
+        Path(self.root, '.work').write_text('in the way\n', encoding='utf-8')
+        code, _, err = self.call('init')
+        self.assertEqual(code, 1)
+        self.assertIn('cannot create', err)
+        os.unlink(os.path.join(self.root, '.work'))
+        os.unlink(os.path.join(self.clone, '.git', 'info', 'exclude'))
+        os.mkdir(os.path.join(self.clone, '.git', 'info', 'exclude'))
+        code, _, err = self.call('init')
+        self.assertEqual(code, 1)
+        self.assertIn('cannot write', err)
+
+    def test_another_process_wrote_first(self):
+        """An identity written meanwhile wins: the file is never replaced."""
+        mine = rr.new_identity(self.clone, '')
+        theirs = {**mine, 'id': '0123456789ab'}
+        self.assertEqual(rr.write_identity(self.clone, theirs), theirs)
+        self.assertEqual(rr.write_identity(self.clone, mine)['id'], '0123456789ab')
+        self.assertEqual(self.ident(), '0123456789ab')
+        self.assertEqual(sorted(os.listdir(self.clone)), ['.fake', '.work-branch-hash'])
+
+
+class Run(Base):
+    """run: the command in the clone, its log and its step in the record."""
+
+    def test_a_pass_is_recorded(self):
+        """Exit 0: the output on stdout and in the log, every field of the step."""
+        self.call('init', '--base', BASE)
+        code, out, err = self.step('sh', '-c', 'echo built', options=('--script', 'bash', '--step', 'unit'))
+        self.assertEqual((code, out, err), (0, 'built\n', ''))
+        record = self.record()
+        self.assertEqual({k: record[k] for k in ('id', 'branch', 'base', 'start')},
+                         {'id': self.ident(), 'branch': BRANCH, 'base': BASE, 'start': BASE_SHA})  # fmt: skip
+        self.assertRegex(record['created'], STAMP)
+        (entry,) = record['steps']
+        self.assertEqual(entry['log'], f'.work/logs/{self.ident()}/bash/001-unit.log')
+        self.assertEqual(Path(self.root, entry['log']).read_text(encoding='utf-8'), 'built\n')
+        self.assertRegex(entry.pop('start'), STAMP)
+        self.assertRegex(entry.pop('end'), STAMP)
+        self.assertIsInstance(entry.pop('duration'), float)
+        entry.pop('log')
+        self.assertEqual(entry, {
+            'n': 1, 'script': 'bash', 'step': 'unit', 'command': ['sh', '-c', 'echo built'], 'cwd': self.clone,
+            'exit_code': 0, 'result': 'pass', 'commit': HEAD_SHA, 'dirty': False,
+        })  # fmt: skip
+
+    def test_a_failure_keeps_its_exit_code(self):
+        """The command's exit code is the script's; stderr goes to stderr; the log has both."""
+        code, out, err = self.step('sh', '-c', 'echo to-out; echo to-err >&2; exit 3')
+        self.assertEqual((code, out, err), (3, 'to-out\n', 'to-err\n'))
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['exit_code'], entry['result'], entry['script'], entry['step']), (3, 'fail', 'sh', 'sh'))
+        self.assertEqual(sorted(Path(self.root, entry['log']).read_text(encoding='utf-8').split()),
+                         ['to-err', 'to-out'])  # fmt: skip
+
+    def test_the_steps_are_numbered_and_named(self):
+        """n counts every step of the record; the names are made safe for a folder and a file."""
+        self.step('true')
+        self.step('true', options=('--script', '../suite', '--step', 'unit tests/fast'))
+        self.step('sh', '-c', 'exit 1')
+        steps = self.record()['steps']
+        self.assertEqual([s['n'] for s in steps], [1, 2, 3])
+        logs = self.logs()
+        self.assertEqual([s['log'] for s in steps], [
+            os.path.relpath(logs / 'true' / '001-true.log', self.root),
+            os.path.relpath(logs / 'suite' / '002-unit-tests-fast.log', self.root),
+            os.path.relpath(logs / 'sh' / '003-sh.log', self.root),
+        ])  # fmt: skip
+        for entry in steps:
+            self.assertTrue(Path(self.root, entry['log']).is_file())
+
+    def test_the_commit_and_the_uncommitted_changes(self):
+        """The commit and the state of the tree are the ones the command started on; None for what git cannot tell."""
+        self.step('true')
+        self.state('head', NEXT_SHA)
+        self.state('changes', '?? new.txt')
+        self.step('true')
+        self.state('head')
+        self.step('true')
+        steps = self.record()['steps']
+        self.assertEqual([(s['commit'], s['dirty']) for s in steps],
+                         [(HEAD_SHA, False), (NEXT_SHA, True), (None, True)])  # fmt: skip
+
+    def test_the_session_is_recorded_only_when_set(self):
+        """CLAUDE_CODE_SESSION_ID goes into the step, never into a folder name."""
+        self.step('true')
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': 'session-acme-1'}):
+            self.step('true')
+        first, second = self.record()['steps']
+        self.assertNotIn('session', first)
+        self.assertEqual(second['session'], 'session-acme-1')
+        names = [name for _, folders, files in os.walk(self.root) for name in (*folders, *files)]
+        self.assertFalse([name for name in names if 'session-acme-1' in name])
+
+    def test_the_clone_is_the_working_folder(self):
+        """The command runs in the clone, wherever the script was called from; a clone with no identity gets one."""
+        self.assertFalse(Path(self.clone, '.work-branch-hash').exists())
+        code, out, _ = self.step('sh', '-c', 'pwd; echo "$PWD"')
+        self.assertEqual((code, out), (0, f'{self.clone}\n{self.clone}\n'))
+        self.assertEqual(self.record()['id'], self.ident())
+        self.assertEqual(self.ident(), digest(BRANCH, HEAD_SHA))
+        self.assertEqual(self.exclude(self.clone), ['/.work-branch-hash'])
+
+    def test_a_command_that_cannot_start(self):
+        """Not found: 127, one line on stderr and in the log, recorded as a failure; not runnable: 126."""
+        code, out, err = self.step('no-such-command-acme')
+        self.assertEqual((code, out, err), (127, '', 'run-record.py: no-such-command-acme: not found\n'))
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['exit_code'], entry['result']), (127, 'fail'))
+        self.assertIn('not found', Path(self.root, entry['log']).read_text(encoding='utf-8'))
+        script = Path(self.clone, 'plain.sh')
+        script.write_text('echo never\n', encoding='utf-8')
+        code, _, err = self.step(str(script))
+        self.assertEqual(code, 126)
+        self.assertIn('plain.sh', err)
+
+    def test_a_command_killed_by_a_signal(self):
+        """128+N, recorded as a failure."""
+        code, _, _ = self.step('sh', '-c', 'kill -TERM $$')
+        self.assertEqual(code, 128 + signal.SIGTERM)
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['exit_code'], entry['result']), (128 + signal.SIGTERM, 'fail'))
+
+    def test_a_broken_record_never_stops_the_command(self):
+        """The command runs and keeps its exit code; the record is left as it was, with one line on stderr."""
+        self.call('init')
+        broken = self.logs() / 'request-steps.json'
+        for text in ('{', '[]', '{"steps": [{"n": "1"}]}'):
+            broken.write_text(text, encoding='utf-8')
+            marker = Path(self.clone, 'ran')
+            code, _, err = self.step('sh', '-c', 'touch ran; exit 4')
+            self.assertEqual(code, 4, text)
+            self.assertIn('run-record.py: the step is not recorded:', err)
+            self.assertTrue(marker.exists())
+            marker.unlink()
+            self.assertEqual(broken.read_text(encoding='utf-8'), text)
+        self.assertEqual(sorted(os.listdir(self.logs())), ['.request-steps.lock', 'request-steps.json'])
+
+    def test_no_identity_never_stops_the_command(self):
+        """A file that is no identity: the command still runs, unrecorded; one that cannot start says so."""
+        Path(self.clone, '.work-branch-hash').write_text('garbage\n', encoding='utf-8')
+        code, _, err = self.step('sh', '-c', 'exit 5')
+        self.assertEqual(code, 5)
+        self.assertIn('the step is not recorded', err)
+        self.assertFalse(Path(self.root, '.work').exists())
+        code, _, err = self.step('no-such-command-acme')
+        self.assertEqual(code, 127)
+        self.assertIn('run-record.py: no-such-command-acme: not found', err)
+
+    def test_a_log_that_cannot_be_written(self):
+        """The command runs with no log and its step is still recorded."""
+        self.call('init')
+        (self.logs() / 'sh' / '001-sh.log').mkdir(parents=True)
+        code, _, err = self.step('sh', '-c', 'exit 6')
+        self.assertEqual(code, 6)
+        self.assertIn('run-record.py: the step has no log:', err)
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['exit_code'], entry['result']), (6, 'fail'))
+
+    def test_an_end_that_cannot_be_written(self):
+        """The exit code is the command's; the step stays running."""
+        with mock.patch.object(rr, 'end_step', side_effect=rr.Failed('disk full')):
+            code, _, err = self.step('sh', '-c', 'exit 2')
+        self.assertEqual(code, 2)
+        self.assertIn('the step is not recorded: disk full', err)
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['result'], entry['end'], entry['exit_code']), ('running', None, None))
+
+    def test_a_record_folder_that_cannot_be_written(self):
+        """A record whose new file cannot be made: the command runs, unrecorded."""
+        self.call('init')
+        (self.logs() / f'request-steps.json.{os.getpid()}.tmp').mkdir()
+        code, _, err = self.step('sh', '-c', 'exit 8')
+        self.assertEqual(code, 8)
+        self.assertIn('the step is not recorded: cannot write', err)
+        self.assertFalse((self.logs() / 'request-steps.json').exists())
+
+    def test_usage(self):
+        """No command, no --, a command where none is taken: 2, and nothing runs."""
+        for argv in (
+            ('run', '--root', self.root, '--clone', self.clone),
+            ('run', '--root', self.root, '--clone', self.clone, '--'),
+            ('run', '--root', self.root, '--'),
+            ('run', '--root', self.root, '--clone', self.clone, 'true'),
+            ('show', '--root', self.root, '--clone', self.clone, '--', 'true'),
+            ('last', '--root', self.root, '--clone', self.clone),
+            ('nope',),
+        ):
+            code, out, err = self.run_main(*argv)
+            self.assertEqual((code, out), (2, ''), argv)
+            self.assertTrue(err.startswith('error: '), argv)
+        self.assertFalse(Path(self.root, '.work').exists())
+
+    def test_one_pipe_keeps_the_order(self):
+        """stdout and stderr in one pipe (2>&1): the lines in the exact order the command wrote them, in the log too."""
+        text = 'echo a; echo b >&2; echo c; echo d >&2; exit 9'
+        argv = self.argv('run', '--', 'sh', '-c', text)
+        done = subprocess.run(argv, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+        self.assertEqual((done.returncode, done.stdout), (9, b'a\nb\nc\nd\n'))
+        (entry,) = self.record()['steps']
+        self.assertEqual(Path(self.root, entry['log']).read_bytes(), b'a\nb\nc\nd\n')
+
+    def test_two_pipes_and_the_standard_input(self):
+        """stdout and stderr apart stay apart, and the command reads the standard input of the script."""
+        argv = self.argv('run', '--', 'sh', '-c', 'cat; echo e >&2')
+        done = subprocess.run(argv, input=b'typed\n', capture_output=True, check=False)
+        self.assertEqual((done.returncode, done.stdout, done.stderr), (0, b'typed\n', b'e\n'))
+
+    def test_a_reader_that_left(self):
+        """The reader of stdout closes early: the command still ends and its exit code is recorded."""
+        text = 'trap "" PIPE; i=0; while [ $i -lt 2000 ]; do echo line $i; i=$((i+1)); done; exit 0'
+        argv = self.argv('run', '--', 'sh', '-c', text)
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            process.stdout.readline()
+            process.stdout.close()
+            self.assertEqual(process.wait(timeout=60), 0)
+        (entry,) = self.record()['steps']
+        self.assertEqual(entry['result'], 'pass')
+        self.assertEqual(len(Path(self.root, entry['log']).read_text(encoding='utf-8').splitlines()), 2000)
+
+    def test_several_writers_at_once(self):
+        """Processes that write at once each get their own number, and the record stays whole."""
+        self.call('init')
+        count = 8
+        running = [
+            subprocess.Popen(self.argv('run', '--step', f'job{i}', '--', 'sh', '-c', f'echo {i}; exit {i % 2}'),
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            for i in range(count)
+        ]  # fmt: skip
+        codes = [p.wait(timeout=60) for p in running]
+        self.assertEqual(codes, [i % 2 for i in range(count)])
+        steps = self.record()['steps']
+        self.assertEqual(sorted(s['n'] for s in steps), list(range(1, count + 1)))
+        self.assertEqual(sorted(s['step'] for s in steps), sorted(f'job{i}' for i in range(count)))
+        for entry in steps:
+            number = int(entry['step'][3:])
+            self.assertEqual((entry['exit_code'], entry['result']), (number % 2, 'fail' if number % 2 else 'pass'))
+            self.assertEqual(Path(self.root, entry['log']).read_text(encoding='utf-8'), f'{number}\n')
+        self.assertEqual(sorted(p.name for p in self.logs().iterdir() if p.is_file()),
+                         ['.request-steps.lock', 'request-steps.json'])  # fmt: skip
+
+    def test_a_signal_goes_to_the_command(self):
+        """TERM sent to the script reaches the command, and its end is recorded."""
+        text = "trap 'kill $pid; exit 7' TERM; sleep 60 & pid=$!; echo ready; wait"
+        argv = self.argv('run', '--', 'sh', '-c', text)
+        with subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
+            self.assertEqual(process.stdout.readline(), b'ready\n')
+            process.send_signal(signal.SIGTERM)
+            self.assertEqual(process.wait(timeout=60), 7)
+        (entry,) = self.record()['steps']
+        self.assertEqual((entry['exit_code'], entry['result']), (7, 'fail'))
+
+
+class ShowAndLast(Base):
+    """show and last: the record read, never produced."""
+
+    def test_nothing_recorded(self):
+        """No identity, or an identity with no step: none, and last exits 1; nothing is created."""
+        for _ in range(2):
+            self.assertEqual(self.call('show'), (0, 'steps: none\n', ''))
+            self.assertEqual(self.call('show', '--json'), (0, '{}\n', ''))
+            code, out, err = self.call('last', '--step', 'unit')
+            self.assertEqual((code, out, err), (1, '', 'no finished record of step unit\n'))
+            rr.write_identity(self.clone, rr.new_identity(self.clone, ''))
+        self.assertFalse(Path(self.root, '.work').exists())
+
+    def test_show(self):
+        """The table has one row per step; --json is the record."""
+        self.step('true', options=('--step', 'unit'))
+        self.state('changes', ' M a.txt')
+        self.step('sh', '-c', 'exit 3', options=('--step', 'lint'))
+        code, out, _ = self.call('show')
+        lines = out.splitlines()
+        self.assertEqual(code, 0)
+        self.assertEqual(lines[0], f'id: {self.ident()}  branch: {BRANCH}  base: -')
+        self.assertEqual(lines[2].split()[:5], ['1', 'true', 'unit', 'pass', '0'])
+        self.assertEqual(lines[3].split()[:5], ['2', 'sh', 'lint', 'fail', '3'])
+        self.assertEqual(lines[2].split()[6], HEAD_SHA[:7])
+        self.assertEqual(lines[3].split()[6], HEAD_SHA[:7] + '*')
+        code, out, _ = self.call('show', '--json')
+        self.assertEqual((code, json.loads(out)), (0, self.record()))
+
+    def test_last(self):
+        """The last finished record of the step, as JSON; a running one is not a result; nothing runs again."""
+        self.step('sh', '-c', 'exit 3', options=('--step', 'unit'))
+        self.step('true', options=('--step', 'lint'))
+        self.step('true', options=('--step', 'unit'))
+        record = self.record()
+        code, out, _ = self.call('last', '--step', 'unit')
+        self.assertEqual((code, json.loads(out)), (0, record['steps'][2]))
+        record['steps'].append({**record['steps'][2], 'n': 4, 'result': 'running', 'exit_code': None})
+        (self.logs() / 'request-steps.json').write_text(json.dumps(record), encoding='utf-8')
+        code, out, _ = self.call('last', '--step', 'unit')
+        self.assertEqual(json.loads(out)['n'], 3)
+        self.assertEqual(self.call('last', '--step', 'deploy')[0], 1)
+        self.assertEqual(len(self.record()['steps']), 4)
+
+    def test_a_broken_record(self):
+        """show and last fail on a file that is no record, or that cannot be read."""
+        self.call('init')
+        path = self.logs() / 'request-steps.json'
+        path.write_text('{"steps": 1}', encoding='utf-8')
+        for argv in (('show',), ('show', '--json'), ('last', '--step', 'unit')):
+            code, out, err = self.call(*argv)
+            self.assertEqual((code, out), (1, ''), argv)
+            self.assertIn('not a record', err)
+        path.unlink()
+        path.mkdir()
+        code, _, err = self.call('show')
+        self.assertEqual(code, 1)
+        self.assertIn('cannot read', err)
+
+
+class Help(unittest.TestCase):
+    """The help and the script as a process."""
+
+    def run_main(self, *argv):
+        """Runs main in-process; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = rr.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+    def test_help(self):
+        """--help prints the usage on stdout; no argument prints it on stderr with 2."""
+        for argv in (('--help',), ('-h',), ('run', '--help')):
+            code, out, err = self.run_main(*argv)
+            self.assertEqual((code, err), (0, ''), argv)
+            self.assertIn('Usage: python3 -I -B scripts/run-record.py init', out)
+            self.assertIn('Exit codes:', out)
+            self.assertIn('Example:', out)
+        code, out, err = self.run_main()
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('Usage:', err)
+
+    def test_as_a_process(self):
+        """python3 -I -B scripts/run-record.py --help exits 0."""
+        done = subprocess.run([sys.executable, '-I', '-B', str(SCRIPT), '--help'], capture_output=True, check=False)
+        self.assertEqual(done.returncode, 0)
+        self.assertIn(b'Usage:', done.stdout)
+
+
+@unittest.skipUnless(shutil.which('git'), 'needs git')
+class RealGit(Common):
+    """The same questions asked of a real repository: the clone on feat/sample, one commit ahead of trunk."""
+
+    def setUp(self):
+        """Makes the clone, with git reading no configuration of the machine."""
+        super().setUp()
+        self.patch_env(GIT_ENV)
+        real_git('init', '-q', '-b', BASE, self.clone)
+        self.commit('base')
+        self.base_sha = self.head()
+        real_git('-C', self.clone, 'switch', '-q', '-c', BRANCH)
+        self.commit('work')
+
+    def commit(self, message):
+        """One empty commit in the clone."""
+        real_git('-C', self.clone, 'commit', '-q', '--allow-empty', '-m', message)
+
+    def head(self):
+        """The commit HEAD points at in the clone."""
+        return real_git('-C', self.clone, 'rev-parse', 'HEAD')
+
+    def changes(self, repo):
+        """What git status --porcelain says of a repository."""
+        return real_git('-C', repo, 'status', '--porcelain')
+
+    def test_init_in_a_repository(self):
+        """The id is of the branch and its merge base with the base; the clone and a root under git stay clean, with
+        no .gitignore written; a second init changes nothing."""
+        real_git('init', '-q', '-b', BASE, self.root)
+        for _ in range(2):
+            code, out, err = self.call('init', '--base', BASE)
+            self.assertEqual((code, out, err), (0, f'id: {digest(BRANCH, self.base_sha)}\n', ''))
+            self.assertIn(f'start: {self.base_sha}\n', self.identity())
+            self.assertEqual((self.changes(self.clone), self.changes(self.root)), ('', ''))
+            self.assertEqual(self.exclude(self.clone).count('/.work-branch-hash'), 1)
+            self.assertEqual(self.exclude(self.root).count('/.work/'), 1)
+        self.assertFalse(Path(self.clone, '.gitignore').exists())
+        self.assertFalse(Path(self.root, '.gitignore').exists())
+
+    def test_a_project_that_ignores_the_file_itself(self):
+        """A tracked .gitignore that names the file: the exclude file stays as it was."""
+        Path(self.clone, '.gitignore').write_text('.work-branch-hash\n', encoding='utf-8')
+        real_git('-C', self.clone, 'add', '.gitignore')
+        self.commit('ignore')
+        before = self.exclude(self.clone)
+        self.call('init')
+        self.assertEqual(self.exclude(self.clone), before)
+        self.assertEqual(self.changes(self.clone), '')
+
+    def test_a_detached_head_and_a_folder_that_is_no_repository(self):
+        """Detached: the branch is HEAD and the start the commit; a plain folder fails."""
+        real_git('-C', self.clone, 'switch', '-q', '--detach')
+        self.call('init')
+        self.assertEqual(self.ident(), digest('HEAD', self.head()))
+        code, _, err = self.run_main('init', '--root', self.root, '--clone', self.base)
+        self.assertEqual(code, 1)
+        self.assertIn('not a git work tree', err)
+
+    def test_run_records_the_commit_and_the_changes(self):
+        """A commit made by a step moves the commit of the next one; a file not committed makes it dirty."""
+        first = self.head()
+        self.step('git', 'commit', '-q', '--allow-empty', '-m', 'during')
+        Path(self.clone, 'new.txt').write_text('x\n', encoding='utf-8')
+        self.step('true')
+        one, two = self.record()['steps']
+        self.assertEqual((one['step'], one['commit'], one['dirty']), ('commit', first, False))
+        self.assertEqual((two['commit'], two['dirty']), (self.head(), True))
+        self.assertNotEqual(first, self.head())
+        self.assertEqual(self.changes(self.clone), '?? new.txt')
+
+
+if __name__ == '__main__':
+    unittest.main()
