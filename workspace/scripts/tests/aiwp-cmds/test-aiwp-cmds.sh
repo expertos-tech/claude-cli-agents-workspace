@@ -2129,6 +2129,8 @@ test_drop_moves_then_records_in_a_second_commit() {
   eq "the first holds no reason" "" "$(git -C "$R/custom" show HEAD~1:archive/index.json | grep -E '"(reason|by)"')"
   eq "the second: the details, the references and the README" "$(printf 'A\tarchive/README.md\nM\tarchive/index.json\nM\trequests/index.json')" \
     "$(git -C "$R/custom" show --format= --name-status HEAD | LC_ALL=C sort)"
+  eq "the second's body, a line each" "$(printf -- '- reason: absorbed by new\n- by: new, the references to it moved there\n- the README of the archive')" \
+    "$(git -C "$R/custom" log -1 --format=%b HEAD | grep '^- ')"
   eq "the reason and the substitute" '"absorbed by new" new' "$(ixc show old --json | python3 -I -c 'import json, sys; i = json.load(sys.stdin)["item"]; print(json.dumps(i["reason"]), i["by"])')"
   eq "the references moved" '[{"name": "new", "order": "required"}] ["new"]' "$(ixc show x --json | python3 -I -c 'import json, sys; i = json.load(sys.stdin)["item"]; print(json.dumps(i["after"]), json.dumps(i["notWith"]))')"
   eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"

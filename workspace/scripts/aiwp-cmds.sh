@@ -1599,7 +1599,7 @@ README
 # or main, a plan promoted.
 cmd_drop() {
   local spec="" reason="" by="" has_reason=0 has_by=0 out kind name status path works scope source target readme
-  local details=() paths=()
+  local details=() paths=() lines=()
   while [ $# -gt 0 ]; do
     case "$1" in
       --reason) [ $# -ge 2 ] || die 2 "--reason needs a text"; reason="$2"; has_reason=1; shift ;;
@@ -1650,9 +1650,12 @@ print(item["kind"], item["name"], item["status"], item["path"])') || die 1 "the 
   [ ! -e "$custom_root/requests/index.json" ] || paths+=(requests/index.json)
   [ -z "$readme" ] || paths+=("$readme")
   git -C "$custom_root" add -- "${paths[@]}" || die 1 "git add failed in custom/: commit ${paths[*]} by path in custom/"
+  # A line each: a $(...) per line would drop its newline and glue the lines.
+  [ "$has_reason" -eq 0 ] || lines+=("- reason: $reason")
+  [ "$has_by" -eq 0 ] || lines+=("- by: $by, the references to it moved there")
+  [ -z "$readme" ] || lines+=("- the README of the archive")
   if ! git -C "$custom_root" diff --cached --quiet -- "${paths[@]}"; then
-    commit_custom_only "chore($scope): record the drop of $name" \
-      "$([ "$has_reason" -eq 0 ] || printf -- '- reason: %s\n' "$reason")$([ "$has_by" -eq 0 ] || printf -- '- by: %s, the references to it moved there\n' "$by")$([ -z "$readme" ] || printf -- '- the README of the archive')" \
+    commit_custom_only "chore($scope): record the drop of $name" "$(printf '%s\n' ${lines[@]+"${lines[@]}"})" \
       "${paths[@]}" || die 1 "the second commit of the drop failed: commit ${paths[*]} by path in custom/"
   fi
   push_custom
