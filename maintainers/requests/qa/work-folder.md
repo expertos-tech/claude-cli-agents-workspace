@@ -107,7 +107,9 @@ The subagents of each step run with the step's effort, passed in the call.
   moved at update with an `attention:` line for a deploy or a playground in use (d5f933b). Step 3 (effort high): the
   temporary root migration script `tmp/migrate-work-folder.sh` (outside the repository: a thin wrapper of
   `work-folder.py` with the root's list `work`, `request.md`, `requests`, `analyses`, `pending-requests`, `*.md`), its
-  rehearsal on a copy of the root, and the owner's AC-4 run of a test installation. Changelogs (5e4f231).
+  rehearsal on a copy of the root, and the owner's AC-4 run of a test installation. Changelogs (5e4f231). At the merge:
+  `origin/developer` merged in again with `session-rename-now` (898e9e7), the README's QA table conflict resolved
+  keeping both rows; no old path in the lines it brought (BR-7).
 - **Decisions:** the product's list, case by case: `tmp/qa/`, `tmp/run-tools/`, `tmp/custom-repos.<random>/` and
   `tmp/import-*` stay in `tmp/` (regenerated); at the root `tmp/test-install/`, `tmp/import-*`, `tmp/iw-*`, `tmp/nr-*`,
   `tmp/proof/`, `tmp/baselines/`, `tmp/review-fixtures/`, the logs and the clone's `tmp/caw-commit-msg.txt` stay.
@@ -134,7 +136,8 @@ The subagents of each step run with the step's effort, passed in the call.
   midnight UTC on a date comparison, then passed alone); maintenance `test-caw-work.sh` (74), `test-caw-guard.sh` (12),
   `test-caw-session-index.sh` (21), `test-caw-session-name.py` (10), `test-caw-ask-question-format.py` (21),
   `test-caw-layers.sh` (35); `validate.sh --only shell,python,markdown` on the changed files. Known and not of this
-  change: `aiwp`'s `test_install_warns_about_docker_and_claude` fails with rc 127 on `developer` too; inside a session
+  change: `aiwp`'s `test_install_warns_about_docker_and_claude` fails with rc 127 on `developer` too, inside a
+  session only (its restricted `PATH` has no `bash`, and the session's git facade, a bash script, comes first); inside a session
   the git facade refuses the tag of `tests/test-install.sh` (run by the owner in a terminal). The merge's
   `bash tests/check.sh --base origin/developer --i18n-pending`: its result on the sha merged is in the merge's summary.
 - **Warnings:** the stage's board: W-1 (`aiwp rollback` does not move `.work/` back) accept: the owner runs the
