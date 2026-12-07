@@ -232,7 +232,10 @@ class MaintenanceNamesTests(unittest.TestCase):
         the skills run done, closed and text with no prompt."""
         with open(os.path.join(REPO, '.claude', 'settings.json'), encoding='utf-8') as handle:
             settings = json.load(handle)
-        command = 'python3 -I -B "$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+        command = (
+            'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
+            '"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+        )
 
         def matchers(event):
             """The matchers of the groups of an event that run the hook."""

@@ -1355,7 +1355,7 @@ check_tree() {
   "**/claude-cli-agents-workspace/.claude/worktrees/*/.work/**"],
  "permissions": {"allow": ["Edit(/.work/clones/**)"]},
  "hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [
-  {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-session-index.py\"", "timeout": 10}]}]}}
+  {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/tests/caw-session-index.py\"", "timeout": 10}]}]}}
 JSON
   cat >"$k/workspace/scripts/check-workspace.sh" <<'STUB'
 #!/usr/bin/env bash

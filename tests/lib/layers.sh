@@ -188,7 +188,7 @@ check_assisted_layer() {
 
 # The command of the SessionStart hook that builds the session index, exactly as .claude/settings.json registers it.
 # shellcheck disable=SC2016
-CAW_SESSION_HOOK='python3 -I -B "$CLAUDE_PROJECT_DIR/tests/caw-session-index.py"'
+CAW_SESSION_HOOK='python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/tests/caw-session-index.py"'
 
 # Checks that .claude/settings.json of <repo> registers the session index: a SessionStart entry whose matcher covers
 # startup, resume, clear and compact (no matcher, "" or "*" cover them all) runs the command $CAW_SESSION_HOOK.

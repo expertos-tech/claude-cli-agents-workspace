@@ -18,7 +18,10 @@ Builds tmp/test-install/<timestamp>/ (git-ignored):
 Then checks: no .git at the workspace root; core files 444, executables 555, core folders 555; the writable folders
 present and writable; the manifest lists exactly the files of workspace/ in the snapshot, with their sha256 and mode;
 no file from outside workspace/ in the workspace; the workspace is in the registry; a project made by init-repo.sh
-carries the marker and the UserPromptSubmit hook warns about one without it; aiwp repair finds nothing to repair.
+carries the marker and the UserPromptSubmit hook warns about one without it; aiwp repair finds nothing to repair; the
+hooks of the workspace's settings (the Bash and write guards, the question format, the session title) keep their
+bytecode in its own .work/cache/python/, a second run compiles nothing, no bytecode lands in the read-only core, and
+aiwp update leaves .work/cache/python/ empty.
 It keeps this repository's CLAUDE.md and .claude/ out of a session there (.claude/settings.local.json) and prints
 the command that opens one: the person's own HOME (the Claude Code login), the installation's data folder and a git
 ceiling at the installation folder. Remove an installation with chmod -R u+w <dir> && rm -rf <dir>.
@@ -178,6 +181,62 @@ check "the hook warns about a project without the marker" $?
 # session's workspace, so the check runs as from a terminal.
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" repair 2>&1)" && case "$out" in *"nothing to repair"*) true ;; *) false ;; esac
 check "aiwp repair finds nothing to repair" $?
+# The bytecode cache (maintenance-speed-part-1 AC-12): the hooks, run as the workspace's settings register them, keep
+# their bytecode in its own .work/cache/python/, a second run compiles nothing, nothing lands in the read-only core,
+# and aiwp update leaves the folder empty.
+run_hooks() {
+  python3 -I - "$ws/.claude/settings.json" <<'PY' | while IFS=$'\t' read -r input command; do
+"""Prints the input and the command of each hook the test runs, as the workspace's settings register them."""
+import json
+import sys
+
+hooks = json.load(open(sys.argv[1], encoding="utf-8"))["hooks"]
+wanted = [
+    ("PreToolUse", "Bash", "guard-bash.sh", {"tool_input": {"command": "git push --no-verify"}, "cwd": "/"}),
+    ("PreToolUse", "Write|Edit|NotebookEdit", "guard-write.sh", {"tool_input": {"file_path": "/x/.git/config"}}),
+    ("PreToolUse", "AskUserQuestion", "ask-question-format.py", {"tool_input": {"questions": []}}),
+    ("UserPromptSubmit", None, "session-title.py", {"session_id": "t-1", "prompt": "hello"}),
+]
+for event, matcher, name, data in wanted:
+    for group in hooks.get(event, []):
+        if matcher is None or group.get("matcher") == matcher:
+            for hook in group["hooks"]:
+                if name in hook["command"]:
+                    print(json.dumps(data) + "\t" + hook["command"])
+PY
+    printf '%s\n' "$input" | CLAUDE_PROJECT_DIR="$ws" bash -c "$command" >"$dir/hook.out" 2>&1
+    printf '%s\t%s\n' "$?" "$(head -c 200 "$dir/hook.out")"
+  done
+}
+cache="$ws/.work/cache/python"
+rm -rf "$cache"
+hooks_out="$(run_hooks)"
+printf '%s\n' "$hooks_out" | grep -q '"permissionDecision": "deny"'
+check "the Bash hook, through the cache, still denies git push --no-verify" $?
+[ "$(printf '%s\n' "$hooks_out" | grep -c .)" -eq 4 ] && ! printf '%s\n' "$hooks_out" | grep -qv '^0'
+check "the four hooks of the settings ran through the cache, each with exit 0" $?
+for name in guard-bash guard_flow session-title ask-question-format; do
+  [ -n "$(find "$cache" -path "*/scripts/$name.cpython-*.pyc" 2>/dev/null)" ]
+  check "the bytecode of scripts/$name.py is in the workspace's .work/cache/python/" $?
+done
+# Each bytecode file with the time it was written, in nanoseconds (no GNU-only stat or ls options: macOS too).
+stamps() {
+  python3 -I -c 'import os, sys
+for top, _dirs, files in sorted(os.walk(sys.argv[1])):
+    for name in sorted(files):
+        print(os.path.join(top, name), os.stat(os.path.join(top, name)).st_mtime_ns)' "$cache"
+}
+written="$(stamps)"
+hooks_again="$(run_hooks)"
+[ "$hooks_again" = "$hooks_out" ] && [ -n "$written" ] && [ "$(stamps)" = "$written" ]
+check "a second run decides the same and compiles nothing (no bytecode written again)" $?
+[ -z "$(find "$ws" \( -name '__pycache__' -o -name '*.pyc' \) -not -path "$ws/.work/*" -not -path "$ws/projects/*" 2>/dev/null)" ]
+check "no bytecode inside the read-only core" $?
+out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" update "$ws" 2>&1)"
+[ -d "$cache" ] && [ -z "$(find "$cache" -mindepth 1 2>/dev/null)" ]
+check "aiwp update leaves .work/cache/python/ empty" $?
+out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" repair 2>&1)" && case "$out" in *"nothing to repair"*) true ;; *) false ;; esac
+check "after the hooks and the update, the core still matches its manifest" $?
 # The question format hook lives only in the workspace's own settings: install and update leave the user settings
 # without it (the copy in hooks/ and its registrations are the maintainer's choice of tests/caw-ask-question-format.py).
 grep -qF 'scripts/ask-question-format.py\" check' "$ws/.claude/settings.json" &&

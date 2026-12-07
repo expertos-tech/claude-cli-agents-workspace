@@ -9,7 +9,7 @@
       "find": [
         "          {",
         "            \"type\": \"command\",",
-        "            \"command\": \"python3 -I -B \\\"$CLAUDE_PROJECT_DIR/tests/caw-language.py\\\"\",",
+        "            \"command\": \"python3 -I -B \\\"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\\\" \\\"$CLAUDE_PROJECT_DIR\\\" \\\"$CLAUDE_PROJECT_DIR/tests/caw-language.py\\\"\",",
         "            \"timeout\": 10",
         "          },",
         ""

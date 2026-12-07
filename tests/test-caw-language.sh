@@ -275,7 +275,7 @@ for entry in settings["hooks"]["SessionStart"]:
             sys.exit(0)
 print("not registered: " + command)
 sys.exit(1)
-' "$REPO/.claude/settings.json" 'python3 -I -B "$CLAUDE_PROJECT_DIR/tests/caw-language.py"' 2>&1)"
+' "$REPO/.claude/settings.json" 'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/tests/caw-language.py"' 2>&1)"
   RC=$?
   status_is 0
   has "registered"
