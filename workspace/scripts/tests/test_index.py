@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -242,7 +243,7 @@ class CommandLine(Base):
             self.assertEqual(ix.main(['--root', str(self.base / 'nope'), 'list']), 2)
         for command in ('list [--status', 'show <name>', 'find <word>', 'next [<group>]', 'add <kind> <name>',
                         'set <name>', 'move <name> <status>', 'drop <name>', 'archive [--plans|--requests]',
-                        'history <name> [--git]', 'check', 'Examples:'):  # fmt: skip
+                        'history <name> [--git]', 'status [--doing', 'check', 'Examples:'):  # fmt: skip
             self.assertIn(command, out.getvalue())
         for argv in (['nope'], [], ['list', 'x'], ['list', '--bogus'], ['list', '--json', '--json'], ['show'],
                      ['list', '--status'], ['list', '--json=1'], ['--group-alias', 'x', 'list'],
@@ -1939,6 +1940,245 @@ class WithoutGit(Base):
         self.assertIn('has 2 parents', self.shape('r')[1])
         self.mini.refs['refs/heads/developer'] = 'f' * 40
         self.assertEqual(self.shape('r')[0], 2)
+
+
+class Status(Base):
+    """status: the five views of /new-request --status, byte for byte, --json, and the refusals
+    (new-request-status-script, AC-1 to AC-5)."""
+
+    WORKS = json.dumps([
+        {'work': '2026-12-05-billing-sync', 'request': 'maintainers/requests/doing/billing-sync.md',
+         'clones': ['billing-api', 'custom']},
+        {'work': '2026-12-06-stale', 'request': 'maintainers/requests/doing/gone-work.md', 'clones': []},
+    ])  # fmt: skip
+
+    def fixture(self):
+        """Requests in every status, eligible and not, two groups, a doing with an open work and one with none, a
+        plan per status, and an archive with a recent drop, a recent archive and an old one."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'medium',
+                  'status': 'done'},
+                 {'id': 'step2', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'high',
+                  'status': 'doing'}]  # fmt: skip
+        self.put(
+            entry('request', 'invoice-export', 'to-do', ready=True, focus='billing', priority='high', round=1),
+            entry('request', 'ledger-csv', 'to-do', ready=True, focus='billing'),
+            entry('request', 'login-audit', 'to-do', ready=True),
+            entry('request', 'audit-trail', 'to-do'),
+            entry(
+                'request', 'refund-flow', 'to-do', focus='billing', after=[{'name': 'audit-trail', 'order': 'required'}]
+            ),
+            entry('request', 'tax-report', 'to-do', ready=True, focus='billing', notWith=['billing-sync']),
+            entry('request', 'billing-sync', 'doing', focus='billing', branch='feat/billing-sync', steps=steps),
+            entry('request', 'login-sso', 'doing'),
+            entry('request', 'pay-api', 'dev', repos=[{'name': 'acme/api', 'sha': 'abc1234'}]),
+            entry('request', 'pay-ui', 'qa'),
+            entry('request', 'pay-db', 'main'),
+            entry('plan', 'plan-a', 'planning'),
+            entry('plan', 'plan-b', 'promoted', request='pay-api'),
+            entry('request', 'old-x', 'archived', since='2026-11-01'),
+            entry('request', 'new-y', 'archived', since='2026-12-04'),
+            entry('request', 'gone-z', 'dropped', since='2026-12-05', reason='absorbed', by='invoice-export'),
+        )
+
+    def status(self, *argv, names=('/caw-request', 'caw-work.sh status'), works=WORKS):
+        """Runs status with the names a wrapper passes and the open works; returns (exit code, stdout, stderr)."""
+        extra = ['--run-command', names[0], '--works-source', names[1]] if names else []
+        out, err = io.StringIO(), io.StringIO()
+        tail = ['--works', works] if works is not None else []
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ix.main(['--root', str(self.root), *extra, 'status', *tail, *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    EXPECTED = {
+        (): """\
+To-do, by group, in the order of next  [index next --all]
+  GROUP    #  NEXT  NAME            PRIORITY  ROUND  SUMMARY
+  -        1  next  login-audit     -         -      the login-audit request
+  billing  1  next  invoice-export  high      1      the invoice-export request
+  billing  2        ledger-csv      -         -      the ledger-csv request
+Left out by next, each with why  [index list --status to-do; index eligible]
+  GROUP    NAME         WHY
+  -        audit-trail  ready is not true
+  billing  refund-flow  ready is not true; required audit-trail is to-do
+  billing  tax-report   notWith billing-sync, which is doing
+Other statuses  [index list --json]: requests doing 2, dev 1, qa 1, main 1; plans planning 1, promoted 1
+➜ Run: /caw-request login-audit
+""",
+        ('--doing',): """\
+In progress  [index list --status doing]
+  billing-sync in progress: 2026-12-05-billing-sync  [caw-work.sh status]
+    summary  [index list]          the billing-sync request
+    branch   [index list]          feat/billing-sync
+    clones   [caw-work.sh status]  billing-api, custom
+    step     [index progress]      step2, 2 of 5 effort units, 40%
+  login-sso in progress: no open work  [caw-work.sh status]
+    summary  [index list]          the login-sso request
+    branch   [index list]          -
+    clones   [caw-work.sh status]  none
+    step     [index progress]      no steps in the index
+Other statuses  [index list --json]: requests to-do 6, dev 1, qa 1, main 1; plans planning 1, promoted 1
+""",
+        ('--open',): """\
+Open, by group  [index list --status to-do,doing; caw-work.sh status]
+  GROUP    STATUS  NAME                                               SUMMARY
+  -        to-do   audit-trail                                        the audit-trail request
+  -        to-do   login-audit                                        the login-audit request
+  -        doing   login-sso in progress: no open work                the login-sso request
+  billing  to-do   invoice-export                                     the invoice-export request
+  billing  to-do   ledger-csv                                         the ledger-csv request
+  billing  to-do   refund-flow                                        the refund-flow request
+  billing  to-do   tax-report                                         the tax-report request
+  billing  doing   billing-sync in progress: 2026-12-05-billing-sync  the billing-sync request
+Other statuses  [index list --json]: requests dev 1, qa 1, main 1; plans planning 1, promoted 1
+""",
+        ('--done',): """\
+dev  [index list --status dev; git]
+  pay-api  the pay-api request
+    repo: acme/api abc1234 no tag yet
+    missing: acme/api (no such repository or commit here): it stays in dev until every one is in qa
+qa  [index list --status qa; git]
+  pay-ui  the pay-ui request
+    no sha recorded
+main  [index list --status main; git]
+  pay-db  the pay-db request
+    no sha recorded
+Other statuses  [index list --json]: requests to-do 6, doing 2; plans planning 1, promoted 1
+""",
+        ('--archive', '7'): """\
+Archived or dropped in the last 7 days (since 2026-11-29 or later)  [index list --archive]
+  SINCE       STATUS    NAME            SUMMARY
+  2026-12-05  dropped   request:gone-z  the gone-z request
+    reason: absorbed
+    by: invoice-export
+  2026-12-04  archived  request:new-y   the new-y request
+Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 1, promoted 1
+""",
+    }
+
+    def test_each_view_twice_byte_for_byte(self):
+        """AC-1: each of the five views, run twice, prints the same bytes, the expected ones; the clock moves only
+        --archive."""
+        self.fixture()
+        for argv, expected in self.EXPECTED.items():
+            with self.subTest(view=argv):
+                first, second = self.status(*argv), self.status(*argv)
+                self.assertEqual(first, second)
+                self.assertEqual(first, (0, expected, ''))
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-20T10:00:00Z'}):
+            for argv in ((), ('--doing',), ('--open',), ('--done',)):
+                self.assertEqual(self.status(*argv)[1], self.EXPECTED[argv], argv)
+            self.assertIn('  none\n', self.status('--archive', '7')[1])
+
+    def test_json_holds_every_item_of_the_text(self):
+        """AC-2: one document with version and every item of the text view, with its group, order, reason and
+        source; the run of the first of next."""
+        self.fixture()
+        counts = {(): 6, ('--doing',): 2, ('--open',): 8, ('--done',): 3, ('--archive', '7'): 2}
+        for argv, expected in self.EXPECTED.items():
+            with self.subTest(view=argv):
+                code, out, err = self.status(*argv, '--json')
+                self.assertEqual((code, err), (0, ''))
+                document = json.loads(out)
+                self.assertEqual((document['version'], len(document['items'])), (1, counts[argv]))
+                for item in document['items']:
+                    self.assertTrue({'section', 'group', 'order', 'reason', 'source'} <= set(item), item)
+                    self.assertRegex(expected, rf'(?m)^  \S*.*\b{item["name"]}\b')
+                    for source in item['source']:
+                        self.assertIn(source, expected)
+        document = json.loads(self.status('--json')[1])
+        self.assertEqual(document['view'], 'status')
+        self.assertEqual(document['run'], '/caw-request login-audit')
+        self.assertEqual(
+            [(i['section'], i['group'], i['order'], i['name']) for i in document['items']],
+            [('next', '-', 1, 'login-audit'), ('next', 'billing', 1, 'invoice-export'),
+             ('next', 'billing', 2, 'ledger-csv'), ('left out', '-', 1, 'audit-trail'),
+             ('left out', 'billing', 1, 'refund-flow'), ('left out', 'billing', 2, 'tax-report')],
+        )  # fmt: skip
+        refund = next(i for i in document['items'] if i['name'] == 'refund-flow')
+        self.assertEqual(refund['reason'], ['ready is not true', 'required audit-trail is to-do'])
+        self.assertEqual(refund['source'], ['index list', 'index eligible'])
+        self.assertEqual(document['counts']['request'], {'doing': 2, 'dev': 1, 'qa': 1, 'main': 1})
+        doing = json.loads(self.status('--doing', '--json')[1])['items']
+        self.assertEqual([(i['name'], i['work'], i['clones']) for i in doing],
+                         [('billing-sync', '2026-12-05-billing-sync', ['billing-api', 'custom']),
+                          ('login-sso', 'no open work', [])])  # fmt: skip
+        self.assertIsNone(json.loads(self.status('--doing', '--json')[1])['run'])
+        archive = json.loads(self.status('--archive', '7', '--json')[1])
+        self.assertEqual((archive['days'], [i['name'] for i in archive['items']]), (7, ['gone-z', 'new-y']))
+        self.assertEqual((archive['items'][0]['dropReason'], archive['items'][0]['by']), ('absorbed', 'invoice-export'))
+
+    def test_not_eligible_reasons_and_the_run_line_of_each_root(self):
+        """AC-3: the ones next leaves out follow the eligible ones with every reason of eligible; the run line names
+        the first of next with the command each root passes, the product's by default."""
+        self.fixture()
+        out = self.status()[1]
+        self.assertLess(out.index('ledger-csv'), out.index('Left out by next'))
+        for name in ('audit-trail', 'refund-flow', 'tax-report'):
+            code, said, _err = self.ix('eligible', name)
+            self.assertEqual(code, 1)
+            reason = said.split(': ', 2)[2].strip()
+            self.assertRegex(out, rf'(?m)^  \S+ +{name} +{re.escape(reason)}$')
+        self.assertTrue(out.endswith('➜ Run: /caw-request login-audit\n'))
+        product = self.status(names=('/request', 'aiwp-cmds.sh status'))[1]
+        self.assertTrue(product.endswith('➜ Run: /request login-audit\n'))
+        self.assertEqual(self.status(names=())[1], product)
+        self.assertIn('[aiwp-cmds.sh status]', self.status('--doing', names=())[1])
+        self.assertEqual(self.ok('next').splitlines()[0].split()[1], 'request:login-audit')
+
+    def test_doing_is_never_offered_to_run(self):
+        """AC-4, BR-5: a request in doing no open work records reads "in progress: no open work", and no line offers
+        to run it; with no --works the view says the works were not given."""
+        self.fixture()
+        for argv in (('--doing',), ('--open',), ()):
+            out = self.status(*argv)[1]
+            self.assertNotIn('/caw-request login-sso', out)
+            self.assertNotIn('/caw-request billing-sync', out)
+        self.assertIn('  login-sso in progress: no open work  [caw-work.sh status]\n', self.status('--doing')[1])
+        self.assertIn('login-sso in progress: unknown (no --works given)', self.status('--doing', works=None)[1])
+        self.assertIn('billing-sync in progress: no open work', self.status('--doing', works='[]')[1])
+
+    def test_refusals(self):
+        """AC-5, BR-6: --archive with no days or days that are not a whole number, two views, an unknown option, a
+        --works that is not the list, and a bad name: one line on stderr, nothing on stdout, exit 2."""
+        self.fixture()
+        cases = [
+            (('--archive',), {}, '--archive needs the days, a whole number'),
+            (('--archive', 'x'), {}, "--archive needs the days, a whole number, got 'x'"),
+            (('--archive', '-1'), {}, 'a whole number'),
+            (('--archive', '7', '--json'), {'works': None}, None),
+            (('--doing', '--done'), {}, 'one view at a time, not --doing and --done'),
+            (('--bogus',), {}, 'status: unknown option --bogus'),
+            (('extra',), {}, 'wrong number of arguments'),
+            ((), {'works': '{}'}, '--works needs a JSON list'),
+            ((), {'works': '[{"work": "w"}]'}, '--works item 0 is not'),
+            ((), {'works': 'nope'}, '--works needs a JSON list'),
+            ((), {'names': ('caw-request', 'x')}, "--run-command: 'caw-request' is not a /command"),
+            ((), {'names': ('/caw-request', 'a]b')}, "--works-source: 'a]b' is not a short label"),
+        ]
+        for argv, kw, said in cases:
+            with self.subTest(argv=argv, kw=kw):
+                code, out, err = self.status(*argv, **kw)
+                if said is None:
+                    self.assertEqual(code, 0, err)
+                    continue
+                self.assertEqual((code, out), (2, ''))
+                self.assertEqual(len(err.splitlines()), 1, err)
+                self.assertIn(said, err)
+        code, out, err = self.ix('--run-command', '/a', '--run-command', '/b', 'status')
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('--run-command given twice', err)
+
+    def test_no_index_and_no_items(self):
+        """A data root with no index says so above the view; each view with nothing to show says none."""
+        code, out, err = self.status()
+        self.assertEqual((code, err), (0, ''))
+        self.assertTrue(out.startswith('no index at maintainers/'), out)
+        self.assertIn('  none\n', out)
+        self.assertIn('➜ Run: none (no request in to-do is eligible)', out)
+        for argv in (('--doing',), ('--open',), ('--archive', '0')):
+            self.assertIn('  none\n', self.status(*argv)[1])
+        self.assertEqual(self.status('--done')[1].count('  none\n'), 3)
+        self.assertEqual(json.loads(self.status('--json')[1])['items'], [])
 
 
 if __name__ == '__main__':

@@ -204,7 +204,10 @@ Commands:
   index <command> [args]
         The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
         python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
-        set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help).
+        set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help),
+        but to status, the views of /new-request --status: --run-command /request, --works-source 'aiwp-cmds.sh
+        status' and --works, the works of .work/clones/ that record a request, with their clones, as status reads
+        them.
         Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
         push custom/.
   drop <name> [--reason <text>] [--by <name>]
@@ -1563,6 +1566,27 @@ print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["n
   echo "request: custom/requests/dev/$spec.md (dev; $repo at ${sha:0:12})"
 }
 
+# The open works as index status --works takes them, in JSON: per work of .work/clones/ that records a request (as
+# status reads it), its work, that request and its clones (python3 -I -B scripts/index.py --help, status).
+works_json() {
+  local work rel clone record records=()
+  for work in "$work_root"/*/; do
+    work="${work%/}"
+    rel="$(work_request "${work##*/}")"
+    [ -n "$rel" ] || continue
+    record="${work##*/}"$'\n'"$rel"
+    for clone in "$work"/*/; do
+      [ -d "${clone}.git" ] || continue
+      clone="${clone%/}"
+      record+=$'\n'"${clone##*/}"
+    done
+    records+=("$record")
+  done
+  python3 -I -c 'import json, sys
+print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clones": r.split("\n")[2:]} for r in sys.argv[1:]]))' \
+    ${records[@]+"${records[@]}"}
+}
+
 # The index script on custom/ (bash scripts/aiwp-cmds.sh index).
 index_cmd() { python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"; }
 
@@ -1993,7 +2017,14 @@ case "$command" in
   deploy) cmd_deploy "$@" ;;
   rollback) cmd_rollback "$@" ;;
   playground) cmd_playground "$@" ;;
-  index) exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@" ;;
+  index)
+    if [ "${1:-}" = status ]; then
+      shift
+      exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" --run-command /request \
+        --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" "$@"
+    fi
+    exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+    ;;
   merged) cmd_merged "$@" ;;
   drop) cmd_drop "$@" ;;
   archive) cmd_archive "$@" ;;
