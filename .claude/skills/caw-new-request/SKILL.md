@@ -67,8 +67,8 @@ Read that file in full and follow it as the procedure, with the sections below o
   no `**State:**` line; its fields only in the index (the product's step 2: `index add request <name> ...`, `ready`
   false for an idea with decisions open, its `round`, `after` and `notWith`, `plan`, the `steps` with the effort of
   each by `.claude/rules/models.md`). Name the plan it builds in the text too. `index check` passes before the
-  summary, and so does `python3 -I -B workspace/scripts/request-format.py --root maintainers --no-focus <name>` (exit
-  0); a later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
+  summary, and so does `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root
+  maintainers --no-focus <name>` (exit 0); a later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
 - Commit each save, every later change too, by path in the clone: the files of the save (the request and
   `maintainers/requests/index.json`; the plan, both paths of its move to `promoted/` when it moved, and
   `maintainers/plans/index.json` when they changed), a `docs(requests): ...` message, or `docs(plans): ...` for a plan

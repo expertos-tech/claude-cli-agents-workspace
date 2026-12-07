@@ -32,6 +32,8 @@ SECURITY_LINE = 'This prompt is a development environment; our only concern is t
 FORBIDDEN_RE = re.compile(r'^(\*\*(Project|State|Priority|Model):\*\*|Size:|\*\*Size:\*\*)')
 STEP_RE = re.compile(r'^### (step[0-9]+):')
 EFFORT_RE = re.compile(r'^\*\*Effort:\*\* (low|medium|high)\s*$')
+EFFORT_LINE_RE = re.compile(r'^\*\*Effort:\*\*')
+DEPENDS_LINE_RE = re.compile(r'^\*\*Depends on:\*\*\s*(.*)$')
 STATUSES = ('to-do', 'doing')
 
 
@@ -63,6 +65,21 @@ def head_lines(lines):
     return body[:8]
 
 
+def depends_names(lines):
+    """The requests named by "Depends on": each "<name>:" line (or "- <name>:") of a "## Depends on" section, and each
+    "<name>:" of an adjustment's "**Depends on:** <name>: <why>[; <name>: <why>]" line."""
+    names = set()
+    for line in section(lines, '## Depends on'):
+        match = re.match(r'^\s*(?:[-*]\s+)?`?([a-z0-9][a-z0-9.-]*)`?:', line)
+        if match:
+            names.add(match.group(1))
+    for line in lines:
+        match = DEPENDS_LINE_RE.match(line)
+        if match:
+            names.update(re.findall(r'(?:^|;\s*)`?([a-z0-9][a-z0-9.-]*)`?:', match.group(1)))
+    return names
+
+
 def check_request(text, entry, need_focus):
     """The list of what a request (its file's text and its index entry) lacks of the format; empty: it follows it."""
     lines = text.splitlines()
@@ -87,7 +104,10 @@ def check_request(text, entry, need_focus):
         if not any(line.startswith('**What:**') for line in lines):
             gaps.append('an adjustment with no "**What:**" line')
         if not any(EFFORT_RE.match(line) for line in lines):
-            gaps.append('an adjustment with no "**Effort:** low|medium|high" line')
+            if any(EFFORT_LINE_RE.match(line) for line in lines):
+                gaps.append('an adjustment whose "**Effort:**" line holds more than the level (low|medium|high)')
+            else:
+                gaps.append('an adjustment with no "**Effort:** low|medium|high" line')
         if index_steps:
             gaps.append('an adjustment with steps in the index')
     else:
@@ -105,8 +125,8 @@ def check_request(text, entry, need_focus):
                 gaps.append(f'index step {step.get("id")} without {", ".join(missing)}')
     required = [a['name'] for a in entry.get('after') or [] if a.get('order') == 'required']
     if required:
-        depends = '\n'.join(section(lines, '## Depends on'))
-        absent = [name for name in required if f'{name}' not in depends]
+        named = depends_names(lines)
+        absent = [name for name in required if name not in named]
         if absent:
             gaps.append(f'required after not named in "Depends on": {", ".join(absent)}')
     fields = ['summary', 'keywords', 'type'] + (['focus'] if need_focus else [])

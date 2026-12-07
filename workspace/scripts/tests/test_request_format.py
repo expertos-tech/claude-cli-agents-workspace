@@ -86,6 +86,22 @@ class Check(Base):
         for part in ('"Size: adjustment."', '"## " headings', '"**What:**"', '"**Effort:**', 'x-auth'):
             self.assertIn(part, gaps)
 
+    def test_adjustment_depends_on_line(self):
+        """An adjustment names a required after in a "**Depends on:**" line: no gap; a word inside other text is not
+        a name."""
+        after = [{'name': 'rules', 'order': 'required'}]
+        text = ADJUSTMENT + '**Depends on:** `rules`: its custom/rules-config.json\n'
+        self.assertEqual(rf.check_request(text, {**FIELDS, 'after': after}, True), [])
+        text = FEATURE.replace('- billing-api-auth: its tokens', 'The business rules of billing-api-auth: tokens')
+        gaps = rf.check_request(text, {**FIELDS, 'after': after, 'steps': [{'id': f'step{i}', **STEP} for i in (1, 2)]},
+                                True)  # fmt: skip
+        self.assertTrue(any('not named in "Depends on": rules' in g for g in gaps), gaps)
+
+    def test_effort_line_with_more(self):
+        """An Effort line with a reason after the level is named as such, not as missing."""
+        gaps = rf.check_request(ADJUSTMENT.replace('**Effort:** low', '**Effort:** high: secrets'), dict(FIELDS), True)
+        self.assertEqual(gaps, ['an adjustment whose "**Effort:**" line holds more than the level (low|medium|high)'])
+
     def test_no_focus(self):
         """--no-focus leaves focus out of the required fields."""
         entry = {k: v for k, v in FIELDS.items() if k != 'focus'}
