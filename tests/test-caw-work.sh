@@ -1023,6 +1023,8 @@ for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
 # command and records each step; nothing of it is ever committed or left as a file not committed at the root.
 test_open_and_run_keep_the_execution_record() {
   fixture
+  # No session here but the one a step names: another scenario exports its session id for the rest of the run.
+  local CLAUDE_CODE_SESSION_ID
   local record="$R/workspace/scripts/run-record.py" id logs base head
   cp "$HERE/../workspace/scripts/run-record.py" "$record"
   git -C "$R" add workspace/scripts/run-record.py
