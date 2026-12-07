@@ -44,8 +44,9 @@ Each one is a command already there, read only; its result is `ok`, `fail` or `s
    only that path.
 4. `history`: the last entry of `.item.history` has `to` the expected status and its `at` is of this run (UTC).
    `convert`: `skip: no status change`.
-5. `remote`: `git fetch -q origin`, then `git merge-base --is-ancestor <sha> origin/<branch>` exits 0 (`<branch>` the
-   table's: `developer`, `qa`, `main` or the clone's branch); each tag of a publication by
+5. `remote`: always at the root, even for an item of the clone (its branch is pushed; `caw-work.sh run` refuses
+   `git merge-base`): `git fetch -q origin`, then `git merge-base --is-ancestor <sha> origin/<branch>` exits 0
+   (`<branch>` the table's: `developer`, `qa`, `main` or the clone's branch); each tag of a publication by
    `git ls-remote --tags origin '<tag>'`, one line. Never `git branch -r --contains`, which lists branches the remote
    no longer has.
 6. `only`: `git show --name-only --format= <sha>` lists only the files of the operation: the item's file (both paths
