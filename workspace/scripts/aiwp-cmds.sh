@@ -221,7 +221,8 @@ Commands:
         The requests in main and the plans promoted for more than <n> days (default 7; --plans or --requests: only
         those) go to custom/archive/requests/ and plans/ (index archive), each listed ("archived: <kind>:<name>
         <path>"), with the archive's README.md when it is missing, in one commit of custom/ by path ("chore(archive):
-        archive <n> requests and <m> plans"), pushed. Nothing old enough: "nothing to archive: nothing committed".
+        archive <n> requests and <m> plans"), pushed. Nothing old enough: "nothing to archive: nothing committed"
+        (an archive an earlier run committed and did not push is pushed then).
         Refused, nothing changed: changes not committed in the indexes, requests/main/, plans/promoted/ or archive/.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
@@ -1662,7 +1663,8 @@ print(item["kind"], item["name"], item["status"], item["path"])') || die 1 "the 
 }
 
 # archive [--plans|--requests] [--days <n>]: the requests in main and the plans promoted for more than <n> days
-# (default 7) go to the archive, listed first, in one commit of custom/, pushed; nothing to archive: nothing committed.
+# (default 7) go to the archive, listed first, in one commit of custom/, pushed; nothing to archive: nothing committed
+# (push_custom still pushes the transition commits an earlier run left).
 cmd_archive() {
   local out kind name rel readme requests=0 plans=0 body="" paths=(archive/index.json) coll
   require_clean_custom requests/index.json plans/index.json archive/index.json requests/main plans/promoted archive
@@ -1671,6 +1673,7 @@ cmd_archive() {
   [ "$rc" -eq 0 ] || { printf '%s\n' "$out" >&2; exit "$rc"; }
   if [ "$out" = "nothing to archive" ]; then
     echo "nothing to archive: nothing committed"
+    push_custom
     return 0
   fi
   printf '%s\n' "$out"

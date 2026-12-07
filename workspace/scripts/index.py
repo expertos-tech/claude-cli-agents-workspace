@@ -125,7 +125,8 @@ Commands:
           cycle          no cycle in the required afters
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
-  shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] | shape <commit> <name>... --add
+  shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
+  shape <commit> <name>... --add
         Read only: whether a commit of the git repository holding the data root, against its one parent, is the
         operation on those items and nothing else, compared field by field (a commit of an operation is checked
         before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
@@ -136,9 +137,14 @@ Commands:
           plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
           file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
           same blob);
-          --set <fields>: those fields may change too (/merge's repos); --edited: the file's content may change (a
-          commit of content, /merge's Execution block), never its mode; with no status change, one of the two is
-          needed and status, path, since and history stay as they were;
+          --set <fields>: those fields may change too (/merge's repos; reason and by only on an entry of the archive
+          on both sides, the record of a drop); --edited: the file's content may change (a commit of content,
+          /merge's Execution block), never its mode; with no status change, one of the two is needed and status,
+          path, since and history stay as they were; --set with by, a request dropped with a by: the entries of
+          requests/index.json may also change by exactly the move of their after and notWith references to it onto
+          that by (set's, nothing else);
+          --readme: the archive's README.md (archive/README.md of the data root) may be added, a regular file (a
+          drop's record or an archive that wrote it);
           --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
           history, its file added at its path (open's commit of a request written by hand).
         Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
@@ -2012,11 +2018,12 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         return [f'{who}: no entry in the parent: an addition is shape --add'], set()
     if new is None:
         return [f'{who}: its entry left the indexes'], set()
-    (_old_coll, before), (new_coll, after) = old, new
+    (old_coll, before), (new_coll, after) = old, new
     fails = []
     extra = set(opts.get('--set', '').split(',')) - {''}
+    archived = old_coll == new_coll == 'archive'
     for field in sorted(set(before) | set(after)):
-        if field in MOVED or field in extra:
+        if field in MOVED or (field in extra and (field not in ARCHIVE_SETTABLE or archived)):
             continue
         if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
             was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
@@ -2062,13 +2069,30 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
     return fails, {old_path, new_path}
 
 
+def dropped_by(keys, old, new, opts):
+    """[(name, by)] of the named requests a commit of shape --set with by records as dropped with a by: the after and
+    notWith references to each may move onto its by (set's rewrite)."""
+    if 'by' not in opts.get('--set', '').split(','):
+        return []
+    moved = []
+    for key in keys:
+        before, after = old.get(key), new.get(key)
+        if key[0] != 'request' or before is None or after is None or before[0] != 'archive' or after[0] != 'archive':
+            continue
+        by = after[1].get('by')
+        if after[1].get('status') == 'dropped' and isinstance(by, str) and by != key[1]:
+            moved.append((key[1], by))
+    return moved
+
+
 def cmd_shape(ctx, opts, args):
     """Says whether a commit of the repository holding the data root is the operation on the items given and nothing
     else."""
-    if '--add' in opts and ('--to' in opts or '--set' in opts):
+    if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
         raise Usage('shape: --add goes alone (an addition is in its first status)')
     for field in opts.get('--set', '').split(','):
-        if field and (field in MOVED or field in FIXED or field not in SETTABLE['request'] + SETTABLE['plan']):
+        settable = SETTABLE['request'] + SETTABLE['plan'] + ARCHIVE_SETTABLE
+        if field and (field in MOVED or field in FIXED or field not in settable):
             raise Usage(f'shape --set: {field} is not a field set by set')
     if '--to' in opts and opts['--to'] not in ALL_STATUSES:
         raise Usage(f'shape --to: unknown status {opts["--to"]!r}')
@@ -2088,6 +2112,7 @@ def cmd_shape(ctx, opts, args):
     new, new_docs, new_fails = tree_records(top, sha, prefix)
     fails += new_fails
     keys = [shape_key(spec, old, new) for spec in args[1:]]
+    moved = dropped_by(keys, old, new, opts)
     for coll in COLLECTIONS:
         before, after = old_docs.get(coll), new_docs.get(coll)
         if before is not None and after is not None and not same_json(before, after):
@@ -2096,10 +2121,23 @@ def cmd_shape(ctx, opts, args):
         if key in keys:
             continue
         before, after = old.get(key), new.get(key)
-        if before is None or after is None or before[0] != after[0] or canonical(before[1]) != canonical(after[1]):
+        if before is None or after is None or before[0] != after[0]:
+            fails.append(f'{key[0]}:{key[1]}: its entry changed, and it is not an item of this operation')
+            continue
+        expected = before[1]
+        if moved and before[0] == 'requests':
+            for name, by in moved:
+                expected = rewritten(expected, name, by)
+        if canonical(before[1]) != canonical(after[1]) and canonical(expected) != canonical(after[1]):
             fails.append(f'{key[0]}:{key[1]}: its entry changed, and it is not an item of this operation')
     changes = commit_changes(top, parent, sha)
     allowed = {f'{prefix}{coll}/{INDEX}' for coll in COLLECTIONS}
+    if '--readme' in opts:
+        readme = f'{prefix}archive/README.md'
+        change = changes.get(readme)
+        if change is not None and (change[0] != '000000' or change[1] != ITEM_MODE):
+            fails.append(f'{readme}: not added as a regular file by the commit')
+        allowed.add(readme)
     for key in keys:
         item_fails, paths = shape_item(ctx, prefix, key, old.get(key), new.get(key), changes, opts)
         fails += item_fails
@@ -2390,7 +2428,7 @@ COMMANDS = {
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
-    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False}, 2, None),
+    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False}, 2, None),
     'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
 }
 HANDLERS = {

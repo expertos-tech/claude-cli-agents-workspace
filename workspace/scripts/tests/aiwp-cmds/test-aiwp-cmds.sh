@@ -2230,6 +2230,62 @@ test_archive_lists_and_commits_once_or_not_at_all() {
   unset AIWP_INDEX_NOW
 }
 
+# A drop or an archive whose push failed: the same operation run again moves nothing more and pushes its commits, each
+# named as left by an earlier run (index-json part 1 BR-11, M-1 of the merge review); a commit with that title that is
+# not that operation alone stays unpushed, named.
+test_a_drop_or_archive_left_unpushed_is_pushed_by_the_rerun() {
+  fixture
+  export AIWP_INDEX_NOW=2026-11-28T10:00:00Z
+  indexed_custom "request old summary=old" "request new summary=new" \
+    'request x summary=x after=[{"name":"old","order":"required"}] notWith=["old"]' "plan p summary=p"
+  ixc move plan:p promoted --request new >/dev/null
+  git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "promote p"
+  git -C "$R/custom" push -q origin main
+  export AIWP_INDEX_NOW=2026-12-06T10:00:00Z
+  local before drop record archived
+  custom_refuse on
+  run drop old --reason "absorbed by new" --by new
+  rc_is 0
+  has "attention: the push of custom/ failed"
+  drop="$(git -C "$R/custom" rev-parse HEAD~1)"
+  record="$(git -C "$R/custom" rev-parse HEAD)"
+  custom_refuse off
+  before="$(custom_commits)"
+  run drop old --reason "absorbed by new" --by new
+  rc_is 0
+  has "already: request:old dropped"
+  has "pushed: custom/ main"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$drop") chore(requests): drop old"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$record") chore(requests): record the drop of old"
+  eq "the drop pushed" "$record" "$(custom_on_remote)"
+  eq "no commit made again" "$before" "$(custom_commits)"
+  # archive.
+  custom_refuse on
+  run archive --plans
+  rc_is 0
+  has "archived: plan:p custom/archive/plans/p.md"
+  has "attention: the push of custom/ failed"
+  archived="$(git -C "$R/custom" rev-parse HEAD)"
+  custom_refuse off
+  before="$(custom_commits)"
+  run archive --plans
+  rc_is 0
+  has "nothing to archive: nothing committed"
+  has "  with a commit an earlier run left unpushed: $(git -C "$R/custom" log -1 --format=%h "$archived") chore(archive): archive 0 requests and 1 plans"
+  eq "the archive pushed" "$archived" "$(custom_on_remote)"
+  eq "no commit made again" "$before" "$(custom_commits)"
+  # A commit titled as the record of a drop that changes another field: not a transition, nothing pushed.
+  ixc set x summary=changed >/dev/null
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m "chore(requests): record the drop of old"
+  run drop old --reason "absorbed by new" --by new
+  rc_is 0
+  has "attention: custom/ has commits not pushed that are not transitions of its index"
+  has "  not pushed: $(git -C "$R/custom" log -1 --format=%h) chore(requests): record the drop of old"
+  eq "nothing pushed" "$archived" "$(custom_on_remote)"
+  unset AIWP_INDEX_NOW
+}
+
 test_usage() {
   fixture
   run --help

@@ -338,16 +338,22 @@ index_follow() {
 # and checked by index.py shape against its one parent as the operation checked it before HEAD moved: "promote <n>
 # requests to <qa|main>" (its "- request:<name>" lines, <n> of them; --to), "start <name>" (--to doing), "put back
 # <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "add <name>" (--add, or
-# --edited for a file already committed), each "chore(requests): ...". Any other commit, a merge commit included: 1.
+# --edited for a file already committed), each "chore(requests): ..."; a drop's two commits, "chore(requests|plans):
+# drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to dropped --set reason,by),
+# and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..." lines, <n> requests and <m>
+# plans of them; --to archived), with --readme when the body has the line "- the README of the archive". Any other
+# commit, a merge commit included: 1.
 index_transition_check() {
-  local repo="$1" script="$2" data="$3" commit="$4" subject body name n names=() alt alts=() line
+  local repo="$1" script="$2" data="$3" commit="$4" subject body name n m kind names=() alt alts=() line readme=""
   local re_name='[A-Za-z0-9][A-Za-z0-9._-]*'
+  local re_archived="^- (request|plan):($re_name) -> "
   [ "$(git -C "$repo" rev-list --parents -n 1 "$commit" 2>/dev/null | wc -w)" -eq 2 ] || return 1
   subject="$(git -C "$repo" log -1 --format=%s "$commit")" || return 1
+  body="$(git -C "$repo" log -1 --format=%b "$commit")" || return 1
+  ! printf '%s\n' "$body" | grep -qxF -e '- the README of the archive' || readme=" --readme"
   if [[ "$subject" =~ ^chore\(requests\):\ promote\ ([0-9]+)\ requests\ to\ (qa|main)$ ]]; then
     n="${BASH_REMATCH[1]}"
     alt="--to ${BASH_REMATCH[2]}"
-    body="$(git -C "$repo" log -1 --format=%b "$commit")" || return 1
     while IFS= read -r line; do
       [[ "$line" =~ ^-\ request:($re_name)$ ]] && names+=("request:${BASH_REMATCH[1]}")
     done <<<"$body"
@@ -361,6 +367,22 @@ index_transition_check() {
     alts=("request:${BASH_REMATCH[1]} --to dev --set repos --edited")
   elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
+  elif [[ "$subject" =~ ^chore\((requests|plans)\):\ drop\ ($re_name)$ ]]; then
+    kind="${BASH_REMATCH[1]%s}"
+    alts=("$kind:${BASH_REMATCH[2]} --to dropped")
+  elif [[ "$subject" =~ ^chore\((requests|plans)\):\ record\ the\ drop\ of\ ($re_name)$ ]]; then
+    kind="${BASH_REMATCH[1]%s}"
+    alts=("$kind:${BASH_REMATCH[2]} --to dropped --set reason,by$readme")
+  elif [[ "$subject" =~ ^chore\(archive\):\ archive\ ([0-9]+)\ requests\ and\ ([0-9]+)\ plans$ ]]; then
+    n="${BASH_REMATCH[1]}"
+    m="${BASH_REMATCH[2]}"
+    while IFS= read -r line; do
+      [[ "$line" =~ $re_archived ]] || continue
+      names+=("${BASH_REMATCH[1]}:${BASH_REMATCH[2]}")
+      if [ "${BASH_REMATCH[1]}" = request ]; then n=$((n - 1)); else m=$((m - 1)); fi
+    done <<<"$body"
+    [ "${#names[@]}" -gt 0 ] && [ "$n" -eq 0 ] && [ "$m" -eq 0 ] || return 1
+    alts=("${names[*]} --to archived$readme")
   else
     return 1
   fi
