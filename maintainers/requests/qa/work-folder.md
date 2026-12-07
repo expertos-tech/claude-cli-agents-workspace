@@ -109,7 +109,12 @@ The subagents of each step run with the step's effort, passed in the call.
   `work-folder.py` with the root's list `work`, `request.md`, `requests`, `analyses`, `pending-requests`, `*.md`), its
   rehearsal on a copy of the root, and the owner's AC-4 run of a test installation. Changelogs (5e4f231). At the merge:
   `origin/developer` merged in again with `session-rename-now` (898e9e7), the README's QA table conflict resolved
-  keeping both rows; no old path in the lines it brought (BR-7).
+  keeping both rows; no old path in the lines it brought (BR-7). Then, by the owner's decision at the merge's
+  board, each folder of `.work/` is named by what it holds (d8d4c1c): `.work/clones/` (was `.work/work/`), `.work/merges/`
+  (out of the clones' folder), `.work/undone-repos/`, `.work/playgrounds/`, `.work/release-tests/` (was `.work/flow/`),
+  and the root's loose notes in `.work/notes/`; `work-folder.py` takes `--path <old>[=<new>]`; the root migration
+  script maps `work/merges=merges`, `work=clones`, `*.md=notes`. Below, a `.work/work` or `.work/flow` written before
+  that commit reads as its new name.
 - **Decisions:** the product's list, case by case: `tmp/qa/`, `tmp/run-tools/`, `tmp/custom-repos.<random>/` and
   `tmp/import-*` stay in `tmp/` (regenerated); at the root `tmp/test-install/`, `tmp/import-*`, `tmp/iw-*`, `tmp/nr-*`,
   `tmp/proof/`, `tmp/baselines/`, `tmp/review-fixtures/`, the logs and the clone's `tmp/caw-commit-msg.txt` stay.
@@ -118,11 +123,11 @@ The subagents of each step run with the step's effort, passed in the call.
   after this merge. `aiwp remove` does not exist yet: nothing to change for BR-6. The settings keep `Edit(/.work/work/**)`
   only, no rule for all of `.work/**`.
 - **Deviations:** the root migration script is not committed (BR-4: it does not stay); W-2 widened the list beyond
-  the plan's candidates.
+  the plan's candidates; BR-2's "same subfolder name" replaced by names by purpose (the owner, at the merge).
 - **Acceptance criteria:** AC-1 proven: `grep` of the moved paths in the product and the maintenance finds them only
   in the move script and its tests, the reading of an older workspace (`/import-workspace`, `measure.py`), the update
   help and `docs/usage.md`'s migration sentence, and the history the owner kept (W-3). AC-2 proven on a copy of the
-  root (every remote a local bare repository): the three open clones moved to `.work/work/` with their absolute
+  root (every remote a local bare repository): the open clones moved to `.work/clones/` (rehearsed again after d8d4c1c with the four open clones: `core.hooksPath` rewritten, loose notes to `.work/notes/`, `request.md` kept, no refusal) with their absolute
   `core.hooksPath` rewritten, their uncommitted changes kept (23 in one), a commit in a moved clone ran its hooks and
   pushed, `bash tests/caw-work.sh status` listed them; nothing deleted. AC-3 proven on the same copy: after
   `rm -rf tmp`, `status` and `open` worked; `/caw-merge` itself not run there. AC-4 proven: the owner's
@@ -143,7 +148,13 @@ The subagents of each step run with the step's effort, passed in the call.
 - **Warnings:** the stage's board: W-1 (`aiwp rollback` does not move `.work/` back) accept: the owner runs the
   migration's dry run first, the script is deterministic, a follow-up script if anything is missing, and it is
   deleted after the run; W-2 (`tmp/deploy`, `tmp/playground`, `tmp/flow` in use) fix in d5f933b; W-3 (the old paths
-  in the history: plans, `qa/`, `done/`, decision records, changelogs, `i18n/`) accept: history stays history.
+  in the history: plans, `qa/`, `done/`, decision records, changelogs, `i18n/`) accept: history stays history. The
+  merge's board (qa: no BLOCKER, five warnings; review: APPROVED_WITH_WARNINGS, four warnings, merged into four): W-1
+  (a refused move keeps `aiwp update` at exit 0, untested) accept; W-2 (no negative test that `tmp/work` is no clone)
+  fix in d8d4c1c; W-3 (AC-3 partly proven: `/caw-merge` after deleting `tmp/` and `order_root` from a clone) accept: the
+  first real use after the migration proves it, a failure fails closed; W-4 (no check of the root `.gitignore`,
+  `claudeMdExcludes` and the clone edit rule) fix in d8d4c1c (`check_work_folder` of `tests/lib/layers.sh`), with the
+  names by purpose.
 - **Left:** the owner, right after this merge, with every other session stopped and in a terminal:
   `bash tmp/migrate-work-folder.sh --dry-run`, then `bash tmp/migrate-work-folder.sh`, then delete it and
   `tmp/ac4-work-folder.sh`.
