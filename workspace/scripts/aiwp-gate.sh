@@ -351,15 +351,16 @@ write_audit() {
   } >"$out"
 }
 
-# Prints yes when every changed file of the range is documentation. In a clone of custom/ (index=1), the index.json
-# of a collection counts too: the plans and requests a /draft-prompt or /new-request clone saves move their entries
-# with them, and phase 1 runs the index check on the merged state before this.
+# Prints yes when every changed file of the range is documentation. In a clone of custom/ itself (index=1), the
+# index.json of each collection at its root (requests/, plans/, archive/; paths relative to the clone, custom/'s root)
+# counts too: the plans and requests a /draft-prompt or /new-request clone saves move their entries with them, and
+# phase 1 runs the index check on the merged state before this. Any other index.json is not documentation.
 docs_only() {
   local clone="$1" range="$2" index="${3:-0}" f
   while IFS= read -r f; do
     case "$f" in
       *.md | *.mmd) ;;
-      index.json | */index.json) [ "$index" = 1 ] || { echo no; return; } ;;
+      requests/index.json | plans/index.json | archive/index.json) [ "$index" = 1 ] || { echo no; return; } ;;
       *) echo no; return ;;
     esac
   done < <(git -C "$clone" diff --no-renames --name-only "$range")
@@ -513,7 +514,7 @@ cmd_gate_check() {
   echo "== 3/6 tests"
   if [ "$docs_flag" = 1 ]; then
     in_custom=0
-    case "$src/" in "$root/custom/"*) in_custom=1 ;; esac
+    [ "$src" != "$root/custom" ] || in_custom=1
     [ "$(docs_only "$clone" "$range" "$in_custom")" = yes ] ||
       die 2 "--docs-only, but the branch changes more than documentation"
     echo "SKIP tests: documentation only"

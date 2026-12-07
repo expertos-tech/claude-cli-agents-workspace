@@ -327,6 +327,32 @@ test_gate_docs_only_takes_the_index_of_custom_only() {
   has "SKIP tests: documentation only"
 }
 
+# M-4 of the merge review of index-json: in a clone of custom/, only the three collection indexes at its root
+# (requests/, plans/, archive/) count as documentation; any other index.json, a tool's, does not.
+test_gate_docs_only_takes_only_the_collection_indexes_of_custom() {
+  fixture
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom"
+  mkdir -p "$k/tools/x"
+  printf '{}\n' >"$k/tools/x/index.json"
+  printf '# x\n' >"$k/tools/x/README.md"
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "a tool's index" >/dev/null 2>&1
+  gate gate "$W/custom" --docs-only
+  rc_is 2
+  has "changes more than documentation"
+}
+
 test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {
   fixture
   commit_in feature.txt one
