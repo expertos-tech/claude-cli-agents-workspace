@@ -1,0 +1,2102 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "kind": "request",
+      "name": "2026-11-18-caw-work-close-readonly",
+      "path": "maintainers/requests/dev/2026-11-18-caw-work-close-readonly.md",
+      "status": "dev",
+      "summary": "caw-work close with read-only files",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T01:39:11Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "2026-11-18-maintenance-closing-board",
+      "path": "maintainers/requests/dev/2026-11-18-maintenance-closing-board.md",
+      "status": "dev",
+      "summary": "a closing board for maintenance work",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T16:59:09Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "2026-11-19-requests-priorities",
+      "path": "maintainers/requests/dev/2026-11-19-requests-priorities.md",
+      "status": "dev",
+      "summary": "the order of the pending requests before the first release",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T23:36:39Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "57fe15d3864c145835e7d9300f1834a2d152fcfe"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "2026-11-20-install-developer",
+      "path": "maintainers/requests/dev/2026-11-20-install-developer.md",
+      "status": "dev",
+      "summary": "install.sh --developer",
+      "created": "2026-11-20",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-20T20:38:36Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "c8a63e254f434c28ce89831d6f317868cdc42677"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "accordion-motion",
+      "path": "maintainers/requests/dev/accordion-motion.md",
+      "status": "dev",
+      "summary": "animate the Compose groups of the container consoles",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T21:58:51Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "7c194bf4eb0da4d77683d56000816dfa4c9e405a"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "aiwp-remove-v2",
+      "path": "maintainers/requests/to-do/aiwp-remove-v2.md",
+      "status": "to-do",
+      "summary": "`aiwp remove`, removing an installed workspace and keeping the person's data",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T03:23:12Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 2,
+      "plan": "aiwp-remove"
+    },
+    {
+      "kind": "request",
+      "name": "ask-question-format",
+      "path": "maintainers/requests/dev/ask-question-format.md",
+      "status": "dev",
+      "summary": "the decision format of every question",
+      "created": "2026-12-04",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-04T23:05:33Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "b8b6f0edaf2770ddeda809378fb5b1d8fbd8e1af"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "assisted-mode",
+      "path": "maintainers/requests/dev/assisted-mode.md",
+      "status": "dev",
+      "summary": "`/pilot assisted`, a guided mode for people new to the workspace",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T18:52:39Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "assisted-mode",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "c8a63e254f434c28ce89831d6f317868cdc42677"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "attempts-counter",
+      "path": "maintainers/requests/dev/attempts-counter.md",
+      "status": "dev",
+      "summary": "The effort-ladder counter as JSON, and a work closes with it",
+      "created": "2026-12-04",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-04T19:31:50Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "701909dca5d068259d650fa7e142ad580fbad4b0"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "autonomous-work",
+      "path": "maintainers/requests/dev/autonomous-work.md",
+      "status": "dev",
+      "summary": "autonomous work in the work branch, a Docker copy per task, the merge only by the person",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T16:09:36Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "autonomous-work",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "2aaa6fce4e5dbfbfb3e8078de9daefd4c8b01579"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "caw-layers-missing-target",
+      "path": "maintainers/requests/dev/caw-layers-missing-target.md",
+      "status": "dev",
+      "summary": "the caw-layers check passes a layer whose product skill is missing",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "caw-merge-two-changelogs",
+      "path": "maintainers/requests/dev/caw-merge-two-changelogs.md",
+      "status": "dev",
+      "summary": "two changelogs, and only the product is released",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T13:51:42Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d4c22bdf2074378b1ac16382373aa52c8f344556"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "colima-console-test-on-linux",
+      "path": "maintainers/requests/to-do/colima-console-test-on-linux.md",
+      "status": "to-do",
+      "summary": "test the Colima console on a Linux machine",
+      "created": "2026-11-18",
+      "since": "2026-11-18",
+      "history": [
+        {
+          "at": "2026-11-18T15:02:27Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false
+    },
+    {
+      "kind": "request",
+      "name": "console-npm-audit",
+      "path": "maintainers/requests/dev/console-npm-audit.md",
+      "status": "dev",
+      "summary": "the container consoles fail their check on a high npm vulnerability",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T17:02:13Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "custom-skeleton-requests-folder",
+      "path": "maintainers/requests/dev/custom-skeleton-requests-folder.md",
+      "status": "dev",
+      "summary": "a new custom layer starts with its requests/ folder",
+      "created": "2026-11-20",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-20T21:33:38Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "710e66048d418bb4eb6f1a5eec95ec03f3f8830a"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "docker-network-guard",
+      "path": "maintainers/requests/dev/docker-network-guard.md",
+      "status": "dev",
+      "summary": "Docker never takes an address of the machine's network",
+      "created": "2026-11-30",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-30T21:39:27Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "docker-network-guard",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "47cfd2660df245580939c885b2f0852a10db8131"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "draft-prompt",
+      "path": "maintainers/requests/dev/draft-prompt.md",
+      "status": "dev",
+      "summary": "draft a prompt, then a request",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T15:59:10Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "draft-prompt",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "5def3c511bcee3e3c13c19e27304e51955ad7c8c"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "fast-suites",
+      "path": "maintainers/requests/to-do/fast-suites.md",
+      "status": "to-do",
+      "summary": "the script suites over the 60 s budget brought within it, and the maintenance git facade's fast path shared with the product",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T04:43:46Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        },
+        {
+          "name": "projects-pre-push",
+          "order": "suggested"
+        },
+        {
+          "name": "guard-merge-driver-config",
+          "order": "suggested"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "final-review",
+      "path": "maintainers/requests/to-do/final-review.md",
+      "status": "to-do",
+      "summary": "final review of Claude CLI Agents Workspace",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 0,
+      "after": [
+        {
+          "name": "plans-and-requests-branch",
+          "order": "suggested"
+        },
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "fork-my-rules",
+      "path": "maintainers/requests/to-do/fork-my-rules.md",
+      "status": "to-do",
+      "summary": "`/fork-my-rules`, giving rules back to the project",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 2,
+      "after": [
+        {
+          "name": "rules",
+          "order": "required"
+        }
+      ],
+      "plan": "fork-my-rules"
+    },
+    {
+      "kind": "request",
+      "name": "gate-audit-gaps",
+      "path": "maintainers/requests/to-do/gate-audit-gaps.md",
+      "status": "to-do",
+      "summary": "the gate audit lists coverage drops, destroyed infrastructure and removed routes or config",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false,
+      "round": 2
+    },
+    {
+      "kind": "request",
+      "name": "git-flow",
+      "path": "maintainers/requests/dev/git-flow.md",
+      "status": "dev",
+      "summary": "the git flow developer → qa → main, deterministic, in the maintenance and the product",
+      "created": "2026-12-04",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-04T22:54:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "git-flow",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "38f0db55987f1374634c2ed32f5e21751a16e50e"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "git-flow-2",
+      "path": "maintainers/requests/dev/git-flow-2.md",
+      "status": "dev",
+      "summary": "git flow, part 2: the proof of each step, the fix route of a promotion, the maintenance tags",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T05:48:05Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "git-flow",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "38f0db55987f1374634c2ed32f5e21751a16e50e"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "guard-merge-driver-config",
+      "path": "maintainers/requests/to-do/guard-merge-driver-config.md",
+      "status": "to-do",
+      "summary": "the guard refuses a session's merge driver configuration",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T07:35:11Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "required"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "fast-suites"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "hotfix-from-main",
+      "path": "maintainers/requests/dev/hotfix-from-main.md",
+      "status": "dev",
+      "summary": "hotfix from main",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:57:22Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "2a16eddb34a9adbfde57940ed2694bb6f54ae5d1"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "import-from-fork",
+      "path": "maintainers/requests/to-do/import-from-fork.md",
+      "status": "to-do",
+      "summary": "import eleven improvements from an older workspace",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "notWith": [
+        "test-the-difference"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "import-workspace",
+      "path": "maintainers/requests/dev/import-workspace.md",
+      "status": "dev",
+      "summary": "`/import-workspace`",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T12:13:28Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "import-workspace",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "587886dd9e22be8e60ee3634ee1058154f71c770"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "import-workspace-code-folders",
+      "path": "maintainers/requests/dev/import-workspace-code-folders.md",
+      "status": "dev",
+      "summary": "`/import-workspace` brings every code folder",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T19:30:30Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "import-workspace-code-folders",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "81f4e59c0be59032c3de9c6dc5f0b2189d202bde"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-part-1",
+      "path": "maintainers/requests/dev/index-json-part-1.md",
+      "status": "dev",
+      "summary": "index-json, part 1 of 5: the index script, its schema and its structured merge",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T06:22:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T16:53:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "index-json",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6c34cd50ffd4e5c59bc8e215babab9f2014bb981"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-part-2",
+      "path": "maintainers/requests/dev/index-json-part-2.md",
+      "status": "dev",
+      "summary": "index-json, part 2 of 5: the product's requests and plans on the index",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T06:22:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T16:53:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "after": [
+        {
+          "name": "index-json-part-1",
+          "order": "required"
+        }
+      ],
+      "plan": "index-json",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6c34cd50ffd4e5c59bc8e215babab9f2014bb981"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-part-3",
+      "path": "maintainers/requests/dev/index-json-part-3.md",
+      "status": "dev",
+      "summary": "index-json, part 3 of 5: the product's git flow on the index",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T06:22:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T16:53:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "after": [
+        {
+          "name": "index-json-part-2",
+          "order": "required"
+        }
+      ],
+      "plan": "index-json",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6c34cd50ffd4e5c59bc8e215babab9f2014bb981"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-part-4",
+      "path": "maintainers/requests/dev/index-json-part-4.md",
+      "status": "dev",
+      "summary": "index-json, part 4 of 5: the maintenance on the index",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T06:22:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T16:53:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "after": [
+        {
+          "name": "index-json-part-3",
+          "order": "required"
+        }
+      ],
+      "plan": "index-json",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6c34cd50ffd4e5c59bc8e215babab9f2014bb981"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-part-5",
+      "path": "maintainers/requests/dev/index-json-part-5.md",
+      "status": "dev",
+      "summary": "index-json, part 5 of 5: the proof of the whole work",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T06:22:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T16:53:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "after": [
+        {
+          "name": "index-json-part-4",
+          "order": "required"
+        }
+      ],
+      "plan": "index-json",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "6c34cd50ffd4e5c59bc8e215babab9f2014bb981"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "index-json-revalidate",
+      "path": "maintainers/requests/to-do/index-json-revalidate.md",
+      "status": "to-do",
+      "summary": "revalidate the whole index-json work with the new scripts and process",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T16:05:51Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "required"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "measure-quality-indicators",
+      "path": "maintainers/requests/to-do/measure-quality-indicators.md",
+      "status": "to-do",
+      "summary": "the performance measurement counts defects that reach the base and the share of process commits",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false,
+      "round": 1,
+      "after": [
+        {
+          "name": "import-from-fork",
+          "order": "suggested"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "merge-queue",
+      "path": "maintainers/requests/to-do/merge-queue.md",
+      "status": "to-do",
+      "summary": "one merge at a time per repository",
+      "created": "2026-11-19",
+      "since": "2026-11-19",
+      "history": [
+        {
+          "at": "2026-11-19T00:58:47Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "plans-and-requests-branch",
+          "order": "suggested"
+        },
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "merge-release-step-reference",
+      "path": "maintainers/requests/dev/merge-release-step-reference.md",
+      "status": "dev",
+      "summary": "Product /merge --main points a failure of the full check to the wrong step",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "823914b73d9840d6767c38265c19960ad8210188"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "merge-versioned-changelog",
+      "path": "maintainers/requests/dev/merge-versioned-changelog.md",
+      "status": "dev",
+      "summary": "`developer` as default branch, `/merge` with a versioned changelog, `/merge --main` as the release",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T13:18:29Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "e39a2846b7d880efbcd931a402b43597486e0e42"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "new-request-split-parts",
+      "path": "maintainers/requests/to-do/new-request-split-parts.md",
+      "status": "to-do",
+      "summary": "/new-request proposes splitting a request into chained parts",
+      "created": "2026-12-05",
+      "since": "2026-12-05",
+      "history": [
+        {
+          "at": "2026-12-05T20:21:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 2,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "required"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "normalize-projects",
+      "path": "maintainers/requests/main/normalize-projects.md",
+      "status": "main",
+      "summary": "`/normalize-projects`",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "dev",
+          "to": "qa"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "qa",
+          "to": "main"
+        }
+      ],
+      "plan": "normalize-projects",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "366bb9ab804d99748161a36a0069b4513f910fd6"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "old-names-leftovers",
+      "path": "maintainers/requests/dev/old-names-leftovers.md",
+      "status": "dev",
+      "summary": "Old names left in a decision record and in pending requests",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "onboard",
+      "path": "maintainers/requests/to-do/onboard.md",
+      "status": "to-do",
+      "summary": "`/onboard`, the first-run configuration of the custom layer",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false,
+      "round": 2,
+      "after": [
+        {
+          "name": "rules",
+          "order": "required"
+        }
+      ],
+      "plan": "distribution"
+    },
+    {
+      "kind": "request",
+      "name": "plans-and-requests-branch",
+      "path": "maintainers/requests/dev/plans-and-requests-branch.md",
+      "status": "dev",
+      "summary": "plans and requests on a work branch",
+      "created": "2026-12-04",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-04T23:19:52Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "plans-and-requests-branch",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "af0fcd336726dfe6d062a28bd1285df3a1d305e1"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "plans-and-requests-branch-warnings",
+      "path": "maintainers/requests/to-do/plans-and-requests-branch-warnings.md",
+      "status": "to-do",
+      "summary": "open warnings of plans-and-requests-branch",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T07:50:49Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false
+    },
+    {
+      "kind": "request",
+      "name": "preferred-language",
+      "path": "maintainers/requests/dev/preferred-language.md",
+      "status": "dev",
+      "summary": "the preferred language of communication",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T23:56:22Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "preferred-language",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "process-merge-check-command",
+      "path": "maintainers/requests/dev/process-merge-check-command.md",
+      "status": "dev",
+      "summary": "process.md names the old suite command for a merge",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "profiles",
+      "path": "maintainers/requests/dev/profiles.md",
+      "status": "dev",
+      "summary": "specialized profiles for each run",
+      "created": "2026-12-02",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-02T19:03:54Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "profiles",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0c6876a3fae9906c28c9736090fb5149b43a6593"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "project-docs",
+      "path": "maintainers/requests/dev/project-docs.md",
+      "status": "dev",
+      "summary": "project documentation in `docs/`, a short README, and translations of every README",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T14:33:03Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f9ba9cf214c81c61410d4104a3ce7b7cf9d1b763"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "projects-pre-push",
+      "path": "maintainers/requests/to-do/projects-pre-push.md",
+      "status": "to-do",
+      "summary": "a pre-push hook in the repositories of projects/ that judges a push by its destination",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T03:21:15Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "guard-merge-driver-config",
+        "fast-suites"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "promote-blocker-check",
+      "path": "maintainers/requests/to-do/promote-blocker-check.md",
+      "status": "to-do",
+      "summary": "a deterministic check of open BLOCKERs before /promote and /bugfix",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T03:21:15Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "required"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "prompt-log-results",
+      "path": "maintainers/requests/to-do/prompt-log-results.md",
+      "status": "to-do",
+      "summary": "prompt log, the results of the custom layer and of other sources, and readable session titles",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false,
+      "round": 2
+    },
+    {
+      "kind": "request",
+      "name": "readme-get-involved-first",
+      "path": "maintainers/requests/dev/readme-get-involved-first.md",
+      "status": "dev",
+      "summary": "README opens with \"Get involved\", then \"Quick start\"",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f9ba9cf214c81c61410d4104a3ce7b7cf9d1b763"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "release-developer-moved",
+      "path": "maintainers/requests/dev/release-developer-moved.md",
+      "status": "dev",
+      "summary": "/caw-merge --main does not say what to do when developer moves",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "710e66048d418bb4eb6f1a5eec95ec03f3f8830a"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "request-in-progress",
+      "path": "maintainers/requests/dev/request-in-progress.md",
+      "status": "dev",
+      "summary": "the \"doing\" state of a request",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T00:58:47Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "request-in-progress",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "c8a63e254f434c28ce89831d6f317868cdc42677"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "request-lifecycle",
+      "path": "maintainers/requests/dev/request-lifecycle.md",
+      "status": "dev",
+      "summary": "the request lifecycle, the release per project, a free project layout and `caw-*` layer skills",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "823914b73d9840d6767c38265c19960ad8210188"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "review-and-translation-cadence",
+      "path": "maintainers/requests/dev/review-and-translation-cadence.md",
+      "status": "dev",
+      "summary": "reviews by risk, translations at the release, and a final review before `main`",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T15:31:32Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ff4e45d1c34e0b262e663652999d11ad59d83da4"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "review-final-brief-unreleased",
+      "path": "maintainers/requests/dev/review-final-brief-unreleased.md",
+      "status": "dev",
+      "summary": "review.md's final review brief names Unreleased sections already dated",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T18:02:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "823914b73d9840d6767c38265c19960ad8210188"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "rules",
+      "path": "maintainers/requests/dev/rules.md",
+      "status": "dev",
+      "summary": "configurable rules in `custom/` and the `/rules` skill",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "rules-config",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0091290f45322b004ec7d79725cf21335eeb692d"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "rules-as-product-layers",
+      "path": "maintainers/requests/dev/rules-as-product-layers.md",
+      "status": "dev",
+      "summary": "the maintenance rules as layers over the product rules",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T23:56:22Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "rules-size-budget",
+      "path": "maintainers/requests/to-do/rules-size-budget.md",
+      "status": "to-do",
+      "summary": "a size budget for what every session loads",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T01:12:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": false,
+      "round": 0
+    },
+    {
+      "kind": "request",
+      "name": "run-tools",
+      "path": "maintainers/requests/dev/run-tools.md",
+      "status": "dev",
+      "summary": "`/run-tools` and the single compose file of the tools",
+      "created": "2026-11-17",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "run-tools",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "7c194bf4eb0da4d77683d56000816dfa4c9e405a"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "session-names",
+      "path": "maintainers/requests/dev/session-names.md",
+      "status": "dev",
+      "summary": "session names that follow the life of a request",
+      "created": "2026-11-19",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-19T23:09:06Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "session-names",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "07ce9601d6f65ba1d1a0adcfc9524ae42b982863"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "session-names-maintenance",
+      "path": "maintainers/requests/dev/session-names-maintenance.md",
+      "status": "dev",
+      "summary": "session names in the maintenance sessions too",
+      "created": "2026-12-06",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-12-06T20:48:18Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T23:32:28Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "session-names",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "e4a439f2f24eeaa0436e978a5a75d241044cc7e9"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "session-names-plans",
+      "path": "maintainers/requests/to-do/session-names-plans.md",
+      "status": "to-do",
+      "summary": "session names for plans and requests",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T00:01:09Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "plan": "session-names"
+    },
+    {
+      "kind": "request",
+      "name": "session-rename-now",
+      "path": "maintainers/requests/dev/session-rename-now.md",
+      "status": "dev",
+      "summary": "the session name changes at once",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T23:48:44Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T03:08:19Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "258eb30d032c35c8dadfac9c5c747429edca5e7c"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "split-guard-flow",
+      "path": "maintainers/requests/to-do/split-guard-flow.md",
+      "status": "to-do",
+      "summary": "guard_flow.py split by responsibility, behavior unchanged",
+      "created": "2026-12-05",
+      "since": "2026-12-05",
+      "history": [
+        {
+          "at": "2026-12-05T20:21:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "notWith": [
+        "projects-pre-push",
+        "guard-merge-driver-config",
+        "fast-suites"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "test-install-from-a-clone",
+      "path": "maintainers/requests/to-do/test-install-from-a-clone.md",
+      "status": "to-do",
+      "summary": "the test installation runs from a session in a work clone",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T15:12:07Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "test-the-difference",
+      "path": "maintainers/requests/to-do/test-the-difference.md",
+      "status": "to-do",
+      "summary": "test only the difference, and one file per responsibility",
+      "created": "2026-12-03",
+      "since": "2026-12-03",
+      "history": [
+        {
+          "at": "2026-12-03T01:51:10Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ],
+      "plan": "test-the-difference"
+    },
+    {
+      "kind": "request",
+      "name": "tools-hub",
+      "path": "maintainers/requests/to-do/tools-hub.md",
+      "status": "to-do",
+      "summary": "`tools-hub`, the page of the tools and of the workspace",
+      "created": "2026-11-17",
+      "since": "2026-11-17",
+      "history": [
+        {
+          "at": "2026-11-17T00:42:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 2,
+      "after": [
+        {
+          "name": "run-tools",
+          "order": "required"
+        }
+      ],
+      "plan": "tools-hub"
+    },
+    {
+      "kind": "request",
+      "name": "validators-follow-ups",
+      "path": "maintainers/requests/dev/validators-follow-ups.md",
+      "status": "dev",
+      "summary": "the follow-ups of validators-warn-not-block",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T23:56:22Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "validators-warn-not-block",
+      "path": "maintainers/requests/dev/validators-warn-not-block.md",
+      "status": "dev",
+      "summary": "validators block only real errors; the rest is a warning and the person decides",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T19:22:31Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "warnings-board",
+      "path": "maintainers/requests/dev/warnings-board.md",
+      "status": "dev",
+      "summary": "the warnings board before the closing board",
+      "created": "2026-11-18",
+      "since": "2026-12-06",
+      "history": [
+        {
+          "at": "2026-11-18T23:56:22Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-06T21:48:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8089737b7702c1d2a4c1983b9c5a67965e696069"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "work-folder",
+      "path": "maintainers/requests/dev/work-folder.md",
+      "status": "dev",
+      "summary": "`.work/` for what must not be deleted, `tmp/` only for the disposable",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T20:15:05Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T15:09:45Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "plan": "work-folder",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0c941a1d86a89d1e3d9fbdb4d8be4bcbf261ddd8"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "workspace-import-modules",
+      "path": "maintainers/requests/to-do/workspace-import-modules.md",
+      "status": "to-do",
+      "summary": "`workspace-import.py` split into modules",
+      "created": "2026-12-03",
+      "since": "2026-12-03",
+      "history": [
+        {
+          "at": "2026-12-03T00:07:28Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ]
+    }
+  ]
+}
