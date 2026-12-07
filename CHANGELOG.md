@@ -100,6 +100,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `aiwp-remove-v2` (ready, round 2, after `work-folder`), from the plan `aiwp-remove` with the
+  owner's decisions D-8 to D-18: `aiwp remove <folder>` removes one installed workspace and keeps `custom/`,
+  `projects/`, the logs and the history, stops only on work the deletion would lose, has a `--dry-run` and never
+  touches Docker; the old request `aiwp-remove` retired to `maintainers/requests/done/`, replaced by it.
 - The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
   what exists nowhere else (work clones, worktrees, a stopped stage's `request.md`, analyses, draft requests) moves
   from `tmp/` to a git-ignored `.work/`, in the product and the root, by a direct path replacement, with a one-time
