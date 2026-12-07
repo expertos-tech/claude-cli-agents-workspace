@@ -7,6 +7,8 @@
   "after:import-from-fork:import-workspace": "none",
   "after:import-from-fork:merge-versioned-changelog": "none",
   "after:import-workspace-code-folders:import-workspace": "none",
+  "after:index-json-revalidate:index-json": "none",
+  "after:index-json-revalidate:index-json-part-5": "required",
   "after:measure-quality-indicators:import-from-fork": "suggested",
   "after:new-request-split-parts:index-json": "index-json-part-5 required",
   "after:onboard:rules": "required",
