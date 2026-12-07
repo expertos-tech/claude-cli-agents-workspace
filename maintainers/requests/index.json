@@ -480,43 +480,6 @@
     },
     {
       "kind": "request",
-      "name": "fast-suites",
-      "path": "maintainers/requests/to-do/fast-suites.md",
-      "status": "to-do",
-      "summary": "the script suites over the 60 s budget brought within it, and the maintenance git facade's fast path shared with the product",
-      "created": "2026-12-06",
-      "since": "2026-12-06",
-      "history": [
-        {
-          "at": "2026-12-06T04:43:46Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": true,
-      "round": 1,
-      "after": [
-        {
-          "name": "index-json-part-5",
-          "order": "suggested"
-        },
-        {
-          "name": "split-guard-flow",
-          "order": "suggested"
-        },
-        {
-          "name": "projects-pre-push",
-          "order": "suggested"
-        },
-        {
-          "name": "guard-merge-driver-config",
-          "order": "suggested"
-        }
-      ]
-    },
-    {
-      "kind": "request",
       "name": "final-review",
       "path": "maintainers/requests/to-do/final-review.md",
       "status": "to-do",
@@ -735,7 +698,7 @@
         }
       ],
       "notWith": [
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -786,7 +749,7 @@
       "ready": true,
       "round": 1,
       "notWith": [
-        "test-the-difference"
+        "request-speed"
       ]
     },
     {
@@ -1542,7 +1505,7 @@
       ],
       "notWith": [
         "guard-merge-driver-config",
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -2032,7 +1995,7 @@
       "notWith": [
         "projects-pre-push",
         "guard-merge-driver-config",
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -2059,32 +2022,6 @@
           "order": "suggested"
         }
       ]
-    },
-    {
-      "kind": "request",
-      "name": "test-the-difference",
-      "path": "maintainers/requests/to-do/test-the-difference.md",
-      "status": "to-do",
-      "summary": "test only the difference, and one file per responsibility",
-      "created": "2026-12-03",
-      "since": "2026-12-03",
-      "history": [
-        {
-          "at": "2026-12-03T01:51:10Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": true,
-      "round": 1,
-      "after": [
-        {
-          "name": "index-json-part-5",
-          "order": "suggested"
-        }
-      ],
-      "plan": "test-the-difference"
     },
     {
       "kind": "request",
