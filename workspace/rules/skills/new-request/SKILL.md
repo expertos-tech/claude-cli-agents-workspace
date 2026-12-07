@@ -19,17 +19,24 @@ Arguments: `$ARGUMENTS`. Starting with `--status`: "Status" below, and nothing e
 
 ## Status
 
-`/new-request --status [--doing | --open | --done | --archive <days>]`: what exists, read only through the index script (`rules/index.md`). It opens no clone, writes, moves, commits and pushes nothing, and asks nothing. Every datum says where it comes from, in brackets (`[index next]`, `[index list]`, `[index progress]`, `[aiwp-cmds.sh status]`, `[git]`).
+`/new-request --status [--doing | --open | --done | --archive <days>]`: what exists, read only. It opens no clone, writes, moves, commits and pushes nothing, and asks nothing.
 
-| Call | Shows | Asked of |
-| --- | --- | --- |
-| `--status` | The requests in `to-do`, by group (`focus`; none: `-`), in the order of `next`, the first of each group marked `next`; then the ones of the group `next` leaves out, each with why | `bash scripts/aiwp-cmds.sh index next --all`, `index list --status to-do`, `index eligible <name>` for each one left out |
-| `--doing` | The requests in `doing`: `summary`, `branch`, the work and its clones, the current step and the percent | `index list --status doing --json`; the `.work/clones/<work>  request=...` lines of `bash scripts/aiwp-cmds.sh status`; `index progress <name>` |
-| `--open` | `to-do` and `doing`, by group | `index list --status to-do,doing --json` |
-| `--done` | `dev`, `qa` and `main`, one block each (delivered, not archived yet), with the tag of each repository of its `repos` | `index list --status dev,qa,main --json`; per `repos` entry, the oldest version tag holding its sha, read from git by `index show <name>` (its `repo: <repo> <sha> tag <tag>` lines; `no tag yet`; no `repos`: `no sha recorded`), and the repositories a request in `dev` or `qa` still waits for (its `missing:` line) |
-| `--archive <days>` | Only the archive: what was archived or dropped in the last `<days>` days (its `since`), with `reason` and `by` of a drop | `index list --archive --status archived,dropped --json` |
+Run, once per call, from the workspace root, with the same view option the person gave (none for `--status`):
 
-- Each list ends with one line counting the other statuses, requests and plans, without their items (`index list --json`, counted by `kind` and `status`, the archive left out).
-- A request in `doing` is never offered to run: it is shown as `<name> in progress: <work>` (no work records it: `<name> in progress: no open work`), with no `/request` command. A request of `to-do` that `next` gives may end with `➜ Run: /request <name>`.
-- `--archive` with no days, or days that are not a whole number: refused in one line, saying the days are needed; the whole archive is never listed. It is the one way a skill reads the archive, and only because the person asked.
-- Two views at once, or an unknown option: say the calls above in one line and stop.
+```bash
+bash scripts/aiwp-cmds.sh index status [--doing | --open | --done | --archive <days>]
+```
+
+Show its standard output as it came, in one `text` code block, with at most one line before it in the person's language; never rebuild, reorder, count, relabel, translate or complete it, and run no other index query for the view. The command builds each view below, every datum with its source in brackets, and ends it with the line counting the other statuses (requests and plans, the archive left out); `--status` ends with `➜ Run: /request <name>`, the first of `next`.
+
+| Call | Shows |
+| --- | --- |
+| `--status` | The requests in `to-do`, by group (`focus`; none: `-`), in the order of `next`, the first of each group marked `next`; then the ones of the group `next` leaves out, each with why |
+| `--doing` | The requests in `doing`: `summary`, `branch`, the work and its clones, the current step and the percent |
+| `--open` | `to-do` and `doing`, by group |
+| `--done` | `dev`, `qa` and `main`, one block each (delivered, not archived yet), with the tag of each repository of its `repos` (`no tag yet`; no `repos`: `no sha recorded`), and the repositories a request in `dev` or `qa` still waits for (`missing:`) |
+| `--archive <days>` | Only the archive: what was archived or dropped in the last `<days>` days (its `since`), with `reason` and `by` of a drop |
+
+- A request in `doing` is never offered to run: the command shows it as `<name> in progress: <work>` (no work records it: `<name> in progress: no open work`), with no `/request` command.
+- The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
+- Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.
