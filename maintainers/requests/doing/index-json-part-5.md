@@ -53,3 +53,53 @@ The subagents of each step run with the step's effort, passed in the call.
 
 - Open: how the whole work is proven. Decided: one end-to-end run at the end, as for the git flow, and no full suite
   per part (`git-flow-2.md` BR-1, BR-2). Reason: the parts share one branch and reach `developer` only together.
+
+## Stopped
+
+Stopped on 2026-12-06 at the owner's order, so the owner can run the work-folder migration (`tmp/work/` to `.work/`)
+with the other sessions stopped. Branch `feat/index-json`, everything committed and pushed.
+
+### Done
+
+- Part 5 moved to `doing/` in the branch (be4df70); `origin/developer` merged twice (4e2a296; 0ea9430, with the
+  conflicts of `session-names-maintenance` resolved: a bare request name asks the index of the profile's data root
+  first, `custom/` in the product with no folder fallback (part 2 BR-9), `maintainers/` in the maintenance with its
+  folders as fallback until the migration; `Profile.index_root`).
+- BR-2, the end-to-end run in a test installation: done; record in the clone,
+  `tmp/test-install/20261206-index-json-e2e/index-json-e2e.md` (the installation itself was in a session scratchpad,
+  since the root facade refuses the throwaway tag of `tests/test-install.sh` in a clone). Two BLOCKERs, fixed in 80da72d
+  with tests: B-1 `--docs-only` refused a `custom/` clone that changes an `index.json`; B-2 phase 2 deleted the phase 1
+  record `merged` needs (now kept as `.gate-<clone>.merged`).
+- BR-1, the `qa` run: done. One BLOCKER, fixed in 6d75763: the migration's answers lacked `plan:flow-dry-run`, dropped
+  on `developer` (dry run now: 0 open questions, check OK; `tests/test-caw-migrate-index.py` 15 OK).
+- BR-3, the maintenance rehearsal: steps 0 to 2 PASS (the copy and its `qa`, the migration with a second run changing
+  nothing, `start`, `open --request`, `close --discard`, the refused starts rolled back). Step 3: two requests to `dev`
+  the way `/caw-merge` does, `/caw-promote qa` published (`v0.2.0-rc.1`, `vm0.2.0-rc.1`, the moves in the version
+  commit), `/caw-promote main` stopped after its version commit `chore(release): v0.2.0 vm0.2.0`, during its proof.
+  Record: `tmp/test-install/20261206-index-json-rehearsal/index-json-rehearsal.md` of the clone.
+- BR-4, the suite on 80da72d: stopped before the end; done so far: everything PASS but `suites`, which fails only on
+  `scripts/tests/aiwp/test-aiwp.sh` `test_install_warns_about_docker_and_claude` (the git facade first on PATH, a bash
+  script, linked into a PATH with no bash; passes with no facade).
+
+### Warnings gathered for the board (none decided yet)
+
+- From the end-to-end run: W-0 `tests/test-install.sh` cannot run in a clone under the root facade (the throwaway tag);
+  W-1 a fresh `custom/` is created on `master` (`aiwp.sh` `git init`), so `open ... custom` is refused; W-2 a plan and
+  its request share a name, and the bare-name commands of the skills fail; W-3 a plan dropped `--by` a request commits
+  the move, then fails on the reason commit (`index.py` resolves `by` only in the plan's kind); W-4 `progress` weighs
+  `xhigh` and `max` as `medium`; W-5 the production's step-3 commit says "nothing pushed", then is pushed; W-6 the
+  drop's second commit body runs two lines together (`aiwp-cmds.sh`); W-7 no allow rule for the skills' direct
+  `index.py --root tmp/work/<work>/custom` calls.
+- From the `qa`: `ThisCheckout` of the migration tests depends on the remote's state; `next`'s `suggested` and
+  `created` proven only together; the compare and swap of a write of two indexes untested; `index list` and `next` on a
+  `maintainers/` not migrated say "none" instead of "no index"; `index add` takes a symbolic link as an item file.
+- From the rehearsal: the proof of `/caw-promote qa` fails in a session on the same `test-aiwp.sh` case as BR-4 (the
+  facade first on PATH), so a real promotion's proof would fail.
+
+### Next
+
+1. After the work-folder migration, the clone is under `.work/`: `/caw-request index-json-part-5.md` resumes it.
+2. Merge `origin/developer` (it will hold the work-folder change: conflicts likely in the paths).
+3. The rehearsal again from step 3 (its copy has absolute paths of `tmp/work/` in its remotes: a new copy), then the
+   maintenance alone; the suite of BR-4 on the final state.
+4. The highlighted board of part 1 BR-3 (git flow already on `developer`), then the warnings board, then `/caw-merge`.
