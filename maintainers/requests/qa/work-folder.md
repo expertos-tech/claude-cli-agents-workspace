@@ -114,7 +114,8 @@ The subagents of each step run with the step's effort, passed in the call.
   (out of the clones' folder), `.work/undone-repos/`, `.work/playgrounds/`, `.work/release-tests/` (was `.work/flow/`),
   and the root's loose notes in `.work/notes/`; `work-folder.py` takes `--path <old>[=<new>]`; the root migration
   script maps `work/merges=merges`, `work=clones`, `*.md=notes`. Below, a `.work/work` or `.work/flow` written before
-  that commit reads as its new name.
+  that commit reads as its new name. `origin/developer` merged in a third time, with `aiwp-remove-v2`
+  (documents only, already on the new names) (7c945a3).
 - **Decisions:** the product's list, case by case: `tmp/qa/`, `tmp/run-tools/`, `tmp/custom-repos.<random>/` and
   `tmp/import-*` stay in `tmp/` (regenerated); at the root `tmp/test-install/`, `tmp/import-*`, `tmp/iw-*`, `tmp/nr-*`,
   `tmp/proof/`, `tmp/baselines/`, `tmp/review-fixtures/`, the logs and the clone's `tmp/caw-commit-msg.txt` stay.
