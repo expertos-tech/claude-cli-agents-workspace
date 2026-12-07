@@ -345,8 +345,8 @@
     {
       "kind": "plan",
       "name": "my-docker",
-      "path": "maintainers/plans/planning/my-docker.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/my-docker.md",
+      "status": "promoted",
       "summary": "custom/my-docker/: lugar para os containers gerais da pessoa, a skill /my-docker que os sobe, o /import-workspace que traz as stacks antigas e a mensagem clara de pasta não vazia do instalador",
       "keywords": [
         "my-docker",
@@ -367,10 +367,17 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-07T23:57:25Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "criticality": "medium",
-      "priority": "medium"
+      "priority": "medium",
+      "request": "my-docker"
     },
     {
       "kind": "plan",

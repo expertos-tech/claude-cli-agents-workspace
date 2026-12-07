@@ -1193,6 +1193,78 @@
     },
     {
       "kind": "request",
+      "name": "my-docker",
+      "path": "maintainers/requests/to-do/my-docker.md",
+      "status": "to-do",
+      "summary": "custom/my-docker/ for general containers, the /my-docker skill sharing the logic of /run-tools, the stacks of an older workspace in /import-workspace, and a clear message for a folder that is not empty at install",
+      "keywords": [
+        "my-docker",
+        "docker",
+        "compose",
+        "stack",
+        "shared services",
+        "run-tools",
+        "bind mount",
+        "named volume",
+        "import-workspace",
+        "installer"
+      ],
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T23:57:24Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "plan": "my-docker",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "new-request-split-parts",
       "path": "maintainers/requests/to-do/new-request-split-parts.md",
       "status": "to-do",
