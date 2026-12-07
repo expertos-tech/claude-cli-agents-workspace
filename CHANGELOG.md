@@ -109,6 +109,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `tests/caw-migrate-index.py` and its answers: the one move of `maintainers/` to the index, run once by the owner on
   `developer` right after this merge, outside Claude Code, with a `--dry-run`.
 - The request `test-install-from-a-clone` (ready), from the warnings board of `index-json-part-5` (W-3).
+- `bash tests/caw-work.sh drop <name>` and `archive`, transition commits of the index on `developer` like `start`,
+  and the skill `/caw-archive [--plans | --requests] [--days N]`: the requests in production and the plans promoted
+  for more than N days (default 7) listed, then moved to `maintainers/archive/` in one transition commit.
 - The request `aiwp-remove-v2` (ready, round 2, after `work-folder`), from the plan `aiwp-remove` with the
   owner's decisions D-8 to D-18: `aiwp remove <folder>` removes one installed workspace and keeps `custom/`,
   `projects/`, the logs and the history, stops only on work the deletion would lose, has a `--dry-run` and never
