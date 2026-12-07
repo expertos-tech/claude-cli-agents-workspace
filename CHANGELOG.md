@@ -106,6 +106,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `new-request-status-script` and its plan (`maintainers/requests/to-do/new-request-status-script.md`,
+  `maintainers/plans/promoted/new-request-status-script.md`): `/new-request --status` built by one command of the
+  index script, as text and JSON, the same output for the same index.
 - The flow probe (`.claude/flow-probe.md`, temporary): while the plans and requests flow on the index is not proven
   by real use, `/caw-draft-prompt`, `/caw-new-request`, `/caw-request`, `/caw-merge`, `/caw-promote`, `/caw-bugfix`
   and `/caw-archive` check the places of each operation they perform, append one line to `logs/flow-probe.jsonl` and
