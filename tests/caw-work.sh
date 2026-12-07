@@ -1955,7 +1955,7 @@ cmd_precommit() {
 # (pre-push refuses refs/tags/*), so no tag message leaves. Prints each match; returns 0 when none, 1 on a match, 2 when
 # the scan failed.
 scan_commits() {
-  local clone="$1" patterns="$2" line commit="" meta path mode sha seen=" " rc found=0 paths=""
+  local clone="$1" patterns="$2" line commit="" meta path mode sha seen=" " rc found=0 path_list=""
   shift 2
   while IFS= read -r line; do
     case "$line" in
@@ -1967,7 +1967,7 @@ scan_commits() {
     path="${line#*$'\t'}"
     read -r _ mode _ sha _ <<<"$meta"
     [[ "$sha" =~ $zero_re ]] && continue
-    paths+="${commit:0:12} $path"$'\n'
+    path_list+="${commit:0:12} $path"$'\n'
     [ "$mode" != 160000 ] || continue
     case "$seen" in *" $sha "*) continue ;; esac
     seen+="$sha "
@@ -1976,7 +1976,7 @@ scan_commits() {
     case "$rc" in 0) ;; 1) found=1 ;; *) return 2 ;; esac
   done < <(git -C "$clone" -c core.quotePath=false log --format='commit %H' --raw --no-abbrev --no-renames -m "$@")
   rc=0
-  printf '%s' "$paths" | terms_scan "$patterns" "path" || rc=$?
+  printf '%s' "$path_list" | terms_scan "$patterns" "path" || rc=$?
   case "$rc" in 0) ;; 1) found=1 ;; *) return 2 ;; esac
   rc=0
   git -C "$clone" log --format='%h author %an <%ae> committer %cn <%ce>' "$@" | terms_scan "$patterns" "identity" || rc=$?
