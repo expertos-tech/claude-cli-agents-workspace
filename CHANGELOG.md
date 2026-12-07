@@ -106,6 +106,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The flow probe (`.claude/flow-probe.md`, temporary): while the plans and requests flow on the index is not proven
+  by real use, `/caw-draft-prompt`, `/caw-new-request`, `/caw-request`, `/caw-merge`, `/caw-promote`, `/caw-bugfix`
+  and `/caw-archive` check the places of each operation they perform, append one line to `logs/flow-probe.jsonl` and
+  show a probe board; `index-json-revalidate` now reads that log, removes the probe once every operation was seen
+  OK, and fixes only what a failure names.
 - `/caw-request` checks a request against the format of the index first (`workspace/scripts/request-format.py
   --root maintainers --no-focus`), and one written before the index is converted by the first commit of its work;
   `/caw-new-request` delivers only a request that passes it; the session index says when to read
