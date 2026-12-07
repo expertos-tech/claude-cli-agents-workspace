@@ -1471,6 +1471,8 @@ setup_custom() {
   else
     mkdir -p "$ws/custom"
     git init -q "$ws/custom"
+    # On main whatever git's default branch: the flow opens a branch of a repository with no developer from main.
+    git -C "$ws/custom" symbolic-ref HEAD refs/heads/main
     custom_skeleton "$ws/custom"
     echo "custom/: a new local repository with a skeleton; give it a remote later (git -C custom remote add origin <url>)"
   fi

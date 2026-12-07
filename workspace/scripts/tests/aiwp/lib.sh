@@ -187,6 +187,22 @@ answers() {
   done
 }
 
+# Prints the real git, for a limited PATH of links with no bash: the git the facade runs (scripts/facade/git), found
+# as it finds it. Inside a Claude Code session the first git on PATH is the facade, a bash script that cannot start
+# there. The first git of PATH outside a facade folder (one ending in /facade) and outside a relative entry, else the
+# git of the system's default PATH.
+real_git() {
+  local entry system
+  local -a entries
+  system="$(getconf PATH 2>/dev/null)" || system=""
+  IFS=: read -r -a entries <<<"$PATH:${system:-/usr/bin:/bin}"
+  for entry in ${entries[@]+"${entries[@]}"}; do
+    case "${entry%/}" in */facade) continue ;; /*) ;; *) continue ;; esac
+    [ -f "$entry/git" ] && [ -x "$entry/git" ] && { printf '%s\n' "${entry%/}/git"; return 0; }
+  done
+  return 1
+}
+
 # Runs install.sh with no terminal, with the arguments given.
 run_install() {
   OUT="$(notty bash "$INSTALLER" "$@" 2>&1)"
