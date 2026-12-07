@@ -344,6 +344,36 @@
     },
     {
       "kind": "plan",
+      "name": "my-docker",
+      "path": "maintainers/plans/planning/my-docker.md",
+      "status": "planning",
+      "summary": "custom/my-docker/: lugar para os containers gerais da pessoa, subidos pelo /run-tools; o instalador avisa sobre containers que recriam pastas",
+      "keywords": [
+        "my-docker",
+        "docker",
+        "compose",
+        "stack",
+        "run-tools",
+        "bind mount",
+        "named volume",
+        "instalador",
+        "import-workspace"
+      ],
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T23:43:05Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium"
+    },
+    {
+      "kind": "plan",
       "name": "new-request-status-script",
       "path": "maintainers/plans/promoted/new-request-status-script.md",
       "status": "promoted",
