@@ -315,6 +315,14 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIn('other running sessions already hold rq-login-sso and rq-sso-login', output['additionalContext'])
         self.assertIn('keeps its name ai-workspace-05', output['additionalContext'])
         self.assertIn('session-rename.py text --kind rq', output['additionalContext'])
+        self.assertIn(
+            'launch the rename trigger, a background subagent (model haiku, effort low, the prompt',
+            output['additionalContext'],
+        )
+        self.assertIn('`Rename trigger, just say Ok`', output['additionalContext'])
+        self.assertIn('when it ends, in a few seconds', output['additionalContext'])
+        self.assertNotIn('next prompt', output['additionalContext'])
+        self.assertNotIn('next message', output['additionalContext'])
         self.assertEqual(self.state('s3')['applied'], 'ai-workspace-05')
 
     def rename_as(self, session_id, *argv):

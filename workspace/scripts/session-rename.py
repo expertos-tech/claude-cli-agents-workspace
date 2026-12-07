@@ -1,7 +1,8 @@
 """The rename of the session: records the name the current session should take, and the hook scripts/session-title.py
 (UserPromptSubmit and SessionStart) applies it at its next firing, with the same effect as /rename. The model cannot
-run /rename; a hook can, so the skills and /rename-workspace run this and the name changes at the next prompt (or
-within seconds, when the end of a background command fires the hook).
+run /rename; a hook can, so the skills and /rename-workspace run this and, at exit 0, launch a background subagent,
+the rename trigger: its end fires the hook, which applies the name in a few seconds (a trigger that fails leaves it
+to the next firing of the hook).
 
 The names a session takes (decided by the owner, maintainers/plans/session-names.md of the product repository):
 ai-workspace-NN for a session that runs no request, rq-<words> for /request, rq-done-<words> with its closing board,
@@ -571,7 +572,7 @@ def main(argv=None, root=None):
     if status == 'held':
         print(f'held: {name} is the name of another running session; nothing recorded')
         return EXIT_HELD
-    print(f'wanted: {name} (the hook applies it at the next prompt)')
+    print(f'wanted: {name} (the hook applies it when the rename trigger ends, in a few seconds)')
     return 0
 
 

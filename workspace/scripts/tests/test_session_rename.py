@@ -98,7 +98,11 @@ class SessionRenameTests(unittest.TestCase):
         """BR-3, BR-4b: rq-done-<words> and fix-done-<words> from the life the hook recorded."""
         self.known('me', applied='rq-login-sso', kind='rq', words='login-sso', request='a.md')
         code, out, _ = self.run_main('done')
-        self.assertEqual((code, out), (0, 'wanted: rq-done-login-sso (the hook applies it at the next prompt)\n'))
+        self.assertEqual(
+            (code, out),
+            (0, 'wanted: rq-done-login-sso (the hook applies it when the rename trigger ends, in a few seconds)\n'),
+        )
+        self.assertNotIn('next', out)
         state = rename.read_state(self.root, 'me')
         self.assertEqual(state['wanted'], 'rq-done-login-sso')
         self.assertEqual((state['applied'], state['request']), ('rq-login-sso', 'a.md'))

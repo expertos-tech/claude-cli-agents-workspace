@@ -89,7 +89,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
   `/promote` and `/bugfix` sessions), never one another open session of the machine holds, in any folder;
   `/rename-workspace`; the request's `**Session:**` line. The names, commands and request folders are a profile of
-  `session-rename.py`, so the maintenance runs the same code.
+  `session-rename.py`, so the maintenance runs the same code. A name a skill records shows in a few seconds: a
+  background Haiku subagent ("Rename trigger, just say Ok") fires the hook when it ends.
 - Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
   their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
@@ -308,6 +309,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+- The request `maintainers/requests/session-names-plans.md`: session names `plan-<words>` for `/draft-prompt` and
+  `new-rq-<words>` for `/new-request` (and their `caw-` layers), closed at the merge of their clone; it runs after
+  `session-rename-now`.
 - The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
   the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
   and `maintainers/plans/session-names.md` notes the lifted exclusion.
