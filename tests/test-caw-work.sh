@@ -1023,8 +1023,10 @@ for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
 # command and records each step; nothing of it is ever committed or left as a file not committed at the root.
 test_open_and_run_keep_the_execution_record() {
   fixture
-  # No session here but the one a step names: another scenario exports its session id for the rest of the run.
-  local CLAUDE_CODE_SESSION_ID
+  # No session here but the one a step names: another scenario exports its session id for the rest of the run, and
+  # a local variable left unset would not take it out of the environment of the commands. Put back at the end.
+  local session_was="${CLAUDE_CODE_SESSION_ID+set}" session_id="${CLAUDE_CODE_SESSION_ID-}"
+  unset CLAUDE_CODE_SESSION_ID
   local record="$R/workspace/scripts/run-record.py" id logs base head
   cp "$HERE/../workspace/scripts/run-record.py" "$record"
   git -C "$R" add workspace/scripts/run-record.py
@@ -1108,6 +1110,7 @@ test_open_and_run_keep_the_execution_record() {
   eq "the clone is clean" "" "$(git -C "$C" status --porcelain)"
   eq "the root has no file not committed" "" "$(git -C "$R" status --porcelain)"
   eq ".work/ is out of git at the root by its exclude file" "1" "$(grep -cx '/.work/' "$R/.git/info/exclude")"
+  [ -z "$session_was" ] || export CLAUDE_CODE_SESSION_ID="$session_id"
 }
 
 test_a_missing_pre_push_still_blocks_a_term() {
