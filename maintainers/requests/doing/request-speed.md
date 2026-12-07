@@ -164,3 +164,38 @@ are enough to judge the next stages.
 
 - The reference request runs end to end in a throwaway copy of this repository with a local bare remote, by a
   headless session with no prompts inside that copy only (owner's decision, 2026-12-06).
+
+Result (2026-12-06). The four instruments exist and ran:
+
+- The execution record: `workspace/scripts/run-record.py` (`init`, `run`, `show`, `last`), wired into
+  `tests/caw-work.sh open` and `run`. The identity is the first 12 characters of the SHA-256 of the branch name and
+  its start commit, in `.work-branch-hash` of the clone, kept out of git by the clone's exclude file. A record that
+  cannot be written never blocks the command.
+- The planted defects: `tests/proof-lab/defects.py`, ten defects. Against the proof of a merge
+  (`tests/check.sh --base origin/developer --i18n-pending`, 613 s on a clean copy, four copies in parallel):
+
+  | Defect | The merge proof | A targeted proof |
+  | --- | --- | --- |
+  | 01 bash syntax | caught, 245 s | `bash -n`, under 1 s |
+  | 02 python syntax | caught, 831 s | the script's unit tests, 4 s |
+  | 03 logic of `caw-work.sh` | caught, 834 s | one scenario of its suite, 7 s |
+  | 04 logic of a product script | caught, 835 s | its unit tests, 1 s |
+  | 05 broken layer pointer | caught, 839 s | the layers check, under 1 s |
+  | 06 hook registration removed | caught, 838 s | the hook's suite, 24 s |
+  | 07 markdown lint | caught, 838 s | markdownlint on the file, 1 s |
+  | 08 contradictory rule | missed | none: only a review reads it |
+  | 09 guard weakened | caught, 792 s | its unit tests, 3 s |
+  | 10 logic of a root hook | caught, 635 s | the hook's suite, 21 s |
+
+  Every defect the merge proof catches is caught by a targeted proof in under 30 seconds; none of them catches the
+  contradictory rule.
+- The time of a request: `workspace/scripts/performance/request-time.py`. On the 13 sessions of the baseline that had
+  ended, its numbers equal the analysis (proof runs 1004 against 1006).
+- The reference request: `tests/proof-lab/reference.sh`, with its dry run and a headless smoke; the copy lives
+  outside the repository tree, because the root's git facade refuses a `developer` branch under `tmp/work/`. The real
+  end-to-end run waits for the owner.
+
+A finding of the stage itself: the new scenario of the execution record passed alone and failed in the whole suite,
+twice, because another scenario of `tests/test-caw-work.sh` exports its session id for the rest of the run. Only the
+full suite showed it, at about ten minutes a round. A scenario run alone or in parallel is safe only once no scenario
+leaks state into another (stage 3).
