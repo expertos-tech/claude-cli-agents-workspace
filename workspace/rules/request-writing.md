@@ -79,6 +79,7 @@ Every request says the reasoning effort each step asks for, so the human can set
 - `feature` and `system`: a section "Steps and effort", after "Out of scope" and the optional sections, as a table `| Step | Profile | Effort | Why |`, one row per step, followed by this line, as written: "The subagents of each step run with the step's effort, passed in the call." One step only: one row. It does not count toward the size's ceiling.
 - The profile of a row says who runs the step: `developer` builds it (the default; a request with no such column runs with the developer), `qa` proves it with no context of the work, `architect` designs a definition the request leaves open; several in the order they act (`developer, qa to prove`).
 - The reason of a row is a few words about what the step changes (e.g. "clear scope", "touches personal data"), never a technical plan.
+- A step is proven while it is built, by the tests of what it changes (`rules/quality.md` "Tests"): a row that names its proof names those only ("the tests of billing-api"), never a suite of something the step does not change, and never `/merge`, `/promote` or `/bugfix` as a proof, since running them is use, not development. A request that changes the merge runs every test of the scripts involved; one that changes nothing of the merge runs none of them by running it.
 
 ## Flow
 

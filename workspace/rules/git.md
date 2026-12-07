@@ -151,3 +151,9 @@ A request goes through four folders of `custom/requests/`, one per state of its 
 - The work branch is on the remote at every commit: that is the return point of the work. Before a normalization, the checkpoint tags ("Authorization") are the return point of `developer` and `main`. Before rewriting a branch whose commits matter (a rebase that drops commits), an annotated local tag `backup/<yyyy-mm-dd>-<kebab-description>` in the clone. Never push it.
 - The final local stack always has its checkpoint: `/docker-deploy` (`bash scripts/aiwp-cmds.sh deploy`) tags the images it replaces, and `rollback <repo>` returns to them. A task's copy needs none: it lives in its own `agent_` group and is destroyed at the merge or at `close --discard`.
 - Deleting a whole project, POC or tool: `AGENTS.md` "Safety".
+
+## Testing git
+
+- A request that validates git, the flow or its rules does it in one temporary git repository, opened once per request: a root on `developer`, a local remote with `developer`, `qa` and `main`, and a work clone, running the flow scripts of the branch under change. It lives in the work's git-ignored folder and is removed with the work.
+- Return points by git's own commands: marking a point keeps every ref of the root, the remote and the clone; going back restores them and cleans the work trees. Never a copied folder, never a new repository per test.
+- Tests that build repositories exist only in the maintenance of the workspace, when it changes a flow of its own or of the product. The workspace gets the scripts that run the flow, never a script that tests itself at each call; running `/merge`, `/promote` or `/bugfix` is use, not a test of the flow (`rules/quality.md` "Tests").
