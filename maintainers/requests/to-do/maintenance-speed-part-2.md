@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**Design:** `maintainers/plans/maintenance-speed.md`, "Parte 2" (saved in Portuguese). **Source:**
+**Design:** `maintainers/plans/promoted/maintenance-speed.md`, "Parte 2" (saved in Portuguese). **Source:**
 the owner, 2026-12-07. **Where it runs:** a new work clone from `developer`, in its own session, only after
 `maintenance-speed-part-1.md` is on `developer`; it changes only `maintainers/`.
 
@@ -19,11 +19,14 @@ part 3 itself only if one is.
 
 ## 3. Business rules
 
-- BR-0: Before any measurement, it writes the request `maintainers/requests/git-flow-revalidation.md`, `ready`, in
-  the request format, with its row in the README ahead of every other pending request, and the measurements wait
-  until that request is on `developer`. That request reads what the git flow built (the requests
-  `maintainers/requests/qa/git-flow.md` and `maintainers/requests/qa/git-flow-2.md` with their business rules,
-  acceptance criteria and Execution blocks, `maintainers/plans/git-flow.md`, and the owner's Claude Code session
+- BR-0: Before any measurement, it writes the request `maintainers/requests/to-do/git-flow-revalidation.md`, `ready`,
+  in the request format, recorded in the index in `to-do` (`bash tests/caw-work.sh index add request
+  git-flow-revalidation ready=true ...`) ahead of every other pending request by the index's order (round, priority,
+  `after`: first in `index next --all`), with this request and the request of part 3 recorded `after` it, `required`;
+  the measurements wait until that request is on `developer`. That request reads what the git flow built (the
+  requests `maintainers/requests/dev/git-flow.md` and `maintainers/requests/dev/git-flow-2.md` with their business
+  rules, acceptance criteria and Execution blocks, `maintainers/plans/promoted/git-flow.md`, and the owner's Claude
+  Code session
   transcripts of that work in the user's Claude Code projects folder, with the repository's prompt history: what was
   done and validated counts, not only what was asked; what it reads there stays in `.work/`, only the general
   behaviour reaches the request) and revalidates the whole git flow
@@ -38,10 +41,11 @@ part 3 itself only if one is.
   maintenance alone (only `vm` tags, independent rc counters) and a production with a product change only; the
   document-standard refusals of a production (a broken link, an orphan document, a Markdown finding: `main` not
   moved); a proof not reused across production cycles; a way down or a fix refused when the lower branch moved
-  meanwhile, and the commit lock of a way-down clone; the moves of requests to `qa/` and `done/`, and a rerun of the
-  cycle close doing nothing; `install.sh` choosing a `vX` tag over a `vmX` tag. The real maintenance flow has never
-  run on this repository's remote (no `qa`, no `vm` or rc tag): the note of `git.md` that says so stays until this
-  request has run.
+  meanwhile, and the commit lock of a way-down clone; the moves of the requests on the index (to `dev` at
+  `/caw-merge` by `bash tests/caw-work.sh merged`, to `qa` and `main` inside the version commit of `/caw-promote`,
+  none by `/caw-bugfix`), and a rerun of the cycle close doing nothing; `install.sh` choosing a `vX` tag over a
+  `vmX` tag. The real maintenance flow has never run on this repository's remote (no `qa`, no `vm` or rc
+  tag): the note of `git.md` that says so stays until this request has run.
 - BR-1: It measures and evaluates; it builds nothing. No rule, skill, agent or script changes here: what it
   delivers is the request of BR-0, the numbers, the evaluation written into the plan, and the request of part 3 when
   one is needed.
@@ -61,12 +65,13 @@ part 3 itself only if one is.
   failure), never on an opinion.
 - BR-5: What part 1 left is evaluated the same way: a regression found in use, a proof asked with no need, an area
   missing from the areas file, a guard decision that changed.
-- BR-6: Something still needed: this request writes `maintainers/requests/maintenance-speed-part-3.md`, `ready`,
-  in the request format, holding only what the verdicts kept, with its row in the README. The decisions of the plan
+- BR-6: Something still needed: this request writes `maintainers/requests/to-do/maintenance-speed-part-3.md`,
+  `ready`, in the request format, holding only what the verdicts kept, recorded in the index in `to-do`
+  (`bash tests/caw-work.sh index add request maintenance-speed-part-3 ready=true ...`). The decisions of the plan
   that have no best alternative (D-3, D-4, D-5, D-12, D-13) are asked to the owner before it is written, all in one
   message, each with the new evidence, and only those of a package that was kept.
-- BR-7: Nothing still needed: no part 3 is written, and the status line of the plan says it is closed, with the
-  date.
+- BR-7: Nothing still needed: no part 3 is written, and the plan is archived in the index (`/caw-archive`), the
+  date in its history.
 - BR-8: A defect of part 1 that keeps the repository from being used (a merge refused with no reason, a publication
   that cannot complete) is not left for part 3: it is reported to the owner at once, with what reproduces it, as a
   fix of its own.
@@ -76,19 +81,36 @@ part 3 itself only if one is.
 - AC-1: Given `maintenance-speed-part-1.md` is not on `developer`, when this request is asked to run, then it does
   not start and says why.
 - AC-1a: Given this request starts, when its first step ends, then `git-flow-revalidation.md` exists, `ready`, first
-  among the pending rows of the README, with one acceptance criterion per behaviour the git-flow requests validated,
-  each proven in the flow rehearsal; and no measurement has run before that request is on `developer`.
+  among the pending requests of the index (`index next --all`), with one acceptance criterion per behaviour the
+  git-flow requests validated, each proven in the flow rehearsal; and no measurement has run before that
+  request is on `developer`.
 - AC-2: Given the measurements are done, when the plan is read, then every target row of part 1 holds the number
   measured after, by the same command as the number before, and says whether the target was met.
 - AC-3: Given the evaluation is done, when the plan is read, then each candidate package and each item of BR-5 has
   its verdict and the number behind it.
 - AC-4: Given at least one verdict "still needed", when the request ends, then `maintenance-speed-part-3.md` exists,
-  `ready`, with its row in the README, covers exactly the kept packages, and each owner's decision it depends on is
-  answered in it.
-- AC-5: Given no verdict "still needed", when the request ends, then no part 3 exists and the plan's status line says
-  it is closed.
+  `ready`, recorded in the index in `to-do`, covers exactly the kept packages, and each owner's decision it depends
+  on is answered in it.
+- AC-5: Given no verdict "still needed", when the request ends, then no part 3 exists and the plan is
+  archived in the index (`/caw-archive`: from `plans/promoted/` to `archive/plans/`).
 - AC-6: Given the work of this request, when its difference from `developer` is listed, then it holds only files of
   `maintainers/`.
+
+## Premises of the measurement
+
+- P-1: The execution record in `.work/logs/` is not yet protected from the session's own writes (the guards, the
+  `deny` rules); it is settled before a measurement relies on it (W-7 of part 1).
+- P-2: The measurements of part 1's AC-2, AC-9 and AC-14 were not taken in part 1; they are taken here (W-11).
+- P-3: The proof strategy "one temporary repository, step by step, no repository per scenario" is written only for
+  git and the flow (`.claude/rules/git.md` "Proofs", `workspace/rules/git.md` "Testing git"); a measurement decides
+  whether it extends to the other areas.
+- P-4: The subagent brief template does not carry the proof strategy of a session (the tests of its difference, the
+  lab, no full suites); until it does, each brief states it.
+- P-5: The product's own per-project proof mechanism (plan decision D-12, a person's own tests in `custom/`) is not
+  built; part 1 built only the maintenance's areas map (`tests/proofs.json`).
+- P-6: `tests/proofs.py` needs git 2.31 or later (`git log --diff-merges=off`); before 2.38
+  (`git merge-tree --write-tree`) it judges a merge commit by every path that differs from its first parent.
+- P-7: The `Product` summary lines that `/caw-merge` writes are still counted as a minor by `/caw-promote qa`.
 
 ## 7. Out of scope
 

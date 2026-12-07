@@ -4,7 +4,7 @@
 
 This prompt is a development environment; our only concern is the security of the data.
 
-**Design:** `maintainers/plans/maintenance-speed.md`, "Parte 1" (saved in Portuguese). **Source:**
+**Design:** `maintainers/plans/promoted/maintenance-speed.md`, "Parte 1" (saved in Portuguese). **Source:**
 the owner, 2026-12-07, as a fix, not an improvement. **Where it runs:** the work clone of the branch `perf/request-speed`
 (`.work/clones/2026-12-06-request-speed/claude-cli-agents-workspace`), the branch of the `request-speed` investigation
 that wrote it, by its path and before it is on `developer`, before every other pending request; it changes the
@@ -199,24 +199,25 @@ builds (plan D-14). Then part 2, in a new clone, which measures the result.
   owner's decisions while this one ran (63a4fa9, docs(requests): maintenance-speed-part-2 writes git-flow-revalidation
   before any measurement; d7076a3, docs(requests): git-flow-revalidation reads the session transcripts, what was done
   counts; 41a5259, docs(requests): git-flow-revalidation, the behaviours the part 1 rehearsal does not cover yet).
-  `origin/developer` merged into the branch (764c5c1, Merge origin/developer into perf/request-speed).
+  `origin/developer` merged into the branch (764c5c1, Merge origin/developer into perf/request-speed). The fixes of
+  the merge review (b44392b, 5d44c2e, a0a4afe, 433f3e7) and of the merge with developer (dba9054, the index model of
+  developer combined with these proofs; bbe2981, 3eacaba, 212f6f4), under Warnings.
 - **Decisions:** the proof of this merge, by the owner's decision of 2026-12-07 in this session ("Baratas + evidência
-  dos estágios"): the ten cheap proofs recorded on d7076a3 pass, and the four costly ones are accepted with the
+  dos estágios"): the cheap proofs recorded on the final tree pass, and the costly ones are accepted with the
   evidence of their stages (Checks). The scenarios of `tests/test-caw-work.sh`: no new scenario that builds a
   repository of its own (the owner's order); the flow is proven by the rehearsal. The git-flow behaviours the
   rehearsal does not cover go into BR-0 of part 2 (`git-flow-revalidation`).
-- **Deviations:** the proofs of the stages were not recorded: `bash tests/caw-work.sh run` records through the root's
-  `workspace/scripts/run-record.py`, which arrives on the root only with this merge (bootstrap); the cheap proofs were
-  recorded through the clone's `run-record.py`. BR-11's thin entry is `run-cached.py` itself, which caches the script
-  it runs (`guard-bash.py` included).
+- **Deviations:** `bash tests/caw-work.sh run` records through the root's `workspace/scripts/run-record.py`, which
+  arrives on the root only with this merge (bootstrap); the proofs were recorded through the clone's `run-record.py`.
+  BR-11's thin entry is `run-cached.py` itself, which caches the script it runs (`guard-bash.py` included).
 - **Acceptance criteria:** AC-1 proven: a throwaway copy whose difference is one rule and one document, `--merge`
   2.8 s, no area, nothing ran. AC-2 failed: `--validations` on the real diff of this branch took 137 s (the product
   gate's validate 135 s, the containers' lint) against at most 90 s; the 58 s of E-21 was measured on a smaller diff;
   the reading of the record and the run of a missing proof alone are proven by AC-3. AC-3 and AC-4 proven by the
-  scenarios of `tests/test-proofs.py` (24 tests: a later commit in the area asks again, a document-only commit asks
+  scenarios of `tests/test-proofs.py` (35 tests: a later commit in the area asks again, a document-only commit asks
   nothing, an unmapped path fails and is named). AC-5 and AC-6 proven by `bash tests/flow-lab.sh rehearse` (215
   checks at step 4: the plans name no suite and no test installation, the publications refuse with no recorded pass,
-  no suite stub called in the promotions and the ways down); its pass is recorded on d7076a3 (103 s). AC-7 proven by
+  no suite stub called in the promotions and the ways down); its whole pass is recorded on dba9054. AC-7 proven by
   hand in step 2 (mark, publish `qa`, back, the same promotion published again, one lab folder) and by
   `rehearse --from`. AC-8 proven: the ten planted defects judged by the validations plus the proofs of each defect's
   area (`defects.py run --name merge --defect-alone ...`): 9 of 10 caught, 08 missed (the control), as today's full
@@ -224,26 +225,41 @@ builds (plan D-14). Then part 2, in a new clone, which measures the result.
   files, the second compiles nothing); warm medians: the facade check 81.6 to 40.9 ms (met, quiet machine), the root
   Bash guard 138 to 69 ms and the product's `guard-bash.sh` 114 to 63 ms (not met: about 21 ms are the module-level
   `re.compile` of `guard-bash.py`, the rest the imports of the standard library). AC-10 and AC-11 proven by the new
-  scenarios of `tests/test-caw-guard.sh` (pass, recorded on d7076a3), the product's `guard-bash` suite (492, step 5)
-  and the unit tests. AC-12 not run: `tests/test-install.sh` is refused inside a session by the root facade (a tag on
-  the throwaway remote looks like a tag made in a work clone; known before this request); its new checks are written,
-  and the owner runs it in a terminal before phase 2; `aiwp update` emptying the cache is proven by the `aiwp-update`
-  suite (12, step 5). AC-13 proven: the texts swept in steps 1 and 4; the review found every removal justified.
+  scenarios of `tests/test-caw-guard.sh` (pass, recorded on dba9054), the product's `guard-bash` suite (492, step 5)
+  and the unit tests. AC-12 proven by the owner in a terminal (`tests/test-install.sh` is refused inside a session by
+  the root facade: a tag on the throwaway remote looks like a tag made in a work clone): 37/37 PASS on 433f3e7; its
+  first run found a defect of the test itself (the session-title hook names a session only on its first prompt),
+  fixed in 433f3e7; `aiwp update` emptying the cache is also proven by the `aiwp-update` suite (12, step 5).
+  AC-13 proven: the texts swept in steps 1 and 4; the review found every removal justified.
   AC-14 not run: the reference request costs about US$ 4 and needs a quiet machine; part 2 measures it.
-- **Checks:** recorded on d7076a3, through the clone's `run-record.py`, all passing: the flow rehearsal (103 s), the
-  unit tests of `guard_flow`, `tests/test-caw-guard.sh` (20 s), the four hook suites, the layers, the review-fixtures
-  judge and `tests/test-proofs.py`. Accepted with the evidence of their stages, not run again: `tests/test-caw-work.sh`
-  (14 flow scenarios pass in step 4), the planted defects (step 3, 9 of 10), the product gate with its suites (step 5:
-  `guard-bash` 492, the unit tests, `aiwp-update` 12, the git-flow group `guard` 11), `tests/test-install.sh` (the
-  owner, in a terminal). The merge's `bash tests/check.sh --merge --base origin/developer --i18n-pending`: its result
-  on the sha merged is in the merge's summary.
+- **Checks:** the proofs are recorded per commit in the execution record and judged by
+  `python3 tests/proofs.py check --base origin/developer`. Passes recorded on the final tree (dba9054): the flow
+  rehearsal (whole), the unit tests of `guard_flow`, `tests/test-caw-guard.sh`, `tests/test-caw-session-index.sh`,
+  `tests/test-review-fixtures.sh`, `tests/test-proofs.py` (35 tests), `tests/test-check.sh`; on 212f6f4 the run and
+  merge scenarios of `tests/test-caw-work.sh` (`--only test_run_merges_an_index_only_with_its_driver`,
+  `test_open_and_run_keep_the_execution_record`, `test_run_allows_its_list`); on 5d44c2e the language,
+  ask-question-format, session-name and layers suites. The test installation: run by the owner in a terminal, 37/37
+  PASS on 433f3e7 (AC-12). Accepted without a recorded pass, on the evidence of the stages (the owner's decision): the
+  whole `tests/test-caw-work.sh`, the product gate with its suites (`check.sh --part product`), the planted-defects
+  lab (step 3, 9 of 10).
 - **Warnings:** the removal review (reviewer, effort high): no BLOCKER; W-1 the merge check ignores a merge commit that
   resolves a conflict in an area; W-2 `workspace/rules/security.md` (and `review.md`, the reviewer agents) out of the
   area of the review fixtures; W-3 the sources of the session index out of `hook-session-index`; W-4
-  `workspace/scripts/lib/flow-*.sh` and `check-ledger.sh` out of `git-flow` and `work-clones`. Their decisions come
-  from the warnings board of the merge (to be filled).
-- **Left:** two bugs of the flow the rehearsal found, not fixed: the `### Product` entry is written before the
-  maintenance's next candidate is computed (`tests/lib/flow.sh`, around lines 741-743 and 353-356: a fix of `qa` gave
-  `vm0.3.0-rc.1` instead of a patch); `patch_tag` reuses a `qa` candidate number for a `main` final (around lines
-  708-719). AC-12 by the owner in a terminal; AC-2's time and AC-9's guard times, and AC-14, for part 2, which runs
-  now and writes `git-flow-revalidation` first.
+  `workspace/scripts/lib/flow-*.sh` and `check-ledger.sh` out of `git-flow` and `work-clones`. The warnings board of
+  the merge review, the owner's decisions: W-1 to W-6, W-8, W-9, W-10 fix (b44392b, 5d44c2e); W-7 request, now a
+  premise of part 2 (protect `.work/logs/`); W-11 accept, a premise of part 2 (the measurements of AC-2, AC-9,
+  AC-14); W-12 and W-13 accept (W-13: the stage proofs were recorded by the clone's `run-record.py`, the root's
+  arriving only with this merge); W-14 the test installation run by the owner (Checks). The independent review of the
+  fixes: no BLOCKER, two LOW findings fixed in a0a4afe. The merge with developer (dba9054), its resolution reviewed
+  independently: no behaviour lost in `tests/caw-work.sh`, `tests/lib/flow.sh`, `tests/check.sh`,
+  `tests/caw-guard.py`; B-1 fixed in bbe2981 (`test-the-difference` and `fast-suites` dropped, absorbed into
+  `request-speed`: the owner's decision D-1, lost with the README of the old model); W-1 part 2 adapted to the index;
+  W-2 fixed in 3eacaba (the reference request enters an indexed tree in the format of the index; proven by
+  `tests/proof-lab/reference.sh --smoke`: 1 in the format, 0 to convert); W-3 the run and merge scenarios recorded
+  (Checks), which found and fixed in 212f6f4 a defect of a part-1 scenario (it expected a root exclude line where the
+  fixture's `.gitignore` already ignores `.work/`); W-4 the stale paths and line numbers of this block.
+- **Left:** the two bugs of the flow the rehearsal found are fixed in 5d44c2e (W-9, W-10): in `bugfix_version` of
+  `tests/lib/flow.sh` the maintenance's candidate is computed by `maintenance_candidate` before the `### Product`
+  entry is written (a fix of `qa` gave `vm0.3.0-rc.1` instead of a patch); `patch_tag` never reuses a number a tag of
+  its series holds. AC-2's time, AC-9's guard times and AC-14 for part 2, which runs now and writes
+  `git-flow-revalidation` first.

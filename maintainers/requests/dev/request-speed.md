@@ -6,8 +6,8 @@ This prompt is a development environment; our only concern is the security of th
 
 **Where it runs:** the work clone of the branch `perf/request-speed`, in the session that wrote it;
 it changes the maintenance (`CLAUDE.md`, `.claude/`, `tests/`) and the product (`workspace/`). Design:
-`maintainers/plans/request-speed.md` (decisions D-1 to D-9). Source: the owner, 2026-12-06. It replaces the pending
-requests `test-the-difference.md` and `fast-suites.md`, which do not run.
+`maintainers/plans/promoted/request-speed.md` (decisions D-1 to D-9). Source: the owner, 2026-12-06. It replaces the
+pending requests `test-the-difference.md` and `fast-suites.md`, which do not run.
 
 ## 1. Objective
 
@@ -222,8 +222,8 @@ effort medium against high on the same input (the same findings and the same dec
 subagent, the hard rules against the code, and the past reviews. The comparison of the developer's effort also used
 the model the flow really uses, the same exception as the reviewer's.
 
-The results, the design and the decisions for the owner are in `maintainers/plans/maintenance-speed.md`, saved in the
-owner's language.
+The results, the design and the decisions for the owner are in
+`maintainers/plans/promoted/maintenance-speed.md`, saved in the owner's language.
 
 ### Closed as an investigation (2026-12-07)
 
@@ -251,8 +251,8 @@ section "Decisões".
   scenario; a8bc81b, test(tests): the execution record scenario takes the session id out of the environment); the
   result (3a8ee19, docs(requests): request-speed, the result of stage 1). Then, under the owner's instruction of
   2026-12-07, experiments only (7597953, docs(requests): request-speed, experiments only until the final plan) and the
-  final plan `maintainers/plans/maintenance-speed.md` (ceaf36f, docs(plans): maintenance-speed, the final plan of the
-  request-speed investigation), revised (d7f5ca4, 1b4c1d5, ac30087, 3f857d2, 18ed318, 5f95dd2,
+  final plan `maintainers/plans/promoted/maintenance-speed.md` (ceaf36f, docs(plans): maintenance-speed, the final
+  plan of the request-speed investigation), revised (d7f5ca4, 1b4c1d5, ac30087, 3f857d2, 18ed318, 5f95dd2,
   33f95f7, f82c7b2: the cost of a facade call, the facade check in Go, the place of the bytecode cache, the suites
   side by side, the flow scenarios, the proof in the request that changes the thing); the plan split in two requests
   (b2a9e3d, docs(requests): maintenance-speed in two parts, the fix first; 308575f, docs(requests):
