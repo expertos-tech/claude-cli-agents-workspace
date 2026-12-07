@@ -249,8 +249,9 @@ def held_note(names_held, current, rename):
                 f'session-title: other running sessions already hold {" and ".join(names_held)}, the session names '
                 f'of this request, so this session keeps its name{" " + current if current else ""}. Tell the person '
                 'that another session has the same name and ask for a new one; with the answer, run '
-                f"`{rename} text --kind {kind} '<the answer>'` (it becomes "
-                f'{kind}-<the answer>, applied at the next prompt).'
+                f"`{rename} text --kind {kind} '<the answer>'` (it becomes {kind}-<the answer>); at its exit 0, "
+                'launch the rename trigger, a background subagent (model haiku, effort low, the prompt '
+                '`Rename trigger, just say Ok`): the hook applies the name when it ends, in a few seconds.'
             ),
         }
     }
