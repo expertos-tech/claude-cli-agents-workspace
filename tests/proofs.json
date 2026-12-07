@@ -10,6 +10,8 @@
         "workspace/scripts/git-flow.json",
         "workspace/scripts/flow-*.py",
         "workspace/scripts/guard_flow.py",
+        "workspace/scripts/lib/flow-*.sh",
+        "workspace/scripts/check-ledger.sh",
         "tests/facade/",
         "workspace/scripts/facade/"
       ],
@@ -18,7 +20,8 @@
           "name": "flow-rehearsal",
           "command": ["bash", "tests/flow-lab.sh", "rehearse"],
           "accepts": "prefix",
-          "about": "The flow chain once in the temporary repository of the work: two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
+          "refuses": ["--from", "--allow-suites"],
+          "about": "The flow chain once, whole, in the temporary repository of the work (the work's name may follow; a run --from a step or with --allow-suites is no proof of it): two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
         },
         {
           "name": "guard-flow-unit",
@@ -34,17 +37,20 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, the hooks of a clone, and the commands of the flow it hands to tests/lib/flow.sh). Whoever changes a command calls the scenarios of that command; the whole suite is the tool when several change.",
+      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, the hooks of a clone, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries). While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
       "paths": [
         "tests/caw-work.sh",
-        "tests/test-caw-work.sh"
+        "tests/test-caw-work.sh",
+        "workspace/scripts/lib/flow-*.sh",
+        "workspace/scripts/check-ledger.sh"
       ],
       "proofs": [
         {
           "name": "caw-work",
           "command": ["bash", "tests/test-caw-work.sh"],
           "accepts": "prefix",
-          "about": "The scenarios of tests/caw-work.sh; a pass with --only <scenario> counts for the scenarios of the command changed."
+          "refuses": ["--only"],
+          "about": "The scenarios of tests/caw-work.sh, all of them: a pass with --only <scenario> is no proof of the area."
         }
       ]
     },
@@ -59,6 +65,7 @@
         "tests/test-caw-guard.sh",
         "workspace/scripts/guard-bash.py",
         "workspace/scripts/guard_flow.py",
+        "workspace/scripts/run-cached.py",
         ".claude/settings.json"
       ],
       "proofs": [
@@ -71,10 +78,13 @@
     },
     {
       "name": "hook-session-index",
-      "about": "The SessionStart hook that builds the session index from the product's index and its layer, and its registration.",
+      "about": "The SessionStart hook that builds the session index from the product's index and its layer, the files it reads (workspace/AGENTS.md \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
       "paths": [
         "tests/caw-session-index.py",
         "tests/test-caw-session-index.sh",
+        "workspace/AGENTS.md",
+        ".claude/session-index.md",
+        ".claude/rules/*.md",
         ".claude/settings.json"
       ],
       "proofs": [
@@ -203,11 +213,15 @@
     },
     {
       "name": "review-fixtures",
-      "about": "The review fixtures (one BLOCKER fixture per hard rule) and their judge. The fixtures themselves call the model and run only when the owner asks.",
+      "about": "The review fixtures (one BLOCKER fixture per hard rule) and their judge, and what the review reads: the hard rules, the review rule and the reviewer agent. The fixtures themselves call the model and run only when the owner asks.",
       "paths": [
         "tests/review-fixtures.sh",
         "tests/review-fixtures/",
-        "tests/test-review-fixtures.sh"
+        "tests/test-review-fixtures.sh",
+        "workspace/rules/security.md",
+        "workspace/rules/review.md",
+        "workspace/rules/agents/reviewer.md",
+        ".claude/agents/reviewer.md"
       ],
       "proofs": [
         {
@@ -239,7 +253,8 @@
           "name": "planted-defects",
           "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
           "accepts": "prefix",
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught."
+          "refuses": ["--only", "--proof"],
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. More options may follow (--jobs 4), but not --only (a part of the defects) or another --proof."
         },
         {
           "name": "check-modes",
@@ -260,7 +275,15 @@
       "i18n/",
       "maintainers/",
       ".claude/*.md",
+      ".claude/agents/*.md",
+      ".claude/rules/*.md",
+      ".claude/skills/**/*.md",
       "workspace/*.md",
+      "workspace/docs/**/*.md",
+      "workspace/migrations/*.md",
+      "workspace/projects/README.md",
+      "workspace/rules/**/*.md",
+      "workspace/templates/*.md",
       "workspace/VERSION",
       "workspace/.gitattributes",
       "workspace/assets/"

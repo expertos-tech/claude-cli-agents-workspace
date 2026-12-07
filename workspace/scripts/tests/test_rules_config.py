@@ -201,7 +201,10 @@ class MandatoryTests(Base):
         settings = (PRODUCT / 'rules' / 'agents' / 'settings.json').read_text()
         for hook in manifest['hooks']:
             self.assertIn(hook if hook == 'Stop' else f'{hook}.', settings, hook)
-        self.assertTrue(json.loads(settings)['permissions']['deny'])
+        deny = json.loads(settings)['permissions']['deny']
+        self.assertTrue(deny)
+        # maintenance-speed-part-1 AC-11: the bytecode the hooks run (scripts/run-cached.py) is never edited.
+        self.assertIn('Edit(/.work/cache/**)', deny)
 
 
 class OwnItemTests(Base):

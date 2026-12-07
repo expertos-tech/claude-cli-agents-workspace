@@ -11,13 +11,17 @@ Usage: python3 -I -B tests/proofs.py [--root <dir>] list [--json]
 whose map is read and whose git is asked, a work clone or the repository itself. The map is
 <root>/tests/proofs.json, read only by this script and bash tests/check.sh --list:
   {"areas": [{"name", "about", "paths": [<pattern>...], "proofs": [{"name", "command": [<word>...], "about",
-   "accepts"?}...]}...], "no_proof": {"about", "paths": [<pattern>...]}}
-A pattern ending in / covers every path under that folder; any other is matched with fnmatch on the whole path
-relative to the root (a * may cross /). A path may fall in several areas; it has no proof only when it is in no area
-and matches a pattern of no_proof. "accepts": "prefix" lets a recorded pass of the command followed by more words
-count (bash tests/test-caw-work.sh --only <scenario>); without it only the exact command counts. A command is written as
-a stage runs it through the execution record, bash tests/caw-work.sh run <work> -- <command>, so only in forms run's
-list accepts (python3 <file>, with no option before the file).
+   "accepts"?, "refuses"?}...]}...], "no_proof": {"about", "paths": [<pattern>...]}}
+A pattern ending in / covers every path under that folder; any other is matched on the whole path relative to the
+root, folder by folder: * any characters but /, ? one character but /, **/ any number of folders (none included), **
+elsewhere any characters, / included; every other character stands for itself. A path may fall in several areas; it
+has no proof only when it is in no area and matches a pattern of no_proof. "accepts": "prefix" lets a recorded pass
+of the command followed by more words count (bash tests/flow-lab.sh rehearse <work>); without it only the exact
+command counts. "refuses" (only with "accepts": "prefix") lists the options that narrow or weaken a run (--only,
+--from): a recorded command with one of them among its more words is no run of the proof, nor with <option>=<value>,
+nor with a shorter form of a long option (--onl), which argparse would take for it. A command is written as a stage
+runs it through the execution record, bash tests/caw-work.sh run <work> -- <command>, so only in forms run's list
+accepts (python3 <file>, with no option before the file).
 
 list [--json]
         Prints each area: one paragraph of what it proves and when, its paths and its proofs; then the paths with no
@@ -34,9 +38,13 @@ check --base <ref> [--main-root <dir>] [--dry-run]
         touches, each proof of the area needs a recorded pass in the execution record of the root: a step of
         <main root>/.work/logs/<id>/request-steps.json (<id>, line 1 of <root>/.work-branch-hash;
         workspace/scripts/run-record.py --help) whose command is a run of the proof ("accepts" above), whose result
-        is pass, recorded on a clean tree (dirty false: a pass on uncommitted changes never counts), on a commit that
-        HEAD holds and that holds every commit of <merge base>..HEAD (merges left out) that changed a path of the
-        area. An area with uncommitted changes has no such pass; one changed only by a merge needs a pass on HEAD.
+        is pass, recorded on a clean tree that did not move while it ran (dirty and end_dirty false, end_commit the
+        same as commit: a pass on uncommitted changes, or one whose record has no end state, never counts), on a
+        commit that HEAD holds and that holds every commit of <merge base>..HEAD that changed a path of the area. A
+        merge commit changed the paths where its tree differs from the merge git makes by itself of its two parents
+        (git merge-tree --write-tree): a clean merge changed nothing, a resolved conflict changed what it resolved;
+        one git cannot judge (another number of parents, git before 2.38) changed what differs from its first parent.
+        An area with uncommitted changes has no such pass; one changed by no commit needs a pass on HEAD.
         Each proof prints one line:
           proof <area>/<name>: recorded pass on <sha12> (<date>)
           proof <area>/<name>: missing (<why>): <command>
@@ -51,7 +59,8 @@ check --base <ref> [--main-root <dir>] [--dry-run]
         refused (a proof would call itself).
         --dry-run  prints the lines above and what would run, running nothing; exit 1 when something would.
 
-Writes nothing but what check runs: the record of each proof it runs (run-record.py) and what the proof writes.
+Writes nothing but what check runs: the record of each proof it runs (run-record.py) and what the proof writes;
+git merge-tree adds the trees of the merges it judges to the repository's objects (no ref, no file).
 Exit codes: 0 ok; 1 failed (the map cannot be read or is not of the shape above, git cannot list the files, a path
 is unmapped: areas, unmapped and check; check: a proof that ran failed, or --dry-run would run one); 2 usage error
 (check: <ref> has no merge base with HEAD).
@@ -62,7 +71,7 @@ Examples: python3 -I -B tests/proofs.py list
 """
 
 import argparse
-import fnmatch
+import functools
 import json
 import os
 import re
@@ -83,9 +92,13 @@ IDENTITY_FILE = '.work-branch-hash'
 RECORDER = os.path.join('workspace', 'scripts', 'run-record.py')
 RECORD_FILE = 'request-steps.json'
 ID_RE = re.compile(r'^[0-9a-f]{6,64}$')
+# The fields of a step's state, each with the type it has when git could tell it (run-record.py: None when not).
+KNOWN_STATE = (('commit', str), ('dirty', bool), ('end_commit', str), ('end_dirty', bool))
 # The depth of proof checks a proof runs under: a check inside a proof inside a proof is refused.
 DEPTH_VAR = 'CAW_PROOF_CHECK'
 MAX_DEPTH = 2
+# The tree git merge-tree --write-tree prints first: a SHA-1 or SHA-256 object name.
+TREE_RE = re.compile(r'^[0-9a-f]{40}(?:[0-9a-f]{24})?$')
 # What a git command run here never inherits: a hook's or a caller's repository would replace the root's.
 GIT_ENV_DROPPED = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR')
 
@@ -124,7 +137,8 @@ def text(value, where):
 
 
 def check_proof(proof, where):
-    """Fails unless proof is {"name", "command", "about", "accepts"?} with "accepts" "prefix" when present."""
+    """Fails unless proof is {"name", "command", "about", "accepts"?, "refuses"?} with "accepts" "prefix" when
+    present, and "refuses" a list of words only beside it."""
     if not isinstance(proof, dict):
         raise Failed(f'{where} must be an object')
     text(proof.get('name'), f'{where}.name')
@@ -132,6 +146,10 @@ def check_proof(proof, where):
     text(proof.get('about'), f'{where}.about')
     if 'accepts' in proof and proof['accepts'] != 'prefix':
         raise Failed(f'{where}.accepts must be "prefix"')
+    if 'refuses' in proof:
+        text_list(proof['refuses'], f'{where}.refuses')
+        if proof.get('accepts') != 'prefix':
+            raise Failed(f'{where}.refuses needs "accepts": "prefix"')
 
 
 def check_map(data):
@@ -190,11 +208,30 @@ def normalize(path):
     return path
 
 
+@functools.cache
+def pattern_re(pattern):
+    """The regular expression of a pattern that is no folder pattern: * any characters but /, ? one character but /,
+    **/ any number of whole folders (none included), ** elsewhere any characters; every other character as it is."""
+    parts, i = [], 0
+    while i < len(pattern):
+        if pattern.startswith('**/', i):
+            parts.append('(?:[^/]*/)*')
+            i += 3
+        elif pattern.startswith('**', i):
+            parts.append('.*')
+            i += 2
+        else:
+            parts.append({'*': '[^/]*', '?': '[^/]'}.get(pattern[i]) or re.escape(pattern[i]))
+            i += 1
+    return re.compile(''.join(parts) + r'\Z', re.DOTALL)
+
+
 def covers(pattern, path):
-    """Whether pattern covers path: a folder pattern (ending in /) every path under it, else fnmatch on the whole."""
+    """Whether pattern covers path: a folder pattern (ending in /) every path under it, else the pattern on the whole
+    path, folder by folder (pattern_re)."""
     if pattern.endswith('/'):
         return path.startswith(pattern)
-    return fnmatch.fnmatchcase(path, pattern)
+    return pattern_re(pattern).match(path) is not None
 
 
 def areas_of(data, path):
@@ -213,12 +250,23 @@ def classify(data, path):
     return [UNMAPPED]
 
 
+def narrows(word, refused):
+    """Whether a word of a recorded command is the refused option: itself, with =<value>, or a shorter form of a long
+    option (--onl for --only), which argparse takes for it."""
+    if word == refused or word.startswith(refused + '='):
+        return True
+    name = word.split('=', 1)[0]
+    return refused.startswith('--') and name.startswith('--') and len(name) > 2 and refused.startswith(name)
+
+
 def proof_matches(proof, command):
     """Whether a recorded command (a list of words) is a run of proof: the same words, or with "accepts": "prefix",
-    the same words followed by more."""
+    the same words followed by more, none of them an option of "refuses"."""
     want = proof['command']
     if proof.get('accepts') == 'prefix':
-        return list(command[: len(want)]) == want
+        more = list(command[len(want) :])
+        refused = proof.get('refuses', [])
+        return list(command[: len(want)]) == want and not any(narrows(w, r) for w in more for r in refused)
     return list(command) == want
 
 
@@ -282,14 +330,39 @@ def difference(root, base):
     return since, committed, uncommitted
 
 
+def merge_changes(root, sha, parents):
+    """The paths a merge commit changed: where its tree differs from the merge git makes by itself of its two parents
+    (git merge-tree --write-tree; a clean merge changed nothing, a resolved conflict what it resolved); with another
+    number of parents, or a git that cannot make that merge, every path that differs from its first parent."""
+    if len(parents) == 2:
+        try:
+            done = subprocess.run(
+                ['git', '-C', root, 'merge-tree', '--write-tree', '--no-messages', *parents],
+                capture_output=True,
+                stdin=subprocess.DEVNULL,
+                env=git_env(),
+                check=False,
+            )
+        except OSError as error:
+            raise Failed(f'git cannot run: {error}') from None
+        tree = done.stdout.decode('utf-8', 'replace').split('\n', 1)[0].strip()
+        if done.returncode in (0, 1) and TREE_RE.match(tree):
+            return nul_list(git_out(root, 'diff', '--name-only', '--no-renames', '-z', tree, sha))
+    return nul_list(git_out(root, 'diff', '--name-only', '--no-renames', '-z', parents[0], sha))
+
+
 def branch_commits(root, since):
-    """The commits of since..HEAD, merges left out, newest first, each as (sha, [paths it changed])."""
-    out = git_out(root, 'log', '--no-merges', '--no-renames', '--format=%x01%H', '--name-only', f'{since}..HEAD')
+    """The commits of since..HEAD, newest first, each as (sha, [paths it changed]); a merge commit with the paths of
+    merge_changes."""
+    out = git_out(
+        root, 'log', '--diff-merges=off', '--no-renames', '--format=%x01%H %P', '--name-only', f'{since}..HEAD'
+    )
     commits = []
     for chunk in out.split('\x01')[1:]:
         lines = [line for line in chunk.split('\n') if line]
         if lines:
-            commits.append((lines[0], lines[1:]))
+            sha, *parents = lines[0].split()
+            commits.append((sha, merge_changes(root, sha, parents) if len(parents) > 1 else lines[1:]))
     return commits
 
 
@@ -373,13 +446,36 @@ def runs_of(steps, proof):
     return sorted(found, key=lambda s: s.get('n') if isinstance(s.get('n'), int) else 0, reverse=True)
 
 
-def counts(step, head, touching, ancestor):
-    """Whether a step is a pass that proves the area: pass, on a clean tree, on a commit HEAD holds that holds every
-    commit that changed the area."""
+def settled(step):
+    """Whether a step ran on a clean tree that did not move while it ran: its commit known, dirty and end_dirty false,
+    end_commit the same as commit (a record with no end state never is)."""
     commit = step.get('commit')
-    if step.get('result') != 'pass' or step.get('dirty') is not False or not isinstance(commit, str) or not commit:
+    return (
+        isinstance(commit, str)
+        and bool(commit)
+        and step.get('dirty') is False
+        and step.get('end_dirty') is False
+        and step.get('end_commit') == commit
+    )
+
+
+def unsettled(step):
+    """Why a step is not settled, in a few words."""
+    if step.get('dirty') is True or step.get('end_dirty') is True:
+        return 'on uncommitted changes'
+    if 'end_commit' not in step or 'end_dirty' not in step:
+        return 'with no end state (a record from before end_commit and end_dirty)'
+    if any(not isinstance(step.get(key), want) for key, want in KNOWN_STATE):
+        return 'on a tree whose state git could not tell'
+    return 'on a commit that moved while it ran'
+
+
+def counts(step, head, touching, ancestor):
+    """Whether a step is a pass that proves the area: pass, settled, on a commit HEAD holds that holds every commit
+    that changed the area."""
+    if step.get('result') != 'pass' or not settled(step):
         return False
-    return ancestor(commit, head) and all(ancestor(t, commit) for t in touching)
+    return ancestor(step['commit'], head) and all(ancestor(t, step['commit']) for t in touching)
 
 
 def why_missing(runs, head, touching, ancestor):
@@ -387,9 +483,9 @@ def why_missing(runs, head, touching, ancestor):
     passes = [s for s in runs if s.get('result') == 'pass']
     if not passes:
         return 'no recorded pass' if not runs else 'no recorded pass, only failures'
-    clean = [s for s in passes if s.get('dirty') is False and isinstance(s.get('commit'), str) and s['commit']]
+    clean = [s for s in passes if settled(s)]
     if not clean:
-        return 'its passes were recorded on uncommitted changes'
+        return f'its last pass was recorded {unsettled(passes[0])}'
     mine = [s for s in clean if ancestor(s['commit'], head)]
     if not mine:
         return 'its passes were recorded on commits HEAD does not hold'
@@ -420,6 +516,8 @@ def cmd_list(root, args):
         for proof in area['proofs']:
             words = shlex.join(proof['command'])
             more = ' ... (more words after it count)' if proof.get('accepts') == 'prefix' else ''
+            if proof.get('refuses'):
+                more += ', but not ' + ', '.join(proof['refuses'])
             print(f'    {proof["name"]}: {words}{more}')
             print(paragraph(proof['about'], '      '))
         print()

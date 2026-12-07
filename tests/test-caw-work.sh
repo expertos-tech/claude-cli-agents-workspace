@@ -3282,7 +3282,10 @@ if [ "${1:-}" = "--only" ]; then
   only="$2"
 fi
 tests="$(declare -F | awk '{print $3}' | grep '^test_')"
-[ -z "$only" ] || tests="$only"
+if [ -n "$only" ]; then
+  printf '%s\n' "$tests" | grep -qxF -- "$only" || { echo "error: --only $only: no such test (a test_ function of this file)" >&2; exit 2; }
+  tests="$only"
+fi
 for t in $tests; do
   CURRENT="$t"
   "$t"

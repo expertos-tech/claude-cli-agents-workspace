@@ -553,6 +553,17 @@ test_cache_never_changes_a_decision() {
   rm -rf "$M/.work/cache"
 }
 
+# maintenance-speed-part-1 AC-10: the facade's check, run alone on an empty cache, writes its own bytecode there.
+test_facade_writes_its_bytecode() {
+  local cache="$M/.work/cache/python"
+  rm -rf "$M/.work/cache"
+  facade -C "$C" branch --list feat/sample
+  rc_is 0
+  [ -n "$(find "$cache" -name 'caw-guard.*.pyc' 2>/dev/null)" ]; check "the facade wrote the bytecode of caw-guard.py" $?
+  [ -n "$(find "$cache" -name 'guard_flow.*.pyc' 2>/dev/null)" ]; check "the facade wrote the bytecode of guard_flow.py" $?
+  rm -rf "$M/.work/cache"
+}
+
 test_usage() {
   OUT="$(python3 -I -B "$M/tests/caw-guard.py" --help 2>&1)"
   RC=$?

@@ -18,14 +18,16 @@ The identity is <clone>/.work-branch-hash, written once and never committed:
   start: ...     the commit the branch started from: its merge base with origin/<base> (or the local <base>), else
                  the commit HEAD pointed at
   created: ...   when init ran, local time with its UTC offset
-The record is <root>/.work/logs/<id>/request-steps.json, written only by this script:
+The record is <root>/.work/logs/<id>/request-steps.json, written by this script:
   {"id", "branch", "base", "start", "created", "steps": [{"n", "script", "step", "command", "cwd", "start", "end",
-   "duration", "exit_code", "result", "log", "commit", "dirty", "session"}, ...]}
+   "duration", "exit_code", "result", "log", "commit", "dirty", "end_commit", "end_dirty", "session"}, ...]}
 n counts the steps of the record from 1; command is the list of its words; start and end are local times with their
 UTC offset, duration is in seconds; result is running until the command ends, then pass (exit code 0) or fail; log
 is the path of the step's log under <root>; commit is the commit HEAD pointed at and dirty whether the tree had
-uncommitted changes, both as the command started; session is CLAUDE_CODE_SESSION_ID, present only when that variable
-is set. A step whose process was killed before it could write its end stays running.
+uncommitted changes, both as the command started, and end_commit and end_dirty the same as it ended (null until
+then), so a reader tells a result of one commit from one of a tree that moved while it ran; each is null where git
+cannot tell; session is CLAUDE_CODE_SESSION_ID, present only when that variable is set. A step whose process was
+killed before it could write its end stays running, its end_commit and end_dirty null.
 
 init --root <root> --clone <clone> [--base <branch>]
         Writes the identity, keeps it out of git with a line in the clone's .git/info/exclude (the project's tracked
@@ -381,6 +383,8 @@ def begin_step(root, clone, ident, script, step, command):
             'log': os.path.relpath(log, root),
             'commit': commit,
             'dirty': dirty,
+            'end_commit': None,
+            'end_dirty': None,
         }
         session = os.environ.get('CLAUDE_CODE_SESSION_ID')
         if session:
@@ -391,14 +395,17 @@ def begin_step(root, clone, ident, script, step, command):
     return update_record(folder, ident, change)
 
 
-def end_step(root, ident, number, code, seconds):
-    """Records the end of a step: its end, duration, exit code and result."""
+def end_step(root, clone, ident, number, code, seconds):
+    """Records the end of a step: its end, duration, exit code and result, and the commit and the state of the tree
+    of the clone as the command ended."""
+    end_commit, end_dirty = git_state(clone)
 
     def change(record):
         """Fills the step of that number."""
         for entry in record['steps']:
             if entry['n'] == number:
                 entry.update(end=now(), duration=round(seconds, 3), exit_code=code, result=PASS if code == 0 else FAIL)
+                entry.update(end_commit=end_commit, end_dirty=end_dirty)
 
     update_record(logs_dir(root, ident), ident, change)
 
@@ -595,7 +602,7 @@ def cmd_run(args, command):
             with contextlib.suppress(OSError, ValueError):
                 log.close()
     try:
-        end_step(root, ident, number, code, time.monotonic() - started)
+        end_step(root, clone, ident, number, code, time.monotonic() - started)
     except Failed as error:
         not_recorded(error)
     return code

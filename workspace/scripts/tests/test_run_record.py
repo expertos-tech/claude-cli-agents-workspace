@@ -430,7 +430,8 @@ class Run(Base):
         entry.pop('log')
         self.assertEqual(entry, {
             'n': 1, 'script': 'bash', 'step': 'unit', 'command': ['sh', '-c', 'echo built'], 'cwd': self.clone,
-            'exit_code': 0, 'result': 'pass', 'commit': HEAD_SHA, 'dirty': False,
+            'exit_code': 0, 'result': 'pass', 'commit': HEAD_SHA, 'dirty': False, 'end_commit': HEAD_SHA,
+            'end_dirty': False,
         })  # fmt: skip
 
     def test_a_failure_keeps_its_exit_code(self):
@@ -459,16 +460,22 @@ class Run(Base):
             self.assertTrue(Path(self.root, entry['log']).is_file())
 
     def test_the_commit_and_the_uncommitted_changes(self):
-        """The commit and the state of the tree are the ones the command started on; None for what git cannot tell."""
+        """The commit and the state of the tree as the command started and as it ended; None for what git cannot
+        tell. A command that commits or leaves a file moves only the end ones."""
         self.step('true')
         self.state('head', NEXT_SHA)
         self.state('changes', '?? new.txt')
         self.step('true')
         self.state('head')
         self.step('true')
+        self.state('head', HEAD_SHA)
+        self.state('changes', '')
+        self.step('sh', '-c', f'echo {NEXT_SHA} >.fake/head; echo "?? new.txt" >.fake/changes')
         steps = self.record()['steps']
-        self.assertEqual([(s['commit'], s['dirty']) for s in steps],
-                         [(HEAD_SHA, False), (NEXT_SHA, True), (None, True)])  # fmt: skip
+        self.assertEqual([(s['commit'], s['dirty'], s['end_commit'], s['end_dirty']) for s in steps], [
+            (HEAD_SHA, False, HEAD_SHA, False), (NEXT_SHA, True, NEXT_SHA, True), (None, True, None, True),
+            (HEAD_SHA, False, NEXT_SHA, True),
+        ])  # fmt: skip
 
     def test_the_session_is_recorded_only_when_set(self):
         """CLAUDE_CODE_SESSION_ID goes into the step, never into a folder name."""
@@ -554,6 +561,7 @@ class Run(Base):
         self.assertIn('the step is not recorded: disk full', err)
         (entry,) = self.record()['steps']
         self.assertEqual((entry['result'], entry['end'], entry['exit_code']), ('running', None, None))
+        self.assertEqual((entry['commit'], entry['end_commit'], entry['end_dirty']), (HEAD_SHA, None, None))
 
     def test_a_record_folder_that_cannot_be_written(self):
         """A record whose new file cannot be made: the command runs, unrecorded."""
@@ -796,7 +804,8 @@ class RealGit(Common):
         self.step('true')
         one, two = self.record()['steps']
         self.assertEqual((one['step'], one['commit'], one['dirty']), ('commit', first, False))
-        self.assertEqual((two['commit'], two['dirty']), (self.head(), True))
+        self.assertEqual((one['end_commit'], one['end_dirty']), (self.head(), False))
+        self.assertEqual((two['commit'], two['dirty'], two['end_commit'], two['end_dirty']), (self.head(), True) * 2)
         self.assertNotEqual(first, self.head())
         self.assertEqual(self.changes(self.clone), '?? new.txt')
 
