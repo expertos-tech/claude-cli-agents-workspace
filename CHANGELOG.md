@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/` (work clones,
+  worktrees, `request.md`, the deploy checkout, playgrounds, a promotion's worktrees); `tmp/` can be deleted at any
+  time, and `aiwp update` moves the old paths once (`scripts/work-folder.py`) ([product changelog](workspace/CHANGELOG.md)).
 - `/merge` writes the changelog entries at every merge, under `## [Unreleased]` with no number; the version comes
   from the promotion or the fix ([product changelog](workspace/CHANGELOG.md)).
 - The git flow `developer` → `qa` → `main` in every repo of `projects/` (decision record 0006): one table of branch
@@ -322,6 +325,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The root keeps its work in `.work/`: `tests/caw-work.sh` opens clones in `.work/work/`; the root guard, the git
+  facade, the session index, the session names and the question-format hook find the main root from there;
+  `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/`; private analyses and drafts go to `.work/`;
+  `/caw-docker-deploy` checks `main` out in `.work/deploy-main`; `.gitignore`, `claudeMdExcludes` and
+  `Edit(/.work/work/**)` follow. `tmp/` holds only what a command regenerates (test installations, rehearsals, logs).
+  An open root moves once with a temporary script the owner runs, outside the repository.
 - `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
   maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.
 - The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs

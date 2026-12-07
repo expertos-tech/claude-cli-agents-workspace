@@ -60,6 +60,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Changed
 
+- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/`, and `tmp/` holds only what can be deleted at any time, even while something runs (`rules/rules.md` "Workspace layout"). The work clones are in `.work/work/` (with the merge locks and logs in `.work/work/merges/`), the worktrees in `.work/worktrees/`, the default input of `/request` is `.work/request.md`, and `.work/normalize/`, `.work/custom-repos/undone/`, `.work/deploy/` (the checkout of `main` of `/docker-deploy`), `.work/playground/` and `.work/flow/` (the test worktrees of a promotion) follow. `.work` joins the writable folders of an installed workspace, its `.gitignore` and the folders a session does not read as instructions; the guards, the git facade, `validate.sh` and the secret scan treat `.work/work/` as they treated `tmp/work/`. `/import-workspace` finds the clones of an older workspace in either place.
+
 - `/prompt` and `/draft-prompt` are renamed `/request` and `/new-request` (`rules/request-writing.md`); `/request` opens the work clone before the first change to a project or POC, and its default file is `tmp/request.md`. Requests live in `custom/requests/` instead of `custom/prompts/`.
 - Any project layout: a folder of `projects/` at any depth may be a repo, inside another repo too; no tool refuses a layout. A clone of a nested repo is named after its path with each `/` as `--` (`billing--billing-api`).
 - The prompt log moves to `logs/prompts/` at the workspace root (a new writable folder), never versioned; `prompt-log.py sync --scan` removes any secret from it. Its sources move to `custom/config/prompt-log/sources.json`.
@@ -97,6 +99,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### After updating
 
+- `aiwp update` moves, once, `tmp/work/`, `tmp/worktrees/`, `tmp/request.md`, `tmp/normalize/`, `tmp/custom-repos/undone/`, `tmp/deploy/`, `tmp/playground/` and `tmp/flow/` to `.work/` (`scripts/work-folder.py`): each clone's absolute `core.hooksPath` follows it and each worktree stays known to its repository, with its changes. It deletes nothing and never overwrites a path of `.work/`. A final stack of `main` or a playground running from the moved folder gets an `attention:` line: redeploy it with `/docker-deploy`, or close the playground and start it again. A session open inside a moved clone must be opened again from `.work/work/`. From then on `tmp/` can be deleted at any time.
 - A plan or a request of `/draft-prompt` or `/new-request` now waits on its work branch: type `/merge` to bring it into `custom/`, then `/request <file>.md`.
 - The question format: the hook's three entries arrive by themselves at the next session start (`setup-claude.sh`).
 - The `assisted` mode: a workspace that already has a project or a prompt log is updated to `auto`, so you see no boxes; run `/pilot assisted` to try them. A workspace with neither starts in `assisted`.
