@@ -40,10 +40,11 @@ Status: request: maintainers/requests/aiwp-remove-v2.md (2026-12-07). Criticalit
   que está na lista de instalados; resolve links antes de decidir; nunca dentro de uma sessão do Claude Code
   (`aiwp` recusa e o `guard-bash` nega).
 - Antes de apagar, listar o que se perderia, só lendo: `custom/` e cada repositório de `projects/` e clone de
-  `tmp/work/` com mudanças sem commit, commits ou branches sem push, sem remoto; um processo `claude` rodando na pasta.
-- Decidido pelo owner (2026-12-05), sobre `tmp/work/` e `custom/`:
-  - `tmp/work/`: o ideal é não ter nenhum clone de trabalho. Havendo algum, o comando revisa se cada branch está toda
-    commitada e no remoto.
+  `.work/clones/` com mudanças sem commit, commits ou branches sem push, sem remoto; um processo `claude` rodando na
+  pasta.
+- Decidido pelo owner (2026-12-05), sobre `.work/clones/` e `custom/`:
+  - `.work/clones/`: o ideal é não ter nenhum clone de trabalho. Havendo algum, o comando revisa se cada branch está
+    toda commitada e no remoto.
   - `custom/`: a mesma revisão. No fluxo novo (git flow), nada fica pendente na raiz do `custom/`: tudo commitado e no
     `developer` do remoto. Uma mudança sem commit, um commit fora do `developer` do remoto ou um branch fora dele é
     uma pendência.
@@ -52,7 +53,7 @@ Status: request: maintainers/requests/aiwp-remove-v2.md (2026-12-07). Criticalit
   remoção com pendência: a pessoa resolve e roda de novo. Para `projects/` e `custom/`, que agora são preservados,
   vale a decisão de 2026-12-06 em "Preservar os dados da pessoa": a pendência deles não para o comando.
 - Pergunta só sem pendência: nenhum arquivo sem commit e tudo no remoto. Então ele pergunta uma vez se segue,
-  dizendo antes quais clones de `tmp/work/` ainda existem, quando houver. Sem terminal, recusa sem `--yes`.
+  dizendo antes quais clones de `.work/clones/` ainda existem, quando houver. Sem terminal, recusa sem `--yes`.
 - Apagar: liberar a escrita só dentro daquela pasta, apagar o que não é preservado, tirar da lista. Uma falha no meio
   deixa uma mensagem clara com o que sobrou.
 - Nunca tocar na pasta de dados, no comando `aiwp` nem em outros workspaces.
@@ -83,11 +84,11 @@ Primeira análise:
 - A `.pre-remove` também protege uma falha no meio: o que é da pessoa está nela ou já de volta na raiz, nunca
   apagado.
 - Isso muda as decisões sobre pendências: o que é preservado não se perde. Só se perde o que é apagado: o núcleo,
-  `tmp/` (os clones de `tmp/work/`), `.claude/` e as saídas das ferramentas.
+  `tmp/`, `.work/` (com os clones de `.work/clones/`), `.claude/` e as saídas das ferramentas.
 
 Decisões do owner sobre a análise (2026-12-06):
 
-- Pendências: o comando só para no que se apaga. Uma pendência em `tmp/work/` (e no resto que é apagado) para o
+- Pendências: o comando só para no que se apaga. Uma pendência em `.work/clones/` (e no resto que é apagado) para o
   comando, como antes. Uma pendência em `projects/` ou `custom/` não para: aparece no resumo e no `README.md` novo,
   com o que é e onde. Isso substitui, para `projects/` e `custom/`, a regra de parar com qualquer pendência.
 - Também preservados: `logs/` e `.history/`, numa pasta `pre-remove/` na raiz, sem o ponto, como
@@ -273,5 +274,11 @@ Do owner, de 2026-12-07, ao escrever o request:
 - D-19 (aviso W-1 da revisão do merge, corrigido). Uma worktree só para o comando por mudança sem commit.
 - D-20 (aviso W-2 da revisão do merge, aceito). A devolução de permissão e a parada por pasta de outro dono valem
   para a pasta inteira do workspace, `custom/` e `projects/` incluídos, como está escrito no request.
+- D-21 (do owner, 2026-12-07, depois do merge do request). Os testes do comando são testes de desenvolvimento: provam
+  o código enquanto ele é construído e só rodam de novo quando uma mudança mexe no comando ou no que ele chama. O que
+  se entrega é código pronto e testado, com as regras de execução (as paradas e as perguntas são comportamento do
+  comando, não testes). Nenhuma skill, hook, comando ou checagem que usa o comando ou está ao lado dele roda a suíte
+  de novo. É o erro do `git-flow`, cujos cenários de desenvolvimento rodam em todo `tests/check.sh`. Vai no request
+  como a linha `**MUST:**` logo depois do título, e o AC-12 o prova.
 
 Assumidas, que o owner pode mudar: estão em "Assumed decisions" do request.
