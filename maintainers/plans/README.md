@@ -13,11 +13,10 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | # | Plan | Criticality | Summary |
 | --- | --- | --- | --- |
 | 1 | `commit-message-file.md` | high | `/caw-commit` puts the commit message in the clone's `.git/CAW_COMMIT_MSG`, which `caw-work.sh run` refuses as a path in the git dir: every commit in a clone fails at first; make them agree, with a test |
-| 2 | `aiwp-remove.md` | medium | `aiwp remove <folder>` removes one installed workspace but keeps the person's data: `projects/` through a temporary `.pre-remove` with a resumable log, `custom/` left in place, `logs/` and `.history/` under `pre-remove/`, and a new README; it stops only on what would be lost (a work clone not on its remote, a running `claude`, an unreadable folder of another owner); never touches Docker or Kubernetes and lists the workspace's containers; retires `requests/aiwp-remove.md`, replaced by a new `aiwp-remove-v2.md` |
-| 3 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
-| 4 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
-| 5 | `multi-workspace-install.md` | low | Hypotheses to evolve in plans of their own: `install.sh` aware that one machine holds several workspaces, and an uninstall that takes `aiwp` off the machine and clears its rules in every installed workspace; out of `aiwp-remove` |
-| 6 | `import-removed-workspace.md` | low | `/import-workspace` reads the folder an `aiwp remove` left (projects, custom, logs, history) and brings it into a new workspace; `aiwp new` still needs an empty folder; after `aiwp-remove` |
+| 2 | `scripts-no-copy.md` | low | A script with a product counterpart lives in the product, the maintenance calls it through a wrapper; unify `tests/caw-work.sh` with `aiwp-cmds.sh`; removes the temporary line of `.claude/rules/scripts.md` |
+| 3 | `index-everywhere.md` | low | The `index.json` pattern of `index-json` taken to the rest of the maintenance and the product (the session index of `workspace/AGENTS.md` first, then skills, scripts, tools, docs, decisions), where it reduces errors or reading; after `index-json` |
+| 4 | `multi-workspace-install.md` | low | Hypotheses to evolve in plans of their own: `install.sh` aware that one machine holds several workspaces, and an uninstall that takes `aiwp` off the machine and clears its rules in every installed workspace; out of `aiwp-remove` |
+| 5 | `import-removed-workspace.md` | low | `/import-workspace` reads the folder an `aiwp remove` left (projects, custom, logs, history) and brings it into a new workspace; `aiwp new` still needs an empty folder; after `aiwp-remove` |
 
 ## Other plans
 
@@ -45,6 +44,7 @@ The drafts of `/caw-draft-prompt` not yet requested, in the order to take them: 
 | `terms-list.md` | The company-terms list of the maintainer machine, the commit e-mail, a visible SKIP when there is none | none: option A (as today) decided |
 | `git-flow.md` | The git flow `developer → qa → main` here and in the product: one source of truth with facade, guard and hooks, the branch type from its name, `/merge` with no parameter, `/promote`, `/bugfix`, the chain down, release candidates, dependencies and artifacts, the cycle close | `requests/git-flow.md` |
 | `index-json.md` | An `index.json` per collection folder as the one source of requests, plans and the archive, written only by a product script; status folders `to-do`, `doing`, `dev`, `qa`, `main`; transition commits for start, put back, drop and archive, the promotions' moves in their version commit; structured merge of the index; `--status`, `--drop`, `/archive` | `requests/index-json-part-1.md` to `requests/index-json-part-5.md` |
+| `aiwp-remove.md` | `aiwp remove <folder>` removes one installed workspace and keeps the person's data: `custom/` and `projects/` left in place, the logs and the history under `pre-remove/` with a resumable log, and a new README; it stops only on work the deletion would lose; `--dry-run`; never touches Docker or Kubernetes and lists the workspace's containers | `requests/aiwp-remove-v2.md` |
 | `flow-dry-run.md` | A `--dry-run` in every command of the flow that moves a branch, a tag or a request, run first by the skills | none: dropped by the owner (2026-12-06), who had asked for something else |
 
 The order in which they run is in `maintainers/requests/README.md`.
