@@ -250,6 +250,12 @@ Assumidas, que o dono pode derrubar:
 - **D-9.** O registro de execução fica como foi construído: uma pasta por branch de trabalho em `.work/logs/`, apagada
   com a branch; as provas de um clone de promoção ficam fora dele por ora.
 - **D-10.** A pergunta "seguir assim mesmo ou seguir a regra" vale só para regra que não é dura, uma vez por request.
+- **D-11.** O check do facade continua em Python. Um binário em Go foi medido como o mais rápido (5 ms para o
+  equivalente ao check, contra 117 ms hoje), mas as regras do fluxo são lidas por três chamadores (o hook de Bash, o
+  facade e os hooks de um clone): ou passam a existir em duas linguagens, ou tudo é reescrito, com os testes. O
+  binário também precisa ser construído por sistema e ficar onde a sessão não escreve. Antes disso vêm os cortes do
+  pacote 1 e, no produto instalado, o bytecode compilado na instalação dentro do core somente leitura (medido: 35 ms
+  a menos por chamada). Volta a ser avaliado se o facade ainda aparecer na medição do pacote 8.
 
 ## Fora do plano
 
