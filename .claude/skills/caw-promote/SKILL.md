@@ -1,6 +1,6 @@
 ---
 name: caw-promote
-description: "Promote this repository, its maintenance and its product, each with its own tags: /caw-promote qa, the last version of developer to qa as the candidate vmX.Y.Z-rc.N and, when the product changed, vX.Y.Z-rc.N (the translations, the validations of the difference, developer and qa moved by a fast-forward and the tags); /caw-promote main, the homologated candidate of qa to production as vmX.Y.Z and, with a product candidate, vX.Y.Z (the strict validations, the document proof, the final review, the requests of qa/ to done/, main moved and the tags, then the cycle close of qa and developer). It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh promote refuses in the session unless the owner typed /caw-promote qa or /caw-promote main."
+description: "Promote this repository, its maintenance and its product, each with its own tags: /caw-promote qa, the last version of developer to qa as the candidate vmX.Y.Z-rc.N and, when the product changed, vX.Y.Z-rc.N (the translations, the validations of the difference, developer and qa moved by a fast-forward and the tags); /caw-promote main, the homologated candidate of qa to production as vmX.Y.Z and, with a product candidate, vX.Y.Z (the strict validations, the document proof, the final review, the requests of qa to main in its version commit, main moved and the tags, then the cycle close of qa and developer). It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh promote refuses in the session unless the owner typed /caw-promote qa or /caw-promote main."
 argument-hint: "qa|main"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -27,7 +27,10 @@ keeps asking.
   no suite and no test installation runs at a promotion (`.claude/rules/process.md` step 5): each area was proven by
   the request that changed it; the session runs the validations of the plan in the promotion clone before its
   publication ("CAW rules").
-- `Published in qa <tag>` committed by path in `custom/`: here in the promotion clone, in its version commit.
+- The commit `chore(requests): promote <n> requests to qa|main` of `custom/` after the publication, and the
+  criteria recorded in the "Execution" block committed in `custom/` (main's step 3): here the moves ride in the
+  version commit, made by `--open` (index-json part 4, BR-5), and the version commit holds nothing else of
+  `maintainers/` (the publication refuses it): the criteria of main go in its summary.
 
 ## Mapping
 
@@ -41,7 +44,7 @@ keeps asking.
 | the plan of the proof of qa | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base origin/qa --i18n-pending` (the deterministic validations of the difference, never a suite), through `bash tests/caw-work.sh run <work> -- ...` |
 | the plan of the proof of main | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base <last final tag of main>` (strict: no `--i18n-pending`, the translations up to date), through `bash tests/caw-work.sh run <work> -- ...`; then the document proof of the publication and the final review |
 | the document proof (`scripts/flow-docs.py`, `validate.sh --only markdown`) | `promote main <work> <sha>` runs both on the documents `main` gets, those of `workspace/` and of the root alike (the root `CHANGELOG.md`, `docs/`, `README.md`, `maintainers/`), before anything moves: `workspace/scripts/flow-docs.py check`, then `workspace/scripts/validate.sh --only markdown` on a copy of them under `workspace/tmp/`; a document `main` already holds is not judged again |
-| `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
+| `custom/requests/` and its index; `index reached qa\|main --at <repo>=<candidate>` | `maintainers/requests/` and its index; the `requests:` lines of `promote qa\|main --open`, which runs `workspace/scripts/index.py reached` at the commit promoted (`--at claude-cli-agents-workspace=<it>`) and moves the ones reached, staged for the version commit |
 | the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
 | `rules/review.md` | `.claude/rules/review.md` |
 | the session names `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>` | `caw-release-<environment>` and `caw-closed-release-<environment>` (`caw-release-qa`, `caw-closed-release-main`): `/caw-promote` takes no project; the root's hook `tests/caw-session-name.py hook` gives the first |
@@ -49,6 +52,10 @@ keeps asking.
 | `.work/merges/<repo>/promote-<target>.log` | `.work/merges/<key>/` of the root (the lock and log of `workspace/scripts/lib/flow-lock.sh`) |
 
 ## CAW rules
+
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
 
 ### /caw-promote qa
 
@@ -63,7 +70,10 @@ keeps asking.
    pending translation up to date (the `pending:` lines of
    `bash tests/caw-work.sh run <work> -- bash tests/check.sh --validations --base origin/qa --i18n-pending`, the
    command of step 5).
-3. Each request of `maintainers/requests/qa/` with no `Published in qa` line gets `Published in qa <tags>` (BR-39).
+3. The requests: `--open` already moved, staged in the clone, every request of `dev` whose recorded sha is in the
+   commit promoted to `qa` (`requests: <n> moved from dev to qa in the version commit: <names>`; the others,
+   `requests: request:<name> stays in dev: <why>`). Nothing to write by hand: never move, edit or add a request in
+   the clone, since the publication refuses a version commit whose `maintainers/` holds anything but those moves.
 4. One commit of all of it: `chore(release): <tags>` (the clone stays on a detached HEAD; it pushes nothing).
 5. The proof of the difference: the command of the line `proof: run in the clone:`, the validations, word for word
    through `bash tests/caw-work.sh run <work> -- <command>` on the version commit with nothing uncommitted, which
@@ -77,7 +87,7 @@ keeps asking.
    version commit and its annotated tags, after the terms scan; `promotion done: <tags>` and the closing check. A
    refusal names what to settle; never move a branch or a tag by hand. Then `bash tests/caw-work.sh close <work>`.
 7. Summary as the product's step 8: the tags and their commit, the translations, the validations run against the
-   plan, the requests that got `Published in qa`.
+   plan, the requests moved to `qa` and the ones that stay in `dev`, with why.
 
 ### /caw-promote main
 
@@ -87,10 +97,11 @@ keeps asking.
    `path:` of the clone, with the changelogs made final (the root `CHANGELOG.md` records the product's release) and,
    with a product version, `workspace/VERSION` written. Name the candidate and ask the owner to confirm it (the
    product's step 2); no answer, no production. `main holds commits ... lacks`: tell the owner; nothing moves.
-2. The covered requests (BR-39): each request of `maintainers/requests/qa/` whose `Published in qa` tags are among the
-   candidates of this version, reviewed against its acceptance criteria, each criterion recorded in its "Execution"
-   block as proven, pending or failed; then each moved to `maintainers/requests/done/` with `Released in <tag>`, and
-   its row in the README. A criterion `failed`, or a `dispute` the owner has not decided: stop.
+2. The covered requests (BR-39): the ones `--open` moved from `qa` to `main`, staged in the clone (its `requests:`
+   lines: every request of `qa` whose recorded sha is in the candidate). Each is reviewed against its acceptance
+   criteria, each criterion's status (proven: how; pending: what is missing; failed: why) written in the summary of
+   step 10, never in the file: the version commit holds only their moves. A criterion `failed`, or a `dispute` the
+   owner has not decided: stop (`bash tests/caw-work.sh close <work> --discard`; they stay in `qa`).
 3. The root `CHANGELOG.md`: `--open` already wrote, under `### Product` of its final section, the release of the
    product version (`Product vX.Y.Z released: ...`); nothing to write by hand.
 4. One commit of all of it: `chore(release): <tags>`. It must be the only commit on the candidate: the publication
@@ -115,8 +126,9 @@ keeps asking.
 6. The final review (the product's step 4, `.claude/rules/review.md`, effort `high`) on `<last final tag>..HEAD` of the
    clone, against the requests of step 2. A BLOCKER: stop, the product's "What a promotion finds". The warnings,
    with the failing fixtures when they ran, in the warnings board (`fix`: that route; `request`; `accept`), every one
-   decided before step 7. Record `git -C <clone> rev-parse HEAD`: anything written after step 5 (a request of the
-   board) means step 5's validations again, never the review.
+   decided before step 7. A `request` answer is written on `developer` through a work branch and `/caw-merge`, never
+   in the version commit (the publication refuses a new request there). Record `git -C <clone> rev-parse HEAD`:
+   anything written after step 5 means step 5's validations again, never the review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
    a `<sha>` other than HEAD and a command of the plan of step 5 with no pass of `<sha>` recorded (`no recorded
    passing proof`, naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then this step
@@ -144,7 +156,7 @@ keeps asking.
 9. The GitHub release of a product version, only when the owner asks, with the section of `workspace/CHANGELOG.md`
    as its notes (it asks: `gh release`). Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. Summary as the product's step 7: the tags and their commit, the plan of the proof and what ran against it, the
-    document proof, the fixtures, the final review and the decision of each warning, the requests moved to `done/` with each criterion's status, the cycle close.
+    document proof, the fixtures, the final review and the decision of each warning, the requests moved to `main` with each criterion's status, the cycle close.
 
 Never move `developer`, `qa` or `main`, nor create or push a tag, by any other command: the root guard and the
 facade refuse it in the session, and only `bash tests/caw-work.sh promote`, `bugfix` and `down` do it.

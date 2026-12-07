@@ -174,6 +174,8 @@ test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   rc1="$(rsha acme/billing-api v1.1.0-rc.1)"
   bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
   eq "the fix starts from the last version of qa" "$rc1" "$(git -C "$R/.work/clones/$BWORK/acme--billing-api" rev-parse HEAD~1)"
+  # BR-5 of index-json part 3: /bugfix moves no request, not even one in dev whose code the fix takes to qa.
+  promote_custom "nulls acme/billing-api=$(git -C "$R/.work/clones/$BWORK/acme--billing-api" rev-parse HEAD)"
   bugfix_order qa
   bugfix publish "$BWORK" --test "acme/billing-api=test -f nulls.txt"
   rc_is 0
@@ -196,6 +198,8 @@ test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   eq "developer: its Unreleased on top, the candidate renamed" "## [Unreleased]|## [1.1.0-rc.2]|## [1.0.0]" \
     "$(rshow acme/billing-api developer CHANGELOG.md | grep '^## ' | sed 's/ - .*//' | tr '\n' '|' | sed 's/|$//')"
   eq "developer keeps its entry" 1 "$(rshow acme/billing-api developer CHANGELOG.md | grep -c 'Invoices by e-mail')"
+  eq "no request moved by the fix" "dev 0" "$(pstatus nulls) $(promotes)"
+  eq "custom/ untouched" "" "$(git -C "$R/custom" status --porcelain)"
 }
 
 # BR-24: a way down whose merge conflicts outside CHANGELOG.md stops, naming the file; the session adapts it in the

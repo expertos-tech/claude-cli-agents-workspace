@@ -205,10 +205,12 @@ test_ac1_to_ac6_the_import_brings_projects_branches_and_requests() {
   # AC-3: the branch of the work clone, a local branch of the project.
   eq "work clone branch" "$(git -C "$OLD/tmp/work/2026-10-01-fix-totals/billing-api" rev-parse fix/never-pushed)" \
     "$(git -C "$W/projects/billing-api" rev-parse -q --verify refs/heads/fix/never-pushed)"
-  pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md"
   [ -f "$pending" ]; check "pending-work request" $?
-  file_has "$pending" "**Project:** billing-api"
-  file_has "$pending" "**State:** ready"
+  # BR-10 of index-json-part-2: created through the index, the project its focus, no header line for either.
+  index_field "$TODAY-billing-api-pending-work" focus billing-api
+  index_field "$TODAY-billing-api-pending-work" ready true
+  ! grep -qF '**Project:**' "$pending"; check "no Project line" $?
   file_has "$pending" "Compare each with the base when you work on it"
   file_has "$pending" "\`$OLD/worktrees/billing-api-wt\` (worktree of $OLD/projects/billing-api), branch \`feat/wt\`"
   file_has "$pending" "\`billing-api.txt\`"
@@ -217,13 +219,19 @@ test_ac1_to_ac6_the_import_brings_projects_branches_and_requests() {
   file_has "$pending" "\`$OLD/tmp/work/2026-10-01-fix-totals/billing-api\` (work clone)"
   file_has "$pending" "Branch \`fix/never-pushed\`: no upstream, 1 commit(s) not pushed"
   file_has "$pending" "Brought into the project as the branch \`fix/never-pushed\`"
-  [ -f "$W/custom/requests/$TODAY-reports-pending-work.md" ]; check "pending work of reports" $?
-  [ ! -e "$W/custom/requests/$TODAY-acme-pending-work.md" ]; check "no pending work of a clean project" $?
-  # AC-5: the project item an idea with its Project line and its text unchanged; the process item dropped.
-  req="$W/custom/requests/$TODAY-export-invoices-as-csv.md"
+  [ -f "$W/custom/requests/to-do/$TODAY-reports-pending-work.md" ]; check "pending work of reports" $?
+  [ ! -e "$W/custom/requests/to-do/$TODAY-acme-pending-work.md" ]; check "no pending work of a clean project" $?
+  # AC-5: the project item an idea (ready false) with its project as its focus and its text unchanged; the process
+  # item dropped.
+  req="$W/custom/requests/to-do/$TODAY-export-invoices-as-csv.md"
   [ -f "$req" ]; check "backlog request" $?
-  file_has "$req" "**Project:** billing-api"
-  file_has "$req" "**State:** idea"
+  index_field "$TODAY-export-invoices-as-csv" focus billing-api
+  index_field "$TODAY-export-invoices-as-csv" ready false
+  index_field "$TODAY-export-invoices-as-csv" summary "Export invoices as CSV"
+  index_ok
+  git -C "$W/custom" ls-files --error-unmatch requests/index.json "requests/to-do/$TODAY-export-invoices-as-csv.md" \
+    >/dev/null 2>&1
+  check "the requests and their index committed in custom/" $?
   file_has "$req" "Imported from \`$OLD/backlog/2026-11-09-export-invoices.md\`"
   python3 -I -c 'import sys; sys.exit(open(sys.argv[2]).read() not in open(sys.argv[1]).read())' \
     "$req" "$OLD/backlog/2026-11-09-export-invoices.md"
@@ -328,7 +336,7 @@ test_br8d_a_repository_is_copied_whole_and_nothing_of_it_runs() {
   git -C "$copy" diff HEAD~1 >/dev/null 2>&1
   git -C "$wt" status --porcelain >/dev/null 2>&1
   [ ! -e "$marker" ]; check "nothing runs in the copies" $?
-  pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md"
   file_has "$pending" "\`projects/billing-api\`: the hooks \`post-checkout\`, \`post-index-change\`, \`pre-commit\`, \`reference-transaction\`, moved to \`.git/hooks.disabled-by-import/\`"
   file_has "$pending" "\`projects/billing-api\`: the settings \`core.fsmonitor\` in \`.git/config\`"
   file_has "$pending" "\`projects/.imported/billing-api/billing-api\`: the settings \`core.hookspath\` in \`.git/config\`"
@@ -364,13 +372,13 @@ test_a_secret_in_a_backlog_item_keeps_only_its_path() {
   imp apply --yes
   rc_is 0
   has "2 item(s) keep only their source path"
-  local rotate="$W/custom/requests/$TODAY-rotate-the-key.md" leaky="$W/custom/requests/$TODAY-leaky-item.md"
+  local rotate="$W/custom/requests/to-do/$TODAY-rotate-the-key.md" leaky="$W/custom/requests/to-do/$TODAY-leaky-item.md"
   file_has "$rotate" "Imported from \`$OLD/backlog/rotate.md\`"
   file_has "$rotate" "looks like a secret"
   ! grep -qF AKIA "$rotate"; check "pattern hit not copied" $?
   file_has "$leaky" "looks like a secret"
   ! grep -qF LEAKED "$leaky"; check "gitleaks hit not copied" $?
-  file_has "$W/custom/requests/$TODAY-export-invoices-as-csv.md" "One row per invoice."
+  file_has "$W/custom/requests/to-do/$TODAY-export-invoices-as-csv.md" "One row per invoice."
   [ ! -e "$W/tmp/import-import-$TODAY" ]; check "the scan copies removed" $?
 }
 
@@ -433,7 +441,7 @@ test_a_repository_outside_the_projects_folder_becomes_a_project() {
   imp apply --yes
   rc_is 0
   eq "brought where answered" "$REMOTES/notes.git" "$(git -C "$W/projects/knowledge/notes" remote get-url origin)"
-  file_has "$W/custom/requests/$TODAY-export-invoices-as-csv.md" "**Project:** knowledge/notes"
+  index_field "$TODAY-export-invoices-as-csv" focus knowledge/notes
 }
 
 test_a_skipped_project_is_not_brought_nor_its_branches_nor_its_pending_work() {
@@ -481,8 +489,8 @@ test_a_skipped_project_is_not_brought_nor_its_branches_nor_its_pending_work() {
     ! git -C "$W/projects/$r" for-each-ref --format='%(refname)' | grep -qE 'billing-api-spike|fix/never-pushed|feat/wt'
     check "no branch of the skipped project's worktrees or clone in projects/$r" $?
   done
-  [ ! -e "$W/custom/requests/$TODAY-billing-api-pending-work.md" ]; check "no pending-work request" $?
-  [ ! -e "$W/custom/requests/$TODAY-export-invoices-as-csv.md" ]; check "its backlog item dropped" $?
+  [ ! -e "$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md" ]; check "no pending-work request" $?
+  [ ! -e "$W/custom/requests/to-do/$TODAY-export-invoices-as-csv.md" ]; check "its backlog item dropped" $?
   imp skip reports
   rc_is 1
   has "apply has started"
@@ -550,11 +558,11 @@ test_worktree_trees_scratch_orphans_and_a_backlog_repository() {
   imp apply --yes
   rc_is 0
   [ ! -e "$W/projects/notes" ]; check "the backlog repository is not brought" $?
-  pending="$W/custom/requests/$TODAY-reports-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-reports-pending-work.md"
   file_has "$pending" "\`$OLD/worktrees/reports-old\` (orphan worktree), copied to \`projects/.imported/reports/reports-old\`: its repository no longer tracks it; only its files are left, compare them by hand"
   [ -f "$W/projects/.imported/reports/reports-old/charts/package.json" ]; check "the orphan worktree copied as it is" $?
-  file_has "$W/custom/requests/$TODAY-idea-monthly-report-as-pdf.md" "**Project:** reports"
-  file_has "$W/custom/requests/$TODAY-idea-monthly-report-as-pdf.md" "The reports export a PDF."
+  index_field "$TODAY-idea-monthly-report-as-pdf" focus reports
+  file_has "$W/custom/requests/to-do/$TODAY-idea-monthly-report-as-pdf.md" "The reports export a PDF."
 }
 
 test_a_branch_already_on_the_remote_is_no_pending_work_and_scratch_is_no_rule() {
@@ -591,8 +599,8 @@ test_a_branch_already_on_the_remote_is_no_pending_work_and_scratch_is_no_rule() 
   ! grep -qF "\`$OLD/tools/acme-cli/hooks/\`: an instruction file" "$plan"; check "a tool's hooks are not the workspace's rules" $?
   imp apply --yes
   rc_is 0
-  [ ! -e "$W/custom/requests/$TODAY-acme-pending-work.md" ]; check "no request for acme" $?
-  file_has "$W/custom/requests/$TODAY-acme-billing-web-pending-work.md" "feat/local-change"
+  [ ! -e "$W/custom/requests/to-do/$TODAY-acme-pending-work.md" ]; check "no request for acme" $?
+  file_has "$W/custom/requests/to-do/$TODAY-acme-billing-web-pending-work.md" "feat/local-change"
   eq "the branch on the remote is still brought" "$(git -C "$OLD/projects/acme" rev-parse feat/same-as-main)" \
     "$(git -C "$W/projects/acme" rev-parse -q --verify refs/heads/feat/same-as-main)"
 }
@@ -637,7 +645,7 @@ test_a_workspace_copied_from_another_folder_counts_each_worktree_once() {
   eq "worktree branch" "$(git -C "$OLD/projects/billing-api" rev-parse feat/wt)" \
     "$(git -C "$W/projects/billing-api" rev-parse -q --verify refs/heads/feat/wt)"
   eq "detached worktree" "$spike" "$(git -C "$W/projects/billing-api" rev-parse -q --verify refs/heads/import/billing-api-spike)"
-  pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md"
   file_has "$pending" "\`$OLD/worktrees/billing-api-wt\` (worktree of $OLD/projects/billing-api, moved with the older workspace), branch \`feat/wt\`"
   file_has "$pending" "Changed files, uncommitted in the copy: \`billing-api.txt\`, \`draft.txt\`"
   # The moved worktrees copied and pointed at the copy of their repository: git works there, the source untouched.
@@ -726,7 +734,7 @@ test_a_ref_to_a_missing_object_comes_as_it_is_and_is_named() {
     "$(git -C "$W/projects/reports" rev-parse -q --verify refs/heads/feat/never-pushed)"
   eq "the broken ref in the copy as it is" "$lost" "$(cat "$W/projects/reports/.git/refs/heads/feat/lost")"
   eq "the broken remote ref too" "$lost" "$(cat "$W/projects/reports/.git/refs/remotes/origin/wip")"
-  pending="$W/custom/requests/$TODAY-reports-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-reports-pending-work.md"
   file_has "$pending" "Refs that point to a missing object, in the copy as they are: \`refs/heads/feat/lost\`"
 }
 
@@ -754,7 +762,7 @@ test_alternates_are_resolved_into_the_copy_and_gone_ones_named() {
   [ -d "$ledger/.git" ] && [ -f "$ledger/entries.txt" ]; check "the project with missing objects copied as it is" $?
   [ -f "$ledger/.git/objects/info/alternates.disabled-by-import" ] && [ ! -e "$ledger/.git/objects/info/alternates" ]
   check "its gone alternates moved aside" $?
-  pending="$W/custom/requests/$TODAY-ledger-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-ledger-pending-work.md"
   file_has "$pending" "objects/info/alternates names \`$REMOTES/ledger.git/objects\`, which is gone"
   file_has "$pending" "which is gone: those objects are missing"
   [ ! -e "$journal/.git/objects/info/alternates" ]; check "resolved alternates moved aside" $?
@@ -779,7 +787,7 @@ test_a_project_with_no_remote_is_unpushed_work_said_once() {
   rc_is 0
   eq "every local branch kept" "$(git -C "$OLD/projects/lab" rev-parse feat/x)" "$(git -C "$W/projects/lab" rev-parse -q --verify refs/heads/feat/x)"
   ! git -C "$W/projects/lab" remote get-url origin >/dev/null 2>&1; check "no origin" $?
-  pending="$W/custom/requests/$TODAY-lab-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-lab-pending-work.md"
   file_has "$pending" "No remote: the whole repository is unpushed work"
   ! grep -qF "no upstream" "$pending"; check "no branch listed as if behind a remote" $?
 }

@@ -28,9 +28,8 @@ You own and maintain this project. A session opened at this root changes the pro
 ## Language
 
 English in every file: code, docs, requests, messages, commits; the one exception is a plan of `maintainers/plans/`,
-saved in the owner's language (the setting below, else the language the owner writes in), but the labels of its status
-line (`Status:`, `Criticality:`), while `maintainers/plans/README.md` stays in English; plans written before stay as
-they are. Reply in the preferred language, the Claude Code setting `language` (`.claude/settings.local.json` here, or
+saved in the owner's language (the setting below, else the language the owner writes in), with no status line: its
+status and criticality live in the index (`workspace/rules/index.md`); plans written before stay as they are. Reply in the preferred language, the Claude Code setting `language` (`.claude/settings.local.json` here, or
 the user's `~/.claude/settings.json`), even when a request file is in English. With none set, the SessionStart hook
 `tests/caw-language.py` has the session ask for it first and write it; until then, reply in the language the person
 writes in. Whatever is shown to the owner is in that language, whatever the language of its source: a plan, a request,
@@ -74,11 +73,12 @@ session follows a product file as instructions; nothing else of `workspace/` is 
 `tests/check.sh` checks every layer.
 
 `.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
-the installer), `maintainers/` (`plans/`, `requests/` with `qa/` and `done/`, `reviews/`: public), `tmp/` (git-ignored,
-deletable at any time: test installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work
-clones, `.work/request.md`, loose requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored),
-`workspace/` (the product), `docs/` (the project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the
-repository's; the product's is `workspace/CHANGELOG.md`), `LICENSE`.
+the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked
+through `bash tests/caw-work.sh index`; `reviews/`: public), `tmp/` (git-ignored, deletable at any time: test
+installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work clones, `.work/request.md`, loose
+requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `workspace/` (the product), `docs/` (the
+project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is
+`workspace/CHANGELOG.md`), `LICENSE`.
 
 ## The maintenance process
 
@@ -88,14 +88,15 @@ Detail in `.claude/rules/process.md`.
    measurements. Findings that name a company, customer or project stay in the git-ignored `.work/` or the owner's
    custom layer, never in this repository.
 2. **Plan** in `maintainers/plans/`: options, a recommendation and numbered decisions for the owner. A plan the owner
-   approves in a session is recorded at once as a pending request in `maintainers/requests/`.
+   approves in a session is recorded at once as a request in `to-do`. What exists and what runs next: ask
+   `bash tests/caw-work.sh index next` (`workspace/rules/index.md`), never a table or a folder.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages with
    effort (`/caw-new-request`). Plans and requests are written and committed in a work clone (`docs/<slug>`, opened
    by `/caw-draft-prompt` and `/caw-new-request`) and enter `developer` by `/caw-merge`; a request runs only once
    there.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/clones/`,
-   opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
-   with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
+   opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
+   clone, and `/caw-merge` refuses with no clone), always with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
    disjoint paths. The agent tests the difference of its stage and runs the proofs of the areas it changed, recorded
    (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge`
    (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
@@ -107,10 +108,10 @@ Detail in `.claude/rules/process.md`.
    fix and a way down run the validations, never a suite or a test installation. The full run
    (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per the convention below (`/caw-commit`), only in a clone, whose work branch is pushed at each
-   commit; nothing is committed at the root but the start and put-back commits of `bash tests/caw-work.sh`;
-   `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root
-   `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). Other
-   pushes only when the owner asks, each request covering that push only. The product (`vX.Y.Z`) and the maintenance
+   commit; nothing is committed at the root but the transition commits of `bash tests/caw-work.sh` (start, put back,
+   drop, archive); `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs:
+   the root `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`,
+   `install.sh`). Other pushes only when the owner asks, each request covering that push only. The product (`vX.Y.Z`) and the maintenance
    (`vmX.Y.Z`, the root `CHANGELOG.md`) are versioned by the git flow developer -> qa -> main, on the owner's order:
    `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
    qa|main` (a fix from the last version, then its way down); the product's tag only when the product changed; under

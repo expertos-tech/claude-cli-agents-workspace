@@ -37,12 +37,16 @@
     },
     {
       "name": "work-clones",
-      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, the hooks of a clone, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries). While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
+      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, merged, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
       "paths": [
         "tests/caw-work.sh",
         "tests/test-caw-work.sh",
         "workspace/scripts/lib/flow-*.sh",
-        "workspace/scripts/check-ledger.sh"
+        "workspace/scripts/check-ledger.sh",
+        "workspace/scripts/index.py",
+        "workspace/scripts/index.schema.json",
+        "workspace/scripts/lib/index-driver.sh",
+        ".gitattributes"
       ],
       "proofs": [
         {
@@ -51,6 +55,22 @@
           "accepts": "prefix",
           "refuses": ["--only"],
           "about": "The scenarios of tests/caw-work.sh, all of them: a pass with --only <scenario> is no proof of the area."
+        }
+      ]
+    },
+    {
+      "name": "migrate-index",
+      "about": "The one move of maintainers/ to the index, run once by the owner: tests/caw-migrate-index.py, its answers and the READMEs it writes, judged on throwaway repositories with a bare origin, and its dry run of this checkout.",
+      "paths": [
+        "tests/caw-migrate-index.py",
+        "tests/caw-migrate-index/",
+        "tests/test-caw-migrate-index.py"
+      ],
+      "proofs": [
+        {
+          "name": "caw-migrate-index",
+          "command": ["python3", "tests/test-caw-migrate-index.py"],
+          "about": "The scenarios of tests/caw-migrate-index.py, all of them."
         }
       ]
     },

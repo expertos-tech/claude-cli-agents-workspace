@@ -28,6 +28,7 @@ A product row whose files are all listed here is left out; a listed file is remo
 - `the gate` → `/caw-merge`
 - `a wave` → `a stage`
 - `, a Terraform apply` → nothing
+- `custom/` → `maintainers/`
 
 ## CAW index
 
@@ -37,7 +38,8 @@ already names adds its trigger to that file.
 | File | Read before |
 | --- | --- |
 | `workspace/rules/security.md` | anything that goes to this public repository: a commit, a plan, a request |
-| `maintainers/requests/README.md` | writing, ordering or running a request |
+| `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one), never a table or a folder |
+| `workspace/rules/request-writing.md` | running a request that `request-format.py` (in its clone: `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root maintainers --no-focus <name>`) reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
 
 | File | Loads with |
 | --- | --- |

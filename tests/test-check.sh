@@ -57,7 +57,7 @@ OUT=""
 RC=0
 CURRENT=""
 SUITES="test-caw-layers.sh test-caw-session-index.sh test-caw-language.sh test-caw-work.sh test-caw-guard.sh
-test-review-fixtures.sh test-caw-ask-question-format.py test-caw-session-name.py"
+test-review-fixtures.sh test-caw-ask-question-format.py test-caw-session-name.py test-caw-migrate-index.py"
 
 # Runs git in the tree with a throwaway identity and no user or system configuration.
 tgit() {

@@ -378,32 +378,41 @@ test_production_needs_the_main_order() {
   has "projects/globex/shop-web: v1.0.1 at $(rsha globex/shop-web v1.0.1)"
 }
 
-# e2e of git-flow: a request of custom/requests/qa/<project>/ tracked in custom/ and now in production moves to
-# done/<project>/ in a commit of custom/, pushed (the commit failed: git add named the old path, gone after git mv).
-test_production_moves_the_requests_to_done_and_pushes_them() {
+# e2e of git-flow, on the index (index-json part 3, BR-3): a request merged into developer moves to qa with the
+# promotion to qa and to main with the production, each in one commit of custom/ "chore(requests): promote 1 requests
+# to <qa|main>", pushed; no tag stored, show reads it from git. A commit of custom/ not pushed under the move (the
+# Execution block /promote main commits by path) goes with the push of the move to main, never said to stay (W-8 of
+# the merge review of index-json).
+test_production_moves_the_requests_to_main_and_pushes_them() {
   promote_fixture
-  local custom="$R/custom" remote="$BASE/custom.$CURRENT.git"
-  mkdir -p "$custom/requests/qa/globex"
-  git init -q -b main "$custom"
-  git init -q --bare -b main "$remote"
-  printf '# Cart\n\nRequested.\n' >"$custom/requests/qa/globex/2026-12-01-cart.md"
-  git -C "$custom" add -A
-  git -C "$custom" commit -q -m "requests"
-  git -C "$custom" remote add origin "$remote"
-  git -C "$custom" push -q -u origin main
+  local custom="$R/custom" remote="$BASE/custom.$CURRENT.git" web note
+  web="$(rsha globex/shop-web developer)"
+  promote_custom "cart globex/shop-web=$web"
   prod_qa globex --untested globex/shop-web
-  eq "the request records its candidate" 1 "$(grep -c '^Published in qa v1.0.1-rc.1$' "$custom/requests/qa/globex/2026-12-01-cart.md")"
+  eq "in qa after the promotion to qa" qa "$(pstatus cart)"
+  printf '\n## Execution\n\nDone.\n' >>"$custom/requests/qa/cart.md"
+  git -C "$custom" add requests/qa/cart.md
+  git -C "$custom" -c user.name=t -c user.email= commit -q -m "docs(requests): cart, its Execution block"
+  note="$(git -C "$custom" log -1 --format=%h)"
   promote_order main
   promote main globex --untested globex/shop-web
   rc_is 0
-  has "in production, to done/: requests/qa/globex/2026-12-01-cart.md requests/done/globex/2026-12-01-cart.md"
-  hasnt "could not be committed"
+  has "requests to qa: none reached"
+  hasnt "attention: custom/ has commits not pushed"
+  has "requests to main: committed in custom/"
+  has "  request:cart"
+  has "  with a commit it sits on, not a transition of the index: $note docs(requests): cart, its Execution block"
   hasnt "fatal:"
+  eq "in main" main "$(pstatus cart)"
   eq "custom/ clean" "" "$(git -C "$custom" status --porcelain)"
-  eq "the commit of the move" "docs(requests): globex in production" "$(git -C "$custom" log -1 --format=%s)"
+  eq "the commit of the move" "chore(requests): promote 1 requests to main" "$(git -C "$custom" log -1 --format=%s)"
   eq "pushed" "$(git -C "$custom" rev-parse HEAD)" "$(git -C "$remote" rev-parse main)"
-  eq "on the remote: in done/, gone from qa/" "requests/done/globex/2026-12-01-cart.md" \
+  eq "on the remote: in main/" "requests/index.json requests/main/cart.md" \
     "$(git -C "$remote" ls-tree -r --name-only main requests | tr '\n' ' ' | sed 's/ $//')"
+  OUT="$(pix show cart)"
+  has "repo: globex/shop-web ${web:0:12} tag v1.0.1-rc.1"
+  hasnt "missing:"
+  eq "no Published line" 0 "$(grep -c '^Published in qa' "$custom/requests/main/cart.md")"
 }
 
 # BR-29 of git-flow: a branch that already holds the commit of its cycle close (developer merged main outside the

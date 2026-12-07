@@ -88,7 +88,7 @@ fixture() {
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   printf '# 0.1.0\n' >"$R/migrations/0.1.0.md"
   cat >"$R/scripts/validate.sh" <<STUB
@@ -271,6 +271,12 @@ test_a_copy_that_cannot_be_destroyed_never_fails_the_merge() {
   has "Docker: not reachable: nothing destroyed"
   has "attention: a Docker copy group of $W/app was not destroyed"
   eq "remote developer" "$sha" "$(remote_sha developer)"
+  # B-2 of index-json-part-5: the sha phase 1 judged stays for merged (/merge step 8), under a name phase 2 never reads.
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record for phase 2" $?
+  eq "kept for merged" "$sha" "$(cut -d' ' -f1 "$R/.work/clones/$W/.gate-app.merged")"
+  gate gate --merge "$W/app" "$sha"
+  rc_is 1
+  has "phase 1 did not pass"
 }
 
 test_gate_needs_tests_unless_docs_only() {
@@ -287,6 +293,64 @@ test_gate_needs_tests_unless_docs_only() {
   gate gate "$W/app" --docs-only
   rc_is 0
   has "SKIP tests: documentation only"
+}
+
+# B-1 of index-json-part-5: a clone of custom/ that saves a plan or a request (/draft-prompt, /new-request) changes its
+# collection's index.json with it, and --docs-only takes it there; an index.json of a project is still not
+# documentation.
+test_gate_docs_only_takes_the_index_of_custom_only() {
+  fixture
+  commit_in data/index.json '{}'
+  gate gate "$W/app" --docs-only
+  rc_is 2
+  has "changes more than documentation"
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom"
+  mkdir -p "$k/requests/to-do"
+  printf '# a request\n' >"$k/requests/to-do/billing-api.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$k" add request billing-api \
+    summary="the billing API" >/dev/null
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "the request" >/dev/null 2>&1
+  gate gate "$W/custom" --docs-only
+  rc_is 0
+  has "SKIP tests: documentation only"
+}
+
+# M-4 of the merge review of index-json: in a clone of custom/, only the three collection indexes at its root
+# (requests/, plans/, archive/) count as documentation; any other index.json, a tool's, does not.
+test_gate_docs_only_takes_only_the_collection_indexes_of_custom() {
+  fixture
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom"
+  mkdir -p "$k/tools/x"
+  printf '{}\n' >"$k/tools/x/index.json"
+  printf '# x\n' >"$k/tools/x/README.md"
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "a tool's index" >/dev/null 2>&1
+  gate gate "$W/custom" --docs-only
+  rc_is 2
+  has "changes more than documentation"
 }
 
 test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {
@@ -433,6 +497,64 @@ test_gate_brings_the_updated_base_in() {
   gate gate --merge "$W/app" "$sha"
   rc_is 0
   git -C "$R/projects/app" merge-base --is-ancestor "$(git -C "$BASE/other" rev-parse HEAD)" developer; check "other work kept" $?
+}
+
+# The index of the project's requests (data/, a data root of scripts/index.py), as a session writes it.
+ix_in() { # folder, index.py arguments...
+  local dir="$1"
+  shift
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$dir/data" "$@" >/dev/null
+}
+
+# AC-5 of index-json: an index both sides changed merges by the driver of the index, never as plain text. open
+# configures it; with none configured, phase 1 refuses before merging, naming it and the command that writes it; once
+# configured it merges both changes; an index the check fails after the merge refuses.
+test_gate_merges_an_index_only_with_its_driver() {
+  fixture
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  eq "open configures the driver" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" \
+    "$(git -C "$(c)" config merge.aiwp-index.driver)"
+  rm -rf "$BASE/other"
+  git clone -q -b developer "$REMOTE" "$BASE/other"
+  printf '/data/requests/index.json merge=aiwp-index\n' >"$BASE/other/.gitattributes"
+  mkdir -p "$BASE/other/data/requests/to-do"
+  printf '# a\n' >"$BASE/other/data/requests/to-do/billing-api.md"
+  ix_in "$BASE/other" add request billing-api summary="the billing API" ready=true
+  git -C "$BASE/other" add -A
+  git -C "$BASE/other" commit -q -m "the index"
+  git -C "$BASE/other" push -q origin developer
+  git -C "$(c)" fetch -q origin
+  git -C "$(c)" merge -q --ff-only origin/developer >/dev/null 2>&1
+  # Adjacent fields of one item: a text conflict as plain text.
+  ix_in "$(c)" set billing-api priority=high
+  git -C "$(c)" commit -q -am "priority" >/dev/null 2>&1
+  ix_in "$BASE/other" set billing-api ready=false
+  git -C "$BASE/other" commit -q -am "ready"
+  git -C "$BASE/other" push -q origin developer
+  git -C "$(c)" config --unset merge.aiwp-index.driver
+  local head
+  head="$(git -C "$(c)" rev-parse HEAD)"
+  gate gate "$W/app" --test true
+  rc_is 1
+  has "refused before merging: merge.aiwp-index.driver is not configured in $(c), and data/requests/index.json (merge=aiwp-index in .gitattributes) changed since the merge base"
+  has "Configure it: bash scripts/aiwp-cmds.sh open $W app --branch feat/sample-change configures a clone open already"
+  eq "nothing merged" "$head" "$(git -C "$(c)" rev-parse HEAD)"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/sample-change 2>&1)"
+  has "(already open)"
+  gate gate "$W/app" --test true
+  rc_is 0
+  has "gate: checks passed for"
+  OUT="$(python3 -I -B "$R/scripts/index.py" --root "$(c)/data" show billing-api 2>&1)"
+  has "priority: high"
+  has "ready: false"
+  # What enters must pass the full check: a file of a status folder with no entry refuses.
+  printf '# stray\n' >"$(c)/data/requests/to-do/stray.md"
+  git -C "$(c)" add -A
+  git -C "$(c)" commit -q -m stray >/dev/null 2>&1
+  gate gate "$W/app" --test true
+  rc_is 1
+  has "FAIL file-entry: data/requests/to-do/stray.md has no entry"
+  has "the index check failed with developer merged in"
 }
 
 test_gate_merge_refuses_what_phase_one_did_not_check() {

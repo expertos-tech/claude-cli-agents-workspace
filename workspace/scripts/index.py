@@ -1,0 +1,2563 @@
+"""The index of the requests and plans of a data root: one index.json per collection folder, written only by this
+script, which moves each file to the folder of its status in the same operation, answers the queries and checks the
+invariants.
+
+Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... [--self-repo <name>] <command>
+           [args]
+       python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
+       python3 -I -B scripts/index.py --help
+
+--root <data root>   the folder holding the collections: custom/ in a workspace (bash scripts/aiwp-cmds.sh index),
+                     maintainers/ in the maintenance repository (bash tests/caw-work.sh index). Given once.
+--group-alias <f>=<t> the focus <f> counts as the group <t> in next and list --group (the maintenance passes all=prod).
+--self-repo <name>   the name the repos of the requests record for the git repository holding the data root: show and
+                     reached find that repository there (git rev-parse --show-toplevel from the data root, when it
+                     tracks files of the data root), whatever its folder is named, before any folder of the
+                     workspace; a data root outside git, or untracked there, falls back to the workspace. The
+                     maintenance passes claude-cli-agents-workspace (tests/caw-work.sh, tests/lib/flow.sh). Given once.
+
+Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
+by the first write that needs it (a missing index is an empty collection):
+  requests/   status folders to-do/ doing/ dev/ qa/ main/
+  plans/      status folders planning/ promoted/
+  archive/    requests/ and plans/ (status archived, by kind) and dropped/ (status dropped)
+An item is a *.md file directly inside a status folder; a file at the root of a collection (README.md) is not one.
+Its entry's path is relative to the folder above the data root (maintainers/requests/doing/x.md). The fields are
+those of scripts/index.schema.json, which the script reads and validates (type, enum, required, properties,
+additionalProperties, items, pattern, maxItems, minimum, $ref). history holds one entry per change, in UTC:
+{"at": "YYYY-MM-DDTHH:MM:SSZ", "event": "status"|"step"|"effort", "from": ..., "to": ..., "step": <id, step and effort
+only>}; a creation is {"event": "status", "from": null, "to": <first status>}.
+
+Names: x, x.md, request:x or plan:x. Without the kind, a name both a plan and a request have is a usage error. A name
+is unique per kind across the three collections.
+
+Transitions (anything else is refused, naming the allowed ones):
+  request  (new) -> to-do; to-do -> doing | dev | dropped; doing -> to-do | dev; dev -> qa; qa -> main;
+           main -> archived
+  plan     (new) -> planning; planning -> promoted | dropped; promoted -> archived
+
+Commands:
+  list [--status <s>[,<s>]] [--kind request|plan] [--group <g>] [--archive] [--json]
+        One line per item, "kind:name  status  path  summary", sorted by kind and name; the archive only with
+        --archive (or a --status of it). "items: none" when nothing matches. list, find, next and reached on a data
+        root with no index file at all (not migrated yet, or nothing added yet) say "no index at <root>/: ..." in place
+        of finding nothing (exit 0; --json prints its empty form).
+  show <name> [--json]
+        The fields of the index, one "field: value" line each, then "---" and the file's content. Archived items too.
+        A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
+        yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
+        "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
+        repositories that do not hold it yet (reached). --json adds "repos": [{name, sha, tag, state}].
+  find <word>... [--archive]
+        The items whose name, summary and keywords hold every word (case aside), in the line format of list. No hit:
+        says so in one line, then searches the content of the indexed files and prints each item whose file holds
+        every word, with its first line holding one of them.
+  next [<group>] [--all] [--json]
+        The request to run next, per group (focus, after --group-alias; no focus: the group -). Eligible: a request in
+        to-do, ready true, every required after satisfied (that request in dev, qa or main, or archived; never
+        dropped, never missing) and no notWith with a request in doing, whichever side lists the other, across
+        groups. Order among the eligible of a group: round ascending (none last), then priority high, medium, low
+        (none: medium); within the same round and priority, an item never comes before a suggested predecessor
+        eligible there too; then created, then name. Prints "<group>  kind:name  status  path  summary": the first
+        of each group with a request in to-do ("<group>  none" when none is eligible), of <group> alone, or with
+        --all every eligible one in order.
+  add <kind> <name> [--file <path>] [<field>=<value>...]
+        A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
+        file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
+  set <name> <field>=<value>... [--step <id>]
+        Changes planning and content fields: summary keywords focus criticality priority, and for a request ready
+        type round after notWith branch plan repos steps, for a plan request; on an archived item only reason and by.
+        by= on a dropped request also moves every after and notWith reference to it in requests/ to that item, as
+        drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
+        write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
+        change them).
+        --step <id>: status= and effort= of that step, each change appended to history (event step or effort).
+  move <name> <status> [--request <request>]
+        Moves an item within its collection: status, path, since, one history entry, and the file. to-do -> doing
+        checks the eligibility of next (refused naming what fails); planning -> promoted needs --request, an existing
+        request, stored in request. dropped and archived are refused: drop and archive.
+  drop <name> [--reason <text>] [--by <name>]
+        A request in to-do or a plan in planning goes to archive/dropped/: its entry leaves its index for the
+        archive's (status dropped), with --reason and --by stored. Never refused for the items that reference it:
+        prints them; with --by every after and notWith reference to it in requests/ moves to that item.
+  archive [--plans|--requests] [--days <n>]
+        The requests in main and the plans promoted since more than <n> days (default 7) go to archive/requests/ and
+        archive/plans/ (status archived); prints them. Nothing to archive: says so and writes nothing.
+  progress <name> [--json]
+        A request's steps from the index and its history: one line per step "<id>  <status>  <effort>  <model>
+        <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
+        done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
+        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort the ladder raises
+        weighs more) and the percent, the time running (the steps done plus the current one), and the forecast: the
+        time per unit of the steps done with their start and end in history, times the units left; none such:
+        "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
+  eligible <name>
+        Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
+        request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not
+        true; a notWith in doing; not in to-do). Before it, one "warning: suggested <x> is <status>: <name> runs out of
+        that order" line per suggested after still in to-do or doing. Read only.
+  history <name> [--git]
+        One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>" (- for null). --git adds the short sha
+        and date of the commit that first held the entry in an index of the data root (read only); outside a git
+        work tree it says so.
+  reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
+        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main), sorted by
+        name, whether its code is in the branch: "request:<name>  reached <branch>" when the sha of every entry of
+        its repos is an ancestor of <branch> of that repository (origin/<branch> or the local one; --at: of the
+        revision given for that repository instead, the candidate a production takes), else "request:<name>  stays:
+        <repo> (not in <branch> yet | no such repository or commit here), ..." (no repos: "stays: no repos
+        recorded"). A repository of repos is the one holding the data root when its name is --self-repo's, else
+        projects/<name> under the workspace (default: the folder above the data root), else <name> itself (custom,
+        custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa is outside the git flow and neither holds a
+        request back nor moves it, so a request needs at least one repository of the flow. /promote qa and /promote main
+        move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository, here and in
+        show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits
+        after it): never stored in the index.
+  check
+        The invariants, one "FAIL <id>: <detail>" line per failure, else OK:
+          entry-file     every entry has its file
+          file-entry     every file of a status folder has its entry
+          folder-status  the path of an entry is the folder of its status
+          unique         kind and name unique across the collections, and every path
+          reference      plan, request, after, notWith and by resolve, in the collections or the archive
+          schema         the index and each entry are valid against index.schema.json
+          transition     the last status event of history is an allowed transition to the current status
+          cycle          no cycle in the required afters
+          steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
+                         "11. Steps and effort" are the ids of steps, in order (both none is fine)
+  shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
+  shape <commit> <name>... --add
+        Read only: whether a commit of the git repository holding the data root, against its one parent, is the
+        operation on those items and nothing else, compared field by field (a commit of an operation is checked
+        before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
+        it changes is an index.json of the data root or a file of a named item; every other entry of every index,
+        and each index's fields besides items, is equal. Each named item:
+          a move (its status changed): only status, path, since and history differ, the status change an allowed
+          transition (to --to when given), each path the folder of its status, since a date, history the parent's
+          plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
+          file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
+          same blob);
+          --set <fields>: those fields may change too (/merge's repos; reason and by only on an entry of the archive
+          on both sides, the record of a drop); --edited: the file's content may change (a commit of content,
+          /merge's Execution block), never its mode; with no status change, one of the two is needed and status,
+          path, since and history stay as they were; --set with by, a request dropped with a by: the entries of
+          requests/index.json may also change by exactly the move of their after and notWith references to it onto
+          that by (set's, nothing else);
+          --readme: the archive's README.md (archive/README.md of the data root) may be added, a regular file (a
+          drop's record or an archive that wrote it);
+          --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
+          history, its file added at its path (open's commit of a request written by hand).
+        Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
+        "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
+
+The merge driver (git's merge driver aiwp-index, scripts/lib/index-driver.sh):
+  merge-driver <base> <ours> <theirs> <path>
+        The structured merge of one index.json, run by git (%O %A %B %P) whenever both sides of a merge changed it,
+        with or without a text conflict, only with no --root (a wrapper that passes one never reaches it). Declared
+        by a .gitattributes line "<index.json> merge=aiwp-index" (this repository: maintainers/requests/, plans/ and
+        archive/; the custom layer: requests/, plans/ and archive/, written by aiwp new) and configured in the
+        repository's own git config, merge.aiwp-index.name and merge.aiwp-index.driver = python3 -I -B '<absolute
+        path of this script>' merge-driver %O %A %B %P: by bash scripts/aiwp-cmds.sh open in every clone, new or
+        reused, by scripts/setup-claude.sh in custom/, and by tests/caw-work.sh open in the maintenance's clones.
+        Records match by kind and name, never as lines; only each side's differences apply: an addition, a deletion,
+        a field change; a change both sides made alike enters once. A move (status, path, since, history) is one
+        unit, entering whole or not at all; the histories of the two sides merge as the base plus each side's
+        appended entries, ordered by their at, an entry both appended once. It stops, as a conflict, on: the same
+        field of a record changed two ways; a record changed on one side and removed from this index on the other
+        (deleted, or moved to another collection: archived, dropped); two different transitions of one item (each
+        side moved it, or appended its own status change); a history whose base entries a side rewrote; a side that
+        is not an index. The result is written as every write (sorted, indented) and must pass what its own file can
+        show of check (schema, unique, transition); the full check, files against entries, runs after the merge
+        (below). A conflict leaves ours as it was, exits 1 (git marks the path conflicted) and prints on stderr one
+        line per record and field ("<kind>:<name>: ..."): a person resolves it, never the model.
+  Git falls back to a plain text merge, with no error, when the driver is declared and not configured. So the flow
+  merges of a work branch (scripts/aiwp-gate.sh phase 1; the maintenance's bash tests/caw-work.sh run <work> -- git
+  merge and its way down) first refuse, merging nothing, when a path changed on either side since the merge base has
+  the attribute merge=aiwp-index and merge.aiwp-index.driver is not configured there, naming the configuration and
+  the command that writes it; and after the merge they run check on the data root of each such index
+  (<data root>/<collection>/index.json) and fail on a failure.
+
+Values of <field>=<value>: JSON when they parse as JSON (lists, objects, numbers, true, false, null), else the text;
+null removes the field.
+
+Writes. Every write (add, set, move, drop, archive) computes the new state in memory, checks it with the files where
+they would be, and is refused, writing nothing, when the result has a failure the indexes did not have before. An
+index is written whole, indented, one field per line, items sorted by kind and name, UTF-8, through a temporary file
+and a rename, and only when it still holds what was read: changed meanwhile (another session), the write is refused
+and nothing is written (an index already written by it is put back; the archive is written first). A symbolic link
+below the data root, as an item file, a folder or an index, is never followed: add, move, drop and archive refuse it.
+The indexes are written first, then the files move (on the filesystem only: the caller stages and commits by path;
+git is only read, by history --git, show, reached and shape). The same operation run again
+completes an interrupted one (an index written and its file not moved, a file moved and its index not written, an
+entry in both indexes) without a second history entry; a completed one says "already" and exits 0.
+
+Environment: AIWP_INDEX_NOW=<YYYY-MM-DDTHH:MM:SSZ> replaces the clock (tests).
+Exit codes: 0 ok (merge-driver: merged); 1 a refused operation, a failed check, an unreadable index or a merge
+conflict; 2 usage error (an unknown or ambiguous name included).
+
+Examples:
+  python3 -I -B scripts/index.py --root custom next
+  python3 -I -B scripts/index.py --root custom list --status to-do,doing
+  python3 -I -B scripts/index.py --root custom find invoice export
+  python3 -I -B scripts/index.py --root custom add request invoice-export summary="Export invoices as CSV" \\
+      ready=true focus=billing
+  python3 -I -B scripts/index.py --root custom move invoice-export doing
+  python3 -I -B scripts/index.py --root custom set invoice-export --step step1 status=done
+  python3 -I -B scripts/index.py --root custom drop plan:old-export --reason "absorbed" --by invoice-export
+  python3 -I -B scripts/index.py --root maintainers --group-alias all=prod next prod --all
+"""
+
+import copy
+import datetime
+import json
+import os
+import re
+import subprocess
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SCHEMA_FILE = os.path.join(HERE, 'index.schema.json')
+EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
+INDEX = 'index.json'
+VERSION = 1
+COLLECTIONS = ('requests', 'plans', 'archive')
+# The order a write that changes several indexes writes them: the archive first, so an operation stopped between two
+# writes leaves an entry in both indexes (the same operation run again completes it), never in neither.
+WRITE_ORDER = ('archive', 'requests', 'plans')
+KINDS = ('request', 'plan')
+ACTIVE = {'request': 'requests', 'plan': 'plans'}
+STATUSES = {'request': ('to-do', 'doing', 'dev', 'qa', 'main'), 'plan': ('planning', 'promoted')}
+ARCHIVE_STATUSES = ('archived', 'dropped')
+ALL_STATUSES = STATUSES['request'] + STATUSES['plan'] + ARCHIVE_STATUSES
+INITIAL = {'request': 'to-do', 'plan': 'planning'}
+# The one table of the allowed transitions: from (None: the creation) -> the statuses it may go to.
+TRANSITIONS = {
+    'request': {
+        None: ('to-do',),
+        'to-do': ('doing', 'dev', 'dropped'),
+        'doing': ('to-do', 'dev'),
+        'dev': ('qa',),
+        'qa': ('main',),
+        'main': ('archived',),
+    },
+    'plan': {None: ('planning',), 'planning': ('promoted', 'dropped'), 'promoted': ('archived',)},
+}
+# The status an item has when archive takes it.
+ARCHIVE_FROM = {'request': 'main', 'plan': 'promoted'}
+# A required after is satisfied by a request in one of these.
+SATISFIED = ('dev', 'qa', 'main', 'archived')
+DEFS = {
+    ('requests', 'request'): 'request',
+    ('plans', 'plan'): 'plan',
+    ('archive', 'request'): 'archivedRequest',
+    ('archive', 'plan'): 'archivedPlan',
+}
+SETTABLE = {
+    'request': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'ready', 'type', 'round', 'after',
+                'notWith', 'branch', 'plan', 'repos', 'steps'),
+    'plan': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'request'),
+}  # fmt: skip
+ARCHIVE_SETTABLE = ('reason', 'by')
+MOVED = ('status', 'path', 'since', 'history')
+FIXED = ('kind', 'name', 'created')
+STEP_SETTABLE = {'status': 'step', 'effort': 'effort'}
+FIELD_ORDER = ('kind', 'name', 'path', 'status', 'summary', 'keywords', 'created', 'since', 'history', 'focus',
+               'criticality', 'priority', 'ready', 'type', 'round', 'after', 'notWith', 'branch', 'plan', 'request',
+               'repos', 'steps', 'reason', 'by')  # fmt: skip
+HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step')
+STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status')
+CHECK_IDS = (
+    'entry-file',
+    'file-entry',
+    'folder-status',
+    'unique',
+    'reference',
+    'schema',
+    'transition',
+    'cycle',
+    'steps',
+)
+PRIORITY_RANK = {'high': 0, 'medium': 1, 'low': 2}
+NAME_RE = re.compile(r'(?!.*\.md$)[A-Za-z0-9][A-Za-z0-9._-]*')
+NOW_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z')
+SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECASE)
+HEADING_RE = re.compile(r'^(#{1,6})\s')
+STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
+DEFAULT_DAYS = 7
+# The units of effort of a step, for the progress of a request, in the order of the effort ladder (an effort it raises
+# weighs more, never less); an effort the index does not know weighs as medium.
+EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3, 'xhigh': 4, 'max': 5}
+# The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).
+PROMOTION = {'qa': 'dev', 'main': 'qa'}
+# The states of a repository that hold a request back from a promotion.
+HELD = ('missing', 'not found')
+# A version tag of any series: <prefix>X.Y.Z, or a candidate <prefix>X.Y.Z-rc.N.
+VERSION_TAG_RE = re.compile(r'[A-Za-z]*(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[0-9]+)?')
+
+
+class Usage(Exception):
+    """A usage error: exit 2."""
+
+
+class Refused(Exception):
+    """A refused operation or a failed check: exit 1."""
+
+
+class Context:
+    """The data root, the clock, the group aliases and the schema of one run."""
+
+    def __init__(self, root, aliases, now, schema, self_repo=None):
+        """Keeps the absolute data root, its folder name and parent, the aliases, now and today, the schema, and the
+        name repos records for the repository holding the data root (--self-repo)."""
+        self.root = os.path.abspath(root)
+        self.self_repo = self_repo
+        self.top = os.path.basename(self.root)
+        self.parent = os.path.dirname(self.root)
+        self.aliases = aliases
+        self.now = now
+        self.today = now[:10]
+        self.schema = schema
+
+    def index_file(self, coll):
+        """The index file of a collection."""
+        return os.path.join(self.root, coll, INDEX)
+
+    def absolute(self, rel):
+        """The absolute path of a path relative to the folder above the data root."""
+        return os.path.join(self.parent, *rel.split('/'))
+
+    def own_repo(self):
+        """(name, folder) of the repository holding the data root, as --self-repo names it; None without the option,
+        outside a git work tree, or when that repository tracks nothing of the data root (a copy of it extracted into
+        a folder of another repository is not that repository)."""
+        if not self.self_repo:
+            return None
+        top = git(['rev-parse', '--show-toplevel'], self.root)
+        if not top or not git(['ls-files', '--', '.'], self.root):
+            return None
+        return self.self_repo, os.path.realpath(top.strip())
+
+    def group(self, item):
+        """The group of an item: its focus after the aliases, - with none."""
+        focus = item.get('focus')
+        if not isinstance(focus, str) or not focus:
+            return '-'
+        return self.aliases.get(focus, focus)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Paths and files
+
+
+def folder_of(kind, status):
+    """The folder of a status, relative to the data root; None for a status the kind does not have."""
+    if kind in STATUSES and status in STATUSES[kind]:
+        return f'{ACTIVE[kind]}/{status}'
+    if kind in ACTIVE and status == 'archived':
+        return f'archive/{ACTIVE[kind]}'
+    if kind in ACTIVE and status == 'dropped':
+        return 'archive/dropped'
+    return None
+
+
+def collection_of(kind, status):
+    """The collection an item of that kind and status lives in."""
+    return 'archive' if status in ARCHIVE_STATUSES else ACTIVE[kind]
+
+
+def expected_path(ctx, kind, name, status):
+    """The path an item must have, relative to the folder above the data root; None for an unknown status."""
+    folder = folder_of(kind, status)
+    return None if folder is None else f'{ctx.top}/{folder}/{name}.md'
+
+
+def status_folders():
+    """Every status folder, relative to the data root."""
+    folders = [f'{ACTIVE[k]}/{s}' for k in KINDS for s in STATUSES[k]]
+    return folders + ['archive/requests', 'archive/plans', 'archive/dropped']
+
+
+def scan_files(ctx):
+    """The item files on disk: {path relative to the folder above the data root: absolute path}."""
+    files = {}
+    for folder in status_folders():
+        directory = os.path.join(ctx.root, *folder.split('/'))
+        if os.path.islink(directory) or not os.path.isdir(directory):
+            continue
+        for entry in os.scandir(directory):
+            if entry.name.endswith('.md') and not entry.is_dir(follow_symlinks=False):
+                files[f'{ctx.top}/{folder}/{entry.name}'] = entry.path
+    return files
+
+
+def read_text(path):
+    """The text of a file, or None when it cannot be read."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            return handle.read()
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def read_raw(path):
+    """The bytes of a file, None when it does not exist."""
+    try:
+        with open(path, 'rb') as handle:
+            return handle.read()
+    except FileNotFoundError:
+        return None
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The schema subset
+
+
+def json_type(value, name):
+    """True when the value has the JSON Schema type name (a bool is never an integer or a number)."""
+    checks = {
+        'string': lambda v: isinstance(v, str),
+        'integer': lambda v: isinstance(v, int) and not isinstance(v, bool),
+        'number': lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+        'boolean': lambda v: isinstance(v, bool),
+        'array': lambda v: isinstance(v, list),
+        'object': lambda v: isinstance(v, dict),
+        'null': lambda v: v is None,
+    }
+    return checks[name](value)
+
+
+def same_json(a, b):
+    """True when two JSON values are equal with the same types (1 is not true)."""
+    return type(a) is type(b) and a == b
+
+
+def resolve_ref(schema, ref):
+    """The definition a $ref of the form #/$defs/<name> points to."""
+    prefix = '#/$defs/'
+    if not ref.startswith(prefix) or ref[len(prefix) :] not in schema.get('$defs', {}):
+        raise Refused(f'index.schema.json: unsupported $ref {ref}')
+    return schema['$defs'][ref[len(prefix) :]]
+
+
+def validate(value, rule, schema, where):
+    """The errors of the value against the rule, in the subset the script uses; each "<where>: <problem>"."""
+    errors = []
+    if '$ref' in rule:
+        errors += validate(value, resolve_ref(schema, rule['$ref']), schema, where)
+    if 'type' in rule:
+        names = rule['type'] if isinstance(rule['type'], list) else [rule['type']]
+        if not any(json_type(value, n) for n in names):
+            return errors + [f'{where}: expected {" or ".join(names)}, got {json.dumps(value, ensure_ascii=False)}']
+    if 'enum' in rule and not any(same_json(value, e) for e in rule['enum']):
+        allowed = ', '.join(json.dumps(e) for e in rule['enum'])
+        errors.append(f'{where}: {json.dumps(value, ensure_ascii=False)} is not one of {allowed}')
+    if isinstance(value, str) and 'pattern' in rule and not re.search(rule['pattern'], value):
+        errors.append(f'{where}: {json.dumps(value, ensure_ascii=False)} does not match {rule["pattern"]}')
+    if json_type(value, 'number') and 'minimum' in rule and value < rule['minimum']:
+        errors.append(f'{where}: {value} is below {rule["minimum"]}')
+    if isinstance(value, list):
+        if 'maxItems' in rule and len(value) > rule['maxItems']:
+            errors.append(f'{where}: more than {rule["maxItems"]} items')
+        if 'items' in rule:
+            for pos, element in enumerate(value):
+                errors += validate(element, rule['items'], schema, f'{where}[{pos}]')
+    if isinstance(value, dict):
+        errors += [f'{where}: {key} is required' for key in rule.get('required', ()) if key not in value]
+        properties = rule.get('properties', {})
+        for key, element in value.items():
+            if key in properties:
+                errors += validate(element, properties[key], schema, f'{where}.{key}')
+            elif rule.get('additionalProperties') is False:
+                errors.append(f'{where}: {key} is not a field here')
+            elif isinstance(rule.get('additionalProperties'), dict):
+                errors += validate(element, rule['additionalProperties'], schema, f'{where}.{key}')
+    return errors
+
+
+def load_schema(path=SCHEMA_FILE):
+    """The schema the script validates with."""
+    text = read_text(path)
+    try:
+        schema = json.loads(text) if text is not None else None
+    except ValueError:
+        schema = None
+    if not isinstance(schema, dict) or not isinstance(schema.get('$defs'), dict):
+        raise Refused(f'cannot read the schema {path}')
+    return schema
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# State: the three indexes
+
+
+def read_collection(ctx, coll):
+    """One index as read: {file, raw (bytes or None), data (parsed or None), error (text or None)}."""
+    path = ctx.index_file(coll)
+    col = {'file': path, 'raw': None, 'data': None, 'error': None}
+    if os.path.islink(path):
+        col['error'] = 'is a link'
+        return col
+    try:
+        col['raw'] = read_raw(path)
+    except OSError as error:
+        col['error'] = f'cannot be read: {error.strerror}'
+        return col
+    if col['raw'] is None:
+        col['data'] = {'version': VERSION, 'items': []}
+        return col
+    try:
+        col['data'] = json.loads(col['raw'].decode('utf-8'))
+    except (ValueError, UnicodeDecodeError) as error:
+        col['error'] = f'not valid JSON: {error}'
+    return col
+
+
+def items_of(col):
+    """The entries of an index that are objects; none when it could not be read."""
+    data = col['data']
+    if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+        return []
+    return [item for item in data['items'] if isinstance(item, dict)]
+
+
+def load_state(ctx, strict=True):
+    """The three indexes; strict (every command but check): an index that is not readable as an index fails."""
+    state = {coll: read_collection(ctx, coll) for coll in COLLECTIONS}
+    if strict:
+        for coll, col in state.items():
+            data = col['data']
+            shaped = isinstance(data, dict) and isinstance(data.get('items'), list)
+            if col['error'] or not shaped or not all(isinstance(i, dict) for i in data['items']):
+                problem = col['error'] or 'not an index of the form {"version": 1, "items": [{...}]}'
+                raise Refused(f'{ctx.top}/{coll}/{INDEX}: {problem} (run check)')
+    return state
+
+
+def no_index(ctx, state):
+    """The line a query prints, in place of saying it found nothing, for a data root with no index file at all (not
+    migrated yet, or nothing added yet); None when one of the three exists."""
+    if any(col['raw'] is not None or col['error'] for col in state.values()):
+        return None
+    return (f'no index at {ctx.top}/: none of requests/, plans/ or archive/ has its {INDEX} yet (not migrated, or '
+            'nothing added: the first add writes one)')  # fmt: skip
+
+
+def entries(state, colls=COLLECTIONS):
+    """(collection, entry) of every entry of the collections given."""
+    return [(coll, item) for coll in colls for item in items_of(state[coll])]
+
+
+def label(item, pos=None):
+    """kind:name of an entry, or its position when it has none."""
+    kind, name = item.get('kind'), item.get('name')
+    if isinstance(kind, str) and isinstance(name, str):
+        return f'{kind}:{name}'
+    return f'item {pos}' if pos is not None else 'an item with no kind or name'
+
+
+def is_entry(item):
+    """True when an entry has a known kind and a text name and status, the least the invariants read."""
+    return item.get('kind') in KINDS and isinstance(item.get('name'), str) and isinstance(item.get('status'), str)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# check
+
+
+def steps_of_file(text):
+    """The step ids of the "### stepN:" headings of the section "11. Steps and effort", in order."""
+    ids, level = [], None
+    for line in text.splitlines():
+        if level is None:
+            found = SECTION_RE.match(line)
+            if found:
+                level = len(found.group(1))
+            continue
+        heading = HEADING_RE.match(line)
+        if heading and len(heading.group(1)) <= level:
+            break
+        step = STEP_RE.match(line)
+        if step:
+            ids.append(step.group(1))
+    return ids
+
+
+def schema_failures(ctx, state):
+    """The schema failures of the three indexes, as (id, detail)."""
+    fails = []
+    for coll in COLLECTIONS:
+        col = state[coll]
+        where = f'{ctx.top}/{coll}/{INDEX}'
+        if col['error']:
+            fails.append(('schema', f'{where}: {col["error"]}'))
+            continue
+        fails += [('schema', e) for e in validate(col['data'], ctx.schema, ctx.schema, where)]
+        data = col['data']
+        if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+            continue
+        for pos, item in enumerate(data['items']):
+            if not isinstance(item, dict):
+                continue
+            name = f'{where}: {label(item, pos)}'
+            kind = item.get('kind')
+            if kind not in KINDS:
+                fails.append(('schema', f'{name}: kind must be request or plan'))
+                continue
+            if coll != 'archive' and ACTIVE[kind] != coll:
+                fails.append(('schema', f'{name}: a {kind} in the {coll} index'))
+                continue
+            rule = ctx.schema['$defs'][DEFS[(coll, kind)]]
+            fails += [('schema', e) for e in validate(item, rule, ctx.schema, name)]
+            history = item.get('history') if isinstance(item.get('history'), list) else []
+            for at, event in enumerate(history):
+                if isinstance(event, dict) and (('step' in event) != (event.get('event') in STEP_SETTABLE.values())):
+                    fails.append(('schema', f'{name}.history[{at}]: step goes with the events step and effort only'))
+    return fails
+
+
+def reference_failures(listed, names):
+    """The references of the entries that resolve nowhere, as (id, detail)."""
+    fails = []
+
+    def need(item, field, kind, target):
+        """Records a reference that does not resolve."""
+        if isinstance(target, str) and target not in names[kind]:
+            fails.append(('reference', f'{label(item)}: {field} {kind}:{target} not found'))
+
+    for _coll, item in listed:
+        kind = item['kind']
+        if kind == 'request':
+            need(item, 'plan', 'plan', item.get('plan'))
+            for after in item.get('after') if isinstance(item.get('after'), list) else []:
+                if isinstance(after, dict):
+                    need(item, 'after', 'request', after.get('name'))
+            for other in item.get('notWith') if isinstance(item.get('notWith'), list) else []:
+                need(item, 'notWith', 'request', other)
+        else:
+            need(item, 'request', 'request', item.get('request'))
+        need(item, 'by', kind, item.get('by'))
+    return fails
+
+
+def transition_failures(listed):
+    """The entries whose last status event is not an allowed transition to their status, as (id, detail)."""
+    fails = []
+    for _coll, item in listed:
+        history = item.get('history') if isinstance(item.get('history'), list) else []
+        events = [h for h in history if isinstance(h, dict) and h.get('event') == 'status']
+        if not events:
+            fails.append(('transition', f'{label(item)}: no status event in history'))
+            continue
+        last = events[-1]
+        source, target = last.get('from'), last.get('to')
+        allowed = TRANSITIONS[item['kind']].get(source, ()) if isinstance(source, (str, type(None))) else ()
+        if target not in allowed:
+            fails.append(('transition', f'{label(item)}: {source or "null"} -> {target} is not an allowed transition'))
+        elif target != item['status']:
+            fails.append(('transition', f'{label(item)}: the last status event goes to {target}, status is '
+                                        f'{item["status"]}'))  # fmt: skip
+    return fails
+
+
+def required_of(item):
+    """The names of the required afters of a request."""
+    afters = item.get('after') if isinstance(item.get('after'), list) else []
+    return [a['name'] for a in afters if isinstance(a, dict) and a.get('order') == 'required' and 'name' in a]
+
+
+def cycle_failures(listed):
+    """The cycles of the required afters among the requests, each once, as (id, detail)."""
+    graph = {}
+    for _coll, item in listed:
+        if item['kind'] == 'request':
+            graph.setdefault(item['name'], []).extend(n for n in required_of(item) if isinstance(n, str))
+    fails, seen, done = [], set(), set()
+
+    def visit(node, trail):
+        """Walks the required afters from node, recording a cycle the first time it closes."""
+        if node in done:
+            return
+        if node in trail:
+            cycle = trail[trail.index(node) :] + [node]
+            key = frozenset(cycle)
+            if key not in seen:
+                seen.add(key)
+                fails.append(('cycle', 'required afters: ' + ' -> '.join(cycle)))
+            return
+        for nxt in graph.get(node, ()):
+            visit(nxt, trail + [node])
+        done.add(node)
+
+    for node in sorted(graph):
+        visit(node, [])
+    return fails
+
+
+def check_state(ctx, state, files):
+    """Every failure of the invariants, as (id, detail), in the order of CHECK_IDS."""
+    fails = schema_failures(ctx, state)
+    listed = [(c, i) for c, i in entries(state) if is_entry(i)]
+    names = {k: {i['name'] for _c, i in listed if i['kind'] == k} for k in KINDS}
+    counts, paths = {}, {}
+    for coll, item in listed:
+        counts.setdefault((item['kind'], item['name']), []).append(coll)
+        path = item.get('path')
+        if isinstance(path, str):
+            paths.setdefault(path, []).append(label(item))
+    for (kind, name), colls in sorted(counts.items()):
+        if len(colls) > 1:
+            fails.append(('unique', f'{kind}:{name} is in {len(colls)} entries ({", ".join(colls)})'))
+    for path, owners in sorted(paths.items()):
+        if len(owners) > 1:
+            fails.append(('unique', f'{path} is the path of {", ".join(owners)}'))
+    for coll, item in listed:
+        path = item.get('path')
+        want = expected_path(ctx, item['kind'], item['name'], item['status'])
+        if want is not None and collection_of(item['kind'], item['status']) == coll and path != want:
+            fails.append(('folder-status', f'{label(item)}: path {path} is not {want} (status {item["status"]})'))
+        if isinstance(path, str) and path not in files:
+            fails.append(('entry-file', f'{label(item)}: no file {path}'))
+    for path in sorted(set(files) - set(paths)):
+        fails.append(('file-entry', f'{path} has no entry'))
+    fails += reference_failures(listed, names)
+    fails += transition_failures(listed)
+    fails += cycle_failures(listed)
+    for _coll, item in listed:
+        if item['kind'] != 'request' or item['status'] not in ('to-do', 'doing') or item.get('path') not in files:
+            continue
+        text = read_text(files[item['path']])
+        steps = item.get('steps') if isinstance(item.get('steps'), list) else []
+        index_ids = [s.get('id') for s in steps if isinstance(s, dict)]
+        file_ids = steps_of_file(text or '')
+        if file_ids != index_ids:
+            fails.append(('steps', f'{label(item)}: the file has {", ".join(file_ids) or "no step"}, the index '
+                                   f'{", ".join(str(i) for i in index_ids) or "no step"}'))  # fmt: skip
+    return sorted(fails, key=lambda f: CHECK_IDS.index(f[0]))
+
+
+def fail_lines(fails):
+    """The lines of failures."""
+    return [f'FAIL {fid}: {detail}' for fid, detail in fails]
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Writing
+
+
+def ordered(item):
+    """An entry with its fields in the order of the file, its history entries and steps too."""
+    out = {k: item[k] for k in FIELD_ORDER if k in item}
+    out.update({k: item[k] for k in sorted(item) if k not in out})
+    if isinstance(out.get('history'), list):
+        out['history'] = [_keys(h, HISTORY_ORDER) for h in out['history']]
+    if isinstance(out.get('steps'), list):
+        out['steps'] = [_keys(s, STEP_ORDER) for s in out['steps']]
+    return out
+
+
+def _keys(value, order):
+    """A dict with the keys of order first, the rest sorted; anything else as it is."""
+    if not isinstance(value, dict):
+        return value
+    out = {k: value[k] for k in order if k in value}
+    out.update({k: value[k] for k in sorted(value) if k not in out})
+    return out
+
+
+def dump(items):
+    """The text of an index holding the items: indented, sorted by kind and name, UTF-8, a final newline."""
+    ordered_items = sorted((ordered(i) for i in items), key=lambda i: (str(i.get('kind')), str(i.get('name'))))
+    return json.dumps({'version': VERSION, 'items': ordered_items}, indent=2, ensure_ascii=False) + '\n'
+
+
+def write_index(ctx, col, items):
+    """Writes an index through a temporary file and a rename, only when it still holds what was read. Returns the
+    bytes written, None when it already held them."""
+    text = dump(items).encode('utf-8')
+    current = read_raw(col['file'])
+    if current != col['raw']:
+        raise Refused(f'{shown(ctx, col["file"])} changed since it was read (another session?): nothing more written; '
+                      'run the command again')  # fmt: skip
+    if current == text:
+        return None
+    replace_file(col['file'], text)
+    return text
+
+
+def replace_file(path, data):
+    """Writes the bytes of a file through a temporary file in its folder and a rename."""
+    directory = os.path.dirname(path)
+    os.makedirs(directory, exist_ok=True)
+    temporary = os.path.join(directory, f'.{INDEX}.{os.getpid()}.tmp')
+    with open(temporary, 'wb') as handle:
+        handle.write(data)
+        handle.flush()
+        os.fsync(handle.fileno())
+    os.replace(temporary, path)
+
+
+def put_back(col, written):
+    """Puts an index back as it was read, only when it still holds the bytes this run wrote (an index that did not
+    exist is removed). True when it was put back."""
+    if read_raw(col['file']) != written:
+        return False
+    if col['raw'] is None:
+        os.remove(col['file'])
+    else:
+        replace_file(col['file'], col['raw'])
+    return True
+
+
+def shown(ctx, path):
+    """A path of the data root as messages name it: relative to the folder above the data root."""
+    return os.path.relpath(path, ctx.parent).replace(os.sep, '/')
+
+
+def link_below(ctx, rel):
+    """The first component below the data root of a path (relative to the folder above the data root) that is a
+    symbolic link, as messages name it; None when none is (a component that does not exist is none). The data root
+    itself and the folders above it are never looked at."""
+    parts = rel.split('/')
+    current = ctx.root
+    for depth in range(2, len(parts) + 1):
+        current = os.path.join(current, parts[depth - 1])
+        if os.path.islink(current):
+            return '/'.join(parts[:depth])
+    return None
+
+
+def refuse_links(ctx, *paths):
+    """Refuses, writing nothing, a path (relative to the folder above the data root) with a symbolic link below the
+    data root: an item file or a folder of the data root is never followed."""
+    for rel in paths:
+        link = link_below(ctx, rel) if isinstance(rel, str) else None
+        if link is not None:
+            raise Refused(f'{link} is a symbolic link: the index never follows one; nothing written')
+
+
+def move_file(ctx, source, target):
+    """Moves an item file within the data root; refused when the source is a link or the target exists."""
+    refuse_links(ctx, source, target)
+    src, dst = ctx.absolute(source), ctx.absolute(target)
+    if os.path.islink(src) or not os.path.isfile(src):
+        raise Refused(f'{source} is not a regular file')
+    if os.path.lexists(dst):
+        raise Refused(f'{target} exists already')
+    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    os.rename(src, dst)
+
+
+def commit(ctx, state, files, changes, moves=(), paths=()):
+    """Writes a change: changes {collection: new items}, moves [(source, target)], paths: the item files the change
+    records with no move. A symbolic link below the data root on any of those paths or on an index written refuses
+    it, writing nothing; so does a result that adds a failure of check to the ones already there (checked with the
+    files where they would be). Then the indexes, the archive first (WRITE_ORDER), each only when it still holds what
+    was read: one changed meanwhile refuses the rest and puts back the ones written (nothing written), or, changed
+    again since, says so (the same operation run again completes it). Then the files."""
+    indexes = [f'{ctx.top}/{coll}/{INDEX}' for coll in WRITE_ORDER if coll in changes]
+    refuse_links(ctx, *[p for move in moves for p in move], *paths, *indexes)
+    future_files = dict(files)
+    for source, target in moves:
+        future_files[target] = future_files.pop(source)
+    future = {coll: dict(col) for coll, col in state.items()}
+    for coll, items in changes.items():
+        future[coll]['data'] = {'version': VERSION, 'items': items}
+        future[coll]['error'] = None
+    before = set(check_state(ctx, state, files))
+    added = [f for f in check_state(ctx, future, future_files) if f not in before]
+    if added:
+        raise Refused('\n'.join(['the result would fail check; nothing written:', *fail_lines(added)]))
+    for coll in COLLECTIONS:
+        if coll in changes and read_raw(state[coll]['file']) != state[coll]['raw']:
+            raise Refused(f'{ctx.top}/{coll}/{INDEX} changed since it was read (another session?): nothing written; '
+                          'run the command again')  # fmt: skip
+    written = []
+    try:
+        for coll in WRITE_ORDER:
+            if coll in changes:
+                text = write_index(ctx, state[coll], changes[coll])
+                if text is not None:
+                    written.append((coll, text))
+    except Refused as error:
+        kept = [f'{ctx.top}/{coll}/{INDEX}' for coll, text in reversed(written) if not put_back(state[coll], text)]
+        if not kept:
+            raise Refused(str(error).replace('nothing more written', 'nothing written')) from error
+        raise Refused(f'{error}; {", ".join(kept)} changed again since it was written: left as written, and the same '
+                      'operation run again completes it') from error  # fmt: skip
+    for source, target in moves:
+        move_file(ctx, source, target)
+
+
+def replaced(items, old, new):
+    """The items with old (by identity) replaced by new, or removed when new is None."""
+    out = []
+    for item in items:
+        if item is old:
+            if new is not None:
+                out.append(new)
+        else:
+            out.append(item)
+    return out
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Names and values
+
+
+def parse_name(spec):
+    """(kind or None, name) of x, x.md, request:x or plan:x."""
+    kind = None
+    if ':' in spec:
+        kind, spec = spec.split(':', 1)
+        if kind not in KINDS:
+            raise Usage(f'unknown kind {kind!r}: request or plan')
+    if spec.endswith('.md'):
+        spec = spec[:-3]
+    if not NAME_RE.fullmatch(spec):
+        raise Usage(f'not a name: {spec!r}')
+    return kind, spec
+
+
+def resolve(state, spec, kind=None):
+    """(kind, name, [(collection, entry)...]) of a name, in the collections and the archive; unknown or ambiguous: a
+    usage error."""
+    given, name = parse_name(spec)
+    if kind and given and given != kind:
+        raise Usage(f'{spec}: a {kind} is expected here')
+    want = given or kind
+    hits = [
+        (c, i)
+        for c, i in entries(state)
+        if i.get('kind') in KINDS and i.get('name') == name and (want is None or i.get('kind') == want)
+    ]
+    if not hits:
+        raise Usage(f'unknown {want or "name"}: {name}')
+    kinds = sorted({i.get('kind') for _c, i in hits})
+    if len(kinds) > 1:
+        raise Usage(f'{name} is both a plan and a request: say plan:{name} or request:{name}')
+    return kinds[0], name, hits
+
+
+def parse_value(text):
+    """A value of field=value: JSON when it parses, else the text."""
+    try:
+        return json.loads(text)
+    except ValueError:
+        return text
+
+
+def parse_pairs(pairs):
+    """[(field, value)] of field=value arguments."""
+    out = []
+    for pair in pairs:
+        field, sep, text = pair.partition('=')
+        if not sep or not field:
+            raise Usage(f'expected <field>=<value>, got {pair!r}')
+        out.append((field, parse_value(text)))
+    return out
+
+
+def line(item):
+    """The one-line form of an entry: kind:name  status  path  summary."""
+    return f'{label(item)}  {item.get("status")}  {item.get("path")}  {item.get("summary", "")}'
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Queries
+
+
+def cmd_list(ctx, opts, _args):
+    """Prints the items, filtered."""
+    state = load_state(ctx)
+    statuses = None
+    if opts.get('--status'):
+        statuses = [s for s in opts['--status'].split(',') if s]
+        unknown = [s for s in statuses if s not in ALL_STATUSES]
+        if unknown or not statuses:
+            raise Usage(f'unknown status {", ".join(unknown) or "(none)"}: one of {", ".join(ALL_STATUSES)}')
+    kind = opts.get('--kind')
+    if kind is not None and kind not in KINDS:
+        raise Usage(f'unknown kind {kind!r}: request or plan')
+    archive = '--archive' in opts or any(s in ARCHIVE_STATUSES for s in statuses or ())
+    group = opts.get('--group')
+    group = ctx.aliases.get(group, group)
+    colls = COLLECTIONS if archive else ACTIVE.values()
+    found = [
+        item
+        for _c, item in entries(state, tuple(colls))
+        if (statuses is None or item.get('status') in statuses)
+        and (kind is None or item.get('kind') == kind)
+        and (group is None or ctx.group(item) == group)
+    ]
+    found.sort(key=lambda i: (str(i.get('kind')), str(i.get('name'))))
+    if '--json' in opts:
+        print(json.dumps([ordered(i) for i in found], indent=2, ensure_ascii=False))
+    elif not found:
+        print(no_index(ctx, state) or 'items: none')
+    else:
+        print('\n'.join(line(i) for i in found))
+    return EXIT_OK
+
+
+def cmd_show(ctx, opts, args):
+    """Prints the fields of an item, where its repositories hold it (a request with repos), then its file."""
+    state = load_state(ctx)
+    _kind, _name, hits = resolve(state, args[0])
+    if len(hits) > 1:
+        print(f'note: {label(hits[0][1])} is in {len(hits)} entries: run check', file=sys.stderr)
+    item = hits[0][1]
+    path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
+    text = read_text(ctx.absolute(path)) if path else None
+    branch = {source: target for target, source in PROMOTION.items()}.get(item.get('status'))
+    states = repo_states(ctx.parent, item, branch, own=ctx.own_repo()) if item.get('kind') == 'request' else []
+    if '--json' in opts:
+        print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
+    else:
+        for key, value in ordered(item).items():
+            shown_value = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+            print(f'{key}: {shown_value}')
+        for repo in states:
+            tag = f'tag {repo["tag"]}' if repo['tag'] else 'no tag yet'
+            print(f'repo: {repo["name"]} {str(repo["sha"])[:12]} {tag}')
+        missing = [f'{s["name"]} ({state_text(s["state"], branch)})' for s in states if s['state'] in HELD]
+        if missing:
+            print(f'missing: {", ".join(missing)}: it stays in {item.get("status")} until every one is in {branch}')
+        print('---')
+        sys.stdout.write(text if text is not None else f'(no file {path})\n')
+    return EXIT_OK if text is not None else EXIT_FAILED
+
+
+def cmd_find(ctx, opts, args):
+    """Prints the items whose name, summary and keywords hold every word; else searches their files."""
+    state = load_state(ctx)
+    words = [w.casefold() for w in args]
+    colls = COLLECTIONS if '--archive' in opts else tuple(ACTIVE.values())
+    scope = sorted((i for _c, i in entries(state, colls)), key=lambda i: (str(i.get('kind')), str(i.get('name'))))
+    if no_index(ctx, state):
+        print(no_index(ctx, state))
+        return EXIT_OK
+    hits = []
+    for item in scope:
+        keywords = item.get('keywords') if isinstance(item.get('keywords'), list) else []
+        text = ' '.join([str(item.get('name', '')), str(item.get('summary', ''))] + [str(k) for k in keywords])
+        if all(w in text.casefold() for w in words):
+            hits.append(item)
+    if hits:
+        print('\n'.join(line(i) for i in hits))
+        return EXIT_OK
+    print('no match in name, summary or keywords; searching the content of the indexed files')
+    found = False
+    for item in scope:
+        path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
+        content = read_text(ctx.absolute(path)) if path else None
+        if content is None or not all(w in content.casefold() for w in words):
+            continue
+        found = True
+        print(line(item))
+        for number, text in enumerate(content.splitlines(), 1):
+            if any(w in text.casefold() for w in words):
+                print(f'    {number}: {text.strip()}')
+                break
+    if not found:
+        print('no match in the content either')
+    return EXIT_OK
+
+
+def eligibility(state, item):
+    """What keeps a request from starting: [] when it is eligible."""
+    problems = []
+    if item.get('status') != 'to-do':
+        problems.append(f'status is {item.get("status")}, not to-do')
+    if item.get('ready') is not True:
+        problems.append('ready is not true')
+    requests = [i for _c, i in entries(state) if i.get('kind') == 'request']
+    for name in required_of(item):
+        other = next((i for i in requests if i.get('name') == name), None)
+        if other is None:
+            problems.append(f'required {name} not found')
+        elif other.get('status') not in SATISFIED:
+            problems.append(f'required {name} is {other.get("status")}')
+    mine = item.get('notWith') if isinstance(item.get('notWith'), list) else []
+    for other in requests:
+        if other.get('status') != 'doing' or other is item:
+            continue
+        theirs = other.get('notWith') if isinstance(other.get('notWith'), list) else []
+        if other.get('name') in mine or item.get('name') in theirs:
+            problems.append(f'notWith {other.get("name")}, which is doing')
+    return problems
+
+
+def order_group(items):
+    """The eligible requests of one group in the order of next."""
+
+    def tier(item):
+        """round ascending (none last), then priority (none: medium)."""
+        rnd = item.get('round')
+        has_round = isinstance(rnd, int) and not isinstance(rnd, bool)
+        return (0 if has_round else 1, rnd if has_round else 0, PRIORITY_RANK.get(item.get('priority'), 1))
+
+    out = []
+    for key in sorted({tier(i) for i in items}):
+        rest = sorted((i for i in items if tier(i) == key), key=lambda i: (str(i.get('created', '')), i['name']))
+        names = {i['name'] for i in rest}
+        placed = set()
+        while rest:
+            for item in rest:
+                afters = item.get('after') if isinstance(item.get('after'), list) else []
+                before = {
+                    a.get('name') for a in afters if isinstance(a, dict) and a.get('order', 'suggested') == 'suggested'
+                }
+                if not (before & names) - placed:
+                    break
+            else:
+                item = rest[0]  # a cycle of suggested afters: the created order breaks it
+            rest.remove(item)
+            placed.add(item['name'])
+            out.append(item)
+    return out
+
+
+def cmd_next(ctx, opts, args):
+    """Prints the next request of each group, of one group, or every eligible one in order."""
+    state = load_state(ctx)
+    todo = [i for _c, i in entries(state, ('requests',)) if i.get('kind') == 'request' and i.get('status') == 'to-do']
+    groups = {}
+    for item in todo:
+        groups.setdefault(ctx.group(item), [])
+        if isinstance(item.get('name'), str) and not eligibility(state, item):
+            groups[ctx.group(item)].append(item)
+    if args:
+        wanted = ctx.aliases.get(args[0], args[0])
+        groups = {wanted: groups.get(wanted, [])}
+    result = []
+    for group in sorted(groups):
+        ordered_items = order_group(groups[group])
+        result.append((group, ordered_items if '--all' in opts else ordered_items[:1]))
+    if '--json' in opts:
+        print(json.dumps([{'group': g, 'items': [ordered(i) for i in its]} for g, its in result], indent=2,
+                         ensure_ascii=False))  # fmt: skip
+        return EXIT_OK
+    if no_index(ctx, state):
+        print(no_index(ctx, state))
+        return EXIT_OK
+    if not result:
+        print('next: none (no request in to-do)')
+    for group, its in result:
+        if not its:
+            print(f'{group}  none')
+        for item in its:
+            print(f'{group}  {line(item)}')
+    return EXIT_OK
+
+
+def history_line(event):
+    """One line of a history entry."""
+    if not isinstance(event, dict):
+        return json.dumps(event, ensure_ascii=False)
+    step = f' {event["step"]}' if 'step' in event else ''
+    source = event.get('from')
+    return (
+        f'{event.get("at")}  {event.get("event")}{step}  {source if source is not None else "-"} -> {event.get("to")}'
+    )
+
+
+def git(args, cwd):
+    """The output of a read-only git command, or None when it fails."""
+    try:
+        done = subprocess.run(
+            ['git', '-C', cwd, *args],
+            capture_output=True,
+            check=False,
+            env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+        )
+    except OSError:
+        return None
+    return done.stdout.decode('utf-8', 'replace') if done.returncode == 0 else None
+
+
+def git_commits(ctx, kind, name, history):
+    """{position in history: "<short sha> <date>"} of the commit that first held each entry in an index of the data
+    root; None outside a git work tree."""
+    top = git(['rev-parse', '--show-toplevel'], ctx.root)
+    if top is None:
+        return None
+    top = os.path.realpath(top.strip())
+    rels = [os.path.relpath(os.path.realpath(ctx.index_file(c)), top).replace(os.sep, '/') for c in COLLECTIONS]
+    log = git(['log', '--reverse', '--format=%H %h %ad', '--date=short', '--', *rels], top) or ''
+    wanted = {pos: json.dumps(h, sort_keys=True) for pos, h in enumerate(history)}
+    found = {}
+    for record in log.splitlines():
+        sha, short, date = record.split(' ', 2)
+        for rel in rels:
+            blob = git(['cat-file', 'blob', f'{sha}:{rel}'], top)
+            try:
+                data = json.loads(blob) if blob is not None else None
+            except ValueError:
+                continue
+            items = data.get('items') if isinstance(data, dict) and isinstance(data.get('items'), list) else []
+            for item in items:
+                if isinstance(item, dict) and item.get('kind') == kind and item.get('name') == name:
+                    held = {json.dumps(h, sort_keys=True) for h in item.get('history') or [] if isinstance(h, dict)}
+                    for pos, key in wanted.items():
+                        if pos not in found and key in held:
+                            found[pos] = f'{short} {date}'
+    return found
+
+
+def cmd_history(ctx, opts, args):
+    """Prints the history of an item, with the commit of each entry with --git."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0])
+    history = hits[0][1].get('history') if isinstance(hits[0][1].get('history'), list) else []
+    commits = git_commits(ctx, kind, name, history) if '--git' in opts else {}
+    if commits is None:
+        print(f'git: {ctx.top}/ is not in a git work tree')
+        commits = {}
+    for pos, event in enumerate(history):
+        suffix = ''
+        if '--git' in opts:
+            suffix = f'  {commits.get(pos, "(not committed)")}'
+        print(history_line(event) + suffix)
+    if not history:
+        print('history: none')
+    return EXIT_OK
+
+
+def cmd_check(ctx, _opts, _args):
+    """Prints the failures of the invariants, or OK."""
+    fails = check_state(ctx, load_state(ctx, strict=False), scan_files(ctx))
+    if fails:
+        print('\n'.join(fail_lines(fails)))
+        return EXIT_FAILED
+    print('OK')
+    return EXIT_OK
+
+
+def parse_at(text):
+    """The datetime of a history at (YYYY-MM-DDTHH:MM:SSZ), or None."""
+    try:
+        return datetime.datetime.strptime(str(text), '%Y-%m-%dT%H:%M:%SZ')
+    except ValueError:
+        return None
+
+
+def step_times(history, step_id):
+    """(start, end) datetimes of a step from its history: its last start (to doing) and the done after it."""
+    start = end = None
+    for event in history:
+        if not isinstance(event, dict) or event.get('event') != 'step' or event.get('step') != step_id:
+            continue
+        if event.get('to') == 'doing':
+            start, end = parse_at(event.get('at')), None
+        elif event.get('to') == 'done':
+            end = parse_at(event.get('at'))
+    return start, end
+
+
+def duration(seconds):
+    """A duration in whole minutes: 45m, 2h05m."""
+    minutes = int(seconds) // 60
+    return f'{minutes // 60}h{minutes % 60:02d}m' if minutes >= 60 else f'{minutes}m'
+
+
+def progress_of(ctx, item):
+    """The progress of a request from its steps and history: units by effort, time running and the forecast."""
+    history = item.get('history') if isinstance(item.get('history'), list) else []
+    steps = [s for s in item.get('steps') or [] if isinstance(s, dict)]
+    now = parse_at(ctx.now)
+    rows, total, done, basis_units, basis_seconds, running = [], 0, 0, 0, 0, 0
+    current = None
+    for step in steps:
+        units = EFFORT_WEIGHT.get(step.get('effort'), EFFORT_WEIGHT['medium'])
+        total += units
+        start, end = step_times(history, step.get('id'))
+        seconds = None
+        if step.get('status') == 'done':
+            done += units
+            if start and end and end >= start:
+                seconds = (end - start).total_seconds()
+                basis_units += units
+                basis_seconds += seconds
+                running += seconds
+        elif step.get('status') == 'doing':
+            current = current or step.get('id')
+            if start and now >= start:
+                seconds = (now - start).total_seconds()
+                running += seconds
+        rows.append({**{k: step.get(k) for k in STEP_ORDER}, 'units': units, 'seconds': seconds})
+    if current is None:
+        current = next((s.get('id') for s in steps if s.get('status') != 'done'), None)
+    left = total - done
+    forecast = basis_seconds / basis_units * left if basis_units else None
+    return {
+        'item': label(item),
+        'status': item.get('status'),
+        'path': item.get('path'),
+        'steps': rows,
+        'current': current,
+        'doneUnits': done,
+        'totalUnits': total,
+        'percent': done * 100 // total if total else None,
+        'runningSeconds': running,
+        'basisUnits': basis_units,
+        'forecastSeconds': forecast,
+    }
+
+
+def cmd_progress(ctx, opts, args):
+    """Prints the steps of a request, the effort done, the time running and the forecast."""
+    state = load_state(ctx)
+    _kind, _name, hits = resolve(state, args[0], kind='request')
+    data = progress_of(ctx, hits[0][1])
+    if '--json' in opts:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    print(f'{data["item"]}  {data["status"]}  {data["path"]}')
+    if not data['steps']:
+        print('steps: none in the index')
+    for row in data['steps']:
+        time = ''
+        if row['seconds'] is not None:
+            time = f'  {duration(row["seconds"])}{" so far" if row["status"] == "doing" else ""}'
+        print(f'{row["id"]}  {row["status"]}  {row["effort"]}  {row["model"]}{time}')
+    print(f'current: {data["current"] or "none (every step done)"}')
+    if data['totalUnits']:
+        weights = ', '.join(f'{effort} {units}' for effort, units in EFFORT_WEIGHT.items())
+        print(f'done: {data["doneUnits"]} of {data["totalUnits"]} effort units, {data["percent"]}% (weights {weights})')
+    print(f'running: {duration(data["runningSeconds"])} (the steps done, plus the current one since its start)')
+    left = data['totalUnits'] - data['doneUnits']
+    if data['steps'] and not left:
+        print('forecast: nothing left')
+    elif data['forecastSeconds'] is None:
+        print('forecast: no basis yet (no step done with its start and end in history)')
+    else:
+        per_unit = duration(data['forecastSeconds'] / left)
+        print(f'forecast: {duration(data["forecastSeconds"])} for the {left} units left ({per_unit} per unit, from '
+              f'the {data["basisUnits"]} units done)')  # fmt: skip
+    return EXIT_OK
+
+
+def cmd_eligible(ctx, _opts, args):
+    """Says whether a request in to-do may start now: what refuses it, and the suggested order it leaves."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0], kind='request')
+    hit = active_hit(kind, name, hits)
+    if hit is None:
+        raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive')
+    item = hit[1]
+    problems = eligibility(state, item)
+    requests = {i.get('name'): i for _c, i in entries(state) if i.get('kind') == 'request'}
+    afters = item.get('after') if isinstance(item.get('after'), list) else []
+    for after in afters:
+        if not isinstance(after, dict) or after.get('order', 'suggested') != 'suggested':
+            continue
+        other = requests.get(after.get('name'))
+        if other is not None and other.get('status') not in SATISFIED:
+            print(f'warning: suggested {after.get("name")} is {other.get("status")}: {name} runs out of that order')
+    if problems:
+        print(f'not eligible: {kind}:{name}: {"; ".join(problems)}')
+        return EXIT_FAILED
+    print(f'eligible: {kind}:{name}')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The promotions: where the code of a request is, read from git (repos), never stored
+
+
+def repo_location(workspace, name, own=None):
+    """The folder of a repository of repos: the one holding the data root when own, (name, folder), names it; else
+    below the workspace, projects/<name> (a repository of the git flow), else <name> itself (custom, custom/pocs/<x>,
+    custom/tools/<x>); None when neither holds a .git, or for a name that leaves the workspace."""
+    if own is not None and name == own[0]:
+        return own[1]
+    parts = name.split('/') if isinstance(name, str) else []
+    if not parts or any(p in ('', '.', '..') for p in parts):
+        return None
+    for rel in (('projects', *parts), tuple(parts)):
+        path = os.path.join(workspace, *rel)
+        if os.path.lexists(os.path.join(path, '.git')):
+            return path
+    return None
+
+
+def branch_tips(path, branch):
+    """The commits of a branch of a repository: its remote-tracking origin/<branch> and its local <branch>, each that
+    exists."""
+    tips = []
+    for ref in (f'refs/remotes/origin/{branch}', f'refs/heads/{branch}'):
+        out = git(['rev-parse', '-q', '--verify', f'{ref}^{{commit}}'], path)
+        if out and out.strip() not in tips:
+            tips.append(out.strip())
+    return tips
+
+
+def oldest_tag(path, sha):
+    """The oldest version tag holding a commit: the one fewest commits after it (then the name), among the tags that
+    look like versions (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N); None when no tag holds it yet."""
+    out = git(['for-each-ref', '--contains', sha, '--format=%(refname:short)', 'refs/tags'], path) or ''
+    found = []
+    for tag in out.split():
+        if not VERSION_TAG_RE.fullmatch(tag):
+            continue
+        count = git(['rev-list', '--count', f'{sha}..refs/tags/{tag}^{{commit}}'], path)
+        if count is not None and count.strip().isdigit():
+            found.append((int(count), tag))
+    return min(found)[1] if found else None
+
+
+def repo_states(workspace, item, branch=None, at=None, own=None):
+    """Per entry of an item's repos: {name, sha, tag, state}. tag: the oldest version tag holding its sha (None: no
+    tag yet). state, with a branch: in (the sha is an ancestor of that branch of its repository, origin/<branch> or
+    the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
+    no developer or no qa: outside the git flow, never promoted) or not found (no such repository, or no such
+    commit in it); None with no branch. own: (name, folder) of the repository holding the data root (--self-repo)."""
+    states = []
+    for repo in item.get('repos') or []:
+        if not isinstance(repo, dict):
+            continue
+        name, sha = repo.get('name'), repo.get('sha')
+        path = repo_location(workspace, name, own)
+        known = path is not None and git(['cat-file', '-e', f'{sha}^{{commit}}'], path) is not None
+        state = None
+        if branch is not None:
+            if not known:
+                state = 'not found'
+            elif not (branch_tips(path, 'developer') and branch_tips(path, 'qa')):
+                state = 'outside'
+            else:
+                tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
+                inside = any(git(['merge-base', '--is-ancestor', sha, tip], path) is not None for tip in tips)
+                state = 'in' if inside else 'missing'
+        states.append({'name': name, 'sha': sha, 'tag': oldest_tag(path, sha) if known else None, 'state': state})
+    return states
+
+
+def reach_of(states):
+    """True when the states let a request move: at least one repository of the git flow holds it, and every one."""
+    flow = [s for s in states if s['state'] != 'outside']
+    return bool(flow) and all(s['state'] == 'in' for s in flow)
+
+
+def state_text(state, branch):
+    """The words of a state of a repository that keeps a request back."""
+    return {'missing': f'not in {branch} yet', 'not found': 'no such repository or commit here'}.get(state, state)
+
+
+def cmd_reached(ctx, opts, args):
+    """Prints, per request in the status before a promotion (dev for qa, qa for main), whether every repository of
+    its repos holds its sha in the branch of the promotion."""
+    target = args[0]
+    if target not in PROMOTION:
+        raise Usage(f'reached qa or reached main, not {target!r}')
+    source = PROMOTION[target]
+    workspace = os.path.abspath(opts.get('--workspace', ctx.parent))
+    if not os.path.isdir(workspace):
+        raise Usage(f'--workspace {workspace}: not a folder')
+    at, own = {}, ctx.own_repo()
+    for pair in [p for p in opts.get('--at', '').split(',') if p]:
+        repo, sep, rev = pair.partition('=')
+        if not sep or not repo or not rev:
+            raise Usage(f'--at needs <repo>=<revision>[,...], got {pair!r}')
+        at[repo] = rev
+    state = load_state(ctx)
+    rows = []
+    for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
+        if item.get('kind') != 'request' or item.get('status') != source:
+            continue
+        states = repo_states(workspace, item, target, at, own)
+        rows.append({'name': item.get('name'), 'reached': reach_of(states), 'repos': states})
+    if '--json' in opts:
+        print(json.dumps(rows, indent=2, ensure_ascii=False))
+        return EXIT_OK
+    for row in rows:
+        label_ = f'request:{row["name"]}'
+        held = [f'{s["name"]} ({state_text(s["state"], target)})' for s in row['repos'] if s['state'] in HELD]
+        if row['reached']:
+            print(f'{label_}  reached {target}')
+        elif not row['repos']:
+            print(f'{label_}  stays: no repos recorded')
+        elif held:
+            print(f'{label_}  stays: {", ".join(held)}')
+        else:
+            print(f'{label_}  stays: every repository is outside the git flow')
+    if not rows:
+        print(no_index(ctx, state) or f'requests in {source}: none')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Writes
+
+
+def status_event(ctx, source, target):
+    """A history entry of a status change."""
+    return {'at': ctx.now, 'event': 'status', 'from': source, 'to': target}
+
+
+def moved_entry(ctx, item, target):
+    """A copy of an entry moved to the target status: status, path, since and one history entry."""
+    new = copy.deepcopy(item)
+    history = new.get('history') if isinstance(new.get('history'), list) else []
+    new['history'] = history + [status_event(ctx, item.get('status'), target)]
+    new['status'] = target
+    new['path'] = expected_path(ctx, item['kind'], item['name'], target)
+    new['since'] = ctx.today
+    return new
+
+
+def active_hit(kind, name, hits):
+    """The one entry of an item in its active collection, or None; two are refused."""
+    active = [(c, i) for c, i in hits if c != 'archive']
+    if len(active) > 1:
+        raise Refused(f'{kind}:{name} has {len(active)} entries: run check')
+    return active[0] if active else None
+
+
+def cmd_add(ctx, opts, args):
+    """Adds an item in its first status."""
+    kind = args[0]
+    if kind not in KINDS:
+        raise Usage(f'unknown kind {kind!r}: request or plan')
+    given, name = parse_name(args[1])
+    if given and given != kind:
+        raise Usage(f'{args[1]}: a {kind} is expected here')
+    fields = {}
+    for field, value in parse_pairs(args[2:]):
+        if field not in SETTABLE[kind]:
+            raise Usage(f'unknown field {field} for a {kind}: one of {", ".join(SETTABLE[kind])}')
+        if value is not None:
+            fields[field] = value
+    state = load_state(ctx)
+    files = scan_files(ctx)
+    status = INITIAL[kind]
+    target = expected_path(ctx, kind, name, status)
+    refuse_links(ctx, target)
+    source = None
+    if '--file' in opts:
+        source = given_file(ctx, opts['--file'])
+        if source == target:
+            source = None
+    has_source = source is not None and os.path.isfile(ctx.absolute(source))
+    if has_source and source not in files:
+        files = {**files, source: ctx.absolute(source)}
+    existing = [(c, i) for c, i in entries(state) if i.get('kind') == kind and i.get('name') == name]
+    if existing:
+        item = existing[0][1]
+        same = item.get('status') == status and all(same_json(item.get(f), v) for f, v in fields.items())
+        if not same:
+            raise Refused(f'{kind}:{name} exists already ({item.get("status")}, {item.get("path")}): set changes it')
+        if target in files and not has_source:
+            print(f'already: {kind}:{name} {status} {target}')
+            return EXIT_OK
+        if not has_source or target in files:
+            raise Refused(f'{kind}:{name} is indexed but neither {target} nor --file holds its file alone')
+        commit(ctx, state, files, {}, [(source, target)])
+        print(f'completed: {kind}:{name} {status} {target}')
+        return EXIT_OK
+    moves = []
+    if source is not None:
+        if not has_source:
+            raise Refused(f'no file {source}')
+        if target in files:
+            raise Refused(f'{target} exists already')
+        moves = [(source, target)]
+    elif target not in files:
+        raise Refused(f'no file {target}: write it there, or give --file <path>')
+    item = {'kind': kind, 'name': name, 'path': target, 'status': status, **fields, 'created': ctx.today,
+            'since': ctx.today, 'history': [status_event(ctx, None, status)]}  # fmt: skip
+    coll = ACTIVE[kind]
+    commit(ctx, state, files, {coll: items_of(state[coll]) + [item]}, moves, [target])
+    print(f'added: {kind}:{name} {status} {target}')
+    return EXIT_OK
+
+
+def given_file(ctx, text):
+    """The --file of add as a path relative to the folder above the data root: a regular *.md file inside the data
+    root, or an item file of a status folder."""
+    path = os.path.abspath(text)
+    real_root = os.path.realpath(ctx.root)
+    real = os.path.realpath(path)
+    if os.path.islink(path) or not real.startswith(real_root + os.sep):
+        raise Refused(f'--file {text}: not a file inside {ctx.top}/')
+    probe = path
+    while os.path.dirname(probe) != probe:
+        parent = os.path.realpath(os.path.dirname(probe))
+        if parent != real_root and not parent.startswith(real_root + os.sep):
+            break
+        if os.path.islink(probe):
+            raise Refused(f'--file {text}: {shown(ctx, probe)} is a symbolic link: the index never follows one; '
+                          'nothing written')  # fmt: skip
+        probe = os.path.dirname(probe)
+    if not real.endswith('.md'):
+        raise Refused(f'--file {text}: not a .md file')
+    rel = f'{ctx.top}/' + os.path.relpath(real, real_root).replace(os.sep, '/')
+    if os.path.exists(path) and not os.path.isfile(path):
+        raise Refused(f'--file {text}: not a regular file')
+    return rel
+
+
+def cmd_set(ctx, opts, args):
+    """Changes fields of an item, or the status and effort of one of its steps."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0])
+    if len(hits) > 1:
+        raise Refused(f'{kind}:{name} has {len(hits)} entries: run the drop or archive that was interrupted again')
+    coll, item = hits[0]
+    pairs = parse_pairs(args[1:])
+    new = copy.deepcopy(item)
+    changed = []
+    if '--step' in opts:
+        step_id = opts['--step']
+        if kind != 'request' or coll == 'archive':
+            raise Refused(f'{kind}:{name}: only a request of the collection has steps to set')
+        steps = new.get('steps') if isinstance(new.get('steps'), list) else []
+        step = next((s for s in steps if isinstance(s, dict) and s.get('id') == step_id), None)
+        if step is None:
+            raise Usage(f'{kind}:{name} has no step {step_id}')
+        for field, value in pairs:
+            if field not in STEP_SETTABLE:
+                raise Usage(f'--step sets status and effort only, not {field}')
+            if not same_json(step.get(field), value):
+                new['history'] = list(new.get('history') or []) + [
+                    {
+                        'at': ctx.now,
+                        'event': STEP_SETTABLE[field],
+                        'from': step.get(field),
+                        'to': value,
+                        'step': step_id,
+                    }  # fmt: skip
+                ]
+                step[field] = value
+                changed.append(f'{step_id} {field}')
+    else:
+        allowed = ARCHIVE_SETTABLE if coll == 'archive' else SETTABLE[kind]
+        for field, value in pairs:
+            if field in MOVED:
+                raise Refused(f'{field} changes only by move, drop or archive')
+            if field in FIXED:
+                raise Refused(f'{field} never changes')
+            if field not in allowed:
+                raise Usage(f'unknown field {field} here: one of {", ".join(allowed)}')
+            if field == 'by' and isinstance(value, str):
+                value = resolve(state, value, kind=kind)[1]
+            if value is None:
+                new.pop(field, None)
+            else:
+                new[field] = value
+            changed.append(field)
+    changes = {coll: replaced(items_of(state[coll]), item, new)}
+    refs = []
+    by = new.get('by') if coll == 'archive' and new.get('status') == 'dropped' and kind == 'request' else None
+    if isinstance(by, str) and by != name:
+        refs = [(r, f) for r, f in references_to(state, kind, name) if f in ('after', 'notWith')]
+        if refs:
+            changes['requests'] = [
+                rewritten(i, name, by) if any(i is r for r, _f in refs) else i for i in items_of(state['requests'])
+            ]
+    if new == item and not refs:
+        print(f'already: {kind}:{name} has those values')
+        return EXIT_OK
+    files = scan_files(ctx)
+    commit(ctx, state, files, changes)
+    print(f'set: {kind}:{name} {", ".join(changed)}')
+    for ref, field in refs:
+        print(f'referenced by: {label(ref)} ({field}), now {by}')
+    return EXIT_OK
+
+
+def leftover(ctx, files, kind, name, target):
+    """The one file of an item in another status folder of its collection, or None."""
+    paths = [expected_path(ctx, kind, name, s) for s in STATUSES[kind] if s != target]
+    found = [p for p in paths if p in files]
+    return found[0] if len(found) == 1 else None
+
+
+def cmd_move(ctx, opts, args):
+    """Moves an item to another status of its collection."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0])
+    target = args[1]
+    if target in ARCHIVE_STATUSES:
+        raise Refused(f'{target}: use {"drop" if target == "dropped" else "archive"}')
+    if target not in STATUSES[kind]:
+        raise Usage(f'unknown status {target!r} for a {kind}: one of {", ".join(STATUSES[kind])}')
+    if '--request' in opts and not (kind == 'plan' and target == 'promoted'):
+        raise Usage('--request goes only with a plan to promoted')
+    hit = active_hit(kind, name, hits)
+    if hit is None:
+        raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive: it does not move')
+    coll, item = hit
+    files = scan_files(ctx)
+    current = item.get('status')
+    target_path = expected_path(ctx, kind, name, target)
+    if current == target:
+        if target_path in files:
+            print(f'already: {kind}:{name} {target} {target_path}')
+            return EXIT_OK
+        source = leftover(ctx, files, kind, name, target)
+        if source is None:
+            raise Refused(f'{kind}:{name} is {target}, but no file {target_path} nor one other file to move there')
+        commit(ctx, state, files, {}, [(source, target_path)])
+        print(f'completed: {kind}:{name} file moved to {target_path}')
+        return EXIT_OK
+    allowed = TRANSITIONS[kind].get(current, ())
+    if target not in allowed:
+        raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
+    new = moved_entry(ctx, item, target)
+    if kind == 'plan' and target == 'promoted':
+        if '--request' not in opts:
+            raise Usage('a plan goes to promoted with --request <request>')
+        new['request'] = resolve(state, opts['--request'], kind='request')[1]
+    if kind == 'request' and current == 'to-do' and target == 'doing':
+        problems = eligibility(state, item)
+        if problems:
+            raise Refused(f'{kind}:{name} cannot start: {"; ".join(problems)}')
+    source = expected_path(ctx, kind, name, current)
+    refuse_links(ctx, source, target_path)
+    if source in files and target_path in files:
+        raise Refused(f'both {source} and {target_path} exist')
+    if source not in files and target_path not in files:
+        raise Refused(f'no file {source}')
+    moves = [(source, target_path)] if source in files else []
+    commit(ctx, state, files, {coll: replaced(items_of(state[coll]), item, new)}, moves, [source, target_path])
+    print(f'moved: {kind}:{name} {current} -> {target} {target_path}')
+    return EXIT_OK
+
+
+def references_to(state, kind, name):
+    """[(entry, field)] of the active entries that reference an item."""
+    refs = []
+    for _c, item in entries(state, tuple(ACTIVE.values())):
+        if item.get('name') == name and item.get('kind') == kind:
+            continue
+        if kind == 'request' and item.get('kind') == 'request':
+            if name in [a.get('name') for a in item.get('after') or [] if isinstance(a, dict)]:
+                refs.append((item, 'after'))
+            if name in (item.get('notWith') or []):
+                refs.append((item, 'notWith'))
+        if kind == 'plan' and item.get('kind') == 'request' and item.get('plan') == name:
+            refs.append((item, 'plan'))
+        if kind == 'request' and item.get('kind') == 'plan' and item.get('request') == name:
+            refs.append((item, 'request'))
+    return refs
+
+
+def rewritten(item, old, by):
+    """A copy of a request with its after and notWith references to old moved to by (never to itself, never twice:
+    a required one wins)."""
+    new = copy.deepcopy(item)
+    if isinstance(new.get('after'), list):
+        afters = []
+        for after in new['after']:
+            if isinstance(after, dict) and after.get('name') == old:
+                after = {**after, 'name': by}
+            if isinstance(after, dict) and after.get('name') == new.get('name'):
+                continue
+            twin = next((a for a in afters if isinstance(a, dict) and a.get('name') == after.get('name')), None)
+            if twin is None:
+                afters.append(after)
+            elif after.get('order') == 'required':
+                twin['order'] = 'required'
+        new['after'] = afters
+    if isinstance(new.get('notWith'), list):
+        others = []
+        for other in new['notWith']:
+            other = by if other == old else other
+            if other != new.get('name') and other not in others:
+                others.append(other)
+        new['notWith'] = others
+    return new
+
+
+def cmd_drop(ctx, opts, args):
+    """Drops a request in to-do or a plan in planning into archive/dropped/."""
+    state = load_state(ctx)
+    kind, name, hits = resolve(state, args[0])
+    files = scan_files(ctx)
+    target = expected_path(ctx, kind, name, 'dropped')
+    archived = next((i for c, i in hits if c == 'archive'), None)
+    hit = active_hit(kind, name, hits)
+    if archived is not None:
+        if archived.get('status') != 'dropped':
+            raise Refused(f'{kind}:{name} is {archived.get("status")} in the archive')
+        changes, moves = {}, []
+        if hit is not None:
+            changes[hit[0]] = replaced(items_of(state[hit[0]]), hit[1], None)
+        if target not in files:
+            events = [h for h in archived.get('history') or [] if isinstance(h, dict) and h.get('event') == 'status']
+            source = expected_path(ctx, kind, name, events[-1].get('from')) if events else None
+            if source in files:
+                moves.append((source, target))
+        if not changes and not moves:
+            print(f'already: {kind}:{name} dropped {target}')
+            return EXIT_OK
+        commit(ctx, state, files, changes, moves)
+        print(f'completed: {kind}:{name} dropped {target}')
+        return EXIT_OK
+    coll, item = hit
+    status = item.get('status')
+    if 'dropped' not in TRANSITIONS[kind].get(status, ()):
+        raise Refused(f'{kind}:{name} is {status}: only a request in to-do or a plan in planning is dropped')
+    by = None
+    if '--by' in opts:
+        by = resolve(state, opts['--by'], kind=kind)[1]
+        if by == name:
+            raise Usage('--by names another item')
+    refs = references_to(state, kind, name)
+    new = moved_entry(ctx, item, 'dropped')
+    if '--reason' in opts:
+        new['reason'] = opts['--reason']
+    if by is not None:
+        new['by'] = by
+    active = replaced(items_of(state[coll]), item, None)
+    changes = {'archive': items_of(state['archive']) + [new], coll: active}
+    if by is not None and kind == 'request':
+        changes[coll] = [
+            rewritten(i, name, by) if any(i is r for r, f in refs if f in ('after', 'notWith')) else i for i in active
+        ]
+    source = expected_path(ctx, kind, name, status)
+    refuse_links(ctx, source, target)
+    if source in files and target in files:
+        raise Refused(f'both {source} and {target} exist')
+    if source not in files and target not in files:
+        raise Refused(f'no file {source}')
+    moves = [(source, target)] if source in files else []
+    commit(ctx, state, files, changes, moves, [source, target])
+    print(f'dropped: {kind}:{name} {status} -> dropped {target}')
+    for ref, field in refs:
+        moved = by is not None and field in ('after', 'notWith')
+        print(f'referenced by: {label(ref)} ({field}){f", now {by}" if moved else ""}')
+    return EXIT_OK
+
+
+def days_since(ctx, date):
+    """Whole days from a YYYY-MM-DD date to today; None when it is not a date."""
+    try:
+        then = datetime.datetime.strptime(str(date), '%Y-%m-%d').date()
+    except ValueError:
+        return None
+    return (datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - then).days
+
+
+def cmd_archive(ctx, opts, _args):
+    """Archives the requests in main and the plans promoted for more than N days."""
+    if '--plans' in opts and '--requests' in opts:
+        raise Usage('--plans or --requests, not both')
+    days = DEFAULT_DAYS
+    if '--days' in opts:
+        if not re.fullmatch(r'[0-9]+', opts['--days']):
+            raise Usage(f'--days needs a whole number, got {opts["--days"]!r}')
+        days = int(opts['--days'])
+    kinds = ('plan',) if '--plans' in opts else ('request',) if '--requests' in opts else KINDS
+    state = load_state(ctx)
+    files = scan_files(ctx)
+    archive = list(items_of(state['archive']))
+    changes, moves, done = {}, [], []
+    for kind in kinds:
+        coll, source_status = ACTIVE[kind], ARCHIVE_FROM[kind]
+        active = list(items_of(state[coll]))
+        archived = {a.get('name'): a for a in archive if a.get('kind') == kind and a.get('status') == 'archived'}
+        for item in list(active):
+            if item.get('kind') != kind or item.get('status') != source_status or not is_entry(item):
+                continue
+            if item['name'] in archived:  # interrupted: the archive written, its collection not
+                done.append(archived[item['name']])
+            else:
+                age = days_since(ctx, item.get('since'))
+                if age is None or age <= days:
+                    continue
+                new = moved_entry(ctx, item, 'archived')
+                archive.append(new)
+                done.append(new)
+            active.remove(item)
+            changes[coll] = active
+            changes['archive'] = archive
+        for item in archive:
+            if item.get('kind') != kind or item.get('status') != 'archived' or not is_entry(item):
+                continue
+            source = expected_path(ctx, kind, item['name'], source_status)
+            target = expected_path(ctx, kind, item['name'], 'archived')
+            if source in files and target not in files:  # interrupted: the indexes written, the file not moved
+                moves.append((source, target))
+                if not any(item is d for d in done):
+                    done.append(item)
+    if not done:
+        print('nothing to archive')
+        return EXIT_OK
+    paths = [expected_path(ctx, i['kind'], i['name'], s) for i in done for s in (ARCHIVE_FROM[i['kind']], 'archived')]
+    commit(ctx, state, files, changes, moves, paths)
+    for item in sorted(done, key=lambda i: (i['kind'], i['name'])):
+        print(f'archived: {label(item)} {item.get("path")}')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The shape of a commit
+
+ITEM_MODE = '100644'
+
+
+def git_raw(args, cwd):
+    """The bytes a read-only git command prints, or None when it fails."""
+    try:
+        done = subprocess.run(
+            ['git', '-C', cwd, *args],
+            capture_output=True,
+            check=False,
+            env={**os.environ, 'GIT_OPTIONAL_LOCKS': '0'},
+        )
+    except OSError:
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+def commit_changes(top, parent, sha):
+    """{path: (old mode, new mode, old blob, new blob)} of every path a commit changes against its parent, renames
+    seen as a deletion and an addition (an absent side: mode 000000)."""
+    raw = git_raw(['diff-tree', '-r', '-z', '--no-renames', '--raw', parent, sha], top)
+    if raw is None:
+        raise Refused(f'git cannot read the changes of {sha[:12]}')
+    fields = raw.decode('utf-8', 'surrogateescape').split('\0')
+    changes = {}
+    for pos in range(0, len(fields) - 1, 2):
+        old_mode, new_mode, old_blob, new_blob, _status = fields[pos].lstrip(':').split(' ')
+        changes[fields[pos + 1]] = (old_mode, new_mode, old_blob, new_blob)
+    return changes
+
+
+def tree_records(top, rev, prefix):
+    """({(kind, name): (collection, entry)}, {collection: the index without its items}, [failures]) of the indexes of
+    the data root at a commit (prefix: the data root's path in the repository, with its final /)."""
+    records, docs, fails = {}, {}, []
+    for coll in COLLECTIONS:
+        rel = f'{prefix}{coll}/{INDEX}'
+        blob = git_raw(['cat-file', 'blob', f'{rev}:{rel}'], top)
+        if blob is None:
+            docs[coll] = None
+            continue
+        try:
+            data = json.loads(blob.decode('utf-8'))
+        except (ValueError, UnicodeDecodeError) as error:
+            fails.append(f'{rel} at {rev[:12]}: not valid JSON ({error})')
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get('items'), list):
+            fails.append(f'{rel} at {rev[:12]}: not an index')
+            continue
+        docs[coll] = {k: v for k, v in data.items() if k != 'items'}
+        for item in data['items']:
+            if not is_named(item):
+                fails.append(f'{rel} at {rev[:12]}: an item with no kind and name')
+                continue
+            key = (item['kind'], item['name'])
+            if key in records:
+                fails.append(f'{rel} at {rev[:12]}: {label(item)} is there twice')
+            records[key] = (coll, item)
+    return records, docs, fails
+
+
+def is_named(item):
+    """True when an entry is an object with a text kind and name."""
+    return isinstance(item, dict) and isinstance(item.get('kind'), str) and isinstance(item.get('name'), str)
+
+
+def appended(history, before, event):
+    """True when a history is the one before plus one entry at its end: the event given and an at of the clock's
+    form, nothing else."""
+    if not isinstance(history, list) or not isinstance(before, list) or len(history) != len(before) + 1:
+        return False
+    last = history[-1]
+    if not isinstance(last, dict) or not NOW_RE.fullmatch(str(last.get('at'))):
+        return False
+    return same_json(history[:-1], before) and same_json(last, {'at': last['at'], **event})
+
+
+def shape_key(spec, old, new):
+    """The (kind, name) a name of shape names among the entries of the two sides; unknown or ambiguous: usage."""
+    given, name = parse_name(spec)
+    keys = sorted({k for k in (*old, *new) if k[0] in KINDS and k[1] == name and given in (None, k[0])})
+    if not keys:
+        raise Usage(f'shape: no entry {spec} in the commit or its parent')
+    if len(keys) > 1:
+        raise Usage(f'{name} is both a plan and a request: say plan:{name} or request:{name}')
+    return keys[0]
+
+
+def item_file(ctx, prefix, path):
+    """The repository path of an entry's path (relative to the folder above the data root), or None for a path
+    outside the data root."""
+    if not isinstance(path, str) or not path.startswith(f'{ctx.top}/'):
+        return None
+    return prefix + path[len(ctx.top) + 1 :]
+
+
+def shape_item(ctx, prefix, key, old, new, changes, opts):
+    """The failures of one item of the operation: its entry and its file. Returns (failures, its repository paths)."""
+    who = f'{key[0]}:{key[1]}'
+    if '--add' in opts:
+        if old is not None:
+            return [f'{who}: already in the indexes of the parent, not an addition'], set()
+        if new is None:
+            return [f'{who}: no entry in the commit'], set()
+        _coll, entry = new
+        fails = []
+        status = INITIAL[key[0]]
+        if entry.get('status') != status:
+            fails.append(f'{who}: an addition is {status}, not {entry.get("status")}')
+        if not appended(entry.get('history'), [], {'event': 'status', 'from': None, 'to': status}):
+            fails.append(f'{who}: the history of an addition is its creation alone')
+        path = item_file(ctx, prefix, entry.get('path'))
+        if path is None or entry.get('path') != expected_path(ctx, key[0], key[1], status):
+            fails.append(f'{who}: path {entry.get("path")} is not the folder of {status}')
+            return fails, set()
+        change = changes.get(path)
+        if change is None or change[0] != '000000' or change[1] != ITEM_MODE:
+            fails.append(f'{who}: its file {path} is not added, as a regular file, by the commit')
+        return fails, {path}
+    if old is None:
+        return [f'{who}: no entry in the parent: an addition is shape --add'], set()
+    if new is None:
+        return [f'{who}: its entry left the indexes'], set()
+    (old_coll, before), (new_coll, after) = old, new
+    fails = []
+    extra = set(opts.get('--set', '').split(',')) - {''}
+    archived = old_coll == new_coll == 'archive'
+    for field in sorted(set(before) | set(after)):
+        if field in MOVED or (field in extra and (field not in ARCHIVE_SETTABLE or archived)):
+            continue
+        if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+            was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
+            fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of this operation')
+    source, target = before.get('status'), after.get('status')
+    old_path, new_path = item_file(ctx, prefix, before.get('path')), item_file(ctx, prefix, after.get('path'))
+    if source == target:
+        for field in MOVED:
+            if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+                fails.append(f'{who}: {field} changed with no status change')
+        if '--to' in opts and target != opts['--to']:
+            fails.append(f'{who}: is {target}, not {opts["--to"]}')
+        if not extra and '--edited' not in opts:
+            fails.append(f'{who}: its status did not change: not a move')
+        change = changes.get(old_path) if old_path else None
+        if change is not None and ('--edited' not in opts or change[0] != ITEM_MODE or change[1] != ITEM_MODE):
+            fails.append(f'{who}: its file {old_path} changed (content or mode), not part of this operation')
+        return fails, {old_path} if old_path else set()
+    allowed = TRANSITIONS.get(key[0], {}).get(source, ())
+    if target not in allowed:
+        fails.append(f'{who}: {source} -> {target} is not an allowed transition')
+    if '--to' in opts and target != opts['--to']:
+        fails.append(f'{who}: moved to {target}, not {opts["--to"]}')
+    if target not in ALL_STATUSES or new_coll != collection_of(key[0], target):
+        fails.append(f'{who}: its entry is in {new_coll}/{INDEX}, not the collection of {target}')
+    for side, item, status in (('parent', before, source), ('commit', after, target)):
+        if item.get('path') != expected_path(ctx, key[0], key[1], status):
+            fails.append(f'{who}: path {item.get("path")} in the {side} is not the folder of {status}')
+    if not isinstance(after.get('since'), str) or not re.fullmatch(r'[0-9]{4}-[0-9]{2}-[0-9]{2}', after['since']):
+        fails.append(f'{who}: since {shown_value(after.get("since"))} is not a date')
+    if not appended(after.get('history'), before.get('history'), {'event': 'status', 'from': source, 'to': target}):
+        event = f'{{"at", "event": "status", "from": {shown_value(source)}, "to": {shown_value(target)}}}'
+        fails.append(f'{who}: history must gain exactly one entry, {event}, and keep the others as they were')
+    if old_path is None or new_path is None or old_path == new_path:
+        return fails, set()
+    gone, came = changes.get(old_path), changes.get(new_path)
+    if gone is None or gone[1] != '000000' or came is None or came[0] != '000000':
+        fails.append(f'{who}: its file does not move from {old_path} to {new_path} in the commit')
+    elif gone[0] != ITEM_MODE or came[1] != ITEM_MODE:
+        fails.append(f'{who}: its file is not a regular file on both sides ({gone[0]} -> {came[1]})')
+    elif gone[2] != came[3] and '--edited' not in opts:
+        fails.append(f'{who}: its file {old_path} -> {new_path} is not a pure rename: its content changed')
+    return fails, {old_path, new_path}
+
+
+def dropped_by(keys, old, new, opts):
+    """[(name, by)] of the named requests a commit of shape --set with by records as dropped with a by: the after and
+    notWith references to each may move onto its by (set's rewrite)."""
+    if 'by' not in opts.get('--set', '').split(','):
+        return []
+    moved = []
+    for key in keys:
+        before, after = old.get(key), new.get(key)
+        if key[0] != 'request' or before is None or after is None or before[0] != 'archive' or after[0] != 'archive':
+            continue
+        by = after[1].get('by')
+        if after[1].get('status') == 'dropped' and isinstance(by, str) and by != key[1]:
+            moved.append((key[1], by))
+    return moved
+
+
+def cmd_shape(ctx, opts, args):
+    """Says whether a commit of the repository holding the data root is the operation on the items given and nothing
+    else."""
+    if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
+        raise Usage('shape: --add goes alone (an addition is in its first status)')
+    for field in opts.get('--set', '').split(','):
+        settable = SETTABLE['request'] + SETTABLE['plan'] + ARCHIVE_SETTABLE
+        if field and (field in MOVED or field in FIXED or field not in settable):
+            raise Usage(f'shape --set: {field} is not a field set by set')
+    if '--to' in opts and opts['--to'] not in ALL_STATUSES:
+        raise Usage(f'shape --to: unknown status {opts["--to"]!r}')
+    top = git(['rev-parse', '--show-toplevel'], ctx.root)
+    if top is None:
+        raise Refused(f'{ctx.top}/ is not in a git work tree')
+    top = os.path.realpath(top.strip())
+    prefix = os.path.relpath(os.path.realpath(ctx.root), top).replace(os.sep, '/')
+    prefix = '' if prefix == '.' else prefix + '/'
+    revs = (git(['rev-list', '--parents', '-n', '1', f'{args[0]}^{{commit}}', '--'], top) or '').split()
+    if not revs:
+        raise Usage(f'shape: not a commit: {args[0]}')
+    if len(revs) != 2:
+        raise Refused(f'{revs[0][:12]} has {len(revs) - 1} parents: a commit of an operation has one')
+    sha, parent = revs
+    old, old_docs, fails = tree_records(top, parent, prefix)
+    new, new_docs, new_fails = tree_records(top, sha, prefix)
+    fails += new_fails
+    keys = [shape_key(spec, old, new) for spec in args[1:]]
+    moved = dropped_by(keys, old, new, opts)
+    for coll in COLLECTIONS:
+        before, after = old_docs.get(coll), new_docs.get(coll)
+        if before is not None and after is not None and not same_json(before, after):
+            fails.append(f'{prefix}{coll}/{INDEX}: its fields besides items changed')
+    for key in sorted(set(old) | set(new)):
+        if key in keys:
+            continue
+        before, after = old.get(key), new.get(key)
+        if before is None or after is None or before[0] != after[0]:
+            fails.append(f'{key[0]}:{key[1]}: its entry changed, and it is not an item of this operation')
+            continue
+        expected = before[1]
+        if moved and before[0] == 'requests':
+            for name, by in moved:
+                expected = rewritten(expected, name, by)
+        if canonical(before[1]) != canonical(after[1]) and canonical(expected) != canonical(after[1]):
+            fails.append(f'{key[0]}:{key[1]}: its entry changed, and it is not an item of this operation')
+    changes = commit_changes(top, parent, sha)
+    allowed = {f'{prefix}{coll}/{INDEX}' for coll in COLLECTIONS}
+    if '--readme' in opts:
+        readme = f'{prefix}archive/README.md'
+        change = changes.get(readme)
+        if change is not None and (change[0] != '000000' or change[1] != ITEM_MODE):
+            fails.append(f'{readme}: not added as a regular file by the commit')
+        allowed.add(readme)
+    for key in keys:
+        item_fails, paths = shape_item(ctx, prefix, key, old.get(key), new.get(key), changes, opts)
+        fails += item_fails
+        allowed |= paths
+    for path in sorted(changes):
+        if path not in allowed:
+            fails.append(f'{path}: changed by the commit, and not a file of this operation')
+        elif path.endswith(f'/{INDEX}') and changes[path][1] not in (ITEM_MODE, '000000'):
+            fails.append(f'{path}: not a regular file')
+    if fails:
+        lines = fail_lines([('shape', f) for f in fails])
+        raise Refused('\n'.join([f'{sha[:12]} is not that operation alone:', *lines]))
+    print(f'shape: ok {sha[:12]} ({", ".join(f"{k}:{n}" for k, n in keys)})')
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# The merge driver
+
+
+class Conflict(Exception):
+    """An index merge that stops: the records and fields that conflict, for a person."""
+
+    def __init__(self, lines):
+        """Keeps one line per conflict."""
+        super().__init__('\n'.join(lines))
+        self.lines = lines
+
+
+def canonical(value):
+    """A JSON value as comparable text: keys sorted, types kept (1 is not true)."""
+    return json.dumps(value, sort_keys=True, ensure_ascii=False)
+
+
+def read_side(path, side):
+    """The entries of one side of a merge, {(kind, name): entry}: an empty or missing file is an empty index (git
+    gives an empty base when both sides added the file). Unreadable, not an index or a duplicated record: Conflict."""
+    raw = read_raw(path)
+    text = raw.decode('utf-8', 'replace') if raw is not None else ''
+    if not text.strip():
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise Conflict([f'{side}: not valid JSON ({error})']) from error
+    if not isinstance(data, dict) or not isinstance(data.get('items'), list) or data.get('version') != VERSION:
+        raise Conflict([f'{side}: not an index of the form {{"version": {VERSION}, "items": [...]}}'])
+    records = {}
+    for pos, item in enumerate(data['items']):
+        if not isinstance(item, dict) or not isinstance(item.get('kind'), str) or not isinstance(item.get('name'), str):
+            raise Conflict([f'{side}: item {pos} has no kind and name'])
+        key = (item['kind'], item['name'])
+        if key in records:
+            raise Conflict([f'{side}: {label(item)} is there twice'])
+        records[key] = item
+    return records
+
+
+MISSING = object()
+
+
+def pick(base, ours, theirs):
+    """The merge of one value of three: (True, value) when at most one side changed it or both changed it alike;
+    (False, None) when the two sides changed it two ways. MISSING stands for an absent field or record."""
+    if pick_same(ours, theirs):
+        return True, ours
+    if pick_same(ours, base):
+        return True, theirs
+    if pick_same(theirs, base):
+        return True, ours
+    return False, None
+
+
+def pick_same(a, b):
+    """True when two values (or MISSING) are equal."""
+    if a is MISSING or b is MISSING:
+        return a is b
+    return canonical(a) == canonical(b)
+
+
+def shown_value(value):
+    """A value as a conflict line names it."""
+    if value is MISSING:
+        return '(none)'
+    return value if isinstance(value, str) else canonical(value)
+
+
+def merge_history(name, base, ours, theirs):
+    """The history of a record both sides changed: the base, then the entries each side appended, ordered by their at
+    (ours first at the same second), an entry both appended once. A side that did not keep the base history, or two
+    sides that both appended a status change, conflict."""
+    base_list = base if isinstance(base, list) else []
+    lists = {'ours': ours if isinstance(ours, list) else [], 'theirs': theirs if isinstance(theirs, list) else []}
+    appended = {}
+    for side, values in lists.items():
+        if [canonical(v) for v in values[: len(base_list)]] != [canonical(v) for v in base_list]:
+            raise Conflict([f'{name}: history rewritten in {side} (the entries of the common base changed)'])
+        appended[side] = values[len(base_list) :]
+    mine = [canonical(v) for v in appended['ours']]
+    rest = list(appended['ours'])
+    for entry in appended['theirs']:
+        key = canonical(entry)
+        if key in mine:
+            mine.remove(key)
+        else:
+            rest.append(entry)
+    ours_status = [e for e in appended['ours'] if isinstance(e, dict) and e.get('event') == 'status']
+    theirs_only = rest[len(appended['ours']) :]
+    theirs_status = [e for e in theirs_only if isinstance(e, dict) and e.get('event') == 'status']
+    if ours_status and theirs_status:
+        return None
+    order = sorted(range(len(rest)), key=lambda i: (str(rest[i].get('at')) if isinstance(rest[i], dict) else '', i))
+    return base_list + [rest[i] for i in order]
+
+
+def merge_transition(name, base, ours, theirs):
+    """The fields of a move (status, path, since, history) of a record both sides changed, as one unit: {field:
+    value or MISSING}. Two different moves, or a move on one side whose status fields the other also changed, conflict,
+    naming the fields."""
+
+    def unit(record):
+        """The status fields of a record, MISSING for an absent one."""
+        return {f: record.get(f, MISSING) for f in MOVED}
+
+    units = {'base': unit(base), 'ours': unit(ours), 'theirs': unit(theirs)}
+    if all(canonical_unit(units[s]) == canonical_unit(units['base']) for s in ('ours', 'theirs')):
+        return units['base']
+    status_fields = [f for f in MOVED if f != 'history']
+    moved = {s: any(not pick_same(units[s][f], units['base'][f]) for f in status_fields) for s in ('ours', 'theirs')}
+    if moved['ours'] and moved['theirs']:
+        alike = all(pick_same(units['ours'][f], units['theirs'][f]) for f in status_fields)
+        if not alike:
+            changed = [f for f in status_fields if not pick_same(units['ours'][f], units['theirs'][f])]
+            raise Conflict([
+                f'{name}: two different transitions ({", ".join(changed)}): {shown_value(units["base"]["status"])} -> '
+                f'{shown_value(units["ours"]["status"])} in ours, -> {shown_value(units["theirs"]["status"])} in '
+                'theirs'
+            ])  # fmt: skip
+    history = merge_history(name, units['base']['history'], units['ours']['history'], units['theirs']['history'])
+    if history is None:
+        raise Conflict([
+            f'{name}: two different transitions (status, history): each side appended its own status change '
+            f'({shown_value(units["base"]["status"])} -> {shown_value(units["ours"]["status"])} in ours, -> '
+            f'{shown_value(units["theirs"]["status"])} in theirs)'
+        ])  # fmt: skip
+    source = units['ours'] if moved['ours'] else units['theirs']
+    result = {f: source[f] for f in status_fields}
+    absent = all(units[s]['history'] is MISSING for s in units)
+    result['history'] = MISSING if absent else history
+    return result
+
+
+def canonical_unit(unit):
+    """The status fields of a record as comparable text."""
+    return canonical({f: ('\0missing' if v is MISSING else v) for f, v in unit.items()})
+
+
+def merge_record(key, base, ours, theirs):
+    """The merge of one record both sides changed, two ways: the move as one unit (merge_transition), every other
+    field on its own. Returns the record; Conflict names each field changed two ways."""
+    name = f'{key[0]}:{key[1]}'
+    base = base if base is not MISSING else {}
+    conflicts, result = [], {}
+    try:
+        unit = merge_transition(name, base, ours, theirs)
+    except Conflict as error:
+        conflicts += error.lines
+        unit = {}
+    result.update({f: v for f, v in unit.items() if v is not MISSING})
+    fields = sorted({*base, *ours, *theirs} - set(MOVED))
+    for field in fields:
+        ok, value = pick(base.get(field, MISSING), ours.get(field, MISSING), theirs.get(field, MISSING))
+        if not ok:
+            conflicts.append(
+                f'{name}: field {field} changed two ways: {shown_value(base.get(field, MISSING))} -> '
+                f'{shown_value(ours.get(field, MISSING))} in ours, -> {shown_value(theirs.get(field, MISSING))} in '
+                'theirs'
+            )  # fmt: skip
+        elif value is not MISSING:
+            result[field] = value
+    if conflicts:
+        raise Conflict(conflicts)
+    return result
+
+
+def merge_indexes(base, ours, theirs):
+    """The merged entries of one index from its three states ({(kind, name): entry} each): what changed on one side
+    only is applied, a change both made alike enters once, a record both changed is merged field by field. A record
+    changed on one side and removed from this index on the other (deleted, or moved to another collection: archived,
+    dropped) conflicts, and so does a record both sides added differently in a field they both set. Returns the
+    items; Conflict lists every conflict."""
+    conflicts, items = [], []
+    for key in sorted({*base, *ours, *theirs}):
+        b, o, t = (side.get(key, MISSING) for side in (base, ours, theirs))
+        ok, value = pick(b, o, t)
+        if ok:
+            if value is not MISSING:
+                items.append(value)
+            continue
+        name = f'{key[0]}:{key[1]}'
+        if o is MISSING or t is MISSING:
+            kept, gone = ('theirs', 'ours') if o is MISSING else ('ours', 'theirs')
+            conflicts.append(
+                f'{name}: changed in {kept} and removed from this index in {gone} (deleted, or moved to another '
+                'collection: archived or dropped)'
+            )  # fmt: skip
+            continue
+        try:
+            items.append(merge_record(key, b, o, t))
+        except Conflict as error:
+            conflicts += error.lines
+    if conflicts:
+        raise Conflict(conflicts)
+    return items
+
+
+def merged_failures(schema, rel, items):
+    """The failures of a merged index that its own file can show (the files and the other indexes are the full check's,
+    after the merge): the schema, kind and name unique and every path once, the last status change an allowed
+    transition. rel is the index's path in the repository (<data root>/<collection>/index.json)."""
+    coll = os.path.basename(os.path.dirname(rel))
+    if coll not in COLLECTIONS:
+        return [('schema', f'{rel}: not the index of a collection ({", ".join(COLLECTIONS)})')]
+    top = os.path.basename(os.path.dirname(os.path.dirname(rel))) or '.'
+    ctx = Context(os.path.join(os.sep, 'merge', top), {}, '', schema)
+    state = {
+        c: {'file': '', 'raw': None, 'data': {'version': VERSION, 'items': []}, 'error': None} for c in COLLECTIONS
+    }
+    state[coll]['data'] = json.loads(dump(items))
+    fails = schema_failures(ctx, state)
+    listed = [(coll, i) for i in items_of(state[coll]) if is_entry(i)]
+    keys, paths = {}, {}
+    for _c, item in listed:
+        keys[(item['kind'], item['name'])] = keys.get((item['kind'], item['name']), 0) + 1
+        if isinstance(item.get('path'), str):
+            paths.setdefault(item['path'], []).append(label(item))
+    fails += [('unique', f'{k}:{n} is there {c} times') for (k, n), c in sorted(keys.items()) if c > 1]
+    fails += [('unique', f'{p} is the path of {", ".join(o)}') for p, o in sorted(paths.items()) if len(o) > 1]
+    fails += transition_failures(listed)
+    return fails
+
+
+def merge_driver(argv, schema_file=SCHEMA_FILE):
+    """git's merge driver of an index: merge-driver <base> <ours> <theirs> <path> (%O %A %B %P). Writes the merged
+    index into <ours> and returns 0; on a conflict leaves <ours> as it was, names each record and field on stderr and
+    returns 1 (git marks the path conflicted)."""
+    if len(argv) != 4:
+        raise Usage('merge-driver <base> <ours> <theirs> <path> (git gives %O %A %B %P)')
+    base_file, ours_file, theirs_file, rel = argv
+    rel = rel.replace(os.sep, '/')
+    try:
+        sides = [read_side(f, s) for f, s in ((base_file, 'base'), (ours_file, 'ours'), (theirs_file, 'theirs'))]
+        items = merge_indexes(*sides)
+        fails = merged_failures(load_schema(schema_file), rel, items)
+        if fails:
+            raise Conflict(['the merged index would fail check:', *fail_lines(fails)])
+    except (Conflict, Refused) as error:
+        lines = error.lines if isinstance(error, Conflict) else [str(error)]
+        print(f'index merge: {rel}: CONFLICT, the merge stops here for a person to resolve:', file=sys.stderr)
+        for text in lines:
+            print(f'  {text}', file=sys.stderr)
+        print(f'  ours (HEAD) is left as it was in {rel}; theirs is the commit merged in. The model never resolves an '
+              'index conflict: a person keeps one side (git checkout --ours or --theirs -- <path>), runs again with '
+              'scripts/index.py the operations of the other side, then git add <path> and commits.',
+              file=sys.stderr)  # fmt: skip
+        return EXIT_FAILED
+    text = dump(items).encode('utf-8')
+    with open(ours_file, 'wb') as handle:
+        handle.write(text)
+    return EXIT_OK
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Command line
+
+# Per command: its options (name -> takes a value) and its number of arguments (least, most or None).
+COMMANDS = {
+    'list': ({'--status': True, '--kind': True, '--group': True, '--archive': False, '--json': False}, 0, 0),
+    'show': ({'--json': False}, 1, 1),
+    'find': ({'--archive': False}, 1, None),
+    'next': ({'--all': False, '--json': False}, 0, 1),
+    'add': ({'--file': True}, 2, None),
+    'set': ({'--step': True}, 2, None),
+    'move': ({'--request': True}, 2, 2),
+    'drop': ({'--reason': True, '--by': True}, 1, 1),
+    'archive': ({'--plans': False, '--requests': False, '--days': True}, 0, 0),
+    'history': ({'--git': False}, 1, 1),
+    'progress': ({'--json': False}, 1, 1),
+    'eligible': ({}, 1, 1),
+    'check': ({}, 0, 0),
+    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False}, 2, None),
+    'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
+}
+HANDLERS = {
+    'list': cmd_list,
+    'show': cmd_show,
+    'find': cmd_find,
+    'next': cmd_next,
+    'add': cmd_add,
+    'set': cmd_set,
+    'move': cmd_move,
+    'drop': cmd_drop,
+    'archive': cmd_archive,
+    'history': cmd_history,
+    'progress': cmd_progress,
+    'eligible': cmd_eligible,
+    'check': cmd_check,
+    'shape': cmd_shape,
+    'reached': cmd_reached,
+}
+
+
+def parse_command(command, tokens):
+    """(options, arguments) of a command; -- ends the options."""
+    if command not in COMMANDS:
+        raise Usage(f'unknown command: {command}')
+    spec, least, most = COMMANDS[command]
+    opts, args = {}, []
+    pos = 0
+    while pos < len(tokens):
+        token = tokens[pos]
+        pos += 1
+        if token == '--':
+            args += tokens[pos:]
+            break
+        if token.startswith('--'):
+            option, sep, value = token.partition('=')
+            if option not in spec:
+                raise Usage(f'{command}: unknown option {option}')
+            if option in opts:
+                raise Usage(f'{command}: {option} given twice')
+            if spec[option] and not sep:
+                if pos >= len(tokens):
+                    raise Usage(f'{command}: {option} needs a value')
+                value = tokens[pos]
+                pos += 1
+            elif not spec[option] and sep:
+                raise Usage(f'{command}: {option} takes no value')
+            opts[option] = value
+        else:
+            args.append(token)
+    if len(args) < least or (most is not None and len(args) > most):
+        raise Usage(f'{command}: wrong number of arguments (python3 -I -B scripts/index.py --help)')
+    return opts, args
+
+
+def clock():
+    """Now in UTC, YYYY-MM-DDTHH:MM:SSZ, from AIWP_INDEX_NOW when it is set."""
+    given = os.environ.get('AIWP_INDEX_NOW')
+    if given is None:
+        return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    if not NOW_RE.fullmatch(given):
+        raise Usage(f'AIWP_INDEX_NOW must be YYYY-MM-DDTHH:MM:SSZ, got {given!r}')
+    return given
+
+
+def parse_global(argv):
+    """(root, aliases, self repo, rest) of the options before the command."""
+    root, aliases, own = None, {}, None
+    pos = 0
+    while pos < len(argv) and argv[pos] in ('--root', '--group-alias', '--self-repo'):
+        if pos + 1 >= len(argv):
+            raise Usage(f'{argv[pos]} needs a value')
+        option, value = argv[pos], argv[pos + 1]
+        pos += 2
+        if option == '--root':
+            if root is not None:
+                raise Usage('--root given twice')
+            root = value
+            continue
+        if option == '--self-repo':
+            if own is not None:
+                raise Usage('--self-repo given twice')
+            parts = value.split('/')
+            if not NAME_RE.fullmatch(parts[-1]) or any(p in ('', '.', '..') for p in parts):
+                raise Usage(f'--self-repo needs the name repos records, got {value!r}')
+            own = value
+            continue
+        source, sep, target = value.partition('=')
+        if not sep or not source or not target:
+            raise Usage(f'--group-alias needs <from>=<to>, got {value!r}')
+        aliases[source] = target
+    if root is None:
+        raise Usage('--root <data root> is required')
+    if not os.path.isdir(root):
+        raise Usage(f'--root {root}: not a folder')
+    return root, aliases, own, argv[pos:]
+
+
+def main(argv=None, schema_file=SCHEMA_FILE):
+    """Runs one command; returns the exit code."""
+    argv = sys.argv[1:] if argv is None else list(argv)
+    if not argv:
+        print(__doc__, file=sys.stderr)
+        return EXIT_USAGE
+    if argv[0] in ('--help', '-h') or '--help' in argv or '-h' in argv:
+        print(__doc__)
+        return EXIT_OK
+    try:
+        if argv[0] == 'merge-driver':
+            return merge_driver(argv[1:], schema_file)
+        root, aliases, own, rest = parse_global(argv)
+        if not rest:
+            raise Usage('a command is required (python3 -I -B scripts/index.py --help)')
+        if rest[0] == 'merge-driver':
+            # Only git runs it, with no data root: the wrappers that pass --root never reach it.
+            raise Usage('merge-driver takes no --root: git runs it (python3 -I -B scripts/index.py --help)')
+        opts, args = parse_command(rest[0], rest[1:])
+        ctx = Context(root, aliases, clock(), load_schema(schema_file), own)
+        return HANDLERS[rest[0]](ctx, opts, args)
+    except Usage as error:
+        print(f'error: {error}', file=sys.stderr)
+        return EXIT_USAGE
+    except Refused as error:
+        print(f'refused: {error}', file=sys.stderr)
+        return EXIT_FAILED
+    except OSError as error:
+        print(f'error: {error}', file=sys.stderr)
+        return EXIT_FAILED
+
+
+if __name__ == '__main__':
+    sys.exit(main())

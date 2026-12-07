@@ -62,7 +62,8 @@ test_install_warns_about_docker_and_claude() {
   fixture
   local tool
   mkdir -p "$T/bin"
-  for tool in git python3 mkdir dirname ls grep sed sort tail cat ln rm; do ln -s "$(command -v "$tool")" "$T/bin/$tool"; done
+  ln -s "$(real_git)" "$T/bin/git"
+  for tool in python3 mkdir dirname ls grep sed sort tail cat ln rm; do ln -s "$(command -v "$tool")" "$T/bin/$tool"; done
   OUT="$(PATH="$T/bin" AIWP_NET_DOCKER='' AIWP_OS=linux notty "$(command -v bash)" "$INSTALLER" 2>&1)"
   RC=$?
   rc_is 0
@@ -325,7 +326,7 @@ test_install_refuses_native_windows() {
 test_install_missing_prerequisite() {
   fixture
   mkdir -p "$T/onlygit"
-  ln -s "$(command -v git)" "$T/onlygit/git"
+  ln -s "$(real_git)" "$T/onlygit/git"
   OUT="$(PATH="$T/onlygit" AIWP_OS=linux notty "$(command -v bash)" "$INSTALLER" 2>&1)"
   RC=$?
   rc_is 1
@@ -541,12 +542,20 @@ PY
   # The custom skeleton, with no terminal.
   [ -d "$WS/custom/.git" ]; check "custom is a git repo" $?
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "custom skeleton committed" $?
+  # On main, not git's default branch (master with no init.defaultBranch, as here): the flow opens docs/<slug> from it.
+  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/main ]; check "custom starts on main" $?
   grep -qx 'env/' "$WS/custom/.gitignore"; check "custom ignores env/" $?
   ! grep -qv '^#' "$WS/custom/core-terms.txt"; check "core-terms.txt has comment lines only" $?
   present "$WS/custom/README.md"
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "custom/requests/ is in the first commit" $?
   grep -q 'doing/. while in progress' "$WS/custom/README.md"; check "the custom README names requests/doing/" $?
+  # The index of each collection merges by the driver of the index, declared in the first commit.
+  [ "$(git -C "$WS/custom" show HEAD:.gitattributes)" = "/requests/index.json merge=aiwp-index
+/plans/index.json merge=aiwp-index
+/archive/index.json merge=aiwp-index" ]; check "custom/.gitattributes declares the merge driver of the index" $?
+  [ "$(git -C "$WS/custom" check-attr merge -- requests/index.json other/index.json)" = "requests/index.json: merge: aiwp-index
+other/index.json: merge: unspecified" ]; check "only the indexes of the collections take the driver" $?
   # The core cannot be changed in place.
   ! (echo x >>"$WS/AGENTS.md") 2>/dev/null; check "a core file cannot be written" $?
   ! touch "$WS/docs/new-file" 2>/dev/null; check "no file can be created in a core folder" $?

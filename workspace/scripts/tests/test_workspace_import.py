@@ -211,6 +211,16 @@ class Base(unittest.TestCase):
         """AC-10: every top folder of the older workspace in exactly one bucket of the plan; no code in none."""
         self.assertEqual(accounted.problems(self.old, os.path.join(self.root, self.state()['plan'])), [])
 
+    def entry(self, name):
+        """The index entry of a request of custom/ (scripts/index.py show), asserting it exists."""
+        code, out = wi.run_index(self.root, 'show', f'request:{name}', '--json')
+        self.assertEqual(code, 0, out)
+        return json.loads(out)['item']
+
+    def assert_index_ok(self):
+        """BR-10 of index-json-part-2: the requests the import wrote pass the check of the index."""
+        self.assertEqual(wi.run_index(self.root, 'check'), (0, 'OK\n'))
+
     def ids(self, kind):
         """{subject: id} of the questions of a kind that are not moot."""
         return {q['subject']: q['id'] for q in self.state()['questions'] if q['kind'] == kind and q['status'] != 'moot'}
@@ -672,7 +682,7 @@ class RoundsTest(Base):
 
     def test_ac8_the_backlog_comes_after_the_rounds_and_names_the_candidates_taken(self):
         """BR-9: the backlog items are asked once the rounds are closed and accept every candidate taken, by the name
-        of its destination; an item about one is an idea request whose **Project:** names it; workspace is dropped;
+        of its destination; an item about one is an idea request whose focus names it; workspace is dropped;
         one about a candidate an adjustment leaves behind is refused at plan."""
         self.write(self.old, 'backlog/api.md', '# Echo api\n\nPaginate.\n')
         self.write(self.old, 'backlog/spike.md', '# Alpha spike\n')
@@ -708,11 +718,13 @@ class RoundsTest(Base):
         self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
         code, out = self.main('apply', '--yes')
         self.assertEqual(code, 0, out)
-        requests, day = Path(self.root, wi.REQUESTS), wi.today()
+        requests, day = Path(self.root, wi.REQUESTS_TO_DO), wi.today()
         for slug, project in (('echo-api', 'echo'), ('alpha-spike', 'alpha-2'), ('charlie-flags', 'charlie')):
             text = (requests / f'{day}-{slug}.md').read_text()
-            self.assertIn(f'**Project:** {project}\n', text)
-            self.assertIn('**State:** idea', text)
+            self.assertNotIn('**Project:**', text)
+            entry = self.entry(f'{day}-{slug}')
+            self.assertEqual((entry['focus'], entry['ready'], entry['status']), (project, False, 'to-do'))
+        self.assert_index_ok()
         self.assertIn('Paginate.', (requests / f'{day}-echo-api.md').read_text())
         self.assertFalse((requests / f'{day}-review-process.md').exists())
 
@@ -1349,7 +1361,7 @@ class ApplyStepsTest(Base):
         self.assertEqual(done['left']['env'], {'count': 1, 'names': ['.env']})
         self.assertIn('/.env', Path(dest, '.git/info/exclude').read_text())
         runner.step_pending({'dest': 'deploy'})
-        text = Path(self.root, wi.REQUESTS, f'{wi.today()}-deploy-pending-work.md').read_text()
+        text = Path(self.root, wi.REQUESTS_TO_DO, f'{wi.today()}-deploy-pending-work.md').read_text()
         self.assertIn('Its history holds 1 finding(s) of the secret scan (gitleaks, values never shown): `a.sh`', text)
         with self.assertRaisesRegex(wi.StepFailed, 'exists already'):
             runner.step_project(item)
@@ -1371,7 +1383,7 @@ class ApplyStepsTest(Base):
         left = {'env': {'count': 1, 'names': ['.env']}}
         done.update(modified=['a.py'], exclude='projects/x/.git/info/exclude', left=left)
         runner.step_pending({'dest': 'x'})
-        text = Path(self.root, wi.REQUESTS, f'{wi.today()}-x-pending-work.md').read_text()
+        text = Path(self.root, wi.REQUESTS_TO_DO, f'{wi.today()}-x-pending-work.md').read_text()
         self.assertIn('Changed and not committed (its history has another version): `a.py`', text)
         self.assertIn('listed in `projects/x/.git/info/exclude` (local files, never shown): 1 .env file(s)', text)
 
@@ -2497,7 +2509,7 @@ class PlanApplyTest(Fixture):
         self.assertTrue((projects / '.imported/billing-api/wt/draft.txt').is_file())
         self.assertTrue((projects / '.imported/billing-api/billing-api/.git').is_dir())
         self.assertNotIn('billing-api/.imported', wi.workspace_projects(self.root))
-        requests = Path(self.root, wi.REQUESTS)
+        requests = Path(self.root, wi.REQUESTS_TO_DO)
         names = sorted(p.name for p in requests.iterdir())
         day = wi.today()
         self.assertIn(f'{day}-billing-api-pending-work.md', names)
@@ -2506,13 +2518,24 @@ class PlanApplyTest(Fixture):
         self.assertIn('is a copy of its source, whole', pending)
         self.assertNotIn('only in the source', pending)
         export = (requests / f'{day}-export-as-csv.md').read_text()
-        self.assertIn('**Project:** billing-api', export)
+        self.assertNotIn('**Project:**', export)
+        entry = self.entry(f'{day}-export-as-csv')
+        self.assertEqual((entry['focus'], entry['ready']), ('billing-api', False))
+        self.assertEqual(entry['keywords'], ['import', 'backlog'])
+        self.assertEqual(entry['summary'], 'Export as CSV')
+        entry = self.entry(f'{day}-billing-api-pending-work')
+        self.assertEqual((entry['focus'], entry['ready']), ('billing-api', True))
+        self.assertEqual(entry['summary'], 'Pending work of billing-api from an older workspace')
         self.assertIn('# Export invoices\n\nAs CSV.', export)
         self.assertIn('looks like a secret', (requests / f'{day}-leak.md').read_text())
         self.assertIn('looks like a secret', (requests / f'{day}-secrets-rotation.md').read_text())
-        self.assertIn('**State:** idea', (requests / f'{day}-session-queue.md').read_text())
+        self.assertFalse(self.entry(f'{day}-session-queue')['ready'])
+        self.assert_index_ok()
         commit = [c for c in self.fake.calls if c[:1] == ['git'] and 'commit' in c]
         self.assertTrue(commit and '--pathspec-from-file=-' in commit[-1])
+        added = [c for c in self.fake.calls if c[:1] == ['git'] and 'add' in c][-1]
+        self.assertIn('requests/index.json', added)
+        self.assertIn(f'requests/to-do/{day}-export-as-csv.md', added)
         code, out = self.main('apply', '--yes')
         self.assertIn('import applied', out)
         code, out = self.main('answer', 'C-1', 'tool')
@@ -2614,20 +2637,45 @@ class PlanApplyTest(Fixture):
         self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
         code, out = self.main('apply', '--yes')
         self.assertEqual(code, 0, out)
-        text = Path(self.root, wi.REQUESTS, f'{wi.today()}-export-as-csv.md').read_text()
+        text = Path(self.root, wi.REQUESTS_TO_DO, f'{wi.today()}-export-as-csv.md').read_text()
         self.assertIn('could not be read', text)
 
     def test_a_second_scan_the_same_day_and_a_request_name_taken(self):
-        """A new state -2; a request never overwrites another."""
+        """A new state -2; a request never overwrites another, nor takes a name the index knows (a request of that
+        name in doing): -2, then -3."""
         self.scan()
         self.scan()
         self.assertTrue(wi.state_files(self.root)[-1].endswith(f'import-{wi.today()}-2.json'))
-        self.write(self.root, f'{wi.REQUESTS}/{wi.today()}-billing-api-pending-work.md', 'other')
+        name = f'{wi.today()}-billing-api-pending-work'
+        self.write(self.root, f'{wi.REQUESTS_TO_DO}/{name}.md', 'other')
+        self.assertEqual(wi.run_index(self.root, 'add', 'request', name, 'summary=other', 'ready=true')[0], 0)
+        self.assertEqual(wi.run_index(self.root, 'move', name, 'doing')[0], 0)
+        self.write(self.root, f'{wi.REQUESTS_TO_DO}/{name}-2.md', 'other')
+        self.assertEqual(wi.run_index(self.root, 'add', 'request', f'{name}-2', 'summary=other')[0], 0)
         self.to_plan()
         self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
         code, out = self.main('--state', wi.state_files(self.root)[-1], 'apply', '--yes')
         self.assertEqual(code, 0, out)
-        self.assertTrue(Path(self.root, wi.REQUESTS, f'{wi.today()}-billing-api-pending-work-2.md').is_file())
+        self.assertEqual(Path(self.root, wi.REQUESTS_TO_DO, f'{name}-2.md').read_text(), 'other')
+        self.assertTrue(Path(self.root, wi.REQUESTS_TO_DO, f'{name}-3.md').is_file())
+        self.assertEqual(self.entry(f'{name}-3')['focus'], 'billing-api')
+        self.assert_index_ok()
+
+    def test_a_request_the_index_refuses_is_not_left_behind(self):
+        """BR-10 of index-json-part-2: an index that cannot take the request (not readable as an index): the step
+        fails with the reason, its file removed, nothing else written; once the index is fixed, apply resumes."""
+        self.to_plan()
+        self.write(self.root, wi.REQUESTS_INDEX, '{broken')
+        self.fake.scripts['scripts/validate.sh --path'] = (0, 'PASS')
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 1, out)
+        self.assertIn('the index refused the request', out)
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, wi.REQUESTS_TO_DO))), [])
+        os.remove(os.path.join(self.root, wi.REQUESTS_INDEX))
+        code, out = self.main('apply', '--yes')
+        self.assertEqual(code, 0, out)
+        self.assertTrue(os.listdir(os.path.join(self.root, wi.REQUESTS_TO_DO)))
+        self.assert_index_ok()
 
 
 if __name__ == '__main__':

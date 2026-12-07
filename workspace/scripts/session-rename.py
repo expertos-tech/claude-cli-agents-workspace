@@ -19,9 +19,10 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
   done                      <kind>-done-<words> of the request this session runs (rq- or fix-; a release session:
                             ai-workspace-closed-release-<project>)
   closed [--request <file>] <kind>-closed-<words>: the words the request's /request used (its file as a path
-                            from the root, or a bare name looked up in custom/requests/, doing/ and qa/*/), else
-                            the first suggestion of its **Session:** line, else its file name; with no --request,
-                            the request this session runs (a release session: ai-workspace-closed-release-<project>)
+                            from the root, or a bare name, with or without .md, found through the index of
+                            custom/: scripts/index.py show, in to-do, doing, dev, qa or main), else the first
+                            suggestion of its **Session:** line, else its file name; with no --request, the request
+                            this session runs (a release session: ai-workspace-closed-release-<project>)
   text [--kind rq|fix] <text>  rq-<text normalized> (lowercase ASCII, no accents, words joined by hyphens), with
                             -02, -03... when a running session holds it: /rename-workspace, and the new name the
                             person gives when both suggestions of a request are held (only then the session keeps
@@ -42,6 +43,9 @@ under the lock .history/session-names/.lock. The running sessions are Claude Cod
 (one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: every one with a live process, opened
 in any folder), plus the names of this store for the sessions the registry does not show yet (written in the
 last two minutes; with no registry at all, in the last 12 hours).
+The request of a bare name (here and in the hook): the entry of the index of custom/ (scripts/index.py next to this
+script, run as python3 -I -B with a deadline), never a folder tried; no index, an unknown name, a failed or late run of
+the script: no request, and the name comes from the bare name alone.
 
 Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, the store not writable),
 2 a usage error, 3 the name is held by another running session (nothing recorded).
@@ -56,6 +60,7 @@ import glob
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import typing
@@ -73,8 +78,11 @@ class Profile:
     profile (its tests/caw-session-name.py); only these values differ between them.
     numbered: <numbered>-NN for a session that runs no request; release, closed_release: <release>-<words> while a
     release runs, <closed_release>-<words> at its end; commands: (role, slash command) of the commands that name a
-    session (request, promote, bugfix); request_places: the folders, relative to the root, where /request looks up a
-    bare file name, in order; merged_places: the same for closed --request (glob patterns allowed); rename: the command
+    session (request, promote, bugfix); index_root: the data root, relative to the root, whose requests/index.json
+    gives the file of a bare name first (indexed_request); request_places: the folders, relative to the root, where
+    /request then looks up a bare file name the index does not give, in order (none in an installed workspace: the
+    index alone, BR-9 of index-json-part-2); merged_places: the same for closed --request (glob patterns allowed);
+    rename: the command
     the hook tells the model to run for a new name; store: the folder of the store, an absolute path (None: the
     .history/session-names/ of the root)."""
 
@@ -82,8 +90,9 @@ class Profile:
     release: str = 'ai-workspace-release'
     closed_release: str = 'ai-workspace-closed-release'
     commands: tuple = (('request', 'request'), ('promote', 'promote'), ('bugfix', 'bugfix'))
-    request_places: tuple = ('custom/requests', 'custom/requests/doing')
-    merged_places: tuple = ('custom/requests', 'custom/requests/doing', 'custom/requests/qa/*')
+    index_root: str = 'custom'
+    request_places: tuple = ()
+    merged_places: tuple = ()
     rename: str = 'python3 -I -B scripts/session-rename.py'
     store: typing.Optional[str] = None
 
@@ -123,6 +132,12 @@ STOP_WORDS = frozenset(
     'on or os para por que se the this that to um uma un una with y'.split()
 )
 EXIT_HELD = 3
+# The index of the requests (scripts/index.py, beside this script) and the statuses where a request has its file in
+# custom/requests/; a name it may take (never an option); how long its run may take.
+INDEX_SCRIPT = os.path.join(HERE, 'index.py')
+INDEX_STATUSES = ('to-do', 'doing', 'dev', 'qa', 'main')
+INDEX_NAME = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,199}')
+INDEX_TIMEOUT_SECONDS = 3
 
 
 def registry_folder():
@@ -413,14 +428,54 @@ def read_text(path):
         return ''
 
 
+def request_key(name):
+    """Returns a request's name without .md, so a.md and a name the same request."""
+    return name[: -len('.md')] if isinstance(name, str) and name.endswith('.md') else name
+
+
+def indexed_request(root, name):
+    """Returns (absolute path, entry) of the request a bare name names (with or without .md) in the index of the
+    profile's data root (custom/ in an installed workspace): scripts/index.py show request:<name> --json, run as
+    python3 -I -B with a deadline, its entry in a status of INDEX_STATUSES and its file a regular file inside
+    <data root>/requests/. None when there is none: no index of the
+    requests, a name the index cannot take, an unknown name, a failed or late run, an answer that is not an entry."""
+    custom = os.path.join(root, PROFILE.index_root)
+    if not INDEX_NAME.fullmatch(name or '') or not os.path.isfile(os.path.join(custom, 'requests', 'index.json')):
+        return None
+    command = [sys.executable or 'python3', '-I', '-B', INDEX_SCRIPT, '--root', custom, 'show', f'request:{name}']
+    try:
+        done = subprocess.run(
+            [*command, '--json'],
+            capture_output=True,
+            text=True,
+            timeout=INDEX_TIMEOUT_SECONDS,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+        entry = json.loads(done.stdout).get('item') if done.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+    if not isinstance(entry, dict) or entry.get('status') not in INDEX_STATUSES:
+        return None
+    if not isinstance(entry.get('path'), str):
+        return None
+    path = os.path.realpath(os.path.join(os.path.dirname(custom), *entry['path'].split('/')))
+    inside = path.startswith(os.path.realpath(os.path.join(custom, 'requests')) + os.sep)
+    return (path, entry) if inside and os.path.isfile(path) else None
+
+
 def request_path(root, argument):
-    """Returns the file of a request named by --request: a path from the root (inside it), or a bare name found in the
-    merged_places of the profile, in order (in an installed workspace custom/requests/, custom/requests/doing/, then
-    custom/requests/qa/<project>/); None when there is none."""
+    """Returns the file of a request named by --request: a path from the root (inside it), or a bare name found
+    through the index of the profile's data root (indexed_request), else in the merged_places of the profile, in order
+    (none in an installed workspace: the index alone; the maintenance's folders until its maintainers/ is indexed);
+    None when there is none."""
     base = os.path.realpath(root)
     if '/' in argument:
         path = os.path.realpath(os.path.join(root, argument))
         return path if path.startswith(base + os.sep) and os.path.isfile(path) else None
+    found = indexed_request(root, argument)
+    if found:
+        return found[0]
     places = []
     for place in PROFILE.merged_places:
         places += sorted(glob.glob(os.path.join(glob.escape(root), place, glob.escape(argument))))
@@ -431,7 +486,9 @@ def request_life(root, argument):
     """Returns (kind, words) of a request: the ones its /request used (the newest file of the store that names it),
     else the first suggestion of its **Session:** line, else its file name; (None, None) when no words are found."""
     name = os.path.basename(argument.rstrip('/'))
-    used = [state for state in all_states(root).values() if state.get('request') == name and state.get('words')]
+    key = request_key(name)
+    states = all_states(root).values()
+    used = [state for state in states if request_key(state.get('request')) == key and state.get('words')]
     if used:
         newest = max(used, key=lambda state: state.get('time', 0.0))
         return newest['kind'], newest['words']
@@ -454,7 +511,7 @@ def parse(argv):
             'writable), 2 usage, 3 held by another running session (nothing recorded).\n'
             'Examples:\n'
             '  python3 -I -B scripts/session-rename.py done\n'
-            '  python3 -I -B scripts/session-rename.py closed --request custom/requests/qa/billing/add-login.md\n'
+            '  python3 -I -B scripts/session-rename.py closed --request custom/requests/dev/add-login.md\n'
             '  python3 -I -B scripts/session-rename.py done --suffix\n'
             "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'"
         ),

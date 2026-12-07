@@ -1,6 +1,6 @@
 ---
 name: import-workspace
-description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, a repository of its own ignored by the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
+description: "Bring the work of an older workspace into this one, losing nothing and showing no secret: its git repositories copied whole into projects/ (the person chooses which, seeing each one's size), its worktrees and work clones with them, its folders with no repository of their own and its repositories outside the projects folder classified by the person as POC, tool or project in rounds of checkboxes and brought (a new local repository for a project, a repository of its own ignored by the custom layer for a POC or a tool, with their history when there is one), its pending work and its backlog as requests in custom/requests/to-do/, created through the index; every folder accounted in the plan; its rules are listed, never imported. A script does every fact; Claude answers only its questions, from their evidence; nothing is written before the person confirms the plan. Use only when the user asks."
 argument-hint: "<path of the older workspace>"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -57,7 +57,7 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    as in step 2: a repository taken by no round is an R-n, `data` or `backlog`; a repository taken as a project
    gets its destination (P-n); the backlog items (B-n) come last, once the rounds are closed: each is about one of
    the projects brought or the candidates taken, POCs and tools included, by the name of its destination (its
-   `allowed`), or `workspace`; its `idea` request's `**Project:**` line names it. A candidate taken comes whole: the
+   `allowed`), or `workspace`; its idea request (`ready` false) has it as its `focus` in the index. A candidate taken comes whole: the
    repositories and candidates inside it are no longer asked. Once the rounds are closed, the links of what is copied
    that name a place this workspace will not hold come as L-n, one per place: ask the person, with
    `AskUserQuestion` (one question per place, the header `Link` (the question format hook lets that header pass
@@ -130,11 +130,11 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
       worktrees and work clones were copied, and the branches of each work clone fetched under
       `refs/imports/<kind>/<name>/clones/<clone>/`, its files committed and what stays uncommitted by kind, the findings by file, commit and
       rule (never a value).
-   2. Requests: the pending-work requests, one per project, and the backlog requests (state `idea`), each with its
-      file.
+   2. Requests: the pending-work requests, one per project, and the backlog requests (ideas, `ready` false), each
+      with its file in `custom/requests/to-do/`.
    3. Not imported: the projects skipped, the rules (`/rules add` brings one by hand), the folders left behind with
       why, the backlog items dropped.
    4. `custom/` is not pushed: `/push --repo custom` when the person wants it on the remote.
    5. Next: `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards (a
       new local repository has no remote: the normalization stops at its stage 2 until the person adds one); a
-      pending-work request runs with `/request <file>`.
+      pending-work request runs with `/request <name>`.

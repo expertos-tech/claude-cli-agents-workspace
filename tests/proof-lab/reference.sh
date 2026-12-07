@@ -20,8 +20,10 @@ of this repository, and records its time and cost in tmp/proof-lab/ref-<timestam
      where the session would read the CLAUDE.md of the folders above the copy and not the copy's own (the
      claudeMdExcludes of .claude/settings.json), and where the git facade of a session refuses a developer branch;
      refused when a folder above the lab holds a CLAUDE.md or the copy's own is excluded;
-  2. the reference request committed into maintainers/requests/ with its README row (Status pending) on developer,
-     pushed to the bare repository; refused when the tree under test already holds what the request asks for;
+  2. the reference request committed on developer and pushed to the bare repository: on a tree with the index of
+     maintainers/, into maintainers/requests/to-do/ with its entry (workspace/scripts/index.py add request, ready
+     true); on an older tree, into maintainers/requests/ with its README row (Status pending); refused when the tree
+     under test already holds what the request asks for;
   3. the questions of the session start answered in the copy: the language (english, .claude/settings.local.json),
      the question format (root, .claude/ask-question-format.local), the pilot mode (auto,
      .claude/pilot-mode.local.md); then the start hooks are run by hand to check they ask nothing;
@@ -61,7 +63,8 @@ seconds it took, the exit code (124: out of time), the cost, duration and turns 
 kept whole in <step>.json, its stderr in <step>.stderr.log), the step's own cost and API time (cost_usd, api_ms: a
 resumed session reports them summed over the session, so the step before is subtracted), the prompts the approver
 answered and the folder of its transcripts; then the outcome read from the bare repository (developer moved, the
-request in maintainers/requests/qa/, the work clone) and the totals.
+request merged: in maintainers/requests/dev/ on a tree with the index, qa/ on an older one; the work clone) and the
+totals.
 
 Exit codes: 0 the run finished (full: the request is merged into developer of the bare repository; smoke: the prompt
 answered and left the copy clean; --dry-run); 1 a step failed or ran out of time, or the request was not merged;
@@ -639,23 +642,40 @@ if [ "$dry" -eq 0 ]; then
     die 1 "the session would not read the copy's CLAUDE.md: set PROOF_LAB_DIR to another folder"
 fi
 
-step "The reference request on developer of the lab, with its README row (Status pending)"
+# The tree under test keeps its requests on the index of maintainers/ (index-json) or in the older folders and README.
+indexed=no
+git -C "$repo" cat-file -e "$commit:maintainers/requests/index.json" 2>/dev/null && indexed=yes
+merged_folder=qa/
+[ "$indexed" = no ] || merged_folder=dev/
+if [ "$indexed" = yes ]; then
+  step "The reference request on developer of the lab, in to-do with its entry of the index"
+else
+  step "The reference request on developer of the lab, with its README row (Status pending)"
+fi
 if [ "$dry" -eq 0 ]; then
   if grep -q -e "$marker" "$copy/$marker_file" 2>/dev/null; then
     die 1 "$marker_file of $commit already holds $marker: the reference request has nothing to do on this tree"
   fi
-  for folder in "" doing/ qa/ done/; do
+  for folder in "" to-do/ doing/ dev/ qa/ main/ done/; do
     [ ! -e "$copy/maintainers/requests/$folder$request_name" ] ||
       die 1 "maintainers/requests/$folder$request_name already exists on $commit"
   done
 fi
 note "refused when $marker_file already holds $marker, or the request file exists"
-run cp "$request_src" "$copy/maintainers/requests/$request_name" || die 1 "the request was not copied"
-note "the row of \`$request_name\`, Status pending, added to the first pending table of maintainers/requests/README.md"
-if [ "$dry" -eq 0 ]; then
-  add_readme_row "$copy/maintainers/requests/README.md" || die 1 "the README row was not added"
+if [ "$indexed" = yes ]; then
+  run cp "$request_src" "$copy/maintainers/requests/to-do/$request_name" || die 1 "the request was not copied"
+  note "request:${request_name%.md} recorded in the index of maintainers/ (to-do, ready true), by the product's script"
+  run python3 -I -B "$copy/workspace/scripts/index.py" --root "$copy/maintainers" add request "${request_name%.md}" \
+    ready=true "summary=caw-work.sh status --no-fetch" || die 1 "the request was not recorded in the index"
+  run git -C "$copy" add -A -- maintainers/requests || die 1 "git add failed"
+else
+  run cp "$request_src" "$copy/maintainers/requests/$request_name" || die 1 "the request was not copied"
+  note "the row of \`$request_name\`, Status pending, added to the first pending table of maintainers/requests/README.md"
+  if [ "$dry" -eq 0 ]; then
+    add_readme_row "$copy/maintainers/requests/README.md" || die 1 "the README row was not added"
+  fi
+  run git -C "$copy" add "maintainers/requests/$request_name" maintainers/requests/README.md || die 1 "git add failed"
 fi
-run git -C "$copy" add "maintainers/requests/$request_name" maintainers/requests/README.md || die 1 "git add failed"
 run git -C "$copy" -c user.name="Proof Lab" -c user.email="proof-lab@example.com" commit -q \
   -m "docs(requests): the reference request of the proof lab" || die 1 "the commit failed"
 run git -C "$copy" push -q origin developer || die 1 "the push to the bare repository failed"
@@ -772,17 +792,17 @@ show_reply merge
 
 step "The outcome, read from the bare repository, and the record"
 show git --git-dir="$bare" rev-parse refs/heads/developer
-show git --git-dir="$bare" cat-file -e "refs/heads/developer:maintainers/requests/qa/$request_name"
+show git --git-dir="$bare" cat-file -e "refs/heads/developer:maintainers/requests/$merged_folder$request_name"
 [ "$dry" -eq 0 ] || finish "dry run" 0
 developer_after="$(git --git-dir="$bare" rev-parse refs/heads/developer)"
 meta developer_after "$developer_after"
 in_qa=no
-git --git-dir="$bare" cat-file -e "refs/heads/developer:maintainers/requests/qa/$request_name" 2>/dev/null && in_qa=yes
+git --git-dir="$bare" cat-file -e "refs/heads/developer:maintainers/requests/$merged_folder$request_name" 2>/dev/null && in_qa=yes
 meta request_in_qa "$in_qa"
 merged=no
 [ "$in_qa" = yes ] && [ "$developer_after" != "$developer_before" ] && merged=yes
 meta merged "$merged"
-note "developer: $developer_before -> $developer_after; the request in qa/: $in_qa"
+note "developer: $developer_before -> $developer_after; the request in $merged_folder: $in_qa"
 [ "$merge_rc" -eq 0 ] || finish "the merge ended with claude exit code $merge_rc (124: out of time); merged: $merged" 1
 [ "$merged" = yes ] || finish "the sessions ended, but the request is not merged into developer of the lab" 1
 finish "merged" 0

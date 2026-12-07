@@ -38,8 +38,8 @@ Each step carries the published fix one branch down (`main` -> `qa`, then `qa` -
 
 ## The end
 
-1. A request the fix ran: its `## Execution` block (as `/merge` step 8), then `/bugfix qa`: `Published in qa <tag>` and the move to `custom/requests/qa/<project>/`; `/bugfix main`: the move to `custom/requests/done/<project>/`; committed by path in `custom/`.
+1. A request the fix ran: its `## Execution` block (as `/merge` step 8), written where the request is and committed by path in `custom/`. `/bugfix` moves no request and writes no tag into one (`rules/git.md` "Requests"): its status stays, and `bash scripts/aiwp-cmds.sh index show <name>` reads the tags from git.
 2. Right before the summary, the session name: `python3 -I -B scripts/session-rename.py closed` (the hook named the session `fix-<words>`; it becomes `fix-closed-<words>`; exit 0: the rename trigger, as `/merge` does; exit 3: ask the person as `/merge` does, "The session name" of `rules/skills/merge/SKILL.md`).
-3. Summary: `fix done`, per repository its tag and commit, the tests and gates run, the reviews and the decision of each warning, each step of the way down with its conflicts and how they were adapted, the request moved. A `/bugfix qa` of what stopped a `/promote main` (`rules/skills/promote/SKILL.md` "What a promotion finds"): offer `/promote main` again, on the new candidate.
+3. Summary: `fix done`, per repository its tag and commit, the tests and gates run, the reviews and the decision of each warning, each step of the way down with its conflicts and how they were adapted, the request whose Execution block was written. A `/bugfix qa` of what stopped a `/promote main` (`rules/skills/promote/SKILL.md` "What a promotion finds"): offer `/promote main` again, on the new candidate.
 
 Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a fix and its way down only by `bash scripts/aiwp-cmds.sh bugfix` and the gate under `/bugfix`, a work branch only by `/merge`, a promotion only by `/promote`.

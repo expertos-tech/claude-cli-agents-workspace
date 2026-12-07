@@ -39,12 +39,16 @@ asking.
 | the gate's phase 1 | the command of the line `proof: run in the clone:` of `bugfix <work> --version`, through `bash tests/caw-work.sh run <work> -- ...`: `bash tests/check.sh --merge --base origin/qa --i18n-pending`; a fix of `main`: `bash tests/check.sh --merge --base origin/main` (strict: the translations of what it changes in the fix) |
 | `bash scripts/aiwp-cmds.sh bugfix publish <work>` | `bash tests/caw-work.sh bugfix <work> --version`, the version commit, then `bash tests/caw-work.sh bugfix <work> <tags>` |
 | `bash scripts/aiwp-cmds.sh bugfix down <work>` | `bash tests/caw-work.sh down <work>` |
-| `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
+| `custom/requests/` and its index, `index show <name>` | `maintainers/requests/` and its index, `python3 -I -B workspace/scripts/index.py --root maintainers show <name>` |
 | `CHANGELOG.md` of the repo | the root `CHANGELOG.md` (the maintenance's version) always and, for a fix of the product, `workspace/CHANGELOG.md` (the product's), each under `## [Unreleased]`, `### Fixed` |
 | `rules/review.md` | `.claude/rules/review.md` |
 | `python3 -I -B scripts/session-rename.py done [--suffix]`, `closed` | `python3 -I -B tests/caw-session-name.py done [--suffix]` (`fix-done-<words>`, right before the publication), `closed` (`fix-closed-<words>`), from the root (the root's hook `tests/caw-session-name.py hook` named the session `fix-<words>` at `/caw-bugfix`) |
 
 ## CAW rules
+
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
 
 - A fix of `qa` or `main` follows the two tag series (git-flow part 2, BR-10, BR-11): the maintenance's tag always,
   since the root `CHANGELOG.md` records the fix; the product's only when the fix changes `workspace/` or
@@ -63,13 +67,14 @@ asking.
 - The version: `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the next candidates
   (`qa`) or the patches (`main`, with `workspace/VERSION` for a product version) and prints one `version:` line per
   series; with a product version, the root `CHANGELOG.md` also records it under `### Product`. `<tags>` below is
-  what it printed, product first, separated by a space. The request: its `## Execution` block, then `/caw-bugfix qa`:
-  `Published in qa <tags>` and the move to `maintainers/requests/qa/`; `/caw-bugfix main`: `Released in <tags>` and
-  the move to `maintainers/requests/done/`; its README row. One commit `chore(release): <tags>` (pushed by the
-  hooks). Then the plan of its proof, the line `proof: run in the clone:` that `--version` printed (the mapping),
-  word for word through `bash tests/caw-work.sh run <work> -- ...` on that commit with nothing uncommitted: it reads
-  the passes recorded while the fix was made (the version commit changes only records) and runs one missing there,
-  and run records its pass for the publication.
+  what it printed, product first, separated by a space. A request the fix ran: its `## Execution` block (as
+  `/caw-merge`'s), written in the fix clone where the request is (`index.py show <name>` names its path), committed
+  with the fix. `/caw-bugfix` moves no request and writes no tag or publication line into one: its status stays,
+  and `index.py show <name>` reads the tags from git. One commit `chore(release): <tags>` (pushed by the hooks).
+  Then the plan of its proof, the line `proof: run in the clone:` that `--version` printed (the mapping), word for
+  word through `bash tests/caw-work.sh run <work> -- ...` on that commit with nothing uncommitted: it reads the
+  passes recorded while the fix was made (the version commit changes only records) and runs one missing there, and
+  run records its pass for the publication.
 - The publication: `bash tests/caw-work.sh bugfix <work> <tags>`: refused, nothing moved, with no recorded pass of
   the plan on HEAD (`no recorded passing proof`, naming the run to make); the merge lock (only the fix's own commits), the
   terms scan, one atomic push of `qa` or `main` and the annotated tags; the fix branch leaves the remote. A protected

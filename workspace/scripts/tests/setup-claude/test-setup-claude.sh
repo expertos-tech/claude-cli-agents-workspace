@@ -248,6 +248,38 @@ test_custom_repo_cloned_from_the_url_and_synced_in_the_same_run() {
   present "$BASE/root/custom/b.md" "an existing folder is never touched"
 }
 
+# index-json BR-10: custom/, a git repo of its own, gets the merge driver of the index in its own configuration, the
+# index.py next to this script by its absolute path; written again when it differs; never with --check; a custom/ that
+# is no git repo of its own is left alone. check reads the status of the test right before it: SC2319 does not apply.
+# shellcheck disable=SC2319
+test_custom_repo_gets_the_merge_driver_of_the_index() {
+  local want got config="$BASE/root/custom/.git/config"
+  want="python3 -I -B '$(cd "$(dirname "$SCRIPT")" && pwd -P)/index.py' merge-driver %O %A %B %P"
+  fixture
+  git init -q -b main "$BASE/root/custom"
+  run
+  rc_is 0
+  got="$(git config --file "$config" merge.aiwp-index.driver)"
+  [ "$got" = "$want" ]; check "the driver configured" $?
+  got="$(git config --file "$config" merge.aiwp-index.name)"
+  [ "$got" = "the index.json merge of scripts/index.py" ]; check "its name" $?
+  git config --file "$config" merge.aiwp-index.driver "python3 -I -B '/moved/scripts/index.py' merge-driver %O %A %B %P"
+  run --check
+  got="$(git config --file "$config" merge.aiwp-index.driver)"
+  [ "$got" != "$want" ]; check "--check writes nothing" $?
+  run
+  got="$(git config --file "$config" merge.aiwp-index.driver)"
+  [ "$got" = "$want" ]; check "written again when it differs" $?
+  got="$(git config --file "$config" --get-all merge.aiwp-index.driver | wc -l | tr -d ' ')"
+  [ "$got" = 1 ]; check "once" $?
+  fixture
+  mkdir -p "$BASE/root/custom"
+  run
+  rc_is 0
+  hasnt "merge driver"
+  absent "$BASE/root/custom/.git" "a custom/ with no repository is left alone"
+}
+
 test_custom_repo_clone_failure_does_not_fail_the_setup() {
   fixture
   run --custom-repo "$BASE/no-such-repo"
@@ -328,7 +360,10 @@ test_claude_md_excludes_of_the_custom_layer_reach_the_settings() {
 core_allow() {
   printf '%s\n' 'Edit(/.work/clones/**)' 'Bash(bash scripts/aiwp-cmds.sh open *)' 'Bash(bash scripts/aiwp-cmds.sh status)' \
     'Bash(bash scripts/aiwp-cmds.sh status *)' 'Bash(bash scripts/aiwp-cmds.sh push *)' 'Bash(bash scripts/aiwp-cmds.sh up *)' \
-    'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/pilot-mode.sh show)' \
+    'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/aiwp-cmds.sh index *)' \
+    'Bash(bash scripts/aiwp-cmds.sh merged *)' 'Bash(bash scripts/aiwp-cmds.sh drop *)' \
+    'Bash(bash scripts/aiwp-cmds.sh archive)' 'Bash(bash scripts/aiwp-cmds.sh archive *)' \
+    'Bash(bash scripts/pilot-mode.sh show)' \
     'Bash(bash scripts/pilot-mode.sh set auto)' 'Bash(bash scripts/pilot-mode.sh set assisted)' \
     'Bash(python3 -I -B scripts/session-rename.py *)' 'Bash(python3 -I scripts/git-flow.py *)'
 }

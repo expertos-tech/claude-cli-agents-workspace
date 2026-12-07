@@ -29,6 +29,7 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
   product gate workspace/scripts/check-workspace.sh --floor --base <ref> with the options given: its checks other
                than its suites (decisions, custom-terms, i18n, settings, parse, the lint and the secrets of the
                changed files of workspace/);
+  index        the check of the index of maintainers/ of step 2 below;
   repo-terms   the company-terms scan of step 2 below.
   The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
   (/caw-promote, /caw-bugfix).
@@ -47,7 +48,10 @@ every suite whatever changed): every step below, the suites included. The steps 
   1. workspace/scripts/check-workspace.sh with the options given (for example --all, --base <ref>, --floor,
      --i18n-pending: translation findings are reported as pending and pass, until the release),
      judging the product in workspace/ only;
-  2. repo-terms: no file of the repository, tracked or untracked, outside or inside workspace/, matches a line of
+  2. index: python3 -I -B workspace/scripts/index.py --root maintainers check, the invariants of the index of
+     maintainers/ (every entry has its file and every file its entry, the folder of each status, the references, the
+     schema, the transitions), once an index exists there (none yet: SKIP), with --part product too;
+     repo-terms: no file of the repository, tracked or untracked, outside or inside workspace/, matches a line of
      the terms list (extended regex, any case; blank and # lines ignored) the owner has not accepted. Nothing is
      exempt here: no history, no changelog. No terms list prints SKIP. A line the owner kept after the warning of a
      work clone's push (bash tests/caw-work.sh push <work> --accept-terms, recorded in <terms list>.accepted) is
@@ -72,7 +76,10 @@ every suite whatever changed): every step below, the suites included. The steps 
      never the real user settings, and that .claude/settings.json registers its three moments;
      caw-session-name: tests/test-caw-session-name.py, the scenarios of tests/caw-session-name.py (the session names
      of the maintenance, the product's naming with this repository's profile) on throwaway copies of a root and a
-     clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename.
+     clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename;
+     caw-migrate-index: tests/test-caw-migrate-index.py, the scenarios of tests/caw-migrate-index.py (the one move of
+     maintainers/ to the index, run once by the owner) on throwaway repositories with a bare origin, and its dry run
+     of this checkout, read only: the committed answers leave no open question and the result passes the check.
   4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under .work/clones/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
@@ -91,7 +98,7 @@ runs; its exit code is that of tests/proofs.py.
 gate's area: --part product, tests/proofs.json; the plan of a promotion that changed only one of them, bash
 tests/caw-work.sh promote ... --open prints which). A usage error with --merge or --validations, which judge what
 changed in both projects.
-  product      steps 1 and 2 (repo-terms) only: the product gate with the options given; none of the maintenance's
+  product      steps 1 and 2 (index, repo-terms) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
   maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
                checks (i18n of the documents of the repository, decisions, terms, the lint of changed files) still
@@ -239,6 +246,25 @@ product_gate() {
   [ "$rc" -eq 2 ] && exit 2
   [ "$rc" -eq 0 ] || failed=1
 }
+
+# The index of maintainers/ (index-json part 4, BR-4; step 2 of the usage): index.py check on its data root, once an
+# index exists there; both parts, since a promotion of either moves its requests. A failure sets failed.
+index_check() {
+  local idx_out
+  if [ -f "$repo/maintainers/requests/index.json" ] || [ -f "$repo/maintainers/plans/index.json" ] ||
+    [ -f "$repo/maintainers/archive/index.json" ]; then
+    if idx_out="$(python3 -I -B "$repo/workspace/scripts/index.py" --root "$repo/maintainers" check 2>&1)"; then
+      echo "PASS index"
+    else
+      printf '%s\n' "$idx_out"
+      echo "FAIL index: the index of maintainers/ above (python3 -I -B workspace/scripts/index.py --root maintainers check);" \
+        "a person, never the model, fixes a broken index with the script"
+      failed=1
+    fi
+  else
+    echo "SKIP index: maintainers/ has no index yet"
+  fi
+}
 # The suites of the maintenance (none with --part product).
 maintenance_suites() {
   if check_caw_layers "$repo"; then
@@ -285,6 +311,14 @@ maintenance_suites() {
     printf '%s\n' "$names_out"
     echo "FAIL caw-session-name: the scenarios of tests/caw-session-name.py above failed" \
       "(python3 -I -B tests/test-caw-session-name.py)"
+    failed=1
+  fi
+  if migrate_out="$(python3 -I -B "$repo/tests/test-caw-migrate-index.py" 2>&1)"; then
+    echo "PASS caw-migrate-index"
+  else
+    printf '%s\n' "$migrate_out"
+    echo "FAIL caw-migrate-index: the scenarios of tests/caw-migrate-index.py above failed" \
+      "(python3 -I -B tests/test-caw-migrate-index.py)"
     failed=1
   fi
   if caw_out="$(bash "$repo/tests/test-caw-work.sh" 2>&1)"; then
@@ -458,6 +492,7 @@ validations() {
   rm -f "$outside_list" "$outside_out"
   [ "$rc" -eq 0 ] || failed=1
   echo "== repository"
+  index_check
   repo_terms
 }
 
@@ -479,6 +514,7 @@ fi
 
 product_gate "$@"
 echo "== repository"
+index_check
 if [ "$part" = product ]; then
   echo "SKIP the maintenance's suites (--part product): caw-layers to review-fixtures"
 else

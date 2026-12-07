@@ -31,8 +31,9 @@ the two `run.json`.
    `remote.git`, a bare repository whose `developer` is the commit under test, with the `main`, `qa` and tags this
    repository knows of its origin, and `claude-cli-agents-workspace/`, a clone of it. What is not committed is not
    part of it.
-2. Commits the reference request into `maintainers/requests/` with its README row (Status `pending`) on `developer` and
-   pushes it to the bare repository.
+2. Commits the reference request on `developer` and pushes it to the bare repository: on a tree with the index of
+   `maintainers/`, into `maintainers/requests/to-do/` with its entry (`workspace/scripts/index.py add request`,
+   `ready` true); on an older tree, into `maintainers/requests/` with its README row (Status `pending`).
 3. Answers the questions of the session start in the copy: the language (`english`), the question format (`root`),
    the pilot mode (`auto`); then runs the start hooks by hand to check they ask nothing.
 4. Checks that the only remote of the copy is the bare repository, for fetch and for push.

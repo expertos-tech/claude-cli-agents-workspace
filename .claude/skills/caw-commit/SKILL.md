@@ -37,7 +37,8 @@ Nothing is committed at the root (`.claude/rules/git.md` "Remote"): with no clon
 and the session not started in one), refuse, commit nothing, and say why: what enters `developer` goes through a work
 branch and `/caw-merge`. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and
 committed there, then `/caw-merge` from the clone; a plan or a request by `/caw-draft-prompt` or `/caw-new-request`,
-which open their clone themselves. The root keeps only the start and put-back commits of `bash tests/caw-work.sh`.
+which open their clone themselves. The root keeps only the transition commits of `bash tests/caw-work.sh` (start, put
+back, drop, archive).
 
 ### In a work clone
 

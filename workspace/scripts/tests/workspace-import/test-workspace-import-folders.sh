@@ -78,12 +78,13 @@ test_ac8_backlog_items_about_the_candidates_taken_are_idea_requests() {
   imp apply --yes
   rc_is 0
   for item in "worker-retries billing-worker" "probe-the-api acme-poc" "tool-flags billing-tool"; do
-    req="$W/custom/requests/$TODAY-${item% *}.md"
-    file_has "$req" "**Project:** ${item#* }"
-    file_has "$req" "**State:** idea"
+    req="$W/custom/requests/to-do/$TODAY-${item% *}.md"
+    [ -f "$req" ]; check "$req written" $?
+    index_field "$TODAY-${item% *}" focus "${item#* }"
+    index_field "$TODAY-${item% *}" ready false
   done
-  file_has "$W/custom/requests/$TODAY-worker-retries.md" "Retry a failed charge."
-  git -C "$W/custom" ls-files --error-unmatch "requests/$TODAY-probe-the-api.md" >/dev/null 2>&1
+  file_has "$W/custom/requests/to-do/$TODAY-worker-retries.md" "Retry a failed charge."
+  git -C "$W/custom" ls-files --error-unmatch "requests/to-do/$TODAY-probe-the-api.md" >/dev/null 2>&1
   check "the request committed in custom/" $?
 }
 
@@ -217,10 +218,10 @@ test_ac7_a_folder_is_copied_whole_and_only_its_selection_committed() {
   eq "BR-8c: a history with a finding comes whole" 2 "$(git -C "$history" rev-list --count main)"
   # The finding names the commit of the project's history (the split one).
   sha="$(git -C "$history" rev-parse --short=12 main~1)"
-  pending="$W/custom/requests/$TODAY-history-notes-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-history-notes-pending-work.md"
   file_has "$pending" "\`notes.sh\` at \`$sha\` (fake-leak)"
   file_has "$plan" "gitleaks found 1 finding(s) in that history, kept whole and named in its pending-work request: \`notes.sh\` at \`$sha\` (fake-leak)"
-  pending="$W/custom/requests/$TODAY-deploy-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-deploy-pending-work.md"
   file_has "$pending" "listed in \`projects/deploy/.git/info/exclude\`"
   ! grep -rqF "echo LEAKED" "$W/custom"; check "BR-8b: no line of a finding written" $?
   ! grep -rqF "LEAKED value" "$W/custom"; check "BR-8b: nor of a file flagged" $?

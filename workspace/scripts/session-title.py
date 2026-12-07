@@ -26,9 +26,10 @@ tests/caw-session-name.py:
   words, then the first three, the date left out). Every suggestion held: no rename, the request recorded for the
   session with no words, and the context asks the model to tell the person and ask for a new name (session-rename.py
   text, which keeps that request).
-  The request file is the one /request reads: .work/request.md with no argument, custom/requests/<name> for a bare file
-  name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
-  root.
+  The request file is the one /request reads: .work/request.md with no argument, the file the index of custom/ gives
+  for a bare name, with or without .md (scripts/index.py show, through session-rename.py indexed_request: a request in
+  to-do, doing, dev, qa or main; no index, an unknown name or a failed run of the script: no request), else a path
+  relative to the root.
 - A release or a fix of qa or main: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
   its description names, a word ending in .md, else from the description), given by the commands registered in
   LIFE_COMMANDS (release_life, fix_life): /promote <qa|main> [<project>...] names a release after the first project
@@ -41,11 +42,11 @@ tests/caw-session-name.py:
   until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
-.work/clones/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
-to the context when it has no marker or is out of date, with the order to warn the person and ask for authorization to
-run /normalize-projects, and when a way down is pending (the porcelain field down: main not in qa, or qa not in
-developer), with the order to tell the person. It never blocks: the request goes on either way. A message that runs
-/normalize-projects gets no warning.
+.work/clones/<work>/<clone>), by the "**Project:**" line or by the focus of the request's entry in the index, gets the
+state of each (scripts/aiwp-project-state.sh) added to the context when it has no marker or is out of date, with the
+order to warn the person and ask for authorization to run /normalize-projects, and when a way down is pending (the
+porcelain field down: main not in qa, or qa not in developer), with the order to tell the person. It never blocks:
+the request goes on either way. A message that runs /normalize-projects gets no warning.
 The merge order: a message that runs /merge, typed as is or in the expanded form Claude Code may pass
 (<command-name>/merge</command-name> first), appends the line "order<TAB><UTC time>" to the git-ignored
 .history/merge-orders/<session id>, in one write under a lock. /merge takes no parameter: one typed with any
@@ -114,15 +115,21 @@ TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
 def request_file(root, argument, places):
-    """Returns the file /request reads: .work/request.md, for a bare name the first of the places (the request_places of
-    the profile: custom/requests/<name>, else custom/requests/doing/<name>, a request in progress, in an installed
-    workspace) where it exists (none: the first), or a path relative to the root."""
+    """Returns (file, focus) of what /request reads: .work/request.md, for a bare name the file the index of the
+    profile's data root gives with the focus of its entry (session-rename.py indexed_request), else the first of the
+    places (the request_places of the profile; none in an installed workspace) where it exists (none: the first), or a
+    path relative to the root; the focus is '' when there is none, and the file None for a bare name found nowhere."""
     if not argument:
-        return os.path.join(root, '.work', 'request.md')
+        return os.path.join(root, '.work', 'request.md'), ''
     if '/' not in argument:
+        found = names().indexed_request(root, argument)
+        if found:
+            focus = found[1].get('focus')
+            return found[0], focus if isinstance(focus, str) else ''
         candidates = [os.path.join(root, place, argument) for place in places]
-        return next((candidate for candidate in candidates if os.path.lexists(candidate)), candidates[0])
-    return os.path.join(root, argument)
+        found = next((candidate for candidate in candidates if os.path.lexists(candidate)), None)
+        return found or (candidates[0] if candidates else None), ''
+    return os.path.join(root, argument), ''
 
 
 @functools.lru_cache(maxsize=1)
@@ -137,13 +144,14 @@ def names():
 
 
 def read_request(root, argument, places):
-    """Returns (path, text) of the request file /request reads for an argument (places: request_file), or None when it
-    is outside the root or is no file."""
-    path = os.path.realpath(request_file(root, argument, places))
+    """Returns (path, text, focus) of the request file /request reads for an argument (places: request_file), or None
+    when there is none, it is outside the root or is no file."""
+    file, focus = request_file(root, argument, places)
+    path = os.path.realpath(file) if file else ''
     if not path.startswith(os.path.realpath(root) + os.sep) or not os.path.isfile(path):
         return None
     with open(path, encoding='utf-8', errors='replace') as handle:
-        return path, handle.read(MAX_READ)
+        return path, handle.read(MAX_READ), focus
 
 
 def request_argument(prompt, command='request'):
@@ -165,7 +173,7 @@ def request_life(prompt, root, store):
     found = read_request(root, argument, profile.request_places) if argument is not None else None
     if not found:
         return None
-    return 'rq', store.request_suggestions(*found), os.path.basename(found[0])
+    return 'rq', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
 
 
 def release_life(store, project):
@@ -183,7 +191,7 @@ def fix_life(root, store, project, description):
     for word in words:
         found = read_request(root, word, store.PROFILE.request_places) if word.endswith('.md') else None
         if found:
-            return 'fix', store.request_suggestions(*found), os.path.basename(found[0])
+            return 'fix', store.request_suggestions(found[0], found[1]), os.path.basename(found[0])
     fallback = store.words_of(project.rstrip('/').split('/')[-1]) if project else ''
     suggestions = store.description_suggestions(' '.join(words)) or ([fallback] if fallback else [])
     return ('fix', suggestions, None) if suggestions else None
@@ -517,10 +525,10 @@ def workspace_projects(root):
     return found
 
 
-def named_targets(text, projects):
-    """Returns the targets of the projects a text names, in order, at most MAX_NAMED: by the **Project:** line, by a
-    path (projects/<path>, its nearest repo only; custom/pocs/<poc>; .work/clones/<work>/<clone>) or by a distinctive
-    folder name as a word, in the same case."""
+def named_targets(text, projects, focus=()):
+    """Returns the targets of the projects a text names, in order, at most MAX_NAMED: by the focus of a request's
+    entry in the index or the **Project:** line, by a path (projects/<path>, its nearest repo only; custom/pocs/<poc>;
+    .work/clones/<work>/<clone>) or by a distinctive folder name as a word, in the same case."""
     every = [target for targets in projects.values() for target in targets]
     named = []
 
@@ -528,8 +536,8 @@ def named_targets(text, projects):
         """Adds targets not named yet."""
         named.extend(target for target in targets if target not in named)
 
-    for found in PROJECT_LINE.finditer(text):
-        add(projects.get(found.group(1).strip().rstrip('/').split('/')[-1].lower(), []))
+    for project in [*focus, *(found.group(1) for found in PROJECT_LINE.finditer(text))]:
+        add(projects.get(project.strip().rstrip('/').split('/')[-1].lower(), []))
     for found in PROJECT_PATH.finditer(text):
         path = f'projects/{found.group(1)}/'
         holders = [target for target in every if path.startswith(target + '/')]
@@ -636,13 +644,14 @@ def project_warning(data, root):
     prompt = data.get('prompt') or ''
     if not isinstance(prompt, str) or NORMALIZE_COMMAND.match(prompt):
         return None
-    text = prompt[:MAX_READ]
+    text, focus = prompt[:MAX_READ], []
     argument = request_argument(prompt)
     if argument is not None:
         found = read_request(root, argument, names().PROFILE.request_places)
         if found:
             text += '\n' + found[1]
-    targets = named_targets(text, workspace_projects(root))
+            focus = [found[2]] if found[2] else []
+    targets = named_targets(text, workspace_projects(root), focus)
     return warning_text(project_states(root, targets)) if targets else None
 
 

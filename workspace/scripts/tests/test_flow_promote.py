@@ -233,12 +233,23 @@ class TestState(unittest.TestCase):
             self.assertEqual(cycle.promote('2026-12-05', False)['tag'], 'v1.1.0-rc.2')
 
     def test_commit_subjects_and_the_generated_entries(self):
-        """Merges are left out unless every commit is one; the entries go under ### Changed of an empty Unreleased,
-        never into one with entries; release_text releases them."""
+        """Merges are left out unless every commit is one, the transition commits of the index always; the entries go
+        under ### Changed of an empty Unreleased, never into one with entries; release_text releases them."""
         reader = mock.Mock()
         reader.read.side_effect = ['', 'Merge branch x\n']
         self.assertEqual(fpm.commit_subjects(reader, 'D', None), ['Merge branch x'])
         reader.read.assert_any_call('log', '--reverse', '--format=%s', 'D')
+        # AC-6 of index-json part 3: the transition commits of the index are never an entry, merges or not.
+        reader.read.side_effect = [
+            'chore(requests): start login\nfeat: login\nchore(requests): promote 2 requests to qa\n'
+            'chore(archive): archive 1 requests and 0 plans\nchore(requests): put back x\n'
+        ]
+        self.assertEqual(fpm.commit_subjects(reader, 'D', 'Q'), ['feat: login'])
+        reader.read.side_effect = ['chore(requests): drop x\n', 'Merge branch y\nchore(requests): merged x into dev\n']
+        self.assertEqual(fpm.commit_subjects(reader, 'D', 'Q'), ['Merge branch y'])
+        self.assertTrue(fv.is_transition(' chore(requests): start x'))
+        self.assertFalse(fv.is_transition('chore(requests): add x'))
+        self.assertFalse(fv.is_transition('feat(requests): start x'))
         self.assertFalse(fpm.has_entries(EMPTY))
         self.assertTrue(fpm.has_entries(LOG))
         self.assertEqual(fpm.with_entries(EMPTY, []), EMPTY)

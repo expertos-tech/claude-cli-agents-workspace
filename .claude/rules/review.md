@@ -18,10 +18,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations and the check of the recorded proofs), then the review, then the push of `developer` |
 | the range phase 1 printed | `origin/developer..<sha>` |
 | what phase 1 already verified; a failing test | what the validations and the recorded proofs already proved; a failing check |
-| the requests of `custom/requests/qa/<project>/` | the requests of `maintainers/requests/qa/`, with their Execution blocks; at `/caw-promote main` every one its candidates cover |
+| `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash tests/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
 | `rules/security.md` "Hard rules", `rules/models.md` | `.claude/rules/security.md` (the product's list with this repository's rows), `.claude/rules/models.md` |
 | a protection (a hook, a gate, a permission) | a hook, a deny rule, the gate, a file mode |
-| a warning the human answers `request` in the warnings board of `/merge` | `maintainers/requests/<kebab-title>.md`, `**State:** ready`, adjustment size, source: the review |
+| a warning the human answers `request` in the warnings board of `/merge` | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `index add request <kebab-title> ready=true`, adjustment size, source: the review |
 
 ## CAW rules
 

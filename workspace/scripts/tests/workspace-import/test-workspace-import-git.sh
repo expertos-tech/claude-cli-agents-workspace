@@ -63,8 +63,8 @@ test_w8_links_of_a_git_folder_are_asked_brought_and_disabled() {
   mkdir -p "$OLD/shared/config"
   mv "$ledger/.git/config" "$OLD/shared/config/ledger.config"
   ln -s "$OLD/shared/config/ledger.config" "$ledger/.git/config"
-  git config --file "$OLD/shared/config/ledger.config" core.hooksPath "$OLD/shared/git-hooks"
-  git config --file "$OLD/shared/config/ledger.config" core.fsmonitor "$OLD/shared/git-hooks/pre-commit"
+  "$(real_git)" config --file "$OLD/shared/config/ledger.config" core.hooksPath "$OLD/shared/git-hooks"
+  "$(real_git)" config --file "$OLD/shared/config/ledger.config" core.fsmonitor "$OLD/shared/git-hooks/pre-commit"
   before="$(fingerprint "$OLD")"
   imp scan "$OLD"
   rc_is 0
@@ -106,7 +106,7 @@ test_w8_links_of_a_git_folder_are_asked_brought_and_disabled() {
   use_copy "$W/projects/billing-api"
   use_copy "$W/projects/ledger"
   no_marker "in the copies"
-  pending="$W/custom/requests/$TODAY-billing-api-pending-work.md"
+  pending="$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md"
   file_has "$pending" "  - \`projects/billing-api/.git/hooks.disabled-by-import\`: \`$OLD/shared/git-hooks\` to \`$links/l-2-git-hooks\`, pointed at what was brought (L-2)"
   file_has "$pending" "listed in its \`.git/info/exclude\`: \`.env\`"
   value_only_in "projects/billing-api/.env"
@@ -211,7 +211,7 @@ test_w2_links_are_pointed_at_their_copy_and_one_outside_is_asked() {
   [ -f "$W/custom/tools/ops/hooks/post-checkout" ]; check "the tool brought whole" $?
   use_copy "$copy"
   no_marker "in the copy"
-  file_has "$W/custom/requests/$TODAY-billing-api-pending-work.md" "  - \`projects/billing-api/data\`: \`$home/data\` to \`$home/data\`, kept as it was (L-1)"
+  file_has "$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md" "  - \`projects/billing-api/data\`: \`$home/data\` to \`$home/data\`, kept as it was (L-1)"
   eq "older workspace unchanged" "$before" "$(fingerprint "$OLD")"
 }
 
@@ -224,7 +224,7 @@ test_links_never_lead_a_write_into_the_older_workspace() {
   workspace
   small_older
   local api="$OLD/projects/billing-api" copy="$W/projects/billing-api" links="$W/projects/.imported/.links" before
-  local pending="$W/custom/requests/$TODAY-billing-api-pending-work.md" plan="$W/custom/migrations/import-$TODAY.md"
+  local pending="$W/custom/requests/to-do/$TODAY-billing-api-pending-work.md" plan="$W/custom/migrations/import-$TODAY.md"
   repo_at "$api"
   marker_hook "$OLD/shared/git-hooks" pre-commit
   marker_hook "$OLD/shared/git-hooks" post-checkout
@@ -314,7 +314,7 @@ test_br8d_a_submodule_runs_nothing_in_the_copy() {
   git -C "$copy/lib" mark >/dev/null 2>&1
   use_copy "$copy"
   no_marker "in the copy"
-  file_has "$W/custom/requests/$TODAY-acme-pending-work.md" "\`modules/lib/hooks/post-checkout\`"
+  file_has "$W/custom/requests/to-do/$TODAY-acme-pending-work.md" "\`modules/lib/hooks/post-checkout\`"
   eq "older workspace unchanged" "$before" "$(snapshot)"
 }
 
@@ -390,7 +390,7 @@ test_w7_a_folder_taken_as_a_project_brings_what_it_holds() {
   printf 'x\n' >"$W/projects/.imported/billing-api/wt/README.md"
   use_copy "$W/projects/.imported/billing-api/wt"
   no_marker "in the copies"
-  file_has "$W/custom/requests/$TODAY-apps-pending-work.md" "vendor-sdk/.git"
+  file_has "$W/custom/requests/to-do/$TODAY-apps-pending-work.md" "vendor-sdk/.git"
   eq "older workspace unchanged" "$before" "$(snapshot)"
 }
 

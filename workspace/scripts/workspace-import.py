@@ -1,8 +1,9 @@
 """Imports the work of an older workspace into this one, losing nothing: its git repositories copied whole into
 projects/ (with their worktrees and work clones under projects/.imported/, and their branches), the folders the person
 takes as POCs, tools or projects copied whole (into custom/pocs/, custom/tools/, or projects/ as new local
-repositories, with their history when there is one), its pending work and its backlog as requests in custom/requests/.
-Its rules are listed, never imported.
+repositories, with their history when there is one), its pending work and its backlog as requests in
+custom/requests/to-do/, each created through the index of custom/ (scripts/index.py add: its summary, keywords, focus
+and ready in the index, not in the file). Its rules are listed, never imported.
 
 The older workspace is only read: every git call takes no optional lock and runs none of its hooks, fsmonitor,
 filters, textconv or signature checks, and copying is a file copy; nothing of it runs, nothing is written there. No
@@ -41,12 +42,12 @@ judgement, as questions with their evidence:
        ignores, outside the projects folder): counted only
   B-n  a backlog item, asked once the rounds are closed: the project, POC or tool it is about (a project brought,
        or a candidate taken, by the name of its destination: projects/<name>, custom/pocs/<name>,
-       custom/tools/<name>), its request an idea whose **Project:** line names it; or "workspace" (about the older
-       workspace itself, its process or its tools, not one of this import: dropped). Asked for markdown in a backlog
-       folder (backlog/, ideas/, todo/, requests/) of the older workspace's own tree, and for the markdown of a
-       repository answered backlog; never for one of another repository (a data repository's backlog folder
-       included) nor for scratch of the older workspace (a dot folder, or a folder its own repository ignores):
-       those are counted in the plan
+       custom/tools/<name>), its request an idea (ready false) whose focus in the index names it; or "workspace"
+       (about the older workspace itself, its process or its tools, not one of this import: dropped). Asked for
+       markdown in a backlog folder (backlog/, ideas/, todo/, requests/) of the older workspace's own tree, and for
+       the markdown of a repository answered backlog; never for one of another repository (a data repository's
+       backlog folder included) nor for scratch of the older workspace (a dot folder, or a folder its own repository
+       ignores): those are counted in the plan
   L-n  a place that links of what is copied name and that this workspace will not hold (a place of the older
        workspace no copy brings, or one outside it: the home folder...), asked once the rounds are closed, by that
        place, with the links that name it: "bring" (recommended: copied once into projects/.imported/.links/<l-n>-
@@ -190,6 +191,7 @@ import contextlib
 import datetime
 import hashlib
 import importlib.util
+import io
 import json
 import os
 import re
@@ -203,6 +205,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 STATE_DIR = 'custom/migrations'
 REQUESTS = 'custom/requests'
+# Where a new request is written, and its index (scripts/index.py, beside this script, on custom/).
+REQUESTS_TO_DO = 'custom/requests/to-do'
+REQUESTS_INDEX = 'custom/requests/index.json'
 STATE_NAME = re.compile(r'import-(\d{4}-\d{2}-\d{2})(?:-(\d+))?\.json\Z')
 SKIP_DIRS = frozenset({'node_modules', '.venv'})
 # Build and data folders: no code is detected in them, and none is brought.
@@ -316,6 +321,8 @@ MOVED_NOTE = (
 )
 FILTERS = {}
 PATTERNS = []
+# scripts/index.py once loaded (index_module).
+INDEX = []
 
 
 class Refused(Exception):
@@ -335,6 +342,28 @@ def secret_patterns():
     spec.loader.exec_module(module)
     PATTERNS.extend(module.SECRET_PATTERNS)
     return PATTERNS
+
+
+def index_module():
+    """scripts/index.py, beside this script, loaded once: the import creates its requests with its add."""
+    if not INDEX:
+        spec = importlib.util.spec_from_file_location('aiwp_index', os.path.join(HERE, 'index.py'))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        INDEX.append(module)
+    return INDEX[0]
+
+
+def run_index(root, *argv):
+    """(exit code, output) of one command of scripts/index.py on custom/ of the workspace, run in this process (its
+    output captured, never printed); a script that cannot be loaded is exit 1, with the reason."""
+    out = io.StringIO()
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+            code = index_module().main(['--root', os.path.join(root, 'custom'), *argv])
+    except (OSError, ImportError, SyntaxError) as error:
+        return 1, f'scripts/index.py could not be loaded: {error}'
+    return code, out.getvalue()
 
 
 def has_secret(text):
@@ -3682,7 +3711,7 @@ def root_worktree_lines(state):
 
 def pending_name(where):
     """The file name of the pending-work request of a project, before the date and the suffix."""
-    return f'custom/requests/<date>-{where.replace("/", "-")}-pending-work.md'
+    return f'{REQUESTS_TO_DO}/<date>-{where.replace("/", "-")}-pending-work.md'
 
 
 def plan_steps(model):
@@ -5268,18 +5297,28 @@ class Apply:
         last = (output.strip().splitlines() or [f'exit {result.returncode}'])[-1]
         raise StepFailed(f'the secret scan could not run (scripts/validate.sh: {last}); is Docker up?')
 
-    def write_request(self, name, text):
-        """Writes a request in custom/requests/, never over another one (-2, -3...); returns its path."""
-        base = os.path.join(self.root, REQUESTS)
+    def write_request(self, name, text, fields):
+        """Writes a request in custom/requests/to-do/ and creates its entry through the index (scripts/index.py add,
+        with its fields: summary, keywords, focus, ready), never over another file or a name the index knows (-2,
+        -3...); returns its path. The index refuses: the file is removed and the step fails with the reason."""
+        base = os.path.join(self.root, REQUESTS_TO_DO)
         os.makedirs(base, exist_ok=True)
         number = 1
         while True:
-            path = os.path.join(base, f'{name}.md' if number == 1 else f'{name}-{number}.md')
-            if not os.path.exists(path):
+            stem = name if number == 1 else f'{name}-{number}'
+            path = os.path.join(base, f'{stem}.md')
+            # Taken: a file there, or a request of that name in the index (show exits 0); unreadable: add says why.
+            if not os.path.lexists(path) and run_index(self.root, 'show', f'request:{stem}')[0] != 0:
                 break
             number += 1
         with open(path, 'w', encoding='utf-8') as handle:
             handle.write(text)
+        pairs = [f'{key}={json.dumps(value, ensure_ascii=False)}' for key, value in fields.items()]
+        code, out = run_index(self.root, 'add', 'request', stem, *pairs)
+        if code != 0:
+            os.remove(path)
+            last = (out.strip().splitlines() or [f'exit {code}'])[-1]
+            raise StepFailed(f'the index refused the request {stem}: {scrub(last)}')
         self.state.setdefault('written', []).append(rel_to(self.root, path))
         return rel_to(self.root, path)
 
@@ -5295,10 +5334,6 @@ class Apply:
         copies = {c['source']: c['at'] for c in self.state.get('work', []) if c['dest'] == where}
         lines = [
             f'# Pending work of {where} from an older workspace',
-            '',
-            f'**Project:** {where}',
-            '',
-            '**State:** ready',
             '',
             'Adjustment.',
             '',
@@ -5319,7 +5354,13 @@ class Apply:
             lines.append(f'- {code(left["source"])} (worktree): not copied, {left["why"]}')
         lines += ['', *self.copy_lines(where), '', '**Done when:** each item above is merged, in a request of its own, '
                   'or dropped by the person.', '', '**Effort:** medium; it depends on each item.', '']  # fmt: skip
-        return self.write_request(f'{today()}-{where.replace("/", "-")}-pending-work', '\n'.join(lines))
+        return self.write_pending(where, lines)
+
+    def write_pending(self, where, lines):
+        """Writes the pending-work request of a project (write_request): ready, its focus the project."""
+        fields = {'summary': f'Pending work of {where} from an older workspace', 'keywords': ['import', 'pending-work'],
+                  'focus': where, 'ready': True}  # fmt: skip
+        return self.write_request(f'{today()}-{where.replace("/", "-")}-pending-work', '\n'.join(lines), fields)
 
     def copy_lines(self, where):
         """The lines of a pending-work request on the copy of a project: where everything is, and what was disabled
@@ -5415,10 +5456,6 @@ class Apply:
         lines = [
             f'# Pending work of {where} from an older workspace',
             '',
-            f'**Project:** {where}',
-            '',
-            '**State:** ready',
-            '',
             'Adjustment.',
             '',
             f'**What:** what the import of {code(os.path.join(self.state["source"], path))}, a folder with no '
@@ -5447,10 +5484,11 @@ class Apply:
             )
         lines += ['', '**Done when:** each item above is committed, moved, rewritten or dropped by the person.', '',
                   '**Effort:** medium; it depends on each item.', '']  # fmt: skip
-        return self.write_request(f'{today()}-{where.replace("/", "-")}-pending-work', '\n'.join(lines))
+        return self.write_pending(where, lines)
 
     def step_backlog(self, item):
-        """The request of a backlog item kept: state idea, its project, the original text under Requested."""
+        """The request of a backlog item kept: an idea (ready false) whose focus is its project, the original text under
+        Requested."""
         question = next(q for q in self.state['questions'] if q['id'] == item['question'])
         file = question['evidence']['file']
         title = question.get('title') or question['evidence']['heading'] or os.path.splitext(os.path.basename(file))[0]
@@ -5462,10 +5500,11 @@ class Apply:
             body = UNREAD_NOTE
         else:
             body = text.rstrip('\n')
-        lines = [f'# {title}', '', f'**Project:** {question["answer"]}', '', '**State:** idea', '', '## Requested', '']
+        lines = [f'# {title}', '', '## Requested', '']
         lines += [f'Imported from {code(file)} of an older workspace.', '', body]
         slug = kebab(title)[:60].strip('-') or 'item'
-        return self.write_request(f'{today()}-{slug}', '\n'.join(lines).rstrip('\n') + '\n')
+        fields = {'summary': title, 'keywords': ['import', 'backlog'], 'focus': question['answer'], 'ready': False}
+        return self.write_request(f'{today()}-{slug}', '\n'.join(lines).rstrip('\n') + '\n', fields)
 
     def step_commit(self, item):
         """One commit of custom/ by path, exactly: the files of the POCs and tools staged by their steps (never one
@@ -5476,6 +5515,8 @@ class Apply:
         custom = os.path.join(self.root, 'custom')
         paths = [os.path.relpath(os.path.join(self.root, p), custom) for p in self.state.get('custom_paths', [])]
         paths += [os.path.relpath(os.path.join(self.root, p), custom) for p in self.state.get('written', [])]
+        if self.state.get('written'):
+            paths.append(os.path.relpath(os.path.join(self.root, REQUESTS_INDEX), custom))
         paths += [os.path.relpath(self.path, custom)]
         if self.state.get('plan'):
             paths.append(os.path.relpath(os.path.join(self.root, self.state['plan']), custom))

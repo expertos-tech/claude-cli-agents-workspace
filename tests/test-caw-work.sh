@@ -109,7 +109,7 @@ fixture() {
   mkdir -p "$R/workspace/scripts/lib"
   cp "$HERE/../workspace/scripts/agent-copy.py" "$HERE/../workspace/scripts/git-flow.py" "$HERE/../workspace/scripts/git-flow.json" \
     "$HERE/../workspace/scripts/flow-version.py" "$R/workspace/scripts/"
-  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$R/workspace/scripts/lib/"
+  cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$HERE/../workspace/scripts/lib/index-driver.sh" "$R/workspace/scripts/lib/"
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
@@ -137,6 +137,12 @@ run() {
   RC=$?
 }
 
+# The product's index script on the maintainers/ of a checkout (the root or the clone), as a session writes it.
+ix_at() { # checkout, index.py arguments...
+  local at="$1"
+  shift
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/workspace/scripts/index.py" --root "$at/maintainers" "$@" >/dev/null
+}
 remote_sha() { git -C "$REMOTE" rev-parse -q --verify "${1#refs/}" 2>/dev/null || echo none; }
 commit_in() { # file, content, [message]: commits in the clone; the hooks' output lands in OUT
   printf '%s\n' "$2" >"$C/$1"
@@ -1326,8 +1332,8 @@ test_accept_terms_keeps_the_hard_refusals() {
 }
 
 # tests/check.sh repo-terms in a throwaway repository: the product gate and the caw-work, caw-layers,
-# caw-session-index, caw-language, caw-ask-question-format and caw-guard suites are stubs (the gate copies the terms
-# list it gets to GATE_TERMS_OUT).
+# caw-session-index, caw-language, caw-ask-question-format, caw-migrate-index and caw-guard suites are stubs (the gate
+# copies the terms list it gets to GATE_TERMS_OUT).
 # A throwaway tree for tests/check.sh in $k: the suites are stubs that pass, the product gate one that copies the
 # terms list it gets to GATE_TERMS_OUT and prints its arguments.
 check_tree() {
@@ -1345,6 +1351,7 @@ check_tree() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-session-name.py"
+  printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-migrate-index.py"
   # The session index and its hook, and the work folder's entries, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \
@@ -1403,6 +1410,35 @@ test_check_repo_terms_skips_accepted_terms() {
   rc_is 0
   has "PASS repo-terms (skipped 2 matching line(s)"
   unset GATE_TERMS_OUT
+}
+
+# index-json part 4, BR-4: check.sh runs index.py check on maintainers/ once an index exists there; none: SKIP.
+test_check_runs_the_index_check() {
+  local k="$BASE/check.$CURRENT"
+  check_tree "$k"
+  : >"$BASE/terms.$CURRENT.txt"
+  export AIWP_TERMS_FILE="$BASE/terms.$CURRENT.txt"
+  OUT="$(bash "$k/tests/check.sh" --part product 2>&1)"
+  RC=$?
+  rc_is 0
+  has "SKIP index: maintainers/ has no index yet"
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$k/workspace/scripts/"
+  mkdir -p "$k/maintainers/requests/to-do"
+  printf '# One\n' >"$k/maintainers/requests/to-do/one.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$k/workspace/scripts/index.py" --root "$k/maintainers" \
+    add request one summary="One" ready=true >/dev/null
+  OUT="$(bash "$k/tests/check.sh" --part product 2>&1)"
+  RC=$?
+  rc_is 0
+  has "PASS index"
+  # A file with no entry breaks it.
+  printf '# Two\n' >"$k/maintainers/requests/to-do/two.md"
+  OUT="$(bash "$k/tests/check.sh" --part product 2>&1)"
+  RC=$?
+  rc_is 1
+  has "FAIL index: the index of maintainers/ above"
+  has "two.md"
+  unset AIWP_TERMS_FILE
 }
 
 
@@ -1795,59 +1831,48 @@ services:
   real_cleanup
 }
 
-# Requests in progress: a fixture with maintainers/requests/ (sample.md and other.md ready, idea.md an idea; a row of
-# sample.md in QA too, outside the pending tables) on developer, pushed.
+# Requests in progress: a fixture with the index of maintainers/ (index-json part 4): sample and other ready in to-do,
+# idea an idea (ready false), each with its file, on developer, pushed; the product's index script and the merge driver
+# declared (.gitattributes), as this repository has them.
 requests_fixture() {
   fixture
-  mkdir -p "$R/maintainers/requests"
-  cat >"$R/maintainers/requests/README.md" <<'MD'
-# Requests
-
-## Lifecycle
-
-| Folder | State |
-| --- | --- |
-| `requests/` | Pending |
-
-## Pending
-
-### Ready
-
-| Round | Request | Status | Notes |
-| --- | --- | --- | --- |
-| 0 | `sample.md` | pending | A sample |
-| 0 | `other.md` | pending | Another |
-
-### Ideas
-
-| Request | Status | What is missing |
-| --- | --- | --- |
-| `idea.md` | pending | Two decisions |
-
-## QA
-
-| Request | Merged into `developer` |
-| --- | --- |
-| `sample.md` | abc1234 |
-MD
-  printf '# Sample request\n\nBody.\n' >"$R/maintainers/requests/sample.md"
-  printf '# Other request\n' >"$R/maintainers/requests/other.md"
-  printf '# Idea\n' >"$R/maintainers/requests/idea.md"
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# Sample request\n\nBody.\n' >"$R/maintainers/requests/to-do/sample.md"
+  printf '# Other request\n' >"$R/maintainers/requests/to-do/other.md"
+  printf '# Idea\n' >"$R/maintainers/requests/to-do/idea.md"
+  ix_at "$R" add request sample summary="A sample" ready=true
+  ix_at "$R" add request other summary="Another" ready=true
+  ix_at "$R" add request idea summary="An idea" ready=false
   git -C "$R" add -A
   git -C "$R" commit -q -m requests
   git -C "$R" push -q origin developer
 }
 
 dev_title() { git -C "$REMOTE" log -1 --format=%s developer; }
-# The Status cell of the row of a request in the README of a tree-ish of the remote (default developer).
-status_on_remote() {
-  git -C "$REMOTE" show "${2:-developer}:maintainers/requests/README.md" |
-    awk -v n="\`$1\`" -F'|' '/^## /{p=($0=="## Pending")} p && NF>3 { for (i=2;i<NF;i++) if ($i ~ "^ *" n " *$") { gsub(/ /,"",$(i+1)); print $(i+1) } }'
+# The status of an item in the indexes of a tree-ish of the remote (default developer): its "status" field, or none.
+status_on_remote() { # name, [tree-ish], [kind]
+  local c out
+  for c in requests plans archive; do
+    out="$(git -C "$REMOTE" show "${2:-developer}:maintainers/$c/index.json" 2>/dev/null | python3 -I -c '
+import json, sys
+text = sys.stdin.read()
+for item in (json.loads(text) if text.strip() else {}).get("items", []):
+    if item.get("name") == sys.argv[1] and item.get("kind") == sys.argv[2]:
+        print(item.get("status"))' "$1" "${3:-request}")"
+    [ -z "$out" ] || { echo "$out"; return 0; }
+  done
+  echo none
 }
 on_remote() { git -C "$REMOTE" cat-file -e "developer:$1" 2>/dev/null; }
+# The fields of a request in the index of a checkout's maintainers/, as index.py show prints them.
+show_at() { # checkout, name
+  python3 -I -B "$R/workspace/scripts/index.py" --root "$1/maintainers" show "$2" 2>&1
+}
 
-# AC-1: start makes one commit on origin/developer, only the rename and the Status cell, and the clone opened after it
-# holds the move.
+# index-json part 4, AC-3, BR-3: start makes one transition commit on origin/developer, only the rename of the request
+# and its entry's move fields (status, path, since, one history entry), and the clone opened after it holds the move.
 test_start_moves_the_request_and_pushes() {
   requests_fixture
   local before
@@ -1855,45 +1880,45 @@ test_start_moves_the_request_and_pushes() {
   run start sample.md --branch "$B"
   rc_is 0
   has "pushed: developer"
-  has "chore(requests): start sample.md"
-  has "next: bash tests/caw-work.sh open $B --request sample.md"
+  has "chore(requests): start sample"
+  has "next: bash tests/caw-work.sh open $B --request sample"
   eq "one commit on origin/developer" "$before" "$(git -C "$REMOTE" rev-parse developer^)"
-  eq "title" "chore(requests): start sample.md" "$(dev_title)"
+  eq "title" "chore(requests): start sample" "$(dev_title)"
   git -C "$REMOTE" log -1 --format=%B developer | grep -qF "in progress on the branch $B"; check "body names the branch" $?
-  eq "only the rename and the README" "$(printf 'M\tmaintainers/requests/README.md\nR100\tmaintainers/requests/sample.md\tmaintainers/requests/doing/sample.md')" \
+  eq "only the rename and the index" "$(printf 'M\tmaintainers/requests/index.json\nR100\tmaintainers/requests/to-do/sample.md\tmaintainers/requests/doing/sample.md')" \
     "$(git -C "$REMOTE" diff --name-status -M100% developer^ developer | LC_ALL=C sort)"
-  eq "one line of the README" "1	1	maintainers/requests/README.md" "$(git -C "$REMOTE" diff --numstat developer^ developer -- maintainers/requests/README.md)"
-  eq "status doing" doing "$(status_on_remote sample.md)"
-  eq "other row unchanged" pending "$(status_on_remote other.md)"
-  git -C "$REMOTE" show developer:maintainers/requests/README.md | grep -qxF '| `sample.md` | abc1234 |'; check "the QA row is not touched" $?
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" shape "$(remote_sha developer)" request:sample --to doing 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "status doing" doing "$(status_on_remote sample)"
+  eq "other unchanged" to-do "$(status_on_remote other)"
   eq "root equal to origin" "$(remote_sha developer)" "$(git -C "$R" rev-parse developer)"
   eq "root clean" "" "$(git -C "$R" status --porcelain)"
-  run open "$B" --request sample.md
+  run open "$B" --request sample
   rc_is 0
   has "request: maintainers/requests/doing/sample.md (in progress in .work/clones/$W)"
   [ -f "$C/maintainers/requests/doing/sample.md" ]; check "the branch holds the move" $?
-  [ ! -e "$C/maintainers/requests/sample.md" ]; check "not in pending on the branch" $?
+  [ ! -e "$C/maintainers/requests/to-do/sample.md" ]; check "not in to-do on the branch" $?
   eq "recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/clones/$W/.request")"
-  eq "open moved no base" "chore(requests): start sample.md" "$(dev_title)"
-  run start sample.md
+  eq "open moved no base" "chore(requests): start sample" "$(dev_title)"
+  run start sample
   rc_is 1
-  has "maintainers/requests/sample.md is not on origin/developer"
-  has "maintainers/requests/doing/sample.md is on origin/developer already: the request is in progress"
+  has "request:sample is in doing on origin/developer already: the request is in progress (/caw-request sample resumes it or starts over)"
   has "nothing was committed or pushed"
 }
 
 # Asserts that start refused and changed nothing: rc 1, the reason, origin/developer and the root where they were, the
-# request still pending.
+# request still in to-do.
 refused_unchanged() { # reason, remote developer before, root HEAD before
   rc_is 1
   has "$1"
   has "nothing was committed or pushed"
   eq "origin/developer unchanged" "$2" "$(remote_sha developer)"
   eq "root HEAD unchanged" "$3" "$(git -C "$R" rev-parse HEAD)"
-  on_remote maintainers/requests/sample.md; check "still pending on origin" $?
+  on_remote maintainers/requests/to-do/sample.md; check "still in to-do on origin" $?
 }
 
-# AC-2: a commit at the root not on the remote.
+# A commit at the root not on the remote.
 test_start_refuses_a_local_commit() {
   requests_fixture
   printf 'x\n' >"$R/local.txt"
@@ -1902,52 +1927,52 @@ test_start_refuses_a_local_commit() {
   local dev head
   dev="$(remote_sha developer)"
   head="$(git -C "$R" rev-parse HEAD)"
-  run start sample.md
+  run start sample
   refused_unchanged "developer has 1 commit(s) not on origin/developer" "$dev" "$head"
 }
 
-# AC-2: a file not committed at the root, untracked or changed.
+# A file not committed at the root, untracked or changed.
 test_start_refuses_an_uncommitted_file() {
   requests_fixture
   local dev head
   dev="$(remote_sha developer)"
   head="$(git -C "$R" rev-parse HEAD)"
   printf 'x\n' >"$R/loose.txt"
-  run start sample.md
+  run start sample
   refused_unchanged "1 file(s) not committed at the root" "$dev" "$head"
   [ -f "$R/loose.txt" ]; check "the loose file is kept" $?
   rm "$R/loose.txt"
   printf 'more\n' >>"$R/README.md"
-  run start sample.md
+  run start sample
   refused_unchanged "1 file(s) not committed at the root" "$dev" "$head"
   eq "the change is kept" " M README.md" "$(git -C "$R" status --porcelain)"
 }
 
-# AC-2: the request not on origin/developer: missing, or committed only at the root.
+# The request not in the index of origin/developer: missing, written here and not committed, or committed only here.
 test_start_refuses_a_request_not_on_origin() {
   requests_fixture
   local dev head
   dev="$(remote_sha developer)"
   head="$(git -C "$R" rev-parse HEAD)"
-  run start missing.md
-  refused_unchanged "maintainers/requests/missing.md is not on origin/developer" "$dev" "$head"
+  run start missing
+  refused_unchanged "request:missing is not in the index of origin/developer" "$dev" "$head"
   has "take that branch into developer with /caw-merge, then run start again"
-  has 'no row of `missing.md`'
-  printf '# Loose\n' >"$R/maintainers/requests/loose.md"
-  run start loose.md
-  refused_unchanged "maintainers/requests/loose.md is not on origin/developer, and not committed" "$dev" "$head"
+  printf '# Loose\n' >"$R/maintainers/requests/to-do/loose.md"
+  run start loose
+  refused_unchanged "request:loose is not on origin/developer, and maintainers/requests/to-do/loose.md is not committed" "$dev" "$head"
   has "Commit it (/caw-commit) on the branch that wrote it"
-  rm "$R/maintainers/requests/loose.md"
-  printf '# New\n' >"$R/maintainers/requests/new.md"
-  git -C "$R" add maintainers/requests/new.md
+  rm "$R/maintainers/requests/to-do/loose.md"
+  printf '# New\n' >"$R/maintainers/requests/to-do/new.md"
+  ix_at "$R" add request new summary="New" ready=true
+  git -C "$R" add -A
   git -C "$R" commit -q -m "new request"
   head="$(git -C "$R" rev-parse HEAD)"
-  run start new.md
-  refused_unchanged "maintainers/requests/new.md is not on origin/developer: committed here only" "$dev" "$head"
+  run start new
+  refused_unchanged "request:new is not on origin/developer: committed here only" "$dev" "$head"
   has "Take its commit there with /caw-merge, then run start again"
 }
 
-# AC-2: anything in the commit besides the rename and the Status cell is rolled back, and nothing is pushed.
+# AC-3: anything in the commit besides the rename and its entry's move is rolled back, and nothing is pushed.
 test_start_refuses_a_change_besides_the_move() {
   requests_fixture
   local dev head
@@ -1956,72 +1981,85 @@ test_start_refuses_a_change_besides_the_move() {
   # A pre-commit hook that slips another file into the commit.
   printf '#!/usr/bin/env bash\nprintf "extra\\n" >extra.txt\ngit add extra.txt\n' >"$R/.git/hooks/pre-commit"
   chmod +x "$R/.git/hooks/pre-commit"
-  run start sample.md
+  run start sample
   rc_is 1
-  has "the commit is not only the move of maintainers/requests/sample.md: rolled back, nothing was pushed"
-  has "extra.txt"
+  has "the commit is not only chore(requests): start sample: rolled back, nothing was pushed"
+  has "FAIL shape: extra.txt: changed by the commit, and not a file of this operation"
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
   eq "root rolled back" "$head" "$(git -C "$R" rev-parse HEAD)"
-  [ -f "$R/maintainers/requests/sample.md" ] && [ ! -e "$R/maintainers/requests/doing" ]
+  [ -f "$R/maintainers/requests/to-do/sample.md" ] && [ ! -e "$R/maintainers/requests/doing" ]
   check "the tree is as before" $?
-  # The file the hook wrote stays, untracked, and is named; nothing deletes it.
-  has "attention: the root holds files that were not there before"
-  eq "only the hook's file is left" "?? extra.txt" "$(git -C "$R" status --porcelain)"
-  rm "$R/extra.txt"
+  # The file the hook committed went with the commit: the root is the base again.
+  eq "root clean" "" "$(git -C "$R" status --porcelain)"
+  [ ! -e "$R/extra.txt" ]; check "the hook's file went with the commit" $?
   # A hook that changes a line of the request: no longer a pure rename.
   printf '#!/usr/bin/env bash\nprintf "changed\\n" >>maintainers/requests/doing/sample.md\ngit add maintainers/requests/doing/sample.md\n' >"$R/.git/hooks/pre-commit"
-  run start sample.md
+  run start sample
   rc_is 1
-  has "100% similar"
+  has "is not a pure rename: its content changed"
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
   eq "root rolled back" "$head" "$(git -C "$R" rev-parse HEAD)"
-  # A hook that changes another line of the README.
-  printf '#!/usr/bin/env bash\nprintf "more\\n" >>maintainers/requests/README.md\ngit add maintainers/requests/README.md\n' >"$R/.git/hooks/pre-commit"
-  run start sample.md
+  eq "root clean" "" "$(git -C "$R" status --porcelain)"
+  # A hook that changes another entry of the index, then one that changes another field of the request's own entry.
+  printf '#!/usr/bin/env bash\nAIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B workspace/scripts/index.py --root maintainers set other priority=high >/dev/null\ngit add maintainers/requests/index.json\n' >"$R/.git/hooks/pre-commit"
+  run start sample
   rc_is 1
-  has "changes more than the Status cell of \`sample.md\`"
+  has "FAIL shape: request:other: its entry changed, and it is not an item of this operation"
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
   eq "root rolled back" "$head" "$(git -C "$R" rev-parse HEAD)"
+  printf '#!/usr/bin/env bash\nAIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B workspace/scripts/index.py --root maintainers set sample priority=high >/dev/null\ngit add maintainers/requests/index.json\n' >"$R/.git/hooks/pre-commit"
+  run start sample
+  rc_is 1
+  has "FAIL shape: request:sample"
+  eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "root rolled back" "$head" "$(git -C "$R" rev-parse HEAD)"
+  eq "root clean" "" "$(git -C "$R" status --porcelain)"
+  eq "still to-do" to-do "$(status_on_remote sample)"
 }
 
-# AC-2: the root not on developer.
+# The root not on developer.
 test_start_refuses_off_developer() {
   requests_fixture
   local dev head
   git -C "$R" switch -q -c feat/elsewhere
   dev="$(remote_sha developer)"
   head="$(git -C "$R" rev-parse HEAD)"
-  run start sample.md
+  run start sample
   refused_unchanged "the root is on feat/elsewhere, not developer" "$dev" "$head"
 }
 
-# The README row: missing, twice, or not pending.
-test_start_refuses_a_bad_readme_row() {
+# BR-3: the eligibility of the plan, read from the index of origin/developer: an idea, a required predecessor still
+# pending, a request merged already; a suggested one out of order is a warning, and it starts.
+test_start_checks_the_eligibility() {
   requests_fixture
-  local readme="$R/maintainers/requests/README.md" dev head
-  python3 -I - "$readme" <<'PY'
-import sys
-path = sys.argv[1]
-text = open(path, encoding="utf-8").read()
-text = text.replace("| 0 | `other.md` | pending | Another |\n", "")
-text = text.replace("| `idea.md` | pending | Two decisions |\n", "| `idea.md` | pending | Two decisions |\n| `idea.md` | pending | Again |\n")
-text = text.replace("| 0 | `sample.md` | pending |", "| 0 | `sample.md` | doing |")
-open(path, "w", encoding="utf-8").write(text)
-PY
-  git -C "$R" commit -q -am "rows"
+  local dev head
+  ix_at "$R" set other 'after=[{"name": "sample", "order": "required"}]'
+  printf '# Late\n' >"$R/maintainers/requests/to-do/late.md"
+  ix_at "$R" add request late summary="Late" ready=true 'after=[{"name": "sample", "order": "suggested"}]'
+  printf '# Finished\n' >"$R/maintainers/requests/to-do/finished.md"
+  ix_at "$R" add request finished summary="Finished" ready=true
+  ix_at "$R" move finished doing
+  ix_at "$R" move finished dev
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "orders"
   git -C "$R" push -q origin developer
   dev="$(remote_sha developer)"
   head="$(git -C "$R" rev-parse HEAD)"
-  run start other.md
-  refused_unchanged 'no row of `other.md` in the pending tables' "$dev" "$head"
-  run start idea.md
-  rc_is 1
-  has '2 rows of `idea.md`'
-  run start sample.md
-  refused_unchanged 'the Status of `sample.md` in maintainers/requests/README.md is doing, not pending' "$dev" "$head"
+  run start idea
+  refused_unchanged "not eligible: request:idea" "$dev" "$head"
+  run start other
+  refused_unchanged "not eligible: request:other" "$dev" "$head"
+  has "sample"
+  run start finished
+  refused_unchanged "request:finished is in dev on origin/developer: it was merged and does not run again" "$dev" "$head"
+  run start late
+  rc_is 0
+  has "warning: suggested sample is to-do"
+  has "pushed: developer"
+  eq "late in doing" doing "$(status_on_remote late)"
 }
 
-# BR-2: origin/developer moved between the fetch and the push: fetched, made again once; moved again: rolled back.
+# BR-3: origin/developer moved between the fetch and the push: fetched, made again once; moved again: rolled back.
 test_start_redoes_once_when_the_remote_moved() {
   requests_fixture
   local other="$BASE/other.$CURRENT" moved
@@ -2041,22 +2079,22 @@ git -C "$other" push -q origin HEAD:refs/heads/developer
 HOOK
   chmod +x "$R/.git/hooks/pre-push"
   rm -f "$BASE/moved.$CURRENT" "$BASE/always.$CURRENT"
-  run start sample.md
+  run start sample
   rc_is 0
   has "origin/developer moved during the push: developer fast-forwarded to it"
   has "pushed: developer"
-  eq "title" "chore(requests): start sample.md" "$(dev_title)"
+  eq "title" "chore(requests): start sample" "$(dev_title)"
   eq "on top of the other commit" "moved elsewhere" "$(git -C "$REMOTE" log -1 --format=%s developer^)"
   eq "root equal to origin" "$(remote_sha developer)" "$(git -C "$R" rev-parse developer)"
   # Moved again on the second push too: stop, nothing pushed.
   touch "$BASE/always.$CURRENT"
-  run start other.md
+  run start other
   rc_is 1
   has "origin/developer moved again during the push: rolled back; nothing was pushed"
   moved="$(remote_sha developer)"
   eq "origin/developer holds only the other commits" "moved elsewhere" "$(dev_title)"
-  on_remote maintainers/requests/other.md; check "other.md still pending on origin" $?
-  [ -f "$R/maintainers/requests/other.md" ]; check "other.md still pending at the root" $?
+  on_remote maintainers/requests/to-do/other.md; check "other still in to-do on origin" $?
+  [ -f "$R/maintainers/requests/to-do/other.md" ]; check "other still in to-do at the root" $?
   eq "root holds no start commit" "" "$(git -C "$R" rev-list "$moved..HEAD")"
   eq "root clean" "" "$(git -C "$R" status --porcelain)"
   rm -f "$R/.git/hooks/pre-push"
@@ -2070,48 +2108,113 @@ test_start_usage() {
   rc_is 2
   run start README.md
   rc_is 2
-  run start sample.md --branch bad
+  run start sample --branch bad
   rc_is 2
-  run start sample.md --bogus
+  run start sample --bogus
   rc_is 2
-  run start sample.md other.md
+  run start sample other
   rc_is 2
-  on_remote maintainers/requests/sample.md; check "nothing moved" $?
+  on_remote maintainers/requests/to-do/sample.md; check "nothing moved" $?
+}
+
+# BR-6: drop, a transition commit of the move alone: a request of to-do or a plan in planning to the archive's
+# dropped/; refused for a request in doing and for a reason given (it goes in a work branch).
+test_drop_is_a_transition_commit() {
+  requests_fixture
+  mkdir -p "$R/maintainers/plans/planning"
+  printf '# Plan\n' >"$R/maintainers/plans/planning/old-plan.md"
+  ix_at "$R" add plan old-plan summary="An old plan"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m plan
+  git -C "$R" push -q origin developer
+  local dev
+  run drop other --reason "absorbed"
+  rc_is 2
+  has "go in a work branch"
+  run drop other
+  rc_is 0
+  has "pushed: developer"
+  eq "title" "chore(requests): drop other" "$(dev_title)"
+  eq "the rename and the two indexes" "$(printf 'A\tmaintainers/archive/index.json\nM\tmaintainers/requests/index.json\nR100\tmaintainers/requests/to-do/other.md\tmaintainers/archive/dropped/other.md')" \
+    "$(git -C "$REMOTE" diff --name-status -M100% developer^ developer | LC_ALL=C sort)"
+  eq "dropped" dropped "$(status_on_remote other)"
+  run drop plan:old-plan
+  rc_is 0
+  eq "plan dropped" dropped "$(status_on_remote old-plan developer plan)"
+  eq "plan title" "chore(requests): drop old-plan" "$(dev_title)"
+  run start sample
+  dev="$(remote_sha developer)"
+  run drop sample
+  rc_is 1
+  has "request:sample is in doing: only a request in to-do drops"
+  has "nothing was committed or pushed"
+  eq "nothing pushed" "$dev" "$(remote_sha developer)"
+  run drop nope
+  rc_is 1
+  has "nope cannot be dropped"
+}
+
+# BR-6: archive, a transition commit: the requests in main and the plans promoted for more than N days, listed; with
+# none, nothing committed.
+test_archive_is_a_transition_commit() {
+  requests_fixture
+  local dev
+  run archive
+  rc_is 0
+  has "nothing to archive: nothing committed"
+  dev="$(remote_sha developer)"
+  eq "nothing pushed" "$dev" "$(remote_sha developer)"
+  for s in doing dev qa main; do
+    AIWP_INDEX_NOW=2026-11-01T10:00:00Z python3 -I -B "$R/workspace/scripts/index.py" --root "$R/maintainers" move sample "$s" >/dev/null
+  done
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "sample in production"
+  git -C "$R" push -q origin developer
+  run archive --days x
+  rc_is 2
+  run archive --requests --days 7
+  rc_is 0
+  has "archived: request:sample maintainers/archive/requests/sample.md"
+  has "pushed: developer"
+  eq "title" "chore(archive): archive 1 requests and 0 plans" "$(dev_title)"
+  eq "archived" archived "$(status_on_remote sample)"
+  git -C "$REMOTE" log -1 --format=%B developer | grep -qF -- "- request:sample -> maintainers/archive/requests/sample.md"
+  check "the body lists it" $?
 }
 
 # open --request: only a request start moved, only once per work and per request.
 test_open_request_refusals() {
   requests_fixture
-  run open "$B" --request sample.md
+  run open "$B" --request sample
   rc_is 1
-  has "maintainers/requests/doing/sample.md is not on origin/developer: run bash tests/caw-work.sh start sample.md first"
+  has "maintainers/requests/doing/sample.md is not on origin/developer: run bash tests/caw-work.sh start sample first"
   [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   eq "branch not pushed" none "$(remote_sha "heads/$B")"
   run open "$B" --request ../x
   rc_is 2
-  run start sample.md
+  run start sample
   run open "$B" --request sample.md
   rc_is 0
-  run open fix/another-thing --request sample.md
+  run open fix/another-thing --request sample
   rc_is 1
   has "maintainers/requests/doing/sample.md is in progress in .work/clones/$W"
   [ ! -e "$R/.work/clones/$TODAY-another-thing" ]; check "nothing created" $?
-  run start other.md
-  run open "$B" --request other.md
+  run start other
+  run open "$B" --request other
   rc_is 1
   has ".work/clones/$W records another request (maintainers/requests/doing/sample.md)"
-  run open "$B" --request sample.md
+  run open "$B" --request sample
   rc_is 0
   has "(already open)"
   eq "still recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/clones/$W/.request")"
 }
 
-# BR-7: status names the request of each work and the stale ones.
+# status names the request of each work and the stale ones.
 test_status_names_the_request_and_the_stale_ones() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
-  run start other.md
+  run start sample
+  run open "$B" --request sample
+  run start other
   rc_is 0
   run status
   rc_is 0
@@ -2124,11 +2227,11 @@ test_status_names_the_request_and_the_stale_ones() {
   hasnt "stale:"
 }
 
-# AC-7, BR-5: close --discard puts the request back to pending by the reverse commit, before the folder goes.
+# BR-3: close --discard puts the request back to to-do by the reverse transition commit, before the folder goes.
 test_close_discard_puts_the_request_back() {
   requests_fixture
-  run start sample.md --branch "$B"
-  run open "$B" --request sample.md
+  run start sample --branch "$B"
+  run open "$B" --request sample
   commit_in a.txt one
   local pushed start_sha
   pushed="$(remote_sha "heads/$B")"
@@ -2136,28 +2239,28 @@ test_close_discard_puts_the_request_back() {
   run close "$W" --discard
   rc_is 0
   has "pushed: developer"
-  has "chore(requests): put back sample.md"
-  has "request: maintainers/requests/sample.md (pending again)"
+  has "chore(requests): put back sample"
+  has "request: maintainers/requests/to-do/sample.md (to-do again)"
   has "discarded: .work/clones/$W"
   eq "one commit on the start" "$start_sha" "$(git -C "$REMOTE" rev-parse developer^)"
-  eq "title" "chore(requests): put back sample.md" "$(dev_title)"
-  eq "only the rename and the README" "$(printf 'M\tmaintainers/requests/README.md\nR100\tmaintainers/requests/doing/sample.md\tmaintainers/requests/sample.md')" \
+  eq "title" "chore(requests): put back sample" "$(dev_title)"
+  eq "only the rename and the index" "$(printf 'M\tmaintainers/requests/index.json\nR100\tmaintainers/requests/doing/sample.md\tmaintainers/requests/to-do/sample.md')" \
     "$(git -C "$REMOTE" diff --name-status -M100% developer^ developer | LC_ALL=C sort)"
-  eq "status pending" pending "$(status_on_remote sample.md)"
-  [ -f "$R/maintainers/requests/sample.md" ] && [ ! -e "$R/maintainers/requests/doing/sample.md" ]
-  check "pending again at the root" $?
+  eq "status to-do" to-do "$(status_on_remote sample)"
+  [ -f "$R/maintainers/requests/to-do/sample.md" ] && [ ! -e "$R/maintainers/requests/doing/sample.md" ]
+  check "to-do again at the root" $?
   [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "remote branch stays" "$pushed" "$(remote_sha "heads/$B")"
-  run start sample.md
+  run start sample
   rc_is 0
 }
 
-# BR-5: the reverse commit is under the checks of start: refused, nothing is deleted; a request no longer in doing/ on
+# The reverse commit is under the checks of start: refused, nothing is deleted; a request no longer in doing/ on
 # origin/developer is not moved.
 test_close_discard_refused_keeps_the_work() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   local dev
   dev="$(remote_sha developer)"
   printf 'x\n' >"$R/loose.txt"
@@ -2168,10 +2271,10 @@ test_close_discard_refused_keeps_the_work() {
   [ -d "$C" ]; check "clone kept" $?
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
   rm "$R/loose.txt"
-  # /caw-merge took it to qa/ meanwhile.
-  mkdir -p "$R/maintainers/requests/qa"
-  git -C "$R" mv maintainers/requests/doing/sample.md maintainers/requests/qa/sample.md
-  git -C "$R" commit -q -m "to qa"
+  # /caw-merge took it to dev meanwhile.
+  ix_at "$R" move sample dev
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "to dev"
   git -C "$R" push -q origin developer
   dev="$(remote_sha developer)"
   run close "$W" --discard
@@ -2185,8 +2288,8 @@ test_close_discard_refused_keeps_the_work() {
 # left in doing/ is named.
 test_close_after_the_merge_with_a_request() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   commit_in a.txt one
   merge_into_developer
   local dev
@@ -2195,16 +2298,79 @@ test_close_after_the_merge_with_a_request() {
   rc_is 0
   has "closed: .work/clones/$W"
   has "deleted on origin: $B"
-  has "attention: maintainers/requests/doing/sample.md is still in doing/ at the root"
+  has "attention: maintainers/requests/doing/sample.md is still in doing/ at the root: /caw-merge moves it to dev"
   eq "no commit on developer" "$dev" "$(remote_sha developer)"
 }
+
+# index-json part 4, BR-4: merged moves the request of the work to dev in the work branch, with its Execution block and
+# repos (this repository at the work's HEAD before it), in one commit checked by shape and pushed by the hooks; again:
+# already; refused with another change not committed, nothing changed.
+test_merged_moves_the_request_to_dev_in_the_branch() {
+  requests_fixture
+  run start sample
+  run open "$B" --request sample
+  commit_in a.txt one
+  local judged head
+  judged="$(git -C "$C" rev-parse HEAD)"
+  printf 'x\n' >"$C/stray.txt"
+  printf '\n## Execution\n\nDone.\n' >>"$C/maintainers/requests/doing/sample.md"
+  run merged "$W"
+  rc_is 1
+  has "has changes not committed besides maintainers/requests/doing/sample.md"
+  eq "nothing committed" "$judged" "$(git -C "$C" rev-parse HEAD)"
+  rm "$C/stray.txt"
+  run merged "$W"
+  rc_is 0
+  has "committed: "
+  has "request: maintainers/requests/dev/sample.md (dev; claude-cli-agents-workspace at ${judged:0:12})"
+  eq "title" "chore(requests): merged sample into developer" "$(git -C "$C" log -1 --format=%s)"
+  git -C "$C" log -1 --format=%B | grep -qF -- "- the Execution block of the merge"; check "the body names the block" $?
+  eq "pushed by the hooks" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  OUT="$(show_at "$C" sample)"
+  has "status: dev"
+  has "\"sha\": \"$judged\""
+  grep -q '^## Execution' "$C/maintainers/requests/dev/sample.md"; check "the block is in the file" $?
+  eq "clean" "" "$(git -C "$C" status --porcelain)"
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" shape HEAD request:sample --to dev --set repos --edited 2>&1)"
+  RC=$?
+  rc_is 0
+  head="$(git -C "$C" rev-parse HEAD)"
+  run merged "$W"
+  rc_is 0
+  has "already: request:sample is in dev"
+  eq "no new commit" "$head" "$(git -C "$C" rev-parse HEAD)"
+}
+# BR-4: merged with no clone, at the root on developer: --request names it (to-do goes straight to dev), committed at
+# the root and not pushed (/caw-merge pushes developer); usage and refusals change nothing.
+test_merged_at_the_root() {
+  requests_fixture
+  local dev head
+  dev="$(remote_sha developer)"
+  head="$(git -C "$R" rev-parse HEAD)"
+  run merged
+  rc_is 2
+  run merged --request nope
+  rc_is 1
+  has "request:nope in the root"
+  run merged --request idea.md
+  rc_is 0
+  has "request: maintainers/requests/dev/idea.md (dev; claude-cli-agents-workspace at ${head:0:12})"
+  eq "one commit at the root" "$head" "$(git -C "$R" rev-parse HEAD^)"
+  eq "not pushed" "$dev" "$(remote_sha developer)"
+  eq "clean" "" "$(git -C "$R" status --porcelain)"
+  git -C "$R" switch -q -c feat/elsewhere
+  run merged --request sample
+  rc_is 1
+  has "runs at the root on developer only"
+}
+
 
 # AC-4, start over: the remote work branch and the folder go, the request stays in doing/ with no commit, and a new
 # clone of the same branch starts from the base.
 test_close_start_over() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   commit_in a.txt one
   local dev
   dev="$(remote_sha developer)"
@@ -2214,12 +2380,12 @@ test_close_start_over() {
   rc_is 0
   has "deleted on origin: $B (start over)"
   has "discarded: .work/clones/$W (started over"
-  has "next: bash tests/caw-work.sh open $B --request sample.md"
+  has "next: bash tests/caw-work.sh open $B --request sample"
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
   [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "no commit on developer" "$dev" "$(remote_sha developer)"
   on_remote maintainers/requests/doing/sample.md; check "still in doing/" $?
-  run open "$B" --request sample.md
+  run open "$B" --request sample
   rc_is 0
   has "pushed: $B"
   eq "new clone from the base" "$dev" "$(git -C "$C" rev-parse HEAD)"
@@ -2229,8 +2395,8 @@ test_close_start_over() {
 # Start over never deletes a commit pushed to the work branch from elsewhere (the lease).
 test_close_start_over_keeps_a_branch_pushed_from_elsewhere() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   commit_in a.txt one
   local other="$BASE/other.$CURRENT" pushed
   rm -rf "$other"
@@ -2251,8 +2417,8 @@ test_close_start_over_keeps_a_branch_pushed_from_elsewhere() {
 # fetch brought a commit pushed from elsewhere into it, which that lease would have deleted.
 test_close_start_over_refuses_without_caw_pushed() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   commit_in a.txt one
   local other="$BASE/other.$CURRENT" pushed
   rm -rf "$other"
@@ -2277,17 +2443,17 @@ test_close_start_over_refuses_without_caw_pushed() {
 # AC-4, resume: the folder gone, the branch on the remote: --resume checks it out, with no commit on the base.
 test_open_resume() {
   requests_fixture
-  run start sample.md
-  run open "$B" --request sample.md
+  run start sample
+  run open "$B" --request sample
   commit_in a.txt one
   local pushed dev
   pushed="$(remote_sha "heads/$B")"
   dev="$(remote_sha developer)"
   rm -rf "${R:?}/.work/clones/$W"
-  run open "$B" --request sample.md
+  run open "$B" --request sample
   rc_is 1
   has "--resume to go on with it"
-  run open "$B" --request sample.md --resume
+  run open "$B" --request sample --resume
   rc_is 0
   has "resumed: $B from origin"
   hasnt "pushed: $B"
@@ -2886,6 +3052,133 @@ test_promote_main_and_the_cycle_close() {
   eq "developer unchanged" "$before" "$(remote_sha developer)"
 }
 
+# index-json part 4: the flow fixture with the index of maintainers/ on developer: alpha and beta in dev with repos at
+# the feature commit (in developer), gamma in dev at a commit developer does not hold. Prints nothing.
+flow_requests_fixture() { # [flow_fixture arguments]
+  flow_fixture "$@"
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  mkdir -p "$R/maintainers/requests/to-do"
+  local n s at outside
+  at="$(git -C "$R" rev-parse HEAD)"
+  outside="$(git -C "$R" commit-tree "$(git -C "$R" rev-parse 'HEAD^{tree}')" -p HEAD -m "not on developer")"
+  for n in alpha beta gamma; do
+    printf '# %s\n' "$n" >"$R/maintainers/requests/to-do/$n.md"
+    ix_at "$R" add request "$n" summary="The $n request" ready=true
+    for s in doing dev; do ix_at "$R" move "$n" "$s"; done
+    s="$at"
+    [ "$n" != gamma ] || s="$outside"
+    ix_at "$R" set "$n" "repos=[{\"name\": \"claude-cli-agents-workspace\", \"sha\": \"$s\"}]"
+  done
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "docs(requests): three requests merged"
+  git -C "$R" push -q origin developer
+}
+
+# index-json part 4, AC-4, BR-5: /caw-promote qa moves the requests whose sha is in developer to qa inside its version
+# commit, and /caw-promote main moves them to main inside its version commit; no other commit on qa or main, and the
+# way down takes them into developer.
+test_promote_moves_the_requests_in_the_version_commit() {
+  flow_requests_fixture
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" start sha M
+  start="$(remote_sha developer)"
+  run promote qa --open
+  rc_is 0
+  has "requests: 2 moved from dev to qa in the version commit: alpha beta"
+  has "requests: request:gamma stays in dev: claude-cli-agents-workspace (not in qa yet)"
+  eq "staged, not committed" "$start" "$(git -C "$P" rev-parse HEAD)"
+  version_commit "$P"
+  rc_is 0
+  sha="$(git -C "$P" rev-parse HEAD)"
+  order promote qa
+  publish qa
+  rc_is 0
+  has "promotion done:"
+  eq "qa is the version commit" "$sha" "$(remote_sha qa)"
+  eq "developer is the version commit" "$sha" "$(remote_sha developer)"
+  eq "its parent is the developer promoted" "$start" "$(git -C "$REMOTE" rev-parse "$sha^")"
+  eq "alpha in qa" qa "$(status_on_remote alpha qa)"
+  eq "beta in qa" qa "$(status_on_remote beta qa)"
+  eq "gamma stays in dev" dev "$(status_on_remote gamma qa)"
+  git -C "$REMOTE" cat-file -e "qa:maintainers/requests/qa/alpha.md"; check "the file in qa/" $?
+  run close "$TODAY-promote-qa"
+  M="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace"
+  run promote main --open
+  rc_is 0
+  has "requests: 2 moved from qa to main in the version commit: alpha beta"
+  version_commit "$M"
+  sha="$(git -C "$M" rev-parse HEAD)"
+  order promote main
+  publish main
+  rc_is 0
+  has "promotion done:"
+  eq "main is the version commit" "$sha" "$(remote_sha main)"
+  eq "one commit over the candidate" "$(remote_sha qa)" "$sha"
+  eq "alpha in main" main "$(status_on_remote alpha main)"
+  eq "gamma still in dev" dev "$(status_on_remote gamma main)"
+  run down "$TODAY-promote-main"
+  rc_is 0
+  has "cycle closed"
+  eq "developer holds it" main "$(status_on_remote alpha developer)"
+}
+
+# BR-5: a version commit that does anything else in maintainers/ (an edit of a request, a move the promotion did not
+# make, a reached request left out) is refused with nothing moved; and the requests stay in dev when the promotion
+# stops (close --discard).
+test_promote_refuses_a_version_commit_beyond_its_moves() {
+  flow_requests_fixture
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" dev qa
+  dev="$(remote_sha developer)"
+  qa="$(remote_sha qa)"
+  run promote qa --open
+  rc_is 0
+  printf 'edited\n' >>"$P/maintainers/requests/qa/alpha.md"
+  version_commit "$P"
+  order promote qa
+  publish qa
+  rc_is 1
+  has "the version commit moves its requests otherwise than the promotion does"
+  has "nothing moved"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "qa unchanged" "$qa" "$(remote_sha qa)"
+  # The move of beta undone by hand: a reached request left out.
+  git -C "$P" reset -q --hard HEAD^
+  git -C "$P" checkout -q HEAD -- maintainers
+  git -C "$P" clean -q -fd -- maintainers
+  python3 -I -B "$R/workspace/scripts/index.py" --root "$P/maintainers" move alpha qa >/dev/null
+  version_commit "$P"
+  publish qa
+  rc_is 1
+  has "request:beta reached qa (its sha is in"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+  # gamma moved too, though developer does not hold its sha.
+  git -C "$P" reset -q --hard HEAD^
+  for n in alpha beta gamma; do python3 -I -B "$R/workspace/scripts/index.py" --root "$P/maintainers" move "$n" qa >/dev/null; done
+  version_commit "$P"
+  publish qa
+  rc_is 1
+  has "request:gamma is moved to qa, but its recorded sha is not in"
+  eq "qa unchanged" "$qa" "$(remote_sha qa)"
+  run close "$TODAY-promote-qa" --discard
+  rc_is 0
+  eq "alpha still in dev" dev "$(status_on_remote alpha)"
+  eq "developer unchanged" "$dev" "$(remote_sha developer)"
+}
+
+# BR-5: a promotion of the maintenance alone moves its requests too; with no index, nothing changes in the promotion.
+test_promote_of_the_maintenance_alone_moves_its_requests() {
+  flow_requests_fixture tests vm
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
+  run promote qa --open
+  rc_is 0
+  has "proof: the product unchanged since qa"
+  has "requests: 2 moved from dev to qa in the version commit: alpha beta"
+  version_commit "$P"
+  order promote qa
+  publish qa
+  rc_is 0
+  eq "alpha in qa" qa "$(status_on_remote alpha qa)"
+}
+
 # BR-24, BR-29: a cycle close whose merge conflicts stops with the files; the session adapts them, commits (the
 # commit lock holds the way-down branch), and the same command publishes it once the proof of what the adaptation
 # touches is recorded (maintenance-speed part 1, BR-7): the validations, and the proofs of the areas of
@@ -3173,6 +3466,86 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   W="$TODAY-sample-change"
 }
 
+# index passes maintainers/ and the group alias all=prod to the product's script of the same checkout and adds
+# nothing: the same output and exit code as the script (AC-7).
+test_index_is_the_product_script_on_maintainers() {
+  fixture
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index add request sample-change summary="A sample" ready=true focus=all
+  rc_is 0
+  has "added: request:sample-change to-do maintainers/requests/to-do/sample-change.md"
+  local direct args
+  for args in "list" "next" "next all" "check" "show sample-change"; do
+    # shellcheck disable=SC2086  # the words of args are the arguments
+    direct="$(cd "$R" && python3 -I -B workspace/scripts/index.py --root maintainers --group-alias all=prod $args 2>&1)"
+    # shellcheck disable=SC2086
+    run index $args
+    rc_is 0
+    eq "index $args" "$direct" "$OUT"
+  done
+  has "focus: all"
+  run index next
+  has "prod  request:sample-change  to-do"
+  run index show nope
+  rc_is 2
+}
+
+# index-json BR-10, AC-5: open configures the merge driver of the index in the clone (new or reused); a merge run in the
+# clone where an index changed and the driver is not configured is refused before merging, naming the configuration
+# and open; configured, both changes merge; a merge whose indexes then fail check exits 1, naming the failure.
+test_run_merges_an_index_only_with_its_driver() {
+  local head want
+  fixture
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
+  ix_at "$R" add request sample-change summary="A sample" ready=true
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "the index"
+  git -C "$R" push -q origin developer
+  run open "$B"
+  rc_is 0
+  want="python3 -I -B '$R/workspace/scripts/index.py' merge-driver %O %A %B %P"
+  eq "open configures the driver" "$want" "$(git config --file "$C/.git/config" merge.aiwp-index.driver)"
+  # Adjacent fields of one item: a text conflict as plain text.
+  ix_at "$C" set sample-change priority=high
+  OUT="$(git -C "$C" commit -q -am "priority" 2>&1)"
+  ix_at "$R" set sample-change ready=false
+  git -C "$R" commit -q -am "ready"
+  git -C "$R" push -q origin developer
+  git -C "$C" config --unset merge.aiwp-index.driver
+  head="$(git -C "$C" rev-parse HEAD)"
+  run run "$W" -- git fetch -q origin
+  run run "$W" -- git merge --no-edit -qm "Merge origin/developer into $B" origin/developer
+  rc_is 1
+  has "refused before merging: merge.aiwp-index.driver is not configured in $C, and maintainers/requests/index.json (merge=aiwp-index in .gitattributes) changed since the merge base"
+  has "Configure it: bash tests/caw-work.sh open $B configures a clone open already"
+  eq "nothing merged" "$head" "$(git -C "$C" rev-parse HEAD)"
+  run open "$B"
+  has "(already open)"
+  eq "a reused clone gets it back" "$want" "$(git -C "$C" config merge.aiwp-index.driver)"
+  run run "$W" -- git merge --no-edit -m "Merge origin/developer into $B" origin/developer
+  rc_is 0
+  OUT="$(python3 -I -B "$R/workspace/scripts/index.py" --root "$C/maintainers" show sample-change 2>&1)"
+  has "priority: high"
+  has "ready: false"
+  eq "the merge pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  # A merge whose indexes then fail check: exit 1, the failure named.
+  printf '# stray\n' >"$R/maintainers/requests/to-do/stray.md"
+  ix_at "$R" set sample-change summary="A sample, changed"
+  git -C "$R" add -A
+  git -C "$R" commit -q -m "a stray file"
+  git -C "$R" push -q origin developer
+  run run "$W" -- git fetch -q origin
+  run run "$W" -- git merge --no-edit -m "Merge origin/developer into $B" origin/developer
+  rc_is 1
+  has "FAIL file-entry: maintainers/requests/to-do/stray.md has no entry"
+  has "the index check failed after the merge"
+}
+
 # A pre-receive hook of the remote that refuses the first push it receives (whatever it holds) and takes the others.
 refuse_once() {
   # shellcheck disable=SC2016  # the hook's own variables, expanded when it runs
@@ -3270,6 +3643,7 @@ test_usage() {
   has "start <name> [--branch <type>/<slug>]"
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
+  has "index <command> [args]"
   run
   rc_is 2
   run nope

@@ -50,6 +50,12 @@ to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unrele
             section, with no final section of its own), it is renamed in place and the Unreleased entries join it,
             first in each category; a candidate already released is left as it is. Already done (the label exists
             and Unreleased is empty): the text, normalized.
+Commit subjects. The transition commits of the index of requests and plans (scripts/index.py: a request started,
+put back, dropped, merged or promoted, the archive) are never a change of a release: is_transition() names them,
+"chore(requests): start|put back|drop|merged|promote ..." and "chore(archive): ...", and the entries a promotion
+writes from commit subjects into an empty Unreleased leave them out (scripts/flow-promote.py), in the product and in
+the maintenance, which shares this engine.
+
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
             final section exists): the text, normalized.
 entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
@@ -105,6 +111,9 @@ BARE_UNRELEASED_RE = re.compile(r'## +unreleased *', re.IGNORECASE)
 CATEGORY_RE = re.compile(r'### +(?P<name>.+?) *')
 ENTRY_RE = re.compile(r'[-*] +\S')
 UNRELEASED = 'Unreleased'
+# The subjects of the transition commits of the index (scripts/index.py, the operations of scripts/aiwp-cmds.sh and of
+# the promotions): never an entry of a changelog.
+TRANSITION_RE = re.compile(r'chore\((?:requests\): (?:start|put back|drop|merged|promote) |archive\): )')
 KEEP_ORDER = ('Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security')
 PATCH_ONLY = {'Fixed', 'Security', 'Deprecated'}
 BUMPS = ('patch', 'minor', 'major')
@@ -502,6 +511,12 @@ def add_entry(text, category, entry, label=None):
             new.insert(0, nl)
     lines = log.lines[:at] + new + log.lines[at:]
     return log.bom + ''.join(lines), f'entry added under ### {category} of {where}'
+
+
+def is_transition(subject):
+    """True for the subject of a transition commit of the index (a move of a request or plan, its archive): never an
+    entry of a changelog."""
+    return bool(TRANSITION_RE.match(subject.strip()))
 
 
 def last_final_version(fmt, log):

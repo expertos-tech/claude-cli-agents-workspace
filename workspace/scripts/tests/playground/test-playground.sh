@@ -73,7 +73,7 @@ fixture() {
   rm -rf "$R"
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/.work/clones/$W"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/playground.py" "$SCRIPTS/agent-copy.py" "$SCRIPTS/docker-network.py" "$R/scripts/"
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
   local name
   for name in shop site; do
     repo "$R/.work/clones/$W/$name" "$name"

@@ -352,7 +352,7 @@ prove_all() {
 # promote main <project>...: the production (scripts/aiwp-flow.sh --help).
 cmd_main() {
   local projects=() pins=() untested=" " plan_args rows lines path project action tag label sha rc main proof maps
-  local lock why src missing=() i entry seen=" "
+  local lock why src missing=() i entry
   TESTS=()
   LOCKS_GIVEN=()
   TAGGED=()
@@ -442,13 +442,11 @@ cmd_main() {
     label="$(awk -F '\t' -v p="$path" '$1 == p { print $6 }' <<<"$rows")"
     cycle_close "$(repo_src "$path")" "$path" "$tag" "$label" "$maps"
   done
-  # 5. The requests of qa/<project>/ now in production go to done/<project>/ (BR-39).
-  for entry in ${TAGGED[@]+"${TAGGED[@]}"}; do
-    project="${entry%%|*}"
-    [[ "$seen" == *" $project "* ]] && continue
-    seen+="$project "
-    done_requests "$project"
-  done
+  # 5. The requests whose code is now in main move to main in custom/ (index-json part 3, BR-3), the ones of a
+  # promotion to qa that stopped before its move first (promote_requests of scripts/aiwp-flow.sh); when none moves to
+  # qa, the push of the move to main takes what custom/ holds.
+  promote_requests qa later
+  promote_requests main
   # 6. The closing check of each repo, then the report.
   missing=()
   for entry in ${TAGGED[@]+"${TAGGED[@]}"}; do

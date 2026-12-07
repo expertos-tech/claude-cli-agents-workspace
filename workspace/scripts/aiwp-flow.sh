@@ -54,9 +54,13 @@ promote qa <project>...
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
          tagged; a remote with no atomic push is an impediment said to the person: nothing pushed, never one ref at
          a time. Then the local developer, qa and tag of projects/<repo> follow. No remote: the local refs only.
-      4. Each request of custom/requests/qa/<project>/ with no "Published in qa" line gets "Published in qa <tag>"
-         (the root repo's tag, else each repo's "<repo> <tag>"), committed by path in custom/ and pushed when it has
-         a remote (BR-39).
+      4. The requests of the index of custom/ in dev whose sha, in every repository of the git flow of their repos,
+         is now in qa move to qa (custom/requests/qa/), in one commit of custom/ "chore(requests): promote <n>
+         requests to qa", made from HEAD of custom/ on a temporary git index and checked by index.py shape, HEAD
+         moved only from the commit read (another session's commit meanwhile: made again on it; its change not
+         committed stays), then pushed; a request with a repository not in qa yet stays in dev (index show <name>
+         names the missing ones). No tag is written: index show reads it from git. A commit of custom/ a stopped run
+         left unpushed is pushed then, nothing more moved; never another commit of custom/ not pushed (said).
       5. The closing check of each repo promoted (scripts/lib/flow-close.sh: the commit on developer and qa of the
          remote and of projects/<repo>, the tag on the remote on it, the checkout clean). Then "promotion done" and,
          per repo, its tag and commit (promoted, or reused), and an "order" spent ("promoted" line).
@@ -111,10 +115,12 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
          fast-forward or a close commit "chore(release): close <tag>" whose tree is their own with the candidate
          sections made [X.Y.Z] with exactly the published entries (later ones back to Unreleased) and the references
          made final; one atomic push of both. Main stays in qa and qa in developer. A second run changes nothing.
-      6. The requests of custom/requests/qa/<project>/ whose "Published in qa" tags are all in production move to
-         custom/requests/done/<project>/, committed by path in custom/ (their review is the skill's, BR-39); the
-         closing check of each repo (main, the tag, qa, developer, no way down pending, the checkout clean); then
-         "promotion done" and per repo its tag and commit.
+      6. The requests of the index of custom/ in qa whose sha, in every repository of the git flow of their repos,
+         is now in main move to main (custom/requests/main/), in one commit "chore(requests): promote <n> requests
+         to main" made as in step 4 of promote qa (a request in dev whose code reached qa, left by a promotion that
+         stopped, goes to qa first, in its own commit); their review is the skill's, BR-39. Then the closing check
+         of each repo (main, the tag, qa, developer, no way down pending, the checkout clean); then "promotion done"
+         and per repo its tag and commit.
       Every step reads the state first and goes on from where one stopped: a version commit made and not pushed is
       taken again from the log (.work/merges/<repo>/promote-main.log), a suite passed on that tree is not run
       again, a tag on its commit is kept, a closed branch is left. It deletes no branch or tag and never deploys.
@@ -130,7 +136,7 @@ USAGE
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-pr.sh flow-production.sh flow-cycle.sh \
-  flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh; do
+  flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh index-driver.sh; do
   [ -r "$root/scripts/lib/$lib" ] || {
     echo "error: scripts/lib/$lib not found" >&2
     exit 2
@@ -276,38 +282,40 @@ publish_repo() {
   return 0
 }
 
-# Appends "Published in qa <tags>" to each request of custom/requests/qa/<project>/ that has no such line, and
-# commits them by path in custom/ (pushed when it has an upstream). A request a run that stopped already marked and did
-# not commit (its change adds that line) is committed too, never marked twice.
-publish_requests() {
-  local project="$1" line="$2" dir f rel custom="$root/custom" repo=0 changed=()
-  dir="$custom/requests/qa/$project"
-  [ -d "$dir" ] || return 0
-  git -C "$custom" rev-parse --git-dir >/dev/null 2>&1 && repo=1
-  for f in "$dir"/*.md; do
-    [ -f "$f" ] || continue
-    rel="${f#"$custom/"}"
-    if ! grep -q '^Published in qa ' "$f"; then
-      printf '\nPublished in qa %s\n' "$line" >>"$f"
-      changed+=("$rel")
-    elif [ "$repo" = 1 ] && git -C "$custom" diff -U0 HEAD -- "$rel" 2>/dev/null | grep -q '^+Published in qa '; then
-      changed+=("$rel")
-    fi
-  done
-  [ "${#changed[@]}" -gt 0 ] || return 0
-  echo "published in qa: ${changed[*]}"
-  if [ "$repo" = 0 ]; then
-    echo "attention: custom/ is no git repository: the requests are written, not committed"
+# Moves to <qa|main> the requests of the index of custom/ whose code the promotion brought there (index-json part 3,
+# BR-3): every request in dev (qa: in qa, for main) whose sha, in every repository of the git flow of its repos, is in
+# that branch of its repository, in one commit of custom/ "chore(requests): promote <n> requests to <qa|main>" made
+# from HEAD of custom/ by compare and swap, never from its working tree (index_promote_commit,
+# scripts/lib/index-driver.sh; checked by index.py shape), then pushed (index_push). Right after the publication: a
+# promotion that stopped before it moves nothing, and one that stopped after it moves them when it runs again (its
+# resume), once; a commit of custom/ a stopped run left unpushed is pushed then, even when nothing more moves. A
+# request with a repository not there yet stays (index show names it). No custom/ repository or no index: nothing.
+# With "later" as $2 (the move to qa of a production, the move to main right after it), a run that moves nothing
+# pushes nothing: the next move's push takes what custom/ holds, so no commit is said to stay that leaves in it.
+promote_requests() {
+  local to="$1" later="${2:-}" custom="$root/custom" out rc=0 trailer="" commit line
+  [ -d "$custom" ] && [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom" && pwd -P)" ] || {
+    echo "attention: custom/ is no git repository: no request moves to $to"
     return 0
-  fi
-  if ! git -C "$custom" add -- "${changed[@]}" ||
-    ! git -C "$custom" commit -q -m "docs(requests): published in qa $project $line" -m "[#automatic-agent-commit]" -- "${changed[@]}"; then
-    echo "attention: the requests of qa/$project could not be committed in custom/: commit them by path"
-    return 0
-  fi
-  if git -C "$custom" rev-parse -q --verify '@{upstream}' >/dev/null 2>&1; then
-    timeout 120 git -C "$custom" push -q || echo "attention: the commit of custom/ could not be pushed: push it"
-  fi
+  }
+  git -C "$custom" cat-file -e HEAD:requests/index.json 2>/dev/null || return 0
+  [ -z "${CLAUDECODE:-}" ] || trailer="[#automatic-agent-commit]"
+  out="$(index_promote_commit "$custom" "$root/scripts/index.py" "$custom" "$to" "$root" "$trailer")" || rc=$?
+  case "$rc" in
+    0) ;;
+    3)
+      echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo qa; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
+      [ "$later" = later ] || index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
+      return 0
+      ;;
+    *) die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)" ;;
+  esac
+  commit="${out%%$'\n'*}"
+  echo "requests to $to: committed in custom/ $(git -C "$custom" rev-parse --short "$commit") chore(requests): promote $(printf '%s\n' "$out" | grep -c '^request:') requests to $to"
+  while IFS= read -r line; do
+    case "$line" in request:*) echo "  $line" ;; esac
+  done <<<"$out"
+  index_push "$custom" "$root/scripts/index.py" "$custom" custom/ "$commit" || true
 }
 
 # promote <qa|main> --plan [<project>...]: read only, after a fetch.
@@ -337,25 +345,6 @@ test_of() {
     return 0
   done
   return 1
-}
-
-# The line of the requests of a project (BR-39): its root repo's tag, else the tag of its one repo, else
-# "<repo> <tag>" of each, comma separated. Reads TAGGED ("<project>|<path>|<tag>" per repo promoted).
-project_tags() {
-  local project="$1" entry path out="" count=0 only=""
-  for entry in ${TAGGED[@]+"${TAGGED[@]}"}; do
-    [ "${entry%%|*}" = "$project" ] || continue
-    entry="${entry#*|}"
-    path="${entry%%|*}"
-    if [ "$path" = "projects/$project" ]; then
-      printf '%s\n' "${entry#*|}"
-      return 0
-    fi
-    count=$((count + 1))
-    only="${entry#*|}"
-    out+="${out:+, }${path#projects/} ${entry#*|}"
-  done
-  if [ "$count" = 1 ]; then printf '%s\n' "$only"; else printf '%s\n' "$out"; fi
 }
 
 # The closing check of one repo promoted: the commit on qa and developer of the remote and of projects/<repo>, the
@@ -477,14 +466,9 @@ cmd_promote() {
       skip) REPORT+=("  $path: left out ($why)") ;;
     esac
   done 3<<<"$rows"
-  # 4. The requests of qa/<project>/ (BR-39).
-  local seen=" " entry
-  for entry in ${TAGGED[@]+"${TAGGED[@]}"}; do
-    project="${entry%%|*}"
-    [[ "$seen" == *" $project "* ]] && continue
-    seen+="$project "
-    publish_requests "$project" "$(project_tags "$project")"
-  done
+  # 4. The requests whose code is now in qa move to qa in custom/ (index-json part 3, BR-3).
+  local entry
+  promote_requests qa
   # 5. The closing check of each repo promoted, then the report.
   missing=()
   for entry in ${BUILT[@]+"${BUILT[@]}"}; do

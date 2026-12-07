@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
+  own merge driver), with every move of the lifecycle made by the script: `/request --status`, `--drop`, `/archive`,
+  `/new-request --status` ([product changelog](workspace/CHANGELOG.md)).
 - What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/` (work clones,
   worktrees, `request.md`, the deploy checkout, playgrounds, a promotion's worktrees); `tmp/` can be deleted at any
   time, and `aiwp update` moves the old paths once (`scripts/work-folder.py`) ([product changelog](workspace/CHANGELOG.md)).
@@ -109,6 +112,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The flow probe (`.claude/flow-probe.md`, temporary): while the plans and requests flow on the index is not proven
+  by real use, `/caw-draft-prompt`, `/caw-new-request`, `/caw-request`, `/caw-merge`, `/caw-promote`, `/caw-bugfix`
+  and `/caw-archive` check the places of each operation they perform, append one line to `logs/flow-probe.jsonl` and
+  show a probe board; `index-json-revalidate` now reads that log, removes the probe once every operation was seen
+  OK, and fixes only what a failure names.
+- `/caw-request` checks a request against the format of the index first (`workspace/scripts/request-format.py
+  --root maintainers --no-focus`), and one written before the index is converted by the first commit of its work;
+  `/caw-new-request` delivers only a request that passes it; the session index says when to read
+  `request-writing.md` for it.
+- `tests/caw-migrate-index.py` and its answers: the one move of `maintainers/` to the index, run once by the owner on
+  `developer` right after this merge, outside Claude Code, with a `--dry-run`.
+- The request `test-install-from-a-clone` (ready), from the warnings board of `index-json-part-5` (W-3).
+- `bash tests/caw-work.sh drop <name>` and `archive`, transition commits of the index on `developer` like `start`,
+  and the skill `/caw-archive [--plans | --requests] [--days N]`: the requests in production and the plans promoted
+  for more than N days (default 7) listed, then moved to `maintainers/archive/` in one transition commit.
 - The request `aiwp-remove-v2` (ready, round 2, after `work-folder`), from the plan `aiwp-remove` with the
   owner's decisions D-8 to D-18: `aiwp remove <folder>` removes one installed workspace and keeps `custom/`,
   `projects/`, the logs and the history, stops only on work the deletion would lose, has a `--dry-run` and never
@@ -363,6 +381,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The maintenance moves its requests through the index: `bash tests/caw-work.sh start`, `close --discard`, the merge
+  (`doing` to `dev` in the work branch) and `/caw-promote` (`dev` to `qa`, `qa` to `main` in the version commit);
+  `bash tests/caw-work.sh index ...` wraps the product's script; `tests/check.sh` runs the index check and the
+  migration's scenarios (`caw-migrate-index`); the layers, rules and READMEs ask the index.
 - The request `aiwp-remove-v2` opens with a `**MUST:**` line: the command's tests are development tests, run again
   only when a change touches the command or what it calls, never by what uses it (a skill, a hook, `aiwp update`,
   the check of a merge or a promotion that does not touch it); AC-12 proves it, and the plan `aiwp-remove` records

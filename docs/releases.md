@@ -62,7 +62,9 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
    area was proven by the request that changed it. Refused, with nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
    not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
-3. The requests of `maintainers/requests/qa/` get `Published in qa <tag>`; one commit `chore(release): <tags>`.
+3. The requests: `--open` already moved to `qa`, through `workspace/scripts/index.py`, every request of `dev` whose
+   recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
+   `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
 4. The validations the plan names, run word for word through `bash tests/caw-work.sh run <work> -- <command>` on the
    version commit, which records its pass of that commit.
 5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
@@ -79,8 +81,9 @@ production yet, `vX.Y.Z`.
    plan of the proof: the strict validations of what `main` gets, the translations up to date
    (`tests/check.sh --validations --base <last final tag>`), never a suite or a test installation. The owner confirms
    the candidate.
-2. The requests the candidates cover: each acceptance criterion recorded as proven, pending or failed, then moved to
-   `maintainers/requests/done/` with `Released in <tag>`; a criterion failed stops the production.
+2. The requests the candidate covers, the ones `--open` moved from `qa` to `main` in the clone (their recorded sha is
+   in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
+   failed stops the production, and they stay in `qa`.
 3. One commit `chore(release): <tags>`, the only commit over the candidate.
 4. The validations the plan names (through `bash tests/caw-work.sh run <work> -- <command>`, which records its pass
    of the version commit). The documents are judged by the document proof (step 6). The full run

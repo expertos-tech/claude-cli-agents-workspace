@@ -2,6 +2,12 @@
 
 How the project is maintained. Every change goes through these steps; a typo fix may skip 2 and 3.
 
+The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md` holds here, with `maintainers/` for
+`custom/` and `bash tests/caw-work.sh index <command>` for `bash scripts/aiwp-cmds.sh index <command>`. Their status
+is the folder they are in, and it, their order, criticality, priority, dependencies and steps live only in the
+`index.json` the product's script writes; what exists and what runs next is asked of it (`index next`, `index list`,
+`index find`, `index show`), never read from a table, a header line or a folder listing.
+
 ## 1. Evaluate
 
 - Read the product in `workspace/` as code: what it does, its tests, its docs.
@@ -17,45 +23,48 @@ How the project is maintained. Every change goes through these steps; a typo fix
   of the draft plan they build on, commit each save there by path (the clone's hooks push it), and end with
   `/caw-merge` from the clone, which takes them into `developer` (`git.md` "Remote").
 - A loose text of the owner (dictated, hurried) starts as a draft plan of `/caw-draft-prompt`: organized, with the
-  gaps as questions, `Status: draft`, a criticality and its row in "Pending, by priority" of
-  `maintainers/plans/README.md`.
-- A plan lives in `maintainers/plans/<kebab-name>.md`: the problem, the options with their trade-offs, a
+  gaps as questions, in `maintainers/plans/planning/`, recorded in the index (`index add plan`) with a criticality
+  and a priority.
+- A plan lives in `maintainers/plans/planning/<kebab-name>.md`: the problem, the options with their trade-offs, a
   recommendation, and numbered decisions (D-1, D-2...) for the owner to answer.
 - Ask only what has no best alternative; list the rest as assumed decisions the owner can overturn.
-- The plan stays the design reference after the request is written; update its status line when the request is built.
+- The plan stays the design reference after the request is written; `/caw-new-request` moves it to `promoted`, naming
+  the request (`index move plan:<name> promoted --request <name>`). Its path, wherever it went: `index show plan:<name>`.
 - A plan the owner approves in a session (plan mode) is recorded at once, in English and in the request format, as a
-  pending request `maintainers/requests/<kebab-name>.md` (`**State:** ready`), with its row in the README, in a work
-  clone like any request.
+  request in `to-do` (`maintainers/requests/to-do/<kebab-name>.md`, `index add request <name> ready=true ...`), in a
+  work clone like any request.
 - A plan is saved in the owner's language, a request in English (`CLAUDE.md` "Language"); both are shown in the
   owner's language, with one line naming the file and the language it is saved in.
 
 ## 3. Request
 
-- With the owner's answers, write `maintainers/requests/<kebab-name>.md` in the format of `workspace/templates/request.md`:
-  objective, business rules (BR-n), acceptance criteria (AC-n, verifiable), out of scope, and the stages with the
-  effort of each.
-- Add the request to the table of `maintainers/requests/README.md`, in the order it runs, with the Status `pending`.
+- With the owner's answers, write `maintainers/requests/to-do/<kebab-name>.md` in the format of
+  `workspace/templates/request.md`: objective, business rules (BR-n), acceptance criteria (AC-n, verifiable), out of
+  scope, and the stages.
+- Record it in the index (`index add request <name>`): `ready` (false for an idea with decisions open), `round`,
+  `after` and `notWith` (each `required` or `suggested`), `plan`, and the `steps` with the profile, model and effort of
+  each. The order it runs in is the index's (`index next`), never a table.
 - A request runs (`/caw-request`) only once it is on `origin/developer`, through `/caw-merge` from the clone that
   wrote it; `bash tests/caw-work.sh start` refuses it before.
 - `/caw-new-request` writes plans and requests; `requirements-analyst` finds the gaps of a long or ambiguous one.
 - From a draft plan of `/caw-draft-prompt`, `/caw-new-request` first writes into the plan the options, the
   recommendation and the decisions (step 2), with the improvements the owner accepts one by one, then the request;
-  the plan's row leaves "Pending, by priority" of `maintainers/plans/README.md` and its status line names the request.
+  the plan moves to `promoted`, naming the request.
 
 ## 4. Execute
 
 - One stage at a time (`/caw-request <name>`). Say the effort of each stage as it starts.
 - Subagents always get an explicit model and effort (`models.md`). Writers run in parallel only on disjoint paths.
 - `/caw-request` works in a clone on a work branch under `.work/clones/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
-  covers `.work/**`), so several requests run in separate sessions, each in its own clone. Respect the order in
-  `maintainers/requests/README.md`: a request starts only after the ones it depends on are merged. `/caw-merge` takes
-  each into `developer`, one at a time, with `bash tests/check.sh --merge --base origin/developer --i18n-pending`
-  green (step 5).
-- A request of `maintainers/requests/` moves once, to `maintainers/requests/doing/`, before its clone opens:
-  `/caw-request` runs `bash tests/caw-work.sh start <name>` at the root (the move and the Status `doing` of its README
-  row, one commit pushed to `developer` within the checks of the script, the one exception of `security.md`), then
-  opens the clone with `--request <name>`, so its branch holds the move. A request found in `doing/` is resumed or
-  started over, never started again (`/caw-request`).
+  covers `.work/**`), so several requests run in separate sessions, each in its own clone. The next request is the one
+  of `bash tests/caw-work.sh index next`; a request starts only when `index eligible <name>` passes (its `required`
+  predecessors in `dev` or beyond, `ready` true, no `notWith` in `doing`). `/caw-merge` takes each into `developer`,
+  one at a time, with `bash tests/check.sh --merge --base origin/developer --i18n-pending` green (step 5).
+- A request in `to-do` moves once, to `doing`, before its clone opens: `/caw-request` runs
+  `bash tests/caw-work.sh start <name>` at the root (the move of its file and its index entry, a transition commit
+  pushed to `developer` within the checks of the script, `security.md`), then opens the clone with `--request <name>`,
+  so its branch holds the move. A request in `doing` is resumed or started over, never started again
+  (`/caw-request`).
 - Release once per batch of requests, after the final review, not once per request; installed workspaces then get one
   reviewed update.
 - The rule of the proof (`workspace/rules/quality.md` "Tests"): a fix or an improvement is validated and tested in the
@@ -103,20 +112,23 @@ How the project is maintained. Every change goes through these steps; a typo fix
 ## 6. Close
 
 - Commit per `git.md` (`/caw-commit`), in the work clone, one logical change per commit; nothing is committed at the
-  root but the start and put-back commits of `bash tests/caw-work.sh`. Translations are not updated per commit: one
-  agent brings them all up to date at `/caw-promote qa` (`docs.md`).
-- The request lifecycle (`maintainers/requests/README.md`): pending in `requests/` (`idea` or `ready`), `doing/` from
-  its start until its merge, `qa/` once `/caw-merge` takes it into `developer` with its "Execution" block, `done/`
-  once `/caw-promote main` puts its candidate in production (a `/caw-bugfix main` request goes straight there). A
-  request moves once, to `doing/`, before its clone opens, and never again
-  while its stages run: a stage that stops leaves it there; `bash tests/caw-work.sh close <work> --discard` puts it
-  back. There is no backlog: an idea is a request in state `idea`.
-- The closing board, the summary of `/caw-merge` and any "next request" line never offer a request in `doing/` (the
-  Status `doing` of its README row) as one to run: `Left` and `➜ Next` name it `<name> in progress: <work>` (the
-  `request=` line of `bash tests/caw-work.sh status`), the words `in progress:` in English like the labels, with no
-  `/caw-request` command. A request in `doing/` that comes, in the order of the README, before the one `➜ Next`
-  offers is always named in the board itself, at the end of `➜ Next` (`; <name> in progress: <work>`), never only in
-  the text above it. The one exception is this stage's own request with stages left: `/caw-request <name>` resumes it.
+  root but the transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive). Translations are not
+  updated per commit: one agent brings them all up to date at `/caw-promote qa` (`docs.md`).
+- The request lifecycle (`maintainers/requests/README.md`, `workspace/rules/index.md`): `to-do` (`ready`, or an idea
+  with decisions open), `doing` from its start until its merge, `dev` once `/caw-merge` takes it into `developer` with
+  its "Execution" block (`bash tests/caw-work.sh merged`), `qa` and `main` in the version commit of `/caw-promote qa`
+  and `/caw-promote main` (`/caw-bugfix` moves none); out of the work, to `maintainers/archive/`, by a drop
+  (`/caw-request --drop`, `/caw-draft-prompt --drop`) or `/caw-archive`. A request moves once, to `doing`, before its
+  clone opens, and never again while its stages run: a stage that stops leaves it there;
+  `bash tests/caw-work.sh close <work> --discard` puts it back. There is no backlog: an idea is a request in `to-do`
+  with `ready` false.
+- The closing board, the summary of `/caw-merge` and any "next request" line offer the request of
+  `bash tests/caw-work.sh index next`, never one in `doing` (`bash tests/caw-work.sh index list --status doing`):
+  `Left` and `➜ Next` name each one `<name> in progress: <work>`, the work from its `request=` line of
+  `bash tests/caw-work.sh status` (none: `<name> in progress: no open work`), the words `in progress:` in English like
+  the labels, with no `/caw-request` command. Every request in `doing` is named in the board itself, at the end of
+  `➜ Next` (`; <name> in progress: <work>`), never only in the text above it. The one exception is this stage's own
+  request with stages left: `/caw-request <name>` resumes it.
 - `/caw-merge` takes the work into `developer` and writes the root `CHANGELOG.md` and, for a product change,
   `workspace/CHANGELOG.md`, under `## [Unreleased]`. Other pushes only when the owner asks, each request covering
   that push only. The product and the maintenance are versioned by the git flow developer -> qa -> main, each with
@@ -125,8 +137,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
   down); the product's tag only when the product changed (`docs/releases.md`).
 - A stage that gathered warnings shows first the warnings board of `workspace/rules/git.md` "Waves" (step 2 there:
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
-  closing board. `fix` is committed in the clone; `request` is a `ready` request in `maintainers/requests/` with its
-  row in the README, committed in the clone. No warnings: the closing board comes straight.
+  closing board. `fix` is committed in the clone; `request` is a request in `to-do` (`ready=true`), recorded with
+  `index add request` in the clone and committed there with its file. No warnings: the closing board comes straight.
 - End with the closing board, the last thing of the reply: it is the delivery report. Its labels stay as below; the
   values are in the language of the conversation. A stage that cannot finish writes where it stopped into the request
   first (step 4), the decisions of the warnings board among them, and the board names it.
@@ -139,7 +151,7 @@ Verified:   <each proof of its areas and test of its difference, with its result
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Request:    maintainers/requests/<file>.md | .work/request.md | none
-➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <name>>[; <name> in progress: <work>, each request of doing/ ahead of it]
+Request:    <its path, from index show> | .work/request.md | none
+➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <the name of index next>>[; <name> in progress: <work>, each request in doing]
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```

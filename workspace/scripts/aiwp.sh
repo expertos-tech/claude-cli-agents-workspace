@@ -1413,7 +1413,7 @@ run_setup() {
 
 # Writes the skeleton of a new custom layer into $1 (an empty git repo) and commits it.
 custom_skeleton() {
-  local dir="$1"
+  local dir="$1" line
   cat >"$dir/README.md" <<'EOF'
 # Custom layer
 
@@ -1429,11 +1429,13 @@ It is a git repository of its own. Put here:
 - `pocs/<name>/` and `tools/<name>/`: your POCs and your own tools, each a git repository of its own on `main`, which
   this repository ignores (a line `/pocs/<name>/` or `/tools/<name>/` in `.gitignore`; `scripts/custom-repos.sh`).
   Each published version of one has its tag (`scripts/custom-repos.sh tag`); none gets `developer` or `qa`.
-- `requests/`: your requests: pending at its root, `doing/` while in progress, `qa/<project>/` once integrated and
-  not in production (on `developer`, then in homologation after `/promote qa`), `done/<project>/` once in production
-  (`/promote main`).
+- `requests/`: your requests, one folder per status, each move made by the index script (`requests/index.json`):
+  `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
+  homologation (`/promote qa`), `main/` once in production (`/promote main`).
 - `config/prompt-log/sources.json`: other folders whose sessions the prompt log reads (the log itself is in `logs/`).
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
+- `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index
+  (`python3 -I -B scripts/index.py --help`), never as plain text.
 EOF
   cat >"$dir/core-terms.txt" <<'EOF'
 # Terms that must never reach a public repository: one extended regular expression per line, matched in any case.
@@ -1446,6 +1448,15 @@ env/
 *.env
 .env
 EOF
+  # The index of each collection merges by the driver of the index (python3 -I -B scripts/index.py --help, "The merge
+  # driver"), which scripts/setup-claude.sh configures in custom/: only the lines missing are added, the others kept.
+  # A last line with no newline would run into the first line added.
+  if [ -s "$dir/.gitattributes" ] && [ -n "$(tail -c 1 "$dir/.gitattributes")" ]; then echo >>"$dir/.gitattributes"; fi
+  for line in "/requests/index.json merge=aiwp-index" "/plans/index.json merge=aiwp-index" \
+    "/archive/index.json merge=aiwp-index"; do
+    [ -f "$dir/.gitattributes" ] && grep -qxF -- "$line" "$dir/.gitattributes" && continue
+    printf '%s\n' "$line" >>"$dir/.gitattributes"
+  done
   # requests/ exists from the start, as the README says; git keeps an empty folder only through a file.
   mkdir -p "$dir/requests"
   : >"$dir/requests/.gitkeep"
@@ -1477,6 +1488,8 @@ setup_custom() {
   else
     mkdir -p "$ws/custom"
     git init -q "$ws/custom"
+    # On main whatever git's default branch: the flow opens a branch of a repository with no developer from main.
+    git -C "$ws/custom" symbolic-ref HEAD refs/heads/main
     custom_skeleton "$ws/custom"
     echo "custom/: a new local repository with a skeleton; give it a remote later (git -C custom remote add origin <url>)"
   fi

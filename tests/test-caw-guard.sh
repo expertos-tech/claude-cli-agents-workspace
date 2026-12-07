@@ -16,6 +16,18 @@ trap 'chmod -R u+rwX "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE CLAUDE_ENV_FILE
+# The git facade of the session that runs the suite (tests/caw-guard.py session-env puts the root's tests/facade first
+# on PATH) is taken off PATH: the scenarios judge the copies of the fixture, and a facade folder already on PATH
+# changes which git a copy picks (the next one after the last facade folder), so the suite would test the session's
+# PATH instead of the facade. The facade itself is unchanged.
+SUITE_PATH=""
+IFS=: read -r -a PATH_ENTRIES <<<"${PATH:-}"
+for ENTRY in ${PATH_ENTRIES[@]+"${PATH_ENTRIES[@]}"}; do
+  case "${ENTRY%/}" in */tests/facade | */scripts/facade) continue ;; esac
+  SUITE_PATH="${SUITE_PATH:+$SUITE_PATH:}$ENTRY"
+done
+export PATH="$SUITE_PATH"
+unset SUITE_PATH PATH_ENTRIES ENTRY
 # Every scenario runs as a command of a Claude Code session, whoever runs the suite; detached runs one as a terminal.
 export CLAUDECODE=1
 # A session started at the root has the root's git facade first on PATH (tests/caw-guard.py session-env): the
@@ -141,8 +153,9 @@ test_bash_in_a_clone() {
   asked "$C" 'git -c alias.st=push st origin HEAD:qa'
 }
 
-# git-flow BR-6, A-12: at the root, developer moves (/caw-merge, the start commit of a request); qa, main and the tags
-# only by the scripts of /caw-promote and /caw-bugfix, which the denial names.
+# git-flow BR-6, A-12: at the root, developer moves (/caw-merge; the transition commits of bash tests/caw-work.sh: start,
+# put back, drop, archive); qa, main and the tags only by the scripts of /caw-promote and /caw-bugfix, which the denial
+# names.
 test_bash_at_the_root() {
   silent "$M" 'git push origin developer'
   silent "$M" 'git merge --ff-only feat/sample'

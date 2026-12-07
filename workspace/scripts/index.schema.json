@@ -1,0 +1,532 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "index.json of a collection of requests and plans",
+  "description": "One index.json at the root of each collection folder of a data root (requests/, plans/, archive/), written only by scripts/index.py. The script reads this schema and validates the subset it uses: type, enum, required, properties, additionalProperties, items, pattern, maxItems, minimum and $ref to $defs. The top level is the index; each item is validated against the definition of its collection and kind: request in requests/, plan in plans/, archivedRequest and archivedPlan in archive/.",
+  "type": "object",
+  "required": [
+    "version",
+    "items"
+  ],
+  "properties": {
+    "version": {
+      "enum": [
+        1
+      ]
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "name": {
+      "description": "The file name without .md: one segment, never ending in .md.",
+      "type": "string",
+      "pattern": "^(?!.*\\.md$)[A-Za-z0-9][A-Za-z0-9._-]*$"
+    },
+    "path": {
+      "description": "The file, relative to the folder above the data root: <data root folder>/<collection>/<status folder>/<name>.md.",
+      "type": "string",
+      "pattern": "^[^/]+/(requests|plans|archive)/[a-z-]+/[A-Za-z0-9][A-Za-z0-9._-]*\\.md$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "level": {
+      "enum": [
+        "high",
+        "medium",
+        "low"
+      ]
+    },
+    "type": {
+      "enum": [
+        "feat",
+        "fix",
+        "docs",
+        "style",
+        "refactor",
+        "perf",
+        "test",
+        "build",
+        "ci",
+        "chore",
+        "revert",
+        "security"
+      ]
+    },
+    "keywords": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "string"
+      }
+    },
+    "stepId": {
+      "type": "string",
+      "pattern": "^step[0-9]+$"
+    },
+    "historyEntry": {
+      "description": "One change, in UTC: a status (from null at the creation), the status of a step or its effort (step names the step, only for these two events).",
+      "type": "object",
+      "required": [
+        "at",
+        "event",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "at": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+        },
+        "event": {
+          "enum": [
+            "status",
+            "step",
+            "effort"
+          ]
+        },
+        "from": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "to": {
+          "type": "string"
+        },
+        "step": {
+          "$ref": "#/$defs/stepId"
+        }
+      },
+      "additionalProperties": false
+    },
+    "history": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/historyEntry"
+      }
+    },
+    "after": {
+      "description": "A request this one comes after: required (eligibility of next and move to doing) or suggested (order only, the default).",
+      "type": "object",
+      "required": [
+        "name"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "order": {
+          "enum": [
+            "required",
+            "suggested"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "repo": {
+      "type": "object",
+      "required": [
+        "name",
+        "sha"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sha": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{7,40}$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "step": {
+      "type": "object",
+      "required": [
+        "id",
+        "profile",
+        "model",
+        "effort",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/stepId"
+        },
+        "profile": {
+          "description": "The profiles of the step, in the order they act.",
+          "type": "array",
+          "items": {
+            "enum": [
+              "developer",
+              "architect",
+              "qa",
+              "reviewer"
+            ]
+          }
+        },
+        "model": {
+          "type": "string"
+        },
+        "effort": {
+          "enum": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "doing",
+            "done"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "request": {
+      "description": "A request of requests/index.json.",
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "path",
+        "status",
+        "summary",
+        "created",
+        "since",
+        "history"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "request"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "status": {
+          "enum": [
+            "to-do",
+            "doing",
+            "dev",
+            "qa",
+            "main"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "keywords": {
+          "$ref": "#/$defs/keywords"
+        },
+        "created": {
+          "$ref": "#/$defs/date"
+        },
+        "since": {
+          "$ref": "#/$defs/date"
+        },
+        "history": {
+          "$ref": "#/$defs/history"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "criticality": {
+          "$ref": "#/$defs/level"
+        },
+        "priority": {
+          "$ref": "#/$defs/level"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/type"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/after"
+          }
+        },
+        "notWith": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "branch": {
+          "type": "string"
+        },
+        "plan": {
+          "$ref": "#/$defs/name"
+        },
+        "repos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "plan": {
+      "description": "A plan of plans/index.json.",
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "path",
+        "status",
+        "summary",
+        "created",
+        "since",
+        "history"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "plan"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "status": {
+          "enum": [
+            "planning",
+            "promoted"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "keywords": {
+          "$ref": "#/$defs/keywords"
+        },
+        "created": {
+          "$ref": "#/$defs/date"
+        },
+        "since": {
+          "$ref": "#/$defs/date"
+        },
+        "history": {
+          "$ref": "#/$defs/history"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "criticality": {
+          "$ref": "#/$defs/level"
+        },
+        "priority": {
+          "$ref": "#/$defs/level"
+        },
+        "request": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "archivedRequest": {
+      "description": "A request of archive/index.json: the fields it had, plus reason and by.",
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "path",
+        "status",
+        "summary",
+        "created",
+        "since",
+        "history"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "request"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "status": {
+          "enum": [
+            "archived",
+            "dropped"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "keywords": {
+          "$ref": "#/$defs/keywords"
+        },
+        "created": {
+          "$ref": "#/$defs/date"
+        },
+        "since": {
+          "$ref": "#/$defs/date"
+        },
+        "history": {
+          "$ref": "#/$defs/history"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "criticality": {
+          "$ref": "#/$defs/level"
+        },
+        "priority": {
+          "$ref": "#/$defs/level"
+        },
+        "ready": {
+          "type": "boolean"
+        },
+        "type": {
+          "$ref": "#/$defs/type"
+        },
+        "round": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "after": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/after"
+          }
+        },
+        "notWith": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "branch": {
+          "type": "string"
+        },
+        "plan": {
+          "$ref": "#/$defs/name"
+        },
+        "repos": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/repo"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "reason": {
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    },
+    "archivedPlan": {
+      "description": "A plan of archive/index.json: the fields it had, plus reason and by.",
+      "type": "object",
+      "required": [
+        "kind",
+        "name",
+        "path",
+        "status",
+        "summary",
+        "created",
+        "since",
+        "history"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "plan"
+          ]
+        },
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "path": {
+          "$ref": "#/$defs/path"
+        },
+        "status": {
+          "enum": [
+            "archived",
+            "dropped"
+          ]
+        },
+        "summary": {
+          "type": "string"
+        },
+        "keywords": {
+          "$ref": "#/$defs/keywords"
+        },
+        "created": {
+          "$ref": "#/$defs/date"
+        },
+        "since": {
+          "$ref": "#/$defs/date"
+        },
+        "history": {
+          "$ref": "#/$defs/history"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "criticality": {
+          "$ref": "#/$defs/level"
+        },
+        "priority": {
+          "$ref": "#/$defs/level"
+        },
+        "request": {
+          "$ref": "#/$defs/name"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "by": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

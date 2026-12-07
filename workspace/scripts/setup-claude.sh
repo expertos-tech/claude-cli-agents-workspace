@@ -18,7 +18,7 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
                                 the source's own and never twice, the core allow rules: edits in .work/clones/, the
-                                aiwp-cmds.sh commands open, status, push, up and down, exactly the three
+                                aiwp-cmds.sh commands open, status, push, up, down and index, exactly the three
                                 pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
                                 the session (scripts/session-rename.py) and the reads of the git flow
                                 (python3 -I scripts/git-flow.py); deny and ask still win)
@@ -36,6 +36,9 @@ with an own one (replace); the mandatory core of rules/manifest.json always load
 configuration never fails the setup: it warns and the rest loads (python3 -I -B scripts/rules-config.py --help).
 custom/ is the custom layer: a git repo of its own, ignored by the workspace repo, with what belongs to
 one company and its projects. Name no rule of rules/ custom-*.md: that prefix is the custom layer's.
+custom/, when it is a git repo of its own, gets the merge driver of the index in its own git config (merge.aiwp-index,
+naming scripts/index.py of this workspace by its absolute path: python3 -I -B scripts/index.py --help, "The merge
+driver"), written again when it differs; not with --check, and a failure only warns.
 Personal overrides belong in .claude/settings.local.json (never touched); .claude/pilot-mode, the default pilot
 mode of the installation (scripts/pilot-mode.sh), is never touched either.
 The session's environment (git-flow BR-6): when Claude Code gives the hook CLAUDE_ENV_FILE (the file it sources
@@ -66,7 +69,13 @@ USAGE
 # skills rename the session with scripts/session-rename.py, whose workspace is always the folder above its scripts/ (it
 # has no option to name another): whatever the arguments, it writes only .history/session-names/ of this workspace
 # and reads a request file only inside it. scripts/git-flow.py, which the skills and the session ask for the flow (the
-# type and base of a branch, its table), only reads.
+# type and base of a branch, its table), only reads. aiwp-cmds.sh index runs scripts/index.py on custom/ only (its
+# --root given once by the wrapper, a second one refused): it reads and moves the requests and plans of custom/ and
+# writes their index.json files, never anything outside custom/, never git. aiwp-cmds.sh drop and archive move
+# requests and plans of custom/ to its archive/ through that script, then commit and push only those paths of
+# custom/ (a drop: the move, then its reason and substitute), refusing a request whose work is open. aiwp-cmds.sh
+# merged (/merge step 8) moves the request of a clone phase 2 merged to dev/ with its Execution block and the sha
+# phase 1 judged, in one commit of custom/ checked by index.py shape (that file and that entry only), then pushes it.
 core_allow=(
   "Edit(/.work/clones/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
@@ -75,6 +84,11 @@ core_allow=(
   "Bash(bash scripts/aiwp-cmds.sh push *)"
   "Bash(bash scripts/aiwp-cmds.sh up *)"
   "Bash(bash scripts/aiwp-cmds.sh down *)"
+  "Bash(bash scripts/aiwp-cmds.sh index *)"
+  "Bash(bash scripts/aiwp-cmds.sh merged *)"
+  "Bash(bash scripts/aiwp-cmds.sh drop *)"
+  "Bash(bash scripts/aiwp-cmds.sh archive)"
+  "Bash(bash scripts/aiwp-cmds.sh archive *)"
   "Bash(bash scripts/pilot-mode.sh show)"
   "Bash(bash scripts/pilot-mode.sh set auto)"
   "Bash(bash scripts/pilot-mode.sh set assisted)"
@@ -146,6 +160,21 @@ setup_custom_repo() {
 }
 
 setup_custom_repo
+
+# The merge driver of the index in custom/, a git repo of its own that holds the index of the requests and plans: its
+# own git config names scripts/index.py of this workspace by its absolute path (scripts/lib/index-driver.sh), written
+# again when the workspace moved. Not with --check; a failure only warns.
+setup_custom_driver() {
+  local dir="$root/custom" here
+  [ "$check" -eq 0 ] && [ -d "$dir" ] || return 0
+  [ "$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$dir" && pwd -P)" ] || return 0
+  here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+  # shellcheck source=/dev/null
+  { [ -r "$here/lib/index-driver.sh" ] && . "$here/lib/index-driver.sh" && index_driver_configure "$dir" "$here/index.py"; } ||
+    echo "warning: the merge driver of the index could not be configured in custom/: a merge of its index.json would be refused by the gate until it is" >&2
+}
+
+setup_custom_driver
 
 # The rules configuration: scripts/rules-config.py writes into a staging folder the effective AGENTS.md, the own
 # items of custom/my-rules/ (custom-*) and the list of core items that must not load. When it cannot run, the whole

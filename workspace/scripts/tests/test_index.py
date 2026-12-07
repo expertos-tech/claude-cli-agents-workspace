@@ -1,0 +1,1945 @@
+"""Unit tests of scripts/index.py, in-process so the coverage gate measures them, on a throwaway data root.
+
+The end-to-end scenarios, each call a new process, are scripts/tests/index/test-index.sh. The requests and plans are
+invented (billing-api, invoice-export).
+"""
+
+import contextlib
+import hashlib
+import importlib.util
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+SCRIPTS = Path(__file__).resolve().parent.parent
+SPEC = importlib.util.spec_from_file_location('index_script', SCRIPTS / 'index.py')
+ix = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(ix)
+
+NOW = '2026-12-06T10:00:00Z'
+PATHS = {
+    'to-do': [None, 'to-do'],
+    'doing': [None, 'to-do', 'doing'],
+    'dev': [None, 'to-do', 'dev'],
+    'qa': [None, 'to-do', 'dev', 'qa'],
+    'main': [None, 'to-do', 'dev', 'qa', 'main'],
+    'planning': [None, 'planning'],
+    'promoted': [None, 'planning', 'promoted'],
+}
+
+
+def path_of(kind, status):
+    """The statuses an item went through to reach a status."""
+    if status == 'archived':
+        return PATHS['main' if kind == 'request' else 'promoted'] + ['archived']
+    if status == 'dropped':
+        return [None, ix.INITIAL[kind], 'dropped']
+    return PATHS[status]
+
+
+def entry(kind, name, status, since='2026-12-01', **fields):
+    """A valid entry of an item in a status, its history the path to it."""
+    trail = path_of(kind, status)
+    history = [{'at': '2026-12-01T09:00:00Z', 'event': 'status', 'from': a, 'to': b} for a, b in zip(trail, trail[1:])]
+    folder = ix.folder_of(kind, status)
+    item = {'kind': kind, 'name': name, 'path': f'maintainers/{folder}/{name}.md', 'status': status,
+            'summary': f'the {name} {kind}', 'created': '2026-12-01', 'since': since, 'history': history}  # fmt: skip
+    item.update(fields)
+    return item
+
+
+class Base(unittest.TestCase):
+    """A throwaway data root maintainers/ under a temporary folder, the clock fixed."""
+
+    def setUp(self):
+        """Creates the data root and fixes the clock."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.base = Path(self.tmp.name)
+        self.root = self.base / 'maintainers'
+        self.root.mkdir()
+        patcher = mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': NOW})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        """Removes the folder."""
+        self.tmp.cleanup()
+
+    def ix(self, *argv, aliases=()):
+        """Runs main in-process on the data root; returns (exit code, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        extra = [a for pair in aliases for a in ('--group-alias', pair)]
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ix.main(['--root', str(self.root), *extra, *argv])
+        return code, out.getvalue(), err.getvalue()
+
+    def ok(self, *argv, aliases=()):
+        """Runs a command that must exit 0; returns its stdout."""
+        code, out, err = self.ix(*argv, aliases=aliases)
+        self.assertEqual(code, 0, out + err)
+        return out
+
+    def put(self, *items, files=True, content=None):
+        """Writes the entries into their indexes (kept with the ones there) and, with files, each file."""
+        for item in items:
+            coll = ix.collection_of(item['kind'], item['status'])
+            index = self.root / coll / 'index.json'
+            data = json.loads(index.read_text()) if index.exists() else {'version': 1, 'items': []}
+            data['items'].append(item)
+            index.parent.mkdir(parents=True, exist_ok=True)
+            index.write_text(ix.dump(data['items']))
+            if files:
+                self.write(item['path'], content if content is not None else f'# {item["name"]}\n')
+
+    def write(self, rel, text):
+        """Writes a file under the folder above the data root."""
+        target = self.base / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text)
+        return target
+
+    def index(self, coll):
+        """The entries of an index."""
+        return json.loads((self.root / coll / 'index.json').read_text())['items']
+
+    def item(self, coll, name):
+        """One entry of an index."""
+        return next(i for i in self.index(coll) if i['name'] == name)
+
+    def raw(self, coll):
+        """The bytes of an index, None when it does not exist."""
+        path = self.root / coll / 'index.json'
+        return path.read_bytes() if path.exists() else None
+
+    def exists(self, rel):
+        """True when the file exists under the folder above the data root."""
+        return (self.base / rel).exists()
+
+
+class Helpers(unittest.TestCase):
+    """The pure helpers."""
+
+    def setUp(self):
+        """Loads the schema."""
+        self.schema = ix.load_schema()
+
+    def errors(self, value, rule):
+        """The errors of a value against a rule."""
+        return ix.validate(value, rule, self.schema, 'x')
+
+    def test_validate_subset(self):
+        """Every keyword of the subset."""
+        self.assertEqual(self.errors(1, {'type': 'integer', 'minimum': 0}), [])
+        self.assertTrue(self.errors(True, {'type': 'integer'}))
+        self.assertTrue(self.errors(-1, {'type': 'integer', 'minimum': 0}))
+        self.assertTrue(self.errors(1, {'enum': [True]}))
+        self.assertEqual(self.errors(None, {'type': ['string', 'null']}), [])
+        self.assertTrue(self.errors('a', {'type': 'number'}))
+        self.assertTrue(self.errors('ab', {'pattern': '^a$'}))
+        self.assertTrue(self.errors([1, 2], {'maxItems': 1}))
+        self.assertTrue(self.errors([1, 'a'], {'items': {'type': 'integer'}}))
+        self.assertEqual(self.errors({'a': 1}, {'required': ['a'], 'properties': {'a': {'type': 'integer'}}}), [])
+        self.assertTrue(self.errors({}, {'required': ['a']}))
+        self.assertTrue(self.errors({'b': 1}, {'additionalProperties': False}))
+        self.assertTrue(self.errors({'b': 'x'}, {'additionalProperties': {'type': 'integer'}}))
+        self.assertEqual(self.errors('step1', {'$ref': '#/$defs/stepId'}), [])
+        self.assertTrue(self.errors('x.md', {'$ref': '#/$defs/name'}))
+        with self.assertRaises(ix.Refused):
+            self.errors(1, {'$ref': 'other.json#/a'})
+
+    def test_load_schema(self):
+        """A missing or broken schema fails."""
+        with tempfile.TemporaryDirectory() as tmp:
+            bad = Path(tmp, 's.json')
+            for text in (None, '{', '[]', '{"$defs": 1}'):
+                if text is not None:
+                    bad.write_text(text)
+                with self.assertRaises(ix.Refused):
+                    ix.load_schema(str(bad))
+
+    def test_steps_of_file(self):
+        """The step headings of section 11 only."""
+        text = ('# R\n### step9: not here\n## 11. Steps and effort\n\n### step1: the script\ntext\n### step2: more\n'
+                '#### detail\n## 12. Next\n### step3: after\n')  # fmt: skip
+        self.assertEqual(ix.steps_of_file(text), ['step1', 'step2'])
+        self.assertEqual(ix.steps_of_file('# nothing\n'), [])
+
+    def test_parse_name_and_values(self):
+        """Names with or without .md and kind; values as JSON or text."""
+        self.assertEqual(ix.parse_name('request:x.md'), ('request', 'x'))
+        self.assertEqual(ix.parse_name('x'), (None, 'x'))
+        for bad in ('task:x', 'a/b', '../x', '', 'plan:'):
+            with self.assertRaises(ix.Usage):
+                ix.parse_name(bad)
+        self.assertEqual(ix.parse_pairs(['a=1', 'b=x y', 'c=["k"]', 'd=null', 'e=']),
+                         [('a', 1), ('b', 'x y'), ('c', ['k']), ('d', None), ('e', '')])  # fmt: skip
+        for bad in ('a', '=1'):
+            with self.assertRaises(ix.Usage):
+                ix.parse_pairs([bad])
+
+    def test_dump_orders_items_and_fields(self):
+        """Items by kind and name, fields in the file's order, UTF-8 kept, a final newline."""
+        text = ix.dump([
+            {'name': 'b', 'kind': 'request', 'summary': 'ação', 'zeta': 1, 'history': [{'to': 'x', 'at': 'y'}, 3]},
+            {'kind': 'plan', 'name': 'z', 'steps': [{'status': 's', 'id': 'step1'}]},
+        ])  # fmt: skip
+        data = json.loads(text)
+        self.assertEqual([i['name'] for i in data['items']], ['z', 'b'])
+        self.assertEqual(list(data['items'][1]), ['kind', 'name', 'summary', 'history', 'zeta'])
+        self.assertEqual(list(data['items'][1]['history'][0]), ['at', 'to'])
+        self.assertEqual(list(data['items'][0]['steps'][0]), ['id', 'status'])
+        self.assertIn('ação', text)
+        self.assertTrue(text.endswith('}\n'))
+
+    def test_order_group(self):
+        """round, priority, the suggested within them, created, name."""
+
+        def req(name, **fields):
+            """A bare eligible request."""
+            return {'name': name, 'created': fields.pop('created', '2026-12-01'), **fields}
+
+        items = [
+            req('e', round=2),
+            req('d'),
+            req('c', priority='high', round=1),
+            req('b', round=1, created='2026-11-01'),
+            req('a', round=1, after=[{'name': 'b'}]),
+            req('f', round=1, priority='low'),
+        ]
+        self.assertEqual([i['name'] for i in ix.order_group(items)], ['c', 'b', 'a', 'f', 'e', 'd'])
+        loop = [req('x', after=[{'name': 'y'}]), req('y', after=[{'name': 'x', 'order': 'suggested'}])]
+        self.assertEqual([i['name'] for i in ix.order_group(loop)], ['x', 'y'])
+        required = [req('p', after=[{'name': 'q', 'order': 'required'}]), req('q', created='2026-12-02')]
+        self.assertEqual([i['name'] for i in ix.order_group(required)], ['p', 'q'])
+
+    def test_clock(self):
+        """AIWP_INDEX_NOW replaces the clock; a wrong one is a usage error."""
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': NOW}):
+            self.assertEqual(ix.clock(), NOW)
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-06'}), self.assertRaises(ix.Usage):
+            ix.clock()
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertRegex(ix.clock(), ix.NOW_RE.pattern)
+
+
+class CommandLine(Base):
+    """Help, usage errors and the global options."""
+
+    def test_help_and_usage(self):
+        """--help prints the reference; no argument, no root, no command, a bad option: exit 2."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.assertEqual(ix.main(['--help']), 0)
+            self.assertEqual(ix.main([]), 2)
+            self.assertEqual(ix.main(['list']), 2)
+            self.assertEqual(ix.main(['--root']), 2)
+            self.assertEqual(ix.main(['--root', str(self.base / 'nope'), 'list']), 2)
+        for command in ('list [--status', 'show <name>', 'find <word>', 'next [<group>]', 'add <kind> <name>',
+                        'set <name>', 'move <name> <status>', 'drop <name>', 'archive [--plans|--requests]',
+                        'history <name> [--git]', 'check', 'Examples:'):  # fmt: skip
+            self.assertIn(command, out.getvalue())
+        for argv in (['nope'], [], ['list', 'x'], ['list', '--bogus'], ['list', '--json', '--json'], ['show'],
+                     ['list', '--status'], ['list', '--json=1'], ['--group-alias', 'x', 'list'],
+                     ['--root', str(self.root), 'list']):  # fmt: skip
+            self.assertEqual(self.ix(*argv)[0], 2, argv)
+        self.assertEqual(self.ix('list', '--status=to-do')[0], 0)
+        self.assertEqual(self.ix('show', '--', 'x')[0], 2)
+
+    def test_a_broken_schema_or_index_fails(self):
+        """A schema that cannot be read and an index that is not one exit 1."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = ix.main(['--root', str(self.root), 'list'], schema_file=str(self.base / 'none.json'))
+        self.assertEqual(code, 1)
+        for text in ('{', '[]', '{"version": 1, "items": [1]}'):
+            self.write('maintainers/requests/index.json', text)
+            code, _, err = self.ix('list')
+            self.assertEqual(code, 1)
+            self.assertIn('run check', err)
+
+
+class Queries(Base):
+    """list, show, find, next and history (AC-1)."""
+
+    def fixture(self):
+        """Items in every status of both kinds and the archive."""
+        self.put(
+            entry('request', 'to-do-a', 'to-do', ready=True, focus='caw', keywords=['ledger', 'csv']),
+            entry('request', 'doing-b', 'doing', focus='all'),
+            entry('request', 'dev-c', 'dev'),
+            entry('request', 'qa-d', 'qa'),
+            entry('request', 'main-e', 'main'),
+            entry('plan', 'plan-f', 'planning'),
+            entry('plan', 'plan-g', 'promoted', request='dev-c'),
+            entry('request', 'old-h', 'archived'),
+            entry('request', 'gone-i', 'dropped', reason='absorbed'),
+        )
+
+    def test_list(self):
+        """Every active item; the archive with --archive; the filters; --json."""
+        self.fixture()
+        out = self.ok('list')
+        self.assertIn('request:to-do-a  to-do  maintainers/requests/to-do/to-do-a.md  the to-do-a request', out)
+        self.assertIn('plan:plan-g  promoted  maintainers/plans/promoted/plan-g.md', out)
+        self.assertNotIn('old-h', out)
+        self.assertEqual(out.splitlines()[0].split()[0], 'plan:plan-f')
+        self.assertIn('old-h', self.ok('list', '--archive'))
+        self.assertEqual(self.ok('list', '--status', 'dropped').split()[0], 'request:gone-i')
+        self.assertEqual(len(self.ok('list', '--status', 'dev,qa').splitlines()), 2)
+        self.assertEqual(len(self.ok('list', '--kind', 'plan').splitlines()), 2)
+        self.assertEqual(self.ok('list', '--group', 'caw').split()[0], 'request:to-do-a')
+        self.assertIn('doing-b', self.ok('list', '--group', 'all', aliases=['all=prod']))
+        self.assertEqual(self.ok('list', '--group', 'nope').strip(), 'items: none')
+        self.assertIn('doing-b', self.ok('list', '--group', 'prod', aliases=['all=prod']))
+        self.assertEqual(len(self.ok('list', '--group', '-').splitlines()), 5)
+        data = json.loads(self.ok('list', '--json', '--kind', 'request', '--status', 'to-do'))
+        self.assertEqual([i['name'] for i in data], ['to-do-a'])
+        self.assertEqual(self.ix('list', '--status', 'done')[0], 2)
+        self.assertEqual(self.ix('list', '--status', ',')[0], 2)
+        self.assertEqual(self.ix('list', '--kind', 'task')[0], 2)
+
+    def test_show(self):
+        """The fields, then the file; archived items; --json; a missing file exits 1."""
+        self.fixture()
+        out = self.ok('show', 'plan-g.md')
+        self.assertIn('kind: plan\nname: plan-g\npath: maintainers/plans/promoted/plan-g.md\nstatus: promoted\n', out)
+        self.assertIn('request: dev-c\n---\n# plan-g\n', out)
+        self.assertIn('keywords: ["ledger", "csv"]', self.ok('show', 'request:to-do-a'))
+        self.assertIn('reason: absorbed', self.ok('show', 'gone-i'))
+        data = json.loads(self.ok('show', 'old-h', '--json'))
+        self.assertEqual((data['item']['status'], data['content']), ('archived', '# old-h\n'))
+        os.remove(self.base / 'maintainers/requests/qa/qa-d.md')
+        code, out, _ = self.ix('show', 'qa-d')
+        self.assertEqual(code, 1)
+        self.assertIn('(no file maintainers/requests/qa/qa-d.md)', out)
+        self.assertEqual(self.ix('show', 'nope')[0], 2)
+        self.assertEqual(self.ix('show', 'plan:dev-c')[0], 2)
+
+    def test_names_need_the_kind_when_both_exist(self):
+        """A plan and a request of the same name: the kind is asked, then each is found."""
+        self.put(entry('request', 'billing', 'to-do'), entry('plan', 'billing', 'planning'))
+        code, _, err = self.ix('show', 'billing')
+        self.assertEqual(code, 2)
+        self.assertIn('say plan:billing or request:billing', err)
+        self.assertIn('status: planning', self.ok('show', 'plan:billing'))
+        self.assertIn('status: to-do', self.ok('show', 'request:billing.md'))
+
+    def test_show_notes_two_entries(self):
+        """An item in two indexes is shown with a note."""
+        self.put(entry('request', 'twice', 'to-do'))
+        self.put(entry('request', 'twice', 'dropped'), files=False)
+        code, _, err = self.ix('show', 'twice')
+        self.assertEqual(code, 0)
+        self.assertIn('2 entries', err)
+
+    def test_find(self):
+        """Every word in name, summary or keywords; else the content, with its first matching line."""
+        self.fixture()
+        self.assertEqual(self.ok('find', 'LEDGER', 'to-do').split()[0], 'request:to-do-a')
+        self.assertEqual(self.ok('find', 'plan-g', 'promoted').strip(), 'no match in name, summary or keywords; '
+                         'searching the content of the indexed files\nno match in the content either')  # fmt: skip
+        self.write('maintainers/requests/dev/dev-c.md', '# dev\n\nExport the invoices.\nMore invoices.\n')
+        out = self.ok('find', 'invoices')
+        self.assertIn('searching the content', out)
+        self.assertIn('request:dev-c  dev', out)
+        self.assertIn('    3: Export the invoices.', out)
+        self.assertNotIn('old-h', self.ok('find', 'old-h'))
+        self.assertIn('request:old-h', self.ok('find', 'old-h', '--archive'))
+
+    def test_history_and_git(self):
+        """The history lines; --git outside a work tree says so."""
+        self.fixture()
+        self.write('maintainers/requests/to-do/to-do-a.md', '## 11. Steps and effort\n### step1: x\n')
+        self.ok('set', 'to-do-a', 'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", '
+                '"status": "pending"}]')  # fmt: skip
+        self.ok('set', 'to-do-a', '--step', 'step1', 'status=doing')
+        out = self.ok('history', 'to-do-a')
+        self.assertEqual(out.splitlines(), ['2026-12-01T09:00:00Z  status  - -> to-do',
+                                            f'{NOW}  step step1  pending -> doing'])  # fmt: skip
+        with mock.patch.object(ix, 'git', return_value=None):
+            out = self.ok('history', 'to-do-a', '--git')
+        self.assertIn('is not in a git work tree', out)
+        self.assertIn('(not committed)', out)
+        self.put(entry('plan', 'bare', 'planning', history=[]))
+        self.assertIn('history: none', self.ix('history', 'bare')[1])
+
+    def test_history_git_in_a_repository(self):
+        """--git names the commit that first held each entry, across the move to the archive."""
+        git = shutil.which('git')
+        if git is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+
+        def run(*args):
+            """Runs git in the folder."""
+            subprocess.run([git, '-C', str(self.base), *args], check=True, capture_output=True, env=env)
+
+        run('init', '-q')
+        self.write('maintainers/plans/planning/p.md', '# p\n')
+        self.ok('add', 'plan', 'p', 'summary=P')
+        run('add', '-A')
+        run('commit', '-q', '-m', 'add p')
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-07T10:00:00Z'}):
+            self.ok('drop', 'p')
+        run('add', '-A')
+        run('commit', '-q', '-m', 'drop p')
+        sha = subprocess.run([git, '-C', str(self.base), 'log', '--format=%h', '--reverse'], capture_output=True,
+                             text=True, env=env, check=True).stdout.split()  # fmt: skip
+        with mock.patch.dict(os.environ, env):
+            lines = self.ok('history', 'p', '--git').splitlines()
+        self.assertTrue(lines[0].endswith(f'  {sha[0]} ' + lines[0][-10:]), lines)
+        self.assertIn(f'planning -> dropped  {sha[1]} ', lines[1])
+
+    def requests(self, *items):
+        """Writes requests and returns the lines of next --all."""
+        self.put(*items)
+        return self.ok('next', '--all', aliases=['all=prod'])
+
+    def test_next_eligibility(self):
+        """ready, required satisfied (dev, qa, main, archived; not dropped, missing or to-do), notWith both ways."""
+        out = self.requests(
+            entry('request', 'not-ready', 'to-do'),
+            entry('request', 'ok', 'to-do', ready=True),
+            entry('request', 'after-dev', 'to-do', ready=True, after=[{'name': 'd', 'order': 'required'}]),
+            entry('request', 'after-arch', 'to-do', ready=True, after=[{'name': 'arch', 'order': 'required'}]),
+            entry('request', 'after-drop', 'to-do', ready=True, after=[{'name': 'gone', 'order': 'required'}]),
+            entry('request', 'after-todo', 'to-do', ready=True, after=[{'name': 'ok', 'order': 'required'}]),
+            entry('request', 'after-sugg', 'to-do', ready=True, after=[{'name': 'not-ready'}]),
+            entry('request', 'mine', 'to-do', ready=True, notWith=['busy']),
+            entry('request', 'theirs', 'to-do', ready=True),
+            entry('request', 'busy', 'doing', notWith=['theirs'], focus='caw'),
+            entry('request', 'd', 'dev'),
+            entry('request', 'arch', 'archived'),
+            entry('request', 'gone', 'dropped'),
+        )
+        names = [line.split()[1] for line in out.splitlines()]
+        self.assertEqual(names, ['request:after-arch', 'request:after-dev', 'request:after-sugg', 'request:ok'])
+        self.write('maintainers/requests/to-do/missing.md', '# m\n')
+        self.ok('add', 'request', 'missing', 'summary=m', 'ready=true')
+        item = self.item('requests', 'missing')
+        self.assertEqual(ix.eligibility(ix.load_state(self.ctx()), {**item, 'after': [{'name': 'x', 'order':
+                         'required'}]}), ['required x not found'])  # fmt: skip
+
+    def ctx(self):
+        """A context of the data root."""
+        return ix.Context(str(self.root), {}, NOW, ix.load_schema())
+
+    def test_next_per_group_and_alias(self):
+        """The first of each group, of one group (aliases too), --all, --json, none."""
+        self.assertTrue(self.ok('next').startswith('no index at maintainers/'))
+        self.put(
+            entry('request', 'caw-2', 'to-do', ready=True, focus='caw', created='2026-11-02'),
+            entry('request', 'caw-1', 'to-do', ready=True, focus='caw', created='2026-11-01'),
+            entry('request', 'prod-1', 'to-do', ready=True, focus='prod', priority='low'),
+            entry('request', 'all-1', 'to-do', ready=True, focus='all', priority='high'),
+            entry('request', 'idea', 'to-do', focus='poc'),
+        )
+        out = self.ok('next', aliases=['all=prod']).splitlines()
+        folder = 'maintainers/requests/to-do'
+        self.assertEqual(out, [f'caw  request:caw-1  to-do  {folder}/caw-1.md  the caw-1 request', 'poc  none',
+                               f'prod  request:all-1  to-do  {folder}/all-1.md  the all-1 request'])  # fmt: skip
+        self.assertEqual(self.ok('next', 'all', aliases=['all=prod']).split()[1], 'request:all-1')
+        self.assertEqual(self.ok('next', 'all').split()[1], 'request:all-1')
+        self.assertEqual(self.ok('next', 'nope').strip(), 'nope  none')
+        out = self.ok('next', 'prod', '--all', aliases=['all=prod'])
+        self.assertEqual([x.split()[1] for x in out.splitlines()], ['request:all-1', 'request:prod-1'])
+        data = json.loads(self.ok('next', '--json', '--all'))
+        self.assertEqual([(g['group'], [i['name'] for i in g['items']]) for g in data][0], ('all', ['all-1']))
+
+    def test_eligible(self):
+        """/request refuses a required pending, naming it, and warns of a suggested one out of order (part 2 AC-3)."""
+        self.put(
+            entry('request', 'base', 'to-do', ready=True),
+            entry('request', 'part-2', 'to-do', ready=True, after=[{'name': 'base', 'order': 'required'}]),
+            entry('request', 'later', 'to-do', ready=True, after=[{'name': 'base'}, {'name': 'd'}]),
+            entry('request', 'd', 'dev'),
+            entry('request', 'busy', 'doing'),
+        )
+        code, out, _ = self.ix('eligible', 'part-2')
+        self.assertEqual(code, 1)
+        self.assertEqual(out.strip(), 'not eligible: request:part-2: required base is to-do')
+        out = self.ok('eligible', 'later.md')
+        self.assertEqual(out.splitlines(), [
+            'warning: suggested base is to-do: later runs out of that order',
+            'eligible: request:later',
+        ])  # fmt: skip
+        self.assertEqual(self.ok('eligible', 'request:base').strip(), 'eligible: request:base')
+        self.assertIn('status is doing, not to-do', self.ix('eligible', 'busy')[1])
+        self.put(entry('request', 'old', 'archived'), entry('plan', 'p', 'planning'))
+        self.assertIn('archived in the archive', self.ix('eligible', 'old')[2])
+        self.assertEqual(self.ix('eligible', 'plan:p')[0], 2)
+
+    def test_progress(self):
+        """Percent by effort weights, time running and the forecast from history; no step done: no basis yet."""
+
+        def step(n, effort, status):
+            """A step of the index."""
+            return {'id': f'step{n}', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': effort,
+                    'status': status}  # fmt: skip
+
+        def event(at, n, source, target):
+            """A step event of history."""
+            return {'at': f'2026-12-06T{at}:00Z', 'event': 'step', 'from': source, 'to': target, 'step': f'step{n}'}
+
+        fresh = entry('request', 'fresh', 'doing', steps=[step(1, 'high', 'doing'), step(2, 'low', 'pending')])
+        fresh['history'].append(event('09:30', 1, 'pending', 'doing'))
+        busy = entry('request', 'busy', 'doing', steps=[step(1, 'medium', 'done'), step(2, 'high', 'doing'),
+                                                       step(3, 'low', 'pending')])  # fmt: skip
+        busy['history'] += [event('07:00', 1, 'pending', 'doing'), event('08:00', 1, 'doing', 'done'),
+                            event('09:00', 2, 'pending', 'doing')]  # fmt: skip
+        self.put(fresh, busy, entry('request', 'empty', 'to-do'))
+        out = self.ok('progress', 'fresh')
+        self.assertIn('step1  doing  high  claude-opus-5-5  30m so far', out)
+        self.assertIn('step2  pending  low  claude-opus-5-5\n', out)
+        self.assertIn('current: step1', out)
+        self.assertIn('done: 0 of 4 effort units, 0%', out)
+        self.assertIn('running: 30m', out)
+        self.assertIn('forecast: no basis yet', out)
+        out = self.ok('progress', 'busy')
+        self.assertIn('step1  done  medium  claude-opus-5-5  1h00m', out)
+        self.assertIn('step2  doing  high  claude-opus-5-5  1h00m so far', out)
+        self.assertIn('current: step2', out)
+        self.assertIn('done: 2 of 6 effort units, 33%', out)
+        self.assertIn('running: 2h00m', out)
+        self.assertIn('forecast: 2h00m for the 4 units left (30m per unit, from the 2 units done)', out)
+        data = json.loads(self.ok('progress', 'busy', '--json'))
+        self.assertEqual((data['percent'], data['runningSeconds'], data['forecastSeconds']), (33, 7200, 7200))
+        out = self.ok('progress', 'empty')
+        self.assertIn('steps: none in the index', out)
+        self.assertIn('forecast: no basis yet', out)
+        finished = entry('request', 'over', 'doing', steps=[step(1, 'low', 'done')])
+        self.put(finished)
+        self.assertIn('forecast: nothing left', self.ok('progress', 'over'))
+
+    def test_progress_weighs_the_ladder(self):
+        """xhigh and max weigh more than high, in the order of the ladder: a step the ladder raises never lowers the
+        total (W-7)."""
+
+        def steps(*efforts):
+            """Steps pending at those efforts."""
+            return [{'id': f'step{n}', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': effort,
+                     'status': 'pending'} for n, effort in enumerate(efforts, 1)]  # fmt: skip
+
+        self.assertEqual([ix.EFFORT_WEIGHT[e] for e in ('low', 'medium', 'high', 'xhigh', 'max')], [1, 2, 3, 4, 5])
+        self.put(entry('request', 'r', 'doing', steps=steps('high', 'medium')))
+        self.assertIn('done: 0 of 5 effort units', self.ok('progress', 'r'))
+        self.ok('set', 'r', '--step', 'step1', 'effort=xhigh')
+        out = self.ok('progress', 'r')
+        self.assertIn('done: 0 of 6 effort units, 0% (weights low 1, medium 2, high 3, xhigh 4, max 5)', out)
+        self.ok('set', 'r', '--step', 'step1', 'effort=max')
+        self.assertEqual(json.loads(self.ok('progress', 'r', '--json'))['totalUnits'], 7)
+
+    def test_no_index_at_the_data_root(self):
+        """A data root with no index file at all (not migrated yet) is named as such by list, next, find and reached,
+        never shown as an index with no request; exit 0, --json unchanged; one index file is an index (W-14)."""
+        said = 'no index at maintainers/: none of requests/, plans/ or archive/ has its index.json yet'
+        for argv in (('list',), ('next',), ('next', 'caw'), ('find', 'invoice'), ('reached', 'qa')):
+            code, out, err = self.ix(*argv)
+            self.assertEqual(code, 0, err)
+            self.assertTrue(out.startswith(said), (argv, out))
+            self.assertNotIn('none', out.replace('none of', ''), argv)
+        self.assertEqual(json.loads(self.ok('list', '--json')), [])
+        self.assertEqual(json.loads(self.ok('next', '--json')), [])
+        self.put(entry('plan', 'p', 'planning'))
+        self.assertEqual(self.ok('list', '--kind', 'request').strip(), 'items: none')
+        self.assertEqual(self.ok('next').strip(), 'next: none (no request in to-do)')
+        self.assertEqual(self.ok('reached', 'qa').strip(), 'requests in dev: none')
+
+
+class Writes(Base):
+    """add, set, move, drop, archive and the refusals (AC-2, AC-6)."""
+
+    def test_add_in_place_and_by_file(self):
+        """add creates the entry with its creation in history; --file moves the file; already; refusals."""
+        self.write('maintainers/requests/to-do/invoice-export.md', '# r\n')
+        out = self.ok('add', 'request', 'invoice-export.md', 'summary=Export invoices', 'ready=true', 'round=1',
+                      'keywords=["csv"]', 'focus=null')  # fmt: skip
+        self.assertEqual(
+            out.strip(), 'added: request:invoice-export to-do maintainers/requests/to-do/invoice-export.md'
+        )
+        item = self.item('requests', 'invoice-export')
+        self.assertEqual(item['history'], [{'at': NOW, 'event': 'status', 'from': None, 'to': 'to-do'}])
+        self.assertEqual(
+            (item['created'], item['since'], item['ready'], item['round']), ('2026-12-06',) * 2 + (True, 1)
+        )
+        self.assertNotIn('focus', item)
+        self.assertIn('already', self.ok('add', 'request', 'invoice-export', 'summary=Export invoices'))
+        code, _, err = self.ix('add', 'request', 'invoice-export', 'summary=Other')
+        self.assertEqual(code, 1)
+        self.assertIn('set changes it', err)
+        draft = self.write('maintainers/drafts/plan.md', '# plan\n')
+        self.ok('add', 'plan', 'plan:billing', '--file', str(draft), 'summary=Billing', 'request=invoice-export')
+        self.assertFalse(draft.exists())
+        self.assertTrue(self.exists('maintainers/plans/planning/billing.md'))
+        self.assertTrue(self.exists('maintainers/plans/index.json'))
+
+    def test_add_refusals(self):
+        """Usage errors and refusals write nothing."""
+        outside = self.write('elsewhere/x.md', '# x\n')
+        self.write('maintainers/requests/to-do/kw.md', '# kw\n')
+        link = self.root / 'link.md'
+        link.symlink_to(outside)
+        text = self.write('maintainers/drafts/x.txt', 'x')
+        folder = self.root / 'drafts' / 'd.md'
+        folder.mkdir(parents=True)
+        cases = [
+            (2, ['add', 'task', 'x']),
+            (2, ['add', 'request', 'plan:x']),
+            (2, ['add', 'request', 'x', 'request=y']),
+            (1, ['add', 'request', 'x', 'summary=x']),
+            (1, ['add', 'request', 'x', '--file', str(outside), 'summary=x']),
+            (1, ['add', 'request', 'x', '--file', str(link), 'summary=x']),
+            (1, ['add', 'request', 'x', '--file', str(text), 'summary=x']),
+            (1, ['add', 'request', 'x', '--file', str(folder), 'summary=x']),
+            (1, ['add', 'request', 'x', '--file', str(self.root / 'drafts' / 'none.md'), 'summary=x']),
+            (1, ['add', 'request', 'kw', 'summary=x', 'keywords=' + json.dumps([str(n) for n in range(11)])]),
+            (1, ['add', 'request', 'kw']),
+        ]
+        for code, argv in cases:
+            got, out, err = self.ix(*argv)
+            self.assertEqual(got, code, (argv, out, err))
+        self.assertIsNone(self.raw('requests'))
+        code, _, err = self.ix('add', 'request', 'kw', 'summary=x', 'keywords=' + json.dumps(list('abcdefghijk')))
+        self.assertIn('FAIL schema: ', err)
+        self.assertIn('more than 10 items', err)
+        self.write('maintainers/drafts/kw.md', '# again\n')
+        code, _, err = self.ix('add', 'request', 'kw', '--file', str(self.root / 'drafts' / 'kw.md'), 'summary=x')
+        self.assertEqual(code, 1)
+        self.assertIn('exists already', err)
+
+    def test_add_interrupted_before_the_file_moved(self):
+        """The index written and the --file not moved: the same add moves it."""
+        draft = self.write('maintainers/drafts/r.md', '# r\n')
+        entry_ = entry('request', 'r', 'to-do', created='2026-12-06', since='2026-12-06')
+        self.put(entry_, files=False)
+        self.assertEqual(self.ix('add', 'request', 'r', 'summary=the r request')[0], 1)
+        out = self.ok('add', 'request', 'r', '--file', str(draft), 'summary=the r request')
+        self.assertIn('completed', out)
+        self.assertTrue(self.exists('maintainers/requests/to-do/r.md'))
+        self.assertEqual(len(self.item('requests', 'r')['history']), 1)
+        self.assertIn('already', self.ok('add', 'request', 'r', '--file', str(draft)))
+
+    def test_set(self):
+        """Fields change, null removes; moved and fixed fields refused; the archive takes reason and by only."""
+        self.put(entry('request', 'r', 'to-do', focus='caw'), entry('request', 's', 'to-do'))
+        self.put(entry('plan', 'gone', 'dropped'))
+        self.assertIn('set: request:r priority, focus', self.ok('set', 'r', 'priority=high', 'focus=null'))
+        item = self.item('requests', 'r')
+        self.assertEqual(item['priority'], 'high')
+        self.assertNotIn('focus', item)
+        self.assertIn('already', self.ok('set', 'r', 'priority=high'))
+        for field in ('status=doing', 'path=x', 'since=2026-01-01', 'history=[]', 'kind=plan', 'name=x', 'created=x'):
+            self.assertEqual(self.ix('set', 'r', field)[0], 1, field)
+        self.assertEqual(self.ix('set', 'r', 'colour=red')[0], 2)
+        self.assertEqual(self.ix('set', 'r', 'request=x')[0], 2)
+        before = self.raw('requests')
+        code, _, err = self.ix('set', 'r', 'after=[{"name": "nope"}]')
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL reference: request:r: after request:nope not found', err)
+        self.assertEqual(self.raw('requests'), before)
+        self.ok('set', 'gone', 'reason=absorbed', 'by=gone')
+        self.assertEqual(self.item('archive', 'gone')['reason'], 'absorbed')
+        self.assertEqual(self.ix('set', 'gone', 'summary=x')[0], 2)
+
+    def test_set_steps(self):
+        """--step changes status and effort, each change one history entry."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'medium', 'status': 'pending'}]
+        self.put(entry('request', 'r', 'doing', steps=steps), content='## 11. Steps and effort\n### step1: it\n')
+        self.put(entry('plan', 'p', 'planning'))
+        out = self.ok('set', 'r', '--step', 'step1', 'status=doing', 'effort=high')
+        self.assertIn('step1 status, step1 effort', out)
+        history = self.item('requests', 'r')['history'][-2:]
+        self.assertEqual(history, [
+            {'at': NOW, 'event': 'step', 'from': 'pending', 'to': 'doing', 'step': 'step1'},
+            {'at': NOW, 'event': 'effort', 'from': 'medium', 'to': 'high', 'step': 'step1'},
+        ])  # fmt: skip
+        self.assertIn('already', self.ok('set', 'r', '--step', 'step1', 'status=doing'))
+        self.assertEqual(self.ix('set', 'r', '--step', 'step2', 'status=done')[0], 2)
+        self.assertEqual(self.ix('set', 'r', '--step', 'step1', 'model=x')[0], 2)
+        self.assertEqual(self.ix('set', 'p', '--step', 'step1', 'status=done')[0], 1)
+        self.assertEqual(self.ix('set', 'r', '--step', 'step1', 'status=finished')[0], 1)
+
+    def test_move_allowed(self):
+        """The file in the folder of its status; path, since and one history entry follow (AC-2)."""
+        self.put(entry('request', 'r', 'to-do', ready=True))
+        out = self.ok('move', 'r', 'doing')
+        self.assertEqual(out.strip(), 'moved: request:r to-do -> doing maintainers/requests/doing/r.md')
+        item = self.item('requests', 'r')
+        self.assertEqual((item['status'], item['path'], item['since']),
+                         ('doing', 'maintainers/requests/doing/r.md', '2026-12-06'))  # fmt: skip
+        self.assertEqual(item['history'][-1], {'at': NOW, 'event': 'status', 'from': 'to-do', 'to': 'doing'})
+        self.assertTrue(self.exists('maintainers/requests/doing/r.md'))
+        self.assertFalse(self.exists('maintainers/requests/to-do/r.md'))
+        self.assertEqual(self.ok('move', 'r', 'doing').strip(),
+                         'already: request:r doing maintainers/requests/doing/r.md')  # fmt: skip
+        self.assertEqual(len(self.item('requests', 'r')['history']), 2)
+        self.ok('move', 'r', 'to-do')
+        self.ok('move', 'r', 'dev')
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_move_refused_writes_nothing(self):
+        """A transition not allowed, a status of the archive, an ineligible start: refused, byte-identical."""
+        self.put(
+            entry('request', 'r', 'to-do'),
+            entry('request', 'q', 'to-do', ready=True, after=[{'name': 'r', 'order': 'required'}]),
+            entry('plan', 'p', 'planning'),
+        )
+        before = (self.raw('requests'), self.raw('plans'))
+        cases = [
+            (1, ['move', 'r', 'qa'], 'cannot go from to-do to qa; allowed: doing, dev, dropped'),
+            (1, ['move', 'r', 'dropped'], 'use drop'),
+            (1, ['move', 'r', 'archived'], 'use archive'),
+            (2, ['move', 'r', 'done'], 'unknown status'),
+            (1, ['move', 'r', 'doing'], 'ready is not true'),
+            (1, ['move', 'q', 'doing'], 'required r is to-do'),
+            (2, ['move', 'p', 'promoted'], '--request <request>'),
+            (2, ['move', 'p', 'promoted', '--request', 'nope'], 'unknown request'),
+            (2, ['move', 'r', 'dev', '--request', 'p'], '--request goes only'),
+        ]
+        for code, argv, text in cases:
+            got, _out, err = self.ix(*argv)
+            self.assertEqual(got, code, argv)
+            self.assertIn(text, err, argv)
+        self.assertEqual((self.raw('requests'), self.raw('plans')), before)
+        self.assertTrue(self.exists('maintainers/requests/to-do/r.md'))
+
+    def test_move_not_with_both_ways(self):
+        """notWith refuses a start whichever side lists the other."""
+        self.put(
+            entry('request', 'busy', 'doing', notWith=['b']),
+            entry('request', 'a', 'to-do', ready=True, notWith=['busy']),
+            entry('request', 'b', 'to-do', ready=True),
+            entry('request', 'c', 'to-do', ready=True),
+        )
+        for name in ('a', 'b'):
+            code, _, err = self.ix('move', name, 'doing')
+            self.assertEqual(code, 1)
+            self.assertIn('notWith busy, which is doing', err)
+        self.ok('move', 'c', 'doing')
+
+    def test_move_plan_promoted(self):
+        """planning -> promoted stores the request."""
+        self.put(entry('plan', 'p', 'planning'), entry('request', 'r', 'to-do'))
+        self.ok('move', 'p', 'promoted', '--request', 'request:r')
+        self.assertEqual(self.item('plans', 'p')['request'], 'r')
+
+    def test_move_interrupted_both_orders(self):
+        """The index written and the file not moved, and the other way: the same move completes (AC-6)."""
+        self.put(entry('request', 'r', 'dev'))
+        (self.root / 'requests' / 'qa').mkdir()
+        os.rename(self.root / 'requests' / 'dev' / 'r.md', self.root / 'requests' / 'qa' / 'r.md')
+        out = self.ok('move', 'r', 'qa')
+        self.assertIn('moved: request:r dev -> qa', out)
+        self.assertEqual([h['to'] for h in self.item('requests', 'r')['history']].count('qa'), 1)
+        self.put(entry('request', 's', 'qa'), files=False)
+        self.write('maintainers/requests/dev/s.md', '# s\n')
+        self.assertIn('completed: request:s file moved', self.ok('move', 's', 'qa'))
+        self.assertTrue(self.exists('maintainers/requests/qa/s.md'))
+        self.assertEqual(len(self.item('requests', 's')['history']), 3)
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_move_file_problems(self):
+        """Both files, no file, an archived item."""
+        self.put(entry('request', 'r', 'to-do'))
+        self.write('maintainers/requests/dev/r.md', '# r\n')
+        self.assertIn('both', self.ix('move', 'r', 'dev')[2])
+        os.remove(self.base / 'maintainers/requests/dev/r.md')
+        os.remove(self.base / 'maintainers/requests/to-do/r.md')
+        self.assertIn('no file', self.ix('move', 'r', 'dev')[2])
+        self.put(entry('request', 's', 'dev'), files=False)
+        self.assertIn('nor one other file', self.ix('move', 's', 'dev')[2])
+        self.put(entry('request', 'old', 'archived'))
+        self.assertIn('in the archive', self.ix('move', 'old', 'dev')[2])
+        self.put(entry('request', 'two', 'to-do'))
+        self.put(entry('request', 'two', 'to-do'), files=False)
+        self.assertIn('2 entries', self.ix('move', 'two', 'dev')[2])
+        self.assertIn('2 entries', self.ix('set', 'two', 'ready=true')[2])
+
+    def test_compare_and_swap(self):
+        """An index changed by another session between the read and the write: refused, nothing written."""
+        self.put(entry('request', 'r', 'to-do'))
+        real = ix.check_state
+        calls = []
+
+        def meddle(ctx, state, files):
+            """Changes the index on disk once, as another session would, while the write is checked."""
+            if not calls:
+                calls.append(1)
+                self.put(entry('request', 'other', 'to-do'))
+            return real(ctx, state, files)
+
+        with mock.patch.object(ix, 'check_state', meddle):
+            code, _, err = self.ix('move', 'r', 'dev')
+        self.assertEqual(code, 1)
+        self.assertIn('changed since it was read', err)
+        self.assertEqual(self.item('requests', 'r')['status'], 'to-do')
+        self.assertTrue(self.exists('maintainers/requests/to-do/r.md'))
+        col = ix.read_collection(self.ctx(), 'requests')
+        self.write('maintainers/requests/index.json', '{}\n')
+        with self.assertRaisesRegex(ix.Refused, 'changed since it was read'):
+            ix.write_index(self.ctx(), col, [])
+
+    def ctx(self):
+        """A context of the data root."""
+        return ix.Context(str(self.root), {}, NOW, ix.load_schema())
+
+    def test_drop(self):
+        """to-do to archive/dropped/ with reason and by; the references are printed and moved to by."""
+        self.put(
+            entry('request', 'old', 'to-do'),
+            entry('request', 'new', 'to-do', after=[{'name': 'old'}]),
+            entry(
+                'request',
+                'x',
+                'to-do',
+                after=[{'name': 'old', 'order': 'required'}, {'name': 'new'}],
+                notWith=['old', 'new'],
+            ),  # fmt: skip
+            entry('request', 'y', 'to-do', notWith=['old']),
+            entry('plan', 'p', 'planning', request='old'),
+        )
+        out = self.ok('drop', 'old', '--reason', 'absorbed', '--by', 'new')
+        self.assertIn('dropped: request:old to-do -> dropped maintainers/archive/dropped/old.md', out)
+        self.assertIn('referenced by: request:x (after), now new', out)
+        self.assertIn('referenced by: plan:p (request)', out)
+        gone = self.item('archive', 'old')
+        self.assertEqual((gone['status'], gone['reason'], gone['by']), ('dropped', 'absorbed', 'new'))
+        self.assertEqual(gone['history'][-1], {'at': NOW, 'event': 'status', 'from': 'to-do', 'to': 'dropped'})
+        self.assertNotIn('old', [i['name'] for i in self.index('requests')])
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'new', 'order': 'required'}])
+        self.assertEqual(self.item('requests', 'x')['notWith'], ['new'])
+        self.assertEqual(self.item('requests', 'new')['after'], [])
+        self.assertEqual(self.item('requests', 'y')['notWith'], ['new'])
+        self.assertTrue(self.exists('maintainers/archive/dropped/old.md'))
+        self.assertIn('already', self.ok('drop', 'old'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_drop_then_reason_and_by_in_a_write_of_their_own(self):
+        """drop alone moves; set reason= by= on the dropped request then moves the references (part 2 BR-6, AC-5)."""
+        self.put(
+            entry('request', 'old', 'to-do'),
+            entry('request', 'new', 'to-do'),
+            entry('request', 'x', 'to-do', after=[{'name': 'old', 'order': 'required'}], notWith=['old']),
+            entry('plan', 'gone', 'dropped'),
+        )
+        out = self.ok('drop', 'old')
+        self.assertIn('referenced by: request:x (after)\n', out)
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'old', 'order': 'required'}])
+        requests = self.raw('requests')
+        out = self.ok('set', 'old', 'reason=absorbed', 'by=new.md')
+        self.assertIn('set: request:old reason, by', out)
+        self.assertIn('referenced by: request:x (after), now new', out)
+        self.assertIn('referenced by: request:x (notWith), now new', out)
+        self.assertEqual(self.item('archive', 'old')['by'], 'new')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'new', 'order': 'required'}])
+        self.assertEqual(self.item('requests', 'x')['notWith'], ['new'])
+        self.assertNotEqual(self.raw('requests'), requests)
+        self.assertIn('already', self.ok('set', 'old', 'by=new'))
+        self.assertEqual(self.ix('set', 'old', 'by=nope')[0], 2)
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_drop_refusals(self):
+        """Not to-do or planning, an archived item, a wrong --by, no file."""
+        self.put(entry('request', 'd', 'dev'), entry('request', 'old', 'archived'), entry('plan', 'p', 'promoted'))
+        self.put(entry('request', 'r', 'to-do'))
+        self.assertIn('only a request in to-do', self.ix('drop', 'd')[2])
+        self.assertIn('only a request in to-do', self.ix('drop', 'p')[2])
+        self.assertIn('archived in the archive', self.ix('drop', 'old')[2])
+        self.assertEqual(self.ix('drop', 'r', '--by', 'r')[0], 2)
+        self.assertEqual(self.ix('drop', 'r', '--by', 'plan:p')[0], 2)
+        self.write('maintainers/archive/dropped/r.md', '# r\n')
+        self.assertIn('both', self.ix('drop', 'r')[2])
+        os.remove(self.base / 'maintainers/archive/dropped/r.md')
+        os.remove(self.base / 'maintainers/requests/to-do/r.md')
+        self.assertIn('no file', self.ix('drop', 'r')[2])
+
+    def test_drop_plan_and_interrupted(self):
+        """A plan in planning drops; an entry in both indexes and a file left behind complete (AC-6)."""
+        self.put(entry('plan', 'p', 'planning'))
+        self.ok('drop', 'plan:p', '--reason', 'old')
+        self.put(entry('request', 'r', 'to-do'))
+        self.put(entry('request', 'r', 'dropped'), files=False)
+        out = self.ok('drop', 'r')
+        self.assertIn('completed', out)
+        self.assertNotIn('r', [i['name'] for i in self.index('requests')])
+        self.assertTrue(self.exists('maintainers/archive/dropped/r.md'))
+        self.assertEqual(len(self.item('archive', 'r')['history']), 2)
+        self.put(entry('request', 's', 'dropped'), files=False)
+        self.write('maintainers/requests/to-do/s.md', '# s\n')
+        self.assertIn('completed', self.ok('drop', 's'))
+        self.assertTrue(self.exists('maintainers/archive/dropped/s.md'))
+        self.assertFalse(self.exists('maintainers/requests/to-do/s.md'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_archive(self):
+        """main and promoted older than N days; --plans, --requests, --days; nothing to archive."""
+        self.put(
+            entry('request', 'old', 'main', since='2026-11-20'),
+            entry('request', 'new', 'main', since='2026-12-01'),
+            entry('request', 'dev', 'dev', since='2026-01-01'),
+            entry('plan', 'p-old', 'promoted', since='2026-11-01'),
+            entry('plan', 'p-bad', 'promoted', since='later'),
+        )
+        before = self.raw('requests')
+        self.assertEqual(self.ix('archive', '--plans', '--requests')[0], 2)
+        self.assertEqual(self.ix('archive', '--days', 'x')[0], 2)
+        self.assertEqual(self.raw('requests'), before)
+        out = self.ok('archive', '--requests')
+        self.assertEqual(out.strip(), 'archived: request:old maintainers/archive/requests/old.md')
+        self.assertTrue(self.exists('maintainers/archive/requests/old.md'))
+        self.assertEqual(self.item('archive', 'old')['history'][-1]['to'], 'archived')
+        self.assertIn('archived: plan:p-old maintainers/archive/plans/p-old.md', self.ok('archive', '--plans'))
+        self.assertEqual(self.ok('archive').strip(), 'nothing to archive')
+        self.assertIn('request:new', self.ok('archive', '--days', '4'))
+        archive = self.raw('archive')
+        self.assertEqual(self.ok('archive', '--days', '0').strip(), 'nothing to archive')
+        self.assertEqual(self.raw('archive'), archive)
+
+    def test_archive_interrupted(self):
+        """An entry in both indexes, and an archived entry whose file did not move, complete."""
+        self.put(entry('request', 'a', 'main', since='2026-11-01'))
+        self.put(entry('request', 'a', 'archived'), files=False)
+        self.put(entry('plan', 'b', 'archived'), files=False)
+        self.write('maintainers/plans/promoted/b.md', '# b\n')
+        out = self.ok('archive')
+        self.assertIn('archived: request:a', out)
+        self.assertIn('archived: plan:b', out)
+        self.assertEqual(self.index('requests'), [])
+        self.assertTrue(self.exists('maintainers/archive/requests/a.md'))
+        self.assertTrue(self.exists('maintainers/archive/plans/b.md'))
+        self.assertEqual(len(self.item('archive', 'a')['history']), 5)
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+
+class TwoIndexes(Base):
+    """The compare and swap of a write that changes two indexes at once (W-13): another writer changes the one not
+    written yet; the write is refused and the one written is put back, so neither is half written."""
+
+    def fixture(self):
+        """A request in to-do referenced by another, and its substitute: drop --by writes requests and archive."""
+        self.put(
+            entry('request', 'old', 'to-do'),
+            entry('request', 'new', 'to-do'),
+            entry('request', 'x', 'to-do', after=[{'name': 'old', 'order': 'required'}]),
+        )
+        return {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+
+    def meddle(self, again=False):
+        """write_index that, after its first real write, lets another session change the other index of the
+        operation (a request added to requests, a dropped plan to the archive); again: the one written changes too."""
+        real = ix.write_index
+        written = []
+
+        def write(ctx, col, items):
+            """The real write, then the other session's change, once."""
+            done = real(ctx, col, items)
+            if not written:
+                written.append(os.path.basename(os.path.dirname(col['file'])))
+                if written[0] == 'archive':
+                    self.put(entry('request', 'other', 'to-do'))
+                else:
+                    self.put(entry('plan', 'gone', 'dropped'))
+                if again:
+                    self.put(entry('plan', 'gone-too', 'dropped') if written[0] == 'archive'
+                             else entry('request', 'other-too', 'to-do'))  # fmt: skip
+            return done
+
+        return mock.patch.object(ix, 'write_index', write), written
+
+    def test_drop_by_refused_and_put_back(self):
+        """drop --by: refused, the index written first restored, the file in place; run again, it completes."""
+        before = self.fixture()
+        patch, written = self.meddle()
+        with patch:
+            code, _out, err = self.ix('drop', 'old', '--reason', 'absorbed', '--by', 'new')
+        self.assertEqual(code, 1, err)
+        self.assertIn('changed since it was read', err)
+        self.assertIn('nothing written', err)
+        self.assertEqual(written, ['archive'])
+        self.assertEqual(self.raw('archive'), before['archive'])
+        self.assertEqual(self.item('requests', 'old')['status'], 'to-do')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'old', 'order': 'required'}])
+        self.assertIn('other', [i['name'] for i in self.index('requests')])
+        self.assertTrue(self.exists('maintainers/requests/to-do/old.md'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+        self.ok('drop', 'old', '--reason', 'absorbed', '--by', 'new')
+        self.assertEqual(self.item('archive', 'old')['by'], 'new')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'new', 'order': 'required'}])
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_the_archive_is_written_first(self):
+        """Put back impossible (the index written changed again): the archive was written first, so the entry is in
+        both indexes, never in neither, and the same drop run again completes it."""
+        self.fixture()
+        patch, _written = self.meddle(again=True)
+        with patch:
+            code, _out, err = self.ix('drop', 'old', '--by', 'new')
+        self.assertEqual(code, 1, err)
+        self.assertIn('changed again since', err)
+        self.assertEqual(self.item('archive', 'old')['status'], 'dropped')
+        self.assertEqual(self.item('requests', 'old')['status'], 'to-do')
+        self.ok('drop', 'old')
+        self.assertNotIn('old', [i['name'] for i in self.index('requests')])
+        self.assertTrue(self.exists('maintainers/archive/dropped/old.md'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_archive_refused_and_put_back(self):
+        """archive writes the archive and requests: the same refusal, nothing left written."""
+        self.put(entry('request', 'old', 'main', since='2026-11-01'))
+        before = {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+        patch, _written = self.meddle()
+        with patch:
+            self.assertEqual(self.ix('archive')[0], 1)
+        self.assertEqual(self.raw('archive'), before['archive'])
+        self.assertEqual(self.item('requests', 'old')['status'], 'main')
+        self.assertTrue(self.exists('maintainers/requests/main/old.md'))
+
+
+class Links(Base):
+    """add, move, drop and archive never follow a symbolic link: the item file or a folder below the data root
+    (W-15); refused, nothing written."""
+
+    def link(self, rel, target):
+        """A symbolic link at rel (under the folder above the data root) to target."""
+        path = self.base / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(target)
+        return path
+
+    def refused(self, *argv, link):
+        """Runs a command that must be refused naming the link, writing no index."""
+        before = {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+        code, out, err = self.ix(*argv)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{link} is a symbolic link', err)
+        self.assertEqual({coll: self.raw(coll) for coll in ix.COLLECTIONS}, before)
+
+    def test_add(self):
+        """The item file a link, its status folder a link, --file a link or through a folder link."""
+        outside = self.write('elsewhere/r.md', '# r\n')
+        self.link('maintainers/requests/to-do/r.md', outside)
+        self.refused('add', 'request', 'r', link='maintainers/requests/to-do/r.md')
+        self.write('maintainers/drafts/s.md', '# s\n')
+        self.link('maintainers/inbox', self.root / 'drafts')
+        self.refused('add', 'request', 's', '--file', str(self.root / 'inbox' / 's.md'),
+                     link='maintainers/inbox')  # fmt: skip
+        self.link('maintainers/drafts/t.md', self.root / 'drafts' / 's.md')
+        self.assertIn('not a file inside', self.ix('add', 'request', 't', '--file', str(self.root / 'drafts/t.md'))[2])
+        os.remove(self.root / 'requests/to-do/r.md')
+        os.rmdir(self.root / 'requests/to-do')
+        self.link('maintainers/requests/to-do', self.base / 'elsewhere')
+        self.refused('add', 'request', 'r', link='maintainers/requests/to-do')
+        self.assertTrue((self.base / 'elsewhere/r.md').is_file())
+        self.assertTrue((self.root / 'drafts/s.md').is_file())
+
+    def test_move(self):
+        """The item file a link, or the folder of the target status a link out of the data root."""
+        self.put(entry('request', 'r', 'to-do'), files=False)
+        self.link('maintainers/requests/to-do/r.md', self.write('elsewhere/r.md', '# r\n'))
+        self.refused('move', 'r', 'dev', link='maintainers/requests/to-do/r.md')
+        self.assertTrue((self.root / 'requests/to-do/r.md').is_symlink())
+        self.put(entry('request', 's', 'to-do'))
+        (self.base / 'outside').mkdir()
+        self.link('maintainers/requests/dev', self.base / 'outside')
+        self.refused('move', 's', 'dev', link='maintainers/requests/dev')
+        self.assertTrue(self.exists('maintainers/requests/to-do/s.md'))
+        self.assertEqual(list((self.base / 'outside').iterdir()), [])
+        self.put(entry('request', 'u', 'dev'), files=False)
+        self.write('outside/u.md', '# u\n')
+        self.refused('move', 'u', 'qa', link='maintainers/requests/dev')
+
+    def test_drop_and_archive(self):
+        """drop and archive refuse an item file that is a link, and a link in place of the archive's folder."""
+        self.put(entry('request', 'd', 'to-do'), files=False)
+        self.link('maintainers/requests/to-do/d.md', self.write('elsewhere/d.md', '# d\n'))
+        self.refused('drop', 'd', link='maintainers/requests/to-do/d.md')
+        self.put(entry('request', 'm', 'main', since='2026-11-01'), files=False)
+        self.link('maintainers/requests/main/m.md', self.write('elsewhere/m.md', '# m\n'))
+        self.refused('archive', link='maintainers/requests/main/m.md')
+        os.remove(self.root / 'requests/main/m.md')
+        self.write('maintainers/requests/main/m.md', '# m\n')
+        (self.base / 'outside').mkdir()
+        self.link('maintainers/archive', self.base / 'outside')
+        self.refused('archive', link='maintainers/archive')
+        self.assertTrue(self.exists('maintainers/requests/main/m.md'))
+
+
+class Check(Base):
+    """One hand-broken index per invariant (AC-3)."""
+
+    def broken(self, fid, text=None):
+        """Asserts check fails naming the invariant (and the text)."""
+        code, out, _ = self.ix('check')
+        self.assertEqual(code, 1, out)
+        self.assertIn(f'FAIL {fid}: ', out)
+        if text:
+            self.assertIn(text, out)
+        return out
+
+    def test_ok(self):
+        """A consistent root, a README at a collection root and an empty one pass."""
+        self.assertEqual(self.ok('check').strip(), 'OK')
+        self.write('maintainers/requests/README.md', '# r\n')
+        steps = [{'id': 'step1', 'profile': ['qa', 'developer'], 'model': 'm', 'effort': 'max', 'status': 'done'}]
+        self.put(entry('request', 'r', 'doing', steps=steps, repos=[{'name': 'billing-api', 'sha': 'abc1234'}]),
+                 content='## 11. Steps and effort\n### step1: x\n')  # fmt: skip
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_entry_file(self):
+        """An entry with no file."""
+        self.put(entry('request', 'r', 'to-do'), files=False)
+        self.broken('entry-file', 'request:r: no file maintainers/requests/to-do/r.md')
+
+    def test_file_entry(self):
+        """A file with no entry, in a status folder and in the archive."""
+        self.write('maintainers/requests/doing/x.md', '# x\n')
+        self.write('maintainers/archive/dropped/y.md', '# y\n')
+        out = self.broken('file-entry', 'maintainers/requests/doing/x.md has no entry')
+        self.assertIn('maintainers/archive/dropped/y.md has no entry', out)
+
+    def test_folder_status(self):
+        """A path that is not the folder of the status."""
+        item = entry('request', 'r', 'dev')
+        item['path'] = 'maintainers/requests/qa/r.md'
+        self.put(item)
+        self.broken('folder-status', 'path maintainers/requests/qa/r.md is not maintainers/requests/dev/r.md')
+
+    def test_unique(self):
+        """A name twice for a kind, across the collections, and a path twice."""
+        self.put(entry('request', 'r', 'to-do'))
+        self.put(entry('request', 'r', 'dropped'))
+        self.broken('unique', 'request:r is in 2 entries (requests, archive)')
+        self.tearDown()
+        self.setUp()
+        self.put(entry('request', 'r', 'dropped'), entry('plan', 'r', 'dropped'))
+        self.broken('unique', 'maintainers/archive/dropped/r.md is the path of')
+
+    def test_reference(self):
+        """plan, request, after, notWith and by that resolve nowhere; an archived one resolves."""
+        self.put(entry('request', 'arch', 'archived'))
+        self.put(entry('request', 'r', 'to-do', plan='nope', after=[{'name': 'arch'}, {'name': 'x'}], notWith=['y']))
+        self.put(entry('plan', 'p', 'planning', request='z'), entry('plan', 'g', 'dropped', by='w'))
+        out = self.broken('reference')
+        for text in ('plan plan:nope', 'after request:x', 'notWith request:y', 'request request:z', 'by plan:w'):
+            self.assertIn(text, out)
+        self.assertNotIn('arch not found', out)
+
+    def test_schema(self):
+        """A wrong field, an unknown one, a kind in the wrong index, a step on a status event, a bad index."""
+        self.put(entry('request', 'r', 'to-do', priority='urgent', colour='red'))
+        item = entry('request', 's', 'to-do')
+        item['history'][0]['step'] = 'step1'
+        self.put(item)
+        out = self.broken('schema', '"urgent" is not one of "high", "medium", "low"')
+        self.assertIn('colour is not a field here', out)
+        self.assertIn('request:s.history[0]: step goes with the events step and effort only', out)
+        data = json.loads(self.raw('requests'))
+        data['items'].append({**entry('plan', 'p', 'planning')})
+        data['items'].append({'name': 'nokind'})
+        data['items'].append(7)
+        data['extra'] = 1
+        self.write('maintainers/requests/index.json', json.dumps(data))
+        out = self.broken('schema', 'a plan in the requests index')
+        self.assertIn('item 3: kind must be request or plan', out)
+        self.assertIn('extra is not a field here', out)
+        self.write('maintainers/plans/index.json', '{')
+        self.assertIn('maintainers/plans/index.json: not valid JSON', self.broken('schema'))
+        os.remove(self.root / 'plans' / 'index.json')
+        os.symlink(self.root / 'requests' / 'index.json', self.root / 'plans' / 'index.json')
+        self.assertIn('maintainers/plans/index.json: is a link', self.broken('schema'))
+
+    def test_transition(self):
+        """A last status event not allowed, one that does not reach the status, none at all."""
+        item = entry('request', 'r', 'qa')
+        item['history'] = item['history'][:1] + [{'at': NOW, 'event': 'status', 'from': 'to-do', 'to': 'qa'}]
+        other = entry('request', 's', 'dev')
+        other['history'] = other['history'][:1]
+        self.put(item, other, entry('plan', 'p', 'planning', history=[]))
+        out = self.broken('transition', 'request:r: to-do -> qa is not an allowed transition')
+        self.assertIn('request:s: the last status event goes to to-do, status is dev', out)
+        self.assertIn('plan:p: no status event in history', out)
+
+    def test_cycle(self):
+        """A cycle of required afters, named once; a suggested one is no cycle."""
+        self.put(
+            entry('request', 'a', 'to-do', after=[{'name': 'b', 'order': 'required'}]),
+            entry('request', 'b', 'to-do', after=[{'name': 'c', 'order': 'required'}]),
+            entry('request', 'c', 'to-do', after=[{'name': 'a', 'order': 'required'}]),
+            entry('request', 'd', 'to-do', after=[{'name': 'e'}]),
+            entry('request', 'e', 'to-do', after=[{'name': 'd'}]),
+        )
+        out = self.broken('cycle', 'required afters: a -> b -> c -> a')
+        self.assertEqual(out.count('FAIL cycle'), 1)
+
+    def test_steps(self):
+        """The step ids of the file and of the index differ for a request not delivered; delivered: not checked."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'high', 'status': 'pending'}]
+        self.put(entry('request', 'r', 'to-do', steps=steps), content='## 11. Steps and effort\n### step2: x\n')
+        self.put(entry('request', 'd', 'dev', steps=steps))
+        self.broken('steps', 'request:r: the file has step2, the index step1')
+        self.write('maintainers/requests/to-do/r.md', '# no section\n')
+        self.broken('steps', 'the file has no step, the index step1')
+
+
+def moved(item, target, at='2026-12-06T10:00:00Z'):
+    """A copy of an entry moved to the target status, as move writes it."""
+    new = json.loads(json.dumps(item))
+    new['history'].append({'at': at, 'event': 'status', 'from': item['status'], 'to': target})
+    new['status'] = target
+    new['path'] = f'maintainers/{ix.folder_of(item["kind"], target)}/{item["name"]}.md'
+    new['since'] = at[:10]
+    return new
+
+
+def changed(item, **fields):
+    """A copy of an entry with fields set (None removes one)."""
+    new = json.loads(json.dumps(item))
+    for key, value in fields.items():
+        if value is None:
+            new.pop(key, None)
+        else:
+            new[key] = value
+    return new
+
+
+def step_event(item, step, to, at='2026-12-06T09:00:00Z'):
+    """A copy of a request with one step status change appended to its history, as set --step writes it."""
+    new = json.loads(json.dumps(item))
+    old = next(s for s in new['steps'] if s['id'] == step)
+    new['history'].append({'at': at, 'event': 'step', 'from': old['status'], 'to': to, 'step': step})
+    old['status'] = to
+    return new
+
+
+class MergeDriver(unittest.TestCase):
+    """merge-driver: the three states of one index, in-process."""
+
+    def setUp(self):
+        """A folder for the three files."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        """Removes the folder."""
+        self.tmp.cleanup()
+
+    def merge(self, base, ours, theirs, rel='maintainers/requests/index.json'):
+        """Writes the three states (a list of entries, or the text of the file), runs the driver; returns (exit code,
+        the entries of ours after it, stderr, the text of ours)."""
+        files = []
+        for name, value in (('base', base), ('ours', ours), ('theirs', theirs)):
+            path = self.dir / name
+            path.write_text(value if isinstance(value, str) else ix.dump(value))
+            files.append(str(path))
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
+            code = ix.main(['merge-driver', *files, rel])
+        text = Path(files[1]).read_text()
+        try:
+            items = json.loads(text)['items']
+        except (ValueError, KeyError):
+            items = None
+        return code, items, err.getvalue(), text
+
+    def clean(self, *args, **kwargs):
+        """A merge that must succeed; returns {name: entry} of its result, which is written as every write."""
+        code, items, err, text = self.merge(*args, **kwargs)
+        self.assertEqual(code, 0, err)
+        self.assertEqual(text, ix.dump(items))
+        return {i['name']: i for i in items}
+
+    def stops(self, base, ours, theirs, *needles, rel='maintainers/requests/index.json'):
+        """A merge that must stop, ours left as it was, naming each needle on stderr; returns stderr."""
+        before = ours if isinstance(ours, str) else ix.dump(ours)
+        code, _items, err, text = self.merge(base, ours, theirs, rel=rel)
+        self.assertEqual(code, 1, err)
+        self.assertEqual(text, before)
+        self.assertIn('CONFLICT', err)
+        self.assertIn('never resolves an index conflict', err)
+        for needle in needles:
+            self.assertIn(needle, err)
+        return err
+
+    def test_different_items(self):
+        """Each side changed or added another item: both in."""
+        a, b = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do')
+        got = self.clean([a, b], [changed(a, priority='high')], [a, b, entry('request', 'c', 'to-do')])
+        self.assertEqual(sorted(got), ['a', 'c'])
+        self.assertEqual(got['a']['priority'], 'high')
+
+    def test_different_fields_of_one_item(self):
+        """Different fields of one item, a field removed on one side: both changes in."""
+        a = entry('request', 'a', 'to-do', ready=True, focus='billing')
+        got = self.clean([a], [changed(a, priority='high', ready=False)], [changed(a, summary='new', focus=None)])
+        self.assertEqual((got['a']['priority'], got['a']['ready'], got['a']['summary']), ('high', False, 'new'))
+        self.assertNotIn('focus', got['a'])
+
+    def test_the_same_change_enters_once(self):
+        """A change both sides made alike enters once, beside one only a side made."""
+        a = entry('request', 'a', 'to-do')
+        got = self.clean([a], [changed(a, priority='high', ready=True)], [changed(a, priority='high')])
+        self.assertEqual((got['a']['priority'], got['a']['ready']), ('high', True))
+        self.assertEqual(len(got['a']['history']), 1)
+
+    def test_a_transition_with_the_step_changes_of_the_other_side(self):
+        """One side moves the item, the other changes a step and a field: the move whole, the histories merged by at."""
+        steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'high', 'status': 'pending'}]
+        a = entry('request', 'a', 'doing', steps=steps)
+        ours = moved(a, 'dev', at='2026-12-06T10:00:00Z')
+        theirs = changed(step_event(a, 'step1', 'done', at='2026-12-06T09:00:00Z'), priority='low')
+        got = self.clean([a], [ours], [theirs])['a']
+        self.assertEqual((got['status'], got['path'], got['since']), ('dev', ours['path'], '2026-12-06'))
+        self.assertEqual([h['to'] for h in got['history']], ['to-do', 'doing', 'done', 'dev'])
+        self.assertEqual((got['steps'][0]['status'], got['priority']), ('done', 'low'))
+
+    def test_the_same_transition_on_both_sides(self):
+        """The same move on both sides, to the second: once."""
+        a = entry('request', 'a', 'to-do')
+        got = self.clean([a], [moved(a, 'doing')], [changed(moved(a, 'doing'), priority='high')])['a']
+        self.assertEqual([h['to'] for h in got['history']], ['to-do', 'doing'])
+
+    def test_a_missing_base(self):
+        """Both sides added the index (add/add, an empty base): the items of both; one added alike once."""
+        a, b, c = entry('request', 'a', 'to-do'), entry('request', 'b', 'to-do'), entry('request', 'c', 'to-do')
+        got = self.clean('', [a, c], [b, c])
+        self.assertEqual(sorted(got), ['a', 'b', 'c'])
+
+    def test_the_same_field_two_ways(self):
+        """The same field changed two ways: stops, naming the record and the field."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [changed(a, priority='high')], [changed(a, priority='low')],
+                   'request:a: field priority changed two ways', 'high in ours', 'low in theirs')  # fmt: skip
+
+    def test_changed_and_archived(self):
+        """A record changed on one side and gone from this index on the other (archived): stops, naming it."""
+        a = entry('request', 'a', 'main')
+        err = self.stops([a], [changed(a, summary='new')], [], 'request:a: changed in ours and removed from this index '
+                         'in theirs', 'archived')  # fmt: skip
+        self.assertIn('maintainers/requests/index.json', err)
+        self.stops(
+            [a], [], [changed(a, summary='new')], 'request:a: changed in theirs and removed from this index in ours'
+        )
+
+    def test_two_different_transitions(self):
+        """Two moves of one item: stops, naming the record and the fields of the move."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [moved(a, 'doing')], [moved(a, 'dev')], 'request:a: two different transitions (status, path)',
+                   'to-do -> doing in ours, -> dev in theirs')  # fmt: skip
+        later = moved(a, 'doing', at='2026-12-06T11:00:00Z')
+        self.stops([a], [moved(a, 'doing')], [later], 'request:a: two different transitions (status, history)')
+        other = changed(a, created='2026-12-02', history=[dict(a['history'][0], at='2026-12-02T09:00:00Z')])
+        self.stops('', [a], [other], 'request:a: two different transitions', 'field created changed two ways')
+
+    def test_every_conflict_is_named(self):
+        """Several records and fields: every one on its own line."""
+        a, b = entry('request', 'a', 'to-do'), entry('plan', 'b', 'planning')
+        ours = [changed(a, priority='high'), changed(b, summary='x', focus='f')]
+        err = self.stops([a, b], ours, [changed(a, priority='low'), changed(b, summary='y', focus='g')])
+        self.assertEqual(err.count('changed two ways'), 3)
+        for needle in ('request:a: field priority', 'plan:b: field summary', 'plan:b: field focus'):
+            self.assertIn(needle, err)
+
+    def test_a_rewritten_history(self):
+        """A side that changed the entries of the base history: stops."""
+        a = entry('request', 'a', 'to-do')
+        rewritten = changed(moved(a, 'doing'), history=[dict(a['history'][0], at='2026-11-30T09:00:00Z')])
+        rewritten['history'].append(moved(a, 'doing')['history'][-1])
+        self.stops([a], [rewritten], [changed(a, priority='high')], 'request:a: history rewritten in ours')
+
+    def test_the_result_must_pass_what_its_file_shows_of_check(self):
+        """A merge whose result breaks the schema, uniqueness or the last transition: stops, with the FAIL lines."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], [changed(a, status='dev', path='maintainers/requests/dev/a.md')], [changed(a, priority='high')],
+                   'the merged index would fail check', 'FAIL transition: request:a: the last status event goes to '
+                   'to-do, status is dev')  # fmt: skip
+        self.stops([a], [changed(a, priority='urgent')], [a], 'FAIL schema')
+        b = entry('request', 'b', 'to-do')
+        self.stops(
+            [a], [a, changed(b, path=a['path'])], [a], 'FAIL unique: maintainers/requests/to-do/a.md is the path'
+        )
+        self.stops([], [entry('plan', 'p', 'planning')], [], 'FAIL schema', 'a plan in the requests index')
+
+    def test_sides_that_are_no_index(self):
+        """Not JSON, not an index, an item with no name, a record twice, or a path of no collection: stops."""
+        a = entry('request', 'a', 'to-do')
+        self.stops([a], '{', [a], 'ours: not valid JSON')
+        self.stops([a], [a], '{"version": 2, "items": []}', 'theirs: not an index')
+        self.stops('{"version": 1, "items": [{"kind": "request"}]}', [a], [a], 'base: item 0 has no kind and name')
+        self.stops([a], [a, a], [a], 'ours: request:a is there twice')
+        self.stops([a], [changed(a, priority='high')], [a], 'not the index of a collection', rel='other/index.json')
+
+    def test_usage(self):
+        """Four arguments, never with --root: a usage error (exit 2), nothing written."""
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(ix.main(['merge-driver', 'a', 'b']), 2)
+            self.assertEqual(ix.main(['--root', str(self.dir), 'merge-driver', 'a', 'b', 'c', 'd']), 2)
+        self.assertIn('merge-driver takes no --root', err.getvalue())
+
+
+class Paths(unittest.TestCase):
+    """The folders of the statuses."""
+
+    def test_folder_of(self):
+        """Every status of each kind, and an unknown one."""
+        self.assertEqual(ix.folder_of('request', 'qa'), 'requests/qa')
+        self.assertEqual(ix.folder_of('plan', 'archived'), 'archive/plans')
+        self.assertEqual(ix.folder_of('plan', 'dropped'), 'archive/dropped')
+        self.assertIsNone(ix.folder_of('plan', 'qa'))
+        self.assertIsNone(ix.folder_of('task', 'qa'))
+        self.assertEqual(len(ix.status_folders()), 10)
+
+
+class Shape(Base):
+    """shape: a commit of a git repository holding the data root, against its parent, is the operation alone."""
+
+    def setUp(self):
+        """A git repository at the folder above the data root, a request r and a request o committed in to-do."""
+        super().setUp()
+        self.git_bin = shutil.which('git')
+        if self.git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        self.env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        self.run_git('init', '-q')
+        self.write('maintainers/README.md', '# maintainers\n')
+        self.commit('base')
+        for name in ('r', 'o'):
+            self.write(f'maintainers/requests/to-do/{name}.md', f'# {name}\n')
+            self.ok('add', 'request', name, f'summary={name}', 'ready=true')
+        self.commit('add r and o')
+
+    def run_git(self, *args):
+        """Runs git in the folder; returns its stdout."""
+        done = subprocess.run([self.git_bin, '-C', str(self.base), *args], check=True, capture_output=True,
+                              text=True, env=self.env)  # fmt: skip
+        return done.stdout.strip()
+
+    def commit(self, message):
+        """Commits everything; returns the sha."""
+        self.run_git('add', '-A')
+        self.run_git('commit', '-q', '--allow-empty', '-m', message)
+        return self.run_git('rev-parse', 'HEAD')
+
+    def shape(self, *argv):
+        """Runs shape on HEAD with the arguments; returns (exit code, stdout + stderr)."""
+        with mock.patch.dict(os.environ, self.env):
+            code, out, err = self.ix('shape', 'HEAD', *argv)
+        return code, out + err
+
+    def refused(self, *argv, expect):
+        """shape must refuse, naming expect."""
+        code, out = self.shape(*argv)
+        self.assertEqual(code, 1, out)
+        self.assertIn('is not that operation alone', out)
+        self.assertIn(expect, out)
+
+    def test_a_move_alone(self):
+        """A move by move, committed alone: ok, to the status given; another status or a name not moved: refused."""
+        self.ok('move', 'r', 'doing')
+        self.commit('start r')
+        code, out = self.shape('request:r', '--to', 'doing')
+        self.assertEqual(code, 0, out)
+        self.assertIn('shape: ok', out)
+        self.assertEqual(self.shape('r.md')[0], 0)
+        self.refused('r', '--to', 'dev', expect='request:r: moved to doing, not dev')
+        self.refused('r', 'o', expect='request:o: its status did not change: not a move')
+
+    def test_an_extra_file_an_extra_field_another_entry(self):
+        """The move with a file beside it, a field of the entry no move changes, another entry: each named."""
+        self.ok('move', 'r', 'doing')
+        self.write('maintainers/notes.md', 'x\n')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        for item in data['items']:
+            if item['name'] == 'r':
+                item['priority'] = 'low'
+            else:
+                item['summary'] = 'changed'
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        self.commit('start r, and more')
+        code, out = self.shape('r', '--to', 'doing')
+        self.assertEqual(code, 1, out)
+        self.assertIn('FAIL shape: maintainers/notes.md: changed by the commit, and not a file of this operation', out)
+        self.assertIn('FAIL shape: request:r: field priority changed ((none) -> low)', out)
+        self.assertIn('FAIL shape: request:o: its entry changed, and it is not an item of this operation', out)
+
+    def test_a_changed_content_or_a_file_not_moved(self):
+        """The file renamed with its content changed: not a pure rename, unless --edited; the entry moved and the
+        file not: named."""
+        self.ok('move', 'r', 'doing')
+        self.write('maintainers/requests/doing/r.md', '# r\n\n## Execution\n')
+        self.commit('start r, edited')
+        self.refused('r', '--to', 'doing', expect='is not a pure rename: its content changed')
+        self.assertEqual(self.shape('r', '--to', 'doing', '--edited')[0], 0)
+        self.run_git('mv', 'maintainers/requests/doing/r.md', 'maintainers/requests/to-do/r.md')
+        self.commit('the file back alone')
+        self.refused('r', expect='maintainers/requests/to-do/r.md: changed by the commit, and not a file of this')
+
+    def test_history_since_path_and_transition(self):
+        """History rewritten or two entries, a path outside its folder, a since not a date, a transition not allowed,
+        the entry in another collection."""
+        self.ok('move', 'r', 'doing')
+        self.commit('start r')
+        base = json.loads(self.run_git('show', 'HEAD~1:maintainers/requests/index.json'))
+        before = next(i for i in base['items'] if i['name'] == 'r')
+        cases = [
+            (dict(history=before['history'] + [moved(before, 'doing')['history'][-1]] * 2), 'must gain exactly'),
+            (dict(history=[]), 'history must gain exactly'),
+            (dict(since='today'), 'since today is not a date'),
+            (dict(path='maintainers/requests/dev/r.md'), 'path maintainers/requests/dev/r.md in the commit'),
+        ]
+        for fields, expect in cases:
+            with self.subTest(expect=expect):
+                self.run_git('reset', '-q', '--hard', 'HEAD')
+                data = json.loads((self.root / 'requests' / 'index.json').read_text())
+                for item in data['items']:
+                    if item['name'] == 'r':
+                        item.update(fields)
+                (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+                self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
+                self.refused('r', expect=expect)
+                self.run_git('reset', '-q', '--hard', 'HEAD@{1}')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        for item in data['items']:
+            if item['name'] == 'r':
+                item.update(moved(before, 'main'))
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        (self.root / 'requests' / 'main').mkdir()
+        self.run_git('mv', 'maintainers/requests/doing/r.md', 'maintainers/requests/main/r.md')
+        self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
+        self.refused('r', expect='to-do -> main is not an allowed transition')
+
+    def test_set_fields_and_no_status_change(self):
+        """--set lets the fields named change, with the move or alone; a status field changed with no move: named."""
+        self.ok('move', 'r', 'dev')
+        self.ok('set', 'r', 'repos=[{"name": "billing-api", "sha": "3f9c2e1"}]')
+        self.commit('merged r')
+        self.refused('r', '--to', 'dev', expect='field repos changed')
+        self.assertEqual(self.shape('r', '--to', 'dev', '--set', 'repos')[0], 0)
+        self.ok('set', 'r', 'repos=[{"name": "billing-api", "sha": "a71d0b4"}]')
+        self.commit('merged r again')
+        self.assertEqual(self.shape('r', '--to', 'dev', '--set', 'repos')[0], 0)
+        self.refused('r', '--to', 'qa', '--set', 'repos', expect='request:r: is dev, not qa')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        next(i for i in data['items'] if i['name'] == 'r')['since'] = '2026-01-01'
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        self.commit('since by hand')
+        self.refused('r', '--set', 'repos', expect='request:r: since changed with no status change')
+
+    def test_an_addition(self):
+        """--add: the file and the entry added; already in the parent, a history beyond the creation, the file not
+        added: named."""
+        self.write('maintainers/requests/to-do/n.md', '# n\n')
+        self.ok('add', 'request', 'n', 'summary=n', 'ready=true')
+        self.commit('add n')
+        self.assertEqual(self.shape('n', '--add')[0], 0)
+        self.refused('n', expect='no entry in the parent: an addition is shape --add')
+        self.refused('r', '--add', expect='request:r: already in the indexes of the parent')
+        self.ok('move', 'n', 'doing')
+        self.commit('start n')
+        self.run_git('reset', '-q', '--soft', 'HEAD~2')
+        self.run_git('commit', '-q', '-m', 'add and start n')
+        code, out = self.shape('n', '--add')
+        self.assertEqual(code, 1, out)
+        self.assertIn('an addition is to-do, not doing', out)
+        self.assertIn('the history of an addition is its creation alone', out)
+        self.assertIn('is not the folder of to-do', out)
+
+    def test_an_index_that_is_not_one(self):
+        """An index of the commit that is not JSON, not an index, with an item twice or one with no name: named."""
+        index = self.root / 'requests' / 'index.json'
+        good = json.loads(index.read_text())
+        cases = [
+            ('{', 'not valid JSON'),
+            ('[]', 'not an index'),
+            (json.dumps({**good, 'items': good['items'] + good['items'][:1]}), 'is there twice'),
+            (json.dumps({**good, 'items': good['items'] + [{'kind': 'request'}]}), 'an item with no kind and name'),
+            (json.dumps({**good, 'version': 2}), 'its fields besides items changed'),
+        ]
+        for text, expect in cases:
+            with self.subTest(expect=expect):
+                index.write_text(text)
+                self.commit(expect)
+                self.refused('r', '--edited', expect=expect)
+                self.run_git('reset', '-q', '--hard', 'HEAD~1')
+
+    def test_usage_and_refusals(self):
+        """Options that do not go together, an unknown field or status, no commit, a merge commit, outside git."""
+        for argv in (('r', '--add', '--to', 'doing'), ('r', '--set', 'status'), ('r', '--set', 'bogus'),
+                     ('r', '--to', 'nowhere'), ('nope',)):  # fmt: skip
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
+        with mock.patch.dict(os.environ, self.env):
+            self.assertEqual(self.ix('shape', 'not-a-commit', 'r')[0], 2)
+        self.run_git('checkout', '-q', '-b', 'side')
+        self.commit('side')
+        self.run_git('checkout', '-q', '-')
+        self.commit('main')
+        self.run_git('merge', '-q', '--no-edit', 'side')
+        code, out = self.shape('r', '--edited')
+        self.assertEqual(code, 1, out)
+        self.assertIn('has 2 parents', out)
+        outside = Path(self.tmp.name) / 'outside' / 'maintainers'
+        outside.mkdir(parents=True)
+        err = io.StringIO()
+        with mock.patch.dict(os.environ, {**self.env, 'GIT_CEILING_DIRECTORIES': str(outside.parent)}):
+            with contextlib.redirect_stderr(err):
+                code = ix.main(['--root', str(outside), 'shape', 'HEAD', 'r'])
+        self.assertEqual(code, 1)
+        self.assertIn('is not in a git work tree', err.getvalue())
+
+
+class Promotions(Base):
+    """reached and the repository lines of show (index-json part 3, BR-3): where the code of a request is, read from git
+    in a throwaway workspace (the folder above the data root) with projects/acme/api of the git flow."""
+
+    def setUp(self):
+        """projects/acme/api with main, qa and developer at one commit, then one commit on developer (self.sha)."""
+        super().setUp()
+        self.git_bin = shutil.which('git')
+        if self.git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        self.env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        patcher = mock.patch.dict(os.environ, self.env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.repo = self.base / 'projects' / 'acme' / 'api'
+        self.repo.mkdir(parents=True)
+        self.git('init', '-q', '-b', 'main')
+        self.git('commit', '-q', '--allow-empty', '-m', 'first')
+        self.git('branch', 'qa')
+        self.git('switch', '-q', '-c', 'developer')
+        self.git('commit', '-q', '--allow-empty', '-m', 'feat: login')
+        self.sha = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        """Runs git in the repository; returns its stdout."""
+        done = subprocess.run([self.git_bin, '-C', str(self.repo), *args], check=True, capture_output=True,
+                              text=True, env=self.env)  # fmt: skip
+        return done.stdout.strip()
+
+    def test_reached_and_show(self):
+        """A request in dev reaches qa once its sha is in qa; show names the missing repository, then the oldest tag;
+        a request with no repos stays; a name that leaves the workspace is never looked up."""
+        repos = [{'name': 'acme/api', 'sha': self.sha}]
+        self.put(entry('request', 'login', 'dev', repos=repos), entry('request', 'bare', 'dev'))
+        out = self.ok('reached', 'qa')
+        self.assertEqual(
+            out, 'request:bare  stays: no repos recorded\nrequest:login  stays: acme/api (not in qa yet)\n'
+        )
+        out = self.ok('show', 'login')
+        self.assertIn(f'repo: acme/api {self.sha[:12]} no tag yet\n', out)
+        self.assertIn('missing: acme/api (not in qa yet): it stays in dev until every one is in qa\n', out)
+        self.git('update-ref', 'refs/heads/qa', self.sha)
+        self.git('tag', 'v1.1.0-rc.1', self.sha)
+        self.git('tag', 'checkpoint', self.sha)
+        self.assertIn('request:login  reached qa\n', self.ok('reached', 'qa'))
+        out = self.ok('show', 'login', '--json')
+        self.assertEqual(json.loads(out)['repos'], [{'name': 'acme/api', 'sha': self.sha, 'tag': 'v1.1.0-rc.1',
+                                                     'state': 'in'}])  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main'), 'requests in qa: none\n')
+        self.assertIsNone(ix.repo_location(str(self.base), '../acme/api'))
+        self.assertIsNone(ix.repo_location(str(self.base), None))
+        self.assertIsNone(ix.oldest_tag(str(self.repo), 'f' * 40))
+
+    def test_reached_main_at_a_candidate_and_outside_the_flow(self):
+        """--at reads the revision given for a repository; one with no qa is outside the git flow and holds nothing
+        back, but a request needs one of the flow; a repository with no such commit is not found; usage errors."""
+        self.put(entry('request', 'login', 'qa', repos=[{'name': 'acme/api', 'sha': self.sha}]))
+        self.assertEqual(self.ok('reached', 'main'), 'request:login  stays: acme/api (not in main yet)\n')
+        self.assertEqual(self.ok('reached', 'main', '--at', f'acme/api={self.sha}'), 'request:login  reached main\n')
+        (self.base / 'custom' / '.git').mkdir(parents=True)
+        custom = {'repos': [{'name': 'custom', 'sha': self.sha}]}
+        self.assertEqual(ix.repo_states(str(self.base), custom, 'main')[0]['state'], 'not found')
+        self.git('branch', '-D', 'qa')
+        self.assertEqual(self.ok('reached', 'main'), 'request:login  stays: every repository is outside the git flow\n')
+        self.assertFalse(ix.reach_of([{'state': 'outside'}]))
+        self.assertTrue(ix.reach_of([{'state': 'outside'}, {'state': 'in'}]))
+        for argv in (('reached', 'prod'), ('reached', 'qa', '--at', 'x'), ('reached', 'qa', '--workspace', '/no/such')):
+            self.assertEqual(self.ix(*argv)[0], 2, argv)
+
+
+class MiniGit:
+    """A small model of the git reads of index.py (history --git, show, reached, shape and --self-repo), answering
+    them as git would from commits held in memory, so the coverage gate, whose image has no git, measures that code.
+    A commit is {sha, parents, tree {path: (mode, bytes)}, date}; refs map full ref names to shas."""
+
+    def __init__(self, top):
+        """An empty repository at top: no commit, no ref, every path tracked."""
+        self.top = str(top)
+        self.commits, self.refs, self.tracked = {}, {}, True
+
+    def commit(self, tree, *parents, date='2026-12-01', ref='refs/heads/developer'):
+        """Adds a commit of the tree over its parents, moves ref to it, and returns its sha."""
+        tree = {path: (mode, data.encode() if isinstance(data, str) else data) for path, (mode, data) in tree.items()}
+        seed = json.dumps([sorted((p, m, d.hex()) for p, (m, d) in tree.items()), parents, date, len(self.commits)])
+        sha = hashlib.sha1(seed.encode()).hexdigest()
+        self.commits[sha] = {'sha': sha, 'parents': list(parents), 'tree': tree, 'date': date}
+        if ref:
+            self.refs[ref] = sha
+        return sha
+
+    def resolve(self, rev):
+        """The sha of a revision (a sha, a full ref, a short ref name, with ^{commit}), or None."""
+        rev = rev[: -len('^{commit}')] if rev.endswith('^{commit}') else rev
+        if rev in self.commits:
+            return rev
+        for ref in (rev, f'refs/heads/{rev}', f'refs/tags/{rev}', f'refs/remotes/{rev}'):
+            if ref in self.refs:
+                return self.refs[ref]
+        return None
+
+    def ancestors(self, sha):
+        """The commits reachable from sha, itself included."""
+        seen, todo = set(), [sha]
+        while todo:
+            current = todo.pop()
+            if current not in seen:
+                seen.add(current)
+                todo += self.commits[current]['parents']
+        return seen
+
+    @staticmethod
+    def blob_id(data):
+        """The id of a blob, as git names it."""
+        return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+    def __call__(self, args, _cwd):
+        """The text of a read, as index.git gives it; None for a failure."""
+        out = self.raw(args, _cwd)
+        return None if out is None else out.decode('utf-8', 'replace')
+
+    def raw(self, args, _cwd):
+        """The bytes of a read, as index.git_raw gives it; None for a failure."""
+        verb = args[0]
+        if args == ['rev-parse', '--show-toplevel']:
+            return f'{self.top}\n'.encode()
+        if args == ['ls-files', '--', '.']:
+            return b'maintainers/README.md\n' if self.tracked else b''
+        if args[:3] == ['rev-parse', '-q', '--verify'] or args[:2] == ['cat-file', '-e']:
+            sha = self.resolve(args[-1])
+            return None if sha is None else (b'' if verb == 'cat-file' else f'{sha}\n'.encode())
+        if args[:2] == ['cat-file', 'blob']:
+            rev, _sep, path = args[2].partition(':')
+            sha = self.resolve(rev)
+            found = self.commits[sha]['tree'].get(path) if sha else None
+            return None if found is None else found[1]
+        if args[:2] == ['merge-base', '--is-ancestor']:
+            sha, tip = self.resolve(args[2]), self.resolve(args[3])
+            return b'' if sha and tip and sha in self.ancestors(tip) else None
+        if args[:2] == ['for-each-ref', '--contains']:
+            sha = self.resolve(args[2])
+            tags = [r[len('refs/tags/') :] for r, s in sorted(self.refs.items())
+                    if r.startswith('refs/tags/') and sha in self.ancestors(s)]  # fmt: skip
+            return ''.join(f'{t}\n' for t in tags).encode()
+        if args[:2] == ['rev-list', '--count']:
+            low, _sep, high = args[2].partition('..')
+            return f'{len(self.ancestors(self.resolve(high)) - self.ancestors(self.resolve(low)))}\n'.encode()
+        if args[:2] == ['rev-list', '--parents']:
+            sha = self.resolve(args[4])
+            return None if sha not in self.commits else (' '.join([sha, *self.commits[sha]['parents']]) + '\n').encode()
+        if verb == 'log':
+            return self.log(args)
+        if verb == 'diff-tree':
+            return self.diff_tree(
+                self.commits[self.resolve(args[-2])]['tree'], self.commits[self.resolve(args[-1])]['tree']
+            )
+        raise AssertionError(f'MiniGit does not answer git {" ".join(args)}')
+
+    def log(self, args):
+        """git log --reverse --format=%H %h %ad --date=short -- <paths>: the commits of HEAD (developer) that change
+        one of the paths against their first parent, oldest first."""
+        paths = args[args.index('--') + 1 :]
+        head = self.refs['refs/heads/developer']
+        lines = []
+        for sha in [s for s in self.commits if s in self.ancestors(head)]:
+            commit = self.commits[sha]
+            before = self.commits[commit['parents'][0]]['tree'] if commit['parents'] else {}
+            if any(before.get(p) != commit['tree'].get(p) for p in paths):
+                lines.append(f'{sha} {sha[:7]} {commit["date"]}\n')
+        return ''.join(lines).encode()
+
+    def diff_tree(self, old, new):
+        """git diff-tree -r -z --no-renames --raw: one record per path that differs."""
+        out = b''
+        for path in sorted(set(old) | set(new)):
+            if old.get(path) == new.get(path):
+                continue
+            (om, ob), (nm, nb) = old.get(path, ('000000', None)), new.get(path, ('000000', None))
+            ids = [self.blob_id(b) if b is not None else '0' * 40 for b in (ob, nb)]
+            status = 'A' if ob is None else 'D' if nb is None else 'M'
+            out += f':{om} {nm} {ids[0]} {ids[1]} {status}\0{path}\0'.encode()
+        return out
+
+
+class WithoutGit(Base):
+    """history --git, show, reached, --self-repo and shape on MiniGit, with no git binary: the coverage gate's image."""
+
+    def setUp(self):
+        """The model at the folder above the data root, patched in for git and git_raw."""
+        super().setUp()
+        self.mini = MiniGit(self.base)
+        for name, target in (('git', self.mini), ('git_raw', self.mini.raw)):
+            patcher = mock.patch.object(ix, name, target)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tree(self):
+        """The tree of the folder above the data root, as files on disk: {path: (mode, bytes)}."""
+        return {str(p.relative_to(self.base)).replace(os.sep, '/'): ('100644', p.read_bytes())
+                for p in sorted(self.base.rglob('*')) if p.is_file()}  # fmt: skip
+
+    def snap(self, *parents, date='2026-12-01', ref='refs/heads/developer'):
+        """Commits the files on disk over the parents given (default: developer's tip); returns the sha."""
+        if not parents and 'refs/heads/developer' in self.mini.refs:
+            parents = (self.mini.refs['refs/heads/developer'],)
+        return self.mini.commit(self.tree(), *parents, date=date, ref=ref)
+
+    def test_the_git_runners(self):
+        """git and git_raw: the output of a command that succeeds, None when it fails or git is missing."""
+        mock.patch.stopall()
+        done = subprocess.CompletedProcess([], 0, stdout=b'ok\n')
+        with mock.patch.object(ix.subprocess, 'run', return_value=done):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), ('ok\n', b'ok\n'))
+        failed = subprocess.CompletedProcess([], 1, stdout=b'')
+        with mock.patch.object(ix.subprocess, 'run', return_value=failed):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
+        with mock.patch.object(ix.subprocess, 'run', side_effect=FileNotFoundError('git')):
+            self.assertEqual((ix.git(['status'], '.'), ix.git_raw(['status'], '.')), (None, None))
+
+    def test_history_git(self):
+        """--git names the commit that first held each entry; an index that is not JSON in a commit is skipped."""
+        self.write('maintainers/plans/planning/p.md', '# p\n')
+        self.ok('add', 'plan', 'p', 'summary=P')
+        first = self.snap(date='2026-12-02')
+        index = self.root / 'plans' / 'index.json'
+        good = index.read_bytes()
+        index.write_text('{')
+        self.snap(date='2026-12-03')
+        index.write_bytes(good)
+        with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-07T10:00:00Z'}):
+            self.ok('drop', 'p')
+        second = self.snap(date='2026-12-07')
+        lines = self.ok('history', 'p', '--git').splitlines()
+        self.assertEqual(lines[0], f'{NOW}  status  - -> planning  {first[:7]} 2026-12-02')
+        self.assertEqual(lines[1], f'2026-12-07T10:00:00Z  status  planning -> dropped  {second[:7]} 2026-12-07')
+
+    def flow(self, repo):
+        """A repository of the git flow at repo (a .git folder; its refs in the model): main and qa at one commit,
+        then developer one commit ahead; returns that commit."""
+        (repo / '.git').mkdir(parents=True, exist_ok=True)
+        start = self.mini.commit({}, date='2026-11-01', ref='refs/heads/main')
+        self.mini.refs['refs/heads/qa'] = start
+        return self.mini.commit({'a': ('100644', 'a')}, start, date='2026-11-02', ref='refs/heads/developer')
+
+    def test_show_and_reached(self):
+        """A request of projects/acme/api in dev: not in qa yet, then reached with its oldest version tag; --at; a
+        repository outside the flow; a name that leaves the workspace; one not found."""
+        sha = self.flow(self.base / 'projects' / 'acme' / 'api')
+        repos = [{'name': 'acme/api', 'sha': sha}]
+        self.put(entry('request', 'login', 'dev', repos=repos), entry('request', 'bare', 'dev'),
+                 entry('request', 'ghost', 'dev', repos=[{'name': 'acme/gone', 'sha': sha}]))  # fmt: skip
+        self.assertEqual(self.ok('reached', 'qa'), 'request:bare  stays: no repos recorded\nrequest:ghost  stays: '
+                         'acme/gone (no such repository or commit here)\nrequest:login  stays: acme/api (not in qa '
+                         'yet)\n')  # fmt: skip
+        out = self.ok('show', 'login')
+        self.assertIn(f'repo: acme/api {sha[:12]} no tag yet\n', out)
+        self.assertIn('missing: acme/api (not in qa yet): it stays in dev until every one is in qa\n', out)
+        self.mini.refs['refs/remotes/origin/qa'] = sha
+        self.mini.refs['refs/tags/v1.1.0-rc.1'] = sha
+        self.mini.refs['refs/tags/v1.1.0'] = self.mini.commit({}, sha, date='2026-11-03', ref=None)
+        self.mini.refs['refs/tags/checkpoint'] = sha
+        rows = {row['name']: row['reached'] for row in json.loads(self.ok('reached', 'qa', '--json'))}
+        self.assertEqual(rows, {'bare': False, 'ghost': False, 'login': True})
+        self.assertIn('request:login  reached qa\n', self.ok('reached', 'qa'))
+        self.assertEqual(json.loads(self.ok('show', 'login', '--json'))['repos'],
+                         [{'name': 'acme/api', 'sha': sha, 'tag': 'v1.1.0-rc.1', 'state': 'in'}])  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main', '--at', f'acme/api={sha}'), 'requests in qa: none\n')
+        del self.mini.refs['refs/heads/qa'], self.mini.refs['refs/remotes/origin/qa']
+        self.assertEqual(self.ok('reached', 'qa').splitlines()[-1],
+                         'request:login  stays: every repository is outside the git flow')  # fmt: skip
+        self.assertIsNone(ix.repo_location(str(self.base), '../acme/api'))
+
+    def test_self_repo(self):
+        """--self-repo: the repository holding the data root answers for its name, whatever its folder is called;
+        without it, or untracked there, the name is looked up in the workspace and not found."""
+        sha = self.flow(self.base)
+        self.mini.refs['refs/remotes/origin/qa'] = sha
+        repos = [{'name': 'claude-cli-agents-workspace', 'sha': sha}]
+        self.put(entry('request', 'merged', 'dev', repos=repos))
+        self.assertIn('missing: claude-cli-agents-workspace (no such repository or commit here)',
+                      self.ok('show', 'merged'))  # fmt: skip
+        own = ('--self-repo', 'claude-cli-agents-workspace')
+        out = self.ok(*own, 'show', 'merged')
+        self.assertIn(f'repo: claude-cli-agents-workspace {sha[:12]} no tag yet\n', out)
+        self.assertNotIn('missing:', out)
+        self.assertEqual(self.ok(*own, 'reached', 'qa'), 'request:merged  reached qa\n')
+        self.mini.tracked = False
+        self.assertIn('stays: claude-cli-agents-workspace (no such', self.ok(*own, 'reached', 'qa'))
+        for argv in (('--self-repo', '../x', 'list'), ('--self-repo', 'a.md', 'list'), (*own, *own, 'list')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.ix(*argv)[0], 2)
+
+    def shape(self, *argv):
+        """Runs shape on developer's tip; returns (exit code, stdout + stderr)."""
+        code, out, err = self.ix('shape', 'developer', *argv)
+        return code, out + err
+
+    def test_shape(self):
+        """A move alone: ok; the same move with its content changed, a file beside it, another entry changed, a
+        changed mode, an index that is not JSON or not an index: each named; a merge commit and no commit refused."""
+        self.write('maintainers/README.md', '# maintainers\n')
+        for name in ('r', 'o'):
+            self.write(f'maintainers/requests/to-do/{name}.md', f'# {name}\n')
+            self.ok('add', 'request', name, f'summary={name}', 'ready=true')
+        base = self.snap()
+        self.ok('move', 'r', 'doing')
+        moved_tree = self.tree()
+        self.snap()
+        self.assertEqual(
+            self.shape('r', '--to', 'doing'),
+            (0, f'shape: ok {self.mini.refs["refs/heads/developer"][:12]} (request:r)\n'),
+        )
+        self.assertEqual(self.shape('nope')[0], 2)
+        cases = [
+            ({'maintainers/requests/doing/r.md': ('100644', b'# r, edited\n')}, 'is not a pure rename'),
+            ({'maintainers/notes.md': ('100644', b'x\n')}, 'maintainers/notes.md: changed by the commit'),
+            ({'maintainers/requests/doing/r.md': ('100755', b'# r\n')}, 'is not a regular file on both sides'),
+            ({'maintainers/requests/index.json': ('100644', b'{')}, 'not valid JSON'),
+            ({'maintainers/requests/index.json': ('100644', b'[]')}, 'not an index'),
+            (
+                {'maintainers/requests/index.json': ('120000', moved_tree['maintainers/requests/index.json'][1])},
+                'maintainers/requests/index.json: not a regular file',
+            ),
+        ]
+        for extra, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit({**moved_tree, **extra}, base)
+                code, out = self.shape('r', '--to', 'doing')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        other = json.loads(moved_tree['maintainers/requests/index.json'][1])
+        for item in other['items']:
+            if item['name'] == 'o':
+                item['summary'] = 'changed'
+        self.mini.commit({**moved_tree, 'maintainers/requests/index.json': ('100644', json.dumps(other))}, base)
+        self.assertIn('request:o: its entry changed', self.shape('r')[1])
+        self.mini.commit(moved_tree, base, base)
+        self.assertIn('has 2 parents', self.shape('r')[1])
+        self.mini.refs['refs/heads/developer'] = 'f' * 40
+        self.assertEqual(self.shape('r')[0], 2)
+
+
+if __name__ == '__main__':
+    unittest.main()
