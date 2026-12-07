@@ -40,10 +40,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `English · [Português (Brasil)](<path to i18n/pt-BR/...>) · [Español](<path to i18n/es/...>)`; each translation
   carries the same line with its own language unlinked.
 - Translations are brought up to date once per cycle, at `/caw-promote qa`, by one `docs-writer` call with effort
-  `medium`, for every pending one; between promotions the suite reports them as pending (`--i18n-pending`). Line 1 of
+  `medium`, for every pending one; between promotions the validations report them as pending (`--i18n-pending`). Line 1 of
   each translation is exactly
   `<!-- source: <path from the repository root> sha256:<sha256 of the English file> -->`; recompute it after the last
-  edit (`sha256sum <path>`). The strict suite (`/caw-promote main`) fails on a missing, stale or orphan translation.
+  edit (`sha256sum <path>`). The strict validations of `/caw-promote main` fail on a missing, stale or orphan translation.
 - Links in a translation point to the same-locale translation when it exists, else to the English original, with a
   path relative to the translation (`../../LICENSE`). Check every link you add resolves.
 - The root `docs/` documents the project: how to install and use it, contribute, maintain and promote it; the

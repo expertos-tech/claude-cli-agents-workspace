@@ -51,7 +51,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and
   `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out. The
   clone's hooks push the branch after the company-terms scan; a refused push is reported, never worked around. No
-  suite here: it runs at `/caw-merge`.
+  suite here: a plan or a request is proven by the validations of `/caw-merge`.
 - **Plan** (`maintainers/plans/<kebab-name>.md`): status line, the problem, the options with trade-offs, the
   recommendation, the design, and numbered decisions (D-1, D-2...). Add a row to `maintainers/plans/README.md`.
 - **A draft plan given** (`process.md` steps 2 and 3): its final guidance holds (the product's "Flow" step 1: evaluate,
@@ -65,6 +65,12 @@ Read that file in full and follow it as the procedure, with the sections below o
 - **Request** (`maintainers/requests/<kebab-name>.md`, pending, `**State:** idea` or `ready`): the headings of
   `workspace/templates/request.md`, the effort of each stage by `.claude/rules/models.md`. Name the plan it builds.
   Add a row to `maintainers/requests/README.md` in the order it runs.
+- The proofs of each stage (`.claude/rules/process.md` step 4): read the areas with `bash tests/check.sh --list` and
+  write into each stage, in its `Why` or a line below the table, the proofs of every area it changes, by their
+  commands as the listing prints them (for example the git flow: the flow rehearsal, the unit tests of the flow guard
+  and `bash tests/test-caw-guard.sh`, `.claude/rules/git.md` "Proofs"). A stage that changes only paths with no proof
+  (rules, skills, agents, documents, records) names none. Never a suite of an area the stage does not change, and
+  never `/caw-merge`, `/caw-promote` or `/caw-bugfix` as a proof.
 - Public text: no company names, no personal paths (`.claude/rules/security.md`). A request is saved in English, a
   plan in the owner's language (`CLAUDE.md` "Language"). On screen, in the owner's language: a request by the summary
   of the product's "Delivery"; a plan by its title, file and language, the recommendation in a line and every

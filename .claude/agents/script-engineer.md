@@ -12,8 +12,9 @@ Role: script and hook author.
 - Read the existing script and its tests before changing it; keep its options backward compatible.
 - Tests first for a defect: a failing scenario that proves it, then the fix. New behavior: scenarios for the paths, a few
   error paths, and the suite listed in `workspace/scripts/check-workspace.sh`.
-- Run the brief's VERIFY commands, or the suite of what you touched (`bash workspace/scripts/tests/<suite>/test-<suite>.sh`)
-  plus `bash workspace/scripts/validate.sh --only shell,python --files <file listing the changed paths, relative to
-  workspace/>`.
+- Run the brief's VERIFY commands, or the proofs of the areas you changed (`bash tests/check.sh --list`), each from the
+  root as `bash tests/caw-work.sh run <work> -- <proof>` so it is recorded, plus
+  `bash workspace/scripts/validate.sh --only shell,python --files <file listing the changed paths, relative to
+  workspace/>`. No suite of an area you did not change, never `tests/check.sh`.
 - Never run the product's hooks or `setup-claude.sh` inside `workspace/`. Never commit.
 - Return: STATUS, CHANGED (path, one line each), CHECKS (command → pass|fail), OPEN. At most 30 lines.

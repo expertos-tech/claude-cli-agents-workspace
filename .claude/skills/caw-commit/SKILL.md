@@ -43,7 +43,7 @@ which open their clone themselves. The root keeps only the start and put-back co
 
 - `--all`: every pending change of the clone, not only this session's.
 - This request authorizes commits only: no push, no branch, no tag, no merge.
-- `/caw-check` passed on these changes in this session; if not, run it first.
+- No suite before a commit: the proofs of a stage run in the stage (`.claude/rules/process.md` step 4).
 - A finding of company data: stop and report it without printing the term.
 - Stage, then commit by the same paths, written out in the command (never in a shell variable: zsh passes an unquoted
   variable as one word): the message of `.claude/rules/git.md` in the clone's `tmp/caw-commit-msg.txt` (git-ignored,

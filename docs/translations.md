@@ -3,7 +3,7 @@
 English · [Português (Brasil)](../i18n/pt-BR/docs/translations.md) · [Español](../i18n/es/docs/translations.md)
 
 The documents are written in English and translated to two locales: `pt-BR` and `es`. The rule is
-`.claude/rules/docs.md`; the suite checks it.
+`.claude/rules/docs.md`; the validations of `tests/check.sh` check it.
 
 ## What is translated
 
@@ -51,6 +51,6 @@ translation.
 
 ## The check
 
-The suite has an `i18n` step. With `--i18n-pending`, the mode of every merge into `developer`, it lists each missing,
+The validations have an `i18n` step. With `--i18n-pending`, the mode of every merge into `developer`, it lists each missing,
 stale (hash differs) or orphan translation (one whose English source does not exist) as `pending:` and passes. Without
-it, the strict mode of `/caw-promote main`, each of them fails the suite.
+it, the strict mode of `/caw-promote main`, each of them fails the validations.

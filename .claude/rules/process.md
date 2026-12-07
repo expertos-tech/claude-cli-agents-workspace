@@ -49,7 +49,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 - `/caw-request` works in a clone on a work branch under `.work/clones/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
   covers `.work/**`), so several requests run in separate sessions, each in its own clone. Respect the order in
   `maintainers/requests/README.md`: a request starts only after the ones it depends on are merged. `/caw-merge` takes
-  each into `developer`, one at a time, with `bash tests/check.sh --base origin/developer --i18n-pending` green.
+  each into `developer`, one at a time, with `bash tests/check.sh --merge --base origin/developer --i18n-pending`
+  green (step 5).
 - A request of `maintainers/requests/` moves once, to `maintainers/requests/doing/`, before its clone opens:
   `/caw-request` runs `bash tests/caw-work.sh start <name>` at the root (the move and the Status `doing` of its README
   row, one commit pushed to `developer` within the checks of the script, the one exception of `security.md`), then
@@ -57,9 +58,21 @@ How the project is maintained. Every change goes through these steps; a typo fix
   started over, never started again (`/caw-request`).
 - Release once per batch of requests, after the final review, not once per request; installed workspaces then get one
   reviewed update.
+- The rule of the proof (`workspace/rules/quality.md` "Tests"): a fix or an improvement is validated and tested in the
+  request that makes it; its tests stay as the tool of the next change to the same thing, never a mandatory run of a
+  request, a merge, a promotion or a fix that does not change it. Running `/caw-merge`, `/caw-promote` or
+  `/caw-bugfix` is use, not development; what refuses is a guard or a deterministic validation. The owner's two
+  examples: a request that changes the merge runs every test of the scripts involved and delivers them on
+  `developer`; a request that changes nothing of the merge runs none of them by running the merge.
+- The proofs of a stage: each stage of a request names the proofs it calls, those of the areas it changes
+  (`tests/proofs.json`, `bash tests/check.sh --list`; `/caw-new-request` writes them). The stage runs them, and no
+  other suite, through the execution record: `bash tests/caw-work.sh run <work> -- <proof>`, which keeps the command,
+  the commit and the result (`workspace/scripts/run-record.py`). A stage does not close with a proof of an area it
+  changed failing or missing.
 - Hooks, the installer, security and risky actions: effort high. The agent is the developer of the stage: it
-  implements, tests what it did, fixes and tests again; the stage closes with its own tests of its difference (a work
-  session, `workspace/rules/quality.md` "Tests"), never with the full suite or `tests/check.sh`. No
+  implements, tests what it did, fixes and tests again; the stage closes with its own tests of its difference and the
+  proofs of its areas (a work session, `workspace/rules/quality.md` "Tests"), never with the full run or
+  `tests/check.sh`. No
   independent review runs during the stages, hooks and security included: the one review runs at `/caw-merge`
   (`review.md`). A doubt that is not a hard rule (`security.md`) never stops a stage: it goes to the warnings board
   as a warning (step 6).
@@ -67,15 +80,24 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 ## 5. Prove
 
-- A stage: the tests of its difference only (step 4). Every merge into `developer`:
-  `bash tests/check.sh --base origin/developer --i18n-pending`, run by `/caw-merge` with the review (`/caw-check`
-  when the owner asks): only what changed, with the translations left pending. `/caw-promote qa` runs it once on
-  the difference it promotes (`--base origin/qa --i18n-pending`), after its step 2 brought the translations up to
-  date; `/caw-promote main` runs it strict:
-  `--all --base <last final tag>`. A failing check is fixed, never skipped.
-  The production also runs the review fixtures once (`tests/review-fixtures/`): they call the model, so never at each
-  commit; a failing one is a warning of the production.
-- A change to the installer, a hook or `workspace/scripts/setup-claude.sh`: `/caw-test-install` too.
+- A stage: the tests of its difference and the recorded proofs of the areas it changed (step 4).
+- Every merge into `developer`: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, run by
+  `/caw-merge` with the review. It runs the deterministic validations of the difference (lint and format of the
+  changed files, Markdown outside `workspace/` included; the layers; the company-terms scan; the translations
+  reported as pending; the product gate's checks other than its suites) and the check of the proofs: each area the
+  difference touches has a recorded pass of each of its proofs on, or after, the last commit that changed it; one
+  missing runs there, alone, and is recorded; a changed path in no area and not among the paths with no proof fails
+  and is named. Never a suite because it exists.
+- `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
+  plan of the proof is the validations of what it promotes
+  (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`) and, at the production, the document proof and
+  the final review. A fix is proven in its own clone by the proofs of the areas it touches; a way down whose conflict
+  was adapted, by the proofs of the areas the adaptation touches. A publication still refuses a commit with no
+  recorded pass of its plan. A failing check is fixed, never skipped.
+- Tools, run when the owner asks or as the proof of their own area: the full run (`bash tests/check.sh --all`,
+  `/caw-check`), the review fixtures (`tests/review-fixtures/`, which call the model) and the test installation
+  (`/caw-test-install`, the proof of the area of the installer, the product's hooks and
+  `workspace/scripts/setup-claude.sh`).
 - A claim in a plan, request or doc is checked against the code or a run before it is written.
 
 ## 6. Close
@@ -113,7 +135,7 @@ How the project is maintained. Every change goes through these steps; a typo fix
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
 Done:       <what changed: commits (sha, title), branch pushed>
-Verified:   <command and result; each skip named>
+Verified:   <each proof of its areas and test of its difference, with its result; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>

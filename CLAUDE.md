@@ -96,11 +96,16 @@ Detail in `.claude/rules/process.md`.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/clones/`,
    opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
    with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
-   disjoint paths. The agent tests only the difference of its stage; the one independent review runs at `/caw-merge`
+   disjoint paths. The agent tests the difference of its stage and runs the proofs of the areas it changed, recorded
+   (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge`
    (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
-5. **Prove**: `bash tests/check.sh --base origin/developer --i18n-pending` at each `/caw-merge`, with the review,
-   only what changed (`/caw-check`), never to close a stage; `/caw-promote main` runs it strict from the last final
-   tag; `/caw-test-install` whenever the installer, a hook or `setup-claude.sh` changes.
+5. **Prove** in the request that makes the change: each stage runs the proofs of the areas it changes
+   (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof
+   of the installer, a hook and `setup-claude.sh`. Running `/caw-merge`, `/caw-promote` or `/caw-bugfix` is use, not
+   development: `/caw-merge` runs `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the
+   deterministic validations of what changed and the check of the recorded proofs, with the review; a promotion, a
+   fix and a way down run the validations, never a suite or a test installation. The full run
+   (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
 6. **Close**: commits per the convention below (`/caw-commit`), only in a clone, whose work branch is pushed at each
    commit; nothing is committed at the root but the start and put-back commits of `bash tests/caw-work.sh`;
    `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs: the root

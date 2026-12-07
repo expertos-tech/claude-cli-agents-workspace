@@ -58,8 +58,13 @@ Read that file in full and follow it as the procedure, with the sections below o
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
-- Prove each step by the tests of its difference only (`.claude/rules/process.md` step 4), and `/caw-test-install`
-  when the installer, a hook or `setup-claude.sh` changed; `/caw-check` runs at `/caw-merge`, never to close a step.
+- Prove each stage in the stage (`.claude/rules/process.md` step 4): the tests of its difference, and the proofs its
+  request names for it, which are those of the areas it changes (`bash tests/check.sh --list`; an area it changes and
+  the request does not name: its proofs too). Run each from the root through the execution record,
+  `bash tests/caw-work.sh run <work> -- <proof>`, which keeps the command, the commit and the result; and no other
+  suite: never `tests/check.sh`, `/caw-check` or a suite of an area the stage did not change. `/caw-test-install` is
+  the proof of the installer, a hook and `setup-claude.sh`. A stage does not close with a proof of an area it changed
+  failing or missing; a proof run before a later commit of the same area runs again.
 - A request of `maintainers/requests/` runs only once it is on `origin/developer`, taken there by `/caw-merge` from
   the clone that wrote it (`/caw-new-request`); `start` refuses it before. Not there yet: say so, with
   `➜ Next: /caw-merge` from that clone, and start nothing.
