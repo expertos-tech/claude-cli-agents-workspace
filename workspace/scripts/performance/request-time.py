@@ -1,10 +1,11 @@
 """Says where the time of a request session goes, from the Claude Code transcripts of a workspace.
 
 Reads the transcripts of the sessions opened at the workspace root and in its work clones (.work/clones/<work>/<repo>,
-tmp/work/<work>/<repo> before it), the main thread and the subagents of each (<session>/subagents/), and prints, per session and in total: the active
-time (the span less the waiting for the person), the time of the main model, the waiting for subagents, the time and
-the runs of the proofs (tests, lint, the gate), the full suites inside and outside a merge, the runs repeated with no
-edit since the last one, and the subagents (type, model, effort, duration, proof runs).
+tmp/work/<work>/<repo> before it), the main thread and the subagents of each (<session>/subagents/), and prints, per
+session and in total: the active time (the span less the waiting for the person), the time of the main model, the
+waiting for subagents, the time and the runs of the proofs (tests, lint, the gate), the full suites inside and outside
+a merge, the runs repeated with no edit since the last one, and the subagents (type, model, effort, duration, proof
+runs).
 Only aggregates leave the script: no prompt text, no file content, no command text but the name of a proof (the base
 name of its script or the name of its tool), no absolute path (a transcript folder is named relative to the root).
 Usage: python3 -I -B scripts/performance/request-time.py [--root <dir> | --transcripts <dir>]
