@@ -21,8 +21,20 @@ part 3 itself only if one is.
 
 ## 3. Business rules
 
+- BR-0: Before any measurement, it writes the request `maintainers/requests/git-flow-revalidation.md`, `ready`, in
+  the request format, with its row in the README ahead of every other pending request, and the measurements wait
+  until that request is on `developer`. That request reads what the git flow built (the requests
+  `maintainers/requests/qa/git-flow.md` and `maintainers/requests/qa/git-flow-2.md` with their business rules,
+  acceptance criteria and Execution blocks, and `maintainers/plans/git-flow.md`) and revalidates the whole git flow
+  with the scripts and the process of part 1: every behaviour the first implementation validated (each promotion,
+  production, fix, way down, adoption, refusal and lock its acceptance criteria name) proven again in the one
+  temporary repository of `tests/flow-lab.sh`, step by step, never by scenarios that build a repository each. A
+  behaviour that no longer holds is fixed in that request, with its proof in the rehearsal. Source: the owner,
+  2026-12-07 ("garantir que o que foi validado na primeira implementação continua funcionando usando os novos
+  scripts e novo processo").
 - BR-1: It measures and evaluates; it builds nothing. No rule, skill, agent or script changes here: what it
-  delivers is the numbers, the evaluation written into the plan, and the request of part 3 when one is needed.
+  delivers is the request of BR-0, the numbers, the evaluation written into the plan, and the request of part 3 when
+  one is needed.
 - BR-2: The measurements run on `developer` with part 1, each by the command of its row in the plan ("O que foi
   medido", "Metas"), with the instruments the investigation left (`tests/proof-lab/`, `request-time.py`, the
   execution record), so each number compares with the one before: the reference request end to end (one run, about
@@ -53,6 +65,9 @@ part 3 itself only if one is.
 
 - AC-1: Given `maintenance-speed-part-1.md` is not on `developer`, when this request is asked to run, then it does
   not start and says why.
+- AC-1a: Given this request starts, when its first step ends, then `git-flow-revalidation.md` exists, `ready`, first
+  among the pending rows of the README, with one acceptance criterion per behaviour the git-flow requests validated,
+  each proven in the flow rehearsal; and no measurement has run before that request is on `developer`.
 - AC-2: Given the measurements are done, when the plan is read, then every target row of part 1 holds the number
   measured after, by the same command as the number before, and says whether the target was met.
 - AC-3: Given the evaluation is done, when the plan is read, then each candidate package and each item of BR-5 has
@@ -74,6 +89,7 @@ part 3 itself only if one is.
 
 | Step | Profile | Effort | Why |
 | --- | --- | --- | --- |
+| The request `git-flow-revalidation.md` (BR-0), from the git-flow requests and plan; then a stop until it is on `developer` | architect | medium | what the first implementation validated, read in full |
 | The measurements on the fixed stack, each beside its number before | developer | medium | the same commands, run again |
 | The verdict of each candidate package and of what part 1 left; the decisions asked to the owner | architect | medium | decides what is still built |
 | The request of part 3, or the plan closed | architect | medium | clear scope |
