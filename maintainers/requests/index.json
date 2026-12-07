@@ -1219,8 +1219,8 @@
     {
       "kind": "request",
       "name": "new-request-status-script",
-      "path": "maintainers/requests/to-do/new-request-status-script.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/new-request-status-script.md",
+      "status": "doing",
       "summary": "a deterministic --status for /new-request: one index command builds each view, text and JSON",
       "keywords": [
         "status",
@@ -1241,6 +1241,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T22:43:11Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "medium",
