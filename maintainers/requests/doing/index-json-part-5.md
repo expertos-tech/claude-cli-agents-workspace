@@ -99,10 +99,45 @@ with the other sessions stopped. Branch `feat/index-json`, everything committed 
   `qa -> main`); the test of the promotion stays for the real execution. The resumed session held no order of the
   owner for it, and a pass the session wrote into the throwaway's ledger with no run behind it was removed.
 
+### Resumed on 2026-12-07
+
+- `origin/developer` merged (95872db: the session-rename-now change; conflicts in `workspace/rules/skills/bugfix/SKILL.md`
+  and `workspace/scripts/README.md`, both sides kept); session-name suites 64 and 18 OK.
+- BR-3 closed by the owner's decision: the publication of `/caw-promote main` stays for the real execution (the
+  warning of the rehearsal above).
+- BR-4 on d8edc25: everything PASS but `suites` (the `test-aiwp.sh` facade case, W-2) and `caw-migrate-index` (the
+  open question of `session-names-plans`, W-1).
+- The highlighted board of part 1 BR-3: the git flow is on `developer`; the owner said to go on; `origin/developer`
+  had not moved since 95872db.
+
+### Board decisions (2026-12-07)
+
+- W-1 fix: `after:session-names-plans:session-rename-now` answered `none` (dry run: 0 open questions, check OK;
+  `tests/test-caw-migrate-index.py` 15 OK).
+- W-2 fix: `test-aiwp.sh` resolves the real git behind the facade (`test_install_warns_about_docker_and_claude`); the
+  test of the promotion stays for the real execution.
+- W-3 request: `tests/test-install.sh` from a session in a work clone (the facade refuses its throwaway tag).
+- W-4 fix: a fresh `custom/` starts on `main` (`aiwp.sh` `git init`), with a test.
+- W-5 accept: a plan and its request sharing a name keep the bare-name refusal.
+- W-6 accept: `--drop --by` across kinds.
+- W-7 fix: `index progress` weighs `xhigh` and `max` above `high`.
+- W-8 fix: the message of `/promote main` after its step 3 ("nothing pushed", then pushed).
+- W-9 fix: the drop's second commit body keeps its line breaks (`aiwp-cmds.sh`).
+- W-10 accept: no allow rule for the skills' direct `index.py --root tmp/work/<work>/custom` calls.
+- W-11 accept: the `ThisCheckout` migration tests depend on the remote's state.
+- W-12 accept, with the owner's note: the tests of a script are development tests; what is delivered is tested code
+  and rules of execution, so a skill never runs again, at each call, the tests of what was already tested (the git
+  flow did it wrong; this work keeps its tests for a new change to the index only).
+- W-13 fix: a test of the compare and swap of a write of two indexes.
+- W-14 fix: `index list` and `next` on a data root with no index say so instead of "none".
+- W-15 fix: `index add` (and the moves) refuse a symbolic link as an item file, with a test.
+
 ### Next
 
-1. After the work-folder migration, the clone is under `.work/`: `/caw-request index-json-part-5.md` resumes it.
-2. Merge `origin/developer` (it will hold the work-folder change: conflicts likely in the paths).
-3. The rehearsal again from step 3 (its copy has absolute paths of `tmp/work/` in its remotes: a new copy), then the
-   maintenance alone; the suite of BR-4 on the final state.
-4. The highlighted board of part 1 BR-3 (git flow already on `developer`), then the warnings board, then `/caw-merge`.
+1. The owner runs the work-folder migration (`bash tmp/migrate-work-folder.sh --dry-run`, then without it) with every
+   other session stopped, this one included: the clone moves to `.work/clones/2026-12-06-index-json/`.
+2. `/caw-request index-json-part-5.md` resumes: merge `origin/developer` (the work-folder change: conflicts likely in
+   the paths; the old `tmp/work` paths of this branch replaced as BR-7 of `work-folder` says), the tests of the
+   difference.
+3. The fixes W-2, W-4, W-7, W-8, W-9, W-13, W-14, W-15 (effort high), each with its tests; the request of W-3.
+4. `/caw-merge`, typed by the owner; then the owner runs the index migration on `developer` (part 4).

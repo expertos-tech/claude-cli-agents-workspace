@@ -11,6 +11,7 @@
   "after:onboard:rules": "required",
   "after:onboard:tools-hub": "none",
   "after:preferred-language:rules-as-product-layers": "none",
+  "after:session-names-plans:session-rename-now": "none",
   "after:session-names:draft-prompt": "none",
   "after:split-guard-flow:git-flow": "none",
   "after:tools-hub:run-tools": "required",
