@@ -971,7 +971,16 @@
       "name": "index-json-revalidate",
       "path": "maintainers/requests/to-do/index-json-revalidate.md",
       "status": "to-do",
-      "summary": "revalidate the whole index-json work with the new scripts and process",
+      "summary": "revalidate the index-json flow from the flow probe's log",
+      "keywords": [
+        "flow probe",
+        "index-json",
+        "revalidate",
+        "log",
+        "plans",
+        "requests",
+        "promote main"
+      ],
       "created": "2026-12-07",
       "since": "2026-12-07",
       "history": [
@@ -983,6 +992,7 @@
         }
       ],
       "ready": true,
+      "type": "test",
       "round": 1,
       "after": [
         {
