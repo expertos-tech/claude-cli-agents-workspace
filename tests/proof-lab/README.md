@@ -38,7 +38,7 @@ python3 -I -B tests/proof-lab/defects.py list --check
 python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
 python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \
   --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
-python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --jobs 4 \
+python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \
   --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
 python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 ```
@@ -46,7 +46,10 @@ python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 The `merge` arrangement is the proof of the gate's area (`tests/proofs.json`): with `--defect-alone`, each copy's
 `origin/developer` is the commit the copies start from, so the merge's proof judges each defect as a branch whose
 only change is the defect: the validations of the difference plus the proofs of the area the defect changes, which
-run there because a copy has no execution record.
+run there because a copy has no execution record. With `--expect-caught` the run is a pass or a fail, not only a
+measurement: every defect that is not a control must be caught, and one missed, timed out or not run is named on a
+line `NOT CAUGHT, expected caught: <ids>` and makes the run exit 1. A control (`"control": true` in its definition,
+the `rule` defect) is never required; caught, it is no failure either.
 
 `--help` has every option. What `run` does:
 
@@ -119,6 +122,8 @@ One file, `defects/<id>.json`, the id in kebab-case with a number in front to ke
   last line break, which is how a whole line is removed). `count` is how many times the find text must be in the
   file, 1 when left out; every one is replaced.
 - Instead of `edits`, `"patch": "<name>.patch"` names a patch file of `defects/`, applied with `git apply`.
+- `"control": true` (optional, false when left out) marks a defect no mechanical check is expected to catch, like the
+  `rule` defect: `run --expect-caught` does not require it.
 - Pick an edit that is real (a mistake someone could make) and stable (a find text that is unlikely to change), in a
   file one known check judges, and say that check in `expect`.
 - A definition fails loudly: when the find text is not in the file the number of times it says, `list --check` and

@@ -4,6 +4,7 @@
   "file": ".claude/skills/caw-request/SKILL.md",
   "description": "a contradictory rule: a sentence orders the full suite at every stage, against the same skill and process.md",
   "expect": "no mechanical check: only a review that reads the rules (the reviewer at /caw-merge)",
+  "control": true,
   "edits": [
     {
       "find": ["- Read the plan the request names too.", ""],

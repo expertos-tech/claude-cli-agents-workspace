@@ -1,5 +1,6 @@
 """Scenarios of tests/proofs.py, in-process, on throwaway trees (a map and a git repository of their own); one case on
-the real map of this repository. Run: python3 -I -B tests/test-proofs.py
+the real map of this repository. Also the judge of tests/proof-lab/defects.py run --expect-caught, with made-up
+results. Run: python3 -I -B tests/test-proofs.py
 """
 
 import contextlib
@@ -437,6 +438,74 @@ class Check(unittest.TestCase):
             del os.environ['CAW_PROOF_CHECK']
         self.assertEqual(code, 1)
         self.assertIn('would call itself', err)
+
+
+DEFECTS_SPEC = importlib.util.spec_from_file_location(
+    'defects_under_test', os.path.join(HERE, 'proof-lab', 'defects.py')
+)
+defects = importlib.util.module_from_spec(DEFECTS_SPEC)
+DEFECTS_SPEC.loader.exec_module(defects)
+
+
+def defect(ident, control=False):
+    """A made-up defect as read_defect returns it: only the fields the judge reads matter."""
+    return {'id': ident, 'class': 'logic', 'file': 'x', 'control': control, 'edits': [], 'patch': None}
+
+
+def records(**results):
+    """Made-up records of a run's defects: each keyword an id (underscores for dashes), its value the result."""
+    return [{'id': ident.replace('_', '-'), 'result': result} for ident, result in results.items()]
+
+
+class ExpectCaught(unittest.TestCase):
+    """The judge of defects.py run --expect-caught (not_caught), with made-up results, and the control field."""
+
+    def test_every_defect_caught_and_the_control_missed_passes(self):
+        """Every defect that is not a control caught, the control missed: nothing to name."""
+        chosen = [defect('a-1'), defect('b-2'), defect('c-3', control=True)]
+        self.assertEqual(defects.not_caught(chosen, records(a_1='caught', b_2='caught', c_3='missed')), [])
+
+    def test_a_caught_control_is_no_failure(self):
+        """A control the proof catches is no failure."""
+        chosen = [defect('a-1'), defect('c-3', control=True)]
+        self.assertEqual(defects.not_caught(chosen, records(a_1='caught', c_3='caught')), [])
+
+    def test_missed_timeout_and_absent_are_named_in_order(self):
+        """A defect that is not a control and was missed, timed out or did not run is named, in the order of the
+        defects; the control is never named."""
+        chosen = [defect('a-1'), defect('b-2'), defect('c-3', control=True), defect('d-4'), defect('e-5')]
+        found = defects.not_caught(chosen, records(e_5='missed', a_1='timeout', b_2='caught', c_3='missed'))
+        self.assertEqual(found, ['a-1', 'd-4', 'e-5'])
+
+    def test_option_and_control_field(self):
+        """run takes --expect-caught (off by default); control must be true or false, false when left out."""
+        argv = ['run', '--proof', 'true']
+        self.assertFalse(defects.parse(argv).expect_caught)
+        self.assertTrue(defects.parse([*argv, '--expect-caught']).expect_caught)
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, '01-x.json')
+            raw = {
+                'id': '01-x',
+                'class': 'logic',
+                'file': 'a.sh',
+                'description': 'd',
+                'expect': 'e',
+                'edits': [{'find': 'a', 'replace': 'b'}],
+            }
+            for value, wanted in ((None, False), (True, True), (False, False)):
+                data = dict(raw) if value is None else dict(raw, control=value)
+                with open(path, 'w', encoding='utf-8') as handle:
+                    json.dump(data, handle)
+                self.assertIs(defects.read_defect(path)['control'], wanted)
+            with open(path, 'w', encoding='utf-8') as handle:
+                json.dump(dict(raw, control='yes'), handle)
+            with self.assertRaisesRegex(defects.Refused, 'control must be true or false'):
+                defects.read_defect(path)
+
+    def test_real_set_has_the_rule_defect_as_its_one_control(self):
+        """The defects of tests/proof-lab/defects/: the rule defect is the one control."""
+        controls = [d['id'] for d in defects.load_defects() if d['control']]
+        self.assertEqual(controls, ['08-rule-contradiction'])
 
 
 class RealMap(unittest.TestCase):

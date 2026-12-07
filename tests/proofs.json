@@ -219,9 +219,10 @@
     },
     {
       "name": "gate",
-      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Whoever changes it calls the unit tests of the reader and the planted defects judged by the merge's proof; compare the run with the baseline (defects.py compare).",
+      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Whoever changes it calls the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the merge's proof; compare the run with the baseline (defects.py compare).",
       "paths": [
         "tests/check.sh",
+        "tests/test-check.sh",
         "tests/proofs.json",
         "tests/proofs.py",
         "tests/test-proofs.py",
@@ -236,9 +237,14 @@
         },
         {
           "name": "planted-defects",
-          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
+          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
           "accepts": "prefix",
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control, missed; the other nine are caught."
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught."
+        },
+        {
+          "name": "check-modes",
+          "command": ["bash", "tests/test-check.sh"],
+          "about": "The scenarios of tests/check.sh --validations, --merge and --list in one throwaway tree whose product gate, lint, suites and proofs.py are stubs that log their calls."
         }
       ]
     }

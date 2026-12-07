@@ -5,8 +5,8 @@ caught.
 Usage: python3 -I -B tests/proof-lab/defects.py list [--check]
        python3 -I -B tests/proof-lab/defects.py run --proof '<shell command>' [--name <arrangement>] [--only <ids>]
                                                     [--jobs <n>] [--timeout <seconds>] [--out <json>] [--dirty]
-                                                    [--defect-alone] [--clean-first] [--tail <lines>] [--keep]
-                                                    [--verbose]
+                                                    [--defect-alone] [--clean-first] [--expect-caught]
+                                                    [--tail <lines>] [--keep] [--verbose]
        python3 -I -B tests/proof-lab/defects.py compare [<json>] [--baseline <arrangement>]
        python3 -I -B tests/proof-lab/defects.py --help
 
@@ -51,6 +51,10 @@ run     For the clean tree and for each defect, a throwaway copy of this reposit
                           clean copy is a branch with no change. The merge's arrangement (tests/proofs.json, gate).
         --clean-first    run the proof on the clean copy alone first, and stop there when it fails (nothing else
                           runs): for an expensive proof that may not pass yet.
+        --expect-caught   every defect of the run that is not a control ("control": true in its definition, a
+                          defect no mechanical check is expected to catch) must be caught: one missed, timed out or
+                          not run is named ("NOT CAUGHT, expected caught: <ids>") and the run exits 1. A control the
+                          proof catches is no failure. The merge's arrangement uses it (tests/proofs.json, gate).
         --tail <lines>    the last lines of output kept for each proof (default 12).
         --keep            leave the copies in place.
         --verbose         print the last lines of output of every proof, not only of a clean copy that fails.
@@ -61,14 +65,15 @@ compare Prints, from the JSON (default tmp/proof-lab/results.json), one column p
 
 Standard library only; it writes only under tmp/proof-lab/ (and --out). The copies start with an empty check ledger
 (.history/), so a gate runs cold there: no CACHED line shortens a proof.
-Exit codes: 0 ok (run: the proof passes on the clean copy and no proof timed out, whatever was missed); 1 an invalid
-arrangement, a timeout, a copy that could not be made, or (compare) a defect the baseline catches and another
-arrangement misses; 2 usage error, or a definition that cannot be read or does not apply.
+Exit codes: 0 ok (run: the proof passes on the clean copy and no proof timed out; whatever was missed, unless
+--expect-caught); 1 an invalid arrangement, a timeout, a copy that could not be made, (run --expect-caught) a defect
+that is not a control and was not caught, or (compare) a defect the baseline catches and another arrangement misses;
+2 usage error, or a definition that cannot be read or does not apply.
 Examples: python3 -I -B tests/proof-lab/defects.py list --check
           python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
           python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \\
               --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
-          python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --jobs 4 \\
+          python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \\
               --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
           python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 """
@@ -97,7 +102,7 @@ CLEAN = 'clean'
 # The bases a proof may compare against: each one this repository holds as origin/<base> is set in the copies.
 BASES = ('developer', 'qa', 'main')
 ID_RE = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
-KEYS = {'id', 'class', 'file', 'description', 'expect', 'edits', 'patch'}
+KEYS = {'id', 'class', 'file', 'description', 'expect', 'control', 'edits', 'patch'}
 EDIT_KEYS = {'find', 'replace', 'count'}
 # The push address of origin in a copy: nothing a proof runs there can push to this repository.
 NO_PUSH = 'no-push://proof-lab'
@@ -162,8 +167,9 @@ def read_edit(raw, what):
 
 
 def read_defect(path):
-    """The definition of one defect file, checked: id (the file's name), class, file, description, expect, and its
-    edits or its patch. Refused when the file is not a valid definition."""
+    """The definition of one defect file, checked: id (the file's name), class, file, description, expect, control
+    (optional, true or false: false when left out), and its edits or its patch. Refused when the file is not a valid
+    definition."""
     name = os.path.basename(path)
     try:
         with open(path, encoding='utf-8') as handle:
@@ -182,7 +188,10 @@ def read_defect(path):
         raise Refused(f'{name}: file must be a path inside the repository')
     if ('edits' in raw) == ('patch' in raw):
         raise Refused(f'{name}: give edits or patch, one of them')
+    if not isinstance(raw.get('control', False), bool):
+        raise Refused(f'{name}: control must be true or false')
     defect = {key: raw[key] for key in ('id', 'class', 'file', 'description', 'expect')}
+    defect['control'] = raw.get('control', False)
     defect['edits'], defect['patch'] = [], None
     if 'patch' in raw:
         patch = raw['patch']
@@ -387,6 +396,14 @@ def judge(defect, status):
     return 'missed' if status == 0 else 'caught'
 
 
+def not_caught(defects, records):
+    """The ids of the defects --expect-caught requires that a run did not catch: each defect that is not a control
+    and whose record is missed, timeout or absent (a clean copy that failed with --clean-first runs no defect), in the
+    order of the defects."""
+    results = {record['id']: record['result'] for record in records}
+    return [defect['id'] for defect in defects if not defect['control'] and results.get(defect['id']) != 'caught']
+
+
 def prove(job, args, run_folder, running):
     """Runs the proof of one job (a copy and its defect, None for the clean copy) and returns its record."""
     defect, copy = job
@@ -437,6 +454,8 @@ def cmd_list(args):
     for defect in defects:
         print(f'{defect["id"]}: {defect["description"]}')
         print(f'    expected to catch it: {defect["expect"]}')
+        if defect['control']:
+            print('    control: --expect-caught does not require it')
     if not args.check:
         return EXIT_OK
     for defect in defects:
@@ -602,13 +621,22 @@ def cmd_run(args):
         'wall_seconds': round(time.monotonic() - started, 1),
         'clean': records[0],
         'defects': records[1:],
+        'expect_caught': bool(args.expect_caught),
+        'not_caught': not_caught(defects, records[1:]) if args.expect_caught else [],
     }
     record_run(args.out, name, entry)
     report(name, entry, args.verbose)
+    if args.expect_caught:
+        controls = [defect['id'] for defect in defects if defect['control']]
+        if entry['not_caught']:
+            print(f'NOT CAUGHT, expected caught: {", ".join(entry["not_caught"])}')
+        else:
+            spared = f' (the control(s) {", ".join(controls)} not required)' if controls else ''
+            print(f'expected caught: every defect that is not a control{spared}')
     kept = f'; copies kept in {shown(run_folder)}' if args.keep else ''
     print(f'json: {shown(args.out)}; logs: {shown(run_folder)}{kept}')
     timed_out = any(record['result'] == 'timeout' for record in records)
-    return EXIT_OK if entry['valid'] and not timed_out else EXIT_FAILED
+    return EXIT_OK if entry['valid'] and not timed_out and not entry['not_caught'] else EXIT_FAILED
 
 
 def cmd_compare(args):
@@ -684,7 +712,7 @@ def parse(argv):
     run.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     run.add_argument('--out', default=RESULTS)
     run.add_argument('--tail', type=int, default=DEFAULT_TAIL)
-    for flag in ('--dirty', '--defect-alone', '--clean-first', '--keep', '--verbose'):
+    for flag in ('--dirty', '--defect-alone', '--clean-first', '--expect-caught', '--keep', '--verbose'):
         run.add_argument(flag, action='store_true')
     compare = commands.add_parser('compare', add_help=False)
     compare.add_argument('json', nargs='?', default=RESULTS)
