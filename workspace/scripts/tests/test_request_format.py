@@ -1,4 +1,5 @@
-"""Unit tests of scripts/request-format.py, in-process, on a throwaway data root with invented requests (billing-api)."""
+"""Unit tests of scripts/request-format.py, in-process, on a throwaway data root with invented requests
+(billing-api)."""
 
 import contextlib
 import importlib.util

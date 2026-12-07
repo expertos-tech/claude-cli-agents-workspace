@@ -180,8 +180,10 @@ def main(argv=None):
         bad = sum(1 for gaps in report.values() if gaps)
         print(f'summary: {len(report)} requests, {len(report) - bad} in the format, {bad} to convert')
         if bad:
-            print('next: convert each in a work branch by rules/request-writing.md "Request format" and "Index"'
-                  ' (the file, then index set <name> steps=... type=...), then run this again')
+            print(
+                'next: convert each in a work branch by rules/request-writing.md "Request format" and "Index"'
+                ' (the file, then index set <name> steps=... type=...), then run this again'
+            )
     return 1 if any(report.values()) else 0
 
 
