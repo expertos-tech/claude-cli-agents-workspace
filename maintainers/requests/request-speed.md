@@ -16,7 +16,10 @@ requests `test-the-difference.md` and `fast-suites.md`, which do not run.
 A request takes far longer than its work asks for. Measured over 22 days: verification is 91% of the time spent in
 commands, `check.sh` runs about 3.2 times per merge and grew from 18 seconds to over 7 minutes, 301 runs repeated a
 proof with nothing changed since the last one, and every subagent starts with about 10 thousand tokens of rules it
-does not read. This request is an investigation: each stage tests one hypothesis, measures it against that baseline
+does not read. The growth of `check.sh` has a known cause: the six commits of the git flow took
+`tests/test-caw-work.sh` from 2150 to 3134 lines and 74 scenarios, its promotion, fix and way-down calls from 2 to
+92, each scenario building real repositories with a remote and hooks (3 to 62 seconds each, one after the other),
+and a merge that touches none of it still runs them all. This request is an investigation: each stage tests one hypothesis, measures it against that baseline
 and ends with a decision of the owner, and what the owner decides is fixed in this same branch. The target is a
 session as close as possible to a simple one, request by request, keeping the autonomy and the deterministic
 validations already reached.
@@ -91,7 +94,7 @@ validations already reached.
 | --- | --- | --- | --- |
 | The instruments: the baseline, the measurement scripts, the planted defects, the reference request, the execution record as a prototype | developer | high | every later decision rests on them |
 | Skipping what passed: `check.sh` per suite, a merge with a documentation commit after it | developer | high | a wrong skip hides a break |
-| The duration of `check.sh`: why it grew, selection by what changed, one scenario instead of a whole suite | developer | medium | clear scope, measured |
+| The duration of `check.sh`: selection by what changed at a merge into `developer`, as the promotion already does; one scenario instead of a whole suite; the scenarios of a suite in parallel, once none shares state with another | developer | medium | clear scope, measured |
 | "Still works": the load of the whole repository and the dry run of sample scripts, against the planted defects | developer, qa to prove | high | defines the proof of every stage |
 | The merge: reviewer effort on past merges, what qa and the return review found, what is written before the run | developer | high | the gate of what enters `developer` |
 | The subagents: the self-contained brief, the rules per task, the hard rules by hook, progress through the record | architect, developer | high | changes agents and hooks |
