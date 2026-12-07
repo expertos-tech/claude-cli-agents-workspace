@@ -1,7 +1,7 @@
 """Says where the time of a request session goes, from the Claude Code transcripts of a workspace.
 
-Reads the transcripts of the sessions opened at the workspace root and in its work clones (tmp/work/<work>/<repo>),
-the main thread and the subagents of each (<session>/subagents/), and prints, per session and in total: the active
+Reads the transcripts of the sessions opened at the workspace root and in its work clones (.work/clones/<work>/<repo>,
+tmp/work/<work>/<repo> before it), the main thread and the subagents of each (<session>/subagents/), and prints, per session and in total: the active
 time (the span less the waiting for the person), the time of the main model, the waiting for subagents, the time and
 the runs of the proofs (tests, lint, the gate), the full suites inside and outside a merge, the runs repeated with no
 edit since the last one, and the subagents (type, model, effort, duration, proof runs).
@@ -223,7 +223,7 @@ PYTHON_TEST = re.compile(r'test_\w+\.py')
 SLASH = re.compile(r'<command-name>(/[\w:-]+)</command-name>')
 SLASH_ARGS = re.compile(r'<command-args>\s*([^\s<]*)')
 TASK = re.compile(r'<task-id>(\w+)</task-id>')
-WORK = re.compile(r'tmp/work/(\d{4}-\d\d-\d\d-[\w-]+)')
+WORK = re.compile(r'(?:\.work/clones|tmp/work)/(\d{4}-\d\d-\d\d-[\w-]+)')
 DATE = re.compile(r'^\d{4}-\d\d-\d\d(?:T\d\d:\d\d)?$')
 HELP_EPILOG = """examples:
   python3 -I -B scripts/performance/request-time.py                  the last 12 request sessions of this workspace
@@ -928,15 +928,16 @@ def started_in(folder):
 
 def transcript_folders(root):
     """Returns [(label, folder)] of the transcripts of a workspace: its root ('.') and each work clone, named by its
-    path from the root (tmp/work/<work>/<repo>)."""
+    path from the root (.work/clones/<work>/<repo>, or tmp/work/<work>/<repo> in the transcripts kept from before)."""
     base = os.environ.get('CLAUDE_CONFIG_DIR') or os.path.join(os.path.expanduser('~'), '.claude')
     real = os.path.realpath(root)
     name = re.sub(r'[^A-Za-z0-9]', '-', real)
     found = [('.', os.path.join(base, 'projects', name))]
-    for folder in sorted(glob.glob(glob.escape(found[0][1]) + '-tmp-work-*')):
-        parts = os.path.relpath(started_in(folder) or real, real).split(os.sep)
-        if len(parts) == 4 and parts[:2] == ['tmp', 'work']:
-            found.append(('/'.join(parts), folder))
+    for pattern in ('--work-clones-*', '-tmp-work-*'):
+        for folder in sorted(glob.glob(glob.escape(found[0][1]) + pattern)):
+            parts = os.path.relpath(started_in(folder) or real, real).split(os.sep)
+            if len(parts) == 4 and parts[:2] in (['.work', 'clones'], ['tmp', 'work']):
+                found.append(('/'.join(parts), folder))
     return [(label, folder) for label, folder in found if os.path.isdir(folder)]
 
 

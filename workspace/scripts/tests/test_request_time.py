@@ -459,6 +459,9 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(named([typed(0, '/request', 'secret-prompt')] + work), 'tax-report')
         self.assertEqual(named([typed(0, '/merge', 'x.md')] + work), 'tax-report')
         self.assertEqual(named([typed(0, '/request')], 'tmp/work/2026-11-11-ledger/billing-api'), 'ledger')
+        self.assertEqual(named([typed(0, '/request')], '.work/clones/2026-12-07-ledger/billing-api'), 'ledger')
+        moved = [assistant(5, [bash('w', 'ls .work/clones/2026-12-07-tax-report/billing-api')]), result(6, ['w'])]
+        self.assertEqual(named([typed(0, '/request', 'secret-prompt')] + moved), 'tax-report')
         self.assertEqual(named([typed(0, '/request')]), '?')
 
     def test_the_report_holds_only_aggregates(self):

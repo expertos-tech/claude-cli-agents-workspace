@@ -406,7 +406,7 @@ As metas da parte 1 são conferidas pela parte 2. As dos pacotes candidatos vale
   instalação de teste para os hooks. O merge dela já roda pela regra nova.
 - `test-the-difference` e `fast-suites` continuam absorvidos. `merge-queue` e `final-review` também mudam
   `/caw-merge`: rodam depois da parte 1, um de cada vez, na ordem de `maintainers/requests/README.md`.
-- `custom/my-tests/`, se a parte 2 o mantiver, espera `work-folder` e `index-json` na `developer`.
+- `custom/my-tests/`, se a parte 2 o mantiver, espera `index-json` na `developer` (`work-folder` já está lá).
 
 ## Decisões
 

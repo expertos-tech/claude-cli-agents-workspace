@@ -8,7 +8,7 @@ This prompt is a development environment; our only concern is the security of th
 
 **State:** ready. **Design:** `maintainers/plans/maintenance-speed.md`, "Parte 1" (saved in Portuguese). **Source:**
 the owner, 2026-12-07, as a fix, not an improvement. **Where it runs:** the work clone of the branch `perf/request-speed`
-(`tmp/work/2026-12-06-request-speed/claude-cli-agents-workspace`), the branch of the `request-speed` investigation
+(`.work/clones/2026-12-06-request-speed/claude-cli-agents-workspace`), the branch of the `request-speed` investigation
 that wrote it, by its path and before it is on `developer`, before every other pending request; it changes the
 maintenance (`CLAUDE.md`, `.claude/`, `tests/`) and the product (`workspace/`). The branch enters `developer` in one
 `/caw-merge` at the end, with the investigation, its plan and both requests. Part 2, `maintenance-speed-part-2.md`, starts only after this one is on `developer`: it
@@ -124,7 +124,7 @@ a promotion and a fix with their deterministic validations, and turns the byteco
   faster; what `/merge`, `/promote` and `/bugfix` run for a project of an installed workspace; the product's suites
   leaving `workspace/`; subagents, effort, the review and the gaps of the root guard.
 - Deleting an existing test.
-- The move of `tmp/work/` to `.work/`, which is the request `work-folder`: here only `.work/cache/` is created.
+- The rest of `.work/`, already built by the request `work-folder`: here only `.work/cache/` is created.
 
 ## 11. Steps and effort
 
@@ -143,9 +143,6 @@ The subagents of each step run with the step's effort, passed in the call.
 
 - Open: how the merge of this request is judged. Decided: by the rule it builds, not by today's full proof one last
   time (plan D-14). Reason: its stages call the proofs of every area they change.
-- Open: `.work/` before `work-folder` is on `developer`. Decided: this request creates only `.work/cache/`, its
-  ignore line and its place among the writable folders of an installation; whoever merges second brings the other
-  in. Reason: both are in progress.
 - Open: what a project's `/merge`, `/promote` and `/bugfix` run in the product. Decided: unchanged here. Reason: it
   changes the projects of whoever uses the workspace, and the problem fixed now is this repository's.
 - Open: the effort of the steps on the gate, the flow and the hooks. Decided: high, by today's rule. Reason: a

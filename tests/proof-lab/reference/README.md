@@ -37,7 +37,7 @@ the two `run.json`.
    the pilot mode (`auto`); then runs the start hooks by hand to check they ask nothing.
 4. Checks that the only remote of the copy is the bare repository, for fetch and for push.
 5. Runs `claude -p "/caw-request status-no-fetch.md"` in the copy.
-6. Finds the work clone the session opened under the copy's `tmp/work/` and checks its only remote too.
+6. Finds the work clone the session opened under the copy's `.work/clones/` and checks its only remote too.
 7. Runs `claude -p "/caw-merge"` in the same session (`--resume`).
 8. Reads the outcome from the bare repository, writes the record and deletes the lab (`--keep` keeps it; a run that
    failed keeps it too).
@@ -63,7 +63,7 @@ its own share. A comparison holds only between two runs whose `outcome.merged` i
 - **The lab is outside the repository.** A copy under `tmp/` of this repository or of a work clone is not the
   arrangement under test: the `claudeMdExcludes` of `.claude/settings.json` exclude its own `CLAUDE.md` and rules, and
   the session reads the `CLAUDE.md` of the folders above it. From a Claude Code session the root's git facade also
-  refuses a `developer` branch anywhere under `tmp/work/`. The runner refuses a lab under a folder with a `CLAUDE.md`.
+  refuses a `developer` branch anywhere under `.work/clones/`. The runner refuses a lab under a folder with a `CLAUDE.md`.
 - **No prompt, and no owner.** The sessions run with `--permission-mode bypassPermissions`. An `ask` rule still
   prompts in that mode (the push of `developer` by `/caw-merge`): `approve.py` answers it, and the record lists each
   prompt answered. One instruction is added to the system prompt: nobody answers, so wherever the procedure would

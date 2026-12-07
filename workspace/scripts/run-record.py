@@ -58,11 +58,11 @@ Exit codes: run: the command's own (127 the command was not found, 126 it could 
 signal N); a record that cannot be read or written never changes it and never stops the command: it runs, with one
 line on stderr. Otherwise 0 ok; 1 failed (the identity or the record cannot be read or written, or is not of the
 shape above; last: no finished record of the step); 2 usage error.
-Example: python3 -I -B scripts/run-record.py init --root . --clone tmp/work/2026-12-02-billing/billing-api \\
+Example: python3 -I -B scripts/run-record.py init --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --base developer
-         python3 -I -B scripts/run-record.py run --root . --clone tmp/work/2026-12-02-billing/billing-api \\
+         python3 -I -B scripts/run-record.py run --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --script bash --step unit -- bash scripts/test.sh --unit
-         python3 -I -B scripts/run-record.py last --root . --clone tmp/work/2026-12-02-billing/billing-api --step unit
+         python3 -I -B scripts/run-record.py last --root . --clone .work/clones/2026-12-02-billing/billing-api --step unit
 """
 
 import argparse

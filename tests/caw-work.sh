@@ -96,7 +96,7 @@ Commands:
         workspace/scripts/run-record.py run): its output and its exit code as they are, its output also in
         .work/logs/<id>/<first word>/<nnn>-<step>.log at this root and its step (command, start, end, exit code, the
         commit and the session it ran on) in .work/logs/<id>/request-steps.json; python3 -I -B
-        workspace/scripts/run-record.py show --root . --clone tmp/work/<work>/claude-cli-agents-workspace lists them.
+        workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace lists them.
         A record that cannot be written never stops the command.
         In a promotion clone, a command of the plan of its proof ("proof: run in the clone:" of promote --open), word
         for word: its pass is recorded in the clone's check ledger (workspace/scripts/check-ledger.sh, git-ignored

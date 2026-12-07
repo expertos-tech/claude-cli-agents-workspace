@@ -27,7 +27,7 @@ of this repository, and records its time and cost in tmp/proof-lab/ref-<timestam
      .claude/pilot-mode.local.md); then the start hooks are run by hand to check they ask nothing;
   4. the only remote of the copy is the bare repository, or nothing runs;
   5. claude -p "/caw-request status-no-fetch.md" with the copy as the current folder;
-  6. the work clone the session opened, found under the copy's tmp/work/: exactly one, its only remote checked too;
+  6. the work clone the session opened, found under the copy's .work/clones/: exactly one, its only remote checked too;
   7. claude -p "/caw-merge" in the same session (--resume);
   8. the outcome read from the bare repository, the record run.json, then the lab deleted (the record stays).
 Each session runs with no permission prompt: --permission-mode, and the prompts that mode still shows (an ask rule of
@@ -734,25 +734,25 @@ request_rc=$?
 show_reply request
 
 step "The work clone the session opened, and its only remote"
-show ls -d "$copy/tmp/work/"'*'"/$clone_name"
+show ls -d "$copy/.work/clones/"'*'"/$clone_name"
 work_clone=""
 if [ "$dry" -eq 0 ]; then
   found=0
-  for entry in "$copy"/tmp/work/*/"$clone_name"; do
+  for entry in "$copy"/.work/clones/*/"$clone_name"; do
     [ -e "$entry/.git" ] || continue
     found=$((found + 1))
     work_clone="$entry"
   done
   [ "$found" -eq 1 ] || {
     meta developer_after "$(git --git-dir="$bare" rev-parse refs/heads/developer)"
-    finish "the request opened $found work clone(s) under tmp/work/ (claude exit code $request_rc): no merge" 1
+    finish "the request opened $found work clone(s) under .work/clones/ (claude exit code $request_rc): no merge" 1
   }
   only_remote_is_lab "$work_clone"
   meta work_clone "${work_clone#"$copy"/}"
   meta work_branch "$(git -C "$work_clone" rev-parse --abbrev-ref HEAD)"
   [ "$request_rc" -eq 0 ] || finish "the request ended with claude exit code $request_rc (124: out of time): no merge" 1
 else
-  work_clone="$copy/tmp/work/<work>/$clone_name"
+  work_clone="$copy/.work/clones/<work>/$clone_name"
   note "exactly one, with the bare repository as its only remote, or the run stops here"
 fi
 
