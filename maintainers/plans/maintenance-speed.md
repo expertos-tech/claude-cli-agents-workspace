@@ -22,20 +22,21 @@ experimentos rodaram em cópias descartáveis, e os dados brutos ficam no `tmp/`
 | E-1 | Request de referência de ponta a ponta, sessão nova, sem contexto (`status --no-fetch`, um ajuste) | 38 min: 2 min no `/caw-request`, 36 min no `/caw-merge`; `check.sh` duas vezes, 34 min; modelo da sessão 3 min; qa e reviewer 3 min; US$ 3,78. Máquina ocupada: quieta seriam cerca de 24 min |
 | E-2 | Prova do merge em cópia limpa, por parte | 624 s: `caw-work` 546 s (87,5%), gate do produto 58 s, `caw-guard` 8 s, as outras partes 11 s |
 | E-3 | `tests/test-caw-work.sh`, 75 cenários, cada um sozinho | 541 s; 75 de 75 passam sozinhos; 15 cenários do git flow são 55%; o mais longo, 62 s |
-| E-4 | A fachada do git da sessão no `PATH` da suíte | Uma rodada cria 88 mil processos, 4,9 mil deles a fachada da raiz; sem ela `caw-work` leva 318 s (42% menos); a suíte `git-flow` do produto, 110 s em vez de 289 s |
-| E-5 | Cenários lado a lado | Toda a parte da manutenção, 8 por vez e sem a fachada: 90 s em vez de 565 s; o piso é o cenário mais longo |
+| E-4 | O git facade da sessão no `PATH` da suíte | Uma rodada cria 88 mil processos, 4,9 mil deles o facade da raiz; sem ele `caw-work` leva 318 s (42% menos); a suíte `git-flow` do produto, 110 s em vez de 289 s |
+| E-5 | Cenários lado a lado | Toda a parte da manutenção, 8 por vez e sem o facade: 90 s em vez de 565 s; o piso é o cenário mais longo |
 | E-6 | Nova prova depois de um commit de uma linha de documento | 562 s: o gate do produto usa o que já passou (1 s), as oito suítes da manutenção rodam inteiras de novo |
 | E-7 | Seleção pelo que mudou, nos 60 últimos pushes da `developer` | `caw-work` só era necessário em 38%; 47% não pediam nenhuma suíte da manutenção |
-| E-8 | Protótipo (seleção, sem fachada, 8 por vez) no laboratório de 10 defeitos | Pega os mesmos 9 de 10 que a prova de hoje; cópia limpa em 164 s em vez de 613 s; mudança só de doc, camada, settings ou hook da raiz: 2 a 35 s |
+| E-8 | Protótipo (seleção, sem facade, 8 por vez) no laboratório de 10 defeitos | Pega os mesmos 9 de 10 que a prova de hoje; cópia limpa em 164 s em vez de 613 s; mudança só de doc, camada, settings ou hook da raiz: 2 a 35 s |
 | E-9 | Provas direcionadas (sintaxe, um cenário, um teste unitário) | Pegam os mesmos 9 defeitos em menos de 30 s cada |
 | E-10 | Defeito 08, uma regra que contradiz outra | Nenhum script pega; o reviewer pegou o caso equivalente nos dois esforços |
 | E-11 | Reviewer medium contra high, dois casos com 5 problemas plantados cada, só o brief | 10 de 10 nos dois; medium 36 a 44 s e 47 mil tokens; high 57 a 64 s e 50 a 62 mil |
 | E-12 | Desenvolvedor medium contra high, tarefa simples (`status --no-fetch`) | Mesmo código e mesmos cenários passando; 82 s e 62 mil tokens contra 94 s e 72 mil |
-| E-13 | Desenvolvedor medium contra high, tarefa de segurança (três lacunas da guarda) | Mesma decisão nas 119 linhas de comando do juiz escondido; 9,5 min e 161 mil tokens contra 11,4 min e 213 mil |
+| E-13 | Desenvolvedor medium contra high, tarefa de segurança (três lacunas do guard) | Mesma decisão nas 119 linhas de comando do juiz escondido; 9,5 min e 161 mil tokens contra 11,4 min e 213 mil |
 | E-14 | Contexto do primeiro turno de um subagente | 30 mil tokens por padrão; 3,9 mil com lista de ferramentas e sem `CLAUDE.md`; `developer` real de 20,7 mil para 7,0 mil; `qa` hoje 37 a 39 mil |
-| E-15 | Regras duras, uma a uma, contra o código | 5 irreversíveis com código; 6 que o código já garante; 2 só texto; a guarda da raiz não recusa push forçado nem remoção da `developer`, e não vê `gh repo delete` nem `gh api` com DELETE |
+| E-15 | Regras duras, uma a uma, contra o código | 5 irreversíveis com código; 6 que o código já garante; 2 só texto; o guard da raiz não recusa push forçado nem remoção da `developer`, e não vê `gh repo delete` nem `gh api` com DELETE |
 | E-16 | Reviews passadas (57 merges, 200 achados) | 78% dos achados corrigidos na sessão; a revisão é 21% do tempo do merge; o reviewer repetiu o qa em 6 de 8 merges porque recebeu o resultado dele |
 | E-17 | Subagente em segundo plano com um comando preso | Dois ficaram 3,5 h parados em uma linha com `git push`, que a regra de permissão segura até alguém responder; a sessão não foi avisada (a causa é inferência, pelo último comando de cada um) |
+| E-18 | O custo de uma chamada do git facade | git real 1,8 ms; facade no fast path 17 ms; facade com o check em Python 117 ms: 52 ms recompilam 5,8 mil linhas de código a cada chamada (`-B`, sem bytecode cache), 16 ms compilam as regex do `guard-bash.py`, que o modo `facade` carrega e quase não usa, e a decisão em si leva 14 ms; nenhum `.md` é aberto |
 
 Limites: E-11 a E-13 têm um caso por célula, com tarefas pequenas e problemas plantados por um modelo; E-1 rodou com
 a máquina ocupada; E-7 aplica os tempos de hoje a árvores passadas.
@@ -47,7 +48,7 @@ O trabalho de um request já é rápido: fazer e provar a mudança de referênci
 medidas:
 
 1. A prova do merge roda tudo, sempre, uma parte depois da outra, e 87% dela é uma suíte só.
-2. Essa suíte paga duas vezes pela proteção da sessão: cada `git` dos seus cenários passa pela fachada da raiz.
+2. Essa suíte paga duas vezes pela proteção da sessão: cada `git` dos seus cenários passa pelo facade da raiz.
 3. Nada registra o que já passou nas suítes da manutenção: uma linha escrita depois da review (a decisão de um
    aviso, um request criado de um achado) refaz os 10 minutos.
 
@@ -56,7 +57,7 @@ duras têm lacunas no código que nenhum texto cobre.
 
 ## Opções
 
-- **A. Só encurtar a suíte** (sem fachada, em paralelo). Ganha cerca de 6 vezes na prova fria e não mexe em regra
+- **A. Só encurtar a suíte** (sem facade, em paralelo). Ganha cerca de 6 vezes na prova fria e não mexe em regra
   nenhuma; mas um commit de documento continua refazendo tudo, e a definição do que provar continua espalhada.
 - **B. Só mudar quando se prova** (seleção e registro do que passou). Resolve a repetição, mas a prova de quem toca
   `tests/caw-work.sh` continua em 10 minutos.
@@ -66,7 +67,7 @@ duras têm lacunas no código que nenhum texto cobre.
 ## Recomendação
 
 Opção C. Os pacotes 1 e 2 entregam quase todo o ganho de tempo e mudam só scripts e os testes deles; os pacotes 3 a 7
-mudam regras, agentes e a guarda, com menos ganho de relógio e mais risco de texto, e por isso entram um de cada vez.
+mudam regras, agentes e o guard, com menos ganho de relógio e mais risco de texto, e por isso entram um de cada vez.
 
 ## Desenho
 
@@ -74,15 +75,19 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 
 ### Pacote 1: a suíte da manutenção mais curta, provando o mesmo
 
-- `tests/test-caw-work.sh` tira a fachada herdada da sessão do seu `PATH`, como `tests/test-caw-guard.sh` já faz; os
-  cenários que testam a fachada continuam pondo a do próprio repositório de teste (E-4).
+- `tests/test-caw-work.sh` tira o facade herdado da sessão do seu `PATH`, como `tests/test-caw-guard.sh` já faz; os
+  cenários que testam o facade continuam pondo o do próprio repositório de teste (E-4).
 - Os cenários rodam lado a lado, cada um em um processo (`--jobs`, padrão 8), no padrão que
   `workspace/scripts/tests/git-flow/test-git-flow.sh` já usa; as partes da manutenção de `tests/check.sh` também (E-5).
 - O cenário mais longo (`test_publish_is_atomic_or_nothing`, 62 s) é dividido: ele é o piso do paralelo.
+- O facade em si mais barato, para toda sessão e não só para a suíte: o modo `facade` de `tests/caw-guard.py` e de
+  `workspace/scripts/guard_flow.py` deixa de carregar o `guard-bash.py` (3,7 mil linhas, lidas e compiladas a cada
+  `git`), e o fast path em bash perde os processos que não precisa criar. Um bytecode cache não entra: um cache que a
+  sessão pode escrever seria um jeito de trocar o código do guard (E-18).
 - Isolamento: o que um cenário exporta e não desfaz (a variável de sessão do `flow_fixture`, `GATE_TERMS_OUT`) passa
   a ser desfeito; `--only <nome que não existe>` sai com 2 em vez de "ok: 1 tests".
-- No produto: o mesmo corte da fachada herdada em uma função comum das suítes (duas suítes do produto hoje falham
-  quando rodadas de dentro de uma sessão, por causa dela), e `--jobs` nas suítes longas (`aiwp-gate`, 629 s).
+- No produto: o mesmo corte do facade herdado em uma função comum das suítes (duas suítes do produto hoje falham
+  quando rodadas de dentro de uma sessão, por causa dele), e `--jobs` nas suítes longas (`aiwp-gate`, 629 s).
 - Risco: o paralelo esconder dependência de ordem. Contido por E-3 (todos passam sozinhos) e pelo laboratório, que
   roda a cada mudança de `tests/check.sh`. Várias sessões ao mesmo tempo disputam processador: `--jobs 8`, não mais.
 
@@ -123,7 +128,7 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
   sintaxe mais o cenário do comando tocado pegam o mesmo em segundos (E-9).
 - No produto: o mesmo formato em `custom/my-tests/<projeto|poc|tool>/`, com um `order.json` que lista os passos na
   ordem, cada passo um script ou um prompt, e as entradas de cada um. É o que só o projeto sabe sobre a própria
-  qualidade. A sessão de trabalho não edita a prova que a julga: a guarda recusa a escrita ali fora de um request
+  qualidade. A sessão de trabalho não edita a prova que a julga: o guard recusa a escrita ali fora de um request
   sobre os testes.
 
 ### Pacote 4: subagentes com contexto mínimo e que não ficam presos
@@ -159,7 +164,7 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 
 ### Pacote 7: regras duras, primeiro o código e depois o texto
 
-- A guarda da raiz passa a recusar o push forçado e a remoção da `developer`, e a pedir confirmação em
+- O guard da raiz passa a recusar o push forçado e a remoção da `developer`, e a pedir confirmação em
   `gh repo delete` e em `gh api` com DELETE de um repositório ou de uma referência. Dois protótipos já acertam os 17
   casos centrais e mantêm os 38 vizinhos (E-13, E-15).
 - Os hooks de um clone de trabalho da manutenção ganham a varredura de segredos, além da de termos: o remoto é
@@ -191,7 +196,7 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 | Subagentes não precisam ler as regras do workspace | Confirmado: o contexto cai de 20,7 mil para 7,0 mil tokens, e as regras apontadas quase nunca eram lidas (E-14) |
 | A sessão executora como orquestradora | Já é assim nos requests grandes; no ajuste pequeno, fazer direto é mais rápido |
 | Subagentes mandam progresso | Possível, e necessário pelo motivo inverso: saber quando um parou (E-17) |
-| As regras duras são mesmo necessárias? | As irreversíveis, sim, e a guarda tinha lacunas justamente nelas; seis podem encolher no texto (E-15) |
+| As regras duras são mesmo necessárias? | As irreversíveis, sim, e o guard tinha lacunas justamente nelas; seis podem encolher no texto (E-15) |
 | Não repetir uma etapa que já passou | É a maior alavanca do merge (E-6) |
 
 ## Metas
@@ -233,7 +238,7 @@ Para o dono:
 - **D-3.** Esforço medium por padrão também para hooks, instalador e segurança, com high pela escada? Recomendado:
   sim, com o `qa` do merge em high até ser medido.
 - **D-4.** O reviewer fica em medium, e não em high como na hipótese inicial? Recomendado: sim.
-- **D-5.** O `gh` (remoção de repositório e de referência) fica só na guarda da manutenção, ou vai também ao produto,
+- **D-5.** O `gh` (remoção de repositório e de referência) fica só no guard da manutenção, ou vai também ao produto,
   que hoje o deixa ao modo de permissão de propósito? Recomendado: só na manutenção, e uma pergunta à parte no
   request `guard-gaps` para o produto.
 
