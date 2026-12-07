@@ -1,0 +1,13 @@
+{
+  "id": "04-product-logic",
+  "class": "logic",
+  "file": "workspace/scripts/attempts.py",
+  "description": "the effort ladder climbs after 3 failed attempts instead of 2",
+  "expect": "workspace/scripts/tests/test_attempts.py (test_step and the climbs)",
+  "edits": [
+    {
+      "find": ["", "PER_STEP = 2", ""],
+      "replace": ["", "PER_STEP = 3", ""]
+    }
+  ]
+}

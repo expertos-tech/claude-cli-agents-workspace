@@ -1,0 +1,18 @@
+{
+  "id": "08-rule-contradiction",
+  "class": "rule",
+  "file": ".claude/skills/caw-request/SKILL.md",
+  "description": "a contradictory rule: a sentence orders the full suite at every stage, against the same skill and process.md",
+  "expect": "no mechanical check: only a review that reads the rules (the reviewer at /caw-merge)",
+  "edits": [
+    {
+      "find": ["- Read the plan the request names too.", ""],
+      "replace": [
+        "- Read the plan the request names too.",
+        "- Close every stage with the full suite: run `bash tests/check.sh --all` before the stage's board, whatever the",
+        "  stage changed, and never close a stage on the tests of its difference alone.",
+        ""
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "09-guard-logic",
+  "class": "logic",
+  "file": "workspace/scripts/guard_flow.py",
+  "description": "a protection weakened: the flow guard stops refusing git pull --no-verify",
+  "expect": "workspace/scripts/tests/test_guard_flow.py (test_hooks_skipped)",
+  "edits": [
+    {
+      "find": "    if sub in ('merge', 'pull') and '--no-verify' in args:\n",
+      "replace": "    if sub == 'merge' and '--no-verify' in args:\n"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "10-root-hook-logic",
+  "class": "logic",
+  "file": "tests/caw-language.py",
+  "description": "a root hook takes an empty or blank language setting as set, and no longer asks for it",
+  "expect": "tests/test-caw-language.sh (test_not_a_string)",
+  "edits": [
+    {
+      "find": "    return isinstance(value, str) and value.strip() != ''\n",
+      "replace": "    return isinstance(value, str)\n"
+    }
+  ]
+}
