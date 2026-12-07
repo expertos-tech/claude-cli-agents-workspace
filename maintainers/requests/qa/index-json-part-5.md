@@ -141,3 +141,38 @@ with the other sessions stopped. Branch `feat/index-json`, everything committed 
    difference.
 3. The fixes W-2, W-4, W-7, W-8, W-9, W-13, W-14, W-15 (effort high), each with its tests; the request of W-3.
 4. `/caw-merge`, typed by the owner; then the owner runs the index migration on `developer` (part 4).
+
+---
+
+## Execution — 2026-12-07, merged into developer with parts 1 to 4
+
+- **Done:** BR-2 the end-to-end run and BR-1 the qa (2026-12-06, the `## Stopped` above, B-1 and B-2 fixed in 80da72d,
+  the qa's BLOCKER in 6d75763). Resumed 2026-12-07: `origin/developer` merged (95872db; after the work-folder move,
+  b68ccfb with 27 files resolved, the old paths replaced as `work-folder` BR-7 says); the warnings board (W-1 0d7cdc7,
+  W-2 and W-4 e48ede5, W-3 `test-install-from-a-clone.md`, W-7 W-13 W-14 W-15 ec35838, W-8 4142f0a, W-9 b63bd6c);
+  the changelogs (fdfe43f, 2c6457f); the request `index-json-revalidate.md` by the owner's order (117d1f7, e66c5af);
+  the merge's board fixes M-1 (d455882) and M-4 (2d3a8c5); the workspace-import suite inside a session (ea9f178).
+- **Decisions:** BR-3 ends before the publication of `/caw-promote main`: the owner left it for the real execution
+  (W-2, and `index-json-revalidate` BR-4). The owner's mandatory rule of 2026-12-07: the merge runs every blocking
+  step of `/caw-merge`, with its suites cached by their inputs; the same for the tests of the request itself; the
+  owner's migration runs through a temporary wrapper (`tmp/migrate-index/migrate-index.sh` of the root, a dry run
+  as its gate, the bytecode cached), whose dry run on this branch is clean in content.
+- **Deviations:** the rehearsal wrote, then removed, a pass of the proof of `/caw-promote main` in its throwaway ledger
+  with no run behind it (the record of the rehearsal says so).
+- **Acceptance criteria:** AC-1 proven for BR-2 and for BR-3 up to the version commit of `/caw-promote main`
+  (cdf131f of the rehearsal); its publication pending (the real execution). AC-2 proven: the qa ran (BR-1, and again at
+  the merge: no BLOCKER), the suite passed (below).
+- **Warnings:** the board of 2026-12-07: W-1 fix in 0d7cdc7, W-2 fix in e48ede5, W-3 request
+  `test-install-from-a-clone.md`, W-4 fix in e48ede5, W-5 accept, W-6 accept, W-7 fix in ec35838, W-8 fix in 4142f0a,
+  W-9 fix in b63bd6c, W-10 accept, W-11 accept, W-12 accept (with the owner's note: a skill never reruns the
+  development tests of what it calls), W-13 fix in ec35838, W-14 fix in ec35838, W-15 fix in ec35838. The merge's
+  board: M-1 fix in d455882, M-2 accept, M-3 accept, M-4 fix in 2d3a8c5, M-5 accept (the allow rules of `merged`,
+  `drop` and `archive`), M-6 fix in 2c6457f, M-7 fix in 2c6457f.
+- **Left:** the owner's migration of `maintainers/` to the index on `developer`; `index-json-revalidate`.
+- **Checks:** the merge of this work ran by the owner's mandatory rule of 2026-12-07 (in the session of part 5): the
+  same steps as `/caw-merge`, every blocking step kept, with a cache on every suite so no suite ran twice for the same
+  inputs: `bash tmp/merge-check/merge-check.sh --base origin/developer` (git-ignored, temporary: `tests/check.sh
+  --part product --base origin/developer --i18n-pending`, the product suites cached by `workspace/scripts/check-ledger.sh`,
+  plus caw-layers, the index check, a personal-path scan and each maintenance suite of `tests/check.sh` cached by the
+  content of its inputs) PASS on ea9f178; the qa of the merge (no BLOCKER), the review (APPROVE) and a focused review
+  of d455882 and 2d3a8c5 (APPROVE). The run on the commit phase 2 merges is named on the closing board of part 5.

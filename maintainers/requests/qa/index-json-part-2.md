@@ -91,3 +91,23 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: where the reason and `--by` of a drop go in the product, where `custom/` has one branch. Decided: a second
   commit of `custom/`, right after the transition commit. Reason: the transition commit stays a pure move.
 - Open: acceptance criteria. Decided: AC-1 to AC-7, derived from the BRs. Reason: the plan gives only the rules.
+
+---
+
+## Execution — 2026-12-07, merged into developer with parts 1, 3 to 5
+
+- **Done:** `/draft-prompt` and `/new-request` write through the index (b46cd1c); the session hooks and the import find
+  and create requests through it (4c9c862); `index progress`, `eligible`, `aiwp-cmds.sh drop` and `archive` (da01c76);
+  `/request`, `--status`, `--drop` and `/archive` on the index (30f51a2).
+- **Acceptance criteria:** AC-3, AC-5, AC-6, AC-7 and the script side of AC-1, AC-2, AC-4 proven by `test_index.py`,
+  `test-index.sh`, `test-aiwp-cmds.sh` (drop, archive), `test_session_title.py`, `test_session_rename.py`,
+  `test_workspace_import.py`; the skill behaviour of AC-1, AC-2 and the views of AC-4 by the end-to-end run of part 5
+  BR-2 only (not testable by a script).
+- **Warnings:** in part 5's boards: W-5, W-6, W-10 accept; W-7, W-9 fix; M-1 fix (d455882).
+- **Checks:** the merge of this work ran by the owner's mandatory rule of 2026-12-07 (in the session of part 5): the
+  same steps as `/caw-merge`, every blocking step kept, with a cache on every suite so no suite ran twice for the same
+  inputs: `bash tmp/merge-check/merge-check.sh --base origin/developer` (git-ignored, temporary: `tests/check.sh
+  --part product --base origin/developer --i18n-pending`, the product suites cached by `workspace/scripts/check-ledger.sh`,
+  plus caw-layers, the index check, a personal-path scan and each maintenance suite of `tests/check.sh` cached by the
+  content of its inputs) PASS on ea9f178; the qa of the merge (no BLOCKER), the review (APPROVE) and a focused review
+  of d455882 and 2d3a8c5 (APPROVE). The run on the commit phase 2 merges is named on the closing board of part 5.

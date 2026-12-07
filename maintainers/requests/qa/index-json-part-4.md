@@ -122,3 +122,23 @@ The owner's decisions on the warnings of steps 1 to 3. They win over BR-1, BR-2,
    pushed fast-forward, `index check` passing.
 4. The session closes this request, then asks every other active session to merge `origin/developer` into its work
    branch and reload the new rules.
+
+---
+
+## Execution — 2026-12-07, merged into developer with parts 1 to 3 and 5
+
+- **Done:** the maintenance moves its requests through the index: transition commits, merged, the promotions in their
+  version commit (c64d10a); by the owner's decisions at its board, `maintainers/` stays in the old layout in the branch
+  (af0fcd3) and the migration is the one-shot script `tests/caw-migrate-index.py` with its answers (4cc2f0b), which the
+  owner runs on `developer` after this merge (step4 above).
+- **Acceptance criteria:** AC-1 (as redecided) by `tests/test-caw-migrate-index.py` (15 OK) and the dry run (0 open
+  questions, 0 problems, check OK); AC-3, AC-4 by `tests/test-caw-work.sh`; AC-5, AC-6 by the rule texts
+  (`.claude/rules/git.md` "Remote", `.claude/rules/security.md`); AC-2 dropped by the board.
+- **Pending:** the migration itself, by the owner (step4).
+- **Checks:** the merge of this work ran by the owner's mandatory rule of 2026-12-07 (in the session of part 5): the
+  same steps as `/caw-merge`, every blocking step kept, with a cache on every suite so no suite ran twice for the same
+  inputs: `bash tmp/merge-check/merge-check.sh --base origin/developer` (git-ignored, temporary: `tests/check.sh
+  --part product --base origin/developer --i18n-pending`, the product suites cached by `workspace/scripts/check-ledger.sh`,
+  plus caw-layers, the index check, a personal-path scan and each maintenance suite of `tests/check.sh` cached by the
+  content of its inputs) PASS on ea9f178; the qa of the merge (no BLOCKER), the review (APPROVE) and a focused review
+  of d455882 and 2d3a8c5 (APPROVE). The run on the commit phase 2 merges is named on the closing board of part 5.

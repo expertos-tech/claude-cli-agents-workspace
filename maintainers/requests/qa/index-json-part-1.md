@@ -132,3 +132,24 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: `plans-and-requests-branch` and `merge-queue` (both change `/merge` and `/caw-merge`) before this work, as the
   plan assumed. Decided: not waited for; whichever merges second adapts to the other. Reason: the owner's exception
   of D-27.
+
+---
+
+## Execution — 2026-12-07, merged into developer with parts 2 to 5
+
+- **Done:** `workspace/scripts/index.py` with its schema, queries, moves, history and check (9d956ae); the merge driver
+  of `index.json`, refused without it (c728b0f). The clone of `feat/index-json` ran the five parts one after the other
+  (BR-2, D-27); the git flow reached `developer` before this merge (BR-3: the highlighted board shown, the owner said
+  to go on, `origin/developer` merged again).
+- **Acceptance criteria:** AC-1 to AC-7 proven by `workspace/scripts/tests/test_index.py` (Queries, Check, MergeDriver,
+  the interrupted moves), `workspace/scripts/tests/index/test-index.sh`, the gate's and the clone's driver tests and the
+  two wrappers' tests (the qa of the merge traced each one); `suggested` and `created` of `next` proven only together
+  (W-12 of part 5, accepted).
+- **Warnings:** its board: W-4 request `guard-merge-driver-config.md`; the rest in the branch's history.
+- **Checks:** the merge of this work ran by the owner's mandatory rule of 2026-12-07 (in the session of part 5): the
+  same steps as `/caw-merge`, every blocking step kept, with a cache on every suite so no suite ran twice for the same
+  inputs: `bash tmp/merge-check/merge-check.sh --base origin/developer` (git-ignored, temporary: `tests/check.sh
+  --part product --base origin/developer --i18n-pending`, the product suites cached by `workspace/scripts/check-ledger.sh`,
+  plus caw-layers, the index check, a personal-path scan and each maintenance suite of `tests/check.sh` cached by the
+  content of its inputs) PASS on ea9f178; the qa of the merge (no BLOCKER), the review (APPROVE) and a focused review
+  of d455882 and 2d3a8c5 (APPROVE). The run on the commit phase 2 merges is named on the closing board of part 5.

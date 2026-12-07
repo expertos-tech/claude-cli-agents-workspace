@@ -81,3 +81,22 @@ The subagents of each step run with the step's effort, passed in the call.
 - Open: the sha a merge records. Decided: the commit phase 1 judged. Reason: the merge's own commit cannot hold its
   own sha, and the judged commit is an ancestor of whatever the merge publishes.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan gives only the rules.
+
+---
+
+## Execution — 2026-12-07, merged into developer with parts 1, 2, 4 and 5
+
+- **Done:** `open --request`, `close` and the merge move requests through the index, shape-checked (6474985); the
+  promotions move theirs by compare and swap (5a4d921); a rerun pushes a transition commit an earlier run left
+  unpushed (86ab12f).
+- **Acceptance criteria:** AC-1 to AC-6 proven by `test-aiwp-cmds.sh`, `test-aiwp-gate.sh`, the git-flow groups
+  (`promote.sh`, `production.sh`, `bugfix.sh`), `test-index.sh` and `test_flow_promote.py` (the qa of the merge traced
+  each one).
+- **Warnings:** in part 5's boards: W-8 fix (4142f0a); M-2, M-3 accept; M-4 fix (2d3a8c5).
+- **Checks:** the merge of this work ran by the owner's mandatory rule of 2026-12-07 (in the session of part 5): the
+  same steps as `/caw-merge`, every blocking step kept, with a cache on every suite so no suite ran twice for the same
+  inputs: `bash tmp/merge-check/merge-check.sh --base origin/developer` (git-ignored, temporary: `tests/check.sh
+  --part product --base origin/developer --i18n-pending`, the product suites cached by `workspace/scripts/check-ledger.sh`,
+  plus caw-layers, the index check, a personal-path scan and each maintenance suite of `tests/check.sh` cached by the
+  content of its inputs) PASS on ea9f178; the qa of the merge (no BLOCKER), the review (APPROVE) and a focused review
+  of d455882 and 2d3a8c5 (APPROVE). The run on the commit phase 2 merges is named on the closing board of part 5.
