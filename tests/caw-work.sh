@@ -208,7 +208,8 @@ one atomic push.
   bugfix <work> --version
         In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
         under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
-        none yet: of the newest final section of CHANGELOG.md); the product's only when the fix changes workspace/ or
+        none yet: of the newest final section of CHANGELOG.md), the next patch number no tag of its series uses (a
+        qa candidate's included); the product's only when the fix changes workspace/ or
         install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the

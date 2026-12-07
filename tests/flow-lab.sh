@@ -62,18 +62,22 @@ Commands:
                       changelogs released as them); the version commit; refusals: no order, a sha the proof did not
                       judge, no recorded pass of the plan, a failing proof records nothing; the plan proved through
                       tests/caw-work.sh run; the publication (one push, both tags annotated on it, the closing
-                      check); refusal: the same publication again (the order spent).
+                      check); back to candidate-publish (the refs of the root, the remote and each clone, the caw.*
+                      config, .history/ with the orders and the check ledger, .work/merges/ and .work-branch-hash as
+                      marked), the same publication again (the same commit and tags); refusal: the same publication
+                      again (the order spent).
           second      a second change; the second candidate (v0.2.0-rc.2, vm0.2.0-rc.2, renamed in place); refusal: a
                       company term in what leaves; the publication.
           production  later work on developer with no changelog entry; refusals: promote qa with nothing to release,
                       promote main while its clone is open; promote main (v0.2.0, vm0.2.0, workspace/VERSION); refusal:
                       no recorded pass; the publication (the document proof among it); the cycle close down to
                       developer (a way-down clone, its merge, its publication).
-          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (a candidate, the plan of
-                      its proof: the check of a merge); refusals: tags other than those printed, no order, no
-                      recorded pass of its plan; the plan proved through tests/caw-work.sh run; the publication; its
-                      way down.
-          fix-main    a fix of main: bugfix --version (the patches); its proof as above; the publication; its ways down
+          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (the candidates
+                      v0.2.1-rc.1, vm0.2.1-rc.1: a patch of each series; the plan of its proof: the check of a
+                      merge); refusals: tags other than those printed, no order, no recorded pass of its plan; the
+                      plan proved through tests/caw-work.sh run; the publication; its way down.
+          fix-main    a fix of main: bugfix --version (the patches v0.2.2, vm0.2.2: 0.2.1 is a candidate of qa
+                      already); its proof as above; the publication; its ways down
                       main -> qa -> developer (a changelog conflict adapted as the session would: a union of both
                       sides; refused with no recorded pass of the plan of the adaptation, its validations, then
                       proved through tests/caw-work.sh run and published; a clean merge published with no proof).
@@ -762,6 +766,40 @@ publish_promotion() { # target branches...
     eq "$t annotated" tag "$(git -C "$RM" cat-file -t "refs/tags/$t")"
   done
 }
+# The state a point keeps, for a comparison: the HEAD and refs of the root, the remote and each clone, the caw.* config
+# of the root and each clone, and the files (content hashes) of each .history/, of the root's .work/merges/ and of a
+# clone's .work-branch-hash.
+lab_state() {
+  local c d
+  for d in "$LR" "$RM"; do
+    echo "== ${d#"$LAB"/}: $(head_of "$d") $(git -C "$d" rev-parse -q --verify HEAD || echo none)"
+    refs_of "$d"
+  done
+  git -C "$LR" config --get-regexp '^caw\.' || true
+  state_files "$LR/.history" "$LR/.work/merges"
+  while IFS= read -r c; do
+    echo "== $c: $(head_of "$LR/$c") $(git -C "$LR/$c" rev-parse -q --verify HEAD || echo none)"
+    refs_of "$LR/$c"
+    git -C "$LR/$c" config --get-regexp '^caw\.' || true
+    state_files "$LR/$c/.history" "$LR/$c/.work-branch-hash"
+  done < <(lab_clones)
+}
+state_files() { # path...
+  local p f
+  for p in "$@"; do
+    [ -e "$p" ] || continue
+    find "$p" -type f | LC_ALL=C sort | while IFS= read -r f; do
+      printf '%s %s\n' "$(git -C "$LR" hash-object --no-filters "$f")" "${f#"$LR"/}"
+    done
+  done
+}
+# What a publication left on the remote: the branches and every tag, each with its commit.
+remote_published() {
+  git -C "$RM" for-each-ref --format='%(refname)' refs/heads refs/tags | while IFS= read -r r; do
+    echo "$r $(remote_sha "$r")"
+  done
+}
+
 close_clone() { # work
   cw close "$1"
   rc_is 0 "close $1"
@@ -844,7 +882,7 @@ adapt_union() { # clone file
 }
 
 step_candidate() {
-  local C
+  local C before after published first
   cw promote main --open
   rc_is 1 "promote main with no candidate in qa is refused"
   has "qa holds no candidate"
@@ -873,7 +911,26 @@ step_candidate() {
   publication_refusals qa
   prove
   cmd_mark candidate-publish
+  before="$(lab_state)"
+  published="$PUBLISHED"
   publish_promotion qa developer qa
+  first="$(remote_published)"
+  # Back to the point before the publication: the lab as marked, then the same promotion published again.
+  LASTCMD="bash tests/flow-lab.sh back <work> candidate-publish"
+  OUT="$(SYNC_IN_BACK=1 cmd_back candidate-publish 2>&1)"
+  RC=$?
+  rc_is 0 "back to candidate-publish"
+  has "back: candidate-publish: the root, the remote and"
+  after="$(lab_state)"
+  if [ "$before" = "$after" ]; then
+    ok "back: refs, caw.* config, .history/ (orders, ledger), .work/merges/ and .work-branch-hash as marked"
+  else
+    OUT="$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+    fail "back to candidate-publish left the lab unlike the point (diff marked -> restored below)"
+  fi
+  PUBLISHED="$published"
+  publish_promotion qa developer qa
+  eq "published again after back: the same commit and tags" "$first" "$(remote_published)"
   cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
   rc_not 0 "the same publication again is refused"
   has "already ended"
@@ -1025,7 +1082,8 @@ step_fix_qa() {
   fix_commit "the qa fix, with its entries" 1
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
-  has "version: "
+  has "version: v0.2.1-rc.1, the product's"
+  has "version: vm0.2.1-rc.1, the maintenance's"
   case "$(git -C "$FC" config --get caw.tag)" in *-rc.*) ok "a fix of qa makes candidates" ;; *) fail "a fix of qa made no candidate" ;; esac
   publish_fix qa
   way_down "$FW" "fix done"
@@ -1040,9 +1098,9 @@ step_fix_main() {
   fix_commit "the main fix" 1
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
-  has "version: v0.2.1, the product's"
-  has "version: vm0.2.1, the maintenance's"
-  eq "workspace/VERSION" 0.2.1 "$(cat "$FC/workspace/VERSION")"
+  has "version: v0.2.2, the product's"
+  has "version: vm0.2.2, the maintenance's"
+  eq "workspace/VERSION" 0.2.2 "$(cat "$FC/workspace/VERSION")"
   publish_fix main
   way_down "$FW" "fix done"
   git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer

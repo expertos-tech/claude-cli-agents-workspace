@@ -106,7 +106,7 @@ production yet, `vX.Y.Z`.
 ## /caw-bugfix
 
 `/caw-bugfix qa` fixes the candidate in homologation (the next `rc.N`); `/caw-bugfix main` fixes production (the
-patch `X.Y.(Z+1)`). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
+patch `X.Y.(Z+1)`, or the next patch number no tag of its series uses, a `qa` candidate's included). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
 the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or

@@ -328,6 +328,28 @@ next_candidate() {
   printf '%s\n' "$out" | awk '$1 == "candidate" { print $2; exit }'
 }
 
+# The root CHANGELOG.md of a clone without the records product_entry writes: the maintenance's own entries.
+own_entries() {
+  local record='^- Product v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)? (published in qa|released): '
+  grep -Ev "${record}see \[workspace/CHANGELOG\.md\]" "$1/CHANGELOG.md"
+}
+
+# The maintenance's next candidate from its own entries: a record of a publication of the product (product_entry), the
+# one about to be written or one of the cycle in QA, is no change of the maintenance and never raises its version (as
+# ### Product it would count as a minor). With no entry of its own under Unreleased, the record of <ptag> is what it
+# releases, counted under <category>: Fixed in a fix (a patch, or the next rc of the cycle in QA), Product in a
+# promotion. maintenance_candidate <clone> <ptag|""> <category>: prints the tag, or the reason and fails.
+maintenance_candidate() {
+  local clone="$1" ptag="$2" category="$3" out
+  if out="$(own_entries "$clone" | next_candidate "$clone" "$MAINTENANCE_SERIES" - 2>&1)"; then
+    printf '%s\n' "$out"
+    return 0
+  fi
+  [ -n "$ptag" ] || { printf '%s\n' "$out"; return 1; }
+  own_entries "$clone" | flow_version entry --category "$category" --text "$(product_entry "$ptag")" - 2>/dev/null |
+    next_candidate "$clone" "$MAINTENANCE_SERIES" - 2>&1
+}
+
 # promote qa|main --open: the clone of a promotion, on a detached HEAD at what it promotes, with the version files
 # prepared; promote qa|main <work>: its publication.
 cmd_promote() {
@@ -393,11 +415,14 @@ promote_open() {
     if [ -n "$ptag" ]; then
       flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
         flow_abandon "$clone" "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
+    fi
+    # The maintenance's candidate from its own entries, before the record of the product's candidate is written.
+    mtag="$(maintenance_candidate "$clone" "$ptag" Product)" ||
+      flow_abandon "$clone" "nothing to promote: CHANGELOG.md has nothing to release ($mtag)"
+    if [ -n "$ptag" ]; then
       flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
         flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
     fi
-    mtag="$(next_candidate "$clone" "$MAINTENANCE_SERIES" "$clone/CHANGELOG.md" 2>&1)" ||
-      flow_abandon "$clone" "nothing to promote: CHANGELOG.md has nothing to release ($mtag)"
     flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
       flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
   else
@@ -741,10 +766,12 @@ cmd_bugfix() {
 }
 
 # The patch tag of the newest final version of a series main holds: patch_tag <clone> <v|vm>; for a series with no
-# final tag on main yet, the patch of the newest final section of its changelog (the maintenance's CHANGELOG.md
-# continues its numbering, A-1 of git-flow part 2). Prints nothing when there is none.
+# final tag on main yet, of the newest final section of its changelog (the maintenance's CHANGELOG.md continues its
+# numbering, A-1 of git-flow part 2). A final never takes a number a tag of its series already holds (a candidate of
+# qa, with other content): the next patch number of X.Y no tag of the series uses, final or candidate (the clone's
+# tags, fetched). Prints nothing when there is none.
 patch_tag() {
-  local clone="$1" series="$2" last version
+  local clone="$1" series="$2" last version patch
   last="$(series_tag "$clone" refs/remotes/origin/main "$series" final)"
   if [ -n "$last" ]; then
     version="${last#"$series"}"
@@ -753,7 +780,11 @@ patch_tag() {
       python3 -I -c 'import json, sys; print(next((s["version"] for s in json.load(sys.stdin) if s["kind"] == "final"), ""))')"
   fi
   [ -n "${version:-}" ] || return 0
-  echo "$series${version%.*}.$((${version##*.} + 1))"
+  patch=$((${version##*.} + 1))
+  while [ -n "$(git -C "$clone" tag --list "$series${version%.*}.$patch" "$series${version%.*}.$patch-rc.*")" ]; do
+    patch=$((patch + 1))
+  done
+  echo "$series${version%.*}.$patch"
 }
 
 # Prepares the version of a fix (see usage): qa, the next candidates of its cycle; main, the patches of the last
@@ -776,10 +807,13 @@ bugfix_version() {
         die 1 "no product version for the fix: $ptag (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
       flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
         die 1 "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
-      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" || die 1 "CHANGELOG.md could not record $ptag"
     fi
-    mtag="$(next_candidate "$clone" "$MAINTENANCE_SERIES" "$clone/CHANGELOG.md" 2>&1)" ||
+    # The maintenance's candidate from its own entries, before the record of the product's candidate is written: a fix
+    # is a patch (or the next rc of the cycle in QA); a fix of the product alone counts its record as a fix.
+    mtag="$(maintenance_candidate "$clone" "$ptag" Fixed)" ||
       die 1 "no version for the fix: $mtag (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
+    [ -z "$ptag" ] || flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
+      die 1 "CHANGELOG.md could not record $ptag"
     flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
       die 1 "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
   else
