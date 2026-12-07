@@ -154,7 +154,17 @@ Merged into `developer` by `/caw-merge` on 2026-12-06, from `feat/session-rename
 - AC-6: proven by the unit tests of the printed line and the held note (no "next prompt" or "next message") and by
   the skill texts.
 
+### Warnings
+
+- Merge board (review and qa), the owner's decisions: W-1 fix in 76d07d5 (`/request`: the trigger right after the
+  rename, before the board); W-2 fix in 76d07d5 (`/rename-workspace`: the trigger's report gets no answer); W-3 fix in
+  76d07d5 (the held-note test checks "model haiku, effort low" together).
+- With W-3 the owner asked for the session names of the plans and requests branches (`plan-`, `new-rq-`) as a new
+  request, to run after this one is on `developer`: `maintainers/requests/session-names-plans.md` (`ready`), added in
+  this merge.
+
 ### Checks
 
 - The stage: `test_session_rename.py` 17 OK, `test_session_title.py` 62 OK, `test-caw-session-name.py` 10 OK,
   `validate.sh --only python` and `--only markdown` PASS.
+- After the fixes: `test_session_title.py` 62 OK.

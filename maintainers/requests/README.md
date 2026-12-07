@@ -74,6 +74,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
+| — | `session-names-plans.md` | pending | After `session-rename-now` is on `developer`: `plan-<words>` for `/draft-prompt`, `new-rq-<words>` for `/new-request`, recorded at the first save with the rename trigger, and their closed forms at the `/merge` of that clone, product and `caw-`; source: the owner, 2026-12-06 (effort high) |
 
 ### Ready: findings of the reviews
 

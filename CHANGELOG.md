@@ -309,6 +309,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+- The request `maintainers/requests/session-names-plans.md`: session names `plan-<words>` for `/draft-prompt` and
+  `new-rq-<words>` for `/new-request` (and their `caw-` layers), closed at the merge of their clone; it runs after
+  `session-rename-now`.
 - The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
   the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
   and `maintainers/plans/session-names.md` notes the lifted exclusion.
