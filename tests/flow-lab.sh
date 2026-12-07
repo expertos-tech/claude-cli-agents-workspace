@@ -13,6 +13,7 @@ set -uo pipefail
 usage() {
   cat <<'USAGE'
 Usage: bash tests/flow-lab.sh <command> <work> [args] [--help]
+       bash tests/flow-lab.sh rehearse [options]      (inside a work clone: its own <work>)
 
 The flow lab of a work: .work/clones/<work>/agent-flow-lab/ of the main root (the root whose .work/clones/<work> holds
 the calling clone; run inside a work clone, <work> must be that clone's own work), one folder holding:
@@ -49,10 +50,12 @@ Commands:
         cleaned (git clean -ffdx; the root keeps .work/); a clone or work folder made after the mark removed, a
         clone deleted since recreated (git init, then fetched from the root). Then it checks the refs against the
         point and that every work tree is clean, and lays the code over (below). Prints one line per repository.
-  rehearse <work> [--from <step>] [--expect-no-suites] [--verbose]
+  rehearse [<work>] [--from <step>] [--allow-suites] [--verbose]
         The chain of the git flow once, in order, in the lab (opened when missing; an existing lab goes back to
-        "opened" first, or to <step> with --from, and runs from there in the same repository). A point is marked
-        before each step (its name) and before each publication (<step>-publish). The steps:
+        "opened" first, or to <step> with --from, and runs from there in the same repository). With no <work>, the
+        work of the clone it runs in (.work/clones/<work>/<repo>: the proof of tests/proofs.json, run from the clone);
+        outside a work clone, a usage error. A point is marked before each step (its name) and before each
+        publication (<step>-publish). The steps:
           candidate   refusals: promote main with no candidate in qa, promote qa with qa equal to developer; a change
                       of the product and the maintenance (workspace/, tests/, both changelogs) merged into developer;
                       refusal: something pending at the root; promote qa --open (v0.2.0-rc.1, vm0.2.0-rc.1, the
@@ -66,17 +69,24 @@ Commands:
                       promote main while its clone is open; promote main (v0.2.0, vm0.2.0, workspace/VERSION); refusal:
                       no recorded pass; the publication (the document proof among it); the cycle close down to
                       developer (a way-down clone, its merge, its publication).
-          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (a candidate); refusals:
-                      tags other than those printed, no order; the publication; its way down.
-          fix-main    a fix of main: bugfix --version (the patches); the publication; its ways down main -> qa ->
-                      developer (a changelog conflict adapted as the session would: a union of both sides).
-        Each heavy command a plan or a way down names (a suite: tests/check.sh but --part product --floor, a
-        tests/test-*.sh, a test installation: tests/test-install.sh) is reported per step; the plans are proved
-        through the stubs, and a way down's named proof is run as the session would, in its clone.
+          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (a candidate, the plan of
+                      its proof: the check of a merge); refusals: tags other than those printed, no order, no
+                      recorded pass of its plan; the plan proved through tests/caw-work.sh run; the publication; its
+                      way down.
+          fix-main    a fix of main: bugfix --version (the patches); its proof as above; the publication; its ways down
+                      main -> qa -> developer (a changelog conflict adapted as the session would: a union of both
+                      sides; refused with no recorded pass of the plan of the adaptation, its validations, then
+                      proved through tests/caw-work.sh run and published; a clean merge published with no proof).
+        Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
+        --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
+        the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
+        maintenance-speed part 1) it also checks that the plan of each promotion, fix and adapted way down names no
+        suite and no test installation, that no way down names one, and that no stub of a suite or of the test
+        installation is called in any step (proof.log).
         A failing check prints the step, the command, its exit code and its output, and exits 1: fix the script, then
         rehearse --from <step> goes back to that point and runs again from there, with the fixed code.
-        --expect-no-suites  also checks that the plan of each promotion names no suite and no test installation
-                            (AC-5) and that no suite runs in a way down, nor is named there (AC-6).
+        --allow-suites      leaves those checks out (the heavy commands are still reported); --expect-no-suites,
+                            their switch before they were the default, is still accepted.
         --verbose           every check, not only the steps.
   status <work>
         The points marked, then one line per repository: the root, the remote, the work clone, and any other clone.
@@ -98,7 +108,7 @@ Exit codes: 0 ok; 1 a failed check, a refusal of this script, a step that failed
 Examples:
   bash tests/flow-lab.sh rehearse 2026-12-06-request-speed
   bash tests/flow-lab.sh rehearse 2026-12-06-request-speed --from production
-  bash tests/flow-lab.sh rehearse 2026-12-06-request-speed --expect-no-suites
+  bash tests/flow-lab.sh rehearse                                     # inside the work clone of that work
   bash tests/flow-lab.sh mark 2026-12-06-request-speed before-publish
   bash tests/flow-lab.sh back 2026-12-06-request-speed candidate-publish
   bash tests/flow-lab.sh flow 2026-12-06-request-speed -- promote qa 2026-12-07-promote-qa <sha>
@@ -149,7 +159,7 @@ LAB=""
 LR=""
 RM=""
 VERBOSE=0
-EXPECT=0
+EXPECT=1
 STEP=""
 OUT=""
 RC=0
@@ -263,19 +273,34 @@ hasnt() { case "$OUT" in *"$1"*) fail "the output holds [$1]" ;; *) ok "does not
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1: expected [$2], got [$3]"; fi; }
 absent() { if [ ! -e "$1" ]; then ok "nothing left: ${1#"$LAB"/}"; else fail "left behind: ${1#"$LAB"/}"; fi; }
 
-# 0 when a command runs a suite or a test installation: tests/test-install.sh; tests/check.sh but --part product
-# --floor (the gate's checks alone); any tests/test-*.sh, a scripts/tests/ suite or check-workspace.sh.
+# 0 when a command runs a suite or a test installation: tests/test-install.sh; tests/check.sh but its validations
+# (--validations), the check of the recorded proofs of a merge (--merge: a suite there only when a proof of an area
+# the difference touches is missing, which the lab's stubs never are), --list and --part product --floor (the gate's
+# checks alone); any tests/test-*.sh, a scripts/tests/ suite or check-workspace.sh.
 is_suite() {
   local c=" $1 "
   case "$c" in
     *tests/test-install.sh*) return 0 ;;
     *tests/check.sh*)
+      case "$c" in *" --validations "* | *" --merge "* | *" --list "*) return 1 ;; esac
       case "$c" in *" --part product "*) case "$c" in *" --floor "*) return 1 ;; esac ;; esac
       return 0
       ;;
     *tests/test-* | *scripts/tests/* | *check-workspace.sh*) return 0 ;;
   esac
   return 1
+}
+
+# The calls of a stub of the lab (proof.log) that ran a suite or a test installation (is_suite), counted.
+suite_calls() {
+  local n=0 when name args
+  if [ -f "$LAB/proof.log" ]; then
+    while IFS=$'\t' read -r when name args; do
+      [ -n "$when" ] || continue
+      if is_suite "$name $args"; then n=$((n + 1)); fi
+    done <"$LAB/proof.log"
+  fi
+  echo "$n"
 }
 
 # The heavy commands a text names (a plan, a way down's next line), one per line.
@@ -542,14 +567,16 @@ STUB
   done
   sha="$(git -C "$SELF" rev-parse --short=12 HEAD 2>/dev/null || echo none)"
   branch="$(git -C "$SELF" rev-parse --abbrev-ref HEAD 2>/dev/null || echo none)"
-  { git init -q -b developer "$LR" && git -C "$LR" add -A -f &&
-    git -C "$LR" commit -q -m "chore: the flow lab, the tree of $branch at $sha"; } ||
+  if ! { git init -q -b developer "$LR" && git -C "$LR" add -A -f &&
+    git -C "$LR" commit -q -m "chore: the flow lab, the tree of $branch at $sha"; }; then
     die 1 "could not make the first commit of the lab"
+  fi
   git -C "$LR" tag -a v0.1.0 -m v0.1.0 || die 1 "could not tag v0.1.0"
-  { git init -q --bare -b developer "$RM" && git -C "$LR" remote add origin "$RM" &&
+  if ! { git init -q --bare -b developer "$RM" && git -C "$LR" remote add origin "$RM" &&
     git -C "$LR" push -q origin developer:developer developer:qa developer:main v0.1.0 &&
-    git -C "$LR" fetch -q origin && git -C "$LR" branch -q -u origin/developer developer; } ||
+    git -C "$LR" fetch -q origin && git -C "$LR" branch -q -u origin/developer developer; }; then
     die 1 "could not make the remote of the lab"
+  fi
   if ! docker version >/dev/null 2>&1; then
     mkdir -p "$LAB/bin"
     printf '#!/usr/bin/env bash\n# The flow lab stand-in of docker: Docker was not reachable when the lab opened.\ncase "${1:-}" in version) echo 0.0.0-flow-lab ;; esac\nexit 0\n' >"$LAB/bin/docker"
@@ -646,7 +673,8 @@ note_heavy() { # where text
   done < <(named_heavy "$2")
 }
 
-# promote <target> --open, checked; sets PW (the work) and PC (the clone) and PLAN (caw.proof).
+# promote <target> --open, checked; sets PW (the work) and PC (the clone) and PLAN (caw.proof). With EXPECT (the
+# default), its plan names no suite and no test installation (AC-5).
 PW=""
 PC=""
 PLAN=""
@@ -714,7 +742,7 @@ publication_refusals() { # target kind-of-order
     rc_not 0 "a failing proof fails"
     has "nothing recorded"
   else
-    ok "the plan is empty: no recorded pass to refuse (AC-5 asks for one)"
+    fail "AC-5: the plan of promote $target is empty: no recorded pass to refuse"
   fi
 }
 # The publication, checked: both tags annotated on the commit, the branches moved.
@@ -740,11 +768,12 @@ close_clone() { # work
   absent "$LR/.work/clones/$1"
 }
 
-# The way down of a work, step by step until it ends; a merge the session would prove is proved as it says, a changelog
-# conflict adapted (a union of both sides), each heavy command it names reported.
+# The way down of a work, step by step until it ends: a clean merge published with no proof, a changelog conflict
+# adapted (a union of both sides), then refused until the plan of its proof is recorded, which runs as the session
+# would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
 way_down() { # work ending
-  local work="$1" ending="$2" n=0 before dwork cmd words f files
-  before="$(proof_count)"
+  local work="$1" ending="$2" n=0 before dwork plan cmd words f files lower
+  before="$(suite_calls)"
   while [ "$n" -lt 8 ]; do
     n=$((n + 1))
     cw down "$work"
@@ -757,14 +786,30 @@ way_down() { # work ending
       0:*"$ending"*) ok "down $work: $ending"; break ;;
       0:*"merged: "*)
         ok "down $work: a way-down clone, merged ($dwork)"
-        if [ "$EXPECT" -eq 0 ]; then
-          while IFS= read -r cmd; do
-            [ -n "$cmd" ] || continue
-            read -ra words <<<"$cmd"
-            cw run "$dwork" -- "${words[@]}"
-            rc_is 0 "the way down proved as it says: $cmd"
-          done < <(named_heavy "$(printf '%s\n' "$OUT" | grep '^next: ')")
+        has "a clean merge carries commits already proven, no proof"
+        ;;
+      1:*"no recorded passing proof"*)
+        dwork="$(printf '%s\n' "$OUT" | sed -n 's#^  bash tests/caw-work\.sh run \([^ ]*\) -- .*#\1#p' | head -n 1)"
+        [ -n "$dwork" ] || fail "an adapted way down refused with no run to make named"
+        lower="${dwork##*-to-}"
+        ok "down $work: the adapted way down into $lower is refused with no recorded pass of its plan"
+        eq "no proof: $lower unchanged" "$(git -C "$LR/.work/clones/$dwork/$CLONE" rev-parse "refs/remotes/origin/$lower")" \
+          "$(remote_sha "refs/heads/$lower")"
+        plan="$(git -C "$LR/.work/clones/$dwork/$CLONE" config --get caw.proof || true)"
+        [ -n "$plan" ] || fail "the adapted way down recorded no plan of its proof"
+        case "$plan" in "bash tests/check.sh --validations --base origin/$lower --i18n-pending"*) ok "its plan: the validations first" ;;
+          *) fail "the plan of the adapted way down does not start with its validations: $plan" ;; esac
+        note_heavy "the plan of the way down into $lower" "$plan"
+        if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
+          fail "AC-6: the plan of the adapted way down names a suite: $plan"
         fi
+        while IFS= read -r cmd; do
+          [ -n "$cmd" ] || continue
+          read -ra words <<<"$cmd"
+          cw run "$dwork" -- "${words[@]}"
+          rc_is 0 "the adapted way down proved by its plan: $cmd"
+          has "recorded for its publication"
+        done <<<"${plan//; /$'\n'}"
         ;;
       1:*"conflict: "*)
         files="$(printf '%s\n' "$OUT" | sed -n 's/^conflict: //p' | tail -n 1)"
@@ -782,7 +827,7 @@ way_down() { # work ending
   done
   [ "$n" -lt 8 ] || fail "down $work did not end in 8 runs"
   if [ "$EXPECT" -eq 1 ]; then
-    eq "AC-6: no suite ran in the way down of $work" "$before" "$(proof_count)"
+    eq "AC-6: no suite ran in the way down of $work" "$before" "$(suite_calls)"
   fi
 }
 # Adapts a conflicted changelog of a clone as the session would: both sides kept, the lower branch's first.
@@ -933,6 +978,7 @@ publish_fix() { # dest
   rc_not 0 "refused with no order of the owner"
   has "/caw-bugfix"
   write_order bugfix "$1"
+  prove_fix "$1" "$sha"
   cmd_mark "$STEP-publish"
   cw bugfix "$FW" "${tags[@]}"
   rc_is 0 "bugfix publishes $tag"
@@ -941,6 +987,33 @@ publish_fix() { # dest
   eq "$1 on the remote" "$sha" "$(remote_sha "refs/heads/$1")"
   for t in $tag; do eq "$t on the commit" "$sha" "$(remote_sha "refs/tags/$t")"; done
   eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
+}
+
+# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge,
+# never a suite; the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
+prove_fix() { # dest sha
+  local plan cmd words before tags
+  plan="$(git -C "$FC" config --get caw.proof || true)"
+  [ -n "$plan" ] || fail "bugfix --version recorded no plan of the proof"
+  note_heavy "the plan of the fix of $1" "$plan"
+  if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
+    fail "the plan of the fix of $1 names a suite or a test installation: $plan"
+  fi
+  case "$plan" in "bash tests/check.sh --merge --base origin/$1"*) ok "the plan of the fix: the check of a merge into $1" ;;
+    *) fail "the plan of the fix of $1 is not the check of a merge: $plan" ;; esac
+  before="$(remote_sha "refs/heads/$1")"
+  read -ra tags <<<"$(git -C "$FC" config --get caw.tag)"
+  cw bugfix "$FW" "${tags[@]}"
+  rc_is 1 "refused with no recorded pass of the plan of the fix"
+  has "no recorded passing proof of ${2:0:12}"
+  eq "no proof: $1 unchanged" "$before" "$(remote_sha "refs/heads/$1")"
+  while IFS= read -r cmd; do
+    [ -n "$cmd" ] || continue
+    read -ra words <<<"$cmd"
+    cw run "$FW" -- "${words[@]}"
+    rc_is 0 "the fix proved: $cmd"
+    has "recorded for its publication"
+  done <<<"${plan//; /$'\n'}"
 }
 
 step_fix_qa() {
@@ -982,11 +1055,12 @@ step_fix_main() {
 }
 
 cmd_rehearse() {
-  local from="" s run=0 t0 t1 calls h
+  local from="" s run=0 t0 t1 calls suites h
   while [ $# -gt 0 ]; do
     case "$1" in
       --from) [ $# -ge 2 ] || die 2 "--from needs a step: ${STEPS[*]}"; from="$2"; shift 2 ;;
       --expect-no-suites) EXPECT=1; shift ;;
+      --allow-suites) EXPECT=0; shift ;;
       --verbose) VERBOSE=1; shift ;;
       *) die 2 "unknown option of rehearse: $1" ;;
     esac
@@ -1005,16 +1079,20 @@ cmd_rehearse() {
     cmd_back "${from:-opened}"
   fi
   sync_code
-  log "rehearse ${from:+--from $from }$([ "$EXPECT" -eq 0 ] || echo --expect-no-suites) at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  log "rehearse ${from:+--from $from }$([ "$EXPECT" -eq 1 ] || echo --allow-suites) at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
   for s in "${STEPS[@]}"; do
     [ "$run" -eq 1 ] || [ -z "$from" ] || [ "$s" = "$from" ] || continue
     run=1
     STEP="$s"
     t1="$SECONDS"
     calls="$(proof_count)"
+    suites="$(suite_calls)"
     PUBLISHED=""
     cmd_mark "$s"
     "step_${s//-/_}"
+    if [ "$EXPECT" -eq 1 ]; then
+      eq "AC-5, AC-6: no suite and no test installation ran in the step $s" "$suites" "$(suite_calls)"
+    fi
     echo "step $s: passed ($((SECONDS - t1)) s, $(($(proof_count) - calls)) call(s) of a stub; published ${PUBLISHED:-nothing})"
   done
   STEP=""
@@ -1023,7 +1101,7 @@ cmd_rehearse() {
   else
     for h in "${HEAVY[@]}"; do echo "heavy: $h"; done
   fi
-  echo "rehearsal: passed, $CHECKS checks in $((SECONDS - t0)) s$([ "$EXPECT" -eq 0 ] || echo ', no suite (--expect-no-suites)')"
+  echo "rehearsal: passed, $CHECKS checks in $((SECONDS - t0)) s$([ "$EXPECT" -eq 0 ] || echo ', no suite and no test installation ran')"
 }
 
 # --- Main ------------------------------------------------------------------------------------------------------------
@@ -1037,6 +1115,11 @@ case "$COMMAND" in
   *) echo "error: unknown command: $COMMAND" >&2; usage >&2; exit 2 ;;
 esac
 case "${1:-}" in --help | -h) usage; exit 0 ;; esac
+# rehearse with no <work> (the form of tests/proofs.json, run from a work clone): the work of this clone.
+if [ "$COMMAND" = rehearse ] && { [ $# -eq 0 ] || [ "${1#--}" != "$1" ]; }; then
+  [ -n "$OWN_WORK" ] || die 2 "usage: bash tests/flow-lab.sh rehearse <work> [options] (with no <work>, only inside a work clone .work/clones/<work>/<repo>)"
+  set -- "$OWN_WORK" "$@"
+fi
 [ $# -ge 1 ] || die 2 "usage: bash tests/flow-lab.sh $COMMAND <work> ..."
 WORK="$1"
 shift

@@ -98,10 +98,11 @@ Commands:
         commit and the session it ran on) in .work/logs/<id>/request-steps.json; python3 -I -B
         workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace lists them.
         A record that cannot be written never stops the command.
-        In a promotion clone, a command of the plan of its proof ("proof: run in the clone:" of promote --open), word
-        for word: its pass is recorded in the clone's check ledger (workspace/scripts/check-ledger.sh, git-ignored
-        .history/check-ledger) for HEAD, when nothing was left uncommitted before and after and HEAD did not move;
-        "proof: <command>: passed on <sha>, recorded for its publication".
+        In a clone of the flow, a command of the plan of its proof ("proof: run in the clone:" of promote --open,
+        bugfix --version or down), word for word: its pass is recorded in the clone's check ledger
+        (workspace/scripts/check-ledger.sh, git-ignored .history/check-ledger) for HEAD, when nothing was left
+        uncommitted before and after and HEAD did not move; "proof: <command>: passed on <sha>, recorded for its
+        publication".
   push <work>[/<clone>] [--accept-terms]
         Pushes the branch now, exactly as the hooks do (what an automatic push left behind): the terms scan of what
         leaves runs first, in this script, then git push (never forced) through the clone's pre-push hook, which
@@ -185,13 +186,13 @@ one atomic push.
         final already there, or main not inside it (code never homologated: the owner decides); the versions are its
         final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
         (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
-        plan of the proof ("proof:" lines: the product's suites only when it changed since qa, or since its last
-        final for main; the maintenance's only when its own files changed, its records and documents CHANGELOG.md,
-        maintainers/, i18n/, docs/ and README.md aside; with neither, a change of the documents the gate judges
-        (docs/, README.md, the README.md of maintainers/, i18n/) gets the gate's checks alone, no suite; "proof: run
-        in the clone: <commands>", recorded in the clone, git config caw.proof) and the path. The session completes
-        the version commit there, one commit "chore(release): <tags>", then runs each command of the plan through run
-        (above), which records its pass.
+        plan of the proof ("proof:" lines: whether the product and the maintenance changed, its records and documents
+        aside; then "proof: run in the clone: <command>", recorded in the clone, git config caw.proof: the
+        validations of what it promotes, never a suite or a test installation, since each area was proven by the
+        request that changed it: qa, bash tests/check.sh --validations --base origin/qa --i18n-pending; main,
+        strict, bash tests/check.sh --validations --base <last final tag of main>) and the path. The session
+        completes the version commit there, one commit "chore(release): <tags>", then runs the command of the plan
+        through run (above), which records its pass.
   promote qa|main <work> <sha>
         The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, it is <sha>,
         the commit the proof judged, and each command of the plan of its proof has a pass of <sha> recorded by run
@@ -209,9 +210,13 @@ one atomic push.
         under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
         none yet: of the newest final section of CHANGELOG.md); the product's only when the fix changes workspace/ or
         install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
-        "version:" line per series.
+        "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
+        clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
+        validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
+        never a suite because it exists. The session runs it through run on the version commit.
   bugfix <work> <tags>
-        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", pushed as it
+        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
+        of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
         permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
         remote. Then "next: ... down <work>".
@@ -221,9 +226,14 @@ one atomic push.
         upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
         fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
         pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
-        newer work below (the development version never goes back), git add, git commit. Clean (exit 0): the session
-        proves it. Then the same command publishes it (pushed as it is, holding the upper commit, the merge lock, the
-        lower branch inside it), the way-down branch leaves the remote, and the next step runs. Prints "fix done" or
+        newer work below (the development version never goes back), git add, git commit. Then the same command
+        publishes it (pushed as it is, holding the upper commit, the merge lock, the lower branch inside it), the
+        way-down branch leaves the remote, and the next step runs. No suite runs in a way down: a clean merge (exit
+        0) carries commits already proven and needs no proof; an adapted one (HEAD differs from what git merges by
+        itself, git merge-tree --write-tree) gets the plan "proof: run in the clone: bash tests/check.sh
+        --validations --base origin/<lower> --i18n-pending" plus the proofs of the areas of tests/proofs.json of the
+        files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
+        run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never

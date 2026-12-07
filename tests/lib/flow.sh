@@ -110,15 +110,11 @@ PRODUCT_SERIES=v
 MAINTENANCE_SERIES=vm
 # The product: a change there is a product change (its changelog, workspace/VERSION, a tag vX.Y.Z).
 PRODUCT_PATHS=(workspace install.sh)
-# The maintenance's own files, the inputs of its suites: everything else but its records and documents, which no suite
-# of the maintenance reads and the document proof judges at the production (the root CHANGELOG.md, which records every
-# publication of the product, maintainers/, the translations of i18n/, the root docs/ and README.md).
+# The maintenance's own files: everything else but its records and documents (the root CHANGELOG.md, which records
+# every publication of the product, maintainers/, the translations of i18n/, the root docs/ and README.md). Said in
+# the plan of a promotion, for the owner; it changes no command (maintenance-speed part 1, BR-7).
 MAINTENANCE_PATHS=(. ':(exclude)workspace' ':(exclude)install.sh' ':(exclude)CHANGELOG.md' ':(exclude)maintainers'
   ':(exclude)i18n' ':(exclude)docs' ':(exclude)README.md')
-# The maintenance's documents the gate's own checks judge (the translations of the product gate's i18n check, strict at
-# the production): the root docs/ and README.md, every README.md of maintainers/, and i18n/. Changed with no suite
-# due, the gate's checks run alone (--part product --floor: no suite).
-DOCUMENT_PATHS=(docs README.md ':(glob)maintainers/**/README.md' i18n)
 
 # The newest tag of a series that a ref holds: series_tag <repo> <ref> <v|vm> rc|final; nothing when none.
 series_tag() {
@@ -150,62 +146,108 @@ root_pending_refuse() {
   [ -z "$why" ] || die 1 "pending at the root: $why; settle it first (commit it through /caw-merge, or put it away); nothing was created"
 }
 
-# Prints the plan of the proof of a promotion (BR-3) or production (BR-4, BR-6 of git-flow part 2): the product is
-# proven only when workspace/ or install.sh changed since <product base>, the maintenance only when its own files
-# (MAINTENANCE_PATHS) changed since <maintenance base>; the root changelog of a product publication alone is a
-# document, proven by the document proof of the production. With neither, a change of the documents the gate judges
-# (DOCUMENT_PATHS) gets the gate's checks alone, no suite. Then the commands the session runs in the clone, recorded
-# in it (git config caw.proof, separated by "; ") for proof_run and proof_missing.
-# proof_plan <clone> qa|main <start> <product base> <maintenance base>; a base is a ref, or "" for none yet.
+# Prints the plan of the proof of a promotion (maintenance-speed part 1, BR-7): the deterministic validations of what
+# it promotes, never a suite or a test installation, since each area was proven by the request that changed it
+# (tests/proofs.json). qa: bash tests/check.sh --validations --base origin/qa --i18n-pending (the translations are
+# brought up to date in the promotion, reported as pending until the production); main: strict, --validations --base
+# <last final tag of main> (the maintenance's, else the product's, else origin/main), with no --i18n-pending, then the
+# document proof at the publication. Says first what changed of each project, for the owner: it changes no command.
+# The command is recorded in the clone (git config caw.proof, commands separated by "; ") for proof_run and
+# proof_missing. proof_plan <clone> qa|main <start> <product base> <maintenance base>; a base is a ref, or "".
 proof_plan() {
-  local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n p=0 m=0 d=0 since base cmd=""
+  local clone="$1" target="$2" start="$3" pbase="$4" mbase="$5" n since cmd
   n="$(changed_count "$clone" "$pbase" "$start" "${PRODUCT_PATHS[@]}")"
   since="since ${pbase:-the first commit}"
   [ "$target" = main ] || since="since qa"
   if [ "$n" -gt 0 ]; then
-    p=1
-    echo "proof: the product changed $since ($n commit(s) in workspace/, install.sh): its suites"
+    echo "proof: the product changed $since ($n commit(s) in workspace/, install.sh)"
   else
-    echo "proof: the product unchanged $since: none of its suites"
+    echo "proof: the product unchanged $since"
   fi
   n="$(changed_count "$clone" "$mbase" "$start" "${MAINTENANCE_PATHS[@]}")"
   since="since ${mbase:-the first commit}"
   [ "$target" = main ] || since="since qa"
   if [ "$n" -gt 0 ]; then
-    m=1
-    echo "proof: the maintenance changed $since ($n commit(s) outside workspace/, install.sh and its records and documents): its suites"
+    echo "proof: the maintenance changed $since ($n commit(s) outside workspace/, install.sh and its records and documents)"
   else
-    echo "proof: the maintenance unchanged $since (only its records and documents: CHANGELOG.md, maintainers/, i18n/, docs/, README.md): none of its suites"
-  fi
-  if [ "$p$m" = 00 ]; then
-    n="$(changed_count "$clone" "$mbase" "$start" "${DOCUMENT_PATHS[@]}")"
-    if [ "$n" -gt 0 ]; then
-      d=1
-      echo "proof: the documents the gate judges changed $since ($n commit(s) in docs/, README.md, the README.md of maintainers/, i18n/): the gate's checks, no suite"
-    fi
+    echo "proof: the maintenance unchanged $since (only its records and documents: CHANGELOG.md, maintainers/, i18n/, docs/, README.md)"
   fi
   if [ "$target" = qa ]; then
-    case "$p$m$d" in
-      11*) cmd="bash tests/check.sh --base origin/qa --i18n-pending" ;;
-      10*) cmd="bash tests/check.sh --part product --base origin/qa --i18n-pending" ;;
-      01*) cmd="bash tests/check.sh --part maintenance --base origin/qa --i18n-pending" ;;
-      001) cmd="bash tests/check.sh --part product --floor --base origin/qa --i18n-pending" ;;
-    esac
+    cmd="bash tests/check.sh --validations --base origin/qa --i18n-pending"
   else
-    base="${pbase:-origin/main}"
-    case "$p$m$d" in
-      11*) cmd="bash tests/check.sh --all --base $base; bash tests/test-install.sh" ;;
-      10*) cmd="bash tests/check.sh --part product --all --base $base; bash tests/test-install.sh" ;;
-      01*) cmd="bash tests/check.sh --part maintenance --all --base ${mbase:-origin/main}" ;;
-      001) cmd="bash tests/check.sh --part product --floor --all --base ${mbase:-origin/main}" ;;
-    esac
+    cmd="bash tests/check.sh --validations --base ${mbase:-${pbase:-origin/main}}"
   fi
   git -C "$clone" config caw.proof "$cmd"
-  echo "proof: run in the clone: ${cmd:-no suite}"
-  [ -z "$cmd" ] ||
-    echo "proof: each through bash tests/caw-work.sh run $(basename "$(dirname "$clone")") -- <command>, on the version commit with nothing uncommitted: it records the pass of that commit; the publication refuses without it"
+  echo "proof: no suite and no test installation: each area was proven by the request that changed it (tests/proofs.json); the validations of what it promotes"
+  echo "proof: run in the clone: $cmd"
+  echo "proof: each through bash tests/caw-work.sh run $(basename "$(dirname "$clone")") -- <command>, on the version commit with nothing uncommitted: it records the pass of that commit; the publication refuses without it"
   [ "$target" = qa ] ||
     echo "proof: the documents from main $(git -C "$clone" rev-parse --short=12 refs/remotes/origin/main), the root CHANGELOG.md among them: the publication proves them (workspace/scripts/flow-docs.py check)"
+}
+
+# The plan of the proof of a fix of <qa|main> (maintenance-speed part 1, BR-7): the check of a merge in its own clone,
+# the validations of the difference and the recorded proofs of each area the fix touches (bash tests/check.sh --help,
+# --merge), strict for main.
+fix_plan() { # dest
+  if [ "$1" = qa ]; then
+    echo "bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  else
+    echo "bash tests/check.sh --merge --base origin/main"
+  fi
+}
+
+# The files a way-down clone adapted: those where HEAD differs from what git merges by itself of <lower> and <up>
+# (git merge-tree --write-tree; a conflicted file holds its markers there, so it differs). One per line; nothing for a
+# clean merge. Fails when git cannot make that merge (git older than 2.38).
+down_adapted() { # clone, lower ref, upper sha
+  local tree
+  tree="$(git -C "$1" merge-tree --write-tree --no-messages "$2" "$3" 2>/dev/null | head -n 1)" || true
+  if [ -z "$tree" ] || ! git -C "$1" cat-file -e "$tree^{tree}" 2>/dev/null; then return 1; fi
+  git -C "$1" diff --name-only "$tree" HEAD --
+}
+
+# The plan of the proof of an adapted way down into <lower> (maintenance-speed part 1, BR-7): the validations of the
+# difference, then the proofs of the areas of tests/proofs.json the adapted <files> fall in (python3 -I -B
+# tests/proofs.py areas; a file in no area is named by the validations' proof-map). A proof's command is its words
+# joined by a space, as run compares it. Prints the commands separated by "; ", or fails, with the reason on stderr,
+# when the areas cannot be read.
+down_plan() { # clone, lower, files (one per line)
+  local clone="$1" lower="$2" files="$3" f proofs list=()
+  while IFS= read -r f; do
+    [ -z "$f" ] || list+=("$f")
+  done <<<"$files"
+  proofs="$(python3 -I -B "$root/tests/proofs.py" --root "$clone" list --json | python3 -I -c '
+import json, subprocess, sys
+data = json.load(sys.stdin)
+out = subprocess.run([sys.executable, "-I", "-B", sys.argv[1], "--root", sys.argv[2], "areas", *sys.argv[3:]],
+                     capture_output=True, text=True)
+names = set()
+for line in out.stdout.splitlines():
+    names.update(n.strip() for n in line.rpartition(": ")[2].split(","))
+seen = []
+for area in data["areas"]:
+    if area["name"] in names:
+        for proof in area["proofs"]:
+            command = " ".join(proof["command"])
+            if command not in seen:
+                seen.append(command)
+print("; ".join(seen))
+' "$root/tests/proofs.py" "$clone" ${list[@]+"${list[@]}"})" || {
+    echo "the areas of tests/proofs.json could not be read in the way-down clone" >&2
+    return 1
+  }
+  printf 'bash tests/check.sh --validations --base origin/%s --i18n-pending%s\n' "$lower" "${proofs:+; $proofs}"
+}
+
+# Refuses, with nothing moved, a publication of <sha> from <clone> with a command of its plan (caw.proof) not passed on
+# <sha>: names each run to make (bash tests/caw-work.sh run <work> -- <command>).
+proof_require() { # clone, work, sha, what moves
+  local missing
+  proof_ledger "$1"
+  missing="$(proof_missing "$1" "$3")"
+  [ -z "$missing" ] && return 0
+  printf '%s\n' "$missing" | sed "s#^#  bash tests/caw-work.sh run $2 -- #" >&2
+  die 1 "no recorded passing proof of ${3:0:12} for the command(s) of its plan above: run each, then this again; nothing moved${4:+ on $4}"
 }
 
 # The record of the proof of a promotion: the product's check ledger (workspace/scripts/check-ledger.sh), the one of
@@ -222,10 +264,11 @@ proof_key() { # sha, command
   printf 'caw-proof\n%s\n%s\n' "$1" "$2" | ledger_hash
 }
 
-# Succeeds when <command> is one of the plan of the proof of a promotion clone (caw.proof).
+# Succeeds when <command> is one of the plan of the proof (caw.proof) of a clone of the flow: a promotion clone
+# (promote --open), a fix clone (bugfix --version) or a way-down clone whose adaptation down planned. Only this file
+# writes caw.proof.
 proof_due() { # clone, command
   local plan cmd
-  case "$(git -C "$1" config --get caw.flow 2>/dev/null)" in promote-qa | promote-main) ;; *) return 1 ;; esac
   plan="$(git -C "$1" config --get caw.proof 2>/dev/null)" || return 1
   [ -n "$plan" ] || return 1
   while IFS= read -r cmd; do
@@ -234,7 +277,7 @@ proof_due() { # clone, command
   return 1
 }
 
-# Runs a command of the proof of a promotion clone (from run, in the clone) and, when it passes on HEAD with nothing
+# Runs a command of the proof of a clone of the flow (from run, in the clone) and, when it passes on HEAD with nothing
 # uncommitted before and after and HEAD unchanged, records the pass of HEAD in the ledger. Returns its exit code.
 proof_run() { # clone, command...
   local clone="$1" sha clean=0 rc=0
@@ -254,7 +297,7 @@ proof_run() { # clone, command...
   return "$rc"
 }
 
-# Prints each command of the plan of the proof of a promotion clone (caw.proof) with no pass of <sha> recorded in the
+# Prints each command of the plan of the proof of a clone of the flow (caw.proof) with no pass of <sha> recorded in the
 # ledger proof_ledger loaded (an unreadable ledger: every command).
 proof_missing() { # clone, sha
   local plan cmd
@@ -612,7 +655,7 @@ flow_documents_standard() {
 
 # Publishes a promotion clone (see usage).
 promote_publish() {
-  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved missing
+  local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved
   clone="$(clone_path "$work")"
   [ "$(git -C "$clone" config --get caw.flow)" = "promote-$target" ] ||
     die 1 ".work/clones/$work is no promotion to $target (bash tests/caw-work.sh promote $target --open makes one)"
@@ -629,12 +672,7 @@ promote_publish() {
     die 1 "HEAD of the promotion clone is ${sha:0:12}, not ${judged:0:12}, the commit the checks judged: run them again on HEAD; nothing moved"
   git -C "$clone" config --get caw.proof >/dev/null ||
     die 1 "the promotion clone records no plan of its proof (caw.proof: opened before the plan was recorded): close it (close $work --discard) and open it again; nothing moved"
-  proof_ledger "$clone"
-  missing="$(proof_missing "$clone" "$sha")"
-  if [ -n "$missing" ]; then
-    printf '%s\n' "$missing" | sed "s#^#  bash tests/caw-work.sh run $work -- #" >&2
-    die 1 "no recorded passing proof of ${sha:0:12} for the command(s) of its plan above: run each, then publish again; nothing moved"
-  fi
+  proof_require "$clone" "$work" "$sha"
   fetch_origin "$clone" || die 1 "could not fetch origin; nothing moved"
   if [ "$target" = qa ]; then
     [ "$(git -C "$clone" rev-parse refs/remotes/origin/developer)" = "$start" ] ||
@@ -767,10 +805,13 @@ bugfix_version() {
     fi
   fi
   git -C "$clone" config caw.tag "${ptag:+$ptag }$mtag"
+  git -C "$clone" config caw.proof "$(fix_plan "$dest")"
   [ -z "$ptag" ] || echo "version: $ptag, the product's"
   [ -n "$ptag" ] || echo "version: no product version: the fix leaves workspace/ and install.sh as they are"
   echo "version: $mtag, the maintenance's"
-  echo "next: the version commit \"chore(release): ${ptag:+$ptag }$mtag\" in the clone (the hooks push it), then bash tests/caw-work.sh bugfix <work> ${ptag:+$ptag }$mtag"
+  echo "proof: no suite because it exists: the validations of the fix and the recorded proofs of each area it touches, one missing run there and recorded"
+  echo "proof: run in the clone: $(fix_plan "$dest")"
+  echo "next: the version commit \"chore(release): ${ptag:+$ptag }$mtag\" in the clone (the hooks push it); the proof through bash tests/caw-work.sh run <work> -- <command> on it, which records its pass; then bash tests/caw-work.sh bugfix <work> ${ptag:+$ptag }$mtag"
 }
 
 # Publishes a fix of qa or main (see usage).
@@ -791,6 +832,9 @@ bugfix_publish() {
   sha="$(git -C "$clone" rev-parse HEAD)"
   [ "$(git -C "$clone" log -1 --format=%s HEAD)" = "chore(release): $tag" ] ||
     die 1 "HEAD of the fix is not its version commit \"chore(release): $tag\" (bugfix $work --version); nothing moved"
+  # The plan of a fix is its check of a merge (fix_plan); a clone versioned before the plan was recorded gets it now.
+  git -C "$clone" config --get caw.proof >/dev/null || git -C "$clone" config caw.proof "$(fix_plan "$dest")"
+  proof_require "$clone" "$work" "$sha" "$dest"
   fetch_origin "$clone" || die 1 "could not fetch origin; nothing moved"
   [ "$(git -C "$clone" rev-parse -q --verify "refs/remotes/origin/$branch" || true)" = "$sha" ] ||
     die 1 "the fix is not pushed as it is here: bash tests/caw-work.sh push $work, then this again; nothing moved"
@@ -801,7 +845,7 @@ bugfix_publish() {
   if [ -z "$merged" ]; then
     flow_require_own_commits "$root" "$clone" "$branch" "$dest" || exit 1
     git -C "$clone" merge-base --is-ancestor "refs/remotes/origin/$dest" "$sha" ||
-      die 1 "$dest moved since the fix started: merge origin/$dest into the clone, then the suite and this again; nothing moved"
+      die 1 "$dest moved since the fix started: merge origin/$dest into the clone, then its proof and this again; nothing moved"
   fi
   flow_scan "$clone" "$sha"
   flow_take_to_root "$clone" "$sha"
@@ -819,8 +863,8 @@ bugfix_publish() {
 
 # down <work>: the next step of the way down of a fix (or of the cycle close of a production), main -> qa ->
 # developer, until none is pending: a lower branch inside the upper one fast-forwards; any other gets a way-down clone
-# (.work/clones/<work>-to-<lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the session adapts,
-# proves and then publishes by the same command.
+# (.work/clones/<work>-to-<lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the same command
+# publishes: a clean merge with no proof, an adapted one once the proof of what the adaptation touches is recorded.
 cmd_down() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   [ $# -eq 1 ] || die 2 "usage: down <work>"
@@ -907,8 +951,8 @@ down_leave_merged() {
 }
 
 # One step of the way down that needs a merge: opens its clone with the upper commit merged (exit 1 with the
-# conflicts, else 0 with what to prove), or publishes the clone the session adapted and proved; returns 0 when it
-# moved the lower branch (cmd_down goes on), 10 when the session proves the merge first, 11 on a conflict to adapt.
+# conflicts, else 0), or publishes the clone, merged clean or adapted by the session and proved (down_prove); returns 0
+# when it moved the lower branch (cmd_down goes on), 10 when the merge is made, 11 on a conflict to adapt.
 down_step() {
   local work="$1" origin="$2" kind="$3" upper="$4" lower="$5" up="$6" dwork dclone dbranch slug line base start sha conflicts url
   dwork="$work-to-$lower"
@@ -924,7 +968,8 @@ down_step() {
       die 1 ".work/clones/$dwork does not hold $upper at ${up:0:12} ($upper moved since it opened): close it (close $dwork --discard) and run this again; nothing moved"
     flow_require_own_commits "$root" "$dclone" "$dbranch" "$lower" || exit 1
     git -C "$dclone" merge-base --is-ancestor "refs/remotes/origin/$lower" "$sha" ||
-      die 1 "$lower moved since the way down opened: merge origin/$lower into .work/clones/$dwork, prove it, then this again; nothing moved"
+      die 1 "$lower moved since the way down opened: merge origin/$lower into .work/clones/$dwork, then this again; nothing moved"
+    down_prove "$dclone" "$dwork" "$lower" "$up" "$sha"
     flow_scan "$dclone" "$sha"
     flow_take_to_root "$dclone" "$sha"
     down_publish "$sha" "$lower" "$dbranch"
@@ -951,11 +996,31 @@ down_step() {
   echo "path: .work/clones/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
   if git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
     echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
-    echo "next: prove it (bash tests/caw-work.sh run $dwork -- bash tests/check.sh --base origin/$lower --i18n-pending), then bash tests/caw-work.sh down $work publishes it"
+    echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
     return 10
   fi
   conflicts="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
   echo "conflict: ${conflicts% }"
-  echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; prove it; then bash tests/caw-work.sh down $work"
+  echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
   return 11
+}
+
+# The proof of a way-down clone before its publication (maintenance-speed part 1, BR-7): a clean merge of <lower> and
+# <up> carries commits already proven, so none; an adapted one (down_adapted: files that differ from git's own merge)
+# gets the plan of down_plan, recorded in the clone (caw.proof), and its publication refuses <sha> with a command of it
+# not passed there (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
+down_prove() { # clone, work of the clone, lower, upper sha, sha
+  local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan
+  files="$(down_adapted "$dclone" "refs/remotes/origin/$lower" "$up")" ||
+    die 1 "the adaptation of .work/clones/$dwork could not be judged (git merge-tree --write-tree, git 2.38 or later); nothing moved"
+  if [ -z "$files" ]; then
+    git -C "$dclone" config --unset caw.proof 2>/dev/null || true
+    echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
+    return 0
+  fi
+  plan="$(down_plan "$dclone" "$lower" "$files")" || die 1 "the plan of the proof of .work/clones/$dwork could not be made (above); nothing moved"
+  git -C "$dclone" config caw.proof "$plan"
+  echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and the proofs of their areas (tests/proofs.json)"
+  echo "proof: run in the clone: $plan"
+  proof_require "$dclone" "$dwork" "$sha" "$lower"
 }

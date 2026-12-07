@@ -2348,6 +2348,8 @@ flow_fixture() { # [workspace|tests] [vm]
     "$HERE/../workspace/scripts/check-ledger.sh" "$R/workspace/scripts/"
   cp "$HERE/../workspace/scripts/lib/env.sh" "$R/workspace/scripts/lib/"
   cp "$HERE/../workspace/.markdownlint-cli2.jsonc" "$R/workspace/"
+  # The areas of the repository: the plan of an adapted way down names the proofs of the areas it touches.
+  cp "$HERE/proofs.py" "$HERE/proofs.json" "$R/tests/"
   # The commands of the plan of a proof: stubs that log their call in PROOF_LOG and pass, or fail with PROOF_FAIL set.
   for f in check.sh test-install.sh; do
     printf '#!/usr/bin/env bash\necho "%s $*" >>"${PROOF_LOG:-/dev/null}"\n[ -z "${PROOF_FAIL:-}" ]\n' "$f" >"$R/tests/$f"
@@ -2389,17 +2391,18 @@ version_commit() { # clone, [tags]
   RC=$?
 }
 
-# The proof of a promotion clone as the session runs it: each command of its plan (caw.proof), through run, which
-# records its pass of HEAD.
-prove() { # target
+# The proof of a clone of the flow as the session runs it: each command of its plan (caw.proof: promote --open,
+# bugfix --version, down), through run, which records its pass of HEAD.
+prove_work() { # work
   local plan cmd words
-  plan="$(git -C "$R/.work/clones/$TODAY-promote-$1/claude-cli-agents-workspace" config --get caw.proof)"
+  plan="$(git -C "$R/.work/clones/$1/claude-cli-agents-workspace" config --get caw.proof)"
   [ -n "$plan" ] || return 0
   while IFS= read -r cmd; do
     read -ra words <<<"$cmd"
-    run run "$TODAY-promote-$1" -- "${words[@]}"
+    run run "$1" -- "${words[@]}"
   done <<<"${plan//; /$'\n'}"
 }
+prove() { prove_work "$TODAY-promote-$1"; } # target
 
 # The publication of a promotion clone after its proof: promote <target> <work> <HEAD>.
 publish() { # target
@@ -2514,7 +2517,8 @@ log_pushes() {
 # BR-11, BR-14, BR-8: /caw-promote qa: the candidate prepared in a clone, published only under the owner's order, with
 # developer, qa and the annotated tag in one push, the closing check, and the order spent.
 # AC-6 of git-flow part 2: a product change makes both candidates, vX.Y.Z-rc.N and vmX.Y.Z-rc.N, in one push, and the
-# root changelog records the product's; the proof of the difference is the product's only (BR-3, BR-6).
+# root changelog records the product's; the plan of the proof is the validations of the difference, never a suite or
+# a test installation (maintenance-speed part 1, BR-7, AC-5).
 test_promote_qa() {
   flow_fixture
   run promote qa --open
@@ -2523,7 +2527,9 @@ test_promote_qa() {
   has "version: vm0.2.0-rc.1, the maintenance's candidate"
   has "proof: the product changed since qa (1 commit(s) in workspace/, install.sh)"
   has "proof: the maintenance unchanged since qa"
-  has "proof: run in the clone: bash tests/check.sh --part product --base origin/qa --i18n-pending"
+  has "proof: run in the clone: bash tests/check.sh --validations --base origin/qa --i18n-pending"
+  hasnt "test-install"
+  hasnt "--part"
   local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" sha dev
   grep -q '^## \[0.2.0-rc.1\] - ' "$P/workspace/CHANGELOG.md"; check "product changelog released as the candidate" $?
   grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "root changelog as the maintenance's candidate" $?
@@ -2561,7 +2567,7 @@ test_promote_qa() {
   rm -rf "$P/.history/check-ledger"
   run promote qa "$TODAY-promote-qa" "$sha"
   rc_is 1
-  has "  bash tests/caw-work.sh run $TODAY-promote-qa -- bash tests/check.sh --part product --base origin/qa --i18n-pending"
+  has "  bash tests/caw-work.sh run $TODAY-promote-qa -- bash tests/check.sh --validations --base origin/qa --i18n-pending"
   eq "no recorded proof: developer unchanged" "$dev" "$(remote_sha developer)"
   log_pushes
   publish qa
@@ -2600,7 +2606,7 @@ test_promote_stops_on_a_term() {
 
 # AC-6, AC-7, BR-12 of git-flow part 2: a change of the maintenance alone is promoted (never "no product change"),
 # only when nothing is pending at the root: qa gets vm0.2.0-rc.1 alone, in one push, the product's changelog and
-# version untouched; the production makes only vm0.2.0 and plans the maintenance's full proof, never the product's.
+# version untouched; the production makes only vm0.2.0, its plan the strict validations since the last final tag.
 test_promote_the_maintenance_alone() {
   flow_fixture tests vm
   local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" M="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace"
@@ -2622,9 +2628,9 @@ test_promote_the_maintenance_alone() {
   has "version: no product version: workspace/ and install.sh unchanged since qa"
   has "version: vm0.2.0-rc.1, the maintenance's candidate"
   hasnt "no product change"
-  has "proof: the product unchanged since qa: none of its suites"
+  has "proof: the product unchanged since qa"
   has "proof: the maintenance changed since qa (1 commit(s)"
-  has "proof: run in the clone: bash tests/check.sh --part maintenance --base origin/qa --i18n-pending"
+  has "proof: run in the clone: bash tests/check.sh --validations --base origin/qa --i18n-pending"
   wlog="$(git -C "$P" show "$dev:workspace/CHANGELOG.md")"
   eq "the product's changelog untouched" "$wlog" "$(cat "$P/workspace/CHANGELOG.md")"
   grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "the root changelog released" $?
@@ -2643,9 +2649,10 @@ test_promote_the_maintenance_alone() {
   rc_is 0
   has "version: no product version: qa holds no product candidate not in production"
   has "version: vm0.2.0, the production of vm0.2.0-rc.1"
-  has "proof: the product unchanged since v0.1.0: none of its suites"
+  has "proof: the product unchanged since v0.1.0"
   has "proof: the maintenance changed since vm0.1.0"
-  has "proof: run in the clone: bash tests/check.sh --part maintenance --all --base vm0.1.0"
+  has "proof: run in the clone: bash tests/check.sh --validations --base vm0.1.0"
+  hasnt "i18n-pending"
   hasnt "test-install"
   eq "VERSION untouched" 0.1.0 "$(cat "$M/workspace/VERSION")"
   grep -q '^## \[0.2.0\] - ' "$M/CHANGELOG.md"; check "the root changelog made final" $?
@@ -2660,8 +2667,8 @@ test_promote_the_maintenance_alone() {
 }
 
 # AC-7 of git-flow part 2: a production with a product change only (the maintenance has only its records since its
-# last final version) plans the product's full proof and the document proof of the root changelog, never the
-# maintenance's; the root changelog records the product's release; a broken reference in a promoted document stops it
+# last final version) plans the strict validations and the document proof of the root changelog, no suite and no test
+# installation; the root changelog records the product's release; a broken reference in a promoted document stops it
 # with nothing moved (BR-5), and both final tags go in one push once it is fixed.
 test_promote_main_of_a_product_change() {
   flow_fixture workspace vm
@@ -2673,7 +2680,8 @@ test_promote_main_of_a_product_change() {
   has "version: vm0.2.0, the production of vm0.2.0-rc.1"
   has "proof: the product changed since v0.1.0"
   has "proof: the maintenance unchanged since vm0.1.0 (only its records"
-  has "proof: run in the clone: bash tests/check.sh --part product --all --base v0.1.0; bash tests/test-install.sh"
+  has "proof: run in the clone: bash tests/check.sh --validations --base vm0.1.0"
+  hasnt "test-install"
   has "proof: the documents from main"
   sed -n '/^## \[0.2.0\]/,/^## \[0.1.0\]/p' "$M/CHANGELOG.md" | grep -q '^- Product v0.2.0 released: see '
   check "the root changelog records the product's release in its final section" $?
@@ -2746,47 +2754,30 @@ test_promote_main_proves_the_standard_of_root_documents() {
   eq "the tag" "$(git -C "$M" rev-parse HEAD)" "$(git -C "$REMOTE" rev-parse 'vm0.2.0^{commit}')"
 }
 
-# W-10 of git-flow part 2: the plan of the proof by what changed. A root document (docs/, README.md) is no input of
-# the maintenance's suites: none of them runs for it, the gate's checks alone do (the translations, strict at the
-# production); so for a translation of i18n/ and a README.md of maintainers/; a record alone (a request, the root
-# CHANGELOG.md) gets nothing; tests/ still gets the maintenance's suites.
-test_proof_plan_by_what_changed() {
+# Maintenance-speed part 1, BR-7, AC-5: the plan of the proof of a promotion is the validations of what it promotes,
+# whatever changed (a document, a translation, a record, the maintenance, the product): never a suite, a --part or a
+# test installation; strict at the production (no --i18n-pending), from its last final tag. W-10 of git-flow part 2,
+# the plan by what changed, is gone with the suites: each area was proven by the request that changed it.
+test_proof_plan_is_the_validations() {
   local where
-  for where in docs i18n/pt-BR/docs; do
+  for where in docs i18n/pt-BR/docs maintainers/requests tests workspace; do
     flow_fixture "$where" vm
     run promote qa --open
     rc_is 0
-    has "proof: the maintenance unchanged since qa (only its records and documents"
-    has "proof: the documents the gate judges changed since qa (1 commit(s)"
-    has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
-    hasnt "--part maintenance"
+    has "proof: run in the clone: bash tests/check.sh --validations --base origin/qa --i18n-pending"
+    has "proof: no suite and no test installation"
+    hasnt "--part"
+    hasnt "test-install"
+    eq "the plan recorded ($where)" "bash tests/check.sh --validations --base origin/qa --i18n-pending" \
+      "$(git -C "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" config --get caw.proof)"
   done
-  flow_fixture maintainers/requests vm
-  run promote qa --open
-  rc_is 0
-  has "proof: run in the clone: no suite"
-  hasnt "the documents the gate judges changed"
-  run close "$TODAY-promote-qa" --discard
-  printf '# Requests\n' >"$R/maintainers/requests/README.md"
-  printf 'more\n' >"$R/README.md"
-  git -C "$R" add -A
-  git -C "$R" commit -q -m "docs: the requests index"
-  git -C "$R" push -q origin developer
-  run promote qa --open
-  rc_is 0
-  has "proof: the documents the gate judges changed since qa (1 commit(s)"
-  has "proof: run in the clone: bash tests/check.sh --part product --floor --base origin/qa --i18n-pending"
   promote_to_qa_opened
   run promote main --open
   rc_is 0
-  has "proof: the product unchanged since v0.1.0: none of its suites"
-  has "proof: the maintenance unchanged since vm0.1.0"
-  has "proof: run in the clone: bash tests/check.sh --part product --floor --all --base vm0.1.0"
-  flow_fixture tests vm
-  run promote qa --open
-  rc_is 0
-  has "proof: run in the clone: bash tests/check.sh --part maintenance --base origin/qa --i18n-pending"
-  hasnt "the documents the gate judges changed"
+  has "proof: run in the clone: bash tests/check.sh --validations --base vm0.1.0"
+  hasnt "--part"
+  hasnt "--all"
+  hasnt "test-install"
 }
 
 # Publishes the promotion clone to qa that promote qa --open made, under the order, and closes it.
@@ -2837,30 +2828,27 @@ test_promote_main_and_the_cycle_close() {
   has "usage: promote main --open | promote main <work> <sha>"
   run promote main "$TODAY-promote-main" "$sha"
   rc_is 1
-  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
-  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/test-install.sh"
+  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --validations --base v0.1.0"
+  hasnt "test-install"
   has "no recorded passing proof of ${sha:0:12}"
   eq "no proof: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
   eq "no proof: no tag" none "$(remote_sha tags/v0.2.0)"
-  PROOF_FAIL=1 run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  PROOF_FAIL=1 run run "$TODAY-promote-main" -- bash tests/check.sh --validations --base v0.1.0
   rc_is 1
   has "failed (exit 1) on ${sha:0:12}; nothing recorded"
   printf 'x\n' >"$P/stray.txt"
-  run run "$TODAY-promote-main" -- bash tests/test-install.sh
+  run run "$TODAY-promote-main" -- bash tests/check.sh --validations --base v0.1.0
   rc_is 0
   has "nothing recorded"
   rm "$P/stray.txt"
-  run run "$TODAY-promote-main" -- bash tests/test-install.sh
-  rc_is 0
-  has "proof: bash tests/test-install.sh: passed on ${sha:0:12}, recorded for its publication"
   run promote main "$TODAY-promote-main" "$sha"
   rc_is 1
-  has "  bash tests/caw-work.sh run $TODAY-promote-main -- bash tests/check.sh --all --base v0.1.0"
-  hasnt "-- bash tests/test-install.sh"
-  eq "a side of the plan unproven: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
-  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$TODAY-promote-main" -- bash tests/check.sh --all --base v0.1.0
+  has "no recorded passing proof of ${sha:0:12}"
+  eq "a pass with a file not committed records nothing: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$TODAY-promote-main" -- bash tests/check.sh --validations --base v0.1.0
   rc_is 0
-  eq "the command ran in the clone" "check.sh --all --base v0.1.0" "$(cat "$BASE/proof.$CURRENT.log")"
+  has "proof: bash tests/check.sh --validations --base v0.1.0: passed on ${sha:0:12}, recorded for its publication"
+  eq "the command ran in the clone" "check.sh --validations --base v0.1.0" "$(cat "$BASE/proof.$CURRENT.log")"
   run promote main "$TODAY-promote-main" "$sha"
   rc_is 0
   has "promotion done: v0.2.0"
@@ -2868,14 +2856,20 @@ test_promote_main_and_the_cycle_close() {
   eq "main" "$sha" "$(remote_sha main)"
   eq "qa" "$sha" "$(remote_sha qa)"
   eq "the tag" "$sha" "$(git -C "$REMOTE" rev-parse 'v0.2.0^{commit}')"
-  run down "$TODAY-promote-main"
+  # BR-7, AC-6 of maintenance-speed part 1: a clean way down carries commits already proven: no proof, no suite.
+  : >"$BASE/proof.$CURRENT.log"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run down "$TODAY-promote-main"
   rc_is 0
   has "merged: qa"
+  has "a clean merge carries commits already proven, no proof"
+  hasnt "tests/check.sh"
   D="$R/.work/clones/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
   eq "the way-down branch on the remote" "$(git -C "$D" rev-parse HEAD)" "$(remote_sha "heads/$(git -C "$D" config caw.branch)")"
-  run down "$TODAY-promote-main"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run down "$TODAY-promote-main"
   rc_is 0
+  has "proof: a clean merge of developer and ${sha:0:12}: commits already proven, no proof"
   has "way down: developer at"
+  eq "no proof ran in the clean way down" "" "$(cat "$BASE/proof.$CURRENT.log")"
   has "cycle closed"
   git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the production" $?
   git -C "$REMOTE" merge-base --is-ancestor "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" main; check "main holds the candidate" $?
@@ -2893,7 +2887,10 @@ test_promote_main_and_the_cycle_close() {
 }
 
 # BR-24, BR-29: a cycle close whose merge conflicts stops with the files; the session adapts them, commits (the
-# commit lock holds the way-down branch), and the same command publishes it.
+# commit lock holds the way-down branch), and the same command publishes it once the proof of what the adaptation
+# touches is recorded (maintenance-speed part 1, BR-7): the validations, and the proofs of the areas of
+# tests/proofs.json of the files that differ from git's own merge (here a file of the layers' area); never a suite of
+# what the merge carries.
 test_down_stops_on_a_conflict() {
   flow_fixture
   promote_to_qa
@@ -2917,10 +2914,35 @@ test_down_stops_on_a_conflict() {
   has "not committed"
   printf '# Changelog\n\n## [Unreleased]\n\n### Added\n\n- later work\n\n## [0.2.0] - 2026-12-05\n\n### Added\n\n- a feature\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
     >"$D/workspace/CHANGELOG.md"
-  git -C "$D" add workspace/CHANGELOG.md
+  printf '#!/usr/bin/env bash\necho "test-caw-layers.sh $*" >>"${PROOF_LOG:-/dev/null}"\n' >"$D/tests/test-caw-layers.sh"
+  git -C "$D" add workspace/CHANGELOG.md tests/test-caw-layers.sh
   OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
   RC=$?
   rc_is 0
+  local dw="$TODAY-promote-main-to-developer" dev plan
+  plan="bash tests/check.sh --validations --base origin/developer --i18n-pending; bash tests/test-caw-layers.sh"
+  dev="$(remote_sha developer)"
+  run down "$TODAY-promote-main"
+  rc_is 1
+  has "proof: the adaptation touches tests/test-caw-layers.sh workspace/CHANGELOG.md"
+  has "proof: run in the clone: $plan"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/check.sh --validations --base origin/developer --i18n-pending"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/test-caw-layers.sh"
+  has "no recorded passing proof of $(git -C "$D" rev-parse --short=12 HEAD)"
+  eq "no proof: developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "the plan recorded in the clone" "$plan" "$(git -C "$D" config --get caw.proof)"
+  run run "$dw" -- bash tests/check.sh --validations --base origin/developer --i18n-pending
+  rc_is 0
+  has "recorded for its publication"
+  run down "$TODAY-promote-main"
+  rc_is 1
+  hasnt "-- bash tests/check.sh"
+  has "  bash tests/caw-work.sh run $dw -- bash tests/test-caw-layers.sh"
+  eq "a proof of the plan missing: developer unchanged" "$dev" "$(remote_sha developer)"
+  : >"$BASE/proof.$CURRENT.log"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$dw" -- bash tests/test-caw-layers.sh
+  rc_is 0
+  eq "the proof of the area ran in the clone" "test-caw-layers.sh " "$(cat "$BASE/proof.$CURRENT.log")"
   run down "$TODAY-promote-main"
   rc_is 0
   has "cycle closed"
@@ -2929,7 +2951,8 @@ test_down_stops_on_a_conflict() {
 }
 
 # BR-12, BR-23: /caw-bugfix qa: the fix from the last candidate of qa, published as the next candidate of the cycle
-# (the section renamed in place), then down to developer.
+# (the section renamed in place), then down to developer. Maintenance-speed part 1, BR-7: the fix is proven in its own
+# clone by the check of a merge (bugfix --version records it), and its publication refuses with no recorded pass.
 test_bugfix_qa() {
   flow_fixture
   promote_to_qa
@@ -2950,6 +2973,8 @@ test_bugfix_qa() {
   rc_is 0
   has "version: v0.2.0-rc.2, the product's"
   has "version: vm0.2.0-rc.2, the maintenance's"
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  eq "the plan recorded" "bash tests/check.sh --merge --base origin/qa --i18n-pending" "$(git -C "$C" config --get caw.proof)"
   grep -q '^## \[0.2.0-rc.2\] - ' "$C/workspace/CHANGELOG.md"; check "renamed in place" $?
   grep -q '^- Product v0.2.0-rc.2 published in qa' "$C/CHANGELOG.md"; check "the root changelog records the product" $?
   version_commit "$C"
@@ -2957,6 +2982,19 @@ test_bugfix_qa() {
   run bugfix "$W" v0.2.0-rc.2
   rc_is 2
   has "not v0.2.0-rc.2"
+  local qa0
+  qa0="$(remote_sha qa)"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 1
+  has "  bash tests/caw-work.sh run $W -- bash tests/check.sh --merge --base origin/qa --i18n-pending"
+  has "no recorded passing proof of $(git -C "$C" rev-parse --short=12 HEAD)"
+  eq "no proof: qa unchanged" "$qa0" "$(remote_sha qa)"
+  eq "no proof: no tag" none "$(remote_sha tags/vm0.2.0-rc.2)"
+  : >"$BASE/proof.$CURRENT.log"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$W" -- bash tests/check.sh --merge --base origin/qa --i18n-pending
+  rc_is 0
+  has "recorded for its publication"
+  eq "the check of a merge ran in the fix clone" "check.sh --merge --base origin/qa --i18n-pending" "$(cat "$BASE/proof.$CURRENT.log")"
   run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
   rc_is 0
   has "published: qa at"
@@ -2992,6 +3030,8 @@ test_bugfix_main_and_its_way_down() {
   eq "VERSION" 0.1.1 "$(cat "$C/workspace/VERSION")"
   grep -q '^## \[0.1.1\] - ' "$C/CHANGELOG.md"; check "the root changelog takes the maintenance's patch" $?
   grep -q '^- Product v0.1.1 released' "$C/CHANGELOG.md"; check "and records the product's" $?
+  has "proof: run in the clone: bash tests/check.sh --merge --base origin/main"
+  hasnt "i18n-pending"
   version_commit "$C"
   local sha
   sha="$(git -C "$C" rev-parse HEAD)"
@@ -3001,6 +3041,14 @@ test_bugfix_main_and_its_way_down() {
   order bugfix main
   run bugfix "$W" v0.1.1-rc.1
   rc_is 2
+  # A fix clone versioned before its plan was recorded gets it at the publication, and is refused until it passes.
+  git -C "$C" config --unset caw.proof
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 1
+  has "  bash tests/caw-work.sh run $W -- bash tests/check.sh --merge --base origin/main"
+  has "nothing moved on main"
+  eq "no proof: main unchanged" "$(git -C "$REMOTE" rev-parse 'v0.1.0^{commit}')" "$(remote_sha main)"
+  prove_work "$W"
   run bugfix "$W" v0.1.1 vm0.1.1
   rc_is 0
   has "published: main at"
@@ -3088,6 +3136,7 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   commit_in workspace/fix.txt fixed "fix: the login"
   run bugfix "$W" --version
   version_commit "$C"
+  prove_work "$W"
   local merged step
   protect "refs/heads/main|refs/heads/qa"
   order bugfix main
