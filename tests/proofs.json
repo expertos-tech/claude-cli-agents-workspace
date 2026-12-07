@@ -221,7 +221,9 @@
         "workspace/rules/security.md",
         "workspace/rules/review.md",
         "workspace/rules/agents/reviewer.md",
-        ".claude/agents/reviewer.md"
+        ".claude/agents/reviewer.md",
+        ".claude/rules/security.md",
+        ".claude/rules/review.md"
       ],
       "proofs": [
         {
