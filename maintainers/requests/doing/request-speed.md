@@ -225,5 +225,14 @@ subagent, the hard rules against the code, and the past reviews. The comparison 
 the model the flow really uses, the same exception as the reviewer's.
 
 The results, the design and the decisions for the owner are in `maintainers/plans/maintenance-speed.md`, saved in the
-owner's language. Nothing of the flow changes until the owner approves it; the remaining stages of this request are
-then rewritten from its "Execução" table.
+owner's language.
+
+### Closed as an investigation (2026-12-07)
+
+The owner split the plan in two parts and took its building out of this request: the remaining stages listed in
+"Steps and effort" do not run here. This branch enters `developer` with the instruments of stage 1, the plan and the
+two requests that follow it, and nothing of the flow changed: `maintenance-speed-part-1.md` builds the fix (a change
+is proven in the request that makes it, merges, promotions and fixes with no suite, one temporary git repository
+for a flow change, the Python bytecode cache), and `maintenance-speed-part-2.md` measures again on that stack and
+writes a part 3 only if a correction is still needed. BR-1's decision of the owner for each hypothesis is the plan's
+section "Decisões".

@@ -31,6 +31,11 @@ Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`)
 
 Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode` and `draft-prompt` are in qa. A running request has the Status `doing`.
 
+First, before every other pending request, by the owner's order of 2026-12-07: `maintenance-speed-part-1`, a fix
+(a change is proven in the request that makes it; merges, promotions and fixes run no suite; the Python bytecode
+cache), then `maintenance-speed-part-2`, which measures again on what part 1 built and writes a part 3 only if a
+correction is still needed.
+
 0. **Round 0, before the first installation and the first production** (`/caw-promote main`):
    0. `docker-network-guard`, first and alone, is in qa.
    1. Each request in its own session, never chained in one: `session-names` is in qa; `release-main-sha-check` and
@@ -58,11 +63,13 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
+| 0 | `maintenance-speed-part-1.md` | pending | First, before every other pending request, as a fix: a change is proven in the request that makes it, by the proofs of the areas it touches (one data file); `/caw-merge`, the promotions, the fixes and the ways down run their deterministic validations and no suite; one temporary git repository with return points for a request that validates the flow; the Python bytecode cache in `.work/cache/python/`; design: `plans/maintenance-speed.md` "Parte 1"; source: the owner, 2026-12-07 (effort high) |
+| 0 | `maintenance-speed-part-2.md` | pending | After part 1 is on `developer`: the plan's measurements again on the fixed stack, a verdict for each remaining package of the plan, and the request `maintenance-speed-part-3.md` only if a correction is still needed; changes only `maintainers/` (effort medium) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `work-folder.md` | doing | `.work/` for what exists nowhere else (work clones, worktrees, `request.md`, analyses, drafts), `tmp/` only for the disposable, in the product and the root, by a direct path replacement; the root moves once by a temporary script the owner runs with the other sessions stopped; open branches merged later get the same replacement; design: `plans/work-folder.md` (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
-| 1 | `request-speed.md` | doing | Before `merge-queue`: an investigation of the time a request takes, each stage a measured experiment with the owner's decision, fixed in the same branch: the execution record in `.work/logs/`, one definition of the proofs, the merge with one proof, subagents with a self-contained brief, the hard rules one by one; runs only in the clone of `perf/request-speed`, moved to `doing/` in its branch, never by `start`; design: `plans/request-speed.md` (effort high) |
+| 1 | `request-speed.md` | doing | An investigation of the time a request takes, closed with its final plan `plans/maintenance-speed.md`: it leaves the instruments (the execution record, the planted defects, the time report, the reference request) and changes no rule or script of the flow; what it found is built by `maintenance-speed-part-1` and measured again by `maintenance-speed-part-2` |
 | 1 | `test-the-difference.md` | pending | Does not run: absorbed into `request-speed`; design: `plans/test-the-difference.md` |
 | 1 | `split-guard-flow.md` | pending | After `git-flow`: `guard_flow.py` split by responsibility, behavior unchanged; source: the warnings board of `git-flow` (W-8); effort high |
 | 1 | `projects-pre-push.md` | pending | After `git-flow`: a pre-push hook in every repository of `projects/` that refuses a session's push to `developer`, `qa`, `main` or a tag even when git bypasses the facade; the flow's scripts and the human outside Claude Code still push; a hooks setting written by `git config --file` into another repository's configuration refused from any folder; source: the warnings board of `git-flow` (W-6, W-20); effort high |
