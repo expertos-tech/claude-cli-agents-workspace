@@ -60,6 +60,16 @@ Read that file in full and follow it as the procedure, with the sections below o
   holds the fix.
 - The clone is always an ordinary branch on `developer` (`<type>/<slug>`); a fix of `qa` or `main` is `/caw-bugfix`'s.
 - Read the plan the request names too.
+- The format of the index, before the first stage: `python3 -I -B workspace/scripts/request-format.py --root maintainers
+  --no-focus <name>` (read only). Exit 1 (a request written before the index, `convert <name>: ...`): the first commit
+  of the work, in the clone after it opens, converts it by `workspace/rules/request-writing.md` "Request format" and
+  "Index" with nothing of its content lost (the session and security lines; the old header's `Size:`, `Depends on`
+  and status prose out, each `required` after in a "Depends on" section, its source kept as a sentence of the text;
+  an adjustment in the short form with its `**Effort:**`; else the steps table as `### step<n>:` headings with their
+  why and what they cover, and the same steps in the index with the table's effort and profile, model by
+  `.claude/rules/models.md`, status `pending`; `type` and `keywords`), through
+  `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/index.py --root maintainers set <name> ...`, never an
+  edit of an `index.json`; committed `docs(requests): <name> in the format of the index`, then the check again, exit 0.
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").

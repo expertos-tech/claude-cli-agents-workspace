@@ -39,6 +39,7 @@ already names adds its trigger to that file.
 | --- | --- |
 | `workspace/rules/security.md` | anything that goes to this public repository: a commit, a plan, a request |
 | `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one), never a table or a folder |
+| `workspace/rules/request-writing.md` | running a request that `python3 -I -B workspace/scripts/request-format.py --root maintainers --no-focus <name>` reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
 
 | File | Loads with |
 | --- | --- |
