@@ -38,6 +38,7 @@ experimentos rodaram em cópias descartáveis, e os dados brutos ficam no `tmp/`
 | E-17 | Subagente em segundo plano com um comando preso | Dois ficaram 3,5 h parados em uma linha com `git push`, que a regra de permissão segura até alguém responder; a sessão não foi avisada (a causa é inferência, pelo último comando de cada um) |
 | E-18 | O custo de uma chamada do git facade | git real 1,8 ms; facade no fast path 17 ms; facade com o check em Python 117 ms: 52 ms recompilam 5,8 mil linhas de código a cada chamada (`-B`, sem bytecode cache), 16 ms compilam as regex do `guard-bash.py`, que o modo `facade` carrega e quase não usa, e a decisão em si leva 14 ms; nenhum `.md` é aberto |
 | E-19 | As suítes do produto, quando o merge as seleciona | 25 suítes, 2162 s uma depois da outra (36 min); a mais longa, `aiwp-gate`, 629 s; `check-workspace.sh` não roda nenhuma em paralelo; nos 60 últimos pushes a parte do produto foi 388 dos 954 min de prova. Outra sessão mediu o mesmo em um merge real: 2139 s |
+| E-20 | Montar os repositórios git de um cenário | 60 montagens por rodada de `tests/test-caw-work.sh`; sem o facade, 0,13 s a básica e 0,35 a 0,39 s a do fluxo (com o facade, 0,51 s e 1,42 s); copiar uma já montada, 0,02 s. Um cenário de promoção leva 12,5 s, dos quais 0,4 s é a montagem: o tempo está nos comandos do fluxo rodando de verdade |
 
 Limites: E-11 a E-13 têm um caso por célula, com tarefas pequenas e problemas plantados por um modelo; E-1 rodou com
 a máquina ocupada; E-7 aplica os tempos de hoje a árvores passadas.
@@ -114,6 +115,11 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 - Registro: cada parte que passa grava o resumo das suas entradas no registro de execução
   (`.work/logs/<id>/request-steps.json`, já construído). Entradas iguais: `SKIP`, com o commit em que passou. É a
   ideia do dono de não repetir uma etapa que já passou; o commit de documento cai de 562 s para segundos (E-6).
+- Grupos dentro de `tests/test-caw-work.sh`, com `--group` como a suíte `git-flow` do produto já tem: os 15 cenários
+  de promoção, fix e descida (55% do tempo) formam o grupo do fluxo, cujas entradas são `tests/lib/flow.sh`, onde
+  esses comandos já vivem, e os scripts do fluxo do produto. Uma mudança em `status`, `open` ou `close` deixa de
+  rodar o fluxo: quem prova o git flow é a mudança do git flow, não todo request. `/caw-promote qa` roda os grupos
+  de tudo o que o ciclo tocou, e `/caw-promote main`, todos.
 - Entradas mais estreitas: `caw-work` depende dos scripts do fluxo que ele de fato lê (53 arquivos, vistos em um
   rastreio), não de todo `workspace/scripts/*.py`; a cobertura do produto roda quando um `.py` mudou, não um README.
 - `/caw-merge`: a regra do push ("só depois de uma rodada que passou naquele mesmo commit") passa a ser "toda parte
@@ -272,6 +278,7 @@ Assumidas, que o dono pode derrubar:
 
 ## Fora do plano
 
-- Encurtar os cenários do git flow um a um, além de dividir o mais longo.
+- Encurtar os cenários do git flow um a um, além de dividir o mais longo, ou compartilhar os repositórios montados
+  entre cenários: a montagem é 15 s de uma rodada inteira (E-20).
 - Times de agentes: carregam o `CLAUDE.md` inteiro e custam mais tokens.
 - Mudar o que a prova de produção (`/caw-promote main`) roda.
