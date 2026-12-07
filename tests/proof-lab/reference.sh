@@ -87,6 +87,7 @@ repo="$(cd "$here/../.." && pwd)"
 clone_name="claude-cli-agents-workspace"
 request_name="status-no-fetch.md"
 request_src="$here/reference/$request_name"
+request_indexed_src="$here/reference/${request_name%.md}.indexed.md"
 approver="$here/reference/approve.py"
 # shellcheck disable=SC2016 # backticks of Markdown, never expanded
 request_note='The reference request of the proof lab (`tests/proof-lab/reference.sh`): `status --no-fetch` in'
@@ -569,6 +570,7 @@ finish() {
 command -v git >/dev/null 2>&1 || die 1 "git is missing"
 command -v python3 >/dev/null 2>&1 || die 1 "python3 is missing"
 [ -f "$request_src" ] || die 1 "the reference request is missing: $request_src"
+[ -f "$request_indexed_src" ] || die 1 "the reference request is missing: $request_indexed_src"
 [ -f "$approver" ] || die 1 "the approver is missing: $approver"
 commit="$(git -C "$repo" rev-parse --verify --quiet "$ref^{commit}")" || die 2 "--ref $ref is not a commit of $repo"
 case "$lab_dir" in /*) ;; *) die 2 "the lab folder must be an absolute path: $lab_dir" ;; esac
@@ -663,10 +665,14 @@ if [ "$dry" -eq 0 ]; then
 fi
 note "refused when $marker_file already holds $marker, or the request file exists"
 if [ "$indexed" = yes ]; then
-  run cp "$request_src" "$copy/maintainers/requests/to-do/$request_name" || die 1 "the request was not copied"
+  # The same request in the format of the index (no conversion commit before its work), with its fields there.
+  run cp "$request_indexed_src" "$copy/maintainers/requests/to-do/$request_name" || die 1 "the request was not copied"
   note "request:${request_name%.md} recorded in the index of maintainers/ (to-do, ready true), by the product's script"
   run python3 -I -B "$copy/workspace/scripts/index.py" --root "$copy/maintainers" add request "${request_name%.md}" \
-    ready=true "summary=caw-work.sh status --no-fetch" || die 1 "the request was not recorded in the index"
+    ready=true type=feat 'keywords=["caw-work","status","fetch"]' "summary=caw-work.sh status --no-fetch" ||
+    die 1 "the request was not recorded in the index"
+  run python3 -I -B "$copy/workspace/scripts/request-format.py" --root "$copy/maintainers" --no-focus \
+    "${request_name%.md}" || die 1 "the reference request is not in the format of the index"
   run git -C "$copy" add -A -- maintainers/requests || die 1 "git add failed"
 else
   run cp "$request_src" "$copy/maintainers/requests/$request_name" || die 1 "the request was not copied"

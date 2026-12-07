@@ -7,6 +7,10 @@ take, and what does it cost, on the same input, before and after a change of the
 - `status-no-fetch.md`: the reference request, an adjustment of effort medium, typical of the work here: one
   maintenance script (`tests/caw-work.sh`) gains one option (`status --no-fetch`), with one scenario in its suite and
   one line of its `--help`. It never runs in the real repository; the runner refuses a tree that already holds it.
+- `status-no-fetch.indexed.md`: the same request in the format of the index (`workspace/rules/request-writing.md`
+  "Request format"), which the runner uses on a tree whose `maintainers/` holds the index, recorded there with its
+  `type` and `keywords`, so the run spends no conversion commit before its work; `status-no-fetch.md` stays for an
+  older tree.
 - `../reference.sh`: the runner. `--help` is its reference.
 - `approve.py`: the owner's answer to the permission prompts of a headless run, a small MCP server the runner gives to
   `claude --permission-prompt-tool`. It answers allow and records each prompt; `AskUserQuestion` is denied.
