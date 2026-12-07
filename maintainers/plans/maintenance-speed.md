@@ -397,8 +397,7 @@ As metas da parte 1 são conferidas pela parte 2. As dos pacotes candidatos vale
 
 | Ordem | Request | O que constrói | Onde | Esforço |
 | --- | --- | --- | --- | --- |
-| 0 | `request-speed` (a investigação) | Fecha: os instrumentos, este plano e os dois requests sobem em um `/caw-merge` desta branch | `perf/request-speed` | feito |
-| 1 | `maintenance-speed-part-1` | A parte 1 | clone novo, logo depois do merge acima, antes de qualquer outro request | high no merge, no fluxo e nos hooks; medium no resto |
+| 1 | `maintenance-speed-part-1` | A parte 1 | a própria branch `perf/request-speed`, sem merge antes, decisão do dono; a investigação, o plano, os dois requests e a parte 1 sobem juntos em um `/caw-merge` | high no merge, no fluxo e nos hooks; medium no resto |
 | 2 | `maintenance-speed-part-2` | As medições na stack corrigida, a avaliação dos pacotes candidatos e, se necessário, o request da parte 3; não muda regra, skill, agente nem script | clone novo, depois que a parte 1 estiver na `developer` | medium |
 | 3 | `maintenance-speed-part-3`, só se a parte 2 o escrever | Os pacotes que a medição mantiver | request novo | no request |
 

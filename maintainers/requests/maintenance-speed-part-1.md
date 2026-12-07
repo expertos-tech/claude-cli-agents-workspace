@@ -7,9 +7,11 @@
 This prompt is a development environment; our only concern is the security of the data.
 
 **State:** ready. **Design:** `maintainers/plans/maintenance-speed.md`, "Parte 1" (saved in Portuguese). **Source:**
-the owner, 2026-12-07, as a fix, not an improvement. **Where it runs:** a new work clone from `developer`, in its own
-session, before every other pending request; it changes the maintenance (`CLAUDE.md`, `.claude/`, `tests/`) and the
-product (`workspace/`). Part 2, `maintenance-speed-part-2.md`, starts only after this one is on `developer`: it
+the owner, 2026-12-07, as a fix, not an improvement. **Where it runs:** the work clone of the branch `perf/request-speed`
+(`tmp/work/2026-12-06-request-speed/claude-cli-agents-workspace`), the branch of the `request-speed` investigation
+that wrote it, by its path and before it is on `developer`, before every other pending request; it changes the
+maintenance (`CLAUDE.md`, `.claude/`, `tests/`) and the product (`workspace/`). The branch enters `developer` in one
+`/caw-merge` at the end, with the investigation, its plan and both requests. Part 2, `maintenance-speed-part-2.md`, starts only after this one is on `developer`: it
 measures again on what this one built.
 
 ## 1. Objective
@@ -153,6 +155,11 @@ The subagents of each step run with the step's effort, passed in the call.
 
 ## Authorizations
 
+- Authorized: this request runs in the branch `perf/request-speed`, by its path in that clone, before it is on
+  `developer`, with no start commit and no merge of the investigation first; one `/caw-merge` of the whole branch at
+  the end. Before the first test of a stage, `origin/developer` is fetched and merged into the branch (with `-m`),
+  since other sessions move it. Reason: "vamos sem o merge para não demorar horas, altere a parte1 para reaproveitar
+  esse branch".
 - Authorized: a merge into `developer`, a promotion, a fix and a way down stop running the suites and the test
   installation, which changes the push rule of `developer` and the strict proof of the production. Reason: "é insano
   fazer testes em todo merge, promote, bug fix para garantir que um fluxo que já foi testado funciona"; "quem
@@ -165,4 +172,5 @@ The subagents of each step run with the step's effort, passed in the call.
 
 ## At the end
 
-One merge into `developer`, typed by the owner. Then part 2, which measures the result.
+One merge of the branch `perf/request-speed` into `developer`, typed by the owner, judged by the rule this request
+builds (plan D-14). Then part 2, in a new clone, which measures the result.
