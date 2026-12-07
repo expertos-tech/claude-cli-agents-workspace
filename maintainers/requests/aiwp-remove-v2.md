@@ -160,7 +160,8 @@ The subagents of each step run with the step's effort, passed in the call.
   Reason: the languages the project is translated into.
 - Open: Docker missing or stopped. Decided: the notice says the containers could not be listed, and the removal goes
   on. Reason: the list is information, never a condition.
-- Open: acceptance criteria. Decided: AC-1 to AC-12, derived from the BRs and the MUST line. Reason: the plan brings only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-12, derived from the BRs and the MUST line. Reason: the plan
+  brings only the rules.
 - Open: the size. Decided: ten rules, above the ceiling of a feature. Reason: a destructive command, where each rule
   changes what is deleted or kept.
 
