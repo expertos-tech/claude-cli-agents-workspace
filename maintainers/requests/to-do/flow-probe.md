@@ -51,14 +51,17 @@ blocking step of `/caw-merge`, only on what changed.
   the date, the skill, each operation run and, for each, `ok` or `fail` with the place that failed, what was expected
   and what was found (assumed decision: the least the revalidation needs to judge coverage and failures).
 - BR-5: The probe only reads and appends to the log: it never moves, commits or pushes anything, and never fixes what
-  it finds.
+  it finds; the only other change is the root's remote-tracking refs, by the fetch of its remote check. A failure goes
+  only to the log and the probe's board, never to a warnings board.
 - BR-6: The probe's board, a summary of the run (each operation, `ok` or `fail` with what failed, and the log file),
   comes right before the closing board of the skill.
 - BR-7: `maintainers/requests/to-do/index-json-revalidate.md` is rewritten, in the format of the index, to read the log:
   every operation of "Requested" seen `ok` at least once and no open failure (a `fail` with no later `ok` of the same
-  operation, assumed decision): remove the box and its pointer lines and nothing else; an open failure: fix only what
-  it names, with its test, nothing else; coverage incomplete: name the operations missing and stop, changing nothing; its index entry stays
-  `ready` true, since a request `ready` false never starts (`index eligible`) and nothing would set it back.
+  operation, assumed decision): remove the box and its pointer lines, each with the sentence that introduces it, and
+  nothing else; an open failure: fix only what it names, with its test, nothing else; coverage incomplete: name the
+  operations missing and put the request back (`bash tests/caw-work.sh close <work> --discard`), changing nothing else;
+  its index entry stays `ready` true, since a request `ready` false never starts (`index eligible`) and nothing would
+  set it back.
 
 ## 4. Acceptance criteria
 
@@ -70,13 +73,15 @@ blocking step of `/caw-merge`, only on what changed.
 - AC-3: Given a run where a place differs from what the operation should leave, when the probe runs, then the log line
   records `fail` with that place, expected and found, and the probe's board shows it right before the closing board.
 - AC-4: Given the refs, the index and the working tree before the probe step of a run, when the probe ends, then only
-  `logs/flow-probe.jsonl` changed: no move, commit, tag or push came from the probe.
+  `logs/flow-probe.jsonl` and the root's remote-tracking refs (its fetch) changed: no move, commit, tag or push came
+  from the probe.
 - AC-5: Given a log with every operation `ok` at least once and no open failure, when the revalidation runs, then its
-  diff removes `.claude/flow-probe.md` and the seven pointer lines and nothing else.
+  diff removes `.claude/flow-probe.md` and the seven pointer lines, each with the sentence that introduces it, and
+  nothing else.
 - AC-6: Given a log with an open failure, when the revalidation runs, then its diff fixes only what that failure names,
   with a test that fails before the fix and passes after, and the box stays.
-- AC-7: Given a log missing an operation, when the revalidation runs, then it names the missing operations, changes
-  nothing and stops.
+- AC-7: Given a log missing an operation, when the revalidation runs, then it names the missing operations and puts
+  the request back by `close <work> --discard` (the put-back commit of its start), and changes nothing else.
 - AC-8: Given the rewritten revalidation request, when the format check of the index runs on it, then it passes.
 
 ## 7. Out of scope
