@@ -445,15 +445,25 @@ class Migration:
         found = stamps(ix.git(args, self.top))
         return utc_at(max(found)) if found else None
 
-    def base_sha(self, name):
-        """The sha a request's merge recorded, from git: on the first-parent line of the base, the first commit that
-        brought its file to requests/qa/ or done/; a merge gives its merged side, the commit it merged. None: no
-        base, or no such commit."""
+    def history_ref(self):
+        """The commit whose first-parent line holds the merges: the base, or HEAD when the base is an ancestor of it
+        (a work branch ahead of developer, before its fast-forward: the dry run then judges what developer will
+        hold). The run itself is on developer equal to the base, so both are the same commit there."""
         if self.base is None:
+            return None
+        ahead = ix.git(['merge-base', '--is-ancestor', self.base, 'HEAD'], self.top)
+        return 'HEAD' if ahead is not None else self.base
+
+    def base_sha(self, name):
+        """The sha a request's merge recorded, from git: on the first-parent line of the base (history_ref), the first
+        commit that brought its file to requests/qa/ or done/; a merge gives its merged side, the commit it merged.
+        None: no base, or no such commit."""
+        ref = self.history_ref()
+        if ref is None:
             return None
         paths = [self.gpath(f'{self.ctx.top}/requests/{f}/{name}.md') for f in ('qa', 'done')]
         args = ['log', '--first-parent', '--diff-merges=first-parent', '--no-renames', '--diff-filter=A', '--no-patch']
-        out = ix.git([*args, '--format=@@ %H %P', self.base, '--', *paths], self.top)
+        out = ix.git([*args, '--format=@@ %H %P', ref, '--', *paths], self.top)
         records = [r.split()[1:] for r in (out or '').splitlines() if r.startswith('@@ ')]
         if not records:
             return None

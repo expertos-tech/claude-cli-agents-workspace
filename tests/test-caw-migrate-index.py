@@ -322,6 +322,22 @@ class DryRun(Repo):
         self.assertTrue(lines[-1].startswith('summary: 10 requests, 2 plans, 3 archived or dropped; '), lines[-1])
         self.assertTrue(lines[-1].endswith('0 open questions, 0 problems; check OK; nothing written (dry run)'))
 
+    def test_a_branch_ahead_is_judged_as_after_its_fast_forward(self):
+        """A work branch ahead of origin/developer whose own commit takes a request to qa/: the dry run finds the sha
+        of that commit on the branch's first-parent line (what developer holds after the fast-forward), asks nothing
+        about it, and still reports the checkout the run would refuse."""
+        self.old_layout()
+        self.git('checkout', '-q', '-b', 'feat/x')
+        self.git('mv', 'maintainers/requests/doing/export-part-1.md', 'maintainers/requests/qa/export-part-1.md')
+        sha = self.commit('docs(requests): export-part-1 to qa')
+        code, out = self.run_script('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertNotIn('open sha:export-part-1', out)
+        entry = next(line for line in out.splitlines() if line.startswith('entry: request:export-part-1 requests '))
+        self.assertIn('"status": "dev"', entry)
+        self.assertIn(sha, entry)
+        self.assertIn('checkout: the run refuses: not on developer (on feat/x)', out)
+
     def test_the_checkout_is_reported(self):
         """The dry run of a checkout the run would refuse says why, still prints the log, and exits 1."""
         self.old_layout()
