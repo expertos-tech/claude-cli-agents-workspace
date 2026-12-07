@@ -290,8 +290,10 @@ publish_repo() {
 # promotion that stopped before it moves nothing, and one that stopped after it moves them when it runs again (its
 # resume), once; a commit of custom/ a stopped run left unpushed is pushed then, even when nothing more moves. A
 # request with a repository not there yet stays (index show names it). No custom/ repository or no index: nothing.
+# With "later" as $2 (the move to qa of a production, the move to main right after it), a run that moves nothing
+# pushes nothing: the next move's push takes what custom/ holds, so no commit is said to stay that leaves in it.
 promote_requests() {
-  local to="$1" custom="$root/custom" out rc=0 trailer="" commit line
+  local to="$1" later="${2:-}" custom="$root/custom" out rc=0 trailer="" commit line
   [ -d "$custom" ] && [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom" && pwd -P)" ] || {
     echo "attention: custom/ is no git repository: no request moves to $to"
     return 0
@@ -303,7 +305,7 @@ promote_requests() {
     0) ;;
     3)
       echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo qa; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
-      index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
+      [ "$later" = later ] || index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
       return 0
       ;;
     *) die 1 "the promotion stands, but its requests could not move to $to in custom/ (above): nothing committed there; /promote $to again moves them (it goes on from where it stopped)" ;;

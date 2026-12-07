@@ -443,8 +443,9 @@ cmd_main() {
     cycle_close "$(repo_src "$path")" "$path" "$tag" "$label" "$maps"
   done
   # 5. The requests whose code is now in main move to main in custom/ (index-json part 3, BR-3), the ones of a
-  # promotion to qa that stopped before its move first (promote_requests of scripts/aiwp-flow.sh).
-  promote_requests qa
+  # promotion to qa that stopped before its move first (promote_requests of scripts/aiwp-flow.sh); when none moves to
+  # qa, the push of the move to main takes what custom/ holds.
+  promote_requests qa later
   promote_requests main
   # 6. The closing check of each repo, then the report.
   missing=()
