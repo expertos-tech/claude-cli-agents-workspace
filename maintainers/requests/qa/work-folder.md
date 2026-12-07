@@ -134,7 +134,8 @@ The subagents of each step run with the step's effort, passed in the call.
   `bash tmp/ac4-work-folder.sh` in a terminal: `tests/test-install.sh` PASS (with `writable folder .work`), then
   `aiwp update` 0.1.0 -> 0.1.1 moved the clone, the worktree and `request.md`, no `attention:` line, and with `tmp/`
   emptied: the unpushed commit kept, the hooks path followed, a commit ran the hook, the worktree listed at
-  `.work/worktrees` with its change, also after `git worktree prune` (13 checks, 0 failed). AC-5 proven by the
+  `.work/worktrees` with its change, also after `git worktree prune` (13 checks, 0 failed); run again by the owner on
+  6a2f5fd, after the names by purpose: the clone to `.work/clones/`, the same 13 checks, 0 failed. AC-5 proven by the
   `/import-workspace` scenario of `test_workspace_import.py`.
 - **Checks:** the suites of the difference: product 14 shell suites and 10 Python test files, `test_work_folder.py`,
   `aiwp-update`, `playground`, `aiwp-cmds`, git-flow `promote`, `bugfix` and `production` (the last failed once across
@@ -142,7 +143,8 @@ The subagents of each step run with the step's effort, passed in the call.
   `test-caw-session-index.sh` (21), `test-caw-session-name.py` (10), `test-caw-ask-question-format.py` (21),
   `test-caw-layers.sh` (35); `validate.sh --only shell,python,markdown` on the changed files. Known and not of this
   change: `aiwp`'s `test_install_warns_about_docker_and_claude` fails with rc 127 on `developer` too, inside a
-  session only (its restricted `PATH` has no `bash`, and the session's git facade, a bash script, comes first); inside a session
+  session only (its restricted `PATH` has no `bash`, and the session's git facade, a bash script, comes first): the
+  owner's `bash workspace/scripts/tests/aiwp/test-aiwp.sh` in a terminal on 6a2f5fd: 57 run, 0 failed checks; inside a session
   the git facade refuses the tag of `tests/test-install.sh` (run by the owner in a terminal). The merge's
   `bash tests/check.sh --base origin/developer --i18n-pending`: its result on the sha merged is in the merge's summary.
 - **Warnings:** the stage's board: W-1 (`aiwp rollback` does not move `.work/` back) accept: the owner runs the
