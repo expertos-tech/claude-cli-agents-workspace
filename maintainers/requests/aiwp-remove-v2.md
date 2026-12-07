@@ -1,5 +1,16 @@
 # Functional request: `aiwp remove`, removing an installed workspace and keeping the person's data
 
+**MUST:** the tests of this command are development tests, never part of what it delivers. They prove the code
+while it is built, and run again only when a later change touches the command or what it calls (`aiwp remove` in
+`workspace/scripts/aiwp.sh`, its `guard-bash` rule, its suite and fixtures). What is delivered is code ready and
+tested, with its execution rules: the checks before deleting (BR-4) and the questions (BR-5) are the command's
+behavior, not tests. Nothing that uses the command or sits beside it runs its suite again: not `aiwp remove` itself,
+not `aiwp update`, a hook or a skill, and not the check of a merge or a promotion whose difference does not touch
+those files. The suite stays in the repository for the next change. The mistake this avoids, made in `git-flow`: its
+development scenarios (`tests/test-caw-work.sh`, 74 scenarios that build real repositories) run in every
+`tests/check.sh`, so a merge that changed only this request's text ran them twice, about ten minutes each
+(2026-12-07). Every stage of this request, its tests and its merge follow this rule.
+
 **Project:** claude-cli-agents-workspace
 **Session:** rq-aiwp-remove | rq-remove-workspace
 
@@ -96,6 +107,10 @@ deletion would lose.
 - AC-11: Given a link in `projects/` that points into the core and the `language` setting in Portuguese, when the
   workspace is removed, then the link is gone and listed in the summary and in the new README, which is written in
   Portuguese.
+- AC-12: Given the command delivered, when a merge or a promotion runs its check on a difference that touches none of
+  the files the MUST line names, then the suite of `aiwp remove` does not run; when the difference touches one of
+  them, then it runs once. When `aiwp remove`, `aiwp update` or any skill runs in an installed workspace, then no
+  test of the command runs.
 
 ## 7. Out of scope
 
@@ -145,7 +160,7 @@ The subagents of each step run with the step's effort, passed in the call.
   Reason: the languages the project is translated into.
 - Open: Docker missing or stopped. Decided: the notice says the containers could not be listed, and the removal goes
   on. Reason: the list is information, never a condition.
-- Open: acceptance criteria. Decided: AC-1 to AC-11, derived from the BRs. Reason: the plan brings only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-12, derived from the BRs and the MUST line. Reason: the plan brings only the rules.
 - Open: the size. Decided: ten rules, above the ceiling of a feature. Reason: a destructive command, where each rule
   changes what is deleted or kept.
 

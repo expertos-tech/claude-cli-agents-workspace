@@ -273,5 +273,11 @@ Do owner, de 2026-12-07, ao escrever o request:
 - D-19 (aviso W-1 da revisão do merge, corrigido). Uma worktree só para o comando por mudança sem commit.
 - D-20 (aviso W-2 da revisão do merge, aceito). A devolução de permissão e a parada por pasta de outro dono valem
   para a pasta inteira do workspace, `custom/` e `projects/` incluídos, como está escrito no request.
+- D-21 (do owner, 2026-12-07, depois do merge do request). Os testes do comando são testes de desenvolvimento: provam
+  o código enquanto ele é construído e só rodam de novo quando uma mudança mexe no comando ou no que ele chama. O que
+  se entrega é código pronto e testado, com as regras de execução (as paradas e as perguntas são comportamento do
+  comando, não testes). Nenhuma skill, hook, comando ou checagem que usa o comando ou está ao lado dele roda a suíte
+  de novo. É o erro do `git-flow`, cujos cenários de desenvolvimento rodam em todo `tests/check.sh`. Vai no request
+  como a linha `**MUST:**` logo depois do título, e o AC-12 o prova.
 
 Assumidas, que o owner pode mudar: estão em "Assumed decisions" do request.
