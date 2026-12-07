@@ -199,3 +199,16 @@ A finding of the stage itself: the new scenario of the execution record passed a
 twice, because another scenario of `tests/test-caw-work.sh` exports its session id for the rest of the run. Only the
 full suite showed it, at about ten minutes a round. A scenario run alone or in parallel is safe only once no scenario
 leaks state into another (stage 3).
+
+### Owner's instruction (2026-12-07)
+
+The session takes the decisions the tests need without asking, and ends with one complete plan to make the
+maintenance faster, everything in it meant to reach the product too. One rule: nothing is modified before the owner
+approves that final plan. So from here the stages are experiments only, in throwaway copies and git-ignored folders:
+no rule, skill, agent or script of the flow changes in this branch, and the instruments already committed stay as
+they are, not in effect, until the plan says what becomes of them.
+
+Decisions taken under it: the reference request runs for real, headless, in its throwaway copy, with a budget cap; the
+format of the execution record stays as built, for the plan to confirm; the groups of tests, the one format of the
+proofs and the product's `custom/my-tests/` are designed in the plan, none built now; the comparison of the reviewer's
+effort uses the model the merge really uses, the one exception to "all subagents on Fable".
