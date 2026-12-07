@@ -1197,6 +1197,62 @@
     },
     {
       "kind": "request",
+      "name": "new-request-status-script",
+      "path": "maintainers/requests/to-do/new-request-status-script.md",
+      "status": "to-do",
+      "summary": "a deterministic --status for /new-request: one index command builds each view, text and JSON",
+      "keywords": [
+        "status",
+        "new-request",
+        "deterministic",
+        "index.py",
+        "json",
+        "view",
+        "report",
+        "next",
+        "doing"
+      ],
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T21:34:33Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "notWith": [
+        "new-request-split-parts"
+      ],
+      "plan": "new-request-status-script",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "normalize-projects",
       "path": "maintainers/requests/main/normalize-projects.md",
       "status": "main",

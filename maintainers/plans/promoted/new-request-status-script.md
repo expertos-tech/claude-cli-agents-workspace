@@ -79,3 +79,55 @@
    - Itens do mesmo assunto: o plano `index-everywhere` (o padrão `index.json` no projeto inteiro) e a request
      `new-request-split-parts` (mexe na mesma skill). Este plano depende deles, ou só precisa evitar conflito com o
      segundo?
+
+## Problema
+
+O `--status` de `/new-request` e de `/caw-new-request` é montado pelo modelo a partir de várias consultas ao
+`index.py` e ao `status` do wrapper. Ordem, rótulos, contagens e fontes podem variar entre duas execuções, e cada
+execução gasta chamadas e tokens. Em 2026-12-07 foram duas chamadas Bash, sete `eligible` em laço e um Python ad hoc
+só para contar. O `status` do wrapper ainda mostrava um trabalho aberto sem request (`request-speed`) que nenhuma
+visão exibe.
+
+## Opções
+
+- **A. Um subcomando `status` do `index.py`** (com `--json`): toda a regra já mora ali (elegibilidade, ordem,
+  progresso, tags). Uma chamada por visão, e produto e manutenção usam o mesmo comando pelos seus wrappers. Custo: o
+  `index.py` cresce, e os trabalhos abertos, que só o wrapper conhece, precisam chegar a ele.
+- **B. Um script à parte que lê `index.py ... --json`**: o `index.py` não muda. Custo: um processo por consulta (o
+  mesmo laço de hoje, só que dentro do script) e uma segunda cópia da forma de cada visão.
+- **C. Só reescrever a receita da skill**: custo zero de código, mas o modelo continua montando a visão, e é
+  exatamente isso que se quer tirar.
+
+## Recomendação
+
+A. Uma chamada, uma regra, a mesma saída nos dois lados. O `--json` é o contrato testado; o texto, de largura fixa,
+é mostrado como veio.
+
+## Desenho
+
+- `status [--doing | --open | --done | --archive <days>] [--json]`: as cinco visões de hoje, com o mesmo conteúdo, a
+  fonte de cada dado entre colchetes, a linha que conta os outros status (sem o arquivo) e, em `--status`, a linha
+  `➜ Run:` da primeira request de `next`.
+- Texto em linhas de largura fixa, rótulos em inglês e resumos como estão no índice. A mesma entrada dá a mesma saída,
+  byte a byte, e o relógio entra só em `--archive` (por `AIWP_INDEX_NOW` nos testes).
+- `--json`: um documento com `version`, o contrato que outras skills e os testes leem.
+- Os trabalhos abertos chegam do wrapper (`aiwp-cmds.sh status`, `caw-work.sh status`). Uma request em `doing` sem
+  trabalho aparece `in progress: no open work`, nunca com comando para rodar.
+- Erros e recusas (dias ausentes ou inválidos, duas visões ao mesmo tempo, opção desconhecida) numa linha em stderr,
+  com código de saída de uso.
+- As skills chamam o comando uma vez e mostram a saída num bloco, com no máximo uma linha antes no idioma do dono.
+
+## Decisões
+
+- D-1: o conteúdo é o da visão mostrada nesta conversa, em linhas de largura fixa, como a saída do `test-install.sh`;
+  sem tabela markdown. Assumida.
+- D-2: a falha `a second run decides the same and compiles nothing` do `test-install.sh` fica fora; é do trabalho
+  `request-speed`. Assumida.
+- D-3: rótulos fixos em inglês, saída mostrada literalmente, como toda saída de comando (`CLAUDE.md` "Language").
+  Assumida.
+- D-4: `--json` com `version`, o contrato testado. Assumida.
+- D-5: o mesmo comando no produto e na manutenção; os trabalhos abertos vêm do wrapper. Assumida.
+- D-6: não roda junto com `new-request-split-parts` (mesma skill, mesmo `index.py`); sem `after`. Assumida.
+- D-7: dois steps, `claude-opus-5-5`, esforço `medium`. Assumida.
+- Melhorias I-1 (trabalhos abertos sem request), I-2 (visão `--plans`) e I-3 (a mesma linha de "próxima" e "em
+  andamento" no quadro de fechamento, no `/caw-merge` e no `/request`): propostas, não aceitas, ficam fora.

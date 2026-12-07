@@ -320,8 +320,8 @@
     {
       "kind": "plan",
       "name": "new-request-status-script",
-      "path": "maintainers/plans/planning/new-request-status-script.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/new-request-status-script.md",
+      "status": "promoted",
       "summary": "/new-request --status determinístico: um script monta a visão e o modelo só a mostra",
       "keywords": [
         "status",
@@ -342,10 +342,17 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-07T21:34:33Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "criticality": "medium",
-      "priority": "medium"
+      "priority": "medium",
+      "request": "new-request-status-script"
     },
     {
       "kind": "plan",
