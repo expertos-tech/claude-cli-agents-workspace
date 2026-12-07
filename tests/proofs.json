@@ -5,6 +5,7 @@
       "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Whoever changes it calls the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
       "paths": [
         "tests/lib/flow.sh",
+        "tests/flow-lab.sh",
         "workspace/scripts/git-flow.py",
         "workspace/scripts/git-flow.json",
         "workspace/scripts/flow-*.py",
@@ -171,7 +172,8 @@
         "workspace/scripts/release-notice.sh",
         "workspace/scripts/prompt-log.py",
         "workspace/scripts/docker-network.py",
-        "workspace/scripts/session-title.py"
+        "workspace/scripts/session-title.py",
+        "workspace/scripts/run-cached.py"
       ],
       "proofs": [
         {
@@ -234,9 +236,9 @@
         },
         {
           "name": "planted-defects",
-          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
+          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
           "accepts": "prefix",
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy."
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control, missed; the other nine are caught."
         }
       ]
     }

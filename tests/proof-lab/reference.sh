@@ -85,7 +85,9 @@ clone_name="claude-cli-agents-workspace"
 request_name="status-no-fetch.md"
 request_src="$here/reference/$request_name"
 approver="$here/reference/approve.py"
+# shellcheck disable=SC2016 # backticks of Markdown, never expanded
 request_note='The reference request of the proof lab (`tests/proof-lab/reference.sh`): `status --no-fetch` in'
+# shellcheck disable=SC2016 # backticks of Markdown, never expanded
 request_note+=' `tests/caw-work.sh`, one scenario, one line of its `--help` (effort medium)'
 # What the request asks for: found in the tree under test, the request would have nothing to do.
 marker='--no-fetch'
@@ -671,6 +673,7 @@ if [ "$dry" -eq 0 ]; then
   printf '{\n  "language": "english"\n}\n' >"$copy/.claude/settings.local.json" ||
     die 1 "settings.local.json not written"
   printf 'root\n' >"$copy/.claude/ask-question-format.local" || die 1 "ask-question-format.local not written"
+  # shellcheck disable=SC2016 # backticks of Markdown, never expanded
   printf 'Pilot mode: `auto`.\n' >"$copy/.claude/pilot-mode.local.md" || die 1 "pilot-mode.local.md not written"
 fi
 note "the checks, with no model: the language hook prints nothing, the question format is root, git sees no new file"

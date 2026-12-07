@@ -199,6 +199,246 @@ class Commands(unittest.TestCase):
         self.assertIn('Exit codes', out)
 
 
+CHECK_MAP = {
+    'areas': [
+        {
+            'name': 'flow',
+            'about': 'The flow.',
+            'paths': ['tests/lib/flow.sh', 'tests/facade/'],
+            'proofs': [
+                {
+                    'name': 'rehearsal',
+                    'command': ['python3', 'tests/ok.py', 'rehearse'],
+                    'accepts': 'prefix',
+                    'about': 'The chain once.',
+                },
+                {'name': 'unit', 'command': ['python3', 'tests/ok.py'], 'about': 'The units.'},
+            ],
+        },
+        {
+            'name': 'guard',
+            'about': 'The guard.',
+            'paths': ['tests/facade/', 'tests/guard.sh'],
+            'proofs': [{'name': 'unit', 'command': ['python3', 'tests/ok.py'], 'about': 'The units, shared.'}],
+        },
+        {
+            'name': 'broken',
+            'about': 'An area whose proof fails.',
+            'paths': ['tests/broken.sh'],
+            'proofs': [{'name': 'bad', 'command': ['python3', 'tests/bad.py'], 'about': 'Always fails.'}],
+        },
+    ],
+    'no_proof': {
+        'about': 'Documents and the scaffolding of the scenarios.',
+        'paths': ['docs/', 'README.md', 'tests/proofs.json', 'tests/ok.py', 'tests/bad.py', 'workspace/'],
+    },
+}
+GIT_ENV = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM='1')
+IDENT = 'abcdef123456'
+
+
+def git(folder, *args):
+    """Runs git in folder with a throwaway identity; returns its output stripped."""
+    command = ['git', '-C', folder, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false']
+    done = subprocess.run([*command, *args], capture_output=True, text=True, env=GIT_ENV, check=True)
+    return done.stdout.strip()
+
+
+class Check(unittest.TestCase):
+    """check: the proofs of the difference read from a fabricated execution record of a work clone laid out as
+    <main>/.work/clones/<work>/<repo>, on a git repository of its own whose branch base is the merge base."""
+
+    def setUp(self):
+        """A main root, a work clone in it with the map, two proof scripts, a first commit and the branch base."""
+        self.tmp = tempfile.TemporaryDirectory()
+        self.main = os.path.realpath(self.tmp.name)
+        self.clone = os.path.join(self.main, '.work', 'clones', 'w', 'repo')
+        os.makedirs(os.path.join(self.clone, 'tests'))
+        git(self.main, 'init', '-q', self.clone)
+        self.write('tests/proofs.json', json.dumps(CHECK_MAP))
+        self.write('tests/ok.py', 'import sys\nsys.exit(0)\n')
+        self.write('tests/bad.py', 'import sys\nsys.exit(1)\n')
+        for name in ('tests/lib/flow.sh', 'tests/guard.sh', 'tests/broken.sh', 'docs/a.md'):
+            self.write(name, 'start\n')
+        with open(os.path.join(self.clone, '.git', 'info', 'exclude'), 'a', encoding='utf-8') as handle:
+            handle.write('/.work-branch-hash\n')
+        self.commit('start')
+        git(self.clone, 'branch', 'base')
+
+    def tearDown(self):
+        """Removes the throwaway folders."""
+        self.tmp.cleanup()
+
+    def write(self, name, body):
+        """Writes a file of the clone."""
+        path = os.path.join(self.clone, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(body)
+
+    def commit(self, message, *names):
+        """Changes each named file, commits everything and returns the new HEAD."""
+        for name in names:
+            self.write(name, message + '\n')
+        git(self.clone, 'add', '-A')
+        git(self.clone, 'commit', '-q', '-m', message)
+        return git(self.clone, 'rev-parse', 'HEAD')
+
+    def record(self, *steps):
+        """Writes the identity of the clone and a record of steps: (command, commit, result, dirty) each."""
+        with open(os.path.join(self.clone, '.work-branch-hash'), 'w', encoding='utf-8') as handle:
+            handle.write(IDENT + '\nbranch: w\n')
+        folder = os.path.join(self.main, '.work', 'logs', IDENT)
+        os.makedirs(folder, exist_ok=True)
+        entries = [
+            {'n': n, 'command': command, 'commit': sha, 'result': result, 'dirty': dirty, 'end': f'2026-12-07 0{n}'}
+            for n, (command, sha, result, dirty) in enumerate(steps, 1)
+        ]
+        with open(os.path.join(folder, 'request-steps.json'), 'w', encoding='utf-8') as handle:
+            json.dump({'id': IDENT, 'steps': entries}, handle)
+
+    def check(self, *more):
+        """Runs check --base base on the clone; returns (exit code, stdout)."""
+        code, out, _ = run(self.clone, 'check', '--base', 'base', *more)
+        return code, out
+
+    def test_recorded_pass_on_the_area_last_commit_counts_and_a_later_document_asks_nothing(self):
+        """AC-3: passes recorded on the commit that changed the area count; a later commit of a document only asks
+        nothing new. The rehearsal counts with more words after it (accepts prefix)."""
+        area = self.commit('flow', 'tests/lib/flow.sh')
+        self.record(
+            (['python3', 'tests/ok.py', 'rehearse', 'w'], area, 'pass', False),
+            (['python3', 'tests/ok.py'], area, 'pass', False),
+        )
+        self.commit('a document', 'docs/a.md')
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 0, out)
+        self.assertIn(f'proof flow/rehearsal: recorded pass on {area[:12]} (2026-12-07 01)', out)
+        self.assertIn(f'proof flow/unit: recorded pass on {area[:12]}', out)
+        self.assertIn('area(s): flow\n', out)
+        self.assertIn('proofs: passed', out)
+
+    def test_a_later_commit_in_the_area_asks_again(self):
+        """AC-3: a commit of the area after the recorded pass makes the proof missing, naming that commit."""
+        first = self.commit('flow', 'tests/lib/flow.sh')
+        self.record(
+            (['python3', 'tests/ok.py', 'rehearse'], first, 'pass', False),
+            (['python3', 'tests/ok.py'], first, 'pass', False),
+        )
+        later = self.commit('flow again', 'tests/lib/flow.sh')
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertIn(
+            f'missing (the last pass, on {first[:12]}, comes before {later[:12]}, which changed the area)', out
+        )
+        self.assertIn('would run: python3 tests/ok.py rehearse\nwould run: python3 tests/ok.py\n', out)
+
+    def test_a_difference_of_documents_runs_nothing(self):
+        """AC-1: only paths with no proof changed: no area, nothing runs, exit 0."""
+        self.commit('a document', 'docs/a.md', 'README.md')
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertIn('no area touched', out)
+        self.assertNotIn('running:', out)
+
+    def test_exact_command_without_prefix(self):
+        """A proof with no accepts counts only its exact words: more words after it are no run of it."""
+        area = self.commit('guard', 'tests/guard.sh')
+        self.record((['python3', 'tests/ok.py', '--only', 'x'], area, 'pass', False))
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertIn('proof guard/unit: missing (no recorded pass): python3 tests/ok.py', out)
+
+    def test_dirty_passes_and_uncommitted_changes_do_not_count(self):
+        """A pass recorded on uncommitted changes never counts; an area with uncommitted changes has no pass."""
+        area = self.commit('guard', 'tests/guard.sh')
+        self.record((['python3', 'tests/ok.py'], area, 'pass', True))
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertIn('missing (its passes were recorded on uncommitted changes)', out)
+        self.record((['python3', 'tests/ok.py'], area, 'pass', False))
+        self.assertEqual(self.check('--dry-run')[0], 0)
+        self.write('tests/guard.sh', 'not committed\n')
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertIn('proof guard/unit: missing (uncommitted changes in the area)', out)
+
+    def test_a_pass_on_a_commit_head_does_not_hold_does_not_count(self):
+        """A pass on a commit of another history (an amended or rebased one) is no proof of HEAD."""
+        self.commit('guard', 'tests/guard.sh')
+        git(self.clone, 'checkout', '-q', '-b', 'other', 'base')
+        elsewhere = self.commit('elsewhere', 'tests/guard.sh')
+        git(self.clone, 'checkout', '-q', '-')
+        self.record((['python3', 'tests/ok.py'], elsewhere, 'pass', False))
+        code, out = self.check('--dry-run')
+        self.assertEqual(code, 1, out)
+        self.assertIn('recorded on commits HEAD does not hold', out)
+
+    def test_an_unmapped_path_fails_named(self):
+        """AC-4: a changed path in no area and not among the paths with no proof fails the check, named, and
+        nothing runs; unmapped --base names it too."""
+        self.commit('new tool', 'tools/new.sh', 'tests/guard.sh')
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertIn('unmapped: tools/new.sh\n', out)
+        self.assertNotIn('running:', out)
+        self.assertEqual(run(self.clone, 'unmapped', '--base', 'base'), (1, 'tools/new.sh\n', ''))
+
+    def test_missing_proofs_run_once_and_are_recorded(self):
+        """A missing proof runs there, through the execution record; a command two areas call runs once; the next
+        check reads the record and runs nothing."""
+        recorder = os.path.join(os.path.dirname(HERE), 'workspace', 'scripts', 'run-record.py')
+        os.makedirs(os.path.join(self.clone, 'workspace', 'scripts'))
+        with open(recorder, encoding='utf-8') as source:
+            self.write('workspace/scripts/run-record.py', source.read())
+        head = self.commit('facade', 'tests/facade/git')
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(out.count('running: python3 tests/ok.py\n'), 1, out)
+        self.assertIn('proof guard/unit: ran: pass (above)', out)
+        with open(os.path.join(self.clone, '.work-branch-hash'), encoding='utf-8') as handle:
+            ident = handle.readline().strip()
+        with open(os.path.join(self.main, '.work', 'logs', ident, 'request-steps.json'), encoding='utf-8') as handle:
+            steps = json.load(handle)['steps']
+        self.assertEqual(
+            [(s['command'], s['commit'], s['result'], s['dirty']) for s in steps],
+            [
+                (['python3', 'tests/ok.py', 'rehearse'], head, 'pass', False),
+                (['python3', 'tests/ok.py'], head, 'pass', False),
+            ],
+        )
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('running:', out)
+        self.assertIn(f'proof guard/unit: recorded pass on {head[:12]}', out)
+
+    def test_a_failing_proof_fails_the_check(self):
+        """A missing proof that fails makes the check fail; outside a work clone it runs with no record."""
+        self.commit('broken', 'tests/broken.sh')
+        alone = os.path.join(self.main, 'alone')
+        git(self.main, 'clone', '-q', self.clone, alone)
+        git(alone, 'branch', 'base', 'origin/base')
+        code, out, _ = run(alone, 'check', '--base', 'base')
+        self.assertEqual(code, 1, out)
+        self.assertIn('no record: not a work clone', out)
+        self.assertIn('proof broken/bad: ran: fail', out)
+        self.assertFalse(os.path.exists(os.path.join(alone, '.work-branch-hash')))
+
+    def test_refusals(self):
+        """A base with no merge base: exit 2; a check inside a proof inside a proof: exit 1; no --base: exit 2."""
+        self.assertEqual(self.check()[0], 0)
+        code, _, err = run(self.clone, 'check', '--base', 'nope')
+        self.assertEqual(code, 2, err)
+        self.assertEqual(run(self.clone, 'check')[0], 2)
+        os.environ['CAW_PROOF_CHECK'] = '2'
+        try:
+            code, _, err = run(self.clone, 'check', '--base', 'base')
+        finally:
+            del os.environ['CAW_PROOF_CHECK']
+        self.assertEqual(code, 1)
+        self.assertIn('would call itself', err)
+
+
 class RealMap(unittest.TestCase):
     """The map of this repository loads, and every file git tracks here is mapped."""
 

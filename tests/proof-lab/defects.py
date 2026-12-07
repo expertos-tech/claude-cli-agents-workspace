@@ -5,7 +5,8 @@ caught.
 Usage: python3 -I -B tests/proof-lab/defects.py list [--check]
        python3 -I -B tests/proof-lab/defects.py run --proof '<shell command>' [--name <arrangement>] [--only <ids>]
                                                     [--jobs <n>] [--timeout <seconds>] [--out <json>] [--dirty]
-                                                    [--clean-first] [--tail <lines>] [--keep] [--verbose]
+                                                    [--defect-alone] [--clean-first] [--tail <lines>] [--keep]
+                                                    [--verbose]
        python3 -I -B tests/proof-lab/defects.py compare [<json>] [--baseline <arrangement>]
        python3 -I -B tests/proof-lab/defects.py --help
 
@@ -43,7 +44,12 @@ run     For the clean tree and for each defect, a throwaway copy of this reposit
         --dirty           the copies also hold what this repository has not committed (changed, deleted and new files
                           that git does not ignore), committed in the copies as a baseline before any defect. Without
                           it they hold HEAD only, and the run says so when something is uncommitted.
-        --clean-first     run the proof on the clean copy alone first, and stop there when it fails (nothing else
+        --defect-alone    origin/developer, origin/qa and origin/main of every copy are the commit the copies start
+                          from (HEAD, or the baseline commit of --dirty) instead of this repository's, so a proof
+                          that judges the difference from a base (bash tests/check.sh --merge --base
+                          origin/developer) judges the defect alone, as a branch whose only change is the defect; the
+                          clean copy is a branch with no change. The merge's arrangement (tests/proofs.json, gate).
+        --clean-first    run the proof on the clean copy alone first, and stop there when it fails (nothing else
                           runs): for an expensive proof that may not pass yet.
         --tail <lines>    the last lines of output kept for each proof (default 12).
         --keep            leave the copies in place.
@@ -62,6 +68,8 @@ Examples: python3 -I -B tests/proof-lab/defects.py list --check
           python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
           python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \\
               --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
+          python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --jobs 4 \\
+              --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
           python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 """
 
@@ -455,6 +463,11 @@ def prepare(defects, args, run_folder, bases):
         commit(clean, 'proof-lab: the uncommitted changes of the clone')
     elif pending:
         print(f'note: {len(pending)} uncommitted path(s) here are not in the copies, which hold HEAD (--dirty)')
+    if args.defect_alone:
+        start = git(clean, 'rev-parse', 'HEAD').strip()
+        bases.update({base: start for base in bases})
+        for base in bases:
+            git(clean, 'update-ref', f'refs/remotes/origin/{base}', start)
 
     def one(defect):
         """Makes the copy of one defect."""
@@ -671,7 +684,7 @@ def parse(argv):
     run.add_argument('--timeout', type=float, default=DEFAULT_TIMEOUT)
     run.add_argument('--out', default=RESULTS)
     run.add_argument('--tail', type=int, default=DEFAULT_TAIL)
-    for flag in ('--dirty', '--clean-first', '--keep', '--verbose'):
+    for flag in ('--dirty', '--defect-alone', '--clean-first', '--keep', '--verbose'):
         run.add_argument(flag, action='store_true')
     compare = commands.add_parser('compare', add_help=False)
     compare.add_argument('json', nargs='?', default=RESULTS)

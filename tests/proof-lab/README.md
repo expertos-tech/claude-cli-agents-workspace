@@ -38,8 +38,15 @@ python3 -I -B tests/proof-lab/defects.py list --check
 python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n tests/caw-work.sh' --jobs 4
 python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \
   --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
+python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --jobs 4 \
+  --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
 python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 ```
+
+The `merge` arrangement is the proof of the gate's area (`tests/proofs.json`): with `--defect-alone`, each copy's
+`origin/developer` is the commit the copies start from, so the merge's proof judges each defect as a branch whose
+only change is the defect: the validations of the difference plus the proofs of the area the defect changes, which
+run there because a copy has no execution record.
 
 `--help` has every option. What `run` does:
 
