@@ -25,7 +25,10 @@ part 3 itself only if one is.
   the request format, with its row in the README ahead of every other pending request, and the measurements wait
   until that request is on `developer`. That request reads what the git flow built (the requests
   `maintainers/requests/qa/git-flow.md` and `maintainers/requests/qa/git-flow-2.md` with their business rules,
-  acceptance criteria and Execution blocks, and `maintainers/plans/git-flow.md`) and revalidates the whole git flow
+  acceptance criteria and Execution blocks, `maintainers/plans/git-flow.md`, and the owner's Claude Code session
+  transcripts of that work in the user's Claude Code projects folder, with the repository's prompt history: what was
+  done and validated counts, not only what was asked; what it reads there stays in `.work/`, only the general
+  behaviour reaches the request) and revalidates the whole git flow
   with the scripts and the process of part 1: every behaviour the first implementation validated (each promotion,
   production, fix, way down, adoption, refusal and lock its acceptance criteria name) proven again in the one
   temporary repository of `tests/flow-lab.sh`, step by step, never by scenarios that build a repository each. A
