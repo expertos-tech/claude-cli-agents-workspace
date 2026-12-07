@@ -333,6 +333,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The request `aiwp-remove-v2` opens with a `**MUST:**` line: the command's tests are development tests, run again
+  only when a change touches the command or what it calls, never by what uses it (a skill, a hook, `aiwp update`,
+  the check of a merge or a promotion that does not touch it); AC-12 proves it, and the plan `aiwp-remove` records
+  it as D-21 and names the work clones by their new place, `.work/clones/`.
 - The root keeps its work in `.work/`, each folder named for what it holds: `tests/caw-work.sh` opens clones in
   `.work/clones/`, and the lock and log of each merge and promotion are in `.work/merges/`; the root guard, the git
   facade, the session index, the session names and the question-format hook find the main root from there;
