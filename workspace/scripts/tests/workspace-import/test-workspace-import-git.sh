@@ -63,8 +63,8 @@ test_w8_links_of_a_git_folder_are_asked_brought_and_disabled() {
   mkdir -p "$OLD/shared/config"
   mv "$ledger/.git/config" "$OLD/shared/config/ledger.config"
   ln -s "$OLD/shared/config/ledger.config" "$ledger/.git/config"
-  git config --file "$OLD/shared/config/ledger.config" core.hooksPath "$OLD/shared/git-hooks"
-  git config --file "$OLD/shared/config/ledger.config" core.fsmonitor "$OLD/shared/git-hooks/pre-commit"
+  "$(real_git)" config --file "$OLD/shared/config/ledger.config" core.hooksPath "$OLD/shared/git-hooks"
+  "$(real_git)" config --file "$OLD/shared/config/ledger.config" core.fsmonitor "$OLD/shared/git-hooks/pre-commit"
   before="$(fingerprint "$OLD")"
   imp scan "$OLD"
   rc_is 0
