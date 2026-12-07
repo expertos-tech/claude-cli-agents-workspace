@@ -106,6 +106,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `/caw-request` checks a request against the format of the index first (`workspace/scripts/request-format.py
+  --root maintainers --no-focus`), and one written before the index is converted by the first commit of its work;
+  `/caw-new-request` delivers only a request that passes it; the session index says when to read
+  `request-writing.md` for it.
 - `tests/caw-migrate-index.py` and its answers: the one move of `maintainers/` to the index, run once by the owner on
   `developer` right after this merge, outside Claude Code, with a `--dry-run`.
 - The request `test-install-from-a-clone` (ready), from the warnings board of `index-json-part-5` (W-3).
