@@ -126,7 +126,13 @@ A. Uma chamada, uma regra, a mesma saída nos dois lados. O `--json` é o contra
 - D-3: rótulos fixos em inglês, saída mostrada literalmente, como toda saída de comando (`CLAUDE.md` "Language").
   Assumida.
 - D-4: `--json` com `version`, o contrato testado. Assumida.
-- D-5: o mesmo comando no produto e na manutenção; os trabalhos abertos vêm do wrapper. Assumida.
+- D-5: o mesmo comando no produto e na manutenção; os trabalhos abertos chegam por um parâmetro `--works <json>` que o
+  wrapper preenche com o seu `status` (W-2 da revisão do merge, resposta do dono: fix).
+- D-8: cada wrapper passa ao comando os nomes da sua raiz para o comando de rodar e para as fontes (`/request` e
+  `[aiwp-cmds.sh status]` no produto, `/caw-request` e `[caw-work.sh status]` na manutenção), como passa
+  `--group-alias` e `--self-repo` (W-1 da revisão do merge, resposta do dono: fix).
+- D-9: a BR-1 da request aponta para a seção "Status" da skill em vez de copiá-la (W-3 da revisão do merge, resposta
+  do dono: fix).
 - D-6: não roda junto com `new-request-split-parts` (mesma skill, mesmo `index.py`); sem `after`. Assumida.
 - D-7: dois steps, `claude-opus-5-5`, esforço `medium`. Assumida.
 - Melhorias I-1 (trabalhos abertos sem request), I-2 (visão `--plans`) e I-3 (a mesma linha de "próxima" e "em
