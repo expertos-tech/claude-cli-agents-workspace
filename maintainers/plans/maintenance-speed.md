@@ -37,6 +37,7 @@ experimentos rodaram em cópias descartáveis, e os dados brutos ficam no `tmp/`
 | E-16 | Reviews passadas (57 merges, 200 achados) | 78% dos achados corrigidos na sessão; a revisão é 21% do tempo do merge; o reviewer repetiu o qa em 6 de 8 merges porque recebeu o resultado dele |
 | E-17 | Subagente em segundo plano com um comando preso | Dois ficaram 3,5 h parados em uma linha com `git push`, que a regra de permissão segura até alguém responder; a sessão não foi avisada (a causa é inferência, pelo último comando de cada um) |
 | E-18 | O custo de uma chamada do git facade | git real 1,8 ms; facade no fast path 17 ms; facade com o check em Python 117 ms: 52 ms recompilam 5,8 mil linhas de código a cada chamada (`-B`, sem bytecode cache), 16 ms compilam as regex do `guard-bash.py`, que o modo `facade` carrega e quase não usa, e a decisão em si leva 14 ms; nenhum `.md` é aberto |
+| E-19 | As suítes do produto, quando o merge as seleciona | 25 suítes, 2162 s uma depois da outra (36 min); a mais longa, `aiwp-gate`, 629 s; `check-workspace.sh` não roda nenhuma em paralelo; nos 60 últimos pushes a parte do produto foi 388 dos 954 min de prova. Outra sessão mediu o mesmo em um merge real: 2139 s |
 
 Limites: E-11 a E-13 têm um caso por célula, com tarefas pequenas e problemas plantados por um modelo; E-1 rodou com
 a máquina ocupada; E-7 aplica os tempos de hoje a árvores passadas.
@@ -90,10 +91,16 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
   com o workspace; `.work/cache/` fica aberta para outros caches, cada um em sua pasta. Duas condições: o prefixo passa a guardar também o bytecode da biblioteca padrão, que o Python
   deixa de ler do sistema; e `.work/cache/python/` entra nos caminhos que o guard e as regras `deny` protegem, porque
   um `.pyc` trocado ali seria executado pelo guard sem deixar rastro no git.
+  O cache só vale para um módulo carregado por outro: o arquivo chamado direto (`python3 guard-bash.py`) é
+  recompilado sempre. Os scripts grandes chamados direto por um hook ou por uma suíte (`guard-bash.py`, 3,7 mil
+  linhas; `workspace-import.py`, 5,6 mil) ganham uma entrada fina que carrega o módulo.
 - Isolamento: o que um cenário exporta e não desfaz (a variável de sessão do `flow_fixture`, `GATE_TERMS_OUT`) passa
   a ser desfeito; `--only <nome que não existe>` sai com 2 em vez de "ok: 1 tests".
 - No produto: o mesmo corte do facade herdado em uma função comum das suítes (duas suítes do produto hoje falham
-  quando rodadas de dentro de uma sessão, por causa dele), e `--jobs` nas suítes longas (`aiwp-gate`, 629 s).
+  quando rodadas de dentro de uma sessão, por causa dele), e as suítes lado a lado em
+  `workspace/scripts/check-workspace.sh`, que hoje roda as 25 em série (E-19). O piso passa a ser a suíte mais longa
+  (`aiwp-gate`, 629 s), que ganha `--jobs` por cenário. Antes de ligar o paralelo, uma verificação de que nenhuma
+  suíte divide estado com outra: portas, Docker, `HOME`.
 - Risco: o paralelo esconder dependência de ordem. Contido por E-3 (todos passam sozinhos) e pelo laboratório, que
   roda a cada mudança de `tests/check.sh`. Várias sessões ao mesmo tempo disputam processador: `--jobs 8`, não mais.
 
@@ -211,6 +218,7 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 | --- | --- | --- | --- |
 | Prova do merge, cópia limpa | 613 s | até 170 s | laboratório, arranjo `gate` |
 | Nova prova depois de um commit só de documento | 562 s | até 5 s | a mesma rodada de E-6 |
+| Prova de um merge que seleciona todas as suítes do produto | 2162 s | até 700 s, estimativa: o piso é a suíte mais longa | `bash tests/check.sh --part product --all` |
 | Prova de uma mudança só de regras ou docs | cerca de 10 min | até 35 s | laboratório, defeitos 05 a 08 |
 | Request de referência de ponta a ponta, máquina quieta | cerca de 24 min | até 8 min | `tests/proof-lab/reference.sh` |
 | Primeiro turno de um subagente | 15 a 39 mil tokens | até 8 mil | `request-time.py` e os transcripts |
