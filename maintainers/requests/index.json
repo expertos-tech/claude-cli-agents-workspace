@@ -547,8 +547,8 @@
     {
       "kind": "request",
       "name": "flow-probe",
-      "path": "maintainers/requests/to-do/flow-probe.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/flow-probe.md",
+      "status": "dev",
       "summary": "the flow probe: the plans and requests flow on the index checked, logged and shown at each real run",
       "keywords": [
         "flow probe",
@@ -567,6 +567,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T19:51:32Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "ready": true,
@@ -575,6 +581,12 @@
         {
           "name": "index-json-part-5",
           "order": "suggested"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "54863e5f6cbfe1b8162d2436bccd025be64b3e08"
         }
       ],
       "steps": [

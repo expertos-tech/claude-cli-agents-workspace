@@ -97,3 +97,22 @@ blocking step of `/caw-merge`, only on what changed.
 
 Why: one small change of the maintenance's text, proven by the layer check, the session index and the format check.
 Covers: BR-1 to BR-7, AC-1, AC-8.
+
+---
+
+## Execution — 2026-12-07, merged into developer
+
+- **Done:** the box `.claude/flow-probe.md` (the MANDATORY notice, the twelve operations with where each is read, the
+  seven checks, the log `logs/flow-probe.jsonl` by a quoted heredoc, the board) and its pointer in the seven `caw-*`
+  skills (d5b7b83); `index-json-revalidate` rewritten to decide by the log, in the format of the index (07dfbc0);
+  the changelog (7c938bb); this request from the loose one (73fdf66); the review's fixes (e954760, 6b353c1, aa866ab,
+  54863e5).
+- **Decisions:** `index-json-revalidate` stays `ready` true: a request `ready` false never starts and nothing would set
+  it back, so an incomplete coverage puts it back by `close --discard` (BR-7, AC-7 as written here).
+- **Checks:** `bash tests/check.sh --base origin/developer --i18n-pending` exit 0 on 7c938bb; every command of the box
+  asserted against the real repository at the root, in the clone and on a published ref (15 of 15); the format check
+  of both requests exit 0; `index check` OK. The review: BLOCK (B-1 to B-3), return BLOCK (N-1 to N-3), second return
+  APPROVE.
+- **Acceptance criteria:** AC-1 (seven pointers, no `workspace/` file names the probe) and AC-8 proven; AC-2 to AC-4
+  by the box's text and its commands asserted, their first real run the next skill of the flow; AC-5 to AC-7 at the
+  run of `index-json-revalidate`.
