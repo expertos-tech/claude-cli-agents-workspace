@@ -225,9 +225,10 @@ Opção C, decidida pelo owner (2026-12-05 e 2026-12-06).
   ferramentas e o que mais houver na raiz. Um link de `projects/` que apontava para o que foi apagado é removido e
   listado.
 - **Paradas**, conferidas antes de qualquer mudança, com código 1 e sem opção que force: um `claude` rodando no
-  workspace; um clone de trabalho ou uma worktree da pasta de trabalho com mudança sem commit, commit ou branch fora
-  do remoto, ou sem remoto; uma pasta de outro dono que não dá para ler ou apagar. A pendência de `custom/` e de
-  `projects/` não para: vai para o resumo e para o README novo.
+  workspace; um clone de trabalho com mudança sem commit, commit ou branch fora do remoto, ou sem remoto; uma
+  worktree da pasta de trabalho com mudança sem commit, e só isso, porque os commits dela ficam no repositório do
+  projeto; uma pasta de outro dono que não dá para ler ou apagar. A pendência de `custom/` e de `projects/` não
+  para: vai para o resumo e para o README novo.
 - **Lista e perguntas:** sem parada, o comando mostra o que fica e o que sai, com os clones de trabalho que ainda
   existem, os repositórios guardados de uma POC ou ferramenta desfeita e os containers ativos do workspace, e
   pergunta uma vez. Com algo ativo num playground, antes disso lista cada um, diz que será apagado e pergunta:
@@ -269,5 +270,8 @@ Do owner, de 2026-12-07, ao escrever o request:
 - D-17. Um repositório guardado de uma POC ou ferramenta desfeita é apagado com a `.work/`, e aparece na lista antes
   da pergunta.
 - D-18. Com algo ativo num playground, o comando lista, informa que será apagado e pergunta: cancelar ou continuar.
+- D-19 (aviso W-1 da revisão do merge, corrigido). Uma worktree só para o comando por mudança sem commit.
+- D-20 (aviso W-2 da revisão do merge, aceito). A devolução de permissão e a parada por pasta de outro dono valem
+  para a pasta inteira do workspace, `custom/` e `projects/` incluídos, como está escrito no request.
 
 Assumidas, que o owner pode mudar: estão em "Assumed decisions" do request.

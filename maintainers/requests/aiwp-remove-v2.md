@@ -35,8 +35,9 @@ deletion would lose.
 - BR-4, the stops. Before anything changes, the command checks all of the following; with any of them found it says
   what it is and where, changes nothing and exits 1, and no option forces the removal:
   - a `claude` process running in the workspace: each pid, with the request to close it;
-  - a work clone, or a worktree of the work folder, with an uncommitted change, a commit or a branch not on its
-    remote, or no remote (assumed decision for the worktree);
+  - a work clone with an uncommitted change, a commit or a branch not on its remote, or no remote;
+  - a worktree of the work folder with an uncommitted change, and only that (assumed decision): its commits and
+    branches live in the project's repository, which is kept;
   - a folder of another owner it cannot read or delete (written by a container as root, for example), with how to
     free it. A folder of the person's own with no read permission gets it back, without `sudo`, and is not a stop.
 
@@ -132,9 +133,10 @@ The subagents of each step run with the step's effort, passed in the call.
   copied here.
 - Open: a workspace not updated since `work-folder`. Decided: the check of BR-4 and the list of BR-5 read the work of
   the older places in `tmp/` too. Reason: its clones are still there until its next update.
-- Open: a worktree of the work folder. Decided: an uncommitted change in it stops the command like a clone (BR-4); a
-  deleted worktree whose registration stays in a project's repository is listed in the new README. Reason: the
-  owner's rule stops on what the deletion would lose.
+- Open: a worktree of the work folder. Decided: only an uncommitted change in it stops the command (BR-4), never a
+  commit or a branch off the remote; a deleted worktree whose registration stays in a project's repository is listed
+  in the new README. Reason: the owner's rule stops on what the deletion would lose, and a worktree's commits stay
+  in `projects/`.
 - Open: a deploy of the work folder with running containers. Decided: it appears only in the list of containers
   (BR-8). Reason: Docker is never touched.
 - Open: the playground question with no terminal, and its processes. Decided: `--yes` answers it too, and the
@@ -152,3 +154,6 @@ The subagents of each step run with the step's effort, passed in the call.
 - Authorized: `aiwp remove` gives write permission back inside one installed workspace and deletes its core,
   `.claude/`, `tmp/`, `.work/`, its tool outputs and anything else at its root. Reason: the owner decided to build
   the command (the plan, 2026-12-05) and kept this warning (2026-12-07).
+- Authorized: the permissions given back (BR-3, BR-4) and the stop on a folder of another owner (BR-4) hold for the
+  whole workspace folder as written, `custom/` and `projects/` included. Reason: the owner accepted the warning of
+  the merge review that asked to limit them to what is deleted (2026-12-07).
