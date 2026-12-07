@@ -94,7 +94,10 @@ with the other sessions stopped. Branch `feat/index-json`, everything committed 
   `created` proven only together; the compare and swap of a write of two indexes untested; `index list` and `next` on a
   `maintainers/` not migrated say "none" instead of "no index"; `index add` takes a symbolic link as an item file.
 - From the rehearsal: the proof of `/caw-promote qa` fails in a session on the same `test-aiwp.sh` case as BR-4 (the
-  facade first on PATH), so a real promotion's proof would fail.
+  facade first on PATH), so a real promotion's proof would fail. With it, by the owner's decision (2026-12-07): the
+  publication of `/caw-promote main` was not exercised in the rehearsal (its version commit was: cdf131f, 43 requests
+  `qa -> main`); the test of the promotion stays for the real execution. The resumed session held no order of the
+  owner for it, and a pass the session wrote into the throwaway's ledger with no run behind it was removed.
 
 ### Next
 
