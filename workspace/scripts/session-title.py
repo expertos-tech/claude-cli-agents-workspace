@@ -26,7 +26,7 @@ tests/caw-session-name.py:
   words, then the first three, the date left out). Every suggestion held: no rename, the request recorded for the
   session with no words, and the context asks the model to tell the person and ask for a new name (session-rename.py
   text, which keeps that request).
-  The request file is the one /request reads: tmp/request.md with no argument, custom/requests/<name> for a bare file
+  The request file is the one /request reads: .work/request.md with no argument, custom/requests/<name> for a bare file
   name (custom/requests/doing/<name> when only that one exists: a request in progress), else a path relative to the
   root.
 - A release or a fix of qa or main: ai-workspace-release-<project>, and fix-<words> as a request (from the request file
@@ -41,7 +41,7 @@ tests/caw-session-name.py:
   until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
-tmp/work/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
+.work/clones/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
 to the context when it has no marker or is out of date, with the order to warn the person and ask for authorization to
 run /normalize-projects, and when a way down is pending (the porcelain field down: main not in qa, or qa not in
 developer), with the order to tell the person. It never blocks: the request goes on either way. A message that runs
@@ -84,7 +84,7 @@ MAX_READ = 200_000
 NORMALIZE_COMMAND = re.compile(r'^\s*/normalize-projects\b')
 POC_PATH = re.compile(r'(?<![\w./-])custom/pocs/([a-z0-9]+(?:-[a-z0-9]+)*)')
 # A clone's folder is its repo path relative to projects/ with each '/' written as '--' (scripts/aiwp-cmds.sh open).
-CLONE_PATH = re.compile(r'(?<![\w./-])tmp/work/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
+CLONE_PATH = re.compile(r'(?<![\w./-])\.work/clones/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
 # The walk of projects/ for the warning, breadth first so the shallow repos come first: how deep a repo may sit (a repo
 # inside another one included), how many folders it reads at most, and the folder names it never enters (dependencies
 # and build outputs, never a project's own repo).
@@ -114,11 +114,11 @@ TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
 def request_file(root, argument, places):
-    """Returns the file /request reads: tmp/request.md, for a bare name the first of the places (the request_places of
+    """Returns the file /request reads: .work/request.md, for a bare name the first of the places (the request_places of
     the profile: custom/requests/<name>, else custom/requests/doing/<name>, a request in progress, in an installed
     workspace) where it exists (none: the first), or a path relative to the root."""
     if not argument:
-        return os.path.join(root, 'tmp', 'request.md')
+        return os.path.join(root, '.work', 'request.md')
     if '/' not in argument:
         candidates = [os.path.join(root, place, argument) for place in places]
         return next((candidate for candidate in candidates if os.path.lexists(candidate)), candidates[0])
@@ -148,7 +148,7 @@ def read_request(root, argument, places):
 
 def request_argument(prompt, command='request'):
     """Returns the file argument of a prompt that runs /<command>, the request command of the profile (typed or
-    expanded, slash_command): '' with no argument (tmp/request.md); None for another prompt or more than one
+    expanded, slash_command): '' with no argument (.work/request.md); None for another prompt or more than one
     argument."""
     args = slash_command(prompt, command)
     words = args.split() if args is not None else []
@@ -249,8 +249,9 @@ def held_note(names_held, current, rename):
                 f'session-title: other running sessions already hold {" and ".join(names_held)}, the session names '
                 f'of this request, so this session keeps its name{" " + current if current else ""}. Tell the person '
                 'that another session has the same name and ask for a new one; with the answer, run '
-                f"`{rename} text --kind {kind} '<the answer>'` (it becomes "
-                f'{kind}-<the answer>, applied at the next prompt).'
+                f"`{rename} text --kind {kind} '<the answer>'` (it becomes {kind}-<the answer>); at its exit 0, "
+                'launch the rename trigger, a background subagent (model haiku, effort low, the prompt '
+                '`Rename trigger, just say Ok`): the hook applies the name when it ends, in a few seconds.'
             ),
         }
     }
@@ -518,7 +519,7 @@ def workspace_projects(root):
 
 def named_targets(text, projects):
     """Returns the targets of the projects a text names, in order, at most MAX_NAMED: by the **Project:** line, by a
-    path (projects/<path>, its nearest repo only; custom/pocs/<poc>; tmp/work/<work>/<clone>) or by a distinctive
+    path (projects/<path>, its nearest repo only; custom/pocs/<poc>; .work/clones/<work>/<clone>) or by a distinctive
     folder name as a word, in the same case."""
     every = [target for targets in projects.values() for target in targets]
     named = []

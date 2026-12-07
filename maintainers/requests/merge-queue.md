@@ -28,7 +28,7 @@ repository.
   `/caw-merge`). It covers every merge that writes a base of that repository: `/merge` into `developer`,
   `/promote qa|main` and `/bugfix qa|main` with its way down; `/caw-merge`, `/caw-promote` and `/caw-bugfix`. Nothing else takes it. Merges on different
   repositories run at the same time.
-- BR-2: the queue file `tmp/work/merges/queue` records each merge running: the repository, the kind (`developer`,
+- BR-2: the queue file `.work/merges/queue` records each merge running: the repository, the kind (`developer`,
   `promote`, `bugfix`), the session id and name, the branch, the start time and the last step done. A merge writes its
   entry when it starts and removes it when it ends, together with its closing board and the session rename
   (`requests/session-names.md`); a merge refused or cancelled removes it at once.
@@ -40,7 +40,7 @@ repository.
   terminal shows in red), that the merge cannot go on, naming the merge that runs (repository, kind, session name,
   since when) and that it must end or be stopped in its own session first. The gate refuses it too. No answer, phrase
   or insistence lets it through.
-- BR-5: each merge writes the log of its execution in `tmp/work/merges/<repo>/<type>_<branch>.log` (`feat/login-retry`
+- BR-5: each merge writes the log of its execution in `.work/merges/<repo>/<type>_<branch>.log` (`feat/login-retry`
   gives `feat_login-retry.log`), a line per step started and done, with the time and what the step produced (the sha
   of phase 1, the review's verdict, each warning and its decision, the sha merged, the tag).
 - BR-6: a queue entry of a session that is gone (not among Claude Code's running sessions; that list unreadable: the
@@ -50,7 +50,7 @@ repository.
   2. Try to go on from where it stopped
 - BR-7: "go on": the step reached comes from the merge's log; no log, from the transcript of the old session; neither:
   the session says it cannot go on and that a new review must start, and does BR-8.
-- BR-8: "start again", always and only inside the merge's clone in `tmp/work/` (the work clone of a merge into
+- BR-8: "start again", always and only inside the merge's clone in `.work/clones/` (the work clone of a merge into
   `developer`, the clones of a fix of `qa` or `main` and of its way down): list the changes not committed, reset them, merge the clone's own base
   into the branch, and run the merge again from its first step, as a new analysis. The base is the one the
   clone recorded: `origin/developer` for a merge into `developer`; a fix of `qa` or `main` keeps its flow unchanged
@@ -171,7 +171,7 @@ while running"): `/request` may refine them, never reverse them.
   session asks the person (BR-6), so it never starts again over a merge still running.
 - "Start again" holds for every merge, in its clone, listing the changes not committed before the reset, each clone
   merging its own base (BR-8).
-- The log sits in a folder per repository, `tmp/work/merges/<repo>/<type>_<branch>.log` (the repo's path under
+- The log sits in a folder per repository, `.work/merges/<repo>/<type>_<branch>.log` (the repo's path under
   `projects/`, each `/` written `--`; this repository's name at the root): `feat/login` may exist in two repositories.
 - In BR-9, the far case is announced and runs, with no question: the merge already happened, and the new one cannot
   start before it is concluded.

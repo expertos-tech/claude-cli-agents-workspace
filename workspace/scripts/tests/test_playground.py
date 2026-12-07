@@ -87,7 +87,7 @@ class Base(unittest.TestCase):
 
     def folder(self, name):
         """Returns the playground folder of a fixture project."""
-        return self.root / 'tmp' / 'playground' / 'w' / name
+        return self.root / '.work' / 'playgrounds' / 'w' / name
 
     def start(self, name, source=None, extra=()):
         """Starts the playground of a fixture project; returns (exit code, output)."""
@@ -156,10 +156,10 @@ class TestStart(Base):
         self.assertIn('playground: w/shop stopped ports=-', out)
         code, out = run_main(['stop', '--root', str(self.root), '--folder', str(folder), '--delete'], self.env)
         self.assertIn('stopped: w/shop (nothing was running)', out)
-        self.assertIn('deleted: tmp/playground/w/shop', out)
+        self.assertIn('deleted: .work/playgrounds/w/shop', out)
         self.assertFalse(folder.parent.exists())
         code, out = run_main(['stop', '--root', str(self.root), '--folder', str(folder)], self.env)
-        self.assertEqual((code, out.strip()), (0, 'no playground: tmp/playground/w/shop'))
+        self.assertEqual((code, out.strip()), (0, 'no playground: .work/playgrounds/w/shop'))
 
     def test_python_app_with_mariadb_and_mongodb(self):
         """The api: Python in a venv, MariaDB with its users, MongoDB without auth, mysql left out."""
@@ -275,7 +275,7 @@ class TestStart(Base):
         self.env['FAKE_POSTGRES_FAILS'] = '1'
         code, out = self.start('shop')
         self.assertEqual(code, 1)
-        self.assertIn('failed: db: it stopped (exit 3); the end of tmp/playground/w/shop/logs/db.log:', out)
+        self.assertIn('failed: db: it stopped (exit 3); the end of .work/playgrounds/w/shop/logs/db.log:', out)
         self.assertIn('FATAL: could not start', out)
         self.assertIn('started: web', out)
         code, out = run_main(['status', '--root', str(self.root), '--folder', str(self.folder('shop'))], self.env)
@@ -349,7 +349,7 @@ class TestCommandLine(unittest.TestCase):
         self.addCleanup(shutil.rmtree, root)
         self.assertEqual(run_main(['--help'], {})[0], 0)
         self.assertIn('Usage: python3 -I playground.py start', run_main(['--help'], {})[1])
-        folder = f'{root}/tmp/playground/a/b'
+        folder = f'{root}/.work/playgrounds/a/b'
         cases = [
             ([], 'a subcommand is needed'),
             (['go'], 'a subcommand is needed'),
@@ -359,8 +359,11 @@ class TestCommandLine(unittest.TestCase):
             (['stop', '--root'], '--root needs a value'),
             (['start', '--root', root, '--folder', folder], 'start needs --source and --target'),
             (['stop', '--root', root, '--folder', folder, '--', '-f', 'x'], 'docker compose options go with start'),
-            (['stop', '--root', root, '--folder', f'{root}/tmp/elsewhere'], 'must be <workspace>/tmp/playground'),
-            (['status', '--root', root, '--folder', f'{root}/tmp/playground/a'], 'must be <workspace>/tmp/playground'),
+            (['stop', '--root', root, '--folder', f'{root}/tmp/elsewhere'], 'must be <workspace>/.work/playgrounds'),
+            (
+                ['status', '--root', root, '--folder', f'{root}/.work/playgrounds/a'],
+                'must be <workspace>/.work/playgrounds',
+            ),
         ]
         for argv, message in cases:
             code, out = run_main(argv, {})
@@ -372,12 +375,12 @@ class TestCommandLine(unittest.TestCase):
         root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, root)
         self.assertEqual(run_main(['status', '--root', str(root)], {}), (0, 'no playground\n'))
-        folder = root / 'tmp' / 'playground' / 'a' / 'b'
+        folder = root / '.work' / 'playgrounds' / 'a' / 'b'
         folder.mkdir(parents=True)
         code, out = run_main(['status', '--root', str(root), '--folder', str(folder)], {})
-        self.assertEqual(out, 'no playground: tmp/playground/a/b\n')
+        self.assertEqual(out, 'no playground: .work/playgrounds/a/b\n')
         code, out = run_main(['stop', '--root', str(root), '--folder', str(folder)], {})
-        self.assertIn('stopped: tmp/playground/a/b (nothing was running)', out)
+        self.assertIn('stopped: .work/playgrounds/a/b (nothing was running)', out)
 
 
 class TestSources(unittest.TestCase):
@@ -771,7 +774,7 @@ class TestSignatures(SignatureCases, unittest.TestCase):
             pg.Fetcher({**self.environ, pg.FINGERPRINTS_VARIABLE: 'ABCD'}).pinned(pg.GO_SIGNER)
         root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, root, True)
-        folder = root / 'tmp' / 'playground' / 'w' / 'x'
+        folder = root / '.work' / 'playgrounds' / 'w' / 'x'
         argv = ['start', '--root', str(root), '--source', str(root), '--folder', str(folder), '--target', 'w/x']
         code, out = run_main(argv, {pg.FINGERPRINTS_VARIABLE: 'A' * 40, pg.PLATFORM_VARIABLE: 'linux-x64'})
         self.assertEqual(code, 1)
@@ -1011,7 +1014,7 @@ class TestProcesses(unittest.TestCase):
         """A process the playground left in its folder is stopped; a shell of the person sitting there is not."""
         root = Path(tempfile.mkdtemp()).resolve()
         self.addCleanup(shutil.rmtree, root)
-        folder = root / 'tmp' / 'playground' / 'a' / 'b'
+        folder = root / '.work' / 'playgrounds' / 'a' / 'b'
         (folder / 'bin').mkdir(parents=True)
         shutil.copy('/bin/sleep', folder / 'bin' / 'sleep')
         left = subprocess.Popen([str(folder / 'bin' / 'sleep'), '30'], start_new_session=True)

@@ -46,7 +46,7 @@ The workspace therefore requires `default-address-pools` in the engine's configu
 - `ruff`, `biome` and `python-coverage` apply only to code the workspace owns: `validate.sh` ignores `projects/` for them, and `tools/` too for `python-coverage` (`rules/rules.md` "Workspace layout"), and prints `SKIP <check> (no targets)` when nothing is left.
 - Ad-hoc run: `WORKSPACE_DIR="$PWD" docker compose -f docker/compose.yaml run --rm -T <service> <args>`; workspace is mounted at `/work`.
 - Variables and secrets: the filled file lives in the custom layer, `custom/env/docker.env` (git-ignored there), created from `.env.example` with `/local-env docker` in a session or `bash scripts/sync-env.sh --path docker`. `scripts/validate.sh` passes it to compose with `--env-file`; without it, the defaults of `.env.example` apply (only `cost` needs a key). No `.env` is ever written in `docker/`.
-- The workspace is mounted read-only in every container, which runs as root and would otherwise get past the read-only core of an installed workspace. Only `terraform` and `infracost` write, and only in the module folder `validate.sh` mounts writable on top, when it lies in `projects/`, `tmp/` or `custom/`.
+- The workspace is mounted read-only in every container, which runs as root and would otherwise get past the read-only core of an installed workspace. Only `terraform` and `infracost` write, and only in the module folder `validate.sh` mounts writable on top, when it lies in `projects/`, `.work/`, `tmp/` or `custom/`.
 
 ## Coverage check (`python-coverage/`)
 

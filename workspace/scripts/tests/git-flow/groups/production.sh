@@ -324,7 +324,7 @@ test_production_protected_main_goes_through_a_pull_request() {
   # W-2 (BR-26): the branch of the pull request leaves the remote once main holds it, its sha in the log first.
   has "deleted from the remote: promote-main/v1.0.1"
   eq "promote-main/v1.0.1 left the remote" none "$(rsha globex/shop-web refs/heads/promote-main/v1.0.1)"
-  grep -q "recorded	done	branch=promote-main/v1.0.1 tip=$head" "$R/tmp/work/merges/globex--shop-web/promote-main.log"
+  grep -q "recorded	done	branch=promote-main/v1.0.1 tip=$head" "$R/.work/merges/globex--shop-web/promote-main.log"
   check "its sha recorded before it left" $?
 }
 
@@ -507,12 +507,12 @@ PY
   has "the documents of projects/billing-sdk have findings (above); nothing moved on main and nothing is tagged: fix it by /bugfix qa"
   has "then /promote main again, on that candidate"
   eq "nothing moved on main, no tag" "$before" "$(rrefs billing-sdk)"
-  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
+  grep -q '^validate --path .work/release-tests/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
   check "the standard by validate.sh --verbose (every finding, not the last 30 lines), on the worktree of the version commit" $?
   eq "the documents listed: the ones that differ from main" \
-    "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/api.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
+    "listed .work/release-tests/billing-sdk/CHANGELOG.md listed .work/release-tests/billing-sdk/docs/api.md listed .work/release-tests/billing-sdk/docs/decisions/adr-retry.md listed .work/release-tests/billing-sdk/docs/howto.md" \
     "$(grep '^listed ' "$R/validate.log" | tr '\n' ' ' | sed 's/ $//')"
-  [ ! -e "$R/tmp/flow/billing-sdk" ]
+  [ ! -e "$R/.work/release-tests/billing-sdk" ]
   check "the worktree removed" $?
 }
 
@@ -559,7 +559,7 @@ test_production_never_reuses_evidence_of_another_cycle() {
   prod_all
   rc_is 0
   eq "cycle 1: both suites ran" 2 "$(grep -c . "$log")"
-  grep -q "	production	done	run=" "$R/tmp/work/merges/acme--billing-api/promote-main.log"
+  grep -q "	production	done	run=" "$R/.work/merges/acme--billing-api/promote-main.log"
   check "the finished production ends its cycle in the log" $?
   api_tree="$(rsha acme/billing-api main)"
   # Cycle 2: only the dependency changes.
@@ -590,7 +590,7 @@ test_production_never_reuses_evidence_of_another_cycle() {
 # never reused: the suite runs again.
 test_production_cycle_end_forgets_evidence_of_the_same_key() {
   prod_fixture
-  local log="$BASE/suites.$CURRENT.log" flow="$R/tmp/work/merges/acme--billing-api/promote-main.log"
+  local log="$BASE/suites.$CURRENT.log" flow="$R/.work/merges/acme--billing-api/promote-main.log"
   promote_order main
   prod_all
   rc_is 0

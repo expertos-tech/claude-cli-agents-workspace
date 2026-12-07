@@ -95,7 +95,7 @@ flow_pr_leave() {
     return 0
   fi
   if ! flow_logged recorded "branch=$branch" && ! flow_log recorded "done" "branch=$branch tip=$sha destination=$dest"; then
-    echo "attention: the sha of $branch could not be recorded under tmp/work/merges/: it stays on the remote"
+    echo "attention: the sha of $branch could not be recorded under .work/merges/: it stays on the remote"
     return 0
   fi
   if timeout 120 git -C "$src" push -q origin --delete "$branch" 2>/dev/null; then

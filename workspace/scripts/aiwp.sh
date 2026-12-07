@@ -8,11 +8,13 @@ set -euo pipefail
 # The closed list of writable folders of an installed workspace, the only place it is defined: guard-bash reads it
 # through the hidden command "aiwp.sh _writable". Everything else the core holds is read-only: folders and
 # executables 555, other files 444.
-# 1. At the workspace root: the custom layer, the projects, scratch and work clones, the logs (the prompt log of
-#    scripts/prompt-log.py in logs/prompts/), the generated .claude/ and the state of the hooks. They belong to the
-#    person: a file the repository tracks under one of them (projects/README.md) is never installed, so no aiwp command
-#    ever writes there.
-AIWP_WRITABLE_ROOT="custom projects tmp logs .claude .history"
+# 1. At the workspace root: the custom layer, the projects, the scratch of tmp/ (disposable: deleting it loses
+#    nothing, even while something runs), .work/ (what exists nowhere else: the work clones, worktrees, merge locks and
+#    logs, the request.md of a stopped /request, the evidence of /normalize-projects; and what a running stack,
+#    playground or promotion uses: the deploy checkouts, the playgrounds, the promotions' worktrees), the logs (the prompt log of scripts/prompt-log.py in
+#    logs/prompts/), the generated .claude/ and the state of the hooks. They belong to the person: a file the
+#    repository tracks under one of them (projects/README.md) is never installed, so no aiwp command ever writes there.
+AIWP_WRITABLE_ROOT="custom projects tmp .work logs .claude .history"
 # 2. Outputs of the tools, created only when the tool's folder exists in the core version installed:
 #    .data            Grafana data of observability; the console binaries built by make (.data/bin)
 #    web/node_modules the front-end dependencies (npm ci)
@@ -73,7 +75,7 @@ folder above with .aiwp/manifest.json).
                 never stops the opening, and prints nothing when no Docker engine answers.
   new <folder>  Create a workspace in a missing or empty folder and add it to the registry: copy the tracked files
                 of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
-                writable folders custom/, projects/, tmp/, logs/, .claude/, .history/), write .aiwp/manifest.json,
+                writable folders custom/, projects/, tmp/, .work/, logs/, .claude/, .history/), write .aiwp/manifest.json,
                 create the writable folders, make the core read-only, set up custom/ and run
                 scripts/setup-claude.sh.
                 custom/: --custom <url> clones that repository (an empty one gets a skeleton and a first commit);
@@ -105,6 +107,16 @@ folder above with .aiwp/manifest.json).
                 custom/rules-config.json an exclude of a renamed core agent (implementer, test-engineer) takes its
                 new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
                 nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
+                Then what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py move, the new
+                core's), each folder named for what it holds: the merge locks and logs (tmp/work/merges/ to
+                .work/merges/), the work clones (the rest of tmp/work/ to .work/clones/), tmp/worktrees/,
+                tmp/request.md, tmp/normalize/ and the deploy checkouts (tmp/deploy/) to the same names,
+                tmp/custom-repos/undone/ to .work/undone-repos/, the playgrounds (tmp/playground/ to
+                .work/playgrounds/) and the promotions' worktrees (tmp/flow/ to .work/release-tests/), each clone's
+                hooks path and each worktree repaired, so tmp/ can be deleted with no loss. A stack or playground running from there is
+                named in an attention: line: redeploy it (/docker-deploy), or stop and start the playground again.
+                A path already in .work/ is never overwritten: it is reported and left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
+                a warning, never a failed update; aiwp rollback does not reverse it.
                 <folder>: update only that workspace, without asking which. --all: every registered workspace,
                 without asking; pinned ones are left as they are, and one where claude is running is skipped unless
                 --force. With no terminal, give --all or a folder. Updating a workspace clears its pin.
@@ -116,7 +128,7 @@ folder above with .aiwp/manifest.json).
                 .claude/pilot-mode (nor a link there), writes assisted there, the default it had, so the next
                 update keeps it instead of taking the workspace for one from before /pilot assisted.
   repair        Restore every core file and folder to the manifest's version and permission, from the data
-                folder. Never touches custom/, projects/, tmp/, logs/, .claude/, .history/ or the tool outputs.
+                folder. Never touches custom/, projects/, tmp/, .work/, logs/, .claude/, .history/ or the tool outputs.
   check         Print one line when a newer release exists (one-day cache); never updates. --quiet: print only
                 that line. Always exits 0.
   network       Check Docker against the networks of this machine: scripts/docker-network.py check --box A, of
@@ -1216,6 +1228,19 @@ migrate_custom() {
     echo "warning: scripts/rules-config.py migrate failed; custom/rules-config.json may still name an old core agent (python3 -I -B scripts/rules-config.py migrate)" >&2
 }
 
+# Moves what exists nowhere else from tmp/ to .work/ of $WS with the core just installed: scripts/work-folder.py move
+# (its map: work/merges to merges, the rest of work to clones, worktrees, request.md, normalize, deploy by the same
+# name, custom-repos/undone to undone-repos, playground to playgrounds, flow to release-tests; each clone's hooks path
+# and each worktree repaired), with its output shown. Run on every update: with nothing left in tmp/ it prints nothing. A core
+# with no such script runs nothing. A failure (a path refused, an attention: line) is a warning, never a failed update:
+# what could not move stays in tmp/, nothing is lost; a rollback does not move it back.
+move_work_folder() {
+  local script="$WS/scripts/work-folder.py"
+  [ -f "$script" ] || return 0
+  python3 -I -B "$script" move --root "$WS" 8>&- 9>&- ||
+    echo "warning: scripts/work-folder.py move did not move everything (above); what is left stays in tmp/, nothing is lost: python3 -I -B scripts/work-folder.py move" >&2
+}
+
 # The default pilot mode of a workspace rolled back below /pilot assisted: when the rollback brings the core from one
 # with rules/assisted.md (tsv $1) to one with none (tsv $2) and the workspace has no .claude/pilot-mode (nor a link),
 # writes assisted there, the default it had, so the next update (keep_auto_pilot) does not take it for a workspace from
@@ -1803,6 +1828,7 @@ sync_in_subshell() {
   fi
   recover_if_needed
   sync_core "$(dgit rev-parse HEAD)"
+  move_work_folder
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
   remove_single_claude_link || true

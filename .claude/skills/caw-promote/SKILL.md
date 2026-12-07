@@ -44,7 +44,7 @@ keeps asking.
 | `rules/review.md` | `.claude/rules/review.md` |
 | the session names `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>` | `caw-release-<environment>` and `caw-closed-release-<environment>` (`caw-release-qa`, `caw-closed-release-main`): `/caw-promote` takes no project; the root's hook `tests/caw-session-name.py hook` gives the first |
 | `python3 -I -B scripts/session-rename.py closed [--suffix]` | `python3 -I -B tests/caw-session-name.py closed [--suffix]`, from the root |
-| `tmp/work/merges/<repo>/promote-<target>.log` | `tmp/work/merges/<key>/` of the root (the lock and log of `workspace/scripts/lib/flow-lock.sh`) |
+| `.work/merges/<repo>/promote-<target>.log` | `.work/merges/<key>/` of the root (the lock and log of `workspace/scripts/lib/flow-lock.sh`) |
 
 ## CAW rules
 
@@ -128,7 +128,7 @@ keeps asking.
    it, then the same command tags `main` on the merge that holds that tree and deletes `promote-main/<first tag>`. `waits for its merge`: not
    merged yet. `qa` then moves at the cycle close.
 8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`. `qa` and
-   `developer` inside `main` move by a fast-forward; otherwise a way-down clone `tmp/work/<work>-to-<lower>/` with
+   `developer` inside `main` move by a fast-forward; otherwise a way-down clone `.work/clones/<work>-to-<lower>/` with
    `main` merged. `conflict: <files>`: adapt them there (the dated sections below the `Unreleased` one of
    `developer`; `workspace/VERSION` never lowered), `git add`, `git commit`; clean or adapted: the suite there
    (`bash tests/caw-work.sh run <work>-to-<lower> -- bash tests/check.sh --base origin/<lower> --i18n-pending`), then

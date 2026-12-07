@@ -38,7 +38,7 @@ aiwp new ~/my-workspace
 cd ~/my-workspace
 ```
 
-The core of the workspace is read only, and the workspace root is not a git repository: `custom/` and each project are the repositories. Every workspace is listed in the registry of the data folder (`aiwp list`; `aiwp forget <folder>` removes an entry and never touches the folder). New releases arrive only by command: `aiwp update`, in a terminal with no session open, lists the registered workspaces and asks to update all, choose which, or cancel; it replaces only the core files that changed, and your `custom/`, `projects/` and `tmp/` are never touched. `aiwp` only says when a new release exists. When a session starts and a new release exists, Claude tells you; close the session and run `aiwp update` in a terminal (Claude never runs it: it changes the rules of the open session).
+The core of the workspace is read only, and the workspace root is not a git repository: `custom/` and each project are the repositories. Every workspace is listed in the registry of the data folder (`aiwp list`; `aiwp forget <folder>` removes an entry and never touches the folder). New releases arrive only by command: `aiwp update`, in a terminal with no session open, lists the registered workspaces and asks to update all, choose which, or cancel; it replaces only the core files that changed, and your `custom/`, `projects/`, `.work/` and `tmp/` are never touched, but for the one move of the work an older version kept in `tmp/` to `.work/` ([usage](docs/usage.md#the-registry-and-updating)). `aiwp` only says when a new release exists. When a session starts and a new release exists, Claude tells you; close the session and run `aiwp update` in a terminal (Claude never runs it: it changes the rules of the open session).
 
 To remove a workspace, give write permission back first, since the core is read only: `chmod -R u+w <folder> && rm -rf <folder>`. Your custom layer and projects go with it: push them first.
 
@@ -72,7 +72,7 @@ A new workspace starts in the `assisted` mode: at the moments a newcomer usually
 in my-app, create a GET /health endpoint that answers 200 with the application version
 ```
 
-Claude asks only what keeps it from starting and opens a clone in `tmp/work/<date>-<subject>/my-app/`. It says the path and works only there, with tests. Each commit goes to the remote by itself, after a secret scan.
+Claude asks only what keeps it from starting and opens a clone in `.work/clones/<date>-<subject>/my-app/`. It says the path and works only there, with tests. Each commit goes to the remote by itself, after a secret scan.
 
 ### 6. Take it to the base
 
@@ -87,7 +87,7 @@ Claude asks only what keeps it from starting and opens a clone in `tmp/work/<dat
 ## How it works
 
 1. **A question or reading:** Claude answers; nothing is opened.
-2. **A change to a project or a POC:** a clone in `tmp/work/` (`bash scripts/aiwp-cmds.sh open`). Inside it Claude works without asking (commit, rebase, reset, the task's own Docker copy), and the branch is always on the remote: a hook does not let the reply end with a commit only on the machine.
+2. **A change to a project or a POC:** a clone in `.work/clones/` (`bash scripts/aiwp-cmds.sh open`). Inside it Claude works without asking (commit, rebase, reset, the task's own Docker copy), and the branch is always on the remote: a hook does not let the reply end with a commit only on the machine.
 3. **Base:** `/merge`, typed only by you, goes through the gate, in two phases (verification, review against the request, merge of the verified commit). A task ends with its Docker copy published and a closing board: addresses, what to test, and `/merge` or `close --discard`.
 4. **Waves:** in a plan in steps, each step closes with a commit, a resume request in `custom/requests/` and a board of what was done and what is left. The next step starts in a new session.
 
@@ -154,4 +154,5 @@ To write requests outside the development session, create a project in Claude ju
 - `VERSION` and `CHANGELOG.md`: the installed release and what each release changed.
 - `projects/`: one independent git repository per project, never part of the core.
 - `custom/`: your custom layer, a git repository of its own, with your tools in `custom/tools/` and the filled `.env` files in `custom/env/` (git-ignored). Performance measurements live in `custom/performance/`. The prompt log, per project and per week, lives outside it, in `logs/prompts/` at the workspace root, never versioned (`scripts/prompt-log.py`).
-- `tmp/work/`: the work clones, one per request, outside git.
+- `.work/`: what exists nowhere else, outside git: the work clones (`.work/clones/`, one per request), the worktrees (`.work/worktrees/`) and the default request of `/request` (`.work/request.md`); and what a running stack, playground or promotion uses (`.work/deploy/`, `.work/playgrounds/`, `.work/release-tests/`).
+- `tmp/`: temporary files only; it can be deleted at any time, even while something runs.

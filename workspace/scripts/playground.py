@@ -1,12 +1,13 @@
 """The playground: a project run without Docker, the option 2 of box C (scripts/aiwp-cmds.sh playground).
 
 While Docker cannot publish (the network check fails), the project's app runs directly on this machine, on a free
-port of 127.0.0.1, from a temporary folder tmp/playground/<work>/<clone>/ (a task copy) or tmp/playground/final/<repo>/
-(the final stack, from projects/<repo> as it is checked out). Its runtimes and services (a database, for example) are
-portable versions downloaded into that folder from their official sources over https, each verified against its
-published checksum and, where its source signs it, against its OpenPGP signature before anything of it is unpacked or
-run (a mismatch, a bad or missing signature is refused and nothing of the file is kept); its dependencies are installed
-there too
+port of 127.0.0.1, from a temporary folder .work/playgrounds/<work>/<clone>/ (a task copy) or
+.work/playgrounds/final/<repo>/ (the final stack, from projects/<repo> as it is checked out), kept out of tmp/ so that
+deleting tmp/ never takes a running playground down. Its runtimes and services (a database, for example) are portable
+versions downloaded into that folder from their official sources over https, each verified against its published
+checksum and, where its source signs it, against its OpenPGP signature before anything of it is unpacked or run (a
+mismatch, a bad or missing signature is refused and nothing of the file is kept); its dependencies are installed there
+too
 (npm, pip, Go, Maven and Gradle caches, TMPDIR, XDG_CACHE_HOME, the JVM's java.io.tmpdir and the Go toolchain's
 configuration folder all point inside the folder; the JVM writes no hsperfdata file). Nothing is installed on the
 machine. The app loses Docker's isolation: it sees the machine's network.
@@ -70,9 +71,9 @@ stop    Stops every process of the playground: SIGTERM to each process group, SI
         still running from inside the folder. The folder stays (its logs); --delete removes it (close and the
         gate's merge do this through aiwp-cmds.sh).
 status  "playground: <label> running|partial|stopped ports=<service>:<port>,..." for the folder given, else for every
-        playground of <workspace>/tmp/playground/; --detail adds the address of each service and what was left out.
+        playground of <workspace>/.work/playgrounds/; --detail adds the address of each service and what was left out.
 
-The folder must be <workspace>/tmp/playground/<a>/<b>/; any other path is refused.
+The folder must be <workspace>/.work/playgrounds/<a>/<b>/; any other path is refused.
 Environment, tests only: AIWP_PLAYGROUND_MIRROR (a base URL; https://<host>/<path> is read from
 <mirror>/<host>/<path>, a path ending in / as .../index, a query as __<query with each other character as _>),
 AIWP_PLAYGROUND_DOCKER (the docker executable; "none": no docker),
@@ -2066,11 +2067,11 @@ def record(state, unit):
 
 
 def check_folder(root, folder):
-    """Returns the resolved playground folder; refuses one that is not <root>/tmp/playground/<a>/<b>."""
-    base = (Path(root) / 'tmp' / 'playground').resolve()
+    """Returns the resolved playground folder; refuses one that is not <root>/.work/playgrounds/<a>/<b>."""
+    base = (Path(root) / '.work' / 'playgrounds').resolve()
     resolved = Path(folder).resolve()
     if resolved.parent.parent != base or resolved.name in ('', '.', '..'):
-        raise ValueError(f'the playground folder must be <workspace>/tmp/playground/<a>/<b>, not {folder}')
+        raise ValueError(f'the playground folder must be <workspace>/.work/playgrounds/<a>/<b>, not {folder}')
     return resolved
 
 
@@ -2256,7 +2257,7 @@ def status_lines(root, folder, detail):
 def cmd_status(root, folders, detail):
     """Prints the status of the playgrounds given, else of every one of the workspace; returns the exit code."""
     if not folders:
-        folders = sorted(path.parent for path in (root / 'tmp' / 'playground').glob(f'*/*/{STATE_FILE}'))
+        folders = sorted(path.parent for path in (root / '.work' / 'playgrounds').glob(f'*/*/{STATE_FILE}'))
         if not folders:
             say('no playground')
     for folder in folders:

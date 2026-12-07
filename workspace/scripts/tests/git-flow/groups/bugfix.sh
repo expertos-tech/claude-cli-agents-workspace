@@ -60,7 +60,7 @@ bugfix_ready() { # work, branch, repo:file:entry...
     repo="${spec%%:*}"
     run open "$work" "$repo" --branch "$branch"
     [ "$RC" = 0 ] || echo "FIXTURE $CURRENT: open $repo failed: $OUT"
-    c="$R/tmp/work/$work/${repo//\//--}"
+    c="$R/.work/clones/$work/${repo//\//--}"
     spec="${spec#*:}"
     bugfix_commit "$c" "${spec%%:*}" "${spec#*:}"
     merge_gate gate "$work/${repo//\//--}" --test true
@@ -75,7 +75,7 @@ bugfix_ready() { # work, branch, repo:file:entry...
 bugfix_step() { # work
   local c name sha
   STEP_OUT=""
-  for c in "$R/tmp/work/$1"/*/; do
+  for c in "$R/.work/clones/$1"/*/; do
     name="$(basename "$c")"
     merge_gate gate "$1/$name" --test true
     STEP_OUT+="$OUT"$'\n'
@@ -104,7 +104,7 @@ test_bugfix_main_publishes_a_unit_and_takes_it_down() {
   api_qa="$(rsha acme/billing-api qa)"
   bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents." \
     "acme/billing-api:total.txt:- The invoice total uses the SDK's cents."
-  eq "the library starts from main" "$(rsha billing-sdk v1.0.0)" "$(git -C "$R/tmp/work/$BWORK/billing-sdk" rev-parse HEAD~1)"
+  eq "the library starts from main" "$(rsha billing-sdk v1.0.0)" "$(git -C "$R/.work/clones/$BWORK/billing-sdk" rev-parse HEAD~1)"
   bugfix publish "$BWORK" --untested billing-sdk --untested acme/billing-api
   rc_is 1
   has "no /bugfix from this session yet (a /merge or a /promote is no order to fix)"
@@ -126,10 +126,10 @@ test_bugfix_main_publishes_a_unit_and_takes_it_down() {
   has "fix not done: 2 way-down step(s) left"
   hasnt "fix done"
   # Step 1: main -> qa, one way-down clone per repo, opened and merged by the flow; the gate takes it in.
-  [ -d "$R/tmp/work/$BWORK-to-qa/billing-sdk" ]
+  [ -d "$R/.work/clones/$BWORK-to-qa/billing-sdk" ]
   check "the way-down clone of the library" $?
   eq "its branch carries the published commit" "fix-main-${sdk_v:0:12}/total-cents" \
-    "$(git -C "$R/tmp/work/$BWORK-to-qa/billing-sdk" config aiwp.branch)"
+    "$(git -C "$R/.work/clones/$BWORK-to-qa/billing-sdk" config aiwp.branch)"
   bugfix_step "$BWORK-to-qa"
   rc_is 0
   [[ "$STEP_OUT" == *"next: bash scripts/aiwp-cmds.sh bugfix down $BWORK"* ]]
@@ -137,7 +137,7 @@ test_bugfix_main_publishes_a_unit_and_takes_it_down() {
   bugfix down "$BWORK"
   rc_is 0
   has "fix not done: 2 way-down step(s) left"
-  [ -d "$R/tmp/work/$BWORK-to-developer/acme--billing-api" ]
+  [ -d "$R/.work/clones/$BWORK-to-developer/acme--billing-api" ]
   check "step 2 opened" $?
   bugfix_step "$BWORK-to-developer"
   rc_is 0
@@ -173,7 +173,7 @@ test_bugfix_qa_makes_a_new_candidate_and_goes_down() {
   local v rc1
   rc1="$(rsha acme/billing-api v1.1.0-rc.1)"
   bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
-  eq "the fix starts from the last version of qa" "$rc1" "$(git -C "$R/tmp/work/$BWORK/acme--billing-api" rev-parse HEAD~1)"
+  eq "the fix starts from the last version of qa" "$rc1" "$(git -C "$R/.work/clones/$BWORK/acme--billing-api" rev-parse HEAD~1)"
   bugfix_order qa
   bugfix publish "$BWORK" --test "acme/billing-api=test -f nulls.txt"
   rc_is 0
@@ -212,7 +212,7 @@ test_bugfix_way_down_conflict_is_adapted_in_the_destination() {
   has "login.txt"
   has "stopped: a conflict of the way down to adapt in its clone"
   eq "qa published before the way down" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
-  c="$R/tmp/work/$BWORK-to-developer/acme--billing-api"
+  c="$R/.work/clones/$BWORK-to-developer/acme--billing-api"
   bugfix down "$BWORK"
   rc_is 1
   has "is not committed yet: login.txt"
@@ -248,27 +248,27 @@ test_bugfix_resumes_after_each_step() {
   eq "no tag" none "$(rsha billing-sdk v1.0.1)"
   # 2. The push done by hand, the log and the local refs not (a stop right after the push): the same commit is taken.
   prod_refuse billing-sdk
-  v="$(git -C "$R/projects/billing-sdk" rev-parse "$(awk -F '\t' '$2 == "version" { sub(/.*sha=/, "", $4); sub(/ .*/, "", $4); print $4 }' "$R/tmp/work/merges/billing-sdk/fix-main_total-cents.log")")"
+  v="$(git -C "$R/projects/billing-sdk" rev-parse "$(awk -F '\t' '$2 == "version" { sub(/.*sha=/, "", $4); sub(/ .*/, "", $4); print $4 }' "$R/.work/merges/billing-sdk/fix-main_total-cents.log")")"
   git -C "$R/projects/billing-sdk" push -q origin "$v:refs/heads/main"
   bugfix publish "$BWORK" --test "billing-sdk=git rev-parse HEAD >>$BASE/tests.$CURRENT.log"
   rc_is 0
   eq "main at the version commit made once" "$v" "$(rsha billing-sdk main)"
-  eq "one version commit in the log" 1 "$(grep -c '	version	done' "$R/tmp/work/merges/billing-sdk/fix-main_total-cents.log")"
+  eq "one version commit in the log" 1 "$(grep -c '	version	done' "$R/.work/merges/billing-sdk/fix-main_total-cents.log")"
   eq "the tests ran once" 1 "$(grep -c . "$BASE/tests.$CURRENT.log")"
   eq "the tag on it" "$v" "$(rsha billing-sdk v1.0.1)"
   tagobj="$(git -C "$remote" rev-parse v1.0.1)"
   # 3. Again: the publication is done; the open step is found, its clone not made again.
-  step1="$(git -C "$R/tmp/work/$BWORK-to-qa/billing-sdk" rev-parse HEAD)"
+  step1="$(git -C "$R/.work/clones/$BWORK-to-qa/billing-sdk" rev-parse HEAD)"
   bugfix publish "$BWORK"
   rc_is 0
   eq "the tag object kept" "$tagobj" "$(git -C "$remote" rev-parse v1.0.1)"
   eq "the way-down branch not made again" "$step1" "$(rsha billing-sdk "refs/heads/fix-main-${v:0:12}/total-cents")"
   # 4. The way-down clone lost (a stop before the gate): reopened from its remote branch, no second merge.
-  rm -rf "$R/tmp/work/$BWORK-to-qa"
+  rm -rf "$R/.work/clones/$BWORK-to-qa"
   bugfix down "$BWORK"
   rc_is 0
   has "resumed: fix-main-${v:0:12}/total-cents"
-  eq "the same branch, no new merge" "$step1" "$(git -C "$R/tmp/work/$BWORK-to-qa/billing-sdk" rev-parse HEAD)"
+  eq "the same branch, no new merge" "$step1" "$(git -C "$R/.work/clones/$BWORK-to-qa/billing-sdk" rev-parse HEAD)"
   bugfix_step "$BWORK-to-qa"
   rc_is 0
   bugfix down "$BWORK"
@@ -329,7 +329,7 @@ test_bugfix_way_down_and_merge_lock_are_the_flows() {
   RC=$?
   rc_is 1
   has "no /bugfix from this session yet"
-  [ ! -e "$R/tmp/work/$w-to-developer" ]
+  [ ! -e "$R/.work/clones/$w-to-developer" ]
   check "nothing created" $?
   run open "$w" billing-api --branch fix-qa/login-null
   c="$(clone billing-api "$w")"
@@ -350,7 +350,7 @@ test_bugfix_way_down_and_merge_lock_are_the_flows() {
   has "refused: fix-qa/login-null carries 1 commit(s) of developer that qa does not have"
   eq "qa unchanged" "$qa0" "$(remote_sha qa)"
   eq "the branch stays on the remote" "$sha" "$(remote_sha refs/heads/fix-qa/login-null)"
-  [ ! -e "$R/tmp/work/merges/billing-api/.lock" ]
+  [ ! -e "$R/.work/merges/billing-api/.lock" ]
   check "the lock is freed after a refusal" $?
 }
 
@@ -388,7 +388,7 @@ test_bugfix_orders_never_mix() {
   # Published under its /bugfix; the way down is merged only under a /bugfix, never a /merge.
   bugfix publish "$BWORK" --untested acme/billing-api
   rc_is 0
-  c="$R/tmp/work/$BWORK-to-developer/acme--billing-api"
+  c="$R/.work/clones/$BWORK-to-developer/acme--billing-api"
   merge_gate gate "$BWORK-to-developer/acme--billing-api" --test true
   rc_is 0
   mv "$R/.history/merge-orders/bugfix/sess-merge" "$BASE/bugfix-order.$CURRENT"
@@ -423,7 +423,7 @@ test_bugfix_way_down_carries_the_fix_not_the_upper_tip() {
   later="$(prod_push billing-sdk qa later.txt "- Later on qa." Fixed)"
   bugfix down "$BWORK"
   rc_is 0
-  c="$R/tmp/work/$BWORK-to-developer/billing-sdk"
+  c="$R/.work/clones/$BWORK-to-developer/billing-sdk"
   [ -d "$c" ]
   check "step 2 opened" $?
   carried="$(git -C "$c" config aiwp.branch)"
@@ -477,11 +477,11 @@ test_bugfix_protected_main_and_qa_go_through_pull_requests() {
   eq "on the tree judged" "$(git -C "$remote" rev-parse "$head^{tree}")" "$(git -C "$remote" rev-parse "v1.0.1^{tree}")"
   has "deleted from the remote: bugfix-main/v1.0.1"
   eq "the pull request branch left the remote" none "$(rsha billing-sdk refs/heads/bugfix-main/v1.0.1)"
-  grep -q "recorded	done	branch=bugfix-main/v1.0.1 tip=$head" "$R/tmp/work/merges/billing-sdk/fix-main_total-cents.log"
+  grep -q "recorded	done	branch=bugfix-main/v1.0.1 tip=$head" "$R/.work/merges/billing-sdk/fix-main_total-cents.log"
   check "its sha recorded before it left" $?
   has "fix not done: 1 way-down step(s) left"
   # The way down into the protected qa: the gate opens the pull request of the step.
-  c="$R/tmp/work/$BWORK-to-qa/billing-sdk"
+  c="$R/.work/clones/$BWORK-to-qa/billing-sdk"
   step="$(git -C "$c" config aiwp.branch)"
   qa0="$(rsha billing-sdk qa)"
   bugfix_step "$BWORK-to-qa"
@@ -535,7 +535,7 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   bugfix publish "$BWORK" --untested billing-sdk
   rc_is 0
   has "fix not done: 1 way-down step(s) left"
-  c="$R/tmp/work/$BWORK-to-qa/billing-sdk"
+  c="$R/.work/clones/$BWORK-to-qa/billing-sdk"
   step="$(git -C "$c" config aiwp.branch)"
   qa0="$(rsha billing-sdk qa)"
   bugfix_step "$BWORK-to-qa"
@@ -556,9 +556,9 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   rc_is 0
   hasnt "the way down of v1.0.1 into qa"
   has "into developer"
-  [ -d "$R/tmp/work/$BWORK-to-developer/billing-sdk" ]
+  [ -d "$R/.work/clones/$BWORK-to-developer/billing-sdk" ]
   check "the next step opens toward developer" $?
-  git -C "$R/tmp/work/$BWORK-to-developer/billing-sdk" merge-base --is-ancestor "$squash" HEAD
+  git -C "$R/.work/clones/$BWORK-to-developer/billing-sdk" merge-base --is-ancestor "$squash" HEAD
   check "it carries the squash qa took" $?
   bugfix_step "$BWORK-to-developer"
   rc_is 0

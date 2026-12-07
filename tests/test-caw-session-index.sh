@@ -17,7 +17,7 @@ the triggers of a file named in several rows merge; "compact" adds the compactio
 Reference appears with no change to .claude/session-index.md; an ignored file leaves a row that names others; a
 missing file or section, a malformed line or an index too long gives the fallback context with exit 0; empty and
 invalid stdin are fine; the context stays under 10,000 characters. In a work clone
-(<main>/tmp/work/<work>/claude-cli-agents-workspace, the main root with a CLAUDE.md) the context ends with the pilot
+(<main>/.work/clones/<work>/claude-cli-agents-workspace, the main root with a CLAUDE.md) the context ends with the pilot
 mode line from the main root's .claude/pilot-mode.local.md: none, auto, assisted, another value, a link; outside a
 clone there is none. Prints one FAIL line per failed assertion and
 "ok: <n> tests" at the end.
@@ -304,12 +304,13 @@ test_context_size() {
   [ "${#OUT}" -gt 0 ] && [ "${#OUT}" -lt 10000 ] || fail "context of ${#OUT} characters, not under 10,000"
 }
 
-# Creates the tree of a work clone for the current test, <base>/main/tmp/work/2026-01-01-x/claude-cli-agents-workspace,
-# with copies of the real index files, and a main root with a CLAUDE.md; sets M to the main root and R to the clone.
+# Creates the tree of a work clone for the current test,
+# <base>/main/.work/clones/2026-01-01-x/claude-cli-agents-workspace, with copies of the real index files, and a main root
+# with a CLAUDE.md; sets M to the main root and R to the clone.
 clone_tree() {
   M="$BASE/$CURRENT/main"
-  R="$M/tmp/work/2026-01-01-x/claude-cli-agents-workspace"
-  rm -rf "$BASE/$CURRENT"
+  R="$M/.work/clones/2026-01-01-x/claude-cli-agents-workspace"
+  rm -rf "${BASE:?}/${CURRENT:?}"
   mkdir -p "$R/workspace" "$R/.claude/rules" "$M/.claude"
   cp "$REPO/workspace/AGENTS.md" "$R/workspace/AGENTS.md"
   cp "$REPO/.claude/session-index.md" "$R/.claude/session-index.md"

@@ -41,7 +41,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 - Read what the ideas touch in `workspace/` and the existing `maintainers/plans/` and `maintainers/requests/`; never
   duplicate a plan that exists: extend it.
 - Never written at the root (`.claude/rules/git.md` "Remote"). Before the first write, the clone: from a draft plan of
-  `/caw-draft-prompt` not yet on `origin/developer`, the draft's clone and branch (its path in `tmp/work/`, or the
+  `/caw-draft-prompt` not yet on `origin/developer`, the draft's clone and branch (its path in `.work/clones/`, or the
   clone this conversation opened), so the draft needs no merge first; else a new one,
   `bash tests/caw-work.sh open docs/<slug>`, the slug in kebab-case from the subject. Write only there, by the clone's
   absolute path. A later change in the same conversation reuses that clone.

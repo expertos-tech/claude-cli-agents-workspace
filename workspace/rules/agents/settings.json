@@ -19,9 +19,9 @@
     "pr": ""
   },
   "claudeMdExcludes": [
-    "**/tmp/work/**",
-    "**/tmp/normalize/**",
-    "**/tmp/worktrees/**",
+    "**/.work/clones/**",
+    "**/.work/normalize/**",
+    "**/.work/worktrees/**",
     "**/.claude/worktrees/**"
   ],
   "permissions": {

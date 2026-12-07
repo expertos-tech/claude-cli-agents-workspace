@@ -3,7 +3,7 @@
 # call; a commit that carries a secret, a change to the read-only core of an installed workspace and a way around the
 # person's merge order are refused, and so are a move of the git flow a session may not make (guard_flow.py), a change
 # to the machine's network and a Docker network created while scripts/docker-network.py check reports a conflict; a
-# line that stays in one clone of tmp/work/ (Docker in the task's own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
+# line that stays in one clone of .work/clones/ (Docker in the task's own group) is allowed with no question. The decision logic lives in guard-bash.py, next to this file.
 set -euo pipefail
 
 # Prints the command reference.
@@ -27,7 +27,7 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         --no-verify and git pull --no-verify, anywhere: they skip the hooks of the clone (the commit lock of the git
         flow, the pre-push secret scan).
   deny  the git flow (git-flow BR-5, BR-7; the logic in guard_flow.py, next to this file):
-        - in a clone of tmp/work/, a git command that would move a permanent branch (developer, qa, main, master; the
+        - in a clone of .work/clones/, a git command that would move a permanent branch (developer, qa, main, master; the
           table: python3 -I scripts/git-flow.py table) or a tag, with the reason of git-flow.py check-ref: a commit,
           merge, cherry-pick, revert, am, pull, rebase, reset to another commit or filter-branch on one (HEAD read in
           the clone, or the permanent branch a checkout or switch earlier on the line moved to); git branch creating,
@@ -45,14 +45,14 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
           Nothing releases these locks inside a session, a ! command the person types included;
         - anywhere, git's own program run by its file (git-send-pack, git-http-push, git-update-ref, git-remote-*...),
           which the flow guard reads only as git <subcommand>;
-        - a line that writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/,
+        - a line that writes, moves or deletes the hooks or the configuration of a clone of .work/clones/ (.git/hooks/,
           .git/config, or the .git folder that holds them), by a path it names (links resolved, a wildcard that may
           match them, a redirection, what xargs gets, interpreter code): any command but a reader (cat, ls, grep...)
           and a git read counts. Naming the clone's folder itself does not. scripts/guard-write.sh refuses a Write,
           Edit or NotebookEdit of any path inside a .git folder.
   deny  a git commit in custom/ that carries a file named .env or local.settings.json, or a secret that
         scripts/validate.sh --only secrets finds in its files; asks when that scan cannot run. Commits in the clones
-        of tmp/work/ are checked by their pre-push hook instead (scripts/aiwp-cmds.sh --help).
+        of .work/clones/ are checked by their pre-push hook instead (scripts/aiwp-cmds.sh --help).
   deny  a way around the person's merge order (/merge is the person's): a line that sets, exports, unsets or clears
         CLAUDECODE or CLAUDE_CODE_SESSION_ID (VAR=x, export, declare, unset, read, printf -v, ${VAR:=x}, env -u,
         env -i, env -, exec -c); one that writes, moves, deletes or links a path under .history/merge-orders/ of the
@@ -121,7 +121,7 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         a hooks folder, diff.external, remote.*.fetch, --config-env, --upload-pack, GIT_CONFIG_*, GIT_SSH_COMMAND...).
 In an installed workspace (the nearest folder above a path with .aiwp/manifest.json, any workspace, not only this
 one), the core is every path that is not under a writable path: the root itself included. The writable paths are what
-scripts/aiwp.sh _writable prints, run next to this script (custom projects tmp .claude .history .aiwp and the tool
+scripts/aiwp.sh _writable prints, run next to this script (custom projects tmp .work .claude .history .aiwp and the tool
 outputs); the root of an installation is not a git repository: the repositories are custom/ and each project, and
 the core changes only through aiwp. Outside an installed workspace (this repository's own tree) none of this applies.
   deny  chmod, chown or chgrp whose target reaches the core: links resolved (one the same line makes with ln or cp -l/-s
@@ -147,7 +147,7 @@ A command given to scripts/aiwp-cmds.sh run <work>/<clone> -- ... is judged in t
         asked one alone in its own call, so the question shows only it. A line that runs a file it wrote itself
         (cat > f.sh ... && bash f.sh) keeps the question: alone, later, that file is not seen. The warnings of the
         line's other commands are shown with the refusal (systemMessage), as with a question.
-  allow a line it can tell stays in one clone, tmp/work/<yyyy-mm-dd>-<slug>/<clone>/ (the work trail), when no deny or
+  allow a line it can tell stays in one clone, .work/clones/<yyyy-mm-dd>-<slug>/<clone>/ (the work trail), when no deny or
         ask above applies:
         - every command runs in that clone (a cd into it from the root counts; scripts/aiwp-cmds.sh run
           <work>/<clone> -- <command> of this workspace counts, wherever it runs, and its command is judged in the
@@ -170,10 +170,10 @@ A command given to scripts/aiwp-cmds.sh run <work>/<clone> -- ... is judged in t
         - nothing deletes or moves the clone's .git or a folder that holds it (rm -rf ., mv . x, find . -delete,
           find . -exec rm);
         - Docker only in the task's own group, the compose project agent_<MMDD>-<slug> or agent_<MMDD>-<slug>--<clone>
-          (a double dash: a work slug never holds one) of that clone's work tmp/work/<yyyy-mm-dd>-<slug>/ (an existing
+          (a double dash: a work slug never holds one) of that clone's work .work/clones/<yyyy-mm-dd>-<slug>/ (an existing
           clone folder), run from the clone with no docker global option and no DOCKER_* or COMPOSE_* variable on the
           line: docker compose -p <group> (or --project-name), -f naming only files of the clone or the copy's
-          override tmp/work/<work>/agent-<clone>.compose.yaml, with down (-v, --volumes, --remove-orphans, -t, service
+          override .work/clones/<work>/agent-<clone>.compose.yaml, with down (-v, --volumes, --remove-orphans, -t, service
           names), ps, logs, stop, restart, top, images, port, pause, unpause (not config: it prints env files), or
           exec with only -T -i -t -d -e -w -u --index (grouped short options read as docker does) into a service
           whose running containers, by docker ps and docker inspect, are attached only to networks that are

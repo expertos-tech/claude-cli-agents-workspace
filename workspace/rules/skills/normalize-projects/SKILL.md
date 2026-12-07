@@ -56,8 +56,8 @@ content of `VERSION`.
    stop and ask the person to create the repository and add it as `origin` (a terminal command: `guard-bash` refuses
    git writes in `projects/`). Note the checkout branch and whether `developer` is on the remote
    (`git -C projects/<repo> ls-remote origin refs/heads/developer`): stage 2 asks about both.
-2. **Fresh clone.** A project: `git clone -q --branch <developer, else main> <origin url> tmp/normalize/<name>-<date>/repo`
-   (`tmp/normalize/` is never loaded as instructions). A POC: the folder `custom/pocs/<poc>/` itself.
+2. **Fresh clone.** A project: `git clone -q --branch <developer, else main> <origin url> .work/normalize/<name>-<date>/repo`
+   (`.work/normalize/` is never loaded as instructions). A POC: the folder `custom/pocs/<poc>/` itself.
 3. **Four analysts in parallel**, one message with four `Agent` calls, each with `subagent_type: code-explorer`,
    `model: opus` and `effort: high` in the call. Brief of each: `rules/skills/normalize-projects/analyst-<name>.md`
    (`instructions`, `company`, `build-test`, `conformity`), plus the folder to read, the project path and the
@@ -103,7 +103,7 @@ content of `VERSION`.
    clone's hooks.
 5. **Apply the approved lines, in commits** (`rules/git.md` "Commits"), in this order:
    1. **Custom layer:** company- and environment-specific knowledge as `custom/my-rules/project-<name>.md` with
-      `paths:` `projects/<repo>/**` and `tmp/work/*/<name>/**`, without any secret value; files kept for a team: one
+      `paths:` `projects/<repo>/**` and `.work/clones/*/<name>/**`, without any secret value; files kept for a team: one
       line each, `projects/<repo>/<path>`, in `custom/claude-md-excludes.txt` (`scripts/setup-claude.sh` adds them to
       `claudeMdExcludes`; run it now). Commit in `custom/` by path and push `custom/`.
    2. **The project:** the changes the contract asks (`.env` ignored, `.env.example` with names and no values,
@@ -119,7 +119,7 @@ content of `VERSION`.
    through `/local-env`, the services) and ask whether the person can run it now. Run what you can in the clone: the
    suite, the app; a UI: its screens through Claude in Chrome when the session has it and the machine is not WSL
    (`grep -qi microsoft /proc/version`), else a headless browser in Docker (a pinned image, `rules/security.md`
-   "Dependencies"), with screenshots in `tmp/normalize/<name>-<date>/screenshots/` as evidence. The person confirms
+   "Dependencies"), with screenshots in `.work/normalize/<name>-<date>/screenshots/` as evidence. The person confirms
    the result. It cannot run here: the person chooses between stopping (the clone and the branch stay; say how to
    resume) and going on untested; record the choice for the report and the summary.
 7. **Report:** `AI-WORKSPACE-MIGRATION.md` at the project root, from
@@ -136,7 +136,7 @@ content of `VERSION`.
 10. **Index.** The project's line in `custom/projects.md` (path, remote, purpose, documentation language; add the
     column when the table lacks it). Commit in `custom/` by path and push `custom/`.
 11. `bash scripts/aiwp-project-state.sh <repo>` must say `up to date`. `bash scripts/aiwp-cmds.sh close
-    <date>-normalize-<name>`; remove `tmp/normalize/<name>-<date>/repo` and keep the screenshots.
+    <date>-normalize-<name>`; remove `.work/normalize/<name>-<date>/repo` and keep the screenshots.
 
 ## Stage 2: migration of a POC
 

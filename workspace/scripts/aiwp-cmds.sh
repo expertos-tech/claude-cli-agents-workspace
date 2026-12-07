@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Work area of the workspace: every change to a project or POC is made in a local clone under tmp/work/, pushed to the
+# Work area of the workspace: every change to a project or POC is made in a local clone under .work/clones/, pushed to the
 # remote at every commit, and reaches the base only through the gate.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
@@ -9,7 +9,7 @@ usage() {
   cat <<'USAGE'
 Usage: scripts/aiwp-cmds.sh <command> [args] [--help]
 
-Work happens in tmp/work/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of a POC or
+Work happens in .work/clones/<work>/<clone>/: a local clone (git clone --local) of a repo of projects/ (or of a POC or
 tool of custom/, or of custom/ itself), on the branch of the request. Everything is allowed inside a clone; projects/
 and the core change only through the gate. <work> is <yyyy-mm-dd>-<kebab-slug>, one folder per request.
 
@@ -19,7 +19,7 @@ Commands:
         inside another one included (billing/billing-api, where billing/ is a repo itself); custom/pocs/<name> or
         custom/tools/<name> for a POC or tool, a repository of its own (scripts/custom-repos.sh); or "custom" for the
         custom layer itself (a POC or tool it still tracks).
-        For each: clones it to tmp/work/<work>/<clone>/, points the clone's origin at the real remote of the repo,
+        For each: clones it to .work/clones/<work>/<clone>/, points the clone's origin at the real remote of the repo,
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
         it), and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone
@@ -55,28 +55,28 @@ Commands:
         custom/requests/doing/<name> (git mv), committed by path in custom/ ("chore(requests): start <name>", its
         body naming the work, the branch and the repos) and pushed to the remote of custom/ (no remote, or a failed
         push: the commits stay, with an attention: line). A request already in doing/ does not move. The work
-        records it in tmp/work/<work>/.request.
+        records it in .work/clones/<work>/.request.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
   run <work>/<clone> -- <command>...
-        Runs the command with the clone as the current folder. Refuses a path outside tmp/work/.
+        Runs the command with the clone as the current folder. Refuses a path outside .work/clones/.
   status [<work>]
-        Per work that records a request: "tmp/work/<work>  request=custom/requests/doing/<name>" (with "(missing)"
+        Per work that records a request: ".work/clones/<work>  request=custom/requests/doing/<name>" (with "(missing)"
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,
         files changed not committed; then one "copy:" line per Docker group of the clone (its agent_ group, by the
         compose folder label or its override file): state, host ports and networks=<service>:edge|internal. Docker
         not reachable: one line "Docker: not reachable", same exit code. Then, when the clone has a playground (below),
         "playground: <work>/<clone> running|partial|stopped ports=<service>:<port>,...". Without <work>, last: the
         playgrounds of final stacks, then one "stale: custom/requests/doing/<name>" line per file of
-        custom/requests/doing/ that no work of tmp/work/ records.
+        custom/requests/doing/ that no work of .work/clones/ records.
   push <work>/<clone>
         Pushes the branch now (what a failed automatic push left behind), with the pre-push checks.
   close <work> [--discard [--start-over]]
-        Deletes tmp/work/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in the
+        Deletes .work/clones/<work>/ when every clone has nothing uncommitted, nothing off the remote, and its branch in the
         base of its source repo, and the folder holds nothing else but the work's own files (gate-*.md, .gate-*,
         .request, attempts.json, agent-*.compose.yaml, agent-*.ports.env). Otherwise lists what would be lost and exits
         1; --discard deletes anyway (the remote branches stay). Before the folder goes, the Docker copy groups of every
-        clone of the work are destroyed (below), and its playgrounds are stopped and deleted (tmp/playground/<work>/); a
+        clone of the work are destroyed (below), and its playgrounds are stopped and deleted (.work/playgrounds/<work>/); a
         refused close destroys nothing.
         The request the work records (open --request): with --discard it moves back from custom/requests/doing/ to
         custom/requests/, committed by path in custom/ ("chore(requests): put back <name>") and pushed like open's.
@@ -92,7 +92,7 @@ Commands:
         (the date and slug of <work>: 2026-11-18-add-export -> agent_1118-add-export); when another clone of the same
         work already owns that group, agent_<MMDD>-<slug>--<clone> (a work slug never holds --, so it never collides
         with the group of another work). The compose files of the clone never change: an
-        override file outside the clone, tmp/work/<work>/agent-<clone>.compose.yaml (never committed), gives every
+        override file outside the clone, .work/clones/<work>/agent-<clone>.compose.yaml (never committed), gives every
         built service the group's own image (<group>-<service>), drops a fixed container_name and a fixed network or
         volume name (compose !reset), and moves every published port to a random free host port in 61000-65535 (on
         Linux free in /proc/net, in docker ps and by a bind test; elsewhere by docker ps and the bind test); the port
@@ -121,7 +121,7 @@ Commands:
         <variable>" per port. The
         variables AGENT_GROUP and AGENT_PORT_<SERVICE>_<PORT> (_UDP for udp; service upper-case, other characters
         as _) reach the compose files (interpolation) and every service's environment, and are kept in
-        tmp/work/<work>/agent-<clone>.ports.env. No rollback tag for a copy. <repo> is refused: the final stack of
+        .work/clones/<work>/agent-<clone>.ports.env. No rollback tag for a copy. <repo> is refused: the final stack of
         projects/<repo> changes only by deploy (/docker-deploy).
         Docker network check (also deploy and rollback): before anything starts, scripts/docker-network.py guard
         (--point up, deploy or rollback); while a Docker network or address pool collides with a network of this
@@ -135,7 +135,7 @@ Commands:
         Updates the final stack of projects/<repo> (only on the person's order, /docker-deploy): the compose project
         its own files give (their name:, else the folder name), never an agent_ group. developer (default): from
         projects/<repo>, which must be on developer with no change. main: from a fresh checkout of main (the remote's
-        main when it can be fetched, else the local one) in tmp/deploy/<clone name>-main/, with the repo's .env and
+        main when it can be fetched, else the local one) in .work/deploy/<clone name>-main/, with the repo's .env and
         local.settings.json files and -p forced to the final stack's name; the compose files are those compose would
         read there (-f given, else COMPOSE_FILE of the environment, of --env-file or of the repo's .env, else the
         default names). Every relative bind, secret file and config file, as the compose files write it (in the
@@ -155,7 +155,7 @@ Commands:
   playground <work>/<clone> | <repo> [-- <docker compose options>...]
         Runs the project without Docker (box C, option 2, while the Docker network check fails), with
         scripts/playground.py: the app directly on this machine, on a free port of 127.0.0.1, in a temporary folder:
-        tmp/playground/<work>/<clone>/ for a task's copy (from the clone), tmp/playground/final/<clone name>/ for the
+        .work/playgrounds/<work>/<clone>/ for a task's copy (from the clone), .work/playgrounds/final/<clone name>/ for the
         final stack of projects/<repo> (from projects/<repo> as it is checked out, never changed: the build context is
         copied into the folder). Its runtimes (Node.js, Python, Go, the Temurin JDK, Maven) and services (PostgreSQL;
         MariaDB on Linux; MongoDB on Ubuntu, Debian and macOS) are portable versions downloaded into that folder from
@@ -238,7 +238,7 @@ USAGE
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-work_root="$root/tmp/work"
+work_root="$root/.work/clones"
 work_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
 # The permanent branches of scripts/git-flow.json, kept here as a floor for the pushes and deletions of this script,
 # which must hold even when python cannot run; every flow decision asks scripts/git-flow.py.
@@ -279,18 +279,18 @@ physical() {
   (cd "$1" 2>/dev/null && pwd -P)
 }
 
-# Resolves <work>/<clone> to the clone's physical path under tmp/work/, or exits 1.
+# Resolves <work>/<clone> to the clone's physical path under .work/clones/, or exits 1.
 clone_path() {
   local given="$1" path
   case "$given" in
     /*) path="$given" ;;
-    tmp/work/*) path="$root/$given" ;;
+    .work/clones/*) path="$root/$given" ;;
     *) path="$work_root/$given" ;;
   esac
   path="$(physical "$path")" || die 1 "not found: $given"
   case "$path/" in
     "$work_root"/*/*/) ;;
-    *) die 1 "refused: $given is not a clone under tmp/work/<work>/" ;;
+    *) die 1 "refused: $given is not a clone under .work/clones/<work>/" ;;
   esac
   [ "$(git -C "$path" rev-parse --show-toplevel 2>/dev/null)" = "$path" ] || die 1 "not a clone: $given"
   echo "$path"
@@ -316,7 +316,7 @@ source_repo() {
   echo "$src"
 }
 
-# Prints the folder name of the clone of a source repo in tmp/work/<work>/: "custom" for custom/; for a POC or tool
+# Prints the folder name of the clone of a source repo in .work/clones/<work>/: "custom" for custom/; for a POC or tool
 # that is a repository of its own, its path with each / written as -- (custom/pocs/cache-test -> custom--pocs--cache-test);
 # for a repo of projects/, its path relative to projects/ the same way (billing/billing-api -> billing--billing-api).
 clone_name() {
@@ -580,7 +580,7 @@ require_start_source() {
   fi
 }
 
-# Prints the works of tmp/work/ whose .request records the request given (custom/requests/doing/<name>), one per line.
+# Prints the works of .work/clones/ whose .request records the request given (custom/requests/doing/<name>), one per line.
 works_recording() {
   local rel="$1" f
   for f in "$work_root"/*/.request; do
@@ -718,10 +718,10 @@ resolve_request() {
   if [ "$state" = pending ]; then blob="$(request_to_commit "$rel")" || exit 1; else require_committed_request "$rel"; fi
   other="$(work_request "$work")"
   [ -z "$other" ] || [ "$other" = "custom/requests/doing/$name" ] ||
-    die 1 "tmp/work/$work records another request ($other): use another <work>; nothing was created"
+    die 1 ".work/clones/$work records another request ($other): use another <work>; nothing was created"
   while IFS= read -r other; do
     [ -z "$other" ] || [ "$other" = "$work" ] ||
-      die 1 "custom/requests/doing/$name is in progress in tmp/work/$other: resume it there, or start over (bash scripts/aiwp-cmds.sh close $other --discard --start-over); nothing was created"
+      die 1 "custom/requests/doing/$name is in progress in .work/clones/$other: resume it there, or start over (bash scripts/aiwp-cmds.sh close $other --discard --start-over); nothing was created"
   done < <(works_recording "custom/requests/doing/$name")
   echo "$state $name${blob:+ $blob}"
 }
@@ -734,7 +734,7 @@ request_to_doing() {
   if [ -n "$blob" ]; then
     [ "$(git -C "$custom_root" hash-object -- "requests/$name" 2>/dev/null || true)" = "$blob" ] ||
       die 1 "custom/requests/$name changed after its secret scan: nothing committed in custom/; the clones stay open: run the same open again (it scans it again), or close them with bash scripts/aiwp-cmds.sh close $work --discard"
-    msg="chore(requests): add $name"$'\n\n'"- written by hand, committed as it was by open --request for tmp/work/$work"
+    msg="chore(requests): add $name"$'\n\n'"- written by hand, committed as it was by open --request for .work/clones/$work"
     [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
     if ! git -C "$custom_root" add -- "requests/$name" ||
       ! git -C "$custom_root" commit -q -m "$msg" -- "requests/$name"; then
@@ -745,7 +745,7 @@ request_to_doing() {
   mkdir -p "$custom_root/requests/doing"
   git -C "$custom_root" mv -- "requests/$name" "requests/doing/$name" ||
     die 1 "custom/requests/$name could not move to doing/ (another session took it?): the clones stay open; close them with bash scripts/aiwp-cmds.sh close $work --discard"
-  commit_custom "chore(requests): start $name" "- in progress: tmp/work/$work, branch $branch, repos $repos" \
+  commit_custom "chore(requests): start $name" "- in progress: .work/clones/$work, branch $branch, repos $repos" \
     "requests/$name" "requests/doing/$name" ||
     die 1 "the commit of custom/requests/doing/$name failed: the file moved but is not committed; commit both paths by path in custom/"
 }
@@ -849,12 +849,12 @@ cmd_open() {
     case "$src/" in "$root/projects/"*) state_note "${src#"$root"/projects/}" ;; esac
     case "${repo%/}" in custom/*) custom_tag_note "${repo%/}" ;; esac
     if [ -e "$clone" ]; then
-      [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 "tmp/work/$work/$name exists and is not a clone of $repo"
+      [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] || die 1 ".work/clones/$work/$name exists and is not a clone of $repo"
       out="$(git -C "$clone" config --get aiwp.branch 2>/dev/null || true)"
-      [ "$out" = "$branch" ] || die 1 "tmp/work/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
+      [ "$out" = "$branch" ] || die 1 ".work/clones/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
       # An old clone, or one whose hooks were removed, gets them back (scripts/lib/flow-hooks.sh).
       write_hooks "$clone"
-      echo "path: tmp/work/$work/$name (already open)"
+      echo "path: .work/clones/$work/$name (already open)"
       continue
     fi
     mkdir -p "$work_root/$work"
@@ -933,13 +933,13 @@ cmd_open() {
     else
       echo "attention: the first push of $branch failed; run: bash scripts/aiwp-cmds.sh push $work/$name"
     fi
-    echo "path: tmp/work/$work/$name"
+    echo "path: .work/clones/$work/$name"
   done
   [ -n "$request" ] || return 0
   # Only once every clone is open: a failed open leaves no request in doing/.
   [ "$request_state" = doing ] || request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob"
   printf 'custom/requests/doing/%s\n' "$request_name" >"$work_root/$work/.request"
-  echo "request: custom/requests/doing/$request_name (in progress in tmp/work/$work)"
+  echo "request: custom/requests/doing/$request_name (in progress in .work/clones/$work)"
 }
 
 # run: the command in the clone.
@@ -975,7 +975,7 @@ agent_copy() {
   python3 -I "$root/scripts/agent-copy.py" "$@"
 }
 
-# Prints the override file of a clone's copy: tmp/work/<work>/agent-<clone>.compose.yaml.
+# Prints the override file of a clone's copy: .work/clones/<work>/agent-<clone>.compose.yaml.
 copy_override() {
   local clone="$1"
   echo "$(dirname "$clone")/agent-${clone##*/}.compose.yaml"
@@ -1029,7 +1029,7 @@ copies_status() {
   done <<<"$out"
 }
 
-# Prints one "stale:" line per file of custom/requests/doing/ that no work of tmp/work/ records.
+# Prints one "stale:" line per file of custom/requests/doing/ that no work of .work/clones/ records.
 stale_requests() {
   local f rel
   for f in "$custom_root/requests/doing"/*; do
@@ -1050,9 +1050,9 @@ cmd_status() {
     rel="$(work_request "${work##*/}")"
     if [ -n "$rel" ]; then
       if [ -f "$root/$rel" ]; then
-        echo "tmp/work/${work##*/}  request=$rel"
+        echo ".work/clones/${work##*/}  request=$rel"
       else
-        echo "tmp/work/${work##*/}  request=$rel (missing)"
+        echo ".work/clones/${work##*/}  request=$rel (missing)"
       fi
     fi
     for clone in "$work"/*/; do
@@ -1060,12 +1060,12 @@ cmd_status() {
       found=1
       clone_status "${clone%/}"
       copies_status "${clone%/}"
-      playground_status "$root/tmp/playground/${work##*/}/$(basename "$clone")" "  "
+      playground_status "$root/.work/playgrounds/${work##*/}/$(basename "$clone")" "  "
     done
   done
-  [ "$found" -eq 1 ] || echo "no clone under tmp/work/${1:-}"
+  [ "$found" -eq 1 ] || echo "no clone under .work/clones/${1:-}"
   [ $# -ge 1 ] && return 0
-  for clone in "$root/tmp/playground/final"/*/; do playground_status "${clone%/}" ""; done
+  for clone in "$root/.work/playgrounds/final"/*/; do playground_status "${clone%/}" ""; done
   stale_requests
 }
 
@@ -1089,18 +1089,18 @@ playground() {
   python3 -I "$root/scripts/playground.py" "$@"
 }
 
-# Stops and deletes the playgrounds of a work (every clone) or of one clone: tmp/playground/<work>[/<clone>]/. Returns
+# Stops and deletes the playgrounds of a work (every clone) or of one clone: .work/playgrounds/<work>[/<clone>]/. Returns
 # non-zero when one could not be stopped or deleted.
 destroy_playgrounds() {
   local work="$1" clone="${2:-}" folder rc=0
-  [ -d "$root/tmp/playground/$work" ] || return 0
-  for folder in "$root/tmp/playground/$work"/*/; do
+  [ -d "$root/.work/playgrounds/$work" ] || return 0
+  for folder in "$root/.work/playgrounds/$work"/*/; do
     folder="${folder%/}"
     [ -d "$folder" ] || continue
     [ -z "$clone" ] || [ "${folder##*/}" = "$clone" ] || continue
     playground stop --root "$root" --folder "$folder" --delete || rc=1
   done
-  [ -n "$clone" ] || rmdir "$root/tmp/playground/$work" 2>/dev/null || true
+  [ -n "$clone" ] || rmdir "$root/.work/playgrounds/$work" 2>/dev/null || true
   return "$rc"
 }
 
@@ -1112,24 +1112,24 @@ playground_status() {
   printf '%s%s\n' "$indent" "$line"
 }
 
-# Prints the playground folder of a target: tmp/playground/<work>/<clone> for a clone (its folder need not exist), else
-# tmp/playground/final/<clone name> for a repo of projects/ (billing/billing-api -> final/billing--billing-api).
+# Prints the playground folder of a target: .work/playgrounds/<work>/<clone> for a clone (its folder need not exist), else
+# .work/playgrounds/final/<clone name> for a repo of projects/ (billing/billing-api -> final/billing--billing-api).
 playground_folder() {
   local given="${1%/}" work clone
   if is_clone_arg "$given"; then
-    case "$given" in /*) given="${given#"$work_root"/}" ;; *) given="${given#tmp/work/}" ;; esac
+    case "$given" in /*) given="${given#"$work_root"/}" ;; *) given="${given#.work/clones/}" ;; esac
     work="${given%%/*}"
     clone="${given#*/}"
-    [[ "$clone" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || die 2 "not a clone of tmp/work/<work>/: $1"
-    echo "$root/tmp/playground/$work/$clone"
+    [[ "$clone" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || die 2 "not a clone of .work/clones/<work>/: $1"
+    echo "$root/.work/playgrounds/$work/$clone"
     return 0
   fi
   case "$given" in /* | *..* | '' | custom | -*) die 2 "the playground runs <work>/<clone> or a repo of projects/: $1" ;; esac
   given="${given#./}"
-  echo "$root/tmp/playground/final/${given//\//--}"
+  echo "$root/.work/playgrounds/final/${given//\//--}"
 }
 
-# playground: the project run without Docker (box C, option 2): scripts/playground.py in tmp/playground/.
+# playground: the project run without Docker (box C, option 2): scripts/playground.py in .work/playgrounds/.
 cmd_playground() {
   local usage="usage: playground <work>/<clone> | <repo> [-- <docker compose options>...] | --stop <target> | --destroy <target> | --status [<target>]"
   local target source folder
@@ -1211,7 +1211,7 @@ cmd_close() {
   done
   [[ "$work" =~ $work_re ]] || die 2 "usage: close <work> [--discard [--start-over]]"
   [ "$start_over" = 0 ] || [ "$discard" = 1 ] || die 2 "--start-over goes with --discard: close <work> --discard --start-over"
-  [ -d "$work_root/$work" ] || die 1 "not found: tmp/work/$work"
+  [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
   for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
     [ -e "$entry" ] || continue
     case "${entry##*/}" in gate-*.md | .gate-* | .request | attempts.json | agent-*.compose.yaml | agent-*.ports.env) continue ;; esac
@@ -1232,7 +1232,7 @@ cmd_close() {
     fi
   done
   if [ -n "$problems" ] && [ "$discard" -eq 0 ]; then
-    printf 'refused: closing tmp/work/%s would lose:\n%s' "$work" "$problems" >&2
+    printf 'refused: closing .work/clones/%s would lose:\n%s' "$work" "$problems" >&2
     echo "run the gate, push, or close with --discard to delete it anyway (remote branches stay)" >&2
     exit 1
   fi
@@ -1256,12 +1256,12 @@ cmd_close() {
   if [ "$start_over" -eq 1 ]; then
     # The remote work branches go first: one that stays keeps the folder, so the close can run again.
     for clone in ${clones[@]+"${clones[@]}"}; do delete_remote_branch "$clone" || failed=1; done
-    [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of tmp/work/$work stays (above); the folder is kept"
+    [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of .work/clones/$work stays (above); the folder is kept"
   fi
-  [ "${#clones[@]}" -eq 0 ] || destroy_copies "${clones[@]}" || echo "attention: a copy group of tmp/work/$work was not destroyed (above); the folder goes anyway"
-  destroy_playgrounds "$work" || echo "attention: a playground of tmp/playground/$work was not destroyed (above); the folder goes anyway"
+  [ "${#clones[@]}" -eq 0 ] || destroy_copies "${clones[@]}" || echo "attention: a copy group of .work/clones/$work was not destroyed (above); the folder goes anyway"
+  destroy_playgrounds "$work" || echo "attention: a playground of .work/playgrounds/$work was not destroyed (above); the folder goes anyway"
   rm -rf "${work_root:?}/$work"
-  echo "closed: tmp/work/$work"
+  echo "closed: .work/clones/$work"
   if [ -z "$rel" ]; then
     return 0
   elif [ "$discard" -eq 0 ]; then
@@ -1272,23 +1272,23 @@ cmd_close() {
     if awk '/^## Stopped/ { s = NR } /^Discarded on [0-9-]+: started over\.$/ { d = NR } END { exit !(s > d) }' "$file"; then
       printf '\nDiscarded on %s: started over.\n' "$(date +%Y-%m-%d)" >>"$file"
       commit_custom "chore(requests): start over $name" \
-        "- tmp/work/$work discarded with its remote work branches; the request stays in doing/" "requests/doing/$name" ||
+        "- .work/clones/$work discarded with its remote work branches; the request stays in doing/" "requests/doing/$name" ||
         die 1 "the commit of $rel failed: commit it by path in custom/"
     fi
     echo "request: $rel stays in doing/: open the new clone with the same --branch and --request $name"
   else
     git -C "$custom_root" mv -- "requests/doing/$name" "requests/$name" ||
       die 1 "$rel could not go back to custom/requests/: move it by hand (git -C custom mv), then commit by path"
-    commit_custom "chore(requests): put back $name" "- tmp/work/$work discarded: the request is pending again" \
+    commit_custom "chore(requests): put back $name" "- .work/clones/$work discarded: the request is pending again" \
       "requests/doing/$name" "requests/$name" ||
       die 1 "the commit of custom/requests/$name failed: the file moved but is not committed; commit both paths by path in custom/"
     echo "request: custom/requests/$name (pending again)"
   fi
 }
 
-# Succeeds when an argument names a clone of tmp/work/: <work>/<clone>, tmp/work/<work>/<clone> or its absolute path.
+# Succeeds when an argument names a clone of .work/clones/: <work>/<clone>, .work/clones/<work>/<clone> or its absolute path.
 is_clone_arg() {
-  local given="${1#tmp/work/}"
+  local given="${1#.work/clones/}"
   case "$1" in /*) given="${1#"$work_root"/}" ;; esac
   [[ "${given%%/*}" =~ $work_re ]] && [[ "$given" == */* ]]
 }
@@ -1464,7 +1464,7 @@ cmd_deploy() {
     folder="$src"
     deploy_opts=("$@")
   else
-    folder="$root/tmp/deploy/$(clone_name "$repo" "$src")-main"
+    folder="$root/.work/deploy/$(clone_name "$repo" "$src")-main"
     override="$folder.binds.compose.yaml"
     require_unbound "$folder"
     rm -rf "${folder:?}" "$override"
@@ -1561,7 +1561,7 @@ except ValueError:
   done
   [ -n "$stale" ] || exit 0
   python3 -I -c 'import json, sys; print(json.dumps({"decision": "block", "reason": sys.argv[1]}))' \
-    "Commits not on the remote in tmp/work: ${stale% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
+    "Commits not on the remote in .work/clones: ${stale% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
 }
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }
@@ -1588,7 +1588,7 @@ case "$command" in
       destroy_playgrounds "$(basename "$(dirname "$target")")" "${target##*/}" || rc=1
       destroy_copies "$target" || rc=1
     else
-      [[ "$1" =~ $work_re ]] && [ -d "$work_root/$1" ] || die 1 "not found: tmp/work/$1"
+      [[ "$1" =~ $work_re ]] && [ -d "$work_root/$1" ] || die 1 "not found: .work/clones/$1"
       destroy_playgrounds "$1" || rc=1
       targets=()
       for entry in "$work_root/$1"/*/; do [ -d "$entry.git" ] && targets+=("${entry%/}"); done

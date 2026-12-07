@@ -7,7 +7,7 @@ How the project is maintained. Every change goes through these steps; a typo fix
 - Read the product in `workspace/` as code: what it does, its tests, its docs.
 - Real use is evidence, read only: an installed work workspace, session transcripts, the prompt log, measurements
   (`workspace/scripts/performance/measure.py`). Never edit an installed workspace or its custom layer from here.
-- A finding that names a company, a customer, a person or a project stays in the git-ignored `tmp/` or in the owner's
+- A finding that names a company, a customer, a person or a project stays in the git-ignored `.work/` or in the owner's
   custom layer. What reaches the repository is the general lesson, written without those names (`security.md`).
 
 ## 2. Plan
@@ -46,8 +46,8 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 - One stage at a time (`/caw-request <name>`). Say the effort of each stage as it starts.
 - Subagents always get an explicit model and effort (`models.md`). Writers run in parallel only on disjoint paths.
-- `/caw-request` works in a clone on a work branch under `tmp/work/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes` covers
-  `tmp/**`), so several requests run in separate sessions, each in its own clone. Respect the order in
+- `/caw-request` works in a clone on a work branch under `.work/clones/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
+  covers `.work/**`), so several requests run in separate sessions, each in its own clone. Respect the order in
   `maintainers/requests/README.md`: a request starts only after the ones it depends on are merged. `/caw-merge` takes
   each into `developer`, one at a time, with `bash tests/check.sh --base origin/developer --i18n-pending` green.
 - A request of `maintainers/requests/` moves once, to `maintainers/requests/doing/`, before its clone opens:
@@ -63,7 +63,7 @@ How the project is maintained. Every change goes through these steps; a typo fix
   independent review runs during the stages, hooks and security included: the one review runs at `/caw-merge`
   (`review.md`). A doubt that is not a hard rule (`security.md`) never stops a stage: it goes to the warnings board
   as a warning (step 6).
-- A stage that cannot finish: write where it stopped and the next steps into the request, or into `tmp/request.md`.
+- A stage that cannot finish: write where it stopped and the next steps into the request, or into `.work/request.md`.
 
 ## 5. Prove
 
@@ -117,7 +117,7 @@ Verified:   <command and result; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
-Request:    maintainers/requests/<file>.md | tmp/request.md | none
+Request:    maintainers/requests/<file>.md | .work/request.md | none
 ➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <name>>[; <name> in progress: <work>, each request of doing/ ahead of it]
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ```

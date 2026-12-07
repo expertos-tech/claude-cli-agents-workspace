@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/` (work clones,
+  worktrees, `request.md`, the deploy checkout, playgrounds, a promotion's worktrees); `tmp/` can be deleted at any
+  time, and `aiwp update` moves the old paths once (`scripts/work-folder.py`) ([product changelog](workspace/CHANGELOG.md)).
 - `/merge` writes the changelog entries at every merge, under `## [Unreleased]` with no number; the version comes
   from the promotion or the fix ([product changelog](workspace/CHANGELOG.md)).
 - The git flow `developer` → `qa` → `main` in every repo of `projects/` (decision record 0006): one table of branch
@@ -89,7 +92,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Session names that follow the life of a request (`ai-workspace-NN`, `rq-<words>`, `rq-done-`, `rq-closed-`, the
   `/promote` and `/bugfix` sessions), never one another open session of the machine holds, in any folder;
   `/rename-workspace`; the request's `**Session:**` line. The names, commands and request folders are a profile of
-  `session-rename.py`, so the maintenance runs the same code.
+  `session-rename.py`, so the maintenance runs the same code. A name a skill records shows in a few seconds: a
+  background Haiku subagent ("Rename trigger, just say Ok") fires the hook when it ends.
 - Every question Claude asks (`AskUserQuestion`) follows one decision format (problem, example, alternatives with
   their result, recommendation, decision), kept by a hook of the workspace scope that refuses a question out of it.
 
@@ -99,6 +103,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `aiwp-remove-v2` (ready, round 2, after `work-folder`), from the plan `aiwp-remove` with the
+  owner's decisions D-8 to D-18: `aiwp remove <folder>` removes one installed workspace and keeps `custom/`,
+  `projects/`, the logs and the history, stops only on work the deletion would lose, has a `--dry-run` and never
+  touches Docker; the old request `aiwp-remove` retired to `maintainers/requests/done/`, replaced by it.
 - The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
   what exists nowhere else (work clones, worktrees, a stopped stage's `request.md`, analyses, draft requests) moves
   from `tmp/` to a git-ignored `.work/`, in the product and the root, by a direct path replacement, with a one-time
@@ -308,6 +316,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+- The request `maintainers/requests/session-names-plans.md`: session names `plan-<words>` for `/draft-prompt` and
+  `new-rq-<words>` for `/new-request` (and their `caw-` layers), closed at the merge of their clone; it runs after
+  `session-rename-now`.
 - The request `maintainers/requests/session-names-maintenance.md`: the session names of `session-names` also in
   the maintenance sessions (root and clones), from one implementation in the product; it runs before `index-json`,
   and `maintainers/plans/session-names.md` notes the lifted exclusion.
@@ -322,6 +333,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The root keeps its work in `.work/`, each folder named for what it holds: `tests/caw-work.sh` opens clones in
+  `.work/clones/`, and the lock and log of each merge and promotion are in `.work/merges/`; the root guard, the git
+  facade, the session index, the session names and the question-format hook find the main root from there;
+  `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/notes/`; private analyses and drafts go to
+  `.work/`, loose notes to `.work/notes/`; `/caw-docker-deploy` checks `main` out in `.work/deploy-main`;
+  `.gitignore`, `claudeMdExcludes` and `Edit(/.work/clones/**)` follow. `tmp/` holds only what a command regenerates (test installations, rehearsals, logs).
+  An open root moves once with a temporary script the owner runs, outside the repository.
 - `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
   maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.
 - The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs

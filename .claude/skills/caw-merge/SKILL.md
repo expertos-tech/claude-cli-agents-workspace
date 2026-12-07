@@ -1,6 +1,6 @@
 ---
 name: caw-merge
-description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to qa. No parameter: the clone of this session in tmp/work/; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
+description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to qa. No parameter: the clone of this session in .work/clones/; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: high
@@ -44,7 +44,7 @@ the owner to type `/caw-merge` alone.
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/<kebab-title>.md`, `**State:** ready`, with its row in the README |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
 | the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. No Docker copy, Bruno or screens |
-| a request with no file | the loose request's `tmp/requests/<file>`, moved into `maintainers/requests/qa/` with its Execution block |
+| a request with no file | the loose request's `.work/requests/<file>`, moved into `maintainers/requests/qa/` with its Execution block |
 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `python3 -I -B tests/caw-session-name.py closed --request <name>.md`, from the root after phase 2 (a bare name is looked up in `maintainers/requests/`, `doing/` and `qa/`); `rq-closed-<words>` |
 
 ## CAW rules
@@ -73,7 +73,7 @@ row in the README, both written in the clone after the board; then the suite run
 
 ### Where the session is
 
-- This session opened a clone (`tmp/work/<work>/<clone>`, named in the conversation) on an ordinary branch
+- This session opened a clone (`.work/clones/<work>/<clone>`, named in the conversation) on an ordinary branch
   (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
   `developer`.
 - A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose

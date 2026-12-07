@@ -8,7 +8,7 @@ In an installed workspace it refuses chmod, chown, chgrp, git init and git clone
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
 running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull
-that skip the hooks, and, in a clone of tmp/work/, a git command that would move a permanent branch or a tag. It asks
+that skip the hooks, and, in a clone of .work/clones/, a git command moving a permanent branch or a tag. It asks
 before deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this
 machine's network (BR-8 of docker-network-guard): a command that changes an interface, a route, the firewall, DNS or
 the network service, or writes the files of Docker's network configuration (the commands of the Docker engine itself,
@@ -19,7 +19,7 @@ aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create and gate --unte
 permission decision. What it cannot read, it asks about. A line it would ask about that holds other
 top-level commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a
 leading cd or assignment travels with it.
-It allows, with no question, a line it can tell stays in one clone of tmp/work/<yyyy-mm-dd>-<slug>/<clone>/: every
+It allows, with no question, a line it can tell stays in one clone of .work/clones/<yyyy-mm-dd>-<slug>/<clone>/: every
 command runs there, every path it names (arguments and redirections, links resolved) stays there out of its .git and
 is no local secret file, nothing deletes that .git, and none reaches a remote system (a push, a publish, a deploy, ssh,
 curl, a cloud or cluster CLI, a global install). Docker only in the task's own group (agent_<MMDD>-<slug>[--<clone>]:
@@ -790,7 +790,7 @@ GIT_READ_FORMS = {
     'submodule': {'status', 'summary'},
 }  # fmt: skip
 GATE_HINT = (
-    'projects/ and the workspace core change only through the gate. Work in a clone under tmp/work/ '
+    'projects/ and the workspace core change only through the gate. Work in a clone under .work/clones/ '
     '(bash scripts/aiwp-cmds.sh open) and bring it to the base with /merge (bash scripts/aiwp-cmds.sh gate)'
 )
 TARGET_SUBS = {'push', 'fetch', 'pull', 'clone', 'init', 'remote', 'worktree', 'submodule', 'config', 'bundle'}
@@ -839,12 +839,12 @@ def git_reads(sub, args):
 
 def path_kind(root, path):
     """Returns the kind of repo a path falls in by where it is, without git: 'core' for the workspace root and its .git,
-    'projects' under projects/, 'clone' under tmp/work/, 'custom' under custom/, else None."""
+    'projects' under projects/, 'clone' under .work/clones/, 'custom' under custom/, else None."""
     base = os.path.realpath(root)
     path = os.path.realpath(path)
     if path == base or path == os.path.join(base, '.git') or path.startswith(os.path.join(base, '.git') + os.sep):
         return 'core'
-    for prefix, kind in (('projects', 'projects'), (os.path.join('tmp', 'work'), 'clone'), ('custom', 'custom')):
+    for prefix, kind in (('projects', 'projects'), (os.path.join('.work', 'clones'), 'clone'), ('custom', 'custom')):
         inside = os.path.join(base, prefix)
         if path == inside or path.startswith(inside + os.sep):
             return kind
@@ -853,9 +853,9 @@ def path_kind(root, path):
 
 def repo_kind(run, root, folder):
     """Returns what kind of repo holds a folder: 'core' (the workspace repo), 'projects' (a repo of projects/),
-    'clone' (tmp/work/), 'custom', 'other', None when there is no repo there, or 'unknown' when the folder is. Judged by
-    the real git folder (it works inside .git too, and a linked worktree counts as its repo); when git finds none, by
-    where the path is."""
+    'clone' (.work/clones/), 'custom', 'other', None when there is no repo there, or 'unknown' when the folder is.
+    Judged by the real git folder (it works inside .git too, and a linked worktree counts as its repo); when git finds
+    none, by where the path is."""
     if folder is None:
         return 'unknown'
     found = run_git(run, folder, 'rev-parse', '--absolute-git-dir', '--git-common-dir')
@@ -1051,8 +1051,8 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 WRITABLE_TIMEOUT_SECONDS = 15
 CORE_HINT = (
     'The core of an installed workspace is read-only on purpose (folders 555, files 444) and changes only through '
-    'aiwp update, rollback or repair, run in a terminal with the session closed; change custom/, projects/, tmp/ or '
-    'another writable folder '
+    'aiwp update, rollback or repair, run in a terminal with the session closed; change custom/, projects/, tmp/, '
+    '.work/ or another writable folder '
     '(scripts/aiwp.sh _writable) instead'
 )
 NO_REPO_HINT = (
@@ -1683,10 +1683,10 @@ def aiwp_run(argv, folder):
     target = rest[1]
     if os.path.isabs(target):
         clone = target
-    elif target.startswith(os.path.join('tmp', 'work') + os.sep):
+    elif target.startswith(os.path.join('.work', 'clones') + os.sep):
         clone = os.path.join(root, target)
     else:
-        clone = os.path.join(root, 'tmp', 'work', target)
+        clone = os.path.join(root, '.work', 'clones', target)
     return command, clone
 
 
@@ -2037,8 +2037,8 @@ def created_secrets(entry):
     return [path for path in (os.path.join(folder, t) for t in targets) if local_secret(path)]
 
 
-# Approval of a line that stays in one clone of tmp/work/ (the trail): every command runs in the clone, every path it
-# names stays there, and none reaches a remote system. What it cannot tell is left to the normal permission flow.
+# Approval of a line that stays in one clone of .work/clones/ (the trail): every command runs in the clone, every path
+# it names stays there, and none reaches a remote system. What it cannot tell is left to the normal permission flow.
 WORK_NAME = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$')
 # Programs never approved: they reach a remote system, a cloud or a cluster (downloading dependencies is not that:
 # npm, pip, uv, go, mvn, gradle and dotnet are judged like any command), run as another user or elsewhere, change the
@@ -2073,11 +2073,11 @@ ANYWHERE = ''
 
 
 def clone_of(root, folder):
-    """Returns the clone that holds a folder, as a real path: <root>/tmp/work/<yyyy-mm-dd>-<slug>/<clone>, links
+    """Returns the clone that holds a folder, as a real path: <root>/.work/clones/<yyyy-mm-dd>-<slug>/<clone>, links
     resolved; None when the folder is unknown or lies in no clone."""
     if folder is None or '$' in folder:
         return None
-    work = os.path.realpath(os.path.join(root, 'tmp', 'work'))
+    work = os.path.realpath(os.path.join(root, '.work', 'clones'))
     real = os.path.realpath(folder)
     if not strictly_under(real, work):
         return None
@@ -2531,12 +2531,12 @@ def runs_order_script(entry, root, alone=False):
     return name not in READERS or not alone or bool(entry['redirects'])
 
 
-# git-flow stage 2b: what a session never writes in a clone of tmp/work/, the files its hooks and their settings live
-# in; and git's own programs run by their file (git-send-pack), which the flow guard reads only as git <sub>.
+# git-flow stage 2b: what a session never writes in a clone of .work/clones/, the files its hooks and their settings
+# live in; and git's own programs run by their file (git-send-pack), which the flow guard reads only as git <sub>.
 CLONE_GIT_FILES = (os.path.join('.git', 'hooks'), os.path.join('.git', 'config'))
 CLONE_GIT_REASON = (
-    'Refused: this line writes, moves or deletes the hooks or the configuration of a clone of tmp/work/ (.git/hooks/, '
-    '.git/config), which hold the commit lock of the git flow and the scans before each push; only bash '
+    'Refused: this line writes, moves or deletes the hooks or the configuration of a clone of .work/clones/ '
+    '(.git/hooks/, .git/config), which hold the commit lock of the git flow and the scans before each push; only bash '
     'scripts/aiwp-cmds.sh open writes them. Change the files of the clone and commit them.'
 )
 DASHED_GIT = {
@@ -2625,8 +2625,8 @@ def removes_git(entry, clone):
 
 
 # BR-8: the task's own Docker group, a compose project agent_<MMDD>-<slug> or agent_<MMDD>-<slug>--<clone> of the work
-# tmp/work/<yyyy-mm-dd>-<slug>/, is free (a work slug never holds --, so a clone's group never takes the name of another
-# work's group). Its resources carry the compose label with that name.
+# .work/clones/<yyyy-mm-dd>-<slug>/, is free (a work slug never holds --, so a clone's group never takes the name of
+# another work's group). Its resources carry the compose label with that name.
 GROUP_NAME = re.compile(r'^agent_[0-9]{4}-[a-z0-9][a-z0-9-]*$')
 GROUP_LABEL = 'com.docker.compose.project'
 OVERRIDE_FILE = re.compile(r'^agent-(.+)\.compose\.yaml$')
@@ -2786,7 +2786,7 @@ class DockerGroups:
     down and its known options, ps, logs, stop, restart, config, top, images, port, pause, unpause, or exec with its
     known options (never up, build, start, create or run: the copy starts only through aiwp-cmds.sh up); and docker
     rm, rmi, image rm, volume rm or inspect, network rm of resources that all carry the compose label of that group.
-    The command runs in a clone of tmp/work/, and the group is one of the work of that clone. exec counts only when
+    The command runs in a clone of .work/clones/, and the group is one of the work of that clone. exec counts only when
     the service's containers are isolated (isolated, reaches_host): then whatever it runs there (a shell, an
     interpreter, a database tool) cannot reach another machine. The labels and networks come from docker inspect
     under a short timeout; what it cannot tell is not its own."""
@@ -2856,8 +2856,8 @@ class DockerGroups:
         return all(word_stays(word, folder, clone) for word in rest)
 
     def override(self, word, folder, clone):
-        """True when a compose file is the override of a clone of the same work: tmp/work/<work>/agent-<clone>.compose
-        .yaml, next to an existing clone folder."""
+        """True when a compose file is the override of a clone of the same work:
+        .work/clones/<work>/agent-<clone>.compose.yaml, next to an existing clone folder."""
         if '$' in word:
             return False
         real = os.path.realpath(os.path.join(folder, word))
@@ -3556,9 +3556,9 @@ def emit_warnings(warnings):
 
 
 def flow_verdict(parts, folder, root, run, switched):
-    """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of tmp/work/
-    (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier on the line
-    moved HEAD to, so a later merge or commit of the same line is judged on it."""
+    """Returns ('deny', reason) for a git command that would move a permanent branch or a tag in a clone of
+    .work/clones/ (guard_flow.verdict), or None. switched: by folder, the permanent branch a checkout or switch earlier
+    on the line moved HEAD to, so a later merge or commit of the same line is judged on it."""
     if folder is None or repo_kind(run, root, folder) != 'clone':
         return None
     key = os.path.normpath(folder)
@@ -3573,7 +3573,7 @@ def flow_verdict(parts, folder, root, run, switched):
 def decide(data, root, run=subprocess.run):
     """Judges one Bash tool call: deny, ask or allow with the reason, or stay silent. Denies: a git write in projects/
     or in the core, Terraform that changes the cloud, git commit or push --no-verify (merge, pull too; -n on commit), a
-    commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of tmp/work/, a git
+    commit with a local secret file or a secret; the flow guard (guard_flow.py): in a clone of .work/clones/, a git
     command that would move a permanent branch or a tag (flow_verdict); chmod, chown, chgrp, git init or git clone in
     the read-only core of an installed workspace, aiwp update, rollback and repair; a line that gets around the
     person's merge order (CLAUDECODE or CLAUDE_CODE_SESSION_ID changed, .history/merge-orders/ written,
@@ -3588,8 +3588,8 @@ def decide(data, root, run=subprocess.run):
     developer --create and gate --untested (a WARNING shown to the human; Claude Code's permission mode decides, and
     a deny or an ask of the same line keeps its decision; an ask or a "Run it alone" shows the line's warnings with
     it). Allows, with no question, a line it can tell stays in one
-    clone of tmp/work/ and reaches no remote system, Docker only in the task's own group (approval); never over a deny,
-    an ask or a warning. The rest is left to Claude Code's own permission mode."""
+    clone of .work/clones/ and reaches no remote system, Docker only in the task's own group (approval); never over a
+    deny, an ask or a warning. The rest is left to Claude Code's own permission mode."""
     command = data['tool_input']['command']
     if not isinstance(command, str):
         raise TypeError('command is not a string')

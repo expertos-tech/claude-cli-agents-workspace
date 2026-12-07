@@ -18,7 +18,7 @@ Where the filled file goes:
                                        folder of mode 700. custom/ must exist. When custom/ is a git repo whose
                                        .gitignore does not ignore env/, the line env/ is added to custom/.gitignore
                                        first (commit it). Compose reads it with --env-file.
-  any other folder (a project, a clone of tmp/work/, a POC)
+  any other folder (a project, a clone of .work/clones/, a POC)
                                        <dir>/.env, refused when git would track it (a repo without an ignore rule).
 Another folder of the core: refused (exit 2); the core never holds a .env.
 
@@ -36,7 +36,7 @@ Exit codes: 0 ok; 1 --check found drift; 2 usage error, a core folder without a 
 Examples:
   bash scripts/sync-env.sh --path docker          # custom/env/docker.env
   bash scripts/sync-env.sh --path tools/azurite-console
-  bash scripts/sync-env.sh --path tmp/work/2026-11-16-login/billing-api
+  bash scripts/sync-env.sh --path .work/clones/2026-11-16-login/billing-api
 USAGE
 }
 
@@ -71,7 +71,7 @@ rel=""
 case "$dir/" in "$root"/*) rel="${dir#"$root"}"; rel="${rel#/}" ;; esac
 in_core=0
 if [ -n "$rel" ] || [ "$dir" = "$root" ]; then
-  case "${rel%%/*}" in custom | projects | tmp | .claude | .history | .aiwp) ;; *) in_core=1 ;; esac
+  case "${rel%%/*}" in custom | projects | tmp | .work | .claude | .history | .aiwp) ;; *) in_core=1 ;; esac
 fi
 
 umask 077

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Work clones of the maintenance of this repository: each change is made in a local clone under tmp/work/, on its own
+# Work clones of the maintenance of this repository: each change is made in a local clone under .work/clones/, on its own
 # branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
-# under tmp/work/, the execution record of each work branch under .work/logs/ (open, run:
+# under .work/clones/, the execution record of each work branch under .work/logs/ (open, run:
 # workspace/scripts/run-record.py), the owner's accepted terms next to the terms list, and one commit on developer at
 # the root for the move of a request to maintainers/requests/doing/ and back (start, close --discard), pushed only
 # after the checks of that one move; the promotions, fixes and ways down of the git flow (tests/lib/flow.sh) move
@@ -16,11 +16,11 @@ usage() {
   cat <<'USAGE'
 Usage: bash tests/caw-work.sh <command> [args] [--help]
 
-The maintenance works in tmp/work/<work>/claude-cli-agents-workspace/: a local clone of this repository on the branch
+The maintenance works in .work/clones/<work>/claude-cli-agents-workspace/: a local clone of this repository on the branch
 of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
-under tmp/work/ and, for the execution record of a work branch (open, run), under .work/logs/; start and close
+under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start and close
 --discard also make one commit on developer at the root, a move of a request, pushed to origin/developer only within
 the checks of start (below); promote, bugfix and down move developer, qa, main and the version tags on the remote,
 from the root, under the owner's order (below).
@@ -48,11 +48,11 @@ Commands:
         /caw-bugfix); <slug>: kebab-case. Refuses a permanent branch (developer, qa, main, as the name or the slug),
         a way-down branch (fix-qa-<sha>/, fix-main-<sha>/: only down makes one) and the name of a tag, here or on the
         remote. Clones this repository (git clone --local, its hooks folder set there) into
-        tmp/work/<today>-<slug>/claude-cli-agents-workspace, points its origin at this repository's origin, fetches its
-        branches and tags, creates the branch from the commit the flow gives its type (git-flow.py start: the tip of
+        .work/clones/<today>-<slug>/claude-cli-agents-workspace, points its origin at this repository's origin, fetches
+        its branches and tags, creates the branch from the commit the flow gives its type (git-flow.py start: the tip of
         origin/developer; the last version tag of origin/qa or origin/main for a fix), never chosen here (the clone
         keeps no other local branch), records it and its base (git config caw.branch, caw.base), writes the clone's
-        git hooks (below) and pushes the branch with its upstream, through those hooks. Prints "path: tmp/work/<work>/claude-cli-agents-workspace". A clone of the
+        git hooks (below) and pushes the branch with its upstream, through those hooks. Prints "path: .work/clones/<work>/claude-cli-agents-workspace". A clone of the
         same branch, in any work folder, is reused. Refused: a clone of another branch in the folder, and the branch
         already on the remote with no clone here.
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
@@ -64,7 +64,7 @@ Commands:
         git by this repository's .git/info/exclude when it is not ignored); one it has is kept. It prints nothing;
         when it fails, "attention: the execution record of the clone was not started: <why>" and open goes on.
         --request <name>: the work runs that request: maintainers/requests/doing/<name> must be on origin/developer
-        (start moved it there, so the new branch holds the move). Recorded in tmp/work/<work>/.request; refused,
+        (start moved it there, so the new branch holds the move). Recorded in .work/clones/<work>/.request; refused,
         creating nothing, when another work records it or this work records another request.
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
         there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
@@ -114,33 +114,33 @@ Commands:
         and tests/check.sh repo-terms, skip an accepted term, so it is not asked again; a new term warns again.
         Delete a line of that file to be warned about the term again.
   status [<work>]
-        Per work that records a request: "tmp/work/<work>  request=maintainers/requests/doing/<name>" ("(missing)"
+        Per work that records a request: ".work/clones/<work>  request=maintainers/requests/doing/<name>" ("(missing)"
         when the root has no such file). Fetches origin (--prune), then one line per clone: branch, commits ahead of
         its base (origin/developer, or origin/qa, origin/main for a fix), commits not on the remote, files not
         committed, and whether the branch is in its base (in-<base>=yes|no); a promotion clone: its flow, tag, HEAD,
         files not committed and whether HEAD is in what it promoted; then one "copy:" line per Docker copy group of the clone (state, host ports). Docker not
         reachable: one line "Docker: not reachable". Without <work>, last: one "stale: maintainers/requests/doing/
-        <name>" line per file of that folder at the root that no work of tmp/work/ records.
+        <name>" line per file of that folder at the root that no work of .work/clones/ records.
   publish <work>[/<clone>]
         Publishes what the clone changed against origin/developer (committed or not, new files included), so the
         owner can test it:
         - a tool (workspace/tools/<tool>/, other than its *.md and docs/): that tool as a copy, from the clone, in
           its own Docker group agent_<MMDD>-<slug>--<tool> (-- never collides with another work's group), through an override file
-          tmp/work/<work>/agent-<tool>.compose.yaml (the group's own images, no fixed names, every published port
+          .work/clones/<work>/agent-<tool>.compose.yaml (the group's own images, no fixed names, every published port
           moved to a random free port in 61000-65535, the variables AGENT_PORT_<SERVICE>_<PORT> in its environment;
           workspace/scripts/agent-copy.py, as aiwp-cmds.sh up). Its configuration is read from the
           installed workspace: AIWP_WORKSPACE (default $HOME/Development/ai-workspace), its custom/env/<tool>.env and,
           through AIWP_CUSTOM_DIR, its custom/config/. A tool with no compose.yaml has nothing to publish.
         - the installer, a hook, a script or a rule (install.sh, tests/test-install.sh, workspace/scripts/,
           workspace/rules/, workspace/AGENTS.md, workspace/CLAUDE.md, .claude/): a test installation,
-          bash tests/test-install.sh in the clone (its output in tmp/work/<work>/agent-test-install.log).
+          bash tests/test-install.sh in the clone (its output in .work/clones/<work>/agent-test-install.log).
         - anything else alone (documentation, translations, maintainers/, tests/check.sh): "nothing to publish".
         Prints each copy's ports and addresses and where the test installation is. Exit 1 when one failed.
   close <work> [--discard [--start-over]]
         Fetches origin and refuses, listing what would be lost, when the work folder holds something that is not a clone
         made by open or a file of the work (.request, attempts.json, agent-*), or a clone with files not committed, a
         stash, commits not on the remote, or its branch not in its base (a promotion clone: its HEAD not in what it
-        promoted). Otherwise deletes tmp/work/<work>/ and
+        promoted). Otherwise deletes .work/clones/<work>/ and
         then the remote work branch (git push <clone's origin URL> --delete, from this repository). --discard deletes
         the folder anyway and leaves the remote branch. The folder goes first, read-only files included (a test
         installation's: chmod -R u+rwX, no symlink followed); the remote branch only once it is all gone, so a delete
@@ -164,7 +164,7 @@ flow-version.py, the moves the libraries of workspace/scripts/lib/: the lock and
 and object, the atomic push, the merge lock, the closing check). Each publication runs only under the owner's order of
 this session when it runs in a Claude Code session (the UserPromptSubmit hook tests/caw-order.py records each
 /caw-promote and /caw-bugfix the owner types in .history/merge-orders/; an order for qa is none for main, and one that
-ended in a publication is spent), takes the lock of this repository (tmp/work/merges/), scans what leaves for company
+ended in a publication is spent), takes the lock of this repository (.work/merges/), scans what leaves for company
 terms (a term stops it), and pushes from the root, never forced: the branches and the annotated tag in one atomic
 push, the tag checked first (never moved or reused). Then the root's local branches and tag follow, and the closing
 check runs. Outside a session nothing asks for an order.
@@ -175,7 +175,7 @@ sections: vm0.2.0); the root CHANGELOG.md records the product's under "### Produ
 publication, product first, separated by a space: its version commit is "chore(release): <tags>", and they go in its
 one atomic push.
   promote qa|main --open
-        The clone of a promotion, tmp/work/<today>-promote-<qa|main>/claude-cli-agents-workspace, on a detached HEAD
+        The clone of a promotion, .work/clones/<today>-promote-<qa|main>/claude-cli-agents-workspace, on a detached HEAD
         (it pushes nothing: its publication does). qa: at origin/developer; refused when something is pending at the
         root (a file not committed, a commit of developer origin lacks: BR-12), origin has no qa (not adopted yet), qa
         holds a fix developer lacks, developer is qa, the product changed with nothing to release in
@@ -218,7 +218,7 @@ one atomic push.
   down <work>
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
-        upper one fast-forwards to it; any other gets a way-down clone, tmp/work/<work>-to-<lower>/ on
+        upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
         fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
         pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
         newer work below (the development version never goes back), git add, git commit. Clean (exit 0): the session
@@ -292,7 +292,7 @@ USAGE
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 script="$root/tests/$(basename "${BASH_SOURCE[0]}")"
-work_root="$root/tmp/work"
+work_root="$root/.work/clones"
 clone_dir=claude-cli-agents-workspace
 work_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
 # A work branch: an ordinary type, a fix of qa or main (open), or a step of a way down (down); open takes only the first
@@ -378,10 +378,10 @@ clone_path() {
   name="$clone_dir"
   [ "$work" = "$given" ] || name="${given#*/}"
   [[ "$work" =~ $work_re ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $given"
-  [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die 2 "<clone> must be a folder name of tmp/work/<work>/: $given"
+  [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die 2 "<clone> must be a folder name of .work/clones/<work>/: $given"
   path="$work_root/$work/$name"
-  [ "$(cd "$path" 2>/dev/null && pwd -P)" = "$path" ] || die 1 "not found: tmp/work/$work/$name"
-  clone_branch "$path" >/dev/null || die 1 "not a clone made by open: tmp/work/$work/$name"
+  [ "$(cd "$path" 2>/dev/null && pwd -P)" = "$path" ] || die 1 "not found: .work/clones/$work/$name"
+  clone_branch "$path" >/dev/null || die 1 "not a clone made by open: .work/clones/$work/$name"
   echo "$path"
 }
 
@@ -808,7 +808,7 @@ work_request() {
   return 0
 }
 
-# Prints the works of tmp/work/ that record the request given (maintainers/requests/doing/<name>), one per line.
+# Prints the works of .work/clones/ that record the request given (maintainers/requests/doing/<name>), one per line.
 works_recording() {
   local f
   for f in "$work_root"/*/.request; do
@@ -823,20 +823,20 @@ check_request_record() {
   local work="$1" rel="$requests/doing/$2" other
   other="$(work_request "$work")"
   [ -z "$other" ] || [ "$other" = "$rel" ] ||
-    die 1 "tmp/work/$work records another request ($other): use another branch; nothing was created"
+    die 1 ".work/clones/$work records another request ($other): use another branch; nothing was created"
   while IFS= read -r other; do
     [ -z "$other" ] || [ "$other" = "$work" ] ||
-      die 1 "$rel is in progress in tmp/work/$other: resume it there, or start over (bash tests/caw-work.sh close $other --discard --start-over); nothing was created"
+      die 1 "$rel is in progress in .work/clones/$other: resume it there, or start over (bash tests/caw-work.sh close $other --discard --start-over); nothing was created"
   done < <(works_recording "$rel")
 }
 
-# Records the request of a work (tmp/work/<work>/.request) and says so.
+# Records the request of a work (.work/clones/<work>/.request) and says so.
 record_request() {
   printf '%s/doing/%s\n' "$requests" "$2" >"$work_root/$1/.request"
-  echo "request: $requests/doing/$2 (in progress in tmp/work/$1)"
+  echo "request: $requests/doing/$2 (in progress in .work/clones/$1)"
 }
 
-# Prints one "stale:" line per file of maintainers/requests/doing/ at the root that no work of tmp/work/ records.
+# Prints one "stale:" line per file of maintainers/requests/doing/ at the root that no work of .work/clones/ records.
 stale_requests() {
   local f rel
   for f in "$root/$requests/doing"/*; do
@@ -888,7 +888,7 @@ cmd_open() {
   done
   work="$(date +%Y-%m-%d)-$slug"
   clone="$work_root/$work/$clone_dir"
-  [ ! -e "$clone" ] || die 1 "tmp/work/$work/$clone_dir is open already for $(clone_branch "$clone" || echo 'something else'), not $branch: choose another slug"
+  [ ! -e "$clone" ] || die 1 ".work/clones/$work/$clone_dir is open already for $(clone_branch "$clone" || echo 'something else'), not $branch: choose another slug"
   [ -z "$request" ] || check_request_record "$work" "$request"
   url="$(git -C "$root" remote get-url origin 2>/dev/null)" || die 1 "this repository has no origin remote"
   mkdir -p "$work_root/$work"
@@ -946,7 +946,7 @@ cmd_open() {
   else
     echo "attention: the first push of $branch failed (above); the next commit pushes it again"
   fi
-  echo "path: tmp/work/$work/$clone_dir"
+  echo "path: .work/clones/$work/$clone_dir"
   [ -z "$request" ] || record_request "$work" "$request"
 }
 
@@ -1271,7 +1271,7 @@ publish_tool() {
 publish_install() {
   local clone="$1" work="$2" log rc=0
   log="$work_root/$work/agent-test-install.log"
-  echo "test installation: from tmp/work/$work/$clone_dir (log: ${log#"$root"/})"
+  echo "test installation: from .work/clones/$work/$clone_dir (log: ${log#"$root"/})"
   if [ -n "${CAW_TEST_INSTALL:-}" ]; then
     "$CAW_TEST_INSTALL" "$clone" >"$log" 2>&1 || rc=$?
   else
@@ -1333,9 +1333,9 @@ cmd_status() {
     rel="$(work_request "${work##*/}")"
     if [ -n "$rel" ]; then
       if [ -f "$root/$rel" ]; then
-        echo "tmp/work/${work##*/}  request=$rel"
+        echo ".work/clones/${work##*/}  request=$rel"
       else
-        echo "tmp/work/${work##*/}  request=$rel (missing)"
+        echo ".work/clones/${work##*/}  request=$rel (missing)"
       fi
     fi
     for clone in "$work"/*/; do
@@ -1344,7 +1344,7 @@ cmd_status() {
       clone_status "${clone%/}"
     done
   done
-  [ "$found" -eq 1 ] || echo "no clone under tmp/work/${1:-}"
+  [ "$found" -eq 1 ] || echo "no clone under .work/clones/${1:-}"
   [ $# -ge 1 ] || stale_requests
 }
 
@@ -1399,7 +1399,7 @@ cmd_close() {
   done
   [[ "$work" =~ $work_re ]] || die 2 "$usage_line"
   [ "$start_over" -eq 0 ] || [ "$discard" -eq 1 ] || die 2 "--start-over goes with --discard: close <work> --discard --start-over"
-  [ -d "$work_root/$work" ] || die 1 "not found: tmp/work/$work"
+  [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
   if [ "$discard" -eq 0 ]; then
     for entry in "$work_root/$work"/* "$work_root/$work"/.[!.]*; do
       [ -e "$entry" ] || continue
@@ -1427,7 +1427,7 @@ cmd_close() {
       fi
     done
     if [ -n "$problems" ]; then
-      printf 'refused: closing tmp/work/%s would lose:\n%s' "$work" "$problems" >&2
+      printf 'refused: closing .work/clones/%s would lose:\n%s' "$work" "$problems" >&2
       echo "commit, push or merge it first, or close with --discard to delete it anyway (the remote branch stays)" >&2
       exit 1
     fi
@@ -1445,8 +1445,8 @@ cmd_close() {
     # The request goes back to pending before anything is deleted: a refusal keeps the work as it is.
     fetch_root || die 1 "could not fetch origin at the root: $rel was not put back; nothing was deleted"
     if git -C "$root" cat-file -e "refs/remotes/origin/developer:$rel" 2>/dev/null; then
-      (move_request "$request" doing "chore(requests): put back $request" "- tmp/work/$work discarded: the request is pending again") ||
-        die 1 "tmp/work/$work was not deleted: fix what the lines above say and close again"
+      (move_request "$request" doing "chore(requests): put back $request" "- .work/clones/$work discarded: the request is pending again") ||
+        die 1 ".work/clones/$work was not deleted: fix what the lines above say and close again"
       echo "request: $requests/$request (pending again)"
     else
       echo "attention: $rel is not on origin/developer (moved or put back already): no request to move"
@@ -1459,11 +1459,11 @@ cmd_close() {
       branches+=("$(clone_branch "${entry%/}" || true)")
       delete_for_start_over "${entry%/}" || failed=1
     done
-    [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of tmp/work/$work stays (above); nothing else was deleted"
+    [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of .work/clones/$work stays (above); nothing else was deleted"
   fi
-  destroy_copies "$work_root/$work" || echo "attention: a Docker copy group of tmp/work/$work was not destroyed (above); the folder goes anyway"
+  destroy_copies "$work_root/$work" || echo "attention: a Docker copy group of .work/clones/$work was not destroyed (above); the folder goes anyway"
   if ! remove_folder "$work_root/$work"; then
-    echo "error: could not delete tmp/work/$work completely (above)" >&2
+    echo "error: could not delete .work/clones/$work completely (above)" >&2
     find "$work_root/$work" -mindepth 1 -maxdepth 1 2>/dev/null | head -n 5 | while IFS= read -r entry; do
       echo "left: ${entry#"$root"/}" >&2
     done
@@ -1476,11 +1476,11 @@ cmd_close() {
     exit 1
   fi
   if [ "$start_over" -eq 1 ]; then
-    echo "discarded: tmp/work/$work (started over: its remote work branch is deleted)"
+    echo "discarded: .work/clones/$work (started over: its remote work branch is deleted)"
     [ -z "$rel" ] || echo "request: $rel stays in doing/; next: bash tests/caw-work.sh open ${branches[0]:-<type>/<slug>} --request $request"
     return 0
   fi
-  if [ "$discard" -eq 1 ]; then echo "discarded: tmp/work/$work (the remote branch stays)"; else echo "closed: tmp/work/$work"; fi
+  if [ "$discard" -eq 1 ]; then echo "discarded: .work/clones/$work (the remote branch stays)"; else echo "closed: .work/clones/$work"; fi
   for i in ${branches[@]+"${!branches[@]}"}; do
     delete_remote_branch "${urls[$i]}" "${branches[$i]}"
   done

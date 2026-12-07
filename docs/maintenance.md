@@ -40,7 +40,7 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
 Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 
 1. **Evaluate** the product and, read-only, its real use (an installed workspace, transcripts, the prompt log,
-   measurements). A finding that names a company, customer or project stays in the git-ignored `tmp/`.
+   measurements). A finding that names a company, customer or project stays in the git-ignored `.work/`.
 2. **Plan** in `maintainers/plans/`: the problem, options, a recommendation and numbered decisions for the owner.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, and the stages
    with effort.
@@ -107,7 +107,7 @@ counterpart and are complete skills.
 | `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path, in its work clone (the clone's hooks push it); at the root it refuses |
 | `/caw-draft-prompt` | `[screen] [text \| path]` | Organizes a loose text into a draft plan in `maintainers/plans/`, in the owner's language, placed in "Pending, by priority" of its README with a criticality, written and committed in a `docs/<slug>` work clone; `screen` only prints it |
 | `/caw-new-request` | `[plan \| request] [ideas \| path]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request, asking only what has no best alternative; a summary on screen |
-| `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `tmp/requests/`, then `tmp/`; no argument reads `tmp/request.md` |
+| `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `.work/requests/`, then `.work/notes/`; no argument reads `.work/request.md` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (under `Unreleased`), and moves the request to `qa/` |
 | `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa/` to `done/`, then the cycle close ([releases](releases.md)) |
@@ -153,7 +153,7 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
 
 ## Where the work happens
 
-- **In a clone:** `/caw-request` opens a clone of the repository at `tmp/work/<yyyy-mm-dd>-<slug>/`, on a work branch
+- **In a clone:** `/caw-request` opens a clone of the repository at `.work/clones/<yyyy-mm-dd>-<slug>/`, on a work branch
   `<type>/<slug>` from `origin/developer`, and works only there, with no prompt: `tests/caw-work.sh` (`start`, `open`,
   `run`, `status`, `publish`, `push`, `close`) is allowed, and the clone's hooks push the branch after each commit,
   once the company-terms scan passes. Before the clone opens, `start` moves a request of `maintainers/requests/` to
@@ -214,7 +214,7 @@ This repository is public: everything committed, including `maintainers/`, can b
 - Never commit a company term, a customer or project name, a personal path, an e-mail address, an internal URL, a token
   or any secret. `bash tests/check.sh --all` scans the repository with the owner's terms list; a match is reworded,
   never exempted, and never printed in an issue, commit, pull request or report.
-- Private analyses of real use live in the git-ignored `tmp/` or in the owner's custom layer; the repository gets the
+- Private analyses of real use live in the git-ignored `.work/` or in the owner's custom layer; the repository gets the
   general finding.
 - `.env` files are never read or edited; `.env.example` templates are.
 - Examples and fixtures use invented data (`acme`, `example.com`, `billing-api`).

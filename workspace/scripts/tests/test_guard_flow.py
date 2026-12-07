@@ -369,16 +369,24 @@ class GitReaderTests(unittest.TestCase):
             self.assertTrue(gf.GitReader(['git'], folder, run).is_path('a.txt'))
 
     def test_in_clone(self):
-        self.assertTrue(gf.in_clone('/w/tmp/work/2026-12-05-x/billing-api/.git', '/w'))
+        self.assertTrue(gf.in_clone('/w/.work/clones/2026-12-05-x/billing-api/.git', '/w'))
         self.assertFalse(gf.in_clone('/w/projects/billing-api/.git', '/w'))
-        self.assertFalse(gf.in_clone('/w/tmp/work', '/w'))
+        self.assertFalse(gf.in_clone('/w/.work/clones', '/w'))
         self.assertFalse(gf.in_clone('', '/w'))
+
+    def test_in_clone_only_under_clones(self):
+        """W-2 of work-folder: the former places, tmp/work/ and .work/work/, and the merges of .work/merges/ hold no
+        clone; only .work/clones/ does."""
+        for path in ('/w/tmp/work/2026-12-05-x/billing-api/.git', '/w/.work/work/2026-12-05-x/billing-api/.git',
+                     '/w/.work/merges/billing-api/.lock', '/w/.work/worktrees/billing-api/feat-x'):  # fmt: skip
+            self.assertFalse(gf.in_clone(path, '/w'), path)
+        self.assertTrue(gf.in_clone('/w/.work/clones/2026-12-05-x/billing-api', '/w'))
 
 
 class FacadeTests(unittest.TestCase):
-    """AC-3 at run time: the facade judges only a clone of tmp/work/, and only inside a session (the shell part)."""
+    """AC-3 at run time: the facade judges only a clone of .work/clones/, and only inside a session (the shell part)."""
 
-    def clone_run(self, head='feat/login-null', where='/w/tmp/work/2026-12-05-x/billing-api/.git'):
+    def clone_run(self, head='feat/login-null', where='/w/.work/clones/2026-12-05-x/billing-api/.git'):
         """A fake run whose repository is a clone (or where says)."""
         return FakeRun({'rev-parse': (0, where + '\n'), 'symbolic-ref': (0, head + '\n')})
 
@@ -433,7 +441,7 @@ class FacadeTests(unittest.TestCase):
 
     def test_the_folder_and_the_location_reach_the_reads(self):
         run = self.clone_run()
-        self.facade('-C sub --work-tree x -c a=b push origin HEAD:main', run, cwd='/w/tmp/work/w/c')
+        self.facade('-C sub --work-tree x -c a=b push origin HEAD:main', run, cwd='/w/.work/clones/w/c')
         self.assertEqual(run.calls[0][:6], ['/usr/bin/git', '-C', 'sub', '--work-tree', 'x', 'rev-parse'])
         self.assertEqual(gf.facade_folder(['-C', 'a', '--git-dir', 'g', '-C', 'b'], '/x'), '/x/a/b')
 
@@ -517,9 +525,9 @@ class FacadeTests(unittest.TestCase):
         # anyway (a move of the clone's own branch, a fetch, a config read, any git outside the judged repositories)
         # never walks the process tree.
         for line, where in (
-            ('push origin HEAD:refs/heads/feat/x', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
-            ('fetch origin', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
-            ('config --get aiwp.branch', '/w/tmp/work/2026-12-05-x/billing-api/.git'),
+            ('push origin HEAD:refs/heads/feat/x', '/w/.work/clones/2026-12-05-x/billing-api/.git'),
+            ('fetch origin', '/w/.work/clones/2026-12-05-x/billing-api/.git'),
+            ('config --get aiwp.branch', '/w/.work/clones/2026-12-05-x/billing-api/.git'),
             ('push origin HEAD:refs/heads/feat/x', '/w/projects/billing-api/.git'),
             ('push origin HEAD:main', '/elsewhere/.git'),
         ):  # fmt: skip
@@ -603,7 +611,7 @@ class WriteTests(unittest.TestCase):
             os.makedirs(os.path.join(folder, 'c', '.git', 'hooks'))
             os.symlink(os.path.join(folder, 'c', '.git', 'hooks'), os.path.join(folder, 'c', 'h'))
             for tool_input in (
-                {'file_path': '/w/tmp/work/2026-12-05-x/billing-api/.git/hooks/pre-push', 'content': 'exit 0\n'},
+                {'file_path': '/w/.work/clones/2026-12-05-x/billing-api/.git/hooks/pre-push', 'content': 'exit 0\n'},
                 {'file_path': 'billing-api/.git/config', 'old_string': 'a', 'new_string': 'b'},
                 {'file_path': '/w/projects/p/.git', 'content': 'gitdir: /x\n'},
                 {'file_path': os.path.join(folder, 'c', 'h', 'pre-commit'), 'content': 'exit 0\n'},

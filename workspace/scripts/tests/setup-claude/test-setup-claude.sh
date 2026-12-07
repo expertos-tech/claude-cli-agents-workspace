@@ -293,7 +293,7 @@ test_claude_md_excludes_of_nested_repos_reach_the_settings() {
 
 test_claude_md_excludes_of_the_custom_layer_reach_the_settings() {
   fixture
-  printf '{\n  "claudeMdExcludes": ["**/tmp/work/**"],\n  "model": "opus"\n}\n' >"$BASE/root/rules/agents/settings.json"
+  printf '{\n  "claudeMdExcludes": ["**/.work/clones/**"],\n  "model": "opus"\n}\n' >"$BASE/root/rules/agents/settings.json"
   mkdir -p "$BASE/root/custom"
   printf '# kept for the team\nprojects/acme/billing/CLAUDE.md\n\n/etc/x\nprojects/../x\nprojects/acme/billing/.cursor/**\nCLAUDE.md\n**\ncustom/my-rules/x.md\nprojects/**\nprojects/CLAUDE.md\ncustom/pocs/demo/AGENTS.md\n' >"$BASE/root/custom/claude-md-excludes.txt"
   run
@@ -308,7 +308,7 @@ test_claude_md_excludes_of_the_custom_layer_reach_the_settings() {
   local got
   got="$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["claudeMdExcludes"]))' "$BASE/root/.claude/settings.json")"
   local want
-  for want in "**/tmp/work/**" "$BASE/root/projects/acme/billing/CLAUDE.md" "$BASE/root/projects/acme/billing/.cursor/**" "$BASE/root/custom/pocs/demo/AGENTS.md"; do
+  for want in "**/.work/clones/**" "$BASE/root/projects/acme/billing/CLAUDE.md" "$BASE/root/projects/acme/billing/.cursor/**" "$BASE/root/custom/pocs/demo/AGENTS.md"; do
     case " $got " in *" $want "*) check "merged $want" 0 ;; *) check "merged $want: [$got]" 1 ;; esac
   done
   case " $got " in *"/etc/x"* | *"../x"* | *" $BASE/root/CLAUDE.md "* | *"/root/** "* | *"custom/my-rules"* | *"/projects/** "*) check "invalid lines left out" 1 ;; esac
@@ -320,13 +320,13 @@ test_claude_md_excludes_of_the_custom_layer_reach_the_settings() {
   has "out of sync: .claude/settings.json"
   run
   got="$(python3 -I -c 'import json,sys; print(" ".join(json.load(open(sys.argv[1]))["claudeMdExcludes"]))' "$BASE/root/.claude/settings.json")"
-  same "$got" "**/tmp/work/**" "only the source excludes again"
+  same "$got" "**/.work/clones/**" "only the source excludes again"
   same "$(allow_rules)" "$(core_allow)" "core allow rules kept without the excludes"
 }
 
 # The allow rules setup-claude.sh adds to the generated settings, one per line, in order (BR-2 of autonomous-work).
 core_allow() {
-  printf '%s\n' 'Edit(/tmp/work/**)' 'Bash(bash scripts/aiwp-cmds.sh open *)' 'Bash(bash scripts/aiwp-cmds.sh status)' \
+  printf '%s\n' 'Edit(/.work/clones/**)' 'Bash(bash scripts/aiwp-cmds.sh open *)' 'Bash(bash scripts/aiwp-cmds.sh status)' \
     'Bash(bash scripts/aiwp-cmds.sh status *)' 'Bash(bash scripts/aiwp-cmds.sh push *)' 'Bash(bash scripts/aiwp-cmds.sh up *)' \
     'Bash(bash scripts/aiwp-cmds.sh down *)' 'Bash(bash scripts/pilot-mode.sh show)' \
     'Bash(bash scripts/pilot-mode.sh set auto)' 'Bash(bash scripts/pilot-mode.sh set assisted)' \
@@ -365,11 +365,11 @@ test_core_allow_rules_after_the_source_without_duplicates() {
 {
   "model": "opus",
   "env": {"KEEP": "1"},
-  "claudeMdExcludes": ["**/tmp/work/**"],
+  "claudeMdExcludes": ["**/.work/clones/**"],
   "permissions": {
     "allow": ["Bash(ls *)", "Bash(bash scripts/aiwp-cmds.sh push *)"],
     "ask": ["Bash(git push *)"],
-    "deny": ["Edit(/tmp/work/**)", "Read(**/.env)"],
+    "deny": ["Edit(/.work/clones/**)", "Read(**/.env)"],
     "defaultMode": "default"
   },
   "hooks": {"Stop": []}
@@ -380,7 +380,7 @@ JSON
   local want
   want="$(printf '%s\n' 'Bash(ls *)' 'Bash(bash scripts/aiwp-cmds.sh push *)'; core_allow | grep -vxF 'Bash(bash scripts/aiwp-cmds.sh push *)')"
   same "$(allow_rules)" "$want" "source first, core after, once"
-  same "$(allow_rules deny)" "$(printf '%s\n' 'Edit(/tmp/work/**)' 'Read(**/.env)')" "deny unchanged"
+  same "$(allow_rules deny)" "$(printf '%s\n' 'Edit(/.work/clones/**)' 'Read(**/.env)')" "deny unchanged"
   same "$(allow_rules ask)" "Bash(git push *)" "ask unchanged"
   python3 -I - "$BASE/root/rules/agents/settings.json" "$BASE/root/.claude/settings.json" <<'PY_SAME'
 import json, sys

@@ -66,9 +66,12 @@ TEST_RE = re.compile(
     r'go (test|build|vet)|dotnet (test|build)|unittest|scripts/tests/|\btsc\b|biome)'
 )
 HOOK_SCRIPT_RE = re.compile(r'([\w.-]+\.(?:sh|py))\b')
-# Where a tool call says which project it works on: projects/<top>/..., a clone tmp/work/<work>/<repo>/... or a
-# worktree tmp/worktrees/<repo>, a layout transcripts may still hold.
-PROJECT_RE = re.compile(r'(projects|tmp/work/[^/\s"\']+|tmp/worktrees)/([A-Za-z0-9][\w.-]*)')
+# Where a tool call says which project it works on: projects/<top>/..., a clone .work/clones/<work>/<repo>/... or a
+# worktree .work/worktrees/<repo>; tmp/work/ and tmp/worktrees/, their former place, a layout transcripts may still
+# hold.
+PROJECT_RE = re.compile(
+    r'(projects|(?:tmp/work|\.work/clones)/[^/\s"\']+|(?:\.work|tmp)/worktrees)/([A-Za-z0-9][\w.-]*)'
+)
 TURN_CAP_SECONDS = 4 * 3600
 # A project with less agent time than this in the period shows no rate: a few minutes say nothing per hour.
 MIN_PROJECT_HOURS = 0.5
@@ -113,10 +116,11 @@ def group_of(category):
 
 def path_bucket(path):
     """Returns what a file path holds: work, rules or a request (the 'prompt' bucket: custom/requests/, the default
-    tmp/request.md, and custom/prompts/, their former place, which transcripts may still hold)."""
-    if re.search(r'/(tmp/work|projects|custom/pocs)/', path):
+    .work/request.md, and custom/prompts/ and tmp/request.md, their former places, which transcripts may still
+    hold)."""
+    if re.search(r'/((?:tmp/work|\.work/clones)|projects|custom/pocs)/', path):
         return 'work'
-    if re.search(r'/custom/(requests|prompts)/|/tmp/request\.md$', path):
+    if re.search(r'/custom/(requests|prompts)/|/(?:\.work|tmp)/request\.md$', path):
         return 'prompt'
     name = os.path.basename(path)
     if name in ('AGENTS.md', 'CLAUDE.md') or re.search(r'/(rules|\.claude)/', path):
@@ -260,7 +264,8 @@ def read_assistant(session, record, moment):
 
 
 def projects_named(tool_input):
-    """Returns the folder names a tool call names after projects/, a clone of tmp/work/ or tmp/worktrees/."""
+    """Returns the folder names a tool call names after projects/, a clone of .work/clones/ or .work/worktrees/ (or
+    of tmp/work/ and tmp/worktrees/, their former place)."""
     text = ' '.join(str(tool_input.get(k) or '') for k in ('file_path', 'path', 'notebook_path', 'command'))
     return [found.group(2) for found in PROJECT_RE.finditer(text)]
 

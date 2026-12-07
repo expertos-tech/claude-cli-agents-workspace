@@ -26,10 +26,10 @@ class Base(unittest.TestCase):
     """A throwaway workspace root with one empty work folder."""
 
     def setUp(self):
-        """Creates the root and tmp/work/<WORK>."""
+        """Creates the root and .work/clones/<WORK>."""
         self.tmp = tempfile.TemporaryDirectory()
         self.root = self.tmp.name
-        self.folder = Path(self.root, 'tmp', 'work', WORK)
+        self.folder = Path(self.root, '.work', 'clones', WORK)
         self.folder.mkdir(parents=True)
         self.file = self.folder / 'attempts.json'
 
@@ -108,11 +108,13 @@ class Helpers(unittest.TestCase):
                     {'attempts': [{**attempt(), 'extra': 'x'}]}):  # fmt: skip
             text = bad if isinstance(bad, str) else json.dumps(bad)
             with self.assertRaises(at.Failed, msg=text):
-                at.parse(text, '/r/tmp/work/w/attempts.json')
+                at.parse(text, '/r/.work/clones/w/attempts.json')
 
     def test_shown(self):
         """The path relative to the workspace root."""
-        self.assertEqual(at.shown(os.path.join('/r', 'tmp', 'work', 'w', 'attempts.json')), 'tmp/work/w/attempts.json')
+        self.assertEqual(
+            at.shown(os.path.join('/r', '.work', 'clones', 'w', 'attempts.json')), '.work/clones/w/attempts.json'
+        )
 
     def test_step(self):
         """Every step of the ladder from rows alone."""
@@ -225,7 +227,7 @@ class Commands(Base):
         """A missing, dotted, nested or linked work folder, and a linked counter file, are refused."""
         for work in ('nope', '', '.', '..', '.hidden', 'a/b', 'a\\b'):
             self.assertEqual(self.run_main('next', work, ITEM)[0], 2, work)
-        os.symlink(self.folder, Path(self.root, 'tmp', 'work', 'linked'))
+        os.symlink(self.folder, Path(self.root, '.work', 'clones', 'linked'))
         self.assertEqual(self.run_main('show', 'linked')[0], 2)
         os.symlink(Path(self.root, 'elsewhere.json'), self.file)
         code, _, err = self.run_main('show', WORK)
@@ -273,7 +275,7 @@ class Commands(Base):
         code, _, err = self.run_main('record', WORK, ITEM, '--effort', 'low', '--cause', 'c', '--approach', 'a',
                                      '--result', 'failed')  # fmt: skip
         self.assertEqual(code, 1)
-        self.assertIn('cannot write tmp/work/', err)
+        self.assertIn('cannot write .work/clones/', err)
         self.file.rmdir()
         self.file.write_bytes(b'\xff\xfe')
         self.assertEqual(self.run_main('next', WORK, ITEM)[0], 1)
@@ -284,7 +286,7 @@ class Commands(Base):
                           'failed')):  # fmt: skip
                 code, _, err = self.run_main(*argv)
                 self.assertEqual(code, 1, (bad, argv))
-                self.assertIn('tmp/work/2026-12-02-billing/attempts.json', err)
+                self.assertIn('.work/clones/2026-12-02-billing/attempts.json', err)
                 self.assertEqual(self.file.read_text(), bad)
 
     def test_help_and_usage(self):
@@ -308,16 +310,16 @@ class RootOption(Base):
     """--root takes another folder in place of the workspace root."""
 
     def test_root_option_uses_the_given_folder(self):
-        """The counter goes under <root>/tmp/work/<work>, not under the default root."""
+        """The counter goes under <root>/.work/clones/<work>, not under the default root."""
         other = tempfile.TemporaryDirectory()
         self.addCleanup(other.cleanup)
-        Path(other.name, 'tmp', 'work', WORK).mkdir(parents=True)
+        Path(other.name, '.work', 'clones', WORK).mkdir(parents=True)
         code, _, err = self.run_main(
             '--root', other.name, 'record', WORK, ITEM, '--effort', 'medium', '--cause', 'c', '--approach', 'a',
             '--result', 'failed',
         )  # fmt: skip
         self.assertEqual(code, 0, err)
-        self.assertTrue(Path(other.name, 'tmp', 'work', WORK, 'attempts.json').is_file())
+        self.assertTrue(Path(other.name, '.work', 'clones', WORK, 'attempts.json').is_file())
         self.assertFalse(self.file.exists())
 
     def test_root_option_refuses_a_missing_folder(self):
