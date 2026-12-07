@@ -228,8 +228,13 @@ for top, _dirs, files in sorted(os.walk(sys.argv[1])):
 }
 written="$(stamps)"
 hooks_again="$(run_hooks)"
-[ "$hooks_again" = "$hooks_out" ] && [ -n "$written" ] && [ "$(stamps)" = "$written" ]
-check "a second run decides the same and compiles nothing (no bytecode written again)" $?
+# The guards must decide the same, word for word; the session title only names a new session on its first prompt, so
+# of its line (the last) only the exit code is compared.
+decisions() { printf '%s\n' "$1" | awk 'NR > 1 { print last } { last = $0 } END { sub(/\t.*/, "", last); print last }'; }
+[ "$(decisions "$hooks_again")" = "$(decisions "$hooks_out")" ]
+check "a second run decides the same (the guards word for word, every hook's exit code)" $?
+[ -n "$written" ] && [ "$(stamps)" = "$written" ]
+check "a second run compiles nothing (no bytecode written again)" $?
 [ -z "$(find "$ws" \( -name '__pycache__' -o -name '*.pyc' \) -not -path "$ws/.work/*" -not -path "$ws/projects/*" 2>/dev/null)" ]
 check "no bytecode inside the read-only core" $?
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" update "$ws" 2>&1)"
