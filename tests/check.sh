@@ -8,6 +8,7 @@ set -uo pipefail
 usage() {
   cat <<'USAGE'
 Usage: tests/check.sh [--part product|maintenance] [check-workspace.sh options] [--help]
+       tests/check.sh --list
 
 Runs the gate of the repository, from any cwd:
   1. workspace/scripts/check-workspace.sh with the options given (for example --all, --base <ref>, --floor,
@@ -49,6 +50,10 @@ Runs the gate of the repository, from any cwd:
      BLOCKER fixture per hard rule of workspace/rules/security.md), with made-up reports. The fixtures themselves run
      against the reviewer only at the production (/caw-promote main): they call the model.
 
+--list: prints the areas of the repository (tests/proofs.json, through python3 -I -B tests/proofs.py list): for each,
+what it proves and when, its paths and the proofs whoever changes it calls; then the paths with no proof. Nothing else
+runs; its exit code is that of tests/proofs.py.
+
 --part product|maintenance: one of the two projects of this repository, for the proof of a promotion that changed
 only one of them (/caw-promote, git-flow part 2 BR-6; bash tests/caw-work.sh promote ... --open prints which).
   product      steps 1 and 2 (repo-terms) only: the product gate with the options given; none of the maintenance's
@@ -70,6 +75,7 @@ request.
 Exit codes: 0 every check passed; 1 a check failed; 2 usage error.
 
 Examples:
+  bash tests/check.sh --list                                                 # the areas and their proofs
   bash tests/check.sh --all
   bash tests/check.sh --all --base "$(git rev-list --max-parents=0 HEAD)"   # judge every file since the first commit
   bash tests/check.sh --part product --all --base v0.2.0                     # the product's full proof of a production
@@ -79,6 +85,12 @@ USAGE
 for arg in "$@"; do
   case "$arg" in --help | -h) usage; exit 0 ;; esac
 done
+
+# --list: the map of proofs, alone.
+if [ "${1:-}" = "--list" ]; then
+  [ $# -eq 1 ] || { echo "error: --list takes no other option" >&2; exit 2; }
+  exec python3 -I -B "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/tests/proofs.py" list
+fi
 
 # --part, taken out of the options the product gate gets.
 part=""
