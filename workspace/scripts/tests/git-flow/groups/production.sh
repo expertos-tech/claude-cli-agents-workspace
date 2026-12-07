@@ -507,12 +507,12 @@ PY
   has "the documents of projects/billing-sdk have findings (above); nothing moved on main and nothing is tagged: fix it by /bugfix qa"
   has "then /promote main again, on that candidate"
   eq "nothing moved on main, no tag" "$before" "$(rrefs billing-sdk)"
-  grep -q '^validate --path tmp/flow/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
+  grep -q '^validate --path .work/flow/billing-sdk --only markdown --files .* --verbose$' "$R/validate.log"
   check "the standard by validate.sh --verbose (every finding, not the last 30 lines), on the worktree of the version commit" $?
   eq "the documents listed: the ones that differ from main" \
-    "listed tmp/flow/billing-sdk/CHANGELOG.md listed tmp/flow/billing-sdk/docs/api.md listed tmp/flow/billing-sdk/docs/decisions/adr-retry.md listed tmp/flow/billing-sdk/docs/howto.md" \
+    "listed .work/flow/billing-sdk/CHANGELOG.md listed .work/flow/billing-sdk/docs/api.md listed .work/flow/billing-sdk/docs/decisions/adr-retry.md listed .work/flow/billing-sdk/docs/howto.md" \
     "$(grep '^listed ' "$R/validate.log" | tr '\n' ' ' | sed 's/ $//')"
-  [ ! -e "$R/tmp/flow/billing-sdk" ]
+  [ ! -e "$R/.work/flow/billing-sdk" ]
   check "the worktree removed" $?
 }
 

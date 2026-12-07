@@ -13,8 +13,8 @@ What must stay true of the product in `workspace/`, whatever the change.
   `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` and a closed list of tool outputs, defined once at
   the top of `workspace/scripts/aiwp.sh` (Grafana data, console binaries, `node_modules`, front-end builds). So the
   product never writes inside a core folder at runtime: requests, filled `.env` files and generated files go to
-  `custom/`, work clones and drafts to `.work/`, logs to `logs/`, or to that list; `tmp/` holds only what can be
-  deleted at any time.
+  `custom/`, work clones and drafts to `.work/`, with what a running stack, playground or promotion uses, logs to
+  `logs/`, or to that list; `tmp/` holds only what can be deleted at any time, even while something runs.
 - **Free project layout**: any folder of `projects/`, at any depth, may be a repository, inside another one too; no
   tool refuses a layout, and `guard-bash` protects the whole tree of `projects/`.
 - **`.env`**: `.env.example` next to each tool and in `docker/`; the filled file in `custom/env/<tool>.env`, git-ignored,

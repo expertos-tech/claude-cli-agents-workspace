@@ -6,10 +6,12 @@ Usage: python3 -I -B scripts/work-folder.py move [--root <workspace root>] [--pa
 move
         Moves each path given from tmp/<path> to .work/<path>, keeping its name. With no --path, the product's list:
         work (the work clones, the merge locks and logs), worktrees, request.md (the default input of /request),
-        normalize (the analysis clone and evidence of /normalize-projects) and custom-repos/undone (the kept .git of a
-        POC or tool put back). A path is relative to tmp/, with no .. and no empty part; a path of one part may be a
-        wildcard (--path '*.md'): it names each file, or link, directly under tmp/ whose name matches. A path missing
-        from tmp/ is skipped, silently.
+        normalize (the analysis clone and evidence of /normalize-projects), custom-repos/undone (the kept .git of a
+        POC or tool put back), and what a running stack, playground or promotion uses: deploy (the checkouts of main of
+        aiwp-cmds.sh deploy, with their .binds.compose.yaml), playground (the playgrounds of aiwp-cmds.sh playground)
+        and flow (the temporary worktrees of the promotions, moved by git worktree move). A path is relative to tmp/,
+        with no .. and no empty part; a path of one part may be a wildcard (--path '*.md'): it names each file, or
+        link, directly under tmp/ whose name matches. A path missing from tmp/ is skipped, silently.
         A folder moves entry by entry (tmp/work/<entry> to .work/work/<entry>), so a rerun or a partial state goes on
         from where it is; a file moves alone. A plain folder (no repository, no worktree) is entered the same way, entry
         by entry, when its target is a folder already, or when it holds a worktree of a repository that does not move
@@ -33,15 +35,23 @@ move
         folder exists when core.hooksPath is set, and a worktree is listed at its new place by git worktree list of
         its main repository. It prints a moved: line per entry, a fixed: line per rewritten value, a repaired: line per
         repair, a check: line per repository or worktree, and an attention: line for anything it could not do or fix.
+        In use when moved, it says so in an attention: line that does not fail the run (what runs keeps the old path):
+          - a checkout of deploy/ with its <checkout>.binds.compose.yaml next to it, the one a deploy of main keeps
+            while a container of the final stack binds a path inside it: redeploy it with /docker-deploy
+            (bash scripts/aiwp-cmds.sh deploy <repo> main);
+          - a playground of playground/<a>/<b>/ whose playground.json records a process group that still runs: close
+            it and start it again (bash scripts/aiwp-cmds.sh playground --stop <target>, then playground <target>).
+        A promotion is never running at an update (the session is closed): a worktree of flow/ left by one moves like
+        any other, and the next promotion makes its own again.
         Nothing to move prints nothing. Paths are shown relative to the workspace root when inside it.
         --root <dir>   The workspace root. Default: the folder above scripts/.
         --path <path>  A path under tmp/ to move; repeat it for several. Default: the product's list above.
         --dry-run      Print the plan (would move:, would refuse:, found: per repository and worktree), change
-                       nothing.
+                       nothing. A stack or playground in use is named in the same attention: line.
 
 aiwp update runs it, the new core's, on every update of a workspace (--root <workspace>), after the core is in place.
-Exit codes: 0 everything moved and checked, or nothing to move; 1 a path refused or an attention: line (the rest still
-moved); 2 usage error.
+Exit codes: 0 everything moved and checked, or nothing to move (a stack or playground in use included); 1 a path refused
+or an attention: line of a move, fix or check (the rest still moved); 2 usage error.
 Example: python3 -I -B scripts/work-folder.py move --dry-run
          python3 -I -B scripts/work-folder.py move --root ~/acme-workspace
          python3 -I -B scripts/work-folder.py move --root ~/repo --path work --path request.md --path '*.md'
@@ -49,6 +59,7 @@ Example: python3 -I -B scripts/work-folder.py move --dry-run
 
 import argparse
 import fnmatch
+import json
 import os
 import subprocess
 import sys
@@ -56,8 +67,15 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
-# The product's list: what exists nowhere else, under tmp/ before the .work/ folder.
-PRODUCT_PATHS = ('work', 'worktrees', 'request.md', 'normalize', 'custom-repos/undone')
+# The product's list, under tmp/ before the .work/ folder: what exists nowhere else, and what a running stack,
+# playground or promotion uses.
+PRODUCT_PATHS = (
+    'work', 'worktrees', 'request.md', 'normalize', 'custom-repos/undone', 'deploy', 'playground', 'flow',
+)  # fmt: skip
+# The override a deploy of main keeps next to its checkout while a container binds a path inside it (aiwp-cmds.sh).
+BINDS_SUFFIX = '.binds.compose.yaml'
+# The state file of a playground (playground.py).
+PLAYGROUND_STATE = 'playground.json'
 SOURCE, TARGET = 'tmp', '.work'
 WILDCARDS = '*?['
 # Folders never walked for repositories: dependencies, no repository of the workspace lies there.
@@ -148,6 +166,38 @@ def main_args(common, main):
     return ['--git-dir', common] if common == main else ['-C', main]
 
 
+def group_runs(pid):
+    """True when the process group of a pid still exists (signal 0); a group of another user counts as running."""
+    try:
+        os.killpg(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def playground_running(folder):
+    """The target a playground was started for, when its state file records a process group that still runs, else
+    None. The target is the state's own, else <a>/<b> of the folder (final/<repo with -- for />: the repo)."""
+    try:
+        with open(os.path.join(folder, PLAYGROUND_STATE), encoding='utf-8') as handle:
+            state = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    services = state.get('services') if isinstance(state, dict) else None
+    pids = [s.get('pid') for s in services if isinstance(s, dict)] if isinstance(services, list) else []
+    if not any(isinstance(pid, int) and pid > 0 and group_runs(pid) for pid in pids):
+        return None
+    target = state.get('target')
+    if isinstance(target, str) and target:
+        return target
+    work, name = os.path.basename(os.path.dirname(folder)), os.path.basename(folder)
+    return name.replace('--', '/') if work == 'final' else f'{work}/{name}'
+
+
 class Mover:
     """One run of move: the plan, the moves, the fixes, the checks and their lines."""
 
@@ -161,10 +211,11 @@ class Mover:
         self.failed = False
         self.moved = []  # [(old, new)] of what moved, absolute real paths
         self.repos = []  # every repository and worktree found: dicts (below)
+        self.running = []  # [(path, what it is, what to do)] of a stack or playground in use, found before the moves
 
-    def say(self, kind, text):
-        """Prints one line; refused and attention lines make the run fail."""
-        if kind in ('refused', 'attention', 'would refuse'):
+    def say(self, kind, text, fails=True):
+        """Prints one line; refused and attention lines make the run fail, unless fails is False."""
+        if fails and kind in ('refused', 'attention', 'would refuse'):
             self.failed = True
         print(f'{kind}: {text}', file=self.out)
 
@@ -188,6 +239,46 @@ class Mover:
             elif os.path.lexists(os.path.join(self.source, rel)):
                 found.append((os.path.join(self.source, rel), os.path.join(self.target, rel)))
         return list(dict.fromkeys(found))
+
+    def in_use(self, sources):
+        """Records what a running stack or playground uses inside the sources: a checkout of deploy/ kept with its
+        override, a playground of playground/<a>/<b>/ with a process group that runs."""
+        deploy, playground = os.path.join(self.source, 'deploy'), os.path.join(self.source, 'playground')
+        names = sorted(os.listdir(deploy)) if os.path.isdir(deploy) and not os.path.islink(deploy) else []
+        for name in names:
+            checkout = os.path.join(deploy, name[: -len(BINDS_SUFFIX)])
+            if name.endswith(BINDS_SUFFIX) and os.path.isdir(checkout) and self.moving(checkout, sources):
+                repo = self.deployed_repo(checkout)
+                todo = f'redeploy it with /docker-deploy (bash scripts/aiwp-cmds.sh deploy {repo} main)'
+                self.running.append((checkout, 'the checkout of main a running final stack may bind', todo))
+        plain = os.path.isdir(playground) and not os.path.islink(playground)
+        works = sorted(os.listdir(playground)) if plain else []
+        for work in works:
+            base = os.path.join(playground, work)
+            for name in sorted(os.listdir(base)) if os.path.isdir(base) and not os.path.islink(base) else []:
+                folder = os.path.join(base, name)
+                target = playground_running(folder) if self.moving(folder, sources) else None
+                if target:
+                    self.running.append((folder, 'a playground that runs',
+                                         'close it and start it again (bash scripts/aiwp-cmds.sh playground --stop '
+                                         f'{target}, then bash scripts/aiwp-cmds.sh playground {target})'))  # fmt: skip
+
+    def deployed_repo(self, checkout):
+        """The repo of projects/ a checkout of main was cloned from (its origin), or <repo> when it cannot tell."""
+        code, url, _ = self.git(['config', '--file', os.path.join(checkout, '.git', 'config'), 'remote.origin.url'])
+        projects = os.path.join(self.root, 'projects')
+        url = os.path.realpath(url.strip()) if code == 0 and os.path.isabs(url.strip()) else ''
+        return os.path.relpath(url, projects) if url and inside(url, projects) and url != projects else '<repo>'
+
+    def tell_in_use(self, planned=False):
+        """An attention: line, which does not fail the run, per stack or playground in use that moved (or would)."""
+        for path, what, todo in self.running:
+            new = os.path.join(self.target, os.path.relpath(path, self.source)) if planned else self.relocate(path)
+            if new == path or (planned and os.path.lexists(new)):
+                continue
+            verb = 'would move' if planned else 'moved'
+            self.say('attention', f'{self.shown(new)}: {what}, {verb} from {self.shown(path)} while in use, what runs '
+                                  f'still names the old path: {todo}', fails=False)  # fmt: skip
 
     def walk(self, top):
         """Records the repositories and worktrees under a path (itself included), links not followed."""
@@ -280,6 +371,7 @@ class Mover:
         for source, _ in items:
             self.walk(source)
         sources = [source for source, _ in items]
+        self.in_use(sources)
         steps = []
         for source, target in items:
             if os.path.islink(source) and os.path.isdir(source):
@@ -294,6 +386,7 @@ class Mover:
         self.fix_repositories()
         self.repair()
         self.check()
+        self.tell_in_use()
         return EXIT_FAILED if self.failed else EXIT_OK
 
     def show_plan(self, steps):
@@ -309,6 +402,7 @@ class Mover:
         for repo in self.repos:
             extra = f' of {self.shown(repo["main"])}' if repo['kind'] == 'worktree' else ''
             self.say('found', f'{repo["kind"]} {self.shown(repo["path"])}{extra}')
+        self.tell_in_use(planned=True)
         return EXIT_FAILED if self.failed else EXIT_OK
 
     def execute(self, steps):

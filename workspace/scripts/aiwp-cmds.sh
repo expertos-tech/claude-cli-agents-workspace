@@ -76,7 +76,7 @@ Commands:
         base of its source repo, and the folder holds nothing else but the work's own files (gate-*.md, .gate-*,
         .request, attempts.json, agent-*.compose.yaml, agent-*.ports.env). Otherwise lists what would be lost and exits
         1; --discard deletes anyway (the remote branches stay). Before the folder goes, the Docker copy groups of every
-        clone of the work are destroyed (below), and its playgrounds are stopped and deleted (tmp/playground/<work>/); a
+        clone of the work are destroyed (below), and its playgrounds are stopped and deleted (.work/playground/<work>/); a
         refused close destroys nothing.
         The request the work records (open --request): with --discard it moves back from custom/requests/doing/ to
         custom/requests/, committed by path in custom/ ("chore(requests): put back <name>") and pushed like open's.
@@ -135,7 +135,7 @@ Commands:
         Updates the final stack of projects/<repo> (only on the person's order, /docker-deploy): the compose project
         its own files give (their name:, else the folder name), never an agent_ group. developer (default): from
         projects/<repo>, which must be on developer with no change. main: from a fresh checkout of main (the remote's
-        main when it can be fetched, else the local one) in tmp/deploy/<clone name>-main/, with the repo's .env and
+        main when it can be fetched, else the local one) in .work/deploy/<clone name>-main/, with the repo's .env and
         local.settings.json files and -p forced to the final stack's name; the compose files are those compose would
         read there (-f given, else COMPOSE_FILE of the environment, of --env-file or of the repo's .env, else the
         default names). Every relative bind, secret file and config file, as the compose files write it (in the
@@ -155,7 +155,7 @@ Commands:
   playground <work>/<clone> | <repo> [-- <docker compose options>...]
         Runs the project without Docker (box C, option 2, while the Docker network check fails), with
         scripts/playground.py: the app directly on this machine, on a free port of 127.0.0.1, in a temporary folder:
-        tmp/playground/<work>/<clone>/ for a task's copy (from the clone), tmp/playground/final/<clone name>/ for the
+        .work/playground/<work>/<clone>/ for a task's copy (from the clone), .work/playground/final/<clone name>/ for the
         final stack of projects/<repo> (from projects/<repo> as it is checked out, never changed: the build context is
         copied into the folder). Its runtimes (Node.js, Python, Go, the Temurin JDK, Maven) and services (PostgreSQL;
         MariaDB on Linux; MongoDB on Ubuntu, Debian and macOS) are portable versions downloaded into that folder from
@@ -1060,12 +1060,12 @@ cmd_status() {
       found=1
       clone_status "${clone%/}"
       copies_status "${clone%/}"
-      playground_status "$root/tmp/playground/${work##*/}/$(basename "$clone")" "  "
+      playground_status "$root/.work/playground/${work##*/}/$(basename "$clone")" "  "
     done
   done
   [ "$found" -eq 1 ] || echo "no clone under .work/work/${1:-}"
   [ $# -ge 1 ] && return 0
-  for clone in "$root/tmp/playground/final"/*/; do playground_status "${clone%/}" ""; done
+  for clone in "$root/.work/playground/final"/*/; do playground_status "${clone%/}" ""; done
   stale_requests
 }
 
@@ -1089,18 +1089,18 @@ playground() {
   python3 -I "$root/scripts/playground.py" "$@"
 }
 
-# Stops and deletes the playgrounds of a work (every clone) or of one clone: tmp/playground/<work>[/<clone>]/. Returns
+# Stops and deletes the playgrounds of a work (every clone) or of one clone: .work/playground/<work>[/<clone>]/. Returns
 # non-zero when one could not be stopped or deleted.
 destroy_playgrounds() {
   local work="$1" clone="${2:-}" folder rc=0
-  [ -d "$root/tmp/playground/$work" ] || return 0
-  for folder in "$root/tmp/playground/$work"/*/; do
+  [ -d "$root/.work/playground/$work" ] || return 0
+  for folder in "$root/.work/playground/$work"/*/; do
     folder="${folder%/}"
     [ -d "$folder" ] || continue
     [ -z "$clone" ] || [ "${folder##*/}" = "$clone" ] || continue
     playground stop --root "$root" --folder "$folder" --delete || rc=1
   done
-  [ -n "$clone" ] || rmdir "$root/tmp/playground/$work" 2>/dev/null || true
+  [ -n "$clone" ] || rmdir "$root/.work/playground/$work" 2>/dev/null || true
   return "$rc"
 }
 
@@ -1112,8 +1112,8 @@ playground_status() {
   printf '%s%s\n' "$indent" "$line"
 }
 
-# Prints the playground folder of a target: tmp/playground/<work>/<clone> for a clone (its folder need not exist), else
-# tmp/playground/final/<clone name> for a repo of projects/ (billing/billing-api -> final/billing--billing-api).
+# Prints the playground folder of a target: .work/playground/<work>/<clone> for a clone (its folder need not exist), else
+# .work/playground/final/<clone name> for a repo of projects/ (billing/billing-api -> final/billing--billing-api).
 playground_folder() {
   local given="${1%/}" work clone
   if is_clone_arg "$given"; then
@@ -1121,15 +1121,15 @@ playground_folder() {
     work="${given%%/*}"
     clone="${given#*/}"
     [[ "$clone" =~ ^[A-Za-z0-9_-][A-Za-z0-9._-]*$ ]] || die 2 "not a clone of .work/work/<work>/: $1"
-    echo "$root/tmp/playground/$work/$clone"
+    echo "$root/.work/playground/$work/$clone"
     return 0
   fi
   case "$given" in /* | *..* | '' | custom | -*) die 2 "the playground runs <work>/<clone> or a repo of projects/: $1" ;; esac
   given="${given#./}"
-  echo "$root/tmp/playground/final/${given//\//--}"
+  echo "$root/.work/playground/final/${given//\//--}"
 }
 
-# playground: the project run without Docker (box C, option 2): scripts/playground.py in tmp/playground/.
+# playground: the project run without Docker (box C, option 2): scripts/playground.py in .work/playground/.
 cmd_playground() {
   local usage="usage: playground <work>/<clone> | <repo> [-- <docker compose options>...] | --stop <target> | --destroy <target> | --status [<target>]"
   local target source folder
@@ -1259,7 +1259,7 @@ cmd_close() {
     [ "$failed" -eq 0 ] || die 1 "refused: a remote work branch of .work/work/$work stays (above); the folder is kept"
   fi
   [ "${#clones[@]}" -eq 0 ] || destroy_copies "${clones[@]}" || echo "attention: a copy group of .work/work/$work was not destroyed (above); the folder goes anyway"
-  destroy_playgrounds "$work" || echo "attention: a playground of tmp/playground/$work was not destroyed (above); the folder goes anyway"
+  destroy_playgrounds "$work" || echo "attention: a playground of .work/playground/$work was not destroyed (above); the folder goes anyway"
   rm -rf "${work_root:?}/$work"
   echo "closed: .work/work/$work"
   if [ -z "$rel" ]; then
@@ -1464,7 +1464,7 @@ cmd_deploy() {
     folder="$src"
     deploy_opts=("$@")
   else
-    folder="$root/tmp/deploy/$(clone_name "$repo" "$src")-main"
+    folder="$root/.work/deploy/$(clone_name "$repo" "$src")-main"
     override="$folder.binds.compose.yaml"
     require_unbound "$folder"
     rm -rf "${folder:?}" "$override"

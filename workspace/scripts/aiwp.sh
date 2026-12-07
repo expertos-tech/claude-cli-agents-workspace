@@ -9,8 +9,9 @@ set -euo pipefail
 # through the hidden command "aiwp.sh _writable". Everything else the core holds is read-only: folders and
 # executables 555, other files 444.
 # 1. At the workspace root: the custom layer, the projects, the scratch of tmp/ (disposable: deleting it loses
-#    nothing), .work/ (what exists nowhere else: the work clones, worktrees, merge locks and logs, the request.md of a
-#    stopped /request, the evidence of /normalize-projects), the logs (the prompt log of scripts/prompt-log.py in
+#    nothing, even while something runs), .work/ (what exists nowhere else: the work clones, worktrees, merge locks and
+#    logs, the request.md of a stopped /request, the evidence of /normalize-projects; and what a running stack,
+#    playground or promotion uses: the deploy checkouts, the playgrounds, the promotions' worktrees), the logs (the prompt log of scripts/prompt-log.py in
 #    logs/prompts/), the generated .claude/ and the state of the hooks. They belong to the person: a file the
 #    repository tracks under one of them (projects/README.md) is never installed, so no aiwp command ever writes there.
 AIWP_WRITABLE_ROOT="custom projects tmp .work logs .claude .history"
@@ -108,9 +109,11 @@ folder above with .aiwp/manifest.json).
                 nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
                 Then what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py move, the new
                 core's): the work clones (tmp/work/), the worktrees (tmp/worktrees/), tmp/request.md,
-                tmp/normalize/ and tmp/custom-repos/undone/, each clone's hooks path and each worktree repaired, so
-                tmp/ can be deleted with no loss. A path already in .work/ is never overwritten: it is reported and
-                left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
+                tmp/normalize/, tmp/custom-repos/undone/, the deploy checkouts (tmp/deploy/), the playgrounds
+                (tmp/playground/) and the promotions' worktrees (tmp/flow/), each clone's hooks path and each
+                worktree repaired, so tmp/ can be deleted with no loss. A stack or playground running from there is
+                named in an attention: line: redeploy it (/docker-deploy), or stop and start the playground again.
+                A path already in .work/ is never overwritten: it is reported and left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
                 a warning, never a failed update; aiwp rollback does not reverse it.
                 <folder>: update only that workspace, without asking which. --all: every registered workspace,
                 without asking; pinned ones are left as they are, and one where claude is running is skipped unless
@@ -1224,8 +1227,8 @@ migrate_custom() {
 }
 
 # Moves what exists nowhere else from tmp/ to .work/ of $WS with the core just installed: scripts/work-folder.py move
-# (the work clones, the worktrees, request.md, normalize/, custom-repos/undone/, each clone's hooks path and each
-# worktree repaired), with its output shown. Run on every update: with nothing left in tmp/ it prints nothing. A core
+# (the work clones, the worktrees, request.md, normalize/, custom-repos/undone/, deploy/, playground/, flow/, each
+# clone's hooks path and each worktree repaired), with its output shown. Run on every update: with nothing left in tmp/ it prints nothing. A core
 # with no such script runs nothing. A failure (a path refused, an attention: line) is a warning, never a failed update:
 # what could not move stays in tmp/, nothing is lost; a rollback does not move it back.
 move_work_folder() {

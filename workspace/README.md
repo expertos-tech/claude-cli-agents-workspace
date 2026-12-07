@@ -154,5 +154,5 @@ To write requests outside the development session, create a project in Claude ju
 - `VERSION` and `CHANGELOG.md`: the installed release and what each release changed.
 - `projects/`: one independent git repository per project, never part of the core.
 - `custom/`: your custom layer, a git repository of its own, with your tools in `custom/tools/` and the filled `.env` files in `custom/env/` (git-ignored). Performance measurements live in `custom/performance/`. The prompt log, per project and per week, lives outside it, in `logs/prompts/` at the workspace root, never versioned (`scripts/prompt-log.py`).
-- `.work/`: what exists nowhere else, outside git: the work clones (`.work/work/`, one per request), the worktrees (`.work/worktrees/`) and the default request of `/request` (`.work/request.md`).
-- `tmp/`: temporary files only; it can be deleted at any time.
+- `.work/`: what exists nowhere else, outside git: the work clones (`.work/work/`, one per request), the worktrees (`.work/worktrees/`) and the default request of `/request` (`.work/request.md`); and what a running stack, playground or promotion uses (`.work/deploy/`, `.work/playground/`, `.work/flow/`).
+- `tmp/`: temporary files only; it can be deleted at any time, even while something runs.

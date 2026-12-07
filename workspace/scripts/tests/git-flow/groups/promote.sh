@@ -224,7 +224,7 @@ test_promote_qa_two_projects_and_an_unchanged_sdk() {
   check "acme: its entry" $?
   # Only the build and unit tests given ran, each once, on the commit that was then tagged.
   eq "the tests ran on the tagged commits" "$(printf '%s\n' "$api" "$web" | sort)" "$(sort "$BASE/tests.$CURRENT.log")"
-  [ ! -e "$R/tmp/flow/acme--billing-api" ]
+  [ ! -e "$R/.work/flow/acme--billing-api" ]
   check "the worktree of the tests is gone" $?
   [ ! -e "$R/.work/work/merges/acme--billing-api/.lock" ]
   check "the lock is freed" $?

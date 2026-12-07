@@ -3,14 +3,16 @@
 The scenarios with a real git (skipped where git is missing, as in the coverage image) prove the move end to end: a
 clone with an absolute core.hooksPath and a commit never pushed, a worktree of a repository of projects/ with an
 uncommitted change, a worktree of a moved clone, a locked worktree, request.md, a target that exists, a rerun,
---dry-run, and tmp/ deleted after the move with nothing lost (AC-4 of the request work-folder). The tests with a fake
-git cover what a real one rarely does: a refusal, a failure, a missing hooks folder. The names are invented
+--dry-run, and tmp/ deleted after the move with nothing lost (AC-4 of the request work-folder); a deploy checkout kept
+by a running stack, a running playground and a promotion's worktree, moved with their attention: lines. The tests with
+a fake git cover what a real one rarely does: a refusal, a failure, a missing hooks folder. The names are invented
 (billing-api).
 """
 
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -255,6 +257,77 @@ class RealGitTest(Base):
         code, out = self.move('--path', 'custom-repos/undone')
         self.assertEqual(code, 0, out)
         self.assertIn('check: .work/custom-repos/undone/20261206-101500-pocs-acme.git: ok (bare, branch main)', out)
+
+    def running_group(self):
+        """A process group that runs until the test ends; returns its pid (the group's leader)."""
+        process = subprocess.Popen(['sleep', '300'], start_new_session=True)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process.pid
+
+    def stack_playground_and_flow(self):
+        """A deploy checkout kept with its override, a running playground, a stopped one, a deploy checkout with no
+        override, and a promotion's worktree of the project, all under tmp/."""
+        checkout = self.path('tmp/deploy/billing-api-main')
+        git('clone', '-q', '--local', '--no-checkout', self.project, checkout)
+        self.write('tmp/deploy/billing-api-main.binds.compose.yaml', 'services: {}\n')
+        git('clone', '-q', '--local', '--no-checkout', self.project, self.path('tmp/deploy/old-main'))
+        state = {'target': f'{WORK}/shop', 'services': [{'name': 'web', 'pid': self.running_group(), 'token': 'x'}]}
+        self.write(f'tmp/playground/{WORK}/shop/playground.json', json.dumps(state))
+        self.write(f'tmp/playground/{WORK}/shop/data/db.txt', 'rows\n')
+        self.write('tmp/playground/final/site/playground.json', json.dumps({'services': [{'name': 'web', 'pid': 0}]}))
+        git('-C', self.project, 'worktree', 'add', '-q', '--detach', self.path('tmp/flow/billing-api'), 'main')
+
+    def test_deploy_playground_and_flow_move_with_their_attention_lines(self):
+        """The default list takes deploy/, playground/ and flow/: the checkout kept by a stack and the running
+        playground are named in attention: lines that do not fail the run; the promotion's worktree is moved by git;
+        tmp/ can go after."""
+        self.stack_playground_and_flow()
+        code, out = self.move()
+        self.assertEqual(code, 0, out)
+        self.assertIn('moved: tmp/deploy/billing-api-main -> .work/deploy/billing-api-main', out)
+        self.assertIn(
+            'moved: tmp/deploy/billing-api-main.binds.compose.yaml -> .work/deploy/billing-api-main.binds.compose.yaml',
+            out,
+        )
+        self.assertIn(f'moved: tmp/playground/{WORK} -> .work/playground/{WORK}', out)
+        self.assertIn('moved: tmp/flow/billing-api -> .work/flow/billing-api', out)
+        self.assertIn('check: .work/flow/billing-api: ok (worktree, detached)', out)
+        self.assertIn(
+            'attention: .work/deploy/billing-api-main: the checkout of main a running final stack may bind, moved from '
+            'tmp/deploy/billing-api-main while in use, what runs still names the old path: redeploy it with '
+            '/docker-deploy (bash scripts/aiwp-cmds.sh deploy billing-api main)',
+            out,
+        )
+        self.assertIn(
+            f'attention: .work/playground/{WORK}/shop: a playground that runs, moved from tmp/playground/{WORK}/shop '
+            'while in use, what runs still names the old path: close it and start it again (bash '
+            f'scripts/aiwp-cmds.sh playground --stop {WORK}/shop, then bash scripts/aiwp-cmds.sh playground '
+            f'{WORK}/shop)',
+            out,
+        )
+        self.assertEqual(out.count('attention:'), 2, out)
+        shutil.rmtree(self.path('tmp'))
+        git('-C', self.project, 'worktree', 'prune')
+        self.assertIn(self.path('.work/flow/billing-api'), self.listed(self.project))
+        self.assertEqual(Path(self.path(f'.work/playground/{WORK}/shop/data/db.txt')).read_text(), 'rows\n')
+        self.assertTrue(os.path.isfile(self.path('.work/playground/final/site/playground.json')))
+        self.assertTrue(os.path.isdir(self.path('.work/deploy/old-main/.git')))
+
+    def test_dry_run_names_what_is_in_use(self):
+        """--dry-run names the stack and the playground in use as it would move them, and moves nothing."""
+        self.stack_playground_and_flow()
+        code, out = self.move('--dry-run', '--path', 'deploy', '--path', 'playground')
+        self.assertEqual(code, 0, out)
+        self.assertIn('attention: .work/deploy/billing-api-main: the checkout of main a running final stack may '
+                      'bind, would move from tmp/deploy/billing-api-main while in use', out)  # fmt: skip
+        self.assertIn(f'attention: .work/playground/{WORK}/shop: a playground that runs, would move', out)
+        self.assertFalse(os.path.exists(self.path('.work')))
+        # A target that exists is refused, not announced as a move.
+        self.write(f'.work/playground/{WORK}/shop/playground.json', '{}')
+        code, out = self.move('--dry-run', '--path', 'playground')
+        self.assertEqual(code, 1, out)
+        self.assertNotIn('attention: .work/playground', out)
 
 
 class FakeGit:
@@ -527,6 +600,30 @@ class FakeGitTest(Base):
         code, out = self.move('--path', 'normalize', runner=FakeGit())
         self.assertEqual(code, 0, out)
         self.assertIn('moved: tmp/normalize -> .work/normalize', out)
+
+    def test_in_use_readers(self):
+        """A playground's state that cannot be read, holds no live group or no target; a process group gone, of
+        another user, or refused otherwise; a deploy checkout whose origin is not a repo of projects/."""
+        self.write('tmp/playground/a/b/playground.json', 'not json')
+        self.assertIsNone(wf.playground_running(self.path('tmp/playground/a/b')))
+        self.write('tmp/playground/a/b/playground.json', json.dumps({'services': 'none'}))
+        self.assertIsNone(wf.playground_running(self.path('tmp/playground/a/b')))
+        self.write('tmp/playground/final/billing--api/playground.json', json.dumps({'services': [{'pid': 7}, 'x']}))
+        self.write('tmp/playground/w/shop/playground.json', json.dumps({'target': '', 'services': [{'pid': 7}]}))
+        with mock.patch.object(wf.os, 'killpg', return_value=None):
+            self.assertEqual(wf.playground_running(self.path('tmp/playground/final/billing--api')), 'billing/api')
+            self.assertEqual(wf.playground_running(self.path('tmp/playground/w/shop')), 'w/shop')
+        for error, runs in ((ProcessLookupError(), False), (PermissionError(), True), (OSError(), False)):
+            with mock.patch.object(wf.os, 'killpg', side_effect=error):
+                self.assertIs(wf.group_runs(7), runs)
+        self.clone('tmp/deploy/x-main')
+        self.write('tmp/deploy/x-main.binds.compose.yaml', 'services: {}\n')
+        self.write('tmp/deploy/stray.binds.compose.yaml', 'services: {}\n')
+        fake = FakeGit([(['remote.origin.url'], (0, '/elsewhere/x\n', ''))])
+        code, out = self.move('--path', 'deploy', runner=fake)
+        self.assertEqual(code, 0, out)
+        self.assertIn('redeploy it with /docker-deploy (bash scripts/aiwp-cmds.sh deploy <repo> main)', out)
+        self.assertEqual(out.count('attention:'), 1, out)
 
     def test_helpers(self):
         """The small readers: a .git file with no gitdir line, an entry with no commondir, a git that cannot run."""

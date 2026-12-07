@@ -832,7 +832,7 @@ class DeployBindsTests(CopyTestCase):
     def setUp(self):
         super().setUp()
         self.repo = os.path.join(self.root, 'projects', 'billing-api')
-        self.checkout = os.path.join(self.root, 'tmp', 'deploy', 'billing-api-main')
+        self.checkout = os.path.join(self.root, '.work', 'deploy', 'billing-api-main')
         for folder in (self.repo, self.checkout):
             os.makedirs(os.path.join(folder, 'conf'))
             for name, text in (('compose.yaml', 'services: {}\n'), ('conf/nginx.conf', 'server {}\n'), ('pw', 's\n')):

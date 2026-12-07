@@ -776,11 +776,11 @@ test_deploy_main_builds_a_checkout_of_main_under_the_final_name() {
   git -C "$R/projects/app" commit -q -am "developer only"
   dock deploy app main
   rc_is 0
-  grep -q "^cwd $R/tmp/deploy/app-main$" "$DOCKER_LOG"; check "built from the checkout of main" $?
+  grep -q "^cwd $R/.work/deploy/app-main$" "$DOCKER_LOG"; check "built from the checkout of main" $?
   grep -q 'compose -p app -f compose.yaml up -d --build' "$DOCKER_LOG"; check "-p forced to the final name" $?
   has "deployed: app from projects/app main at $(git -C "$R/projects/app" rev-parse --short main)"
   has "copied: .env"
-  [ ! -e "$R/tmp/deploy/app-main" ]; check "checkout removed" $?
+  [ ! -e "$R/.work/deploy/app-main" ]; check "checkout removed" $?
   eq "projects/app stays on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
 }
 
@@ -789,7 +789,7 @@ test_deploy_main_builds_a_checkout_of_main_under_the_final_name() {
 test_deploy_main_binds_the_data_of_projects_and_never_deletes_a_bound_checkout() {
   fixture
   docker_stub
-  local app="$R/projects/app" co="$R/tmp/deploy/app-main"
+  local app="$R/projects/app" co="$R/.work/deploy/app-main"
   printf 'pgdata/\n' >>"$app/.gitignore"
   printf 'services: {}\n' >"$app/compose.yaml"
   printf 'services: {}\n' >"$app/compose.prod.yaml"
@@ -826,7 +826,7 @@ test_deploy_main_binds_the_data_of_projects_and_never_deletes_a_bound_checkout()
   echo "$co/pgdata" >"$STUB/mounts/app"
   dock deploy app main
   rc_is 1
-  has "refused: a container binds tmp/deploy/app-main"
+  has "refused: a container binds .work/deploy/app-main"
   [ -d "$co/pgdata" ]; check "bound checkout kept" $?
   ! grep -q 'up -d' "$DOCKER_LOG"; check "still nothing deployed" $?
 }

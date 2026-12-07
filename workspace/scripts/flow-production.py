@@ -52,7 +52,7 @@ Exit codes: 0 printed; 1 the promotion stops, or a file the flow cannot update; 
 Examples:
   python3 -I scripts/flow-production.py plan acme
   python3 -I scripts/flow-production.py files --repo projects/acme/billing-api --rev v1.1.0-rc.2 --mode final \\
-      --version 1.1.0 --date 2026-12-05 --out tmp/flow/files
+      --version 1.1.0 --date 2026-12-05 --out .work/flow/files
 """
 
 import datetime

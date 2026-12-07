@@ -28,7 +28,7 @@ Every repo of `projects/` follows the git flow `developer` → `qa` → `main`: 
 
 ## Work area
 
-- Work lives in `.work/`, never in `tmp/`, which can be deleted at any time (`rules/rules.md` "Workspace layout").
+- Work lives in `.work/`, never in `tmp/`, which can be deleted at any time, even while a stack, a playground or a promotion runs (`rules/rules.md` "Workspace layout").
 - One work folder per request: `.work/work/<yyyy-mm-dd>-<kebab-slug>/`, never `.work/` itself. Open a clone of each repo the request touches: `bash scripts/aiwp-cmds.sh open <work> <repo>... [--branch <type>/<slug>]` (`<repo>` relative to `projects/`, or `custom` for a POC, or for the plans and requests of `/draft-prompt` and `/new-request` on `docs/<slug>`). Say the clone's path to the human and work only there.
 - Base branch: the one the branch's type gives ("The flow"), with the commit it starts from, computed by `open` from the table, never chosen. `projects/<repo>` stays checked out on `developer` and is never edited; `qa` and `main` are moved as refs, never checked out.
 - Branch name: `<type>/<kebab-description>`, ASCII, lowercase, with the types of "Commits", or `fix-qa/<slug>`, `fix-main/<slug>` under `/bugfix`; it must not exist on the remote yet, but for a resumed request (`open --resume`). The way-down branches (`fix-qa-<sha>/`, `fix-main-<sha>/`) are created only by the flow's scripts.

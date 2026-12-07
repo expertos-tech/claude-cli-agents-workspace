@@ -48,7 +48,7 @@ publish <work>
          checkout: its CHANGELOG.md with Unreleased released as the candidate (qa: the cycle in QA renamed in place to
          rc.N+1; the previous homologation of that version no longer holds) or as the patch [X.Y.Z] (main). Never a
          major; a version a tag already uses stops (the human decides). Then the build and unit tests of that commit
-         (--test <repo>=<command>, in tmp/flow/<repo>/) or --untested <repo>; every repo before any push.
+         (--test <repo>=<command>, in .work/flow/<repo>/) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
          push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
          nothing, and one with no atomic push is an impediment said to the human, nothing pushed. A protected
