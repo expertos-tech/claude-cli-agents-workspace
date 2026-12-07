@@ -43,8 +43,8 @@ Status: request: maintainers/requests/aiwp-remove-v2.md (2026-12-07). Criticalit
   `.work/clones/` com mudanças sem commit, commits ou branches sem push, sem remoto; um processo `claude` rodando na
   pasta.
 - Decidido pelo owner (2026-12-05), sobre `.work/clones/` e `custom/`:
-  - `.work/clones/`: o ideal é não ter nenhum clone de trabalho. Havendo algum, o comando revisa se cada branch está toda
-    commitada e no remoto.
+  - `.work/clones/`: o ideal é não ter nenhum clone de trabalho. Havendo algum, o comando revisa se cada branch está
+    toda commitada e no remoto.
   - `custom/`: a mesma revisão. No fluxo novo (git flow), nada fica pendente na raiz do `custom/`: tudo commitado e no
     `developer` do remoto. Uma mudança sem commit, um commit fora do `developer` do remoto ou um branch fora dele é
     uma pendência.
