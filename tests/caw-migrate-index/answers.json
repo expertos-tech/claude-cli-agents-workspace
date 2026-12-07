@@ -15,6 +15,8 @@
   "after:session-names-plans:session-rename-now": "none",
   "after:session-names:draft-prompt": "none",
   "after:split-guard-flow:git-flow": "none",
+  "after:test-install-from-a-clone:index-json": "index-json-part-5 suggested",
+  "after:test-install-from-a-clone:index-json-part-1": "none",
   "after:tools-hub:run-tools": "required",
   "after:validators-warn-not-block:autonomous-work": "none",
   "branch:index-json-part-1": "feat/index-json",
