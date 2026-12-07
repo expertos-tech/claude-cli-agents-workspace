@@ -62,7 +62,8 @@ Example: python3 -I -B scripts/run-record.py init --root . --clone .work/clones/
              --base developer
          python3 -I -B scripts/run-record.py run --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --script bash --step unit -- bash scripts/test.sh --unit
-         python3 -I -B scripts/run-record.py last --root . --clone .work/clones/2026-12-02-billing/billing-api --step unit
+         python3 -I -B scripts/run-record.py last --root . --clone .work/clones/2026-12-02-billing/billing-api \\
+             --step unit
 """
 
 import argparse

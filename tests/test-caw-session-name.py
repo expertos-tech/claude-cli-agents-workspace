@@ -139,8 +139,8 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
     def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
-        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the lookup of
-        .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the
+        lookup of .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
         places = ('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes')
         for number, place in enumerate(places):
             self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')

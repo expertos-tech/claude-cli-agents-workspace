@@ -183,4 +183,3 @@ A opção C. As opções A e B entram como etapas dela, depois de medidas.
 - D-9: assumidas, que o dono pode derrubar: o registro cobre toda prova do fluxo; os registros ficam até o dono
   apagar; este request vem antes de `merge-queue` e `final-review`; entre este, `index-json` e `work-folder`, entra
   primeiro quem terminar; a etapa dos subagentes mede também modelo, esforço e tamanho do stage.
-

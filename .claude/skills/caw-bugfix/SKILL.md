@@ -1,6 +1,6 @@
 ---
 name: caw-bugfix
-description: "Fix qa (/caw-bugfix qa: the next candidates) or production (/caw-bugfix main: the patches) of this repository from its last version, in its two tag series (the maintenance's vmX.Y.Z always, the product's vX.Y.Z when the fix changes it): the fix clone, the suite and the review, the publication with its version and tag, then the way down (main -> qa -> developer, qa -> developer) one step at a time. It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh bugfix and down refuse in the session unless the owner typed /caw-bugfix qa or /caw-bugfix main."
+description: "Fix qa (/caw-bugfix qa: the next candidates) or production (/caw-bugfix main: the patches) of this repository from its last version, in its two tag series (the maintenance's vmX.Y.Z always, the product's vX.Y.Z when the fix changes it): the fix clone, the proof of what it touches and the review, the publication with its version and tag, then the way down (main -> qa -> developer, qa -> developer) one step at a time. It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh bugfix and down refuse in the session unless the owner typed /caw-bugfix qa or /caw-bugfix main."
 argument-hint: "qa|main [<description> | <request file>]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -22,8 +22,10 @@ asking.
 
 - Projects, several repositories, the dependency graph (`flow-deps.py`), `bugfix plan` and the publication order:
   here one repository and one product, so no project question.
-- `bash scripts/aiwp-cmds.sh bugfix publish ... --test`: here the session runs the suite before the publication, and
-  the version commit is the session's ("CAW rules").
+- `bash scripts/aiwp-cmds.sh bugfix publish ... --test`: here no suite runs because the fix is published: the
+  session runs the plan of its proof (the check of a merge: the validations and the recorded proofs of the areas the
+  fix touches) before the publication, which refuses without its recorded pass, and the version commit is the
+  session's ("CAW rules").
 - The gate's phase 2 of a way-down clone (`gate --merge`): here `bash tests/caw-work.sh down <work>` publishes it.
 - The request committed by path in `custom/`: here in the fix clone.
 
@@ -34,7 +36,7 @@ asking.
 | `/bugfix`, `/merge`, `/promote` | `/caw-bugfix`, `/caw-merge`, `/caw-promote` |
 | `bash scripts/aiwp-cmds.sh open <work> <repo>... --branch fix-qa/<slug>` | `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`), from the root; `--request <name>` after `start` as in `/caw-request` |
 | `bash scripts/aiwp-project-state.sh <repo>`, `attention: way down pending` | at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa` |
-| the gate's phase 1 | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --base origin/<qa or main> --i18n-pending`; a fix of `main`: `--all --base <last final tag>` and `bash <clone>/tests/test-install.sh` |
+| the gate's phase 1 | the command of the line `proof: run in the clone:` of `bugfix <work> --version`, through `bash tests/caw-work.sh run <work> -- ...`: `bash tests/check.sh --merge --base origin/qa --i18n-pending`; a fix of `main`: `bash tests/check.sh --merge --base origin/main` (strict: the translations of what it changes in the fix) |
 | `bash scripts/aiwp-cmds.sh bugfix publish <work>` | `bash tests/caw-work.sh bugfix <work> --version`, the version commit, then `bash tests/caw-work.sh bugfix <work> <tags>` |
 | `bash scripts/aiwp-cmds.sh bugfix down <work>` | `bash tests/caw-work.sh down <work>` |
 | `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
@@ -54,16 +56,22 @@ asking.
   holds the base); its hooks push it after the terms scan.
 - The fix with a test that fails without it, and its entries under `## [Unreleased]`, `### Fixed`: in the root
   `CHANGELOG.md` always, in `workspace/CHANGELOG.md` too for a fix of the product (no entry: nothing to publish). A doc it changes that has a translation: the translation in the fix.
-- The suite (the mapping), then the review as the product's step 6 (one `reviewer`, effort `high`, the range
-  `origin/<qa or main>..HEAD`); warnings to the warnings board, every one decided before the publication.
+- The proofs of the areas the fix touches (`bash tests/check.sh --list`), each through
+  `bash tests/caw-work.sh run <work> -- <proof>` as a stage runs them (`.claude/rules/process.md` step 4), never a
+  suite of an area it does not touch; then the review as the product's step 6 (one `reviewer`, effort `high`, the
+  range `origin/<qa or main>..HEAD`); warnings to the warnings board, every one decided before the publication.
 - The version: `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the next candidates
   (`qa`) or the patches (`main`, with `workspace/VERSION` for a product version) and prints one `version:` line per
   series; with a product version, the root `CHANGELOG.md` also records it under `### Product`. `<tags>` below is
   what it printed, product first, separated by a space. The request: its `## Execution` block, then `/caw-bugfix qa`:
   `Published in qa <tags>` and the move to `maintainers/requests/qa/`; `/caw-bugfix main`: `Released in <tags>` and
   the move to `maintainers/requests/done/`; its README row. One commit `chore(release): <tags>` (pushed by the
-  hooks), the suite again on it.
-- The publication: `bash tests/caw-work.sh bugfix <work> <tags>`: the merge lock (only the fix's own commits), the
+  hooks). Then the plan of its proof, the line `proof: run in the clone:` that `--version` printed (the mapping),
+  word for word through `bash tests/caw-work.sh run <work> -- ...` on that commit with nothing uncommitted: it reads
+  the passes recorded while the fix was made (the version commit changes only records) and runs one missing there,
+  and run records its pass for the publication.
+- The publication: `bash tests/caw-work.sh bugfix <work> <tags>`: refused, nothing moved, with no recorded pass of
+  the plan on HEAD (`no recorded passing proof`, naming the run to make); the merge lock (only the fix's own commits), the
   terms scan, one atomic push of `qa` or `main` and the annotated tags; the fix branch leaves the remote. A protected
   `qa` or `main`: `pull request <url> opened from bugfix-<qa|main>/<first tag>` (the product's route,
   `workspace/scripts/lib/flow-pr.sh`; gh, or `AIWP_GH`), nothing tagged; tell the owner to merge it, then the same
@@ -72,8 +80,12 @@ asking.
   `fix done` and `closing check: passed`. A branch inside the one above moves by a fast-forward; otherwise a way-down
   clone `.work/clones/<work>-to-<lower>/` on `fix-<upper>-<sha>/<slug>`, with the upper commit merged: `conflict:` adapt
   the files there (the dated sections below the `Unreleased` one of `developer`; `workspace/VERSION` never lowered),
-  `git add`, `git commit`; then the suite there with `--base origin/<lower> --i18n-pending` and, for an adapted
-  conflict, one `reviewer` (effort `medium`) on what the step changes beyond the fix; then `down <work>` again. A
+  `git add`, `git commit`; then `down <work>` again. No suite runs in a way down: a clean merge carries commits
+  already proven and is published with no proof; an adapted one is refused (`no recorded passing proof`) with the
+  plan of what the adaptation touches (`proof: run in the clone:`, the validations and the proofs of the areas of
+  `tests/proofs.json` of the files it adapted): run each command, word for word, through
+  `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, and one `reviewer` (effort `medium`) on what the step
+  changes beyond the fix; then `down <work>` again. A
   protected `qa`: the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it,
   `down <work>` again deletes that branch and goes on. Then
   `bash tests/caw-work.sh close` each work.

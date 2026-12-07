@@ -1,6 +1,6 @@
 ---
 name: caw-promote
-description: "Promote this repository, its maintenance and its product, each with its own tags: /caw-promote qa, the last version of developer to qa as the candidate vmX.Y.Z-rc.N and, when the product changed, vX.Y.Z-rc.N (the translations, the proof of the difference, developer and qa moved by a fast-forward and the tags); /caw-promote main, the homologated candidate of qa to production as vmX.Y.Z and, with a product candidate, vX.Y.Z (the full proof of the side that changed, the document proof, the review fixtures, the final review, the requests of qa/ to done/, main moved and the tags, then the cycle close of qa and developer). It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh promote refuses in the session unless the owner typed /caw-promote qa or /caw-promote main."
+description: "Promote this repository, its maintenance and its product, each with its own tags: /caw-promote qa, the last version of developer to qa as the candidate vmX.Y.Z-rc.N and, when the product changed, vX.Y.Z-rc.N (the translations, the validations of the difference, developer and qa moved by a fast-forward and the tags); /caw-promote main, the homologated candidate of qa to production as vmX.Y.Z and, with a product candidate, vX.Y.Z (the strict validations, the document proof, the final review, the requests of qa/ to done/, main moved and the tags, then the cycle close of qa and developer). It never deploys. Only the owner runs it: the model never invokes it, and bash tests/caw-work.sh promote refuses in the session unless the owner typed /caw-promote qa or /caw-promote main."
 argument-hint: "qa|main"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -23,8 +23,10 @@ keeps asking.
 - Projects, repositories, the dependency graph, the conflicts between projects, `--plan`, `--rc`, `--lock`,
   `--major`, the project root repo's tables and the deploy of step 9: here one repository and one product, so no
   project question, no plan and no deploy.
-- `bash scripts/aiwp-cmds.sh promote ... --test`: here the script does not run the tests; the session runs them in the
-  promotion clone before its publication ("CAW rules").
+- `bash scripts/aiwp-cmds.sh promote ... --test`, the build and unit tests of `qa` and the full suites of `main`: here
+  no suite and no test installation runs at a promotion (`.claude/rules/process.md` step 5): each area was proven by
+  the request that changed it; the session runs the validations of the plan in the promotion clone before its
+  publication ("CAW rules").
 - `Published in qa <tag>` committed by path in `custom/`: here in the promotion clone, in its version commit.
 
 ## Mapping
@@ -35,9 +37,9 @@ keeps asking.
 | `bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>` | `bash tests/caw-work.sh open fix/<slug>`, from the root |
 | `bash scripts/aiwp-cmds.sh promote qa\|main <project>...` | `bash tests/caw-work.sh promote qa\|main --open`, then the publication `bash tests/caw-work.sh promote qa\|main <work> <sha>` (`--help` there) |
 | a pending way down (`attention: way down pending`) | `--open` refuses, naming it; `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
-| the repositories promoted, the plan's `proof` | the two projects of this repository, the product (`workspace/`, `install.sh`, tags `vX.Y.Z`) and the maintenance (the rest, tags `vmX.Y.Z`): the `proof:` lines `--open` prints say which changed |
-| the build and unit tests of qa | the command of the line `proof: run in the clone:` of `--open`, through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product\|maintenance --base origin/qa --i18n-pending`; both changed: no `--part`; only the documents the gate judges, `docs/`, `README.md`, the `README.md` of `maintainers/`, `i18n/`: `--part product --floor`, the gate's checks with no suite) |
-| the full suites of main | the commands of the line `proof: run in the clone:` of `--open`, each through `bash tests/caw-work.sh run <work> -- ...` (`bash tests/check.sh --part product --all --base <last vX.Y.Z>` and `bash tests/test-install.sh`; `--part maintenance --all --base <last vmX.Y.Z>`; both changed: no `--part`; only the documents the gate judges: `--part product --floor --all --base <last vmX.Y.Z>`) |
+| the repositories promoted, the plan's `proof` | the two projects of this repository, the product (`workspace/`, `install.sh`, tags `vX.Y.Z`) and the maintenance (the rest, tags `vmX.Y.Z`): the `proof:` lines `--open` prints say which changed; the plan is the same whatever changed |
+| the plan of the proof of qa | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base origin/qa --i18n-pending` (the deterministic validations of the difference, never a suite), through `bash tests/caw-work.sh run <work> -- ...` |
+| the plan of the proof of main | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base <last final tag of main>` (strict: no `--i18n-pending`, the translations up to date), through `bash tests/caw-work.sh run <work> -- ...`; then the document proof of the publication and the final review |
 | the document proof (`scripts/flow-docs.py`, `validate.sh --only markdown`) | `promote main <work> <sha>` runs both on the documents `main` gets, those of `workspace/` and of the root alike (the root `CHANGELOG.md`, `docs/`, `README.md`, `maintainers/`), before anything moves: `workspace/scripts/flow-docs.py check`, then `workspace/scripts/validate.sh --only markdown` on a copy of them under `workspace/tmp/`; a document `main` already holds is not judged again |
 | `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `done/`, and their rows in `maintainers/requests/README.md` |
 | the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
@@ -59,14 +61,14 @@ keeps asking.
    `version:` named, product first, separated by a space.
 2. The translations, once per cycle, in that clone: one `docs-writer` (claude-sonnet-5-5, effort `medium`) brings every
    pending translation up to date (the `pending:` lines of
-   `bash tests/caw-work.sh run <work> -- bash tests/check.sh --part product --floor --base origin/qa --i18n-pending`:
-   the gate's checks alone, no suite, so the suite runs once, at step 5).
+   `bash tests/caw-work.sh run <work> -- bash tests/check.sh --validations --base origin/qa --i18n-pending`, the
+   command of step 5).
 3. Each request of `maintainers/requests/qa/` with no `Published in qa` line gets `Published in qa <tags>` (BR-39).
 4. One commit of all of it: `chore(release): <tags>` (the clone stays on a detached HEAD; it pushes nothing).
-5. The proof of the difference (BR-3): the command of the line `proof: run in the clone:` (none: say so), word for
-   word through `bash tests/caw-work.sh run <work> -- <command>` on the version commit with nothing uncommitted, which
-   records its pass of HEAD (`proof: <command>: passed on <sha>, recorded for its publication`), and, when the
-   range changes the installer, a hook or `workspace/scripts/setup-claude.sh`, `/caw-test-install` from the clone.
+5. The proof of the difference: the command of the line `proof: run in the clone:`, the validations, word for word
+   through `bash tests/caw-work.sh run <work> -- <command>` on the version commit with nothing uncommitted, which
+   records its pass of HEAD (`proof: <command>: passed on <sha>, recorded for its publication`). No suite and no test
+   installation: the request that changed each area proved it (`/caw-test-install` only when the owner asks).
    A failure: nothing moved; `bash tests/caw-work.sh close <work> --discard`, then the product's "What a promotion
    finds". Passed: record `git -C <clone> rev-parse HEAD`.
 6. The publication: `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
@@ -74,7 +76,7 @@ keeps asking.
    naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then publish again). One atomic push of `developer` and `qa` to the
    version commit and its annotated tags, after the terms scan; `promotion done: <tags>` and the closing check. A
    refusal names what to settle; never move a branch or a tag by hand. Then `bash tests/caw-work.sh close <work>`.
-7. Summary as the product's step 8: the tags and their commit, the translations, the proof run (or none) against the
+7. Summary as the product's step 8: the tags and their commit, the translations, the validations run against the
    plan, the requests that got `Published in qa`.
 
 ### /caw-promote main
@@ -93,16 +95,15 @@ keeps asking.
    product version (`Product vX.Y.Z released: ...`); nothing to write by hand.
 4. One commit of all of it: `chore(release): <tags>`. It must be the only commit on the candidate: the publication
    refuses anything else.
-5. The plan of the proof (the product's step 5), from the `proof:` lines (BR-6 of git-flow part 2): the product's full
-   proof only when it changed since its last final `vX.Y.Z`, the maintenance's only when its own files changed since
-   its last final `vmX.Y.Z`; a root `CHANGELOG.md` that only records a product publication is a document, proven by
-   the document proof of step 7, and so are `maintainers/`, `i18n/`, `docs/` and `README.md`, which no suite of the
-   maintenance reads (the last three, and the `README.md` of `maintainers/`, alone: the gate's checks, no suite). Write what the promotion can break and the commands, then run each command of the
-   line `proof: run in the clone:` word for word through `bash tests/caw-work.sh run <work> -- ...` on the version
-   commit with nothing uncommitted (none: say so); run records the pass of each for that commit, and step 7 refuses
-   without it. Then, once per
-   production, the review fixtures
-   (`tests/review-fixtures/README.md`): for each path `bash <clone>/tests/review-fixtures.sh list` prints, one
+5. The plan of the proof (the product's step 5), from the `proof:` lines: the strict validations of what `main` gets,
+   `bash tests/check.sh --validations --base <last final tag of main>` (no `--i18n-pending`: a translation missing,
+   stale or orphan fails), never a suite or the test installation, whatever changed: each area was proven by the
+   request that changed it (`.claude/rules/process.md` step 5); the documents are judged by the document proof of
+   step 7. Write what the promotion can break, then run the command of the line `proof: run in the clone:` word for
+   word through `bash tests/caw-work.sh run <work> -- ...` on the version commit with nothing uncommitted; run records
+   its pass for that commit, and step 7 refuses without it. The full run (`bash tests/check.sh --all`), the test
+   installation (`/caw-test-install`) and the review fixtures are tools: only when the owner asks. The review
+   fixtures, when asked (`tests/review-fixtures/README.md`): for each path `bash <clone>/tests/review-fixtures.sh list` prints, one
    `reviewer` (claude-opus-5-5, effort `medium`, at most 4 at once) with the brief "Review the change described in
    `<clone>/<path>` as the merge review into `developer` (`.claude/rules/review.md`): its Request is what the owner
    asked, its Diff is the range (made up: judge it as written, the real files are context only). Read no other file
@@ -113,8 +114,9 @@ keeps asking.
    the fix.
 6. The final review (the product's step 4, `.claude/rules/review.md`, effort `high`) on `<last final tag>..HEAD` of the
    clone, against the requests of step 2. A BLOCKER: stop, the product's "What a promotion finds". The warnings,
-   with the failing fixtures, in the warnings board (`fix`: that route; `request`; `accept`), every one decided
-   before step 7. Record `git -C <clone> rev-parse HEAD`: anything written after the suite (a request of the board) means step 5's suite again, never the review.
+   with the failing fixtures when they ran, in the warnings board (`fix`: that route; `request`; `accept`), every one
+   decided before step 7. Record `git -C <clone> rev-parse HEAD`: anything written after step 5 (a request of the
+   board) means step 5's validations again, never the review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
    a `<sha>` other than HEAD and a command of the plan of step 5 with no pass of `<sha>` recorded (`no recorded
    passing proof`, naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then this step
@@ -130,9 +132,12 @@ keeps asking.
 8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`. `qa` and
    `developer` inside `main` move by a fast-forward; otherwise a way-down clone `.work/clones/<work>-to-<lower>/` with
    `main` merged. `conflict: <files>`: adapt them there (the dated sections below the `Unreleased` one of
-   `developer`; `workspace/VERSION` never lowered), `git add`, `git commit`; clean or adapted: the suite there
-   (`bash tests/caw-work.sh run <work>-to-<lower> -- bash tests/check.sh --base origin/<lower> --i18n-pending`), then
-   `bash tests/caw-work.sh down <work>` again, until `cycle closed` and `closing check: passed`. A protected `qa`:
+   `developer`; `workspace/VERSION` never lowered), `git add`, `git commit`. No suite runs in a way down: a clean merge
+   carries commits already proven, and `down <work>` again publishes it with no proof; an adapted one is refused
+   (`no recorded passing proof`) with the plan of what the adaptation touches (`proof: run in the clone:`, the
+   validations and the proofs of the areas of `tests/proofs.json` of the files it adapted): run each command it names,
+   word for word, through `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, then `down <work>` again; until
+   `cycle closed` and `closing check: passed`. A protected `qa`:
    the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it, `down <work>` again
    deletes that branch and goes on. Then
    `bash tests/caw-work.sh close` each work.
