@@ -1,6 +1,6 @@
 ---
 name: caw-request
-description: "Run the request written in a Markdown file as if the owner had typed it: a bare file name is looked up in maintainers/requests/, then maintainers/requests/doing/ (a request in progress: resume or start over), then .work/requests/, then .work/; a path reads only that file; no argument reads .work/request.md. Use only when the owner asks."
+description: "Run the request written in a Markdown file as if the owner had typed it: a bare file name is looked up in maintainers/requests/, then maintainers/requests/doing/ (a request in progress: resume or start over), then .work/requests/, then .work/notes/; a path reads only that file; no argument reads .work/request.md. Use only when the owner asks."
 argument-hint: "[file name | path]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -27,10 +27,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 | Product | Here |
 | --- | --- |
-| `custom/requests/<name>` | `maintainers/requests/<name>`, then `maintainers/requests/doing/<name>`, then `.work/requests/<name>`, then `.work/<name>` |
+| `custom/requests/<name>` | `maintainers/requests/<name>`, then `maintainers/requests/doing/<name>`, then `.work/requests/<name>`, then `.work/notes/<name>` |
 | `custom/requests/doing/` | `maintainers/requests/doing/`, its README row with the Status `doing` |
 | `custom/requests/qa/<project>/`, `done/<project>/` | `maintainers/requests/qa/`, `maintainers/requests/done/` |
-| `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/work/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
+| `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
 | `open ... --request <name>`, `--resume` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, then `bash tests/caw-work.sh open <type>/<slug> --request <name>` (`--resume` the same) |
 | `bash scripts/aiwp-cmds.sh status`: `request=`, `uncommitted=`, `not-pushed=`, `stale:` | `bash tests/caw-work.sh status`: the same lines |
 | `bash scripts/aiwp-cmds.sh close <work> --discard [--start-over]` | `bash tests/caw-work.sh close <work> --discard [--start-over]` |
@@ -45,7 +45,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 ## CAW rules
 
 - Arguments, from the repository root: none → `.work/request.md`; a name with no `/` → the first that exists of
-  `maintainers/requests/<name>`, `maintainers/requests/doing/<name>`, `.work/requests/<name>`, `.work/<name>`, exactly
+  `maintainers/requests/<name>`, `maintainers/requests/doing/<name>`, `.work/requests/<name>`, `.work/notes/<name>`, exactly
   as given (never add `.md`, complete a prefix or pick a similar name; never `maintainers/requests/qa/` or `done/`,
   which are not run again); a path → only that file, relative to the root or absolute. Not found: list every exact path
   tried and stop.
@@ -68,7 +68,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   its README row to `doing` in one commit pushed to `developer`, only within its checks; `.claude/rules/git.md`
   "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch holds the move. `start`
   refused: report its reasons and stop; never move the file, commit at the root or push by hand. A request of
-  `.work/requests/`, `.work/`, `.work/request.md`, a path elsewhere or a request typed in the conversation: no `start`,
+  `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or a request typed in the conversation: no `start`,
   no `--request`. A question or read-only work moves nothing.
 - Then the file moves only by `/caw-merge` (to `qa/`, with its Execution block, and its README row to "QA") or back to
   pending by `bash tests/caw-work.sh close <work> --discard` (the reverse commit). A stage that stops writes its
@@ -82,7 +82,7 @@ Read that file in full and follow it as the procedure, with the sections below o
   `--request` and go on: they reach the closing board, and `/caw-merge` writes the request into `qa/` from that file.
 - Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
   `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
-  stage's effort. The effort ladder's counter is `.work/work/<work>/attempts.json` of the root, kept by
+  stage's effort. The effort ladder's counter is `.work/clones/<work>/attempts.json` of the root, kept by
   `python3 -I -B workspace/scripts/attempts.py --root <repository root> <command> ...` (its `--help`).
 - End with the report of `.claude/rules/process.md` step 6.
 
@@ -91,7 +91,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 The name resolved in `maintainers/requests/doing/`: it was started and not finished, and its work may still be running
 in another session. Before any change, say so, with what is known of that work:
 
-- The work folder and its branch: the `.work/work/<work>  request=maintainers/requests/doing/<name>` line of
+- The work folder and its branch: the `.work/clones/<work>  request=maintainers/requests/doing/<name>` line of
   `bash tests/caw-work.sh status`, and the `branch=` of its clone. No work records it (a `stale:` line): the branch
   named in the body of its start commit
   (`git log -1 --format=%B --grep "^chore(requests): start <name>$" origin/developer`), else ask the owner which

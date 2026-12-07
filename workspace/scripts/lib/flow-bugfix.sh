@@ -5,10 +5,10 @@
 # tree_with, push_refs, LOCKS, TESTS, SCRATCH); the versions and texts come from scripts/flow-bugfix.py, the tags from
 # scripts/lib/flow-tag.sh, the person's order from scripts/lib/flow-order.sh.
 #
-# A fix is the clones of one work (.work/work/<work>/), each on the same fix-qa/<slug> or fix-main/<slug> branch: one
-# unit, published in dependency order. Its record, .work/work/merges/.fixes/<work> ("<projects/path><TAB><branch><TAB>
+# A fix is the clones of one work (.work/clones/<work>/), each on the same fix-qa/<slug> or fix-main/<slug> branch: one
+# unit, published in dependency order. Its record, .work/merges/.fixes/<work> ("<projects/path><TAB><branch><TAB>
 # <qa|main>" per repo, in order), outlives the clones; each step is a line of the log of its branch
-# (.work/work/merges/<repo>/<branch>.log): version (tag, label, sha, base), tested, published (tag, sha, destination,
+# (.work/merges/<repo>/<branch>.log): version (tag, label, sha, base), tested, published (tag, sha, destination,
 # before), recorded and deleted, so a run that stopped goes on and nothing is made twice.
 
 FIX_WORK=""
@@ -39,7 +39,7 @@ publish <work>
       Inside a Claude Code session only under the person's /bugfix qa or /bugfix main (the UserPromptSubmit hook,
       scripts/session-title.py, appends "order" to .history/merge-orders/bugfix/<session id>), the environment of
       the branch; a /merge or a /promote is no such order. Outside Claude Code it runs as below. Then:
-      1. The lock of each repo (.work/work/merges/<repo>/, scripts/lib/flow-lock.sh) and the fetch of its branches and
+      1. The lock of each repo (.work/merges/<repo>/, scripts/lib/flow-lock.sh) and the fetch of its branches and
          tags. Per repo: the gate's phase 1 passed on the clone's HEAD, which is on the remote fix branch; the
          destination (qa or main) did not move since; the merge lock again (only the fix's own commits: a branch
          carrying a commit of developer is refused); no way down of an earlier fix pending (a fix ends only when its
@@ -48,7 +48,7 @@ publish <work>
          checkout: its CHANGELOG.md with Unreleased released as the candidate (qa: the cycle in QA renamed in place to
          rc.N+1; the previous homologation of that version no longer holds) or as the patch [X.Y.Z] (main). Never a
          major; a version a tag already uses stops (the human decides). Then the build and unit tests of that commit
-         (--test <repo>=<command>, in .work/flow/<repo>/) or --untested <repo>; every repo before any push.
+         (--test <repo>=<command>, in .work/release-tests/<repo>/) or --untested <repo>; every repo before any push.
       3. Per repo, dependencies first: the tag checked (on another commit: refused, nothing moved), then one atomic
          push of the destination (a fast-forward) and the annotated tag; a remote that refuses moves nothing and tags
          nothing, and one with no atomic push is an impediment said to the human, nothing pushed. A protected
@@ -62,7 +62,7 @@ publish <work>
 down <work>
       Under the same /bugfix. Per repo, the next step of the way down of its fix (main -> qa, then qa -> developer;
       qa -> developer for a qa fix), from the state of the remote: a step is done when the branch below holds the
-      commit it carries. For the first step not done: the clone .work/work/<work>-to-<lower>/<clone> on the way-down
+      commit it carries. For the first step not done: the clone .work/clones/<work>-to-<lower>/<clone> on the way-down
       branch fix-<upper>-<sha>/<slug> (created only here, from the tip of the branch below), where <sha> is the commit
       it carries (the published version; for qa -> developer of a production fix, the commit the step main -> qa put
       on qa); then the merge of that commit into it (a fast-forward when the branch below is behind it), its
@@ -111,7 +111,7 @@ fix_add() {
   fi
 }
 
-# Reads the fix of a work: its record (once published) and its clones (.work/work/<work>/*/). Each clone must be on a
+# Reads the fix of a work: its record (once published) and its clones (.work/clones/<work>/*/). Each clone must be on a
 # fix-qa/ or fix-main/ branch, all on the same one; a repo outside projects/ is refused.
 fix_read() {
   local work="$1" record clone branch kind src path target
@@ -121,13 +121,13 @@ fix_read() {
   FIX_PATHS=()
   FIX_CLONES=()
   [[ "$work" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$ ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
-  record="$root/.work/work/merges/.fixes/$work"
+  record="$root/.work/merges/.fixes/$work"
   if [ -f "$record" ]; then
     while IFS=$'\t' read -r path branch target; do
       [ -n "$path" ] && fix_add "$path" "$branch" "$target" ""
     done <"$record"
   fi
-  for clone in "$root/.work/work/$work"/*/; do
+  for clone in "$root/.work/clones/$work"/*/; do
     clone="${clone%/}"
     [ -e "$clone/.git" ] || continue
     branch="$(git -C "$clone" config --get aiwp.branch 2>/dev/null)" || continue
@@ -135,23 +135,23 @@ fix_read() {
     case "$kind" in
       fix-qa) target=qa ;;
       fix-main) target=main ;;
-      *) die 1 ".work/work/$work/${clone##*/} is on $branch, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /bugfix publishes only those" ;;
+      *) die 1 ".work/clones/$work/${clone##*/} is on $branch, not on a fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /bugfix publishes only those" ;;
     esac
     src="$(git -C "$clone" config --get aiwp.source)"
     case "$src/" in
       "$root/projects/"*) path="${src#"$root"/}" ;;
-      *) die 1 ".work/work/$work/${clone##*/} is a clone of ${src##*/}, outside projects/: /bugfix fixes repos of projects/ only" ;;
+      *) die 1 ".work/clones/$work/${clone##*/} is a clone of ${src##*/}, outside projects/: /bugfix fixes repos of projects/ only" ;;
     esac
     fix_add "$path" "$branch" "$target" "$clone"
   done
   [ "${#FIX_PATHS[@]}" -gt 0 ] ||
-    die 1 "no fix in .work/work/$work: open its clones first (bash scripts/aiwp-cmds.sh open $work <repo>... --branch fix-qa/<slug> or fix-main/<slug>)"
+    die 1 "no fix in .work/clones/$work: open its clones first (bash scripts/aiwp-cmds.sh open $work <repo>... --branch fix-qa/<slug> or fix-main/<slug>)"
 }
 
 # Puts the repos of the fix in publication order (flow-bugfix.py order: dependencies first) and writes its record
 # once.
 fix_order() {
-  local lines path paths=() clones=() i record="$root/.work/work/merges/.fixes/$FIX_WORK"
+  local lines path paths=() clones=() i record="$root/.work/merges/.fixes/$FIX_WORK"
   lines="$(flow_py flow-bugfix.py order --root "$root" "${FIX_PATHS[@]}")" || exit 1
   while IFS= read -r path; do
     [ -n "$path" ] || continue
@@ -201,8 +201,8 @@ fix_state() {
   fi
   [ -n "$clone" ] || die 1 "$path: the fix is not published and its clone is gone: open it again (bash scripts/aiwp-cmds.sh open $FIX_WORK ${path#projects/} --branch $FIX_BRANCH --resume) and run the gate"
   name="${clone##*/}"
-  record="$root/.work/work/$FIX_WORK/.gate-$name"
-  [ -f "$record" ] || die 1 "$path: the gate's phase 1 did not pass for .work/work/$FIX_WORK/$name: bash scripts/aiwp-cmds.sh gate $FIX_WORK/$name --test \"<its tests>\" first"
+  record="$root/.work/clones/$FIX_WORK/.gate-$name"
+  [ -f "$record" ] || die 1 "$path: the gate's phase 1 did not pass for .work/clones/$FIX_WORK/$name: bash scripts/aiwp-cmds.sh gate $FIX_WORK/$name --test \"<its tests>\" first"
   read -r sha base_then _ <"$record"
   v="$(log_value version sha "base=$sha")"
   tag="$(log_value version tag "base=$sha")"
@@ -226,7 +226,7 @@ fix_state() {
     return 0
   fi
   [ "$state" = pending ] ||
-    die 1 "$path: $FIX_TARGET moved after the gate's phase 1 (it is not at ${base_then:0:12} any more): run the gate again on .work/work/$FIX_WORK/$name; nothing changed"
+    die 1 "$path: $FIX_TARGET moved after the gate's phase 1 (it is not at ${base_then:0:12} any more): run the gate again on .work/clones/$FIX_WORK/$name; nothing changed"
   [ "$(git -C "$clone" rev-parse HEAD)" = "$sha" ] && [ -z "$(git -C "$clone" status --porcelain --untracked-files=no)" ] ||
     die 1 "$path: the clone moved or changed after the gate's phase 1: run the gate again; nothing changed"
   if flow_has_remote "$src"; then
@@ -310,9 +310,9 @@ fix_leave_branch() {
     flow_log recorded "done" "branch=$FIX_BRANCH tip=$v destination=$FIX_TARGET before=$base_then"; then
     flow_delete_work_branch "$src" "$FIX_BRANCH" "$FIX_TARGET" "$v"
   else
-    echo "attention: the shas of the fix could not be recorded under .work/work/merges/: $FIX_BRANCH stays on the remote"
+    echo "attention: the shas of the fix could not be recorded under .work/merges/: $FIX_BRANCH stays on the remote"
   fi
-  [ -z "$clone" ] || rm -f "$root/.work/work/$FIX_WORK/.gate-${clone##*/}"
+  [ -z "$clone" ] || rm -f "$root/.work/clones/$FIX_WORK/.gate-${clone##*/}"
 }
 
 # bugfix plan <work>: read only, after a fetch.
@@ -332,7 +332,7 @@ cmd_bugfix_plan() {
       down_plan "$path" "$src" "$v"
       continue
     fi
-    state="$root/.work/work/$FIX_WORK/.gate-${FIX_CLONES[i]##*/}"
+    state="$root/.work/clones/$FIX_WORK/.gate-${FIX_CLONES[i]##*/}"
     if [ -z "${FIX_CLONES[i]}" ] || [ ! -f "$state" ]; then
       echo "$path: to publish on $FIX_TARGET after the gate's phase 1 (not passed yet)"
       continue

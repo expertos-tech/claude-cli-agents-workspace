@@ -44,7 +44,7 @@ Examples:
   python3 -I scripts/flow-docs.py check --repo projects/acme/billing-api --from v1.0.0 --to v1.1.0-rc.2
   python3 -I scripts/flow-docs.py list --repo projects/acme/billing-api --from v1.0.0 --to v1.1.0-rc.2
   python3 -I scripts/flow-docs.py standard --repo projects/acme/billing-api --from v1.0.0 --to v1.1.0-rc.2 \\
-      --at .work/flow/billing-api --output .work/flow/markdown.out
+      --at .work/release-tests/billing-api --output .work/release-tests/markdown.out
 """
 
 import importlib.util

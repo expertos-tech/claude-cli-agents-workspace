@@ -4,7 +4,7 @@
 # scripts/aiwp-gate.sh, and by any flow script that writes a base: one operation at a time per repository, each with
 # its log, which the resumption of an unfinished operation reads.
 #
-# The folder of a repository: .work/work/merges/<repo>/ of the workspace, <repo> its path under projects/ with each /
+# The folder of a repository: .work/merges/<repo>/ of the workspace, <repo> its path under projects/ with each /
 # written -- (billing/billing-api -> billing--billing-api), or the folder name of a repository outside projects/
 # (custom). The lock is the folder .lock/ there, made by mkdir (one holder at a time, on every system), with a file
 # owner: "pid=<pid> session=<id or -> operation=<what> branch=<branch> since=<UTC time>". A second operation on the
@@ -20,7 +20,7 @@
 FLOW_LOCK=""
 FLOW_LOG=""
 
-# Prints the key of a repository (a physical path) under .work/work/merges/ of the workspace root: its path under
+# Prints the key of a repository (a physical path) under .work/merges/ of the workspace root: its path under
 # projects/ with each / written --, else its folder name.
 flow_repo_key() {
   local root="$1" src="$2" rel
@@ -35,7 +35,7 @@ flow_repo_key() {
 # cannot be made.
 flow_log_open() {
   local root="$1" src="$2" branch="$3" dir
-  dir="$root/.work/work/merges/$(flow_repo_key "$root" "$src")"
+  dir="$root/.work/merges/$(flow_repo_key "$root" "$src")"
   mkdir -p "$dir" 2>/dev/null || return 1
   FLOW_LOG="$dir/${branch//\//_}.log"
 }
@@ -79,7 +79,7 @@ flow_take_over() {
 # is taken over, with an attention: line. The caller frees it with flow_unlock (a trap on EXIT).
 flow_lock() {
   local root="$1" src="$2" operation="$3" branch="$4" dir owner pid
-  dir="$root/.work/work/merges/$(flow_repo_key "$root" "$src")"
+  dir="$root/.work/merges/$(flow_repo_key "$root" "$src")"
   mkdir -p "$dir" 2>/dev/null || { echo "refused: could not create ${dir#"$root"/} for the lock of the repository" >&2; return 1; }
   if ! mkdir "$dir/.lock" 2>/dev/null; then
     owner="$(cat "$dir/.lock/owner" 2>/dev/null || true)"

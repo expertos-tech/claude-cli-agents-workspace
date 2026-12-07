@@ -3,7 +3,8 @@
 The scenarios with a real git (skipped where git is missing, as in the coverage image) prove the move end to end: a
 clone with an absolute core.hooksPath and a commit never pushed, a worktree of a repository of projects/ with an
 uncommitted change, a worktree of a moved clone, a locked worktree, request.md, a target that exists, a rerun,
---dry-run, and tmp/ deleted after the move with nothing lost (AC-4 of the request work-folder); a deploy checkout kept
+--dry-run, tmp/ deleted after the move with nothing lost (AC-4 of the request work-folder), tmp/work/merges/ into
+.work/merges/ and never .work/clones/merges/, and the root's own map with its notes; a deploy checkout kept
 by a running stack, a running playground and a promotion's worktree, moved with their attention: lines. The tests with
 a fake git cover what a real one rarely does: a refusal, a failure, a missing hooks folder. The names are invented
 (billing-api).
@@ -116,7 +117,7 @@ class RealGitTest(Base):
 
     def assert_intact(self):
         """The clone, its hooks, its commit and the worktree with its change, at their new place."""
-        clone = self.path(f'.work/work/{WORK}/billing-api')
+        clone = self.path(f'.work/clones/{WORK}/billing-api')
         self.assertEqual(git('-C', clone, 'rev-parse', 'HEAD').strip(), self.unpushed)
         hooks = git('config', '--file', os.path.join(clone, '.git', 'config'), 'core.hooksPath').strip()
         self.assertEqual(hooks, os.path.join(clone, '.git', 'hooks'))
@@ -127,23 +128,23 @@ class RealGitTest(Base):
         self.assertIn(' M total.txt', status)
         self.assertIn('?? notes.txt', status)
         self.assertEqual(Path(self.path('.work/request.md')).read_text(), '# Totals\n')
-        self.assertTrue(Path(self.path(f'.work/work/{WORK}/.request')).is_file())
+        self.assertTrue(Path(self.path(f'.work/clones/{WORK}/.request')).is_file())
 
     def test_move_keeps_everything(self):
         """The clone, the worktree and request.md move; the hooks path follows; the worktree is moved by git."""
         code, out = self.move()
         self.assertEqual(code, 0, out)
-        self.assertIn(f'moved: tmp/work/{WORK} -> .work/work/{WORK}', out)
+        self.assertIn(f'moved: tmp/work/{WORK} -> .work/clones/{WORK}', out)
         self.assertIn('moved: tmp/worktrees/billing-api/feat-x -> .work/worktrees/billing-api/feat-x', out)
         self.assertIn('moved: tmp/request.md -> .work/request.md', out)
-        self.assertIn(f'fixed: .work/work/{WORK}/billing-api: core.hookspath -> .work/work/{WORK}/billing-api', out)
-        self.assertIn(f'check: .work/work/{WORK}/billing-api: ok (clone, branch feat/totals, hooks', out)
+        self.assertIn(f'fixed: .work/clones/{WORK}/billing-api: core.hookspath -> .work/clones/{WORK}/billing-api', out)
+        self.assertIn(f'check: .work/clones/{WORK}/billing-api: ok (clone, branch feat/totals, hooks', out)
         self.assertIn('check: .work/worktrees/billing-api/feat-x: ok (worktree, branch feat/x)', out)
         self.assertNotIn('attention', out)
         self.assert_intact()
         # A commit in the moved clone runs its hooks from the new place.
-        clone = self.path(f'.work/work/{WORK}/billing-api')
-        self.write(f'.work/work/{WORK}/billing-api/total.txt', '3\n')
+        clone = self.path(f'.work/clones/{WORK}/billing-api')
+        self.write(f'.work/clones/{WORK}/billing-api/total.txt', '3\n')
         git('-C', clone, 'commit', '-q', '-am', 'after the move')
         ran = Path(clone, '.git', 'hook-ran').read_text().strip()
         self.assertEqual(ran, git('-C', clone, 'rev-parse', 'HEAD').strip())
@@ -167,7 +168,7 @@ class RealGitTest(Base):
         """--dry-run prints the plan and the repositories, moves nothing."""
         code, out = self.move('--dry-run')
         self.assertEqual(code, 0, out)
-        self.assertIn(f'would move: tmp/work/{WORK} -> .work/work/{WORK}', out)
+        self.assertIn(f'would move: tmp/work/{WORK} -> .work/clones/{WORK}', out)
         self.assertIn('(git worktree move)', out)
         self.assertIn(f'found: clone tmp/work/{WORK}/billing-api', out)
         self.assertIn('found: worktree tmp/worktrees/billing-api/feat-x of projects/billing-api', out)
@@ -182,7 +183,7 @@ class RealGitTest(Base):
         self.assertIn('refused: tmp/request.md: .work/request.md exists; left in place, nothing lost', out)
         self.assertEqual(Path(self.path('tmp/request.md')).read_text(), '# Totals\n')
         self.assertEqual(Path(self.path('.work/request.md')).read_text(), '# Newer\n')
-        self.assertTrue(os.path.isdir(self.path(f'.work/work/{WORK}/billing-api')))
+        self.assertTrue(os.path.isdir(self.path(f'.work/clones/{WORK}/billing-api')))
         # The rerun refuses it again, and moves nothing else.
         code, out = self.move()
         self.assertEqual((code, out.count('refused:')), (1, 1), out)
@@ -192,11 +193,11 @@ class RealGitTest(Base):
         linked = self.path('tmp/worktrees/billing-api-spike')
         git('-C', self.clone, 'worktree', 'add', '-q', '-b', 'spike', linked)
         self.write('tmp/worktrees/billing-api-spike/spike.txt', 'spike\n')
-        code, out = self.move('--path', 'work', '--path', 'worktrees')
+        code, out = self.move('--path', 'work=clones', '--path', 'worktrees')
         self.assertEqual(code, 0, out)
-        clone, new = self.path(f'.work/work/{WORK}/billing-api'), self.path('.work/worktrees/billing-api-spike')
+        clone, new = self.path(f'.work/clones/{WORK}/billing-api'), self.path('.work/worktrees/billing-api-spike')
         self.assertIn(
-            f'repaired: the worktrees of .work/work/{WORK}/billing-api: .work/worktrees/billing-api-spike', out
+            f'repaired: the worktrees of .work/clones/{WORK}/billing-api: .work/worktrees/billing-api-spike', out
         )
         self.assertIn(new, self.listed(clone))
         self.assertIn('?? spike.txt', git('-C', new, 'status', '--porcelain'))
@@ -208,13 +209,13 @@ class RealGitTest(Base):
         outer = self.path('elsewhere/agent')
         git('-C', self.clone, 'worktree', 'add', '-q', '--detach', inner)
         git('-C', self.clone, 'worktree', 'add', '-q', '-b', 'outer', outer)
-        code, out = self.move('--path', 'work')
+        code, out = self.move('--path', 'work=clones')
         self.assertEqual(code, 0, out)
-        clone = self.path(f'.work/work/{WORK}/billing-api')
+        clone = self.path(f'.work/clones/{WORK}/billing-api')
         self.assertTrue({os.path.join(clone, '.claude', 'worktrees', 'agent'), outer} <= self.listed(clone))
         self.assertEqual(git('-C', outer, 'branch', '--show-current').strip(), 'outer')
         self.assertIn('check: elsewhere/agent: ok (worktree, branch outer)', out)
-        self.assertIn(f'check: .work/work/{WORK}/billing-api/.claude/worktrees/agent: ok (worktree, detached)', out)
+        self.assertIn(f'check: .work/clones/{WORK}/billing-api/.claude/worktrees/agent: ok (worktree, detached)', out)
 
     def test_locked_worktree_is_renamed_and_repaired(self):
         """git worktree move refuses a locked worktree: it is renamed and repaired, still listed, still locked."""
@@ -229,10 +230,10 @@ class RealGitTest(Base):
         """A clone made with --shared from another moved clone: its alternates follow, its history stays readable."""
         shared = self.path(f'tmp/work/{WORK}/billing-api-copy')
         git('clone', '-q', '--shared', self.clone, shared)
-        code, out = self.move('--path', 'work')
+        code, out = self.move('--path', 'work=clones')
         self.assertEqual(code, 0, out)
-        self.assertIn(f'fixed: .work/work/{WORK}/billing-api-copy: objects/info/alternates', out)
-        copy = self.path(f'.work/work/{WORK}/billing-api-copy')
+        self.assertIn(f'fixed: .work/clones/{WORK}/billing-api-copy: objects/info/alternates', out)
+        copy = self.path(f'.work/clones/{WORK}/billing-api-copy')
         self.assertEqual(git('-C', copy, 'rev-parse', 'HEAD').strip(), self.unpushed)
         shutil.rmtree(self.path('tmp'))
         git('-C', copy, 'fsck', '--connectivity-only', '--no-progress')
@@ -250,13 +251,76 @@ class RealGitTest(Base):
         self.assertTrue(os.path.isdir(self.path('tmp/dir.md')))
         self.assertTrue(os.path.isdir(self.clone))
 
+    def merges(self):
+        """The lock and log of a merge and the record of a fix, under tmp/work/merges/ as the flow keeps them."""
+        self.write('tmp/work/merges/billing-api/.lock', 'pid 1\n')
+        self.write('tmp/work/merges/billing-api/feat_totals.log', 'phase1\tdone\n')
+        self.write(f'tmp/work/merges/.fixes/{WORK}', 'projects/billing-api\tfix-main/totals\tmain\n')
+
+    def assert_merges_moved(self):
+        """The locks and logs are in .work/merges/, never in .work/clones/merges/."""
+        self.assertEqual(Path(self.path('.work/merges/billing-api/feat_totals.log')).read_text(), 'phase1\tdone\n')
+        self.assertTrue(os.path.isfile(self.path('.work/merges/billing-api/.lock')))
+        self.assertTrue(os.path.isfile(self.path(f'.work/merges/.fixes/{WORK}')))
+        self.assertFalse(os.path.lexists(self.path('.work/clones/merges')))
+
+    def test_default_map_puts_merges_out_of_the_clones(self):
+        """The product's map: tmp/work/merges/ goes to .work/merges/, the other entries of tmp/work/ to
+        .work/clones/."""
+        self.merges()
+        code, out = self.move('--dry-run')
+        self.assertEqual(code, 0, out)
+        self.assertIn('would move: tmp/work/merges/billing-api -> .work/merges/billing-api', out)
+        self.assertNotIn('.work/clones/merges', out)
+        code, out = self.move()
+        self.assertEqual(code, 0, out)
+        self.assertIn('moved: tmp/work/merges/.fixes -> .work/merges/.fixes', out)
+        self.assertNotIn('.work/clones/merges', out)
+        self.assert_merges_moved()
+        self.assert_intact()
+        self.assertEqual(self.move(), (0, ''))
+
+    ROOT_MAP = ('--path', 'work/merges=merges', '--path', 'work=clones', '--path', 'request.md', '--path', 'requests',
+                '--path', 'analyses', '--path', 'pending-requests', '--path', '*.md=notes')  # fmt: skip
+
+    def assert_root_map(self, *args):
+        """The root's temporary wrapper: the merges, the clones, request.md, the loose requests, the analyses, the
+        pending requests and the loose notes into .work/notes/; request.md, named, is never taken by '*.md'; a rerun
+        is quiet; tmp/ can go after."""
+        self.merges()
+        self.write('tmp/handoff.md', '# Handoff\n')
+        self.write('tmp/requests/2026-12-06-loose.md', '# Loose\n')
+        self.write('tmp/analyses/usage.md', '# Usage\n')
+        self.write('tmp/pending-requests/next.md', '# Next\n')
+        code, out = self.move(*args)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('attention', out)
+        self.assert_merges_moved()
+        self.assertEqual(Path(self.path('.work/request.md')).read_text(), '# Totals\n')
+        self.assertFalse(os.path.lexists(self.path('.work/notes/request.md')))
+        self.assertEqual(Path(self.path('.work/notes/handoff.md')).read_text(), '# Handoff\n')
+        for rel in ('requests/2026-12-06-loose.md', 'analyses/usage.md', 'pending-requests/next.md'):
+            self.assertTrue(os.path.isfile(self.path(f'.work/{rel}')), rel)
+        self.assertEqual(self.move(*args), (0, ''))
+        shutil.rmtree(self.path('tmp'))
+        clone = self.path(f'.work/clones/{WORK}/billing-api')
+        self.assertEqual(git('-C', clone, 'rev-parse', 'HEAD').strip(), self.unpushed)
+
+    def test_the_root_map(self):
+        """The root's list as the wrapper gives it."""
+        self.assert_root_map(*self.ROOT_MAP)
+
+    def test_the_root_map_with_work_before_its_merges(self):
+        """work given before work/merges: the merges still go to .work/merges/, never into .work/clones/."""
+        self.assert_root_map(*self.ROOT_MAP[2:4], *self.ROOT_MAP[:2], *self.ROOT_MAP[4:])
+
     def test_bare_repository_kept_by_custom_repos(self):
         """custom-repos/undone/<item>.git, a bare-like git folder, moves whole and is checked."""
         kept = self.path('tmp/custom-repos/undone/20261206-101500-pocs-acme.git')
         git('clone', '-q', '--bare', self.project, kept)
-        code, out = self.move('--path', 'custom-repos/undone')
+        code, out = self.move('--path', 'custom-repos/undone=undone-repos')
         self.assertEqual(code, 0, out)
-        self.assertIn('check: .work/custom-repos/undone/20261206-101500-pocs-acme.git: ok (bare, branch main)', out)
+        self.assertIn('check: .work/undone-repos/20261206-101500-pocs-acme.git: ok (bare, branch main)', out)
 
     def running_group(self):
         """A process group that runs until the test ends; returns its pid (the group's leader)."""
@@ -290,9 +354,9 @@ class RealGitTest(Base):
             'moved: tmp/deploy/billing-api-main.binds.compose.yaml -> .work/deploy/billing-api-main.binds.compose.yaml',
             out,
         )
-        self.assertIn(f'moved: tmp/playground/{WORK} -> .work/playground/{WORK}', out)
-        self.assertIn('moved: tmp/flow/billing-api -> .work/flow/billing-api', out)
-        self.assertIn('check: .work/flow/billing-api: ok (worktree, detached)', out)
+        self.assertIn(f'moved: tmp/playground/{WORK} -> .work/playgrounds/{WORK}', out)
+        self.assertIn('moved: tmp/flow/billing-api -> .work/release-tests/billing-api', out)
+        self.assertIn('check: .work/release-tests/billing-api: ok (worktree, detached)', out)
         self.assertIn(
             'attention: .work/deploy/billing-api-main: the checkout of main a running final stack may bind, moved from '
             'tmp/deploy/billing-api-main while in use, what runs still names the old path: redeploy it with '
@@ -300,7 +364,7 @@ class RealGitTest(Base):
             out,
         )
         self.assertIn(
-            f'attention: .work/playground/{WORK}/shop: a playground that runs, moved from tmp/playground/{WORK}/shop '
+            f'attention: .work/playgrounds/{WORK}/shop: a playground that runs, moved from tmp/playground/{WORK}/shop '
             'while in use, what runs still names the old path: close it and start it again (bash '
             f'scripts/aiwp-cmds.sh playground --stop {WORK}/shop, then bash scripts/aiwp-cmds.sh playground '
             f'{WORK}/shop)',
@@ -309,25 +373,25 @@ class RealGitTest(Base):
         self.assertEqual(out.count('attention:'), 2, out)
         shutil.rmtree(self.path('tmp'))
         git('-C', self.project, 'worktree', 'prune')
-        self.assertIn(self.path('.work/flow/billing-api'), self.listed(self.project))
-        self.assertEqual(Path(self.path(f'.work/playground/{WORK}/shop/data/db.txt')).read_text(), 'rows\n')
-        self.assertTrue(os.path.isfile(self.path('.work/playground/final/site/playground.json')))
+        self.assertIn(self.path('.work/release-tests/billing-api'), self.listed(self.project))
+        self.assertEqual(Path(self.path(f'.work/playgrounds/{WORK}/shop/data/db.txt')).read_text(), 'rows\n')
+        self.assertTrue(os.path.isfile(self.path('.work/playgrounds/final/site/playground.json')))
         self.assertTrue(os.path.isdir(self.path('.work/deploy/old-main/.git')))
 
     def test_dry_run_names_what_is_in_use(self):
         """--dry-run names the stack and the playground in use as it would move them, and moves nothing."""
         self.stack_playground_and_flow()
-        code, out = self.move('--dry-run', '--path', 'deploy', '--path', 'playground')
+        code, out = self.move('--dry-run', '--path', 'deploy', '--path', 'playground=playgrounds')
         self.assertEqual(code, 0, out)
         self.assertIn('attention: .work/deploy/billing-api-main: the checkout of main a running final stack may '
                       'bind, would move from tmp/deploy/billing-api-main while in use', out)  # fmt: skip
-        self.assertIn(f'attention: .work/playground/{WORK}/shop: a playground that runs, would move', out)
+        self.assertIn(f'attention: .work/playgrounds/{WORK}/shop: a playground that runs, would move', out)
         self.assertFalse(os.path.exists(self.path('.work')))
         # A target that exists is refused, not announced as a move.
-        self.write(f'.work/playground/{WORK}/shop/playground.json', '{}')
-        code, out = self.move('--dry-run', '--path', 'playground')
+        self.write(f'.work/playgrounds/{WORK}/shop/playground.json', '{}')
+        code, out = self.move('--dry-run', '--path', 'playground=playgrounds')
         self.assertEqual(code, 1, out)
-        self.assertNotIn('attention: .work/playground', out)
+        self.assertNotIn('attention: .work/playgrounds', out)
 
 
 class FakeGit:
@@ -365,10 +429,36 @@ class FakeGitTest(Base):
         self.write(f'{rel}/.git', f'gitdir: {admin}\n')
         return self.path(rel)
 
+    def test_map_with_no_repository(self):
+        """The map on plain folders, no git needed: work/merges and work in either order, a nested path inside a
+        nested one, request.md named and never taken by a wildcard, two wildcards on one file (the first wins), the
+        dry run of the same."""
+        for rel in ('work/merges/billing-api/.lock', 'work/merges/.fixes/w', 'work/w/x.txt', 'work/w/deep/y.txt',
+                    'request.md', 'notes.md', 'handoff.md'):  # fmt: skip
+            self.write(f'tmp/{rel}')
+        args = ['--path', 'work=clones', '--path', 'work/w/deep=deep', '--path', 'work/merges=merges',
+                '--path', '*.md=notes', '--path', 'request.md', '--path', 'n*.md=other']  # fmt: skip
+        code, out = self.move('--dry-run', *args, runner=FakeGit())
+        self.assertEqual(code, 0, out)
+        self.assertIn('would move: tmp/work/merges/billing-api -> .work/merges/billing-api', out)
+        self.assertIn('would move: tmp/work/w/deep/y.txt -> .work/deep/y.txt', out)
+        self.assertNotIn('clones/merges', out)
+        code, out = self.move(*args, runner=FakeGit())
+        self.assertEqual(code, 0, out)
+        for rel in ('merges/billing-api/.lock', 'merges/.fixes/w', 'clones/w/x.txt', 'deep/y.txt', 'request.md',
+                    'notes/notes.md', 'notes/handoff.md'):  # fmt: skip
+            self.assertTrue(os.path.isfile(self.path(f'.work/{rel}')), rel)
+        for rel in ('clones/merges', 'clones/w/deep/y.txt', 'notes/request.md', 'other'):
+            self.assertFalse(os.path.lexists(self.path(f'.work/{rel}')), rel)
+        self.assertEqual(self.move(*args, runner=FakeGit()), (0, ''))
+
     def test_usage(self):
         """Usage errors exit 2; --help exits 0; no argument prints the help and exits 2."""
         for args in (['--path', '/abs'], ['--path', '../x'], ['--path', 'a//b'], ['--path', 'a/*.md'], ['--bad']):
             self.assertEqual(self.move(*args)[0], 2, args)
+        for given in ('work=', '=clones', 'work=/abs', 'work=../x', 'work=a//b', '*.md=*.txt', 'work=a*', 'a/*=x'):
+            self.assertEqual(self.move('--path', given)[0], 2, given)
+        self.assertEqual(self.move('--path', 'work=clones', '--path', 'work=other')[0], 2)
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
             self.assertEqual(wf.main(['--help']), 0)
@@ -403,7 +493,7 @@ class FakeGitTest(Base):
         """Each absolute value inside a moved path is rewritten; a read or write that fails is an attention line;
         a hooks folder that is gone too."""
         clone = self.clone(f'tmp/work/{WORK}/api', f'\thooksPath = {self.path(f"tmp/work/{WORK}/api/.git/hooks")}\n')
-        hooks = os.path.join(self.path(f'.work/work/{WORK}/api'), '.git', 'hooks')
+        hooks = os.path.join(self.path(f'.work/clones/{WORK}/api'), '.git', 'hooks')
         listing = (
             f'core.hookspath\n{clone}/.git/hooks\0remote.origin.url\nhttps://example.com/x.git\0core.bare\nfalse\0'
         )
@@ -414,10 +504,10 @@ class FakeGitTest(Base):
             (['status'], (128, '', 'fatal')),
             (['symbolic-ref'], (1, '', '')),
         ])  # fmt: skip
-        code, out = self.move('--path', 'work', runner=fake)
+        code, out = self.move('--path', 'work=clones', runner=fake)
         self.assertEqual(code, 1, out)
         self.assertIn(
-            f'attention: .work/work/{WORK}/api: core.hookspath still names tmp/work/{WORK}/api/.git/hooks', out
+            f'attention: .work/clones/{WORK}/api: core.hookspath still names tmp/work/{WORK}/api/.git/hooks', out
         )
         self.assertIn('git status fails', out)
         self.assertIn('its hooks folder /gone/hooks does not exist', out)
@@ -427,7 +517,8 @@ class FakeGitTest(Base):
         fake = FakeGit([(['--list'], (1, '', ''))])
         self.write('tmp/work/other/b/.git/config', '[core]\n')
         self.assertIn(
-            'attention: .work/work/other/b: .work/work/other/b/.git/config could not be read', self.move(runner=fake)[1]
+            'attention: .work/clones/other/b: .work/clones/other/b/.git/config could not be read',
+            self.move(runner=fake)[1],
         )
 
     def test_hooks_path_relative_and_ok(self):
@@ -435,9 +526,9 @@ class FakeGitTest(Base):
         self.clone('tmp/work/w/api')
         os.makedirs(self.path('tmp/work/w/api/hooks'))
         fake = FakeGit([(['core.hooksPath'], (0, 'hooks\n', '')), (['symbolic-ref'], (1, '', ''))])
-        code, out = self.move('--path', 'work', runner=fake)
+        code, out = self.move('--path', 'work=clones', runner=fake)
         self.assertEqual(code, 0, out)
-        self.assertIn('check: .work/work/w/api: ok (clone, detached, hooks .work/work/w/api/hooks)', out)
+        self.assertIn('check: .work/clones/w/api: ok (clone, detached, hooks .work/clones/w/api/hooks)', out)
 
     def test_worktree_refused_by_git_and_repair_failure(self):
         """git worktree move refused, then the repair fails: renamed anyway, nothing lost, an attention line; a
@@ -491,9 +582,9 @@ class FakeGitTest(Base):
         self.assertIn('attention: tmp/request.md not moved (Invalid cross-device link); left in place', out)
         self.write('tmp/work/w/f.txt')
         with mock.patch.object(wf.Mover, 'make_folder', return_value=False):
-            code, out = self.move('--path', 'work', runner=FakeGit())
-        self.assertIn('attention: tmp/work: could not make .work/work; left in place', out)
-        self.assertIn('attention: tmp/work/w: could not make .work/work', out)
+            code, out = self.move('--path', 'work=clones', runner=FakeGit())
+        self.assertIn('attention: tmp/work: could not make .work/clones; left in place', out)
+        self.assertIn('attention: tmp/work/w: could not make .work/clones', out)
         self.assertTrue(os.path.isfile(self.path('tmp/work/w/f.txt')))
 
     def test_git_file_and_alternates(self):
@@ -509,13 +600,13 @@ class FakeGitTest(Base):
             f'tmp/work/{WORK}/copy/.git/objects/info/alternates',
             f'{self.path(f"tmp/work/{WORK}/sep.git")}/objects\n../x\n',
         )
-        code, out = self.move('--path', 'work', runner=FakeGit())
+        code, out = self.move('--path', 'work=clones', runner=FakeGit())
         self.assertEqual(code, 0, out)
-        new = self.path(f'.work/work/{WORK}')
+        new = self.path(f'.work/clones/{WORK}')
         self.assertEqual(Path(new, 'api', '.git').read_text(), f'gitdir: {new}/sep.git\n')
         self.assertEqual(Path(new, 'rel', '.git').read_text(), 'gitdir: ../sep.git\n')
         self.assertEqual(Path(new, 'copy/.git/objects/info/alternates').read_text(), f'{new}/sep.git/objects\n../x\n')
-        self.assertIn(f'fixed: .work/work/{WORK}/api: .git -> .work/work/{WORK}/sep.git', out)
+        self.assertIn(f'fixed: .work/clones/{WORK}/api: .git -> .work/clones/{WORK}/sep.git', out)
 
     def test_write_failures_of_a_git_file_and_alternates(self):
         """A .git file or an alternates file that cannot be written is an attention line."""
@@ -533,10 +624,10 @@ class FakeGitTest(Base):
             return real_open(name, mode, *args, **kwargs)
 
         with mock.patch('builtins.open', failing):
-            code, out = self.move('--path', 'work', runner=FakeGit())
+            code, out = self.move('--path', 'work=clones', runner=FakeGit())
         self.assertEqual(code, 1)
-        self.assertIn('attention: .work/work/w/api: its .git file still names tmp/work/w/sep.git', out)
-        self.assertIn('attention: .work/work/w/copy: objects/info/alternates still names a moved path', out)
+        self.assertIn('attention: .work/clones/w/api: its .git file still names tmp/work/w/sep.git', out)
+        self.assertIn('attention: .work/clones/w/copy: objects/info/alternates still names a moved path', out)
 
     def test_plan_and_repairs_with_a_fake_git(self):
         """A clone with linked worktrees (one moved, one outside tmp/, one gone), a worktree of a project in a folder
@@ -557,7 +648,7 @@ class FakeGitTest(Base):
         self.write('tmp/custom-repos/undone/item.git/config', '[core]\n\tbare = true\n')
         self.write('tmp/notes.md')
         self.write(f'tmp/work/{WORK}/api/.git/objects/info/alternates', '../relative\n')
-        new = self.path(f'.work/work/{WORK}/api')
+        new = self.path(f'.work/clones/{WORK}/api')
         listing = f'core.hookspath\n{clone}/.git/hooks\0'
         fake = FakeGit([
             (['--list', f'{new}/.git/config'], (0, listing, '')),
@@ -566,7 +657,8 @@ class FakeGitTest(Base):
                 self.path('.work/worktrees/api-spike'), self.path('elsewhere/api-out'),
                 self.path('.work/worktrees/group/feat'), self.path('.work/worktrees/group/inner/sub'))), '')),
         ])  # fmt: skip
-        args = ['--path', 'work', '--path', 'worktrees', '--path', 'custom-repos/undone', '--path', '*.md']
+        args = ['--path', 'work=clones', '--path', 'worktrees', '--path', 'custom-repos/undone=undone-repos',
+                '--path', '*.md']  # fmt: skip
         code, out = self.move('--dry-run', *args, runner=fake)
         self.assertEqual(code, 0, out)
         self.assertIn('would move: tmp/worktrees/group/feat -> .work/worktrees/group/feat (git worktree move)', out)
@@ -576,14 +668,14 @@ class FakeGitTest(Base):
         self.assertEqual(fake.calls, [])
         code, out = self.move(*args, runner=fake)
         self.assertEqual(code, 0, out)
-        self.assertIn(f'fixed: .work/work/{WORK}/api: core.hookspath -> .work/work/{WORK}/api/.git/hooks', out)
+        self.assertIn(f'fixed: .work/clones/{WORK}/api: core.hookspath -> .work/clones/{WORK}/api/.git/hooks', out)
         repair = [c for c in fake.calls if 'repair' in c]
         expected = ['elsewhere/api-out', '.work/worktrees/api-spike', '.work/worktrees/group/inner/sub']
         self.assertEqual(repair[0], ['-C', new, 'worktree', 'repair', *map(self.path, expected)])
         self.assertNotIn('/gone/wt', out)
         self.assertEqual(len(repair), 1, repair)
         self.assertIn('check: elsewhere/api-out: ok (worktree, branch main)', out)
-        self.assertIn('check: .work/custom-repos/undone/item.git: ok (bare, branch main)', out)
+        self.assertIn('check: .work/undone-repos/item.git: ok (bare, branch main)', out)
         self.assertIn('moved: tmp/notes.md -> .work/notes.md', out)
 
     def test_edges_of_the_moves(self):

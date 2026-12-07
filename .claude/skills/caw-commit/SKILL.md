@@ -1,6 +1,6 @@
 ---
 name: caw-commit
-description: "Create one Conventional Commit per logical change of this session in its work clone of .work/work/, by path, per .claude/rules/git.md; at the root it refuses and points at the clone flow. Use only when the owner asks to commit."
+description: "Create one Conventional Commit per logical change of this session in its work clone of .work/clones/, by path, per .claude/rules/git.md; at the root it refuses and points at the clone flow. Use only when the owner asks to commit."
 argument-hint: "[--all]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -15,8 +15,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- `--repo`, the clones of `.work/work/` as separate repos and `custom/`: here there is one repository, and its commits
-  are made only in the clone of `.work/work/` the session works in (CAW rules).
+- `--repo`, the clones of `.work/clones/` as separate repos and `custom/`: here there is one repository, and its commits
+  are made only in the clone of `.work/clones/` the session works in (CAW rules).
 - The step that checks a project's `CHANGELOG.md`: `/caw-merge` writes both changelogs.
 - The product's pre-push secret scan of a clone: here the clone's hooks run the company-terms scan
   (`tests/caw-work.sh`).
@@ -27,7 +27,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | --- | --- |
 | `rules/git.md` "Commits" | `.claude/rules/git.md` |
 | keys, tokens, credentials, `.env` | also company terms, personal paths, e-mail addresses, internal URLs (`.claude/rules/security.md`) |
-| the checkout of a clone | this session's clone in `.work/work/` |
+| the checkout of a clone | this session's clone in `.work/clones/` |
 
 ## CAW rules
 

@@ -5,7 +5,7 @@
 # scripts/aiwp-flow.sh, whose helpers it uses (die, flow_py, repo_src, cleanup, LOCKS). A way down the
 # adoption leaves pending (main not in qa, or qa not in developer: a fix merged on main or qa outside the flow,
 # A-6) is recorded as a published fix, so /bugfix takes it down (scripts/lib/flow-down.sh): its record
-# .work/work/merges/.fixes/<work> and the "published" line of its log, as bugfix publish writes them.
+# .work/merges/.fixes/<work> and the "published" line of its log, as bugfix publish writes them.
 
 # Prints the reference of the adoption.
 adopt_usage() {
@@ -23,11 +23,11 @@ qa <repo>
       remote, no main or no developer on the remote, an --at that cannot hold qa).
 qa <repo> --create
       Only after the person confirmed the plan above (like developer --create). Takes the lock of the repo
-      (.work/work/merges/<repo>/, scripts/lib/flow-lock.sh), fetches, plans again, then:
+      (.work/merges/<repo>/, scripts/lib/flow-lock.sh), fetches, plans again, then:
       1. qa missing on the remote: pushes the commit of the plan as qa (a new branch; nothing else moves), and the
          local qa of projects/<repo> follows. qa already there: never moved, only the local qa follows.
       2. A way down pending (main not in qa: main -> qa -> developer; qa not in developer: qa -> developer): recorded
-         once as the fix <yyyy-mm-dd>-adopt-<repo> (.work/work/merges/.fixes/), which the person's /bugfix main (or
+         once as the fix <yyyy-mm-dd>-adopt-<repo> (.work/merges/.fixes/), which the person's /bugfix main (or
          /bugfix qa) takes down: bash scripts/aiwp-cmds.sh bugfix down <work>. A record of an earlier adoption of
          the repo is reused, never written twice.
       3. The closing check: qa of the remote at the commit, main where it was. "adoption done".
@@ -51,7 +51,7 @@ adopt_work_name() {
 # Prints the record of an earlier adoption's way down of a repo path ("<work><TAB><branch><TAB><target>"), or nothing.
 adopt_record_of() {
   local path="$1" file
-  for file in "$root/.work/work/merges/.fixes"/*; do
+  for file in "$root/.work/merges/.fixes"/*; do
     [ -f "$file" ] || continue
     awk -F '\t' -v p="$path" -v w="${file##*/}" '$1 == p && ($2 == "fix-main/adoption" || $2 == "fix-qa/adoption") {
       print w "\t" $2 "\t" $3; found = 1; exit } END { exit !found }' "$file" && return 0
@@ -66,17 +66,17 @@ adopt_record_down() {
   found="$(adopt_record_of "$path")"
   if [ -n "$found" ]; then
     IFS=$'\t' read -r work branch target <<<"$found"
-    [ "$target" = main ] || [ "$target" = qa ] || die 1 "the record .work/work/merges/.fixes/$work names no target (main or qa): tell the human"
+    [ "$target" = main ] || [ "$target" = qa ] || die 1 "the record .work/merges/.fixes/$work names no target (main or qa): tell the human"
   else
-    dir="$root/.work/work/merges/.fixes"
+    dir="$root/.work/merges/.fixes"
     work="$(adopt_work_name "$path")"
     while [ -e "$dir/$work" ]; do
       work="$(adopt_work_name "$path")-$n"
       n=$((n + 1))
     done
     branch="fix-$target/adoption"
-    mkdir -p "$dir" || die 1 "could not create .work/work/merges/.fixes"
-    printf '%s\t%s\t%s\n' "$path" "$branch" "$target" >"$dir/$work" || die 1 "could not write .work/work/merges/.fixes/$work"
+    mkdir -p "$dir" || die 1 "could not create .work/merges/.fixes"
+    printf '%s\t%s\t%s\n' "$path" "$branch" "$target" >"$dir/$work" || die 1 "could not write .work/merges/.fixes/$work"
   fi
   flow_log_open "$root" "$src" "$branch" || die 1 "could not open the log of $path"
   flow_logged published "sha=$sha" ||

@@ -61,7 +61,7 @@ nothing asked: say the copy is ready to edit. Then "After a change".
 3. Ask which rows to apply (default: the ones marked `import`), then stop for the answer.
 4. Each approved row becomes an own rule, as in "add": covering only the kind of case that caused it, adjusting an
    existing own rule when one is on the subject. A lesson of `project <name>` gets a `paths:` front matter with
-   `projects/<repo>/**` and `.work/work/*/<repo>/**`. Then "After a change". The lines of `lessons.md` stay as they are.
+   `projects/<repo>/**` and `.work/clones/*/<repo>/**`. Then "After a change". The lines of `lessons.md` stay as they are.
 
 ## After a change
 

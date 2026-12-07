@@ -28,7 +28,7 @@ down_branch() {
 # carried (the branch below already held it).
 down_next_sha() {
   local src="$1" branch="$2" carried="$3" log tip
-  log="$root/.work/work/merges/$(flow_repo_key "$root" "$src")/${branch//\//_}.log"
+  log="$root/.work/merges/$(flow_repo_key "$root" "$src")/${branch//\//_}.log"
   tip="$(awk -F '\t' -v want="branch=$branch" '$2 == "recorded" && $3 == "done" && index(" " $4 " ", " " want " ") &&
     match(" " $4 " ", / tip=[0-9a-f]+ /) { t = substr(" " $4 " ", RSTART + 5, RLENGTH - 6) } END { print t }' "$log" 2>/dev/null)"
   printf '%s\n' "${tip:-$carried}"
@@ -73,10 +73,10 @@ down_plan() {
   fi
 }
 
-# Prints the way-down clone of a repo for a branch, in .work/work/<work>-to-<lower>/, or nothing.
+# Prints the way-down clone of a repo for a branch, in .work/clones/<work>-to-<lower>/, or nothing.
 down_clone() {
   local src="$1" branch="$2" dwork="$3" clone
-  for clone in "$root/.work/work/$dwork"/*/; do
+  for clone in "$root/.work/clones/$dwork"/*/; do
     clone="${clone%/}"
     [ -e "$clone/.git" ] || continue
     [ "$(git -C "$clone" config --get aiwp.source 2>/dev/null)" = "$src" ] &&
@@ -112,7 +112,7 @@ down_merge() {
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
-    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/work/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
     DOWN_CONFLICT=1
     return 1
   fi
@@ -149,7 +149,7 @@ down_repo() {
     ! timeout 60 git -C "$src" ls-remote --exit-code origin "refs/heads/$branch" >/dev/null 2>&1 || args+=(--resume)
     bash "$root/scripts/aiwp-cmds.sh" "${args[@]}" || die 1 "$path: the way-down clone of $branch could not be opened (above)"
     clone="$(down_clone "$src" "$branch" "$dwork")"
-    [ -n "$clone" ] || die 1 "$path: the way-down clone of $branch is not in .work/work/$dwork"
+    [ -n "$clone" ] || die 1 "$path: the way-down clone of $branch is not in .work/clones/$dwork"
   fi
   if git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
     echo "conflict: the way down of $tag into $lower, in ${clone#"$root"/}, is not committed yet: $(git -C "$clone" diff --name-only --diff-filter=U | tr '\n' ' ')"
@@ -219,7 +219,7 @@ fix_down() {
 # bugfix down <work> (bugfix_usage).
 cmd_bugfix_down() {
   [ $# -eq 1 ] || die 2 "usage: bugfix down <work>"
-  [ -f "$root/.work/work/merges/.fixes/$1" ] ||
+  [ -f "$root/.work/merges/.fixes/$1" ] ||
     die 1 "no fix of $1 published: bash scripts/aiwp-cmds.sh bugfix publish $1 first"
   fix_read "$1"
   flow_order_require "$root" bugfix "$FIX_TARGET"

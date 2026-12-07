@@ -4,7 +4,7 @@
 
 ## Repos
 
-- Repos: `custom/`, each folder of `projects/` that holds a `.git` at any depth, and the clones of `.work/work/`. A commit belongs to one repo. The workspace root is an installation, not a repo: the core has no `.git`, and `guard-bash` refuses a `git init` or `git clone` that would make one in it.
+- Repos: `custom/`, each folder of `projects/` that holds a `.git` at any depth, and the clones of `.work/clones/`. A commit belongs to one repo. The workspace root is an installation, not a repo: the core has no `.git`, and `guard-bash` refuses a `git init` or `git clone` that would make one in it.
 - Run git as `git -C <repo>`, or through `bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>`. Do not `cd` into a repo in a compound command: the cwd stays there.
 - Inspecting a repo that must stay unchanged: `git --no-optional-locks -C <repo>`, because a plain `git status` writes to its `.git`.
 
@@ -18,7 +18,7 @@ Every repo of `projects/` follows the git flow `developer` → `qa` → `main`: 
 
 ## Authorization
 
-- A clone of `.work/work/` (`AGENTS.md` "Where work happens"): anything, with no question: commit, amend, rebase, reset, branch. Each commit, rewrite or merge is pushed by the clone's own hooks, after a secret scan of the commits that leave; never push it by hand, and never with `--no-verify`.
+- A clone of `.work/clones/` (`AGENTS.md` "Where work happens"): anything, with no question: commit, amend, rebase, reset, branch. Each commit, rewrite or merge is pushed by the clone's own hooks, after a secret scan of the commits that leave; never push it by hand, and never with `--no-verify`.
 - `projects/`: read only (`status`, `log`, `diff`, `fetch`...). The `guard-bash` hook refuses any other git command there. It changes only by `bash scripts/aiwp-cmds.sh gate` and `apply` (below), `promote` and `bugfix` (`bash scripts/aiwp-flow.sh --help`), and by the steps of `/normalize-projects`: `developer`, `qa`, `checkpoint` and `bring` (`bash scripts/aiwp-gate.sh --help`, `bash scripts/aiwp-cmds.sh qa --help`). The core is no repo and changes only by `aiwp update`, run by the person in a terminal.
 - Within the flow, branches, commits, merges, pushes and tags happen with no intermediate question: under the person's `/merge`, `/promote` or `/bugfix`, every step of that operation runs, its locks and reviews included. Only the operation itself is the person's order, and only the person completes a publication (the deploy) from the commit and tag the flow returns.
 - The custom layer (`custom/`): commit and push the files the session wrote there (requests, lessons, the project index), by path. A POC is worked on in a clone of `custom/`, like a project, and so are the plans and requests of `/draft-prompt` and `/new-request`, which enter `custom/` only through `/merge`.
@@ -29,7 +29,7 @@ Every repo of `projects/` follows the git flow `developer` → `qa` → `main`: 
 ## Work area
 
 - Work lives in `.work/`, never in `tmp/`, which can be deleted at any time, even while a stack, a playground or a promotion runs (`rules/rules.md` "Workspace layout").
-- One work folder per request: `.work/work/<yyyy-mm-dd>-<kebab-slug>/`, never `.work/` itself. Open a clone of each repo the request touches: `bash scripts/aiwp-cmds.sh open <work> <repo>... [--branch <type>/<slug>]` (`<repo>` relative to `projects/`, or `custom` for a POC, or for the plans and requests of `/draft-prompt` and `/new-request` on `docs/<slug>`). Say the clone's path to the human and work only there.
+- One work folder per request: `.work/clones/<yyyy-mm-dd>-<kebab-slug>/`, never `.work/` itself. Open a clone of each repo the request touches: `bash scripts/aiwp-cmds.sh open <work> <repo>... [--branch <type>/<slug>]` (`<repo>` relative to `projects/`, or `custom` for a POC, or for the plans and requests of `/draft-prompt` and `/new-request` on `docs/<slug>`). Say the clone's path to the human and work only there.
 - Base branch: the one the branch's type gives ("The flow"), with the commit it starts from, computed by `open` from the table, never chosen. `projects/<repo>` stays checked out on `developer` and is never edited; `qa` and `main` are moved as refs, never checked out.
 - Branch name: `<type>/<kebab-description>`, ASCII, lowercase, with the types of "Commits", or `fix-qa/<slug>`, `fix-main/<slug>` under `/bugfix`; it must not exist on the remote yet, but for a resumed request (`open --resume`). The way-down branches (`fix-qa-<sha>/`, `fix-main-<sha>/`) are created only by the flow's scripts.
 - The clone has the repo's local `.env` files (copied by `open`); install its dependencies there.
@@ -51,7 +51,7 @@ A permanent branch receives a work branch only through the gate: `/merge`, with 
 - Never merge with a BLOCKER open or a failing check.
 - `/merge` never promotes and never deploys. `qa` moves only by `/promote qa` and `/bugfix qa` (and the way down of a fix of `main`); `main` only by `/promote main` and `/bugfix main`; each on the human's order, the version and its tag on the commit the checks judged, by a fast-forward (`bash scripts/aiwp-flow.sh --help`, `rules/skills/promote/SKILL.md`, `rules/skills/bugfix/SKILL.md`). A remote that refuses the push of `qa` or `main` (a protected branch): nothing moves and nothing is tagged; `/promote main` opens a pull request instead, and tags after its merge.
 - A way down pending (a fix merged on `qa` or `main` that the branch below does not hold yet) blocks no merge into `developer`: phase 2 says it, and `/bugfix` takes it down.
-- One operation at a time per repo: the gate, a promotion and a fix take the lock of the repo (`.work/work/merges/<repo>/`) and keep a log of each step there; a second one is refused, naming the first. Every step reads the state first and goes on from where one stopped. The listing of the operations that stalled, `/merge-sweep`, comes with a later version.
+- One operation at a time per repo: the gate, a promotion and a fix take the lock of the repo (`.work/merges/<repo>/`) and keep a log of each step there; a second one is refused, naming the first. Every step reads the state first and goes on from where one stopped. The listing of the operations that stalled, `/merge-sweep`, comes with a later version.
 - Terraform changes the cloud only by `bash scripts/aiwp-cmds.sh apply <repo> <module>` (plan from `main`), then `... --apply <plan>` after the human confirms that plan; both on the human's explicit request.
 
 ## Waves
@@ -115,7 +115,7 @@ A request goes through four folders of `custom/requests/`, one per state of its 
 | Folder | State | Moved by |
 | --- | --- | --- |
 | `custom/requests/` | Pending: `idea` (decisions open) or `ready` | `/new-request`, through `/merge` of its clone; the human, a review finding; `bash scripts/aiwp-cmds.sh close <work> --discard` puts one back |
-| `custom/requests/doing/` | In progress: its work is open in `.work/work/<work>/`, from the open of its clone until `/merge` | `/request`, through `bash scripts/aiwp-cmds.sh open ... --request <file>`, right after the clones open |
+| `custom/requests/doing/` | In progress: its work is open in `.work/clones/<work>/`, from the open of its clone until `/merge` | `/request`, through `bash scripts/aiwp-cmds.sh open ... --request <file>`, right after the clones open |
 | `custom/requests/qa/<project>/` | Integrated, not in production: on `developer`, then in homologation once `/promote qa` (or `/bugfix qa`) published it | `/merge`, after phase 2; `/bugfix qa`, once its fix is published |
 | `custom/requests/done/<project>/` | In production | `/promote main`, once every candidate it was published in is in production; `/bugfix main`, once its fix is published |
 

@@ -107,7 +107,7 @@
   },
   "permissions": {
     "allow": [
-      "Edit(/.work/work/**)",
+      "Edit(/.work/clones/**)",
       "Bash(bash tests/caw-work.sh *)",
       "Bash(python3 -I -B tests/caw-session-name.py done*)",
       "Bash(python3 -I -B tests/caw-session-name.py closed*)",

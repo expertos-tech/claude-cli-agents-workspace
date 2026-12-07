@@ -7,7 +7,7 @@ trigger, and the tables of "## CAW index" add rows with paths relative to the re
 files merge their triggers. A product rule workspace/rules/<name>.md is named with its layer .claude/rules/<name>.md
 when that file exists. The text goes to the session as hookSpecificOutput.additionalContext; after a compaction
 (source "compact") it opens with a line saying the rules read before it are gone. In a work clone
-(<root>/.work/work/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace) it ends with the pilot mode line, read from the main
+(<root>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace) it ends with the pilot mode line, read from the main
 root's .claude/pilot-mode.local.md (missing, a link or another value: assisted): Claude Code skips the import of
 CLAUDE.md "Pilot mode" in a session started there.
 A hook must never break a session start: any failure (a missing file or section, a malformed line, an index too long)
@@ -276,14 +276,14 @@ def render(root, groups):
 
 def main_root_of_clone(root):
     """Returns the repository root that holds <root> when <root> is a work clone,
-    <main>/.work/work/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace (tests/caw-work.sh), else None."""
+    <main>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace (tests/caw-work.sh), else None."""
     work = os.path.dirname(root)
     work_dir = os.path.dirname(work)
     dot_work = os.path.dirname(work_dir)
     shaped = (
         os.path.basename(root) == CLONE_NAME
         and WORK_NAME.match(os.path.basename(work))
-        and os.path.basename(work_dir) == 'work'
+        and os.path.basename(work_dir) == 'clones'
         and os.path.basename(dot_work) == '.work'
     )
     main = os.path.dirname(dot_work)

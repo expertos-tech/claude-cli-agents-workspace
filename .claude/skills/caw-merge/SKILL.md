@@ -1,6 +1,6 @@
 ---
 name: caw-merge
-description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to qa. No parameter: the clone of this session in .work/work/; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
+description: "Take the work of this session into developer through the gates, writing the two changelogs (CHANGELOG.md of the repository, workspace/CHANGELOG.md of the product) under Unreleased and moving the request to qa. No parameter: the clone of this session in .work/clones/; with no clone it refuses, committing nothing. A fix of qa or main and its way down are /caw-bugfix's; a promotion is /caw-promote's. Use only when the owner asks."
 disable-model-invocation: true
 model: claude-opus-5-5
 effort: high
@@ -73,7 +73,7 @@ row in the README, both written in the clone after the board; then the suite run
 
 ### Where the session is
 
-- This session opened a clone (`.work/work/<work>/<clone>`, named in the conversation) on an ordinary branch
+- This session opened a clone (`.work/clones/<work>/<clone>`, named in the conversation) on an ordinary branch
   (`<type>/<slug>`): the product's "The merge" with the mapping. Its base (`git -C <clone> config caw.base`) is
   `developer`.
 - A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose

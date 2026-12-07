@@ -231,9 +231,9 @@ judged_files() {
 }
 
 # Prints the lines of stdin without what the workspace does not own: independent repos in projects/ and custom/,
-# worktrees in .work/worktrees/ and the clones of .work/work/ configure their own lint and coverage.
+# worktrees in .work/worktrees/ and the clones of .work/clones/ configure their own lint and coverage.
 only_owned() {
-  grep -v -e '^projects/' -e '^custom/' -e '^\.work/worktrees/' -e '^\.work/work/' || true
+  grep -v -e '^projects/' -e '^custom/' -e '^\.work/worktrees/' -e '^\.work/clones/' || true
 }
 
 # Prints the matching files of the target that the workspace owns.

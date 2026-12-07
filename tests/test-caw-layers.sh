@@ -14,7 +14,9 @@ Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pa
 architect, qa or reviewer, with a product counterpart must be a layer and must exist; another agent with no pointer passes); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
 frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
-its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The boxes
+its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The work
+folder: .gitignore must ignore /.work/, and .claude/settings.json must keep .work/ out of the context (claudeMdExcludes)
+and allow Edit(/.work/clones/**). The boxes
 .claude/assisted.md must be a layer over @workspace/rules/assisted.md, with its three sections, whenever either exists. Prints one FAIL line per failed assertion and "ok: <n> tests" at the end.
 
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
@@ -51,12 +53,13 @@ RC=0
 CURRENT=""
 R=""
 
-# Creates a fresh repository tree for the current test and sets R to it: no skill or rule, a valid session index and
-# the settings that register its hook.
+# Creates a fresh repository tree for the current test and sets R to it: no skill or rule, a valid session index,
+# the settings that register its hook and hold the work folder's entries, and a .gitignore that ignores /.work/.
 fresh() {
   R="$BASE/$CURRENT"
   rm -rf "$R"
   mkdir -p "$R/.claude/rules" "$R/.claude/skills" "$R/workspace/rules/skills"
+  printf '/tmp/\n/.work/\n' >"$R/.gitignore"
   session_index
   settings_hook
 }
@@ -80,10 +83,23 @@ settings_hook() {
   python3 -I -B -c '
 import json, sys
 hook = {"type": "command", "command": sys.argv[2], "timeout": 10}
-settings = {"hooks": {"SessionStart": [{"matcher": sys.argv[1], "hooks": [hook]}]}, "permissions": {"allow": []}}
+settings = {"claudeMdExcludes": sys.argv[5:], "hooks": {"SessionStart": [{"matcher": sys.argv[1], "hooks": [hook]}]},
+            "permissions": {"allow": [sys.argv[4]]}}
 with open(sys.argv[3], "w", encoding="utf-8") as handle:
     json.dump(settings, handle, indent=2)
-' "$matcher" "$command" "$R/.claude/settings.json"
+' "$matcher" "$command" "$R/.claude/settings.json" "$CAW_WORK_EDIT" "${CAW_WORK_EXCLUDES[@]}"
+}
+
+# Rewrites .claude/settings.json of R with the Python statement <edit> applied to its dict, s.
+settings_edit() {
+  python3 -I -B -c '
+import json, sys
+with open(sys.argv[1], encoding="utf-8") as handle:
+    s = json.load(handle)
+exec(sys.argv[2])
+with open(sys.argv[1], "w", encoding="utf-8") as handle:
+    json.dump(s, handle, indent=2)
+' "$R/.claude/settings.json" "$1"
 }
 
 # Writes the product rule workspace/rules/<name>.md of R.
@@ -376,6 +392,48 @@ test_settings_missing_or_invalid() {
   run
   status_is 1
   has "  .claude/settings.json: not valid JSON"
+}
+
+test_work_folder_valid() {
+  fresh
+  run
+  status_is 0
+  silent
+}
+
+test_work_folder_not_ignored() {
+  fresh
+  printf '/tmp/\n/.work\n' >"$R/.gitignore"
+  run
+  status_is 1
+  has "  .gitignore: must ignore /.work/ (a line /.work/)"
+  fresh
+  rm "$R/.gitignore"
+  run
+  status_is 1
+  has "  .gitignore: must ignore /.work/"
+}
+
+test_work_folder_settings_without_excludes() {
+  fresh
+  settings_edit 's["claudeMdExcludes"] = ["**/claude-cli-agents-workspace/tmp/**"]'
+  run
+  status_is 1
+  has "  .claude/settings.json: claudeMdExcludes must hold **/claude-cli-agents-workspace/.work/**"
+  has "  .claude/settings.json: claudeMdExcludes must hold **/claude-cli-agents-workspace/.claude/worktrees/*/.work/**"
+}
+
+test_work_folder_settings_without_the_clone_edit() {
+  fresh
+  settings_edit 's["permissions"]["allow"] = ["Edit(/.work/work/**)"]'
+  run
+  status_is 1
+  has "  .claude/settings.json: permissions.allow must hold Edit(/.work/clones/**)"
+  fresh
+  settings_edit 'del s["permissions"]'
+  run
+  status_is 1
+  has "  .claude/settings.json: permissions.allow must hold Edit(/.work/clones/**)"
 }
 
 # Writes .claude/assisted.md of R as a layer whose pointer is <target> (default @workspace/rules/assisted.md), with

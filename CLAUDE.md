@@ -47,7 +47,7 @@ The project is documented in `docs/` (install, contribute, maintain, release); t
 The mode of this session (`/caw-pilot`) is `assisted` unless the file below says otherwise. In `assisted`, read
 `.claude/assisted.md` in full before the first reply and follow it; in `auto`, nothing more. `/caw-pilot auto` and
 `/caw-pilot assisted` write that file (git-ignored, this repository's root only); `/caw-pilot manual` lasts this
-session only. A session started in a work clone (`.work/work/<work>/claude-cli-agents-workspace`) gets this file but
+session only. A session started in a work clone (`.work/clones/<work>/claude-cli-agents-workspace`) gets this file but
 not the import, which Claude Code skips outside the folder the session started in: there the start hook
 `tests/caw-session-index.py` reads the root's file and gives the mode in a line `Pilot mode: ...`, which wins.
 
@@ -76,9 +76,9 @@ session follows a product file as instructions; nothing else of `workspace/` is 
 `.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
 the installer), `maintainers/` (`plans/`, `requests/` with `qa/` and `done/`, `reviews/`: public), `tmp/` (git-ignored,
 deletable at any time: test installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work
-clones, `.work/request.md`, loose requests, private analyses), `logs/` (git-ignored), `workspace/` (the product),
-`docs/` (the project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is
-`workspace/CHANGELOG.md`), `LICENSE`.
+clones, `.work/request.md`, loose requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored),
+`workspace/` (the product), `docs/` (the project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the
+repository's; the product's is `workspace/CHANGELOG.md`), `LICENSE`.
 
 ## The maintenance process
 
@@ -93,7 +93,7 @@ Detail in `.claude/rules/process.md`.
    effort (`/caw-new-request`). Plans and requests are written and committed in a work clone (`docs/<slug>`, opened
    by `/caw-draft-prompt` and `/caw-new-request`) and enter `developer` by `/caw-merge`; a request runs only once
    there.
-4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/work/`,
+4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/clones/`,
    opened by `bash tests/caw-work.sh open`; a session is either on `developer` at the root or in such a clone), always
    with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
    disjoint paths. The agent tests only the difference of its stage; the one independent review runs at `/caw-merge`
@@ -113,7 +113,7 @@ Detail in `.claude/rules/process.md`.
 
 ## The trail and the prompts
 
-- In a work clone the agent asks nothing: `Edit(/.work/work/**)` and `bash tests/caw-work.sh` are allowed, commands run
+- In a work clone the agent asks nothing: `Edit(/.work/clones/**)` and `bash tests/caw-work.sh` are allowed, commands run
   through `bash tests/caw-work.sh run <work> -- <command>` (it refuses a path outside the clone), and the clone's hooks
   push its branch after the company-terms scan. Leaving the trail falls back to the active permission mode.
 - A prompt shows one thing: run everything allowed first; what needs authorization runs alone, in its own call, after

@@ -1,5 +1,5 @@
 """The root guard of the maintenance: the git flow developer -> qa -> main held for a Claude Code session of this
-repository, at its root and in its work clones (.work/work/<work>/claude-cli-agents-workspace), with the product's own
+repository, at its root and in its work clones (.work/clones/<work>/claude-cli-agents-workspace), with the product's own
 logic: the line reader of workspace/scripts/guard-bash.py and the flow guard workspace/scripts/guard_flow.py, read with
 this repository's paths. No hook is installed in the root's .git (git-flow A-12): the root is held by this guard, the
 facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
@@ -99,13 +99,13 @@ def load(name, path):
 
 def main_root(root):
     """Returns the main repository root of <root>: the root that holds it when <root> is a work clone
-    (<main>/.work/work/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace, a session started there), else <root>."""
+    (<main>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace, a session started there), else <root>."""
     work = os.path.dirname(root)
     dot_work = os.path.dirname(os.path.dirname(work))
     shaped = (
         os.path.basename(root) == CLONE_NAME
         and WORK_NAME.match(os.path.basename(work))
-        and os.path.basename(os.path.dirname(work)) == 'work'
+        and os.path.basename(os.path.dirname(work)) == 'clones'
         and os.path.basename(dot_work) == '.work'
     )
     main = os.path.dirname(dot_work)

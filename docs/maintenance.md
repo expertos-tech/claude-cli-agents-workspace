@@ -107,7 +107,7 @@ counterpart and are complete skills.
 | `/caw-commit` | `[--all]` | One Conventional Commit per logical change of the session, by path, in its work clone (the clone's hooks push it); at the root it refuses |
 | `/caw-draft-prompt` | `[screen] [text \| path]` | Organizes a loose text into a draft plan in `maintainers/plans/`, in the owner's language, placed in "Pending, by priority" of its README with a criticality, written and committed in a `docs/<slug>` work clone; `screen` only prints it |
 | `/caw-new-request` | `[plan \| request] [ideas \| path]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request, asking only what has no best alternative; a summary on screen |
-| `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `.work/requests/`, then `.work/`; no argument reads `.work/request.md` |
+| `/caw-request` | `[file name \| path]` | Runs a request written in a file: a bare name is looked up in `maintainers/requests/`, `maintainers/requests/doing/` (in progress: resume or start over), `.work/requests/`, then `.work/notes/`; no argument reads `.work/request.md` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (under `Unreleased`), and moves the request to `qa/` |
 | `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa/` to `done/`, then the cycle close ([releases](releases.md)) |
@@ -153,7 +153,7 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
 
 ## Where the work happens
 
-- **In a clone:** `/caw-request` opens a clone of the repository at `.work/work/<yyyy-mm-dd>-<slug>/`, on a work branch
+- **In a clone:** `/caw-request` opens a clone of the repository at `.work/clones/<yyyy-mm-dd>-<slug>/`, on a work branch
   `<type>/<slug>` from `origin/developer`, and works only there, with no prompt: `tests/caw-work.sh` (`start`, `open`,
   `run`, `status`, `publish`, `push`, `close`) is allowed, and the clone's hooks push the branch after each commit,
   once the company-terms scan passes. Before the clone opens, `start` moves a request of `maintainers/requests/` to

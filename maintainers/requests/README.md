@@ -12,7 +12,7 @@ The design behind a large one is in `maintainers/plans/`.
 | Folder | State | Moved by |
 | --- | --- | --- |
 | `requests/` | Pending: `idea` (decisions open) or `ready`; Status `pending` | An approved plan, an idea, or a finding of a review; `bash tests/caw-work.sh close <work> --discard` puts one back |
-| `requests/doing/` | In progress: its work is open in a clone of `.work/work/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
+| `requests/doing/` | In progress: its work is open in a clone of `.work/clones/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
 | `requests/qa/` | On `developer`, not in production; an "Execution" block records each merge, and "Published in qa vX.Y.Z-rc.N" each candidate it entered | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`); `/caw-bugfix qa` for its own request |
 | `requests/done/` | In production; each acceptance criterion's status in its "Execution" block, and "Released in vX.Y.Z" added | `/caw-promote main` (the requests its candidates cover); `/caw-bugfix main` for its own request |
 
@@ -24,7 +24,7 @@ board or a summary names it `in progress: <work>`. There is no backlog: an idea 
 
 ## Pending
 
-Each runs in its own session and clone under `.work/work/` (`/caw-request <name>`), and enters `developer` through
+Each runs in its own session and clone under `.work/clones/` (`/caw-request <name>`), and enters `developer` through
 `/caw-merge`, one at a time; a request starts only after the ones it depends on are on `developer`.
 
 ### Recommended order

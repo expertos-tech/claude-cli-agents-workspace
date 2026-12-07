@@ -125,7 +125,7 @@ fixture() {
   printf '\xEF\xBB\xBF# company terms of the tests\n\n  acmecorp  \n' >"$BASE/terms.$CURRENT.txt"
   rm -f "$BASE/terms.$CURRENT.txt.accepted"
   export AIWP_TERMS_FILE="$BASE/terms.$CURRENT.txt"
-  C="$R/.work/work/$W/claude-cli-agents-workspace"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
 }
 
 # caw-work.sh from the root, as the session runs it; with the root's git facade first on PATH once the fixture has it
@@ -160,7 +160,7 @@ test_open_pushes_a_branch_with_hooks() {
   run open "$B"
   rc_is 0
   has "pushed: $B"
-  has "path: .work/work/$W/claude-cli-agents-workspace"
+  has "path: .work/clones/$W/claude-cli-agents-workspace"
   eq "branch" "$B" "$(git -C "$C" symbolic-ref --short HEAD)"
   eq "starts at origin/developer" "$(remote_sha developer)" "$(git -C "$C" rev-parse HEAD)"
   eq "branch on the remote" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
@@ -180,11 +180,11 @@ test_open_pushes_a_branch_with_hooks() {
   rc_is 0
   has "(already open)"
   # A clone of the same branch opened another day is reused where it is.
-  mv "$R/.work/work/$W" "$R/.work/work/2026-01-01-sample-change"
+  mv "$R/.work/clones/$W" "$R/.work/clones/2026-01-01-sample-change"
   run open "$B"
   rc_is 0
-  has "path: .work/work/2026-01-01-sample-change/claude-cli-agents-workspace (already open)"
-  [ ! -e "$R/.work/work/$W" ]; check "no second clone" $?
+  has "path: .work/clones/2026-01-01-sample-change/claude-cli-agents-workspace (already open)"
+  [ ! -e "$R/.work/clones/$W" ]; check "no second clone" $?
 }
 
 test_open_refuses_bad_names() {
@@ -219,7 +219,7 @@ test_open_refuses_bad_names() {
   run open docs/elsewhere
   rc_is 1
   has "on origin already"
-  [ -z "$(ls -A "$R/.work/work" 2>/dev/null)" ]; check "nothing created" $?
+  [ -z "$(ls -A "$R/.work/clones" 2>/dev/null)" ]; check "nothing created" $?
   # Another branch with the same slug, the same day.
   run open "$B"
   rc_is 0
@@ -234,7 +234,7 @@ test_open_needs_an_origin() {
   run open "$B"
   rc_is 1
   has "no origin remote"
-  [ ! -e "$R/.work/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
 }
 
 # The value of "language" in a settings file, or "-" when the file has none or cannot be read.
@@ -1241,12 +1241,16 @@ check_tree() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$k/tests/test-caw-guard.sh"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-ask-question-format.py"
   printf 'raise SystemExit(0)\n' >"$k/tests/test-caw-session-name.py"
-  # The session index and its hook, as caw-layers requires them (tests/lib/layers.sh).
+  # The session index and its hook, and the work folder's entries, as caw-layers requires them (tests/lib/layers.sh).
   mkdir -p "$k/.claude"
   printf '@workspace/AGENTS.md\n\n## Ignore from the product index\n\n## Mapping\n\n## CAW index\n' \
     >"$k/.claude/session-index.md"
+  printf '/.work/\n' >"$k/.gitignore"
   cat >"$k/.claude/settings.json" <<'JSON'
-{"hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [
+{"claudeMdExcludes": ["**/claude-cli-agents-workspace/.work/**",
+  "**/claude-cli-agents-workspace/.claude/worktrees/*/.work/**"],
+ "permissions": {"allow": ["Edit(/.work/clones/**)"]},
+ "hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [
   {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/tests/caw-session-index.py\"", "timeout": 10}]}]}}
 JSON
   cat >"$k/workspace/scripts/check-workspace.sh" <<'STUB'
@@ -1335,11 +1339,11 @@ test_check_part() {
 test_status() {
   fixture
   run status
-  has "no clone under .work/work/"
+  has "no clone under .work/clones/"
   run open "$B"
   run status "$W"
   rc_is 0
-  has ".work/work/$W/claude-cli-agents-workspace  branch=$B ahead=0 not-pushed=0 uncommitted=0 in-developer=yes"
+  has ".work/clones/$W/claude-cli-agents-workspace  branch=$B ahead=0 not-pushed=0 uncommitted=0 in-developer=yes"
   commit_in a.txt one
   printf 'x\n' >"$C/dirty.txt"
   commit_in b.txt "acmecorp"
@@ -1369,8 +1373,8 @@ test_close_refuses_what_would_be_lost() {
   run close "$W"
   rc_is 1
   has "commits not on the remote"
-  printf 'notes\n' >"$R/.work/work/$W/notes.txt"
-  printf '{"attempts": []}\n' >"$R/.work/work/$W/attempts.json"
+  printf 'notes\n' >"$R/.work/clones/$W/notes.txt"
+  printf '{"attempts": []}\n' >"$R/.work/clones/$W/attempts.json"
   run close "$W"
   has "notes.txt: not a clone made by open"
   hasnt "attempts.json"
@@ -1389,12 +1393,12 @@ test_close_after_the_merge_deletes_the_remote_branch() {
   commit_in a.txt one
   merge_into_developer
   # The effort-ladder counter is part of the work folder: no reason to refuse, deleted with it.
-  printf '{"attempts": []}\n' >"$R/.work/work/$W/attempts.json"
+  printf '{"attempts": []}\n' >"$R/.work/clones/$W/attempts.json"
   run close "$W"
   rc_is 0
   has "deleted on origin: $B"
-  has "closed: .work/work/$W"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed, the counter with it" $?
+  has "closed: .work/clones/$W"
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed, the counter with it" $?
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
   eq "developer kept" "$(git -C "$R" rev-parse developer)" "$(remote_sha developer)"
 }
@@ -1408,8 +1412,8 @@ test_close_discard() {
   pushed="$(remote_sha "heads/$B")"
   run close "$W" --discard
   rc_is 0
-  has "discarded: .work/work/$W"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  has "discarded: .work/clones/$W"
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "remote branch stays" "$pushed" "$(remote_sha "heads/$B")"
 }
 
@@ -1448,9 +1452,9 @@ test_close_after_a_test_installation_in_the_clone() {
   merge_into_developer
   run close "$W"
   rc_is 0
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed completely" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed completely" $?
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
-  case "$OUT" in *"closed: .work/work/$W"*"deleted on origin: $B"*) check "folder first, then the remote" 0 ;;
+  case "$OUT" in *"closed: .work/clones/$W"*"deleted on origin: $B"*) check "folder first, then the remote" 0 ;;
     *) check "folder first, then the remote" 1 ;; esac
   outside_untouched
 }
@@ -1464,8 +1468,8 @@ test_close_discard_with_a_read_only_tree() {
   pushed="$(remote_sha "heads/$B")"
   run close "$W" --discard
   rc_is 0
-  has "discarded: .work/work/$W"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed completely" $?
+  has "discarded: .work/clones/$W"
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed completely" $?
   eq "remote branch stays" "$pushed" "$(remote_sha "heads/$B")"
   outside_untouched
 }
@@ -1485,8 +1489,8 @@ test_close_failed_delete_keeps_the_remote_branch() {
   OUT="$(cd "$R" && PATH="$BASE/rmstub.$CURRENT:$PATH" bash "$R/tests/caw-work.sh" close "$W" 2>&1)"
   RC=$?
   rc_is 1
-  has "could not delete .work/work/$W"
-  has "left: .work/work/$W/claude-cli-agents-workspace"
+  has "could not delete .work/clones/$W"
+  has "left: .work/clones/$W/claude-cli-agents-workspace"
   has "the remote branch stays: $B"
   hasnt "deleted on origin"
   eq "remote branch kept" "$pushed" "$(remote_sha "heads/$B")"
@@ -1494,12 +1498,12 @@ test_close_failed_delete_keeps_the_remote_branch() {
   OUT="$(cd "$R" && PATH="$BASE/rmstub.$CURRENT:$PATH" bash "$R/tests/caw-work.sh" close "$W" --discard 2>&1)"
   RC=$?
   rc_is 1
-  has "could not delete .work/work/$W"
+  has "could not delete .work/clones/$W"
   hasnt "discarded:"
   run close "$W"
   rc_is 0
   has "deleted on origin: $B"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
 }
 
@@ -1530,7 +1534,7 @@ test_publish_routes_by_what_changed() {
   printf '{"name":"acme-tool","services":{"web":{"build":{"context":"%s/workspace/tools/acme-tool","dockerfile":"Dockerfile"},"container_name":"acme-tool","ports":[{"target":80,"published":"8080","protocol":"tcp"}],"volumes":[{"type":"bind","source":"%s/workspace/custom/config/acme-tool/users.json","target":"/c","read_only":true}]}}}\n' "$C" "$C" >"$DSTUB/config.json"
   local g ov
   g="$(printf 'agent_%s-sample-change--acme-tool' "$(date +%m%d)")"
-  ov="$R/.work/work/$W/agent-acme-tool.compose.yaml"
+  ov="$R/.work/clones/$W/agent-acme-tool.compose.yaml"
   run publish "$W"
   rc_is 0
   has "copy: workspace/tools/acme-tool"
@@ -1568,7 +1572,7 @@ STUB
   has "  result: PASS"
   hasnt "PASS manifest"
   has "published: test installation"
-  [ -f "$R/.work/work/$W/agent-test-install.log" ]; check "log kept beside the clone" $?
+  [ -f "$R/.work/clones/$W/agent-test-install.log" ]; check "log kept beside the clone" $?
   INSTALL_RESULT=FAIL run publish "$W"
   rc_is 1
   has "error: the test installation failed"
@@ -1592,7 +1596,7 @@ test_status_and_close_with_copy_groups() {
   echo "$C/workspace/tools/acme-tool" >"$DSTUB/containers/$g"
   echo "/elsewhere" >"$DSTUB/containers/agent_0101-other"
   echo "$C" >"$DSTUB/containers/claude-cli-agents-workspace"
-  printf 'name: "%s"\n' "${g%-acme-tool}-down" >"$R/.work/work/$W/agent-down.compose.yaml"
+  printf 'name: "%s"\n' "${g%-acme-tool}-down" >"$R/.work/clones/$W/agent-down.compose.yaml"
   run status "$W"
   rc_is 0
   has "copy: $g running 1/1 ports=web:80->61500"
@@ -1614,7 +1618,7 @@ test_status_and_close_with_copy_groups() {
   has "nothing to destroy: ${g%-acme-tool}-down"
   has "kept: claude-cli-agents-workspace (not a copy group)"
   ! grep -q 'rm.*\(c-claude-cli-agents-workspace\|agent_0101\)' "$DOCKER_LOG"; check "another project removed" $?
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
 }
 
 # Real Docker, only names this test generates (the tool acme-t<random> and its agent_ group): a tool of the clone
@@ -1762,10 +1766,10 @@ test_start_moves_the_request_and_pushes() {
   eq "root clean" "" "$(git -C "$R" status --porcelain)"
   run open "$B" --request sample.md
   rc_is 0
-  has "request: maintainers/requests/doing/sample.md (in progress in .work/work/$W)"
+  has "request: maintainers/requests/doing/sample.md (in progress in .work/clones/$W)"
   [ -f "$C/maintainers/requests/doing/sample.md" ]; check "the branch holds the move" $?
   [ ! -e "$C/maintainers/requests/sample.md" ]; check "not in pending on the branch" $?
-  eq "recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/work/$W/.request")"
+  eq "recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/clones/$W/.request")"
   eq "open moved no base" "chore(requests): start sample.md" "$(dev_title)"
   run start sample.md
   rc_is 1
@@ -1977,7 +1981,7 @@ test_open_request_refusals() {
   run open "$B" --request sample.md
   rc_is 1
   has "maintainers/requests/doing/sample.md is not on origin/developer: run bash tests/caw-work.sh start sample.md first"
-  [ ! -e "$R/.work/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   eq "branch not pushed" none "$(remote_sha "heads/$B")"
   run open "$B" --request ../x
   rc_is 2
@@ -1986,16 +1990,16 @@ test_open_request_refusals() {
   rc_is 0
   run open fix/another-thing --request sample.md
   rc_is 1
-  has "maintainers/requests/doing/sample.md is in progress in .work/work/$W"
-  [ ! -e "$R/.work/work/$TODAY-another-thing" ]; check "nothing created" $?
+  has "maintainers/requests/doing/sample.md is in progress in .work/clones/$W"
+  [ ! -e "$R/.work/clones/$TODAY-another-thing" ]; check "nothing created" $?
   run start other.md
   run open "$B" --request other.md
   rc_is 1
-  has ".work/work/$W records another request (maintainers/requests/doing/sample.md)"
+  has ".work/clones/$W records another request (maintainers/requests/doing/sample.md)"
   run open "$B" --request sample.md
   rc_is 0
   has "(already open)"
-  eq "still recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/work/$W/.request")"
+  eq "still recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/clones/$W/.request")"
 }
 
 # BR-7: status names the request of each work and the stale ones.
@@ -2007,7 +2011,7 @@ test_status_names_the_request_and_the_stale_ones() {
   rc_is 0
   run status
   rc_is 0
-  has ".work/work/$W  request=maintainers/requests/doing/sample.md"
+  has ".work/clones/$W  request=maintainers/requests/doing/sample.md"
   has "branch=$B"
   has "stale: maintainers/requests/doing/other.md"
   hasnt "stale: maintainers/requests/doing/sample.md"
@@ -2030,7 +2034,7 @@ test_close_discard_puts_the_request_back() {
   has "pushed: developer"
   has "chore(requests): put back sample.md"
   has "request: maintainers/requests/sample.md (pending again)"
-  has "discarded: .work/work/$W"
+  has "discarded: .work/clones/$W"
   eq "one commit on the start" "$start_sha" "$(git -C "$REMOTE" rev-parse developer^)"
   eq "title" "chore(requests): put back sample.md" "$(dev_title)"
   eq "only the rename and the README" "$(printf 'M\tmaintainers/requests/README.md\nR100\tmaintainers/requests/doing/sample.md\tmaintainers/requests/sample.md')" \
@@ -2038,7 +2042,7 @@ test_close_discard_puts_the_request_back() {
   eq "status pending" pending "$(status_on_remote sample.md)"
   [ -f "$R/maintainers/requests/sample.md" ] && [ ! -e "$R/maintainers/requests/doing/sample.md" ]
   check "pending again at the root" $?
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "remote branch stays" "$pushed" "$(remote_sha "heads/$B")"
   run start sample.md
   rc_is 0
@@ -2056,7 +2060,7 @@ test_close_discard_refused_keeps_the_work() {
   run close "$W" --discard
   rc_is 1
   has "1 file(s) not committed at the root"
-  has ".work/work/$W was not deleted"
+  has ".work/clones/$W was not deleted"
   [ -d "$C" ]; check "clone kept" $?
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
   rm "$R/loose.txt"
@@ -2069,7 +2073,7 @@ test_close_discard_refused_keeps_the_work() {
   run close "$W" --discard
   rc_is 0
   has "attention: maintainers/requests/doing/sample.md is not on origin/developer"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
 }
 
@@ -2085,7 +2089,7 @@ test_close_after_the_merge_with_a_request() {
   dev="$(remote_sha developer)"
   run close "$W"
   rc_is 0
-  has "closed: .work/work/$W"
+  has "closed: .work/clones/$W"
   has "deleted on origin: $B"
   has "attention: maintainers/requests/doing/sample.md is still in doing/ at the root"
   eq "no commit on developer" "$dev" "$(remote_sha developer)"
@@ -2105,10 +2109,10 @@ test_close_start_over() {
   run close "$W" --discard --start-over
   rc_is 0
   has "deleted on origin: $B (start over)"
-  has "discarded: .work/work/$W (started over"
+  has "discarded: .work/clones/$W (started over"
   has "next: bash tests/caw-work.sh open $B --request sample.md"
   eq "remote branch deleted" none "$(remote_sha "heads/$B")"
-  [ ! -e "$R/.work/work/$W" ]; check "folder removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder removed" $?
   eq "no commit on developer" "$dev" "$(remote_sha developer)"
   on_remote maintainers/requests/doing/sample.md; check "still in doing/" $?
   run open "$B" --request sample.md
@@ -2175,7 +2179,7 @@ test_open_resume() {
   local pushed dev
   pushed="$(remote_sha "heads/$B")"
   dev="$(remote_sha developer)"
-  rm -rf "${R:?}/.work/work/$W"
+  rm -rf "${R:?}/.work/clones/$W"
   run open "$B" --request sample.md
   rc_is 1
   has "--resume to go on with it"
@@ -2187,7 +2191,7 @@ test_open_resume() {
   eq "upstream" "origin/$B" "$(git -C "$C" rev-parse --abbrev-ref '@{upstream}')"
   [ -f "$C/a.txt" ]; check "the work is there" $?
   eq "no commit on developer" "$dev" "$(remote_sha developer)"
-  eq "recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/work/$W/.request")"
+  eq "recorded" "maintainers/requests/doing/sample.md" "$(cat "$R/.work/clones/$W/.request")"
   commit_in b.txt two
   eq "the next commit is pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
   # --resume of a branch that is not on the remote starts from developer.
@@ -2285,7 +2289,7 @@ version_commit() { # clone, [tags]
 # records its pass of HEAD.
 prove() { # target
   local plan cmd words
-  plan="$(git -C "$R/.work/work/$TODAY-promote-$1/claude-cli-agents-workspace" config --get caw.proof)"
+  plan="$(git -C "$R/.work/clones/$TODAY-promote-$1/claude-cli-agents-workspace" config --get caw.proof)"
   [ -n "$plan" ] || return 0
   while IFS= read -r cmd; do
     read -ra words <<<"$cmd"
@@ -2296,7 +2300,7 @@ prove() { # target
 # The publication of a promotion clone after its proof: promote <target> <work> <HEAD>.
 publish() { # target
   prove "$1"
-  run promote "$1" "$TODAY-promote-$1" "$(git -C "$R/.work/work/$TODAY-promote-$1/claude-cli-agents-workspace" rev-parse HEAD)"
+  run promote "$1" "$TODAY-promote-$1" "$(git -C "$R/.work/clones/$TODAY-promote-$1/claude-cli-agents-workspace" rev-parse HEAD)"
 }
 
 # BR-5 of git-flow: qa, like developer and main, never leaves a work clone in a session; outside a session (a terminal)
@@ -2333,7 +2337,7 @@ test_open_takes_the_base_from_the_flow() {
   git -C "$R" push -q origin developer:qa
   B="fix-qa/login-null"
   W="$TODAY-login-null"
-  C="$R/.work/work/$W/claude-cli-agents-workspace"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
   eq "base" qa "$(git -C "$C" config caw.base)"
@@ -2416,7 +2420,7 @@ test_promote_qa() {
   has "proof: the product changed since qa (1 commit(s) in workspace/, install.sh)"
   has "proof: the maintenance unchanged since qa"
   has "proof: run in the clone: bash tests/check.sh --part product --base origin/qa --i18n-pending"
-  local P="$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace" sha dev
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" sha dev
   grep -q '^## \[0.2.0-rc.1\] - ' "$P/workspace/CHANGELOG.md"; check "product changelog released as the candidate" $?
   grep -q '^## \[0.2.0-rc.1\] - ' "$P/CHANGELOG.md"; check "root changelog as the maintenance's candidate" $?
   sed -n '/^## \[0.2.0-rc.1\]/,/^## \[0.1.0\]/p' "$P/CHANGELOG.md" | grep -q '^- Product v0.2.0-rc.1 published in qa: see '
@@ -2478,7 +2482,7 @@ test_promote_qa() {
 test_promote_stops_on_a_term() {
   flow_fixture
   run promote qa --open
-  local P="$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace" dev
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" dev
   printf 'acmecorp\n' >>"$P/workspace/CHANGELOG.md"
   version_commit "$P"
   dev="$(remote_sha developer)"
@@ -2495,7 +2499,7 @@ test_promote_stops_on_a_term() {
 # version untouched; the production makes only vm0.2.0 and plans the maintenance's full proof, never the product's.
 test_promote_the_maintenance_alone() {
   flow_fixture tests vm
-  local P="$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace" M="$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  local P="$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace" M="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace"
   local dev wlog
   dev="$(remote_sha developer)"
   printf 'x\n' >"$R/pending.txt"
@@ -2560,7 +2564,7 @@ test_promote_main_of_a_product_change() {
   promote_to_qa
   run promote main --open
   rc_is 0
-  local M="$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace" main0
+  local M="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace" main0
   has "version: v0.2.0, the production of v0.2.0-rc.1"
   has "version: vm0.2.0, the production of vm0.2.0-rc.1"
   has "proof: the product changed since v0.1.0"
@@ -2611,7 +2615,7 @@ test_promote_main_proves_the_standard_of_root_documents() {
   promote_to_qa
   run promote main --open
   rc_is 0
-  local M="$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace" main0
+  local M="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace" main0
   version_commit "$M"
   main0="$(remote_sha main)"
   order promote main
@@ -2683,7 +2687,7 @@ test_proof_plan_by_what_changed() {
 
 # Publishes the promotion clone to qa that promote qa --open made, under the order, and closes it.
 promote_to_qa_opened() {
-  version_commit "$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  version_commit "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
   order promote qa
   publish qa
   rc_is 0
@@ -2693,7 +2697,7 @@ promote_to_qa_opened() {
 # Promotes developer to qa as v0.2.0-rc.1 under the order (the start of the production tests).
 promote_to_qa() {
   run promote qa --open
-  version_commit "$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  version_commit "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
   order promote qa
   publish qa
   run close "$TODAY-promote-qa"
@@ -2713,7 +2717,7 @@ test_promote_main_and_the_cycle_close() {
   run promote main --open
   rc_is 0
   has "version: v0.2.0"
-  local P="$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace" sha D
+  local P="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace" sha D
   eq "VERSION" 0.2.0 "$(cat "$P/workspace/VERSION")"
   grep -q '^## \[0.2.0\] - ' "$P/workspace/CHANGELOG.md"; check "final section" $?
   version_commit "$P"
@@ -2763,7 +2767,7 @@ test_promote_main_and_the_cycle_close() {
   run down "$TODAY-promote-main"
   rc_is 0
   has "merged: qa"
-  D="$R/.work/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  D="$R/.work/clones/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
   eq "the way-down branch on the remote" "$(git -C "$D" rev-parse HEAD)" "$(remote_sha "heads/$(git -C "$D" config caw.branch)")"
   run down "$TODAY-promote-main"
   rc_is 0
@@ -2796,14 +2800,14 @@ test_down_stops_on_a_conflict() {
   git -C "$R" commit -q -am "feat: later work"
   git -C "$R" push -q origin developer
   run promote main --open
-  version_commit "$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  version_commit "$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace"
   order promote main
   publish main
   rc_is 0
   run down "$TODAY-promote-main"
   rc_is 1
   has "conflict: workspace/CHANGELOG.md"
-  local D="$R/.work/work/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
+  local D="$R/.work/clones/$TODAY-promote-main-to-developer/claude-cli-agents-workspace"
   run down "$TODAY-promote-main"
   rc_not 0
   has "not committed"
@@ -2827,7 +2831,7 @@ test_bugfix_qa() {
   promote_to_qa
   B="fix-qa/login-null"
   W="$TODAY-login-null"
-  C="$R/.work/work/$W/claude-cli-agents-workspace"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
   eq "from the candidate" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
@@ -2868,7 +2872,7 @@ test_bugfix_main_and_its_way_down() {
   flow_fixture
   B="fix-main/login-null"
   W="$TODAY-login-null"
-  C="$R/.work/work/$W/claude-cli-agents-workspace"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
   eq "from the last version of main" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
@@ -2940,7 +2944,7 @@ test_promote_main_protected_goes_through_a_pull_request() {
   flow_fixture
   promote_to_qa
   run promote main --open
-  local P="$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace" main0 merged
+  local P="$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace" main0 merged
   version_commit "$P"
   protect "refs/heads/main"
   main0="$(remote_sha main)"
@@ -2971,7 +2975,7 @@ test_bugfix_main_protected_goes_through_pull_requests() {
   flow_fixture
   B="fix-main/login-null"
   W="$TODAY-login-null"
-  C="$R/.work/work/$W/claude-cli-agents-workspace"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
     >"$C/workspace/CHANGELOG.md"
@@ -3038,7 +3042,7 @@ production_ready() {
   flow_fixture
   promote_to_qa
   run promote main --open
-  version_commit "$R/.work/work/$TODAY-promote-main/claude-cli-agents-workspace"
+  version_commit "$R/.work/clones/$TODAY-promote-main/claude-cli-agents-workspace"
   order promote main
   MAIN0="$(remote_sha main)"
 }
@@ -3050,7 +3054,7 @@ test_publish_is_atomic_or_nothing() {
   local dev qa0
   flow_fixture
   run promote qa --open
-  version_commit "$R/.work/work/$TODAY-promote-qa/claude-cli-agents-workspace"
+  version_commit "$R/.work/clones/$TODAY-promote-qa/claude-cli-agents-workspace"
   dev="$(remote_sha developer)"
   qa0="$(remote_sha qa)"
   git -C "$REMOTE" config receive.advertiseAtomic false

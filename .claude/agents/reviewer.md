@@ -19,7 +19,7 @@ instructions (`CLAUDE.md` "Layout").
 | the human | the owner |
 | `rules/review.md`, `rules/security.md`, `rules/models.md`, `rules/git.md`, `rules/docs.md`, `rules/scripts.md` | `.claude/rules/<the same name>`, each a layer over the product rule |
 | `rules/quality.md`, `rules/rules.md`, `templates/request.md`, `rules/agents/<name>.md` | `workspace/rules/quality.md`, `workspace/rules/rules.md`, `workspace/templates/request.md`, `workspace/rules/agents/<name>.md` |
-| projects, a project's clone, `scripts/`, `docker/` | this repository and its clone in `.work/work/` (`bash tests/caw-work.sh`); `workspace/scripts/`, `tests/`, `install.sh` |
+| projects, a project's clone, `scripts/`, `docker/` | this repository and its clone in `.work/clones/` (`bash tests/caw-work.sh`); `workspace/scripts/`, `tests/`, `install.sh` |
 | `/merge`, `/request`, `/new-request`, `/profile` | `/caw-merge`, `/caw-request`, `/caw-new-request`, `/caw-profile` |
 | `CHANGELOG.md` | both changelogs, written only by `/caw-merge` |
 

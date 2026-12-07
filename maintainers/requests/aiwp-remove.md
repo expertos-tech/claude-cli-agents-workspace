@@ -27,7 +27,7 @@ lost, asks, opens the permissions only of that workspace, deletes it and takes i
   `guard-bash` denies it with the message "close the session and run `aiwp remove` in a terminal".
 - BR-3: before deleting, it lists what would be lost, read-only:
   - `custom/`: uncommitted changes, commits not on its remote, no remote at all;
-  - each repository in `projects/` and each clone in `.work/work/`: uncommitted changes, branches or commits not on
+  - each repository in `projects/` and each clone in `.work/clones/`: uncommitted changes, branches or commits not on
     the remote;
   - a `claude` process running in the folder (named by pid, as `update` does).
 - BR-4: with nothing at risk, it asks once "Delete <folder>? [y/N]". With something at risk, it shows the list and

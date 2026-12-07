@@ -19,7 +19,7 @@
     "pr": ""
   },
   "claudeMdExcludes": [
-    "**/.work/work/**",
+    "**/.work/clones/**",
     "**/.work/normalize/**",
     "**/.work/worktrees/**",
     "**/.claude/worktrees/**"

@@ -4,7 +4,7 @@
 # is on the PATH only through Claude Code's environment: tests/caw-guard.py session-env, the root's SessionStart hook,
 # writes this folder first on PATH into CLAUDE_ENV_FILE. A wrapper with no logic of its own: it sources the product's
 # facade with its check, python3 -I -B tests/caw-guard.py facade (the product's guard_flow.py facade with this
-# repository's .work/work/), which, for a command from a session, refuses in a work clone a git command that would move
+# repository's .work/clones/), which, for a command from a session, refuses in a work clone a git command that would move
 # a permanent branch or a tag, write a remote or a ref it cannot judge, or run without the clone's hooks; at the root, a
 # move of qa, main or a tag, but by the flow's own tests/caw-work.sh (told by the process tree); anywhere, what takes
 # the hooks of the clones away. Otherwise it runs the real git, found as the product's facade finds it (this folder and

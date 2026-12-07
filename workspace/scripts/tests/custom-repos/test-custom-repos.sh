@@ -283,7 +283,7 @@ test_undo_puts_it_back() {
   rc_is 0
   has "undone: custom/tools/log-viewer is in custom/ again"
   [ ! -e "$C/tools/log-viewer/.git" ]; check "no .git in the folder" $?
-  kept="$(find "$R/.work/custom-repos/undone" -mindepth 1 -maxdepth 1 -name '*-tools-log-viewer.git')"
+  kept="$(find "$R/.work/undone-repos" -mindepth 1 -maxdepth 1 -name '*-tools-log-viewer.git')"
   eq "its history is kept" "feat: new" "$(git --git-dir="$kept" log -1 --format=%s)"
   ! grep -qxF /tools/log-viewer/ "$C/.gitignore"; check "its line is gone" $?
   eq "custom/ tracks its files again" "print(\"v4\")" "$(git -C "$C" show HEAD:tools/log-viewer/new.py)"
@@ -363,8 +363,8 @@ test_open_a_poc_of_its_own() {
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-12-05-cache-ttl custom/pocs/cache-test 2>&1)"
   RC=$?
   rc_is 0
-  local c="$R/.work/work/2026-12-05-cache-ttl/custom--pocs--cache-test"
-  has "path: .work/work/2026-12-05-cache-ttl/custom--pocs--cache-test"
+  local c="$R/.work/clones/2026-12-05-cache-ttl/custom--pocs--cache-test"
+  has "path: .work/clones/2026-12-05-cache-ttl/custom--pocs--cache-test"
   hasnt "has no developer"
   eq "from main of the POC" "$(git -C "$C/pocs/cache-test" rev-parse main)" "$(git -C "$c" rev-parse HEAD)"
   eq "base main" main "$(git -C "$c" config aiwp.base)"
@@ -395,7 +395,7 @@ test_gate_takes_a_tool_of_its_own_in() {
   chmod +x "$BASE/bin/docker"
   cr apply
   OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh open 2026-12-05-log-filter custom/tools/log-viewer 2>&1)"
-  c="$R/.work/work/2026-12-05-log-filter/custom--tools--log-viewer"
+  c="$R/.work/clones/2026-12-05-log-filter/custom--tools--log-viewer"
   printf 'echo filter\n' >"$c/filter.sh"
   git -C "$c" add filter.sh
   OUT="$(PATH="$BASE/bin:$PATH" git -C "$c" commit -q -m "feat: filter" 2>&1)"

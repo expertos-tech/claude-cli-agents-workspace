@@ -103,7 +103,7 @@ content of `VERSION`.
    clone's hooks.
 5. **Apply the approved lines, in commits** (`rules/git.md` "Commits"), in this order:
    1. **Custom layer:** company- and environment-specific knowledge as `custom/my-rules/project-<name>.md` with
-      `paths:` `projects/<repo>/**` and `.work/work/*/<name>/**`, without any secret value; files kept for a team: one
+      `paths:` `projects/<repo>/**` and `.work/clones/*/<name>/**`, without any secret value; files kept for a team: one
       line each, `projects/<repo>/<path>`, in `custom/claude-md-excludes.txt` (`scripts/setup-claude.sh` adds them to
       `claudeMdExcludes`; run it now). Commit in `custom/` by path and push `custom/`.
    2. **The project:** the changes the contract asks (`.env` ignored, `.env.example` with names and no values,

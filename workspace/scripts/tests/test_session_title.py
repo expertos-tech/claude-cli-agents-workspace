@@ -140,7 +140,7 @@ class SessionTitleTests(unittest.TestCase):
         machine, whatever folder it was opened in (another installed workspace, the maintenance's root or a clone)."""
         self.session('s1', 'ai-workspace-01')
         self.session('elsewhere', 'ai-workspace-30', cwd='/other/folder')
-        self.session('clone', 'rq-login-sso', cwd='/other/.work/work/2026-12-06-x/claude-cli-agents-workspace')
+        self.session('clone', 'rq-login-sso', cwd='/other/.work/clones/2026-12-06-x/claude-cli-agents-workspace')
         self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-31')
         self.write('custom/requests/a.md', REQUEST)
         self.assertEqual(self.name('s2', '/request a.md'), 'rq-sso-login')
@@ -154,7 +154,7 @@ class SessionTitleTests(unittest.TestCase):
             release='caw-release',
             closed_release='caw-closed-release',
             commands=(('request', 'caw-request'), ('promote', 'caw-promote'), ('bugfix', 'caw-bugfix')),
-            request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work'),
+            request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes'),
             merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
             rename='python3 -I -B tests/caw-session-name.py',
             store=store,
@@ -914,7 +914,7 @@ class ProjectWarningTests(unittest.TestCase):
     def test_an_out_of_date_project_named_by_path_or_clone(self):
         self.repo('acme/shop-web', 'outdated', marker='0.1.0', pending='0.2.0,0.3.0')
         self.repo('acme/current', 'current', marker='0.2.0')
-        text = self.warning('look at projects/acme/shop-web/src/app and .work/work/2026-11-16-x/current')
+        text = self.warning('look at projects/acme/shop-web/src/app and .work/clones/2026-11-16-x/current')
         self.assertIn('`shop-web` (projects/acme/shop-web) is on workspace version 0.1.0', text)
         self.assertIn('the workspace is on 0.2.0, with the migrations 0.2.0, 0.3.0 pending', text)
         self.assertIn('`/normalize-projects acme/shop-web`', text)
@@ -926,7 +926,7 @@ class ProjectWarningTests(unittest.TestCase):
         """A clone of a nested repo is named after its path with '--' (billing--billing-api), never its first part."""
         self.repo('billing', 'current', marker='0.2.0')
         self.repo('billing/billing-api', 'outdated', marker='0.1.0', pending='0.2.0')
-        text = self.warning('see .work/work/2026-11-17-x/billing--billing-api/src')
+        text = self.warning('see .work/clones/2026-11-17-x/billing--billing-api/src')
         self.assertIn('(projects/billing/billing-api)', text)
         self.assertEqual(self.calls[-1][0][4:], ['projects/billing/billing-api'])
 

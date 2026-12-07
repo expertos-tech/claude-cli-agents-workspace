@@ -1,18 +1,28 @@
 """Moves what exists nowhere else from tmp/ to .work/ of a workspace, so tmp/ can be deleted at any time with no loss.
 
-Usage: python3 -I -B scripts/work-folder.py move [--root <workspace root>] [--path <path under tmp/>]... [--dry-run]
+Usage: python3 -I -B scripts/work-folder.py move [--root <workspace root>] [--path <old>[=<new>]]... [--dry-run]
        python3 -I -B scripts/work-folder.py --help
 
 move
-        Moves each path given from tmp/<path> to .work/<path>, keeping its name. With no --path, the product's list:
-        work (the work clones, the merge locks and logs), worktrees, request.md (the default input of /request),
-        normalize (the analysis clone and evidence of /normalize-projects), custom-repos/undone (the kept .git of a
-        POC or tool put back), and what a running stack, playground or promotion uses: deploy (the checkouts of main of
-        aiwp-cmds.sh deploy, with their .binds.compose.yaml), playground (the playgrounds of aiwp-cmds.sh playground)
-        and flow (the temporary worktrees of the promotions, moved by git worktree move). A path is relative to tmp/,
-        with no .. and no empty part; a path of one part may be a wildcard (--path '*.md'): it names each file, or
-        link, directly under tmp/ whose name matches. A path missing from tmp/ is skipped, silently.
-        A folder moves entry by entry (tmp/work/<entry> to .work/work/<entry>), so a rerun or a partial state goes on
+        Moves each path given from tmp/<old> to .work/<new>, each folder of .work/ named for what it holds. With no
+        --path, the product's map, old under tmp/ -> new under .work/:
+          work/merges         -> merges         the lock and log of each merge, promotion and fix
+          work                -> clones         the work clones (every entry of tmp/work/ but merges)
+          worktrees           -> worktrees      the worktrees
+          request.md          -> request.md     the default input of /request
+          normalize           -> normalize      the analysis clone and evidence of /normalize-projects
+          custom-repos/undone -> undone-repos   the kept .git of a POC or tool put back
+          deploy              -> deploy         the checkouts of main of aiwp-cmds.sh deploy, with .binds.compose.yaml
+          playground          -> playgrounds    the playgrounds of aiwp-cmds.sh playground
+          flow                -> release-tests  the test worktrees of a promotion or a fix (git worktree move)
+        <old> is relative to tmp/ and <new> to .work/, each with no .., . and no empty part; <old> alone means
+        <old>=<old>, the same name. An <old> of one part may be a wildcard (--path '*.md'): it names each file, or
+        link, directly under tmp/ whose name matches, and its <new> is the folder of .work/ they go into
+        (--path '*.md=notes': tmp/<name>.md -> .work/notes/<name>.md; alone, tmp/<name>.md -> .work/<name>.md). A path
+        inside another path given (work/merges inside work) moves to its own <new> first and is never an entry of the
+        other: tmp/work/merges goes to .work/merges, never to .work/clones/merges. A file named by a path given is
+        never taken by a wildcard too (request.md before '*.md'). A path missing from tmp/ is skipped, silently.
+        A folder moves entry by entry (tmp/work/<entry> to .work/clones/<entry>), so a rerun or a partial state goes on
         from where it is; a file moves alone. A plain folder (no repository, no worktree) is entered the same way, entry
         by entry, when its target is a folder already, or when it holds a worktree of a repository that does not move
         (so that worktree moves alone, below). Any other target that already exists is refused: named in a refused:
@@ -41,11 +51,13 @@ move
             (bash scripts/aiwp-cmds.sh deploy <repo> main);
           - a playground of playground/<a>/<b>/ whose playground.json records a process group that still runs: close
             it and start it again (bash scripts/aiwp-cmds.sh playground --stop <target>, then playground <target>).
-        A promotion is never running at an update (the session is closed): a worktree of flow/ left by one moves like
-        any other, and the next promotion makes its own again.
+        A promotion is never running at an update (the session is closed): a worktree of tmp/flow/ left by one moves
+        like any other, and the next promotion makes its own again in .work/release-tests/.
         Nothing to move prints nothing. Paths are shown relative to the workspace root when inside it.
         --root <dir>   The workspace root. Default: the folder above scripts/.
-        --path <path>  A path under tmp/ to move; repeat it for several. Default: the product's list above.
+        --path <old>[=<new>]
+                       A path under tmp/ to move and its place under .work/ (default: the same name); repeat it for
+                       several. Default: the product's map above.
         --dry-run      Print the plan (would move:, would refuse:, found: per repository and worktree), change
                        nothing. A stack or playground in use is named in the same attention: line.
 
@@ -54,7 +66,8 @@ Exit codes: 0 everything moved and checked, or nothing to move (a stack or playg
 or an attention: line of a move, fix or check (the rest still moved); 2 usage error.
 Example: python3 -I -B scripts/work-folder.py move --dry-run
          python3 -I -B scripts/work-folder.py move --root ~/acme-workspace
-         python3 -I -B scripts/work-folder.py move --root ~/repo --path work --path request.md --path '*.md'
+         python3 -I -B scripts/work-folder.py move --root ~/repo --path work/merges=merges --path work=clones \
+             --path request.md --path requests --path '*.md=notes'
 """
 
 import argparse
@@ -67,10 +80,12 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
-# The product's list, under tmp/ before the .work/ folder: what exists nowhere else, and what a running stack,
-# playground or promotion uses.
+# The product's map, (old under tmp/, new under .work/): what exists nowhere else, and what a running stack,
+# playground or promotion uses. work/merges before work, so the locks and logs never land in .work/clones/.
 PRODUCT_PATHS = (
-    'work', 'worktrees', 'request.md', 'normalize', 'custom-repos/undone', 'deploy', 'playground', 'flow',
+    ('work/merges', 'merges'), ('work', 'clones'), ('worktrees', 'worktrees'), ('request.md', 'request.md'),
+    ('normalize', 'normalize'), ('custom-repos/undone', 'undone-repos'), ('deploy', 'deploy'),
+    ('playground', 'playgrounds'), ('flow', 'release-tests'),
 )  # fmt: skip
 # The override a deploy of main keeps next to its checkout while a container binds a path inside it (aiwp-cmds.sh).
 BINDS_SUFFIX = '.binds.compose.yaml'
@@ -202,16 +217,19 @@ class Mover:
     """One run of move: the plan, the moves, the fixes, the checks and their lines."""
 
     def __init__(self, root, paths, dry_run=False, runner=run_git, out=None):
-        """root: the workspace root; paths: under tmp/; runner(args, cwd) -> (code, stdout, stderr)."""
+        """root: the workspace root; paths: [(old under tmp/, new under .work/)], a plain string meaning the same name
+        in both; runner(args, cwd) -> (code, stdout, stderr)."""
         self.given = os.path.abspath(root)
         self.root = os.path.realpath(root)
         self.source, self.target = os.path.join(self.root, SOURCE), os.path.join(self.root, TARGET)
-        self.paths, self.dry_run, self.git = paths, dry_run, runner
+        self.paths = [(rel, rel) if isinstance(rel, str) else tuple(rel) for rel in paths]
+        self.dry_run, self.git = dry_run, runner
         self.out = out or sys.stdout
         self.failed = False
         self.moved = []  # [(old, new)] of what moved, absolute real paths
         self.repos = []  # every repository and worktree found: dicts (below)
         self.running = []  # [(path, what it is, what to do)] of a stack or playground in use, found before the moves
+        self.mapped = []  # [(source, target)] of the paths given, found under tmp/
 
     def say(self, kind, text, fails=True):
         """Prints one line; refused and attention lines make the run fail, unless fails is False."""
@@ -227,18 +245,43 @@ class Mover:
         return path
 
     def items(self):
-        """The [(source, target)] the paths name, existing under tmp/: a wildcard expanded to the files it matches."""
-        found = []
-        for rel in self.paths:
-            if any(char in rel for char in WILDCARDS):
+        """The [(source, target)] the paths name, existing under tmp/: a wildcard expanded to the files it matches, into
+        its folder of .work/; a source named by a path given is never taken again by a wildcard, nor twice. A path
+        inside another one given comes right before it, so it moves to its own target before the other is entered."""
+        named = {os.path.join(self.source, old) for old, _ in self.paths if not any(c in old for c in WILDCARDS)}
+        found, taken = [], set()
+        for old, new in self.paths:
+            if any(char in old for char in WILDCARDS):
                 names = sorted(os.listdir(self.source)) if os.path.isdir(self.source) else []
                 for name in names:
                     path = os.path.join(self.source, name)
-                    if fnmatch.fnmatchcase(name, rel) and (os.path.islink(path) or not os.path.isdir(path)):
-                        found.append((path, os.path.join(self.target, name)))
-            elif os.path.lexists(os.path.join(self.source, rel)):
-                found.append((os.path.join(self.source, rel), os.path.join(self.target, rel)))
-        return list(dict.fromkeys(found))
+                    if path in named or path in taken or not fnmatch.fnmatchcase(name, old):
+                        continue
+                    if os.path.islink(path) or not os.path.isdir(path):
+                        found.append((path, os.path.join(self.target, name if new == old else os.path.join(new, name))))
+                        taken.add(path)
+            elif os.path.lexists(os.path.join(self.source, old)) and os.path.join(self.source, old) not in taken:
+                found.append((os.path.join(self.source, old), os.path.join(self.target, new)))
+                taken.add(os.path.join(self.source, old))
+        ordered = []
+        for item in found:
+            nested = [n for n in found if n not in ordered and n != item and inside(n[0], item[0])]
+            nested.sort(key=lambda pair: -len(pair[0]))  # the deepest first: each before the paths that hold it
+            ordered += nested + ([item] if item not in ordered else [])
+        self.mapped = ordered
+        return ordered
+
+    def own_path(self, path):
+        """True when a path is the source of one of the paths given (it moves to its own target, never as an entry)."""
+        return any(path == source for source, _ in self.mapped)
+
+    def planned(self, path):
+        """The target a path under tmp/ goes to by the paths given: the target of the nearest source that holds it."""
+        holders = [(source, target) for source, target in self.mapped if inside(path, source)]
+        if not holders:
+            return path
+        source, target = max(holders, key=lambda pair: len(pair[0]))
+        return target + path[len(source) :]
 
     def in_use(self, sources):
         """Records what a running stack or playground uses inside the sources: a checkout of deploy/ kept with its
@@ -273,7 +316,7 @@ class Mover:
     def tell_in_use(self, planned=False):
         """An attention: line, which does not fail the run, per stack or playground in use that moved (or would)."""
         for path, what, todo in self.running:
-            new = os.path.join(self.target, os.path.relpath(path, self.source)) if planned else self.relocate(path)
+            new = self.planned(path) if planned else self.relocate(path)
             if new == path or (planned and os.path.lexists(new)):
                 continue
             verb = 'would move' if planned else 'moved'
@@ -281,11 +324,15 @@ class Mover:
                                   f'still names the old path: {todo}', fails=False)  # fmt: skip
 
     def walk(self, top):
-        """Records the repositories and worktrees under a path (itself included), links not followed."""
+        """Records the repositories and worktrees under a path (itself included), links not followed; another path
+        given inside it is left to its own walk."""
         if os.path.isdir(top) and not os.path.isdir(os.path.join(top, '.git')) and is_bare(top):
             self.repos.append({'kind': 'bare', 'path': top, 'gitdir': top, 'linked': linked_worktrees(top)})
             return
         for folder, dirs, files in os.walk(top):
+            if folder != top and self.own_path(folder):
+                dirs[:] = []
+                continue
             if '.git' in dirs and not os.path.islink(os.path.join(folder, '.git')):
                 gitdir = os.path.join(folder, '.git')
                 self.repos.append(
@@ -351,7 +398,8 @@ class Mover:
         """The plan of each entry of a folder."""
         steps = []
         for name in sorted(os.listdir(source)):
-            steps += self.plan(os.path.join(source, name), os.path.join(target, name), sources)
+            if not self.own_path(os.path.join(source, name)):
+                steps += self.plan(os.path.join(source, name), os.path.join(target, name), sources)
         return steps
 
     def relocate(self, path):
@@ -625,14 +673,25 @@ class Mover:
         return [f'git worktree list of {self.shown(main)} does not list it here']
 
 
-def check_path(rel):
-    """Refuses a path that is no plain relative path under tmp/ (absolute, .., an empty part, a wildcard in a path of
-    more than one part)."""
+def check_path(rel, under='tmp/', wildcard=True):
+    """Refuses a path that is no plain relative path under its folder (absolute, .., an empty part, a wildcard in a
+    path of more than one part, or any wildcard where none may be)."""
     parts = rel.split('/')
     if not rel or rel.startswith('/') or any(part in ('', '.', '..') for part in parts):
-        raise Usage(f'--path must be a relative path under tmp/ with no empty part, . or ..: {rel!r}')
-    if len(parts) > 1 and any(char in rel for char in WILDCARDS):
-        raise Usage(f'--path: a wildcard only in a path of one part (a name directly under tmp/): {rel!r}')
+        raise Usage(f'--path must be a relative path under {under} with no empty part, . or ..: {rel!r}')
+    if any(char in rel for char in WILDCARDS) and (len(parts) > 1 or not wildcard):
+        where = 'in a path of one part (a name directly under tmp/)' if wildcard else f'in no path under {under}'
+        raise Usage(f'--path: a wildcard only {where}: {rel!r}')
+
+
+def parse_path(given):
+    """(old under tmp/, new under .work/) of a --path <old>[=<new>], <old> alone meaning the same name; raises Usage."""
+    old, sign, new = given.partition('=')
+    if sign and not new:
+        raise Usage(f'--path <old>=<new>: <new> is empty: {given!r}')
+    check_path(old)
+    check_path(new or old, under='.work/', wildcard=not sign)
+    return old, new or old
 
 
 def parse_args(argv):
@@ -646,8 +705,11 @@ def parse_args(argv):
     args = parser.parse_args(argv)
     if not os.path.isdir(args.root):
         raise Usage(f'--root is not a folder: {args.root}')
-    for rel in args.paths or []:
-        check_path(rel)
+    pairs = [parse_path(given) for given in args.paths or []]
+    for old, new in pairs:
+        if any(o == old and n != new for o, n in pairs):
+            raise Usage(f'--path: {old!r} is given with two places under .work/')
+    args.pairs = list(dict.fromkeys(pairs))
     return args
 
 
@@ -662,8 +724,7 @@ def main(argv=None, runner=run_git, out=None):
     except Usage as error:
         print(f'error: {error}', file=sys.stderr)
         return EXIT_USAGE
-    paths = list(dict.fromkeys(args.paths or PRODUCT_PATHS))
-    return Mover(args.root, paths, args.dry_run, runner, out).run()
+    return Mover(args.root, args.pairs or list(PRODUCT_PATHS), args.dry_run, runner, out).run()
 
 
 if __name__ == '__main__':

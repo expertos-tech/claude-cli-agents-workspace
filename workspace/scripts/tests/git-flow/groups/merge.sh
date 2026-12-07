@@ -42,7 +42,7 @@ merge_order() {
 # The heads of the remote, sorted, on one line.
 merge_heads() { git -C "$REMOTE" for-each-ref --format='%(refname)' refs/heads | sort | tr '\n' ' ' | sed 's/ $//'; }
 # The steps of the log of a branch's merge, "<step> <state>" joined by ";".
-merge_steps() { awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/.work/work/merges/billing-api/${1//\//_}.log" 2>/dev/null; }
+merge_steps() { awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/.work/merges/billing-api/${1//\//_}.log" 2>/dev/null; }
 # A commit pushed to a permanent branch of the remote from elsewhere (another session's merge), outside any session.
 merge_push_elsewhere() { # branch, file
   local other="$BASE/other.$CURRENT"
@@ -89,7 +89,7 @@ test_merge_an_ordinary_branch_moves_only_developer() {
   eq "the work branch left the remote" "refs/heads/developer refs/heads/main refs/heads/qa" "$(merge_heads)"
   eq "the log: the shas recorded before the branch left" \
     "phase1 done;phase2 started;merged done;recorded done;deleted done;close passed;" "$(merge_steps feat/login-null)"
-  [ ! -e "$R/.work/work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
+  [ ! -e "$R/.work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
 }
 
 # AC-2 (merge), stage 5: phase 1 judges fix-qa/ against qa and fix-main/ against main, the base given by the script,
@@ -143,7 +143,7 @@ test_merge_refuses_a_branch_carrying_another_permanent_branchs_commit() {
   eq "the clone unchanged" "$head" "$(git -C "$c" rev-parse HEAD)"
   eq "the remote branch unchanged" "$pushed" "$(remote_sha refs/heads/fix-qa/login-null)"
   eq "qa unchanged" "$qa0" "$(remote_sha qa)"
-  [ ! -f "$R/.work/work/$w/.gate-billing-api" ]; check "no record of phase 1" $?
+  [ ! -f "$R/.work/clones/$w/.gate-billing-api" ]; check "no record of phase 1" $?
   # A fix merged on qa that has not gone down: an ordinary branch that takes it in carries a commit of qa.
   merge_push_elsewhere qa qa-fix.txt >/dev/null
   run open "$W" billing-api --branch feat/login-null
@@ -316,7 +316,7 @@ test_merge_phase_two_resumes_after_the_merge_happened() {
     *"close failed;phase2 resumed;close failed;phase2 resumed;close passed;") check "each resumption logged" 0 ;;
     *) check "each resumption logged: $(merge_steps feat/login-null)" 1 ;;
   esac
-  [ ! -e "$R/.work/work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
+  [ ! -e "$R/.work/merges/billing-api/.lock" ]; check "the lock of the repository is freed" $?
 }
 
 # BR-28: a destination that holds the merged sha but moved past it since matches no step of phase 2: it stops, says
@@ -341,5 +341,5 @@ test_merge_phase_two_stops_on_a_destination_that_moved_past_the_merge() {
   has "developer of the remote holds $sha but moved past it since"
   has "tell the human"
   eq "developer unchanged" "$after" "$(remote_sha developer)"
-  [ ! -e "$R/.work/work/merges/billing-api/.lock" ]; check "the lock is freed after the stop" $?
+  [ ! -e "$R/.work/merges/billing-api/.lock" ]; check "the lock is freed after the stop" $?
 }

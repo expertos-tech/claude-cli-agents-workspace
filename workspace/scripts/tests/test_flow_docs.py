@@ -303,13 +303,13 @@ class TestCheck(unittest.TestCase):
         patch = '+++ b/docs/a.md\n@@ -4 +4 @@\n-x\n+y\n'
         promotion = range_of(files, 'M\0docs/a.md\0A\0docs/new.md\0', base={'docs/a.md': ''}, patch=patch)
         output = (
-            'Finding: /work/.work/flow/sdk/docs/a.md\n'
-            '.work/flow/sdk/docs/a.md:2 error MD022/blanks-around-headings Headings\n'
-            '.work/flow/sdk/docs/a.md:4:3 error MD009/no-trailing-spaces Trailing spaces\n'
-            '/work/.work/flow/sdk/docs/new.md:1 error MD041/first-line-heading First line\n'
-            '.work/flow/other/docs/a.md:4 error MD009/no-trailing-spaces Trailing spaces\n'
+            'Finding: /work/.work/release-tests/sdk/docs/a.md\n'
+            '.work/release-tests/sdk/docs/a.md:2 error MD022/blanks-around-headings Headings\n'
+            '.work/release-tests/sdk/docs/a.md:4:3 error MD009/no-trailing-spaces Trailing spaces\n'
+            '/work/.work/release-tests/sdk/docs/new.md:1 error MD041/first-line-heading First line\n'
+            '.work/release-tests/other/docs/a.md:4 error MD009/no-trailing-spaces Trailing spaces\n'
         )
-        found, left, read = fdoc.standard(promotion, '.work/flow/sdk', output)
+        found, left, read = fdoc.standard(promotion, '.work/release-tests/sdk', output)
         self.assertEqual(read, 3)
         self.assertEqual(
             found,
@@ -351,14 +351,24 @@ class TestCommandLine(unittest.TestCase):
                 with tempfile.TemporaryDirectory() as folder:
                     lint = os.path.join(folder, 'lint.out')
                     with open(lint, 'w', encoding='utf-8') as handle:
-                        handle.write('.work/flow/r/README.md:2 error MD009/no-trailing-spaces x\n')
-                    standard = ('standard', '--repo', 'r', '--to', 'HEAD', '--at', '.work/flow/r', '--output', lint)
+                        handle.write('.work/release-tests/r/README.md:2 error MD009/no-trailing-spaces x\n')
+                    standard = (
+                        'standard',
+                        '--repo',
+                        'r',
+                        '--to',
+                        'HEAD',
+                        '--at',
+                        '.work/release-tests/r',
+                        '--output',
+                        lint,
+                    )
                     code, out, _ = run(*standard)
                     self.assertEqual(code, 0)
                     self.assertIn('pre-existing: standard: README.md:2: error MD009/no-trailing-spaces x\n', out)
                     self.assertIn('standard: 0 finding(s) of this promotion, 1 pre-existing (not judged)', out)
                     with open(lint, 'w', encoding='utf-8') as handle:
-                        handle.write('.work/flow/r/README.md:1 error MD009/no-trailing-spaces x\n')
+                        handle.write('.work/release-tests/r/README.md:1 error MD009/no-trailing-spaces x\n')
                     self.assertEqual(run(*standard)[0], 1)
                     with open(lint, 'w', encoding='utf-8') as handle:
                         handle.write('docker: command not found\n')

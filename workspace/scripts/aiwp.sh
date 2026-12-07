@@ -108,10 +108,12 @@ folder above with .aiwp/manifest.json).
                 new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
                 nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
                 Then what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py move, the new
-                core's): the work clones (tmp/work/), the worktrees (tmp/worktrees/), tmp/request.md,
-                tmp/normalize/, tmp/custom-repos/undone/, the deploy checkouts (tmp/deploy/), the playgrounds
-                (tmp/playground/) and the promotions' worktrees (tmp/flow/), each clone's hooks path and each
-                worktree repaired, so tmp/ can be deleted with no loss. A stack or playground running from there is
+                core's), each folder named for what it holds: the merge locks and logs (tmp/work/merges/ to
+                .work/merges/), the work clones (the rest of tmp/work/ to .work/clones/), tmp/worktrees/,
+                tmp/request.md, tmp/normalize/ and the deploy checkouts (tmp/deploy/) to the same names,
+                tmp/custom-repos/undone/ to .work/undone-repos/, the playgrounds (tmp/playground/ to
+                .work/playgrounds/) and the promotions' worktrees (tmp/flow/ to .work/release-tests/), each clone's
+                hooks path and each worktree repaired, so tmp/ can be deleted with no loss. A stack or playground running from there is
                 named in an attention: line: redeploy it (/docker-deploy), or stop and start the playground again.
                 A path already in .work/ is never overwritten: it is reported and left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
                 a warning, never a failed update; aiwp rollback does not reverse it.
@@ -1227,8 +1229,9 @@ migrate_custom() {
 }
 
 # Moves what exists nowhere else from tmp/ to .work/ of $WS with the core just installed: scripts/work-folder.py move
-# (the work clones, the worktrees, request.md, normalize/, custom-repos/undone/, deploy/, playground/, flow/, each
-# clone's hooks path and each worktree repaired), with its output shown. Run on every update: with nothing left in tmp/ it prints nothing. A core
+# (its map: work/merges to merges, the rest of work to clones, worktrees, request.md, normalize, deploy by the same
+# name, custom-repos/undone to undone-repos, playground to playgrounds, flow to release-tests; each clone's hooks path
+# and each worktree repaired), with its output shown. Run on every update: with nothing left in tmp/ it prints nothing. A core
 # with no such script runs nothing. A failure (a path refused, an attention: line) is a warning, never a failed update:
 # what could not move stays in tmp/, nothing is lost; a rollback does not move it back.
 move_work_folder() {

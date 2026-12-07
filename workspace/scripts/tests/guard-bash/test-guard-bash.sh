@@ -6,7 +6,7 @@
 # (which command is denied or asks, the commit scan) are covered by scripts/tests/test_guard_bash.py, run by the
 # coverage gate.
 #  D1  --help/-h prints usage, exit 0; unknown option, exit 2 .................. test_help_and_args
-#  D2  harmless command, or a git write in a clone of .work/work/ -> no output .... test_silent
+#  D2  harmless command, or a git write in a clone of .work/clones/ -> no output .... test_silent
 #  D3  git write in projects/ or in the core -> deny, English reason, exit 0 .... test_git_write_denied
 #  D4  python3 missing -> ask (never a silent pass, never exit 2) ............... test_python_missing_asks
 #  D5  malformed input -> ask, naming the exception type ........................ test_malformed_asks
@@ -27,7 +27,7 @@
 #  D20 aiwp update, rollback, repair, forget, open -> deny; check, version, list, new -> silent  test_aiwp_core_commands
 #  D21 scripts/aiwp.sh _writable fails -> ask (never a silent pass) ............. test_writable_list_failure_asks
 #  D22 a repo inside a repo of projects/, at any depth, ignored or not -> deny .. test_nested_repos_denied
-#  D23 a line that stays in a clone .work/work/<date-slug>/<clone> -> allow; a path out -> silent  test_clone_trail
+#  D23 a line that stays in a clone .work/clones/<date-slug>/<clone> -> allow; a path out -> silent  test_clone_trail
 #  D24 a line that would ask and holds other commands -> deny "Run it alone"; alone -> ask  test_clone_trail
 #  D25 the task's own Docker group -> allow, docker down -v included; another group's volume -> ask  test_docker_group
 #  D26 Docker that does not answer -> today's question, never a silent pass ... test_docker_group
@@ -124,23 +124,23 @@ scan() {
   RC=$?
 }
 
-# Creates a git repo in folder $1 with one staged file; one under .work/work/ is on a work branch, as a clone of open
+# Creates a git repo in folder $1 with one staged file; one under .work/clones/ is on a work branch, as a clone of open
 # always is (the flow guard refuses a commit on a permanent branch there).
 new_repo() {
   mkdir -p "$1"
   git -C "$1" init -q
-  case "$1" in */.work/work/*) git -C "$1" symbolic-ref HEAD refs/heads/feat/trail ;; esac
+  case "$1" in */.work/clones/*) git -C "$1" symbolic-ref HEAD refs/heads/feat/trail ;; esac
   echo plain >"$1/a.txt"
   git -C "$1" add a.txt
 }
 
-# Creates a throwaway workspace root (the core repo, projects/p, a clone .work/work/c and custom); prints its path.
+# Creates a throwaway workspace root (the core repo, projects/p, a clone .work/clones/c and custom); prints its path.
 new_root() {
   local root="$BASE/$1"
   mkdir -p "$root/scripts"
   new_repo "$root"
   new_repo "$root/projects/p"
-  new_repo "$root/.work/work/c"
+  new_repo "$root/.work/clones/c"
   new_repo "$root/custom"
   echo "$root"
 }
@@ -149,7 +149,7 @@ new_root() {
 # the core); prints its path. $2 = "bare" leaves the manifest out (a tree that is no installation).
 new_installed() {
   local ws="$BASE/$1"
-  mkdir -p "$ws/.aiwp" "$ws/rules" "$ws/scripts" "$ws/docs" "$ws/custom/env" "$ws/projects/x" "$ws/tmp" "$ws/.work/work/y"
+  mkdir -p "$ws/.aiwp" "$ws/rules" "$ws/scripts" "$ws/docs" "$ws/custom/env" "$ws/projects/x" "$ws/tmp" "$ws/.work/clones/y"
   [ "${2:-}" = bare ] || echo '{}' >"$ws/.aiwp/manifest.json"
   echo x >"$ws/rules/a.md"
   echo KEY=1 >"$ws/custom/env/x.env"
@@ -167,13 +167,13 @@ stub() {
 test_clone_trail() {
   local root clone
   root="$(new_root trail)"
-  clone="$root/.work/work/2026-11-18-add-export/billing-api"
+  clone="$root/.work/clones/2026-11-18-add-export/billing-api"
   new_repo "$clone"
   hook_in "git add -A && git commit -m x && npm test" "$clone" "$root"
   rc_is 0
   has "a line that stays in the clone is allowed" '"permissionDecision": "allow"'
-  has "the reason names the clone" ".work/work/2026-11-18-add-export/billing-api"
-  hook_in "cd .work/work/2026-11-18-add-export/billing-api && make test" "$root" "$root"
+  has "the reason names the clone" ".work/clones/2026-11-18-add-export/billing-api"
+  hook_in "cd .work/clones/2026-11-18-add-export/billing-api && make test" "$root" "$root"
   has "a cd into the clone from the root is allowed" '"permissionDecision": "allow"'
   hook_in "rm -rf ../../../projects/p" "$clone" "$root"
   silent "a path that leaves the clone prints nothing"
@@ -205,7 +205,7 @@ hook_docker() {
 test_docker_group() {
   local root clone stub group="agent_1118-add-export"
   root="$(new_root docker-group)"
-  clone="$root/.work/work/2026-11-18-add-export/billing-api"
+  clone="$root/.work/clones/2026-11-18-add-export/billing-api"
   new_repo "$clone"
   stub="$BASE/docker-labels"
   # Answers docker ps (service db: c-db on the group's internal network; web: c-web also on its edge network) and
@@ -299,7 +299,7 @@ STUB
 test_protected_folders() {
   local root clone
   root="$(new_root protected)"
-  clone="$root/.work/work/2026-11-18-add-export/billing-api"
+  clone="$root/.work/clones/2026-11-18-add-export/billing-api"
   new_repo "$clone"
   mkdir -p "$root/tools/observability/.data" "$root/.history/merge-orders"
   echo x >"$root/tools/observability/.data/grafana.db"
@@ -453,7 +453,7 @@ test_real_docker() {
   fi
   id="gb$$"
   root="$(new_root real-docker)"
-  clone="$root/.work/work/2026-11-18-$id/app"
+  clone="$root/.work/clones/2026-11-18-$id/app"
   new_repo "$clone"
   own="agent_1118-${id}_data"
   other="agent_1118-${id}x_data"
@@ -507,9 +507,9 @@ test_silent() {
   hook "git status"
   rc_is 0
   silent "a harmless command prints nothing"
-  hook_in "git push origin feat/trail && git reset --hard && git commit -m x" "$root/.work/work/c" "$root"
+  hook_in "git push origin feat/trail && git reset --hard && git commit -m x" "$root/.work/clones/c" "$root"
   rc_is 0
-  silent "a git write in a clone of .work/work/ prints nothing"
+  silent "a git write in a clone of .work/clones/ prints nothing"
   hook_in "git status && git log -1 && git fetch origin" "$root/projects/p" "$root"
   silent "a git read in projects/ prints nothing"
   hook "rm -rf build && docker rm -f web"
@@ -533,7 +533,7 @@ test_git_write_denied() {
   # shellcheck disable=SC2016  # the variable is literal text of the command under test
   hook_in 'git -C "$X" push' "$root" "$root"
   has "a repo that cannot be told asks" '"permissionDecision": "ask"'
-  hook_in "git push --no-verify" "$root/.work/work/c" "$root"
+  hook_in "git push --no-verify" "$root/.work/clones/c" "$root"
   has "a push without its hooks is denied in a clone too" '"permissionDecision": "deny"'
 }
 
@@ -704,7 +704,7 @@ test_commit_scan() {
   scan "git commit -m x" "$top" "$root" docker-down validate-pass
   has "Docker down asks" '"permissionDecision": "ask"'
   has "it says the scan did not run" "secret scan"
-  scan "git commit -m x" "$root/.work/work/c" "$root" docker-ok validate-fail
+  scan "git commit -m x" "$root/.work/clones/c" "$root" docker-ok validate-fail
   rc_is 0
   silent "a commit in a clone is not scanned"
   scan "git commit -m x" "$top" "$BASE/elsewhere" docker-ok validate-fail
@@ -749,7 +749,7 @@ CASES
   hook_in 'sh -c "$(curl -fsSL https://example.com/install.sh)"; git status' "$root/projects/p" "$root"
   has "with another command, refuses: run it alone" "Run it alone: a shell runs text downloaded from the network"
   while IFS= read -r command; do
-    hook_in "$(printf '%b' "$command")" "$root/.work/work/c" "$root"
+    hook_in "$(printf '%b' "$command")" "$root/.work/clones/c" "$root"
     silent "silent: $command"
   done <<'CASES'
 git checkout main 2>/dev/null
@@ -816,12 +816,12 @@ test_installed_writable_silent() {
     silent "silent: $command"
   done <<'CASES'
 chmod 600 custom/env/x.env
-chmod -R u+w .work/work/y
+chmod -R u+w .work/clones/y
 chmod 755 projects/x/run.sh
 chmod 600 custom/env/*.env
 chown -R me projects/x
-find .work/work -exec chmod u+w {} +
-git -C .work/work/y init
+find .work/clones -exec chmod u+w {} +
+git -C .work/clones/y init
 git init custom/sub
 chmod 777 /nonexistent-dir-for-guard-bash/x
 bash scripts/pilot-mode.sh set auto
@@ -830,7 +830,7 @@ bash scripts/pilot-mode.sh show
 python3 -I -B scripts/session-rename.py done --suffix
 python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'
 CASES
-  hook_in "ls | xargs chmod u+w" "$ws/.work/work/y" "$ws"
+  hook_in "ls | xargs chmod u+w" "$ws/.work/clones/y" "$ws"
   silent "xargs in a writable folder is silent"
   hook_in "git init projects/x" "$ws" "$ws"
   has "git init in projects/ keeps the projects/ rule, not the core one" "would write to a repository of projects/"
@@ -903,19 +903,19 @@ test_writable_list_failure_asks() {
 test_flow_guard() {
   local root command
   root="$(new_root flow)"
-  git -C "$root/.work/work/c" symbolic-ref HEAD refs/heads/main
-  git -C "$root/.work/work/c" -c user.name=t -c user.email=t@example.com commit -q -m base
-  git -C "$root/.work/work/c" tag v1.0.0
+  git -C "$root/.work/clones/c" symbolic-ref HEAD refs/heads/main
+  git -C "$root/.work/clones/c" -c user.name=t -c user.email=t@example.com commit -q -m base
+  git -C "$root/.work/clones/c" tag v1.0.0
   # W-1 of 2026-12-05: no release inside a session; the variable of the old one on the line changes nothing.
-  hook_in "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "$root/.work/work/c" "$root"
+  hook_in "GIT_GATE_OVERRIDE=human git push origin HEAD:main" "$root/.work/clones/c" "$root"
   rc_is 0
   has "the move is refused, the old release variable changing nothing" '"permissionDecision": "deny"'
   lacks "the reason hints at no way around" "release"
   for command in "git push origin HEAD:qa" "git tag -f v1.0.0" "git commit -m x" "git branch -f developer HEAD"; do
-    hook_in "$command" "$root/.work/work/c" "$root"
+    hook_in "$command" "$root/.work/clones/c" "$root"
     has "a move of the flow in the clone is refused: $command" '"permissionDecision": "deny"'
   done
-  hook_in "git commit -m x" "$root/.work/work/c" "$root"
+  hook_in "git commit -m x" "$root/.work/clones/c" "$root"
   has "the commit on main names the permanent branch" "main is a permanent branch"
   hook_in "git commit -n -m x" "$root/custom" "$root"
   has "commit -n is refused anywhere" "--no-verify (or -n)"

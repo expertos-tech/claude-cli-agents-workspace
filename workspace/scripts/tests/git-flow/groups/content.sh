@@ -49,7 +49,7 @@ test_content_a_cherry_pick_of_developer_is_refused_and_the_rebuilt_branch_passes
   has "nothing changed"
   eq "the clone unchanged" "$head" "$(git -C "$c" rev-parse HEAD)"
   eq "qa unchanged" "$qa0" "$(remote_sha qa)"
-  [ ! -f "$R/.work/work/$w/.gate-billing-api" ]; check "no record of phase 1" $?
+  [ ! -f "$R/.work/clones/$w/.gate-billing-api" ]; check "no record of phase 1" $?
   # The way out: a branch started again from the flow's start, with only its own commit.
   w=2026-12-05-qa-fix-again
   run open "$w" billing-api --branch fix-qa/login-null-again

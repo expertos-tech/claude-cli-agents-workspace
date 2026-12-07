@@ -24,7 +24,9 @@ Runs the gate of the repository, from any cwd:
      "Mapping" and "CAW rules"; and
      so is .claude/assisted.md, the boxes of /caw-pilot assisted, over workspace/rules/assisted.md;
      the session index .claude/session-index.md is a layer over workspace/AGENTS.md with its three sections, and
-     .claude/settings.json registers its SessionStart hook tests/caw-session-index.py;
+     .claude/settings.json registers its SessionStart hook tests/caw-session-index.py; the work folder: .gitignore
+     ignores /.work/, and .claude/settings.json keeps .work/ out of the context (claudeMdExcludes) and allows
+     Edit(/.work/clones/**);
      caw-layers-tests: tests/test-caw-layers.sh, the scenarios of that check on throwaway trees;
      caw-session-index: tests/test-caw-session-index.sh, the scenarios of the SessionStart hook
      tests/caw-session-index.py on this tree (read only) and on throwaway copies;
@@ -37,7 +39,7 @@ Runs the gate of the repository, from any cwd:
      caw-session-name: tests/test-caw-session-name.py, the scenarios of tests/caw-session-name.py (the session names
      of the maintenance, the product's naming with this repository's profile) on throwaway copies of a root and a
      clone with a fake registry, and that .claude/settings.json registers the hook and allows the rename.
-  4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under .work/work/, their
+  4. caw-work: tests/test-caw-work.sh, the scenarios of tests/caw-work.sh (work clones under .work/clones/, their
      git hooks, and the git flow: promote, bugfix, down), in a throwaway repository with a local remote; it never
      touches this repository.
      caw-guard: tests/test-caw-guard.sh, the scenarios of the root guard (tests/caw-guard.py and its hook command
@@ -145,7 +147,8 @@ maintenance_suites() {
     echo "PASS caw-layers"
   else
     echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
-      "sections, and the settings must register the session index hook (CLAUDE.md, tests/lib/layers.sh)"
+      "sections, the settings must register the session index hook, and .gitignore and the settings must hold the" \
+      "work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
     failed=1
   fi
   if layers_out="$(bash "$repo/tests/test-caw-layers.sh" 2>&1)"; then

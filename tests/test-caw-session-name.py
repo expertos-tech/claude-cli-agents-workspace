@@ -1,6 +1,6 @@
 """Scenarios of tests/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
 the product's naming run with this repository's profile, at the root and in a work clone, on throwaway copies (a main
-root and a clone of it under .work/work/, each with the wrapper and the product's two scripts) and a fake Claude Code
+root and a clone of it under .work/clones/, each with the wrapper and the product's two scripts) and a fake Claude Code
 registry; never the real store, registry or settings, which it only reads (.claude/settings.json).
 
 Usage: python3 -I -B tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
@@ -23,7 +23,7 @@ FILES = (
     'workspace/scripts/session-title.py',
     'workspace/scripts/session-rename.py',
 )
-CLONE = os.path.join('.work', 'work', '2026-12-06-some-work', 'claude-cli-agents-workspace')
+CLONE = os.path.join('.work', 'clones', '2026-12-06-some-work', 'claude-cli-agents-workspace')
 REQUEST = '# A request\n\n**Project:** claude-cli-agents-workspace\n**Session:** rq-login-sso | rq-sso-login\n'
 
 
@@ -139,9 +139,9 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
     def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
-        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/ (the lookup of
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the lookup of
         .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
-        places = ('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work')
+        places = ('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes')
         for number, place in enumerate(places):
             self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')
         for number, place in enumerate(places):

@@ -329,11 +329,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
-- The root keeps its work in `.work/`: `tests/caw-work.sh` opens clones in `.work/work/`; the root guard, the git
+- The root keeps its work in `.work/`, each folder named for what it holds: `tests/caw-work.sh` opens clones in
+  `.work/clones/`, and the lock and log of each merge and promotion are in `.work/merges/`; the root guard, the git
   facade, the session index, the session names and the question-format hook find the main root from there;
-  `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/`; private analyses and drafts go to `.work/`;
-  `/caw-docker-deploy` checks `main` out in `.work/deploy-main`; `.gitignore`, `claudeMdExcludes` and
-  `Edit(/.work/work/**)` follow. `tmp/` holds only what a command regenerates (test installations, rehearsals, logs).
+  `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/notes/`; private analyses and drafts go to
+  `.work/`, loose notes to `.work/notes/`; `/caw-docker-deploy` checks `main` out in `.work/deploy-main`;
+  `.gitignore`, `claudeMdExcludes` and `Edit(/.work/clones/**)` follow. `tmp/` holds only what a command regenerates (test installations, rehearsals, logs).
   An open root moves once with a temporary script the owner runs, outside the repository.
 - `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
   maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.

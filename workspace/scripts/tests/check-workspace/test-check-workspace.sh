@@ -1307,10 +1307,10 @@ test_AC25_owned_checks_skip_worktrees() {
   log_lacks "AC-25 nothing ran in the worktree" "x.py"
   vl --only python --path projects/x
   has "as under projects/" "SKIP python (no targets)"
-  mkdir -p "$TREE/.work/work/2026-11-16-x/app"
-  : >"$TREE/.work/work/2026-11-16-x/app/v.py"
-  vl --only python,coverage --path .work/work/2026-11-16-x/app
-  has "a clone of .work/work/ is project code too" "SKIP python (no targets)"
+  mkdir -p "$TREE/.work/clones/2026-11-16-x/app"
+  : >"$TREE/.work/clones/2026-11-16-x/app/v.py"
+  vl --only python,coverage --path .work/clones/2026-11-16-x/app
+  has "a clone of .work/clones/ is project code too" "SKIP python (no targets)"
   log_lacks "nothing ran in the clone" "v.py"
   : >"$STUB_LOG"
   vl --only python

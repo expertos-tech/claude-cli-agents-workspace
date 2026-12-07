@@ -191,7 +191,7 @@ gate() {
   OUT="$(cd "$R" && detached env -u CLAUDECODE bash scripts/aiwp-gate.sh "$@" 2>&1)"
   RC=$?
 }
-c() { echo "$R/.work/work/$W/app"; }
+c() { echo "$R/.work/clones/$W/app"; }
 commit_in() { # file, content
   mkdir -p "$(dirname "$(c)/$1")"
   printf '%s\n' "$2" >"$(c)/$1"
@@ -217,8 +217,8 @@ test_gate_happy_path_then_merge() {
   has "gate: checks passed for"
   local sha
   sha="$(git -C "$(c)" rev-parse HEAD)"
-  [ -f "$R/.work/work/$W/gate-app.md" ]; check "audit written" $?
-  grep -q "validate --path .work/work/$W/app" "$R/validate.log"; check "validate on the clone" $?
+  [ -f "$R/.work/clones/$W/gate-app.md" ]; check "audit written" $?
+  grep -q "validate --path .work/clones/$W/app" "$R/validate.log"; check "validate on the clone" $?
   gate gate --merge "$W/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
@@ -229,14 +229,14 @@ test_gate_happy_path_then_merge() {
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$W" 2>&1)"
   RC=$?
   rc_is 0
-  has "closed: .work/work/$W"
+  has "closed: .work/clones/$W"
 }
 
 test_merge_destroys_the_copy_groups_of_the_clone() {
   fixture
   local g=agent_1116-sample-change sha
   commit_in feature.txt one
-  printf 'name: "%s-app"\n' "$g" >"$R/.work/work/$W/agent-app.compose.yaml"
+  printf 'name: "%s-app"\n' "$g" >"$R/.work/clones/$W/agent-app.compose.yaml"
   c >"$DSTUB/containers/$g"
   echo /elsewhere >"$DSTUB/containers/agent_1116-other"
   c >"$DSTUB/containers/app"
@@ -295,14 +295,14 @@ test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {
   gate gate "$W/app" --test "false"
   rc_is 1
   has "the tests failed"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record" $?
   local code
   for code in 1 2; do
     export VALIDATE_RC="$code"
     gate gate "$W/app" --test true
     rc_is 1
     [ "$code" = 2 ] || has "the secrets check failed"
-    [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record with validate exit $code" $?
+    [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record with validate exit $code" $?
   done
   unset VALIDATE_RC
 }
@@ -317,15 +317,15 @@ test_gate_turns_a_failing_check_that_is_not_secrets_into_a_warning() {
   rc_is 0
   has "gate: checks passed for"
   has "with 2 warning(s)"
-  has "WARNING: the shell check of validate.sh failed on .work/work/$W/app — lint or format findings"
-  has "WARNING: the coverage check of validate.sh failed on .work/work/$W/app — a module is under 85%"
+  has "WARNING: the shell check of validate.sh failed on .work/clones/$W/app — lint or format findings"
+  has "WARNING: the coverage check of validate.sh failed on .work/clones/$W/app — a module is under 85%"
   has "not refused: shell is not a hard rule"
   hasnt_out "WARNING: the  FAIL"
-  [ -f "$R/.work/work/$W/.gate-app" ]; check "phase 1 recorded" $?
-  grep -qx -- "validate --path .work/work/$W/app --only secrets" "$R/validate.log"; check "secrets alone first" $?
-  grep -qx -- "validate --path .work/work/$W/app --skip secrets" "$R/validate.log"; check "the rest after it" $?
-  OUT="$(sed -n '/^## Warnings$/,$p' "$R/.work/work/$W/gate-app.md")"
-  has "- WARNING: the shell check of validate.sh failed on .work/work/$W/app"
+  [ -f "$R/.work/clones/$W/.gate-app" ]; check "phase 1 recorded" $?
+  grep -qx -- "validate --path .work/clones/$W/app --only secrets" "$R/validate.log"; check "secrets alone first" $?
+  grep -qx -- "validate --path .work/clones/$W/app --skip secrets" "$R/validate.log"; check "the rest after it" $?
+  OUT="$(sed -n '/^## Warnings$/,$p' "$R/.work/clones/$W/gate-app.md")"
+  has "- WARNING: the shell check of validate.sh failed on .work/clones/$W/app"
   has "- WARNING: the coverage check of validate.sh failed"
   hasnt_out "none"
   local sha
@@ -340,7 +340,7 @@ test_gate_turns_a_failing_check_that_is_not_secrets_into_a_warning() {
   gate gate "$W/app" --test true
   rc_is 0
   hasnt_out "warning(s)"
-  OUT="$(sed -n '/^## Warnings$/,$p' "$R/.work/work/$W/gate-app.md")"
+  OUT="$(sed -n '/^## Warnings$/,$p' "$R/.work/clones/$W/gate-app.md")"
   has "none"
 }
 
@@ -353,21 +353,21 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   gate gate "$W/app" --test false
   rc_is 1
   has "the tests failed"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record: tests" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record: tests" $?
   fixture
   export VALIDATE_FAIL=python,vuln VALIDATE_SECRETS=1
   printf 'token LEAKED-OLD\n' >"$R/projects/app/config.txt"
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "config with an old token"
   git -C "$R/projects/app" push -q origin developer
-  rm -rf "$R/.work/work"
+  rm -rf "$R/.work/clones"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/other-change >/dev/null 2>&1)
   commit_in feature.txt one
   gate gate "$W/app" --test true
   rc_is 1
   has "the secrets check failed"
   hasnt_out "WARNING:"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record: secret" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record: secret" $?
   unset VALIDATE_SECRETS
   # A secret only trivy's secret scanner finds fails the secrets check too (validate.sh runs it there): refused.
   fixture
@@ -377,7 +377,7 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   rc_is 1
   has "the secrets check failed"
   hasnt_out "WARNING:"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record: secret of the secrets check" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record: secret of the secrets check" $?
   fixture
   export VALIDATE_FAIL=python
   commit_in feature.txt one
@@ -390,7 +390,7 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   gate gate "$W/app" --test true
   rc_is 1
   has "carry a local env file"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record: env file" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record: env file" $?
   norm_fixture
   export VALIDATE_FAIL=markdown
   commit_in README.md "$(printf '%s\n# app' "$MARKER")"
@@ -399,7 +399,7 @@ test_the_hard_rules_still_refuse_beside_warnings() {
   rc_is 1
   has "a normalization changes only documentation"
   has "src/app.js"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record: scope" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record: scope" $?
   unset VALIDATE_FAIL
 }
 
@@ -410,14 +410,14 @@ test_normalization_lint_failures_are_warnings() {
   commit_in README.md "$(printf '%s\n# app' "$MARKER")"
   gate gate "$W/app" --test true
   rc_is 0
-  has "WARNING: the markdown check of validate.sh failed on .work/work/$W/app"
-  [ ! -e "$R/.work/work/$W/.gate-files-app" ]; check "list removed" $?
-  grep -q "^- WARNING: the markdown check" "$R/.work/work/$W/gate-app.md"; check "in the audit" $?
+  has "WARNING: the markdown check of validate.sh failed on .work/clones/$W/app"
+  [ ! -e "$R/.work/clones/$W/.gate-files-app" ]; check "list removed" $?
+  grep -q "^- WARNING: the markdown check" "$R/.work/clones/$W/gate-app.md"; check "in the audit" $?
   export VALIDATE_RC=2
   gate gate "$W/app" --test true
   rc_is 1
   has "validate could not run its checks (exit 2"
-  [ ! -e "$R/.work/work/$W/.gate-files-app" ]; check "list removed on a refusal" $?
+  [ ! -e "$R/.work/clones/$W/.gate-files-app" ]; check "list removed on a refusal" $?
   unset VALIDATE_FAIL VALIDATE_RC
 }
 
@@ -506,7 +506,7 @@ test_audit_lists_what_leaves_the_base() {
   git -C "$(c)" commit -q -m "no values" >/dev/null 2>&1
   gate gate "$W/app" --test true
   rc_is 0
-  OUT="$(cat "$R/.work/work/$W/gate-app.md")"
+  OUT="$(cat "$R/.work/clones/$W/gate-app.md")"
   has ".env.example: removed the line of API_KEY (its value is never copied here)"
   has ".env.example: removed the line of HOST"
   has ".env.example: removed a line with no key (never copied here)"
@@ -578,7 +578,7 @@ test_apply_plans_from_main_and_applies_only_the_latest_plan() {
   unset AIWP_TF_FAIL
   gate apply app infra --apply "$R/$plan"
   rc_is 0
-  grep -q "terraform apply -input=false $R/.work/work/_apply/.applying-.*.tfplan @ $main_sha" "$TF_LOG"; check "applied a checked copy of the plan on the main commit" $?
+  grep -q "terraform apply -input=false $R/.work/clones/_apply/.applying-.*.tfplan @ $main_sha" "$TF_LOG"; check "applied a checked copy of the plan on the main commit" $?
   [ ! -f "$R/$plan" ]; check "plan consumed" $?
   eq "projects/app clean after apply" "" "$(git -C "$R/projects/app" status --porcelain)"
   gate apply app infra
@@ -606,7 +606,7 @@ test_gate_checks_commits_already_on_the_remote() {
   gate gate "$W/app" --test true
   rc_is 1
   has "carry a local env file"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record" $?
 }
 
 test_gate_ignores_a_base_ref_the_session_moved() {
@@ -627,7 +627,7 @@ test_gate_refuses_a_tree_the_tests_rewrote() {
   gate gate "$W/app" --test "sed -i s/broken/fixed/ src/app.js && grep -q fixed src/app.js"
   rc_is 1
   has "changed tracked files of the clone"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record" $?
 }
 
 test_audit_sees_renames_that_take_tests_away() {
@@ -638,7 +638,7 @@ test_audit_sees_renames_that_take_tests_away() {
   commit_in tests/c.test.js 'xit("later", () => {})'
   gate gate "$W/app" --test true
   rc_is 0
-  OUT="$(cat "$R/.work/work/$W/gate-app.md")"
+  OUT="$(cat "$R/.work/clones/$W/gate-app.md")"
   has "- tests/a.test.js"
   has "deleted test file: tests/a.test.js"
   has "tests/a.test.js: 1 test case(s) removed"
@@ -657,7 +657,7 @@ MARKER="<!-- AI-WORKSPACE-PROJECT 0.1.0 -->"
 # A project whose base already holds an old token, normalized on feat/ai-workspace-migration.
 norm_fixture() {
   fixture
-  rm -rf "$R/.work/work"
+  rm -rf "$R/.work/clones"
   mkdir -p "$R/projects/app/docs"
   printf 'token LEAKED-OLD\nport 80\n' >"$R/projects/app/docs/setup.md"
   git -C "$R/projects/app" add -A
@@ -685,7 +685,7 @@ test_gate_shows_the_project_state_without_blocking() {
   has "/normalize-projects app"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open 2026-11-16-other app 2>&1)"
   has "attention: projects/app has no AI-WORKSPACE-PROJECT marker"
-  has "path: .work/work/2026-11-16-other/app"
+  has "path: .work/clones/2026-11-16-other/app"
 }
 
 test_normalization_gate_judges_only_what_the_branch_adds() {
@@ -700,15 +700,15 @@ test_normalization_gate_judges_only_what_the_branch_adds() {
   has "the added lines only"
   hasnt_out "attention: projects/app has no AI-WORKSPACE-PROJECT marker"
   grep -q -- "--only shell,dockerfile,markdown,mermaid,python,typescript --files" "$R/validate.log"; check "lint checks on the changed files" $?
-  ! grep -q "validate --path .work/work/$W/app\$" "$R/validate.log"; check "no whole-tree validate" $?
-  grep -q "## Normalization" "$R/.work/work/$W/gate-app.md"; check "audit says normalization" $?
+  ! grep -q "validate --path .work/clones/$W/app\$" "$R/validate.log"; check "no whole-tree validate" $?
+  grep -q "## Normalization" "$R/.work/clones/$W/gate-app.md"; check "audit says normalization" $?
   # The same old token fails the ordinary gate, whose secrets check scans the whole tree.
   fixture
   printf 'token LEAKED-OLD\n' >"$R/projects/app/config.txt"
   git -C "$R/projects/app" add -A
   git -C "$R/projects/app" commit -q -m "config with an old token"
   git -C "$R/projects/app" push -q origin developer
-  rm -rf "$R/.work/work"
+  rm -rf "$R/.work/clones"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$W" app --branch feat/other-change >/dev/null 2>&1)
   export VALIDATE_SECRETS=1
   commit_in feature.txt one
@@ -731,7 +731,7 @@ test_normalization_gate_blocks_a_new_secret() {
   gate gate "$W/app" --test true
   rc_is 1
   has "env files or secrets in the commits"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record" $?
   norm_fixture
   commit_in README.md "$(printf '%s\n# app' "$MARKER")"
   printf 'K=1\n' >"$(c)/.env"
@@ -802,9 +802,9 @@ test_normalization_gate_only_for_a_project_that_needs_it() {
   gate gate "$W/app" --untested
   rc_is 1
   has "needs no normalization (state current)"
-  [ ! -f "$R/.work/work/$W/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$W/.gate-app" ]; check "no record" $?
   fixture
-  rm -rf "$R/.work/work"
+  rm -rf "$R/.work/clones"
   mkdir -p "$R/projects/app/workspace/scripts"
   printf '0.1.0\n' >"$R/projects/app/workspace/VERSION"
   printf 'x\n' >"$R/projects/app/workspace/scripts/aiwp-cmds.sh"
@@ -832,7 +832,7 @@ test_untested_is_only_for_a_normalization_and_one_test_option_at_a_time() {
   gate gate "$W/app" --untested
   rc_is 0
   has "SKIP tests: the person chose to go on with the normalization untested"
-  grep -q "Tests: not run; the person chose to go on untested" "$R/.work/work/$W/gate-app.md"; check "audit records it" $?
+  grep -q "Tests: not run; the person chose to go on untested" "$R/.work/clones/$W/gate-app.md"; check "audit records it" $?
 }
 
 test_normalization_end_to_end_on_a_local_bare_remote() {
@@ -858,7 +858,7 @@ test_normalization_end_to_end_on_a_local_bare_remote() {
   eq "developer on the remote" "$sha" "$(remote_sha developer)"
   eq "the branch leaves the remote (E-7)" none "$(remote_sha feat/ai-workspace-migration)"
   grep -q "	recorded	done	branch=feat/ai-workspace-migration tip=$sha destination=developer" \
-    "$R/.work/work/merges/app/feat_ai-workspace-migration.log"; check "its sha recorded in the log" $?
+    "$R/.work/merges/app/feat_ai-workspace-migration.log"; check "its sha recorded in the log" $?
   eq "the checkpoint tags stay" "$main0" "$(git -C "$REMOTE" rev-parse 'refs/tags/ai-workspace-migration/2026-11-16/main^{commit}')"
   main_by_hand app
   eq "main on the remote" "$sha" "$(remote_sha main)"
@@ -876,7 +876,7 @@ test_a_later_normalization_branch_names_a_pending_migration() {
   has "names no pending migration"
   # A project marked 0.1.0 in a workspace on 0.2.0 with the migration 0.2.0 pending.
   norm_fixture
-  rm -rf "$R/.work/work"
+  rm -rf "$R/.work/clones"
   printf '0.2.0\n' >"$R/VERSION"
   printf '# 0.2.0\n' >"$R/migrations/0.2.0.md"
   printf '%s\n# app\n' "$MARKER" >"$R/projects/app/README.md"
@@ -1313,39 +1313,39 @@ test_nested_repos_are_handled_at_their_depth() {
   RC=$?
   rc_is 0
   for name in billing billing--billing-api billing--billing-web other--billing-api; do
-    has "path: .work/work/$w/$name"
+    has "path: .work/clones/$w/$name"
   done
   has "attention: projects/billing/billing-api has no AI-WORKSPACE-PROJECT marker"
-  eq "the root's own .env copied" "ROOT=1" "$(cat "$R/.work/work/$w/billing/.env" 2>/dev/null)"
-  [ ! -e "$R/.work/work/$w/billing/billing-api" ]; check "the nested repo stays out of the root's clone" $?
-  eq "the nested repo's .env in its own clone" "API=1" "$(cat "$R/.work/work/$w/billing--billing-api/.env" 2>/dev/null)"
-  eq "same last folder, two sources" "$R/projects/other/billing-api" "$(git -C "$R/.work/work/$w/other--billing-api" config aiwp.source)"
+  eq "the root's own .env copied" "ROOT=1" "$(cat "$R/.work/clones/$w/billing/.env" 2>/dev/null)"
+  [ ! -e "$R/.work/clones/$w/billing/billing-api" ]; check "the nested repo stays out of the root's clone" $?
+  eq "the nested repo's .env in its own clone" "API=1" "$(cat "$R/.work/clones/$w/billing--billing-api/.env" 2>/dev/null)"
+  eq "same last folder, two sources" "$R/projects/other/billing-api" "$(git -C "$R/.work/clones/$w/other--billing-api" config aiwp.source)"
   for rel in billing billing/billing-api billing/billing-web; do
     name="${rel//\//--}"
-    printf 'change\n' >"$R/.work/work/$w/$name/change.txt"
-    git -C "$R/.work/work/$w/$name" add change.txt
-    git -C "$R/.work/work/$w/$name" commit -q -m "change $rel" >/dev/null 2>&1
+    printf 'change\n' >"$R/.work/clones/$w/$name/change.txt"
+    git -C "$R/.work/clones/$w/$name" add change.txt
+    git -C "$R/.work/clones/$w/$name" commit -q -m "change $rel" >/dev/null 2>&1
     gate gate "$w/$name" --test "test -f change.txt"
     rc_is 0
     has "gate: checks passed for"
-    gate gate --merge "$w/$name" "$(git -C "$R/.work/work/$w/$name" rev-parse HEAD)"
+    gate gate --merge "$w/$name" "$(git -C "$R/.work/clones/$w/$name" rev-parse HEAD)"
     rc_is 0
-    eq "developer of projects/$rel" "$(git -C "$R/.work/work/$w/$name" rev-parse HEAD)" "$(git -C "$R/projects/$rel" rev-parse developer)"
+    eq "developer of projects/$rel" "$(git -C "$R/.work/clones/$w/$name" rev-parse HEAD)" "$(git -C "$R/projects/$rel" rev-parse developer)"
     [ -f "$R/projects/$rel/change.txt" ]; check "checkout of projects/$rel updated" $?
   done
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh status "$w" 2>&1)"
-  has ".work/work/$w/billing--billing-api  branch=feat/nested-change"
+  has ".work/clones/$w/billing--billing-api  branch=feat/nested-change"
   eq "the root does not ignore billing-api: git sees it" "?? billing-api/" "$(git -C "$R/projects/billing" status --porcelain)"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh close "$w" 2>&1)"
   RC=$?
   rc_is 0
-  has "closed: .work/work/$w"
+  has "closed: .work/clones/$w"
 }
 
 # --- A fix of production: judged against main by the gate, published only by /bugfix ---------------------------------
 
 HW="2026-11-17-hotfix-login-null"
-hc() { echo "$R/.work/work/$HW/app"; }
+hc() { echo "$R/.work/clones/$HW/app"; }
 local_sha() { git -C "$R/projects/app" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
 # A commit in the fix-main/ clone (its hooks push it).
 hcommit() { # file, content
@@ -1388,8 +1388,8 @@ test_a_fix_main_clone_is_judged_against_main_and_never_merged_by_the_gate() {
   has "== 1/6 base: main of projects/app (the checkout stays on developer)"
   has "merge lock: fix-main/login-null brings only its own commits into main"
   has "gate: checks passed for $sha"
-  [ -f "$R/.work/work/$HW/gate-app.md" ]; check "audit written" $?
-  grep -q "Range: \`$main0..$sha\`" "$R/.work/work/$HW/gate-app.md"; check "audit of main..fix" $?
+  [ -f "$R/.work/clones/$HW/gate-app.md" ]; check "audit written" $?
+  grep -q "Range: \`$main0..$sha\`" "$R/.work/clones/$HW/gate-app.md"; check "audit of main..fix" $?
   eq "checkout still on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
   eq "main untouched by phase 1" "$main0" "$(remote_sha main)"
   gate gate --merge "$HW/app" "$sha"
@@ -1400,7 +1400,7 @@ test_a_fix_main_clone_is_judged_against_main_and_never_merged_by_the_gate() {
   eq "remote developer untouched" "$dev0" "$(remote_sha developer)"
   eq "the fix branch stays on the remote" "$sha" "$(git -C "$REMOTE" rev-parse -q --verify refs/heads/fix-main/login-null)"
   eq "no tag" "" "$(git -C "$REMOTE" tag)"
-  [ -f "$R/.work/work/$HW/.gate-app" ]; check "the record of phase 1 stays for bugfix publish" $?
+  [ -f "$R/.work/clones/$HW/.gate-app" ]; check "the record of phase 1 stays for bugfix publish" $?
 }
 
 # AC-2 (merge lock): a fix-main/ branch that brought developer work in (a merge commit, a reset) is refused before
@@ -1416,7 +1416,7 @@ test_a_fix_main_gate_refuses_unreleased_developer_work() {
   has "refused: fix-main/login-null carries 1 commit(s) of developer that main does not have"
   has "nothing changed"
   eq "the gate changed nothing in the clone" "$before" "$(git -C "$(hc)" rev-parse HEAD)"
-  [ ! -f "$R/.work/work/$HW/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$HW/.gate-app" ]; check "no record" $?
   git -C "$(hc)" reset -q --hard origin/main
   git -C "$(hc)" fetch -q origin developer
   git -C "$(hc)" reset -q --soft FETCH_HEAD
@@ -1450,7 +1450,7 @@ test_an_ordinary_branch_cannot_carry_main() {
   local rw="2026-11-17-login-null-developer" rc_dir before dev0
   dev0="$(remote_sha developer)"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$rw" app --branch fix/login-null-developer >/dev/null 2>&1)
-  rc_dir="$R/.work/work/$rw/app"
+  rc_dir="$R/.work/clones/$rw/app"
   git -C "$rc_dir" fetch -q origin main
   git -C "$rc_dir" merge -q --no-edit origin/main >/dev/null 2>&1
   before="$(git -C "$rc_dir" rev-parse HEAD)"
@@ -1460,7 +1460,7 @@ test_an_ordinary_branch_cannot_carry_main() {
   has "commit(s) of main that developer does not have"
   eq "the gate changed nothing in the clone" "$before" "$(git -C "$rc_dir" rev-parse HEAD)"
   eq "remote developer unchanged" "$dev0" "$(remote_sha developer)"
-  [ ! -f "$R/.work/work/$rw/.gate-app" ]; check "no record" $?
+  [ ! -f "$R/.work/clones/$rw/.gate-app" ]; check "no record" $?
 }
 
 # The blocking of a pending hotfix is gone (A-14 of git-flow: the way down of /bugfix replaces it): a fix on main not
@@ -1504,9 +1504,9 @@ in_session() { # session id (empty: unset), gate arguments...
   RC=$?
 }
 checked() { # work, clone, file: a commit in the clone and phase 1 on it
-  printf 'x\n' >"$R/.work/work/$1/$2/$3"
-  git -C "$R/.work/work/$1/$2" add "$3"
-  git -C "$R/.work/work/$1/$2" commit -q -m "change $3" >/dev/null 2>&1
+  printf 'x\n' >"$R/.work/clones/$1/$2/$3"
+  git -C "$R/.work/clones/$1/$2" add "$3"
+  git -C "$R/.work/clones/$1/$2" commit -q -m "change $3" >/dev/null 2>&1
   gate gate "$1/$2" --test "test -f $3"
   rc_is 0
 }
@@ -1534,7 +1534,7 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   rc_is 1
   has "$refused: no /merge from this session yet"
   eq "developer unchanged while refused" "$dev0" "$(remote_sha developer)"
-  [ -f "$R/.work/work/$W/.gate-app" ]; check "the phase 1 record stays while refused" $?
+  [ -f "$R/.work/clones/$W/.gate-app" ]; check "the phase 1 record stays while refused" $?
 
   typed sess-1 "/merge"
   grep -qE "^order	[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z\$" "$orders"; check "the hook recorded the order, with no target" $?
@@ -1550,7 +1550,7 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   w2="2026-11-18-other-change"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/other-change >/dev/null 2>&1)
   checked "$w2" app two.txt
-  sha="$(git -C "$R/.work/work/$w2/app" rev-parse HEAD)"
+  sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 1
   has "$refused: the last /merge took in the work $W; $w2 is another work"
@@ -1566,17 +1566,17 @@ test_gate_merge_needs_the_persons_order_inside_claude_code() {
   checked "$w3" app three.txt
   checked "$w3" web three.txt
   typed sess-1 "/merge"
-  in_session sess-1 gate --merge "$w3/app" "$(git -C "$R/.work/work/$w3/app" rev-parse HEAD)"
+  in_session sess-1 gate --merge "$w3/app" "$(git -C "$R/.work/clones/$w3/app" rev-parse HEAD)"
   rc_is 0
-  in_session sess-1 gate --merge "$w3/web" "$(git -C "$R/.work/work/$w3/web" rev-parse HEAD)"
+  in_session sess-1 gate --merge "$w3/web" "$(git -C "$R/.work/clones/$w3/web" rev-parse HEAD)"
   rc_is 0
-  has "merged: $(git -C "$R/.work/work/$w3/web" rev-parse HEAD) into developer of projects/web"
+  has "merged: $(git -C "$R/.work/clones/$w3/web" rev-parse HEAD) into developer of projects/web"
 
   # The person in a terminal (no CLAUDECODE): phase 2 runs as before, with no order and none recorded.
   w4="2026-11-18-from-a-terminal"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w4" app --branch feat/from-a-terminal >/dev/null 2>&1)
   checked "$w4" app four.txt
-  sha="$(git -C "$R/.work/work/$w4/app" rev-parse HEAD)"
+  sha="$(git -C "$R/.work/clones/$w4/app" rev-parse HEAD)"
   gate gate --merge "$w4/app" "$sha"
   rc_is 0
   has "merged: $sha into developer"
@@ -1601,7 +1601,7 @@ test_gate_merge_without_claudecode_below_claude_code_needs_the_order() {
   rc_is 1
   has "$refused: no /merge from this session yet"
   eq "developer unchanged" "$dev0" "$(remote_sha developer)"
-  [ -f "$R/.work/work/$W/.gate-app" ]; check "the phase 1 record stays" $?
+  [ -f "$R/.work/clones/$W/.gate-app" ]; check "the phase 1 record stays" $?
   typed sess-1 "/merge"
   OUT="$(cd "$R" && below_claude env CLAUDE_CODE_SESSION_ID=sess-1 bash scripts/aiwp-gate.sh gate --merge "$W/app" "$sha" 2>&1)"
   RC=$?
@@ -1627,7 +1627,7 @@ test_gate_merge_order_holds_a_session_with_the_old_release() {
   rc_is 1
   has "$refused: no /merge from this session yet"
   eq "developer unchanged" "$dev0" "$(remote_sha developer)"
-  [ -f "$R/.work/work/$W/.gate-app" ]; check "the phase 1 record stays" $?
+  [ -f "$R/.work/clones/$W/.gate-app" ]; check "the phase 1 record stays" $?
 }
 
 # The person in a terminal: no Claude Code above, no order needed.
@@ -1686,7 +1686,7 @@ test_a_plain_order_holds_for_a_linked_project_or_projects_folder() {
   ln -s "$BASE/linked-app.$CURRENT" "$R/projects/app"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
   checked "$w2" app one.txt
-  sha="$(git -C "$R/.work/work/$w2/app" rev-parse HEAD)"
+  sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   typed sess-1 "/merge"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 0
@@ -1696,7 +1696,7 @@ test_a_plain_order_holds_for_a_linked_project_or_projects_folder() {
   ln -s "$BASE/linked-projects.$CURRENT" "$R/projects"
   (cd "$R" && bash scripts/aiwp-cmds.sh open "$w2" app --branch feat/linked-app >/dev/null 2>&1)
   checked "$w2" app one.txt
-  sha="$(git -C "$R/.work/work/$w2/app" rev-parse HEAD)"
+  sha="$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   typed sess-1 "/merge"
   in_session sess-1 gate --merge "$w2/app" "$sha"
   rc_is 0
@@ -1716,7 +1716,7 @@ test_a_plain_order_binds_to_the_first_work_it_merges() {
   # With no target, the first merge binds the order to its work.
   (cd "$R" && bash scripts/aiwp-cmds.sh open 2026-11-18-other-change app --branch feat/other-change >/dev/null 2>&1)
   checked 2026-11-18-other-change app two.txt
-  in_session sess-1 gate --merge 2026-11-18-other-change/app "$(git -C "$R/.work/work/2026-11-18-other-change/app" rev-parse HEAD)"
+  in_session sess-1 gate --merge 2026-11-18-other-change/app "$(git -C "$R/.work/clones/2026-11-18-other-change/app" rev-parse HEAD)"
   rc_is 1
   has "the last /merge took in the work $W; 2026-11-18-other-change is another work"
 }
@@ -1753,7 +1753,7 @@ test_one_operation_at_a_time_per_repository() {
   commit_in feature.txt one
   gate gate "$W/app" --test true
   rc_is 0
-  local sha dev0 holder lock="$R/.work/work/merges/app/.lock"
+  local sha dev0 holder lock="$R/.work/merges/app/.lock"
   sha="$(git -C "$(c)" rev-parse HEAD)"
   dev0="$(remote_sha developer)"
   sleep 60 &
@@ -1774,14 +1774,14 @@ test_one_operation_at_a_time_per_repository() {
   has "closing check: passed"
   [ ! -e "$lock" ]; check "the lock is freed at the end" $?
   eq "a line per step" "phase1 done;phase2 started;merged done;recorded done;deleted done;close passed;" \
-    "$(awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/.work/work/merges/app/feat_sample-change.log")"
+    "$(awk -F '\t' '{ printf "%s %s;", $2, $3 }' "$R/.work/merges/app/feat_sample-change.log")"
 }
 
 # E-2 of git-flow (W-3 of the qa): the takeover of a gone operation's lock is atomic. Several operations that find
 # the same gone lock at once: exactly one of them holds the lock, in every round.
 test_the_takeover_of_a_gone_lock_has_one_winner() {
   fixture
-  local lock="$R/.work/work/merges/app/.lock" go="$BASE/go.$CURRENT" held="$BASE/held.$CURRENT" round n gone
+  local lock="$R/.work/merges/app/.lock" go="$BASE/go.$CURRENT" held="$BASE/held.$CURRENT" round n gone
   for round in 1 2 3 4 5 6 7 8 9 10; do
     sh -c 'exit 0' &
     gone=$!

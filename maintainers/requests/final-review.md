@@ -39,7 +39,7 @@ and hooks to work safely across several projects.
   custom layer's configuration (`custom/rules-config.json` and `custom/my-rules/`).
 - **Custom:** the custom layer is the installer's private repository. It keeps the own rules, the identity, the env
   files (`custom/env/`), the requests and the prompt log.
-- **Projects:** each project in `projects/` is its own repository. Work happens in clones in `.work/work/` and enters
+- **Projects:** each project in `projects/` is its own repository. Work happens in clones in `.work/clones/` and enters
   through the gate (`/merge`), on the `developer` branch.
 - **Hooks:**
   - `guard-bash`: guards commands;

@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2154  # root, SCRATCH and WORKTREE: globals of the script that sources this file
 # The commits and pushes the flow scripts make by plumbing, never touching a checkout: a tree with files put in it,
-# a temporary worktree of one commit to run a command on (the tests and suites, in .work/flow/<repo>/, outside
-# .work/work/), and the atomic push of several refs. Sourced by scripts/aiwp-flow.sh (the promotions) and
+# a temporary worktree of one commit to run a command on (the tests and suites, in .work/release-tests/<repo>/, outside
+# .work/clones/), and the atomic push of several refs. Sourced by scripts/aiwp-flow.sh (the promotions) and
 # scripts/aiwp-bugfix.sh (the fixes), after scripts/lib/flow-merge.sh and scripts/lib/flow-lock.sh (flow_shown,
 # flow_repo_key). The caller sets root (the workspace), SCRATCH (its temporary folder) and WORKTREE ("" at start), and
 # removes a worktree left at its exit (remove_worktree).
@@ -14,7 +14,7 @@ remove_worktree() {
   WORKTREE=""
 }
 
-# Runs a command on one commit of a repo, in a temporary worktree of it outside .work/work/ (.work/flow/<repo>/), its
+# Runs a command on one commit of a repo, in a temporary worktree of it outside .work/clones/ (.work/release-tests/<repo>/), its
 # output on stderr; returns its status, 1 when it changed a tracked file. Never stops the caller.
 worktree_run() {
   local src="$1" path="$2" sha="$3" command="$4" dir rc=0
@@ -33,18 +33,18 @@ worktree_run() {
   return "$rc"
 }
 
-# Makes the temporary worktree of a repo at a commit, .work/flow/<repo>/ (WORKTREE: "<src>|<folder>"); one left by a run
+# Makes the temporary worktree of a repo at a commit, .work/release-tests/<repo>/ (WORKTREE: "<src>|<folder>"); one left by a run
 # that stopped is removed first.
 worktree_add() {
   local src="$1" sha="$2" dir
-  dir="$root/.work/flow/$(flow_repo_key "$root" "$src")"
-  mkdir -p "$root/.work/flow"
+  dir="$root/.work/release-tests/$(flow_repo_key "$root" "$src")"
+  mkdir -p "$root/.work/release-tests"
   if [ -e "$dir" ]; then
     WORKTREE="$src|$dir"
     remove_worktree
   fi
   git -C "$src" worktree add -q --detach "$dir" "$sha" >/dev/null 2>&1 || {
-    echo "error: could not make the worktree of $(flow_shown "$src") at ${sha:0:12} in .work/flow/" >&2
+    echo "error: could not make the worktree of $(flow_shown "$src") at ${sha:0:12} in .work/release-tests/" >&2
     return 1
   }
   WORKTREE="$src|$dir"

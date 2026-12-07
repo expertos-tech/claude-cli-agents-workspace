@@ -239,7 +239,7 @@ class TranscriptTest(unittest.TestCase):
                     {'type': 'custom-title', 'customTitle': 'stale', 'sessionId': 'x'},
                     tool_use(0, 'early', 'Bash', {'command': 'ls projects/shop'}),
                     human(1, 'primeiro'),
-                    tool_use(2, 'a1', 'Edit', {'file_path': '/ws/.work/work/2026-11-10-x/billing/a.py'}),
+                    tool_use(2, 'a1', 'Edit', {'file_path': '/ws/.work/clones/2026-11-10-x/billing/a.py'}),
                     tool_use(3, 'a2', 'Bash', {'command': merge_cmd}),
                     tool_result(4, 'a2'),
                     tool_use(5, 'a3', 'Bash', {'command': merge_cmd}),

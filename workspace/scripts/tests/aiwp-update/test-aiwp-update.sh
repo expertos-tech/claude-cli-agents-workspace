@@ -363,7 +363,7 @@ test_update_moves_the_work_clones_and_worktrees_to_dot_work() {
   fixture
   setup_ws || return
   local project="$WS/projects/billing-api" clone="$WS/tmp/work/2026-12-06-totals/billing-api"
-  local wt="$WS/tmp/worktrees/billing-api/feat-x" new_clone="$WS/.work/work/2026-12-06-totals/billing-api"
+  local wt="$WS/tmp/worktrees/billing-api/feat-x" new_clone="$WS/.work/clones/2026-12-06-totals/billing-api"
   local new_wt="$WS/.work/worktrees/billing-api/feat-x" unpushed
   git init -q -b main "$project" && fx_write "$project" total.txt 1 && fx_commit "$project" first
   git clone -q --local "$project" "$clone" && git -C "$clone" switch -q -c feat/totals
@@ -384,7 +384,7 @@ test_update_moves_the_work_clones_and_worktrees_to_dot_work() {
   run_aiwp_in "$WS" update "$WS"
   rc_is 0
   has "updated: 0.1.0 -> 0.1.1"
-  has "moved: tmp/work/2026-12-06-totals -> .work/work/2026-12-06-totals"
+  has "moved: tmp/work/2026-12-06-totals -> .work/clones/2026-12-06-totals"
   has "moved: tmp/worktrees/billing-api/feat-x -> .work/worktrees/billing-api/feat-x"
   has "moved: tmp/request.md -> .work/request.md"
   hasnt "attention:"

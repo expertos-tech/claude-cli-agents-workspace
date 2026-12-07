@@ -41,7 +41,7 @@ tests/caw-session-name.py:
   until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
-.work/work/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
+.work/clones/<work>/<clone>) or by the "**Project:**" line, gets the state of each (scripts/aiwp-project-state.sh) added
 to the context when it has no marker or is out of date, with the order to warn the person and ask for authorization to
 run /normalize-projects, and when a way down is pending (the porcelain field down: main not in qa, or qa not in
 developer), with the order to tell the person. It never blocks: the request goes on either way. A message that runs
@@ -84,7 +84,7 @@ MAX_READ = 200_000
 NORMALIZE_COMMAND = re.compile(r'^\s*/normalize-projects\b')
 POC_PATH = re.compile(r'(?<![\w./-])custom/pocs/([a-z0-9]+(?:-[a-z0-9]+)*)')
 # A clone's folder is its repo path relative to projects/ with each '/' written as '--' (scripts/aiwp-cmds.sh open).
-CLONE_PATH = re.compile(r'(?<![\w./-])\.work/work/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
+CLONE_PATH = re.compile(r'(?<![\w./-])\.work/clones/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
 # The walk of projects/ for the warning, breadth first so the shallow repos come first: how deep a repo may sit (a repo
 # inside another one included), how many folders it reads at most, and the folder names it never enters (dependencies
 # and build outputs, never a project's own repo).
@@ -519,7 +519,7 @@ def workspace_projects(root):
 
 def named_targets(text, projects):
     """Returns the targets of the projects a text names, in order, at most MAX_NAMED: by the **Project:** line, by a
-    path (projects/<path>, its nearest repo only; custom/pocs/<poc>; .work/work/<work>/<clone>) or by a distinctive
+    path (projects/<path>, its nearest repo only; custom/pocs/<poc>; .work/clones/<work>/<clone>) or by a distinctive
     folder name as a word, in the same case."""
     every = [target for targets in projects.values() for target in targets]
     named = []

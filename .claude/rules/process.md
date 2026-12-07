@@ -46,7 +46,7 @@ How the project is maintained. Every change goes through these steps; a typo fix
 
 - One stage at a time (`/caw-request <name>`). Say the effort of each stage as it starts.
 - Subagents always get an explicit model and effort (`models.md`). Writers run in parallel only on disjoint paths.
-- `/caw-request` works in a clone on a work branch under `.work/work/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
+- `/caw-request` works in a clone on a work branch under `.work/clones/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
   covers `.work/**`), so several requests run in separate sessions, each in its own clone. Respect the order in
   `maintainers/requests/README.md`: a request starts only after the ones it depends on are merged. `/caw-merge` takes
   each into `developer`, one at a time, with `bash tests/check.sh --base origin/developer --i18n-pending` green.

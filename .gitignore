@@ -8,8 +8,8 @@ CLAUDE.local.md
 /.claude/ask-question-format.local
 # Scratch only, deletable at any time with no loss: test installations (tmp/test-install/), rehearsals, proofs
 /tmp/
-# What exists nowhere else: the work clones (.work/work/), .work/request.md, loose requests (.work/requests/), private
-# analyses of real use and notes
+# What exists nowhere else: the work clones (.work/clones/), .work/request.md, loose requests (.work/requests/), private
+# analyses of real use (.work/analyses/) and notes (.work/notes/)
 /.work/
 # Check ledger and hook state of the gate (scripts/check-ledger.sh writes it at the git root)
 /.history/
