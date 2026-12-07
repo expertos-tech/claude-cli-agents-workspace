@@ -236,3 +236,51 @@ is proven in the request that makes it, merges, promotions and fixes with no sui
 for a flow change, the Python bytecode cache), and `maintenance-speed-part-2.md` measures again on that stack and
 writes a part 3 only if a correction is still needed. BR-1's decision of the owner for each hypothesis is the plan's
 section "Decisões".
+
+## Execution — 2026-12-07, merged into developer
+
+- **Done, by step:** The plan and the request (16f6bb7, docs(plans): add request-speed; c116391, docs(requests): add
+  request-speed; 03f865c, docs(requests): request-speed names the cause of the check.sh growth), moved to `doing/` in
+  this branch by its authorization (21e0025, chore(requests): start request-speed). Stage 1, the instruments (effort
+  high): the baseline and the stage (25e01b9, docs(requests): request-speed baseline and stage 1); the execution
+  record `workspace/scripts/run-record.py`, wired into `tests/caw-work.sh open` and `run` (6e1b5e3, feat(scripts):
+  run-record keeps the execution record of a work branch); the planted defects `tests/proof-lab/defects.py` and its
+  ten defects (0ed9006, test(tests): proof-lab, planted defects that judge an arrangement of proofs);
+  `workspace/scripts/performance/request-time.py` (facab41, feat(scripts): request-time says where the time of a
+  request goes); the reference request `tests/proof-lab/reference.sh` (1be7056, test(tests): proof-lab, the reference
+  request run end to end headless); the execution record scenario of `tests/test-caw-work.sh` freed from the session
+  id another scenario exports (7240b6c, test(tests): the execution record scenario takes no session id from another
+  scenario; a8bc81b, test(tests): the execution record scenario takes the session id out of the environment); the
+  result (3a8ee19, docs(requests): request-speed, the result of stage 1). Then, under the owner's instruction of
+  2026-12-07, experiments only (7597953, docs(requests): request-speed, experiments only until the final plan) and the
+  final plan `maintainers/plans/maintenance-speed.md` (ceaf36f, docs(plans): maintenance-speed, the final plan of the
+  request-speed investigation), revised (d7f5ca4, 1b4c1d5, ac30087, 3f857d2, 18ed318, 5f95dd2,
+  33f95f7, f82c7b2: the cost of a facade call, the facade check in Go, the place of the bytecode cache, the suites
+  side by side, the flow scenarios, the proof in the request that changes the thing); the plan split in two requests
+  (b2a9e3d, docs(requests): maintenance-speed in two parts, the fix first; 308575f, docs(requests):
+  maintenance-speed-part-1 runs in the perf/request-speed branch). After `work-folder` entered `developer`:
+  `origin/developer` merged in (8e5a604) and the clones named by their new place (6e80f3f, fix(scripts): the work
+  clones under .work/clones in what this branch wrote; d6ad7ca, style(scripts): request-time docstring within the
+  line limit).
+- **Decisions:** the owner's, recorded in "Investigation": the reference request runs in a throwaway copy by a
+  headless session; from 2026-12-07 experiments only, nothing of the flow changed before the final plan is approved;
+  the format of the execution record kept as built; the comparisons of the reviewer's and the developer's effort on
+  the model the flow really uses. The owner then split the plan in two parts and took its building out of this
+  request ("Closed as an investigation").
+- **Deviations:** the stages after stage 1 did not run as stages: their hypotheses ran as the nine experiments of the
+  plan, in throwaway copies, and what they found is built by `maintenance-speed-part-1` (this same branch) and
+  measured again by `maintenance-speed-part-2`. The instruments of stage 1 were committed before the instruction that
+  froze the flow, and stay.
+- **Acceptance criteria:** AC-1 proven for stage 1 (its hypothesis, the baseline, the result and the owner's
+  decisions in "Investigation"); the other stages did not run (Deviations). AC-2 proven on a prototype in a throwaway
+  copy (the same 9 of 10 caught, a clean copy in 164 s instead of 613 s); for the arrangement adopted, AC-8 of
+  `maintenance-speed-part-1`. AC-3 and AC-4 not proven here: the record keeps each step with its commit and result
+  (`run-record.py`), and the skip of a recorded pass is built and proven by `maintenance-speed-part-1` (its AC-3).
+  AC-5, AC-6 and AC-7 not built: out of the investigation as closed; the plan holds their findings. AC-8 not run: the
+  reference request ran once before any change (38 minutes); the run after is part 2's.
+- **Checks:** the instruments ran once each in stage 1 ("Investigation", "Result"). The proofs of their areas at
+  this merge are those of the whole branch, in `qa/maintenance-speed-part-1.md` "Checks"; the merge's
+  `bash tests/check.sh --merge --base origin/developer --i18n-pending`: its result on the sha merged is in the
+  merge's summary.
+- **Warnings:** the decisions come from the warnings board of the merge (to be filled).
+- **Left:** `maintenance-speed-part-2`, which measures again on what part 1 built (the reference request included).

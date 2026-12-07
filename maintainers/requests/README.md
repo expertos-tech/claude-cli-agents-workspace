@@ -33,8 +33,8 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
 
 First, before every other pending request, by the owner's order of 2026-12-07: `maintenance-speed-part-1`, a fix
 (a change is proven in the request that makes it; merges, promotions and fixes run no suite; the Python bytecode
-cache), then `maintenance-speed-part-2`, which measures again on what part 1 built and writes a part 3 only if a
-correction is still needed.
+cache), is in qa; `maintenance-speed-part-2` runs now: it writes `git-flow-revalidation` first, then measures again
+on what part 1 built and writes a part 3 only if a correction is still needed.
 
 0. **Round 0, before the first installation and the first production** (`/caw-promote main`):
    0. `docker-network-guard`, first and alone, is in qa.
@@ -64,12 +64,10 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
-| 0 | `maintenance-speed-part-1.md` | pending | First, before every other pending request, as a fix: a change is proven in the request that makes it, by the proofs of the areas it touches (one data file); `/caw-merge`, the promotions, the fixes and the ways down run their deterministic validations and no suite; one temporary git repository with return points for a request that validates the flow; the Python bytecode cache in `.work/cache/python/`; design: `plans/maintenance-speed.md` "Parte 1"; runs in the branch `perf/request-speed` by its path, before it is on `developer`, by the owner's exception, and enters with it; source: the owner, 2026-12-07 (effort high) |
-| 0 | `maintenance-speed-part-2.md` | pending | After part 1 is on `developer`: the plan's measurements again on the fixed stack, a verdict for each remaining package of the plan, and the request `maintenance-speed-part-3.md` only if a correction is still needed; changes only `maintainers/` (effort medium) |
+| 0 | `maintenance-speed-part-2.md` | pending | Runs now, first of every pending request, part 1 being on `developer`: it writes `git-flow-revalidation.md` first (BR-0), then the plan's measurements again on the fixed stack, a verdict for each remaining package of the plan, and the request `maintenance-speed-part-3.md` only if a correction is still needed; changes only `maintainers/` (effort medium) |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
-| 1 | `request-speed.md` | doing | An investigation of the time a request takes, closed with its final plan `plans/maintenance-speed.md`: it leaves the instruments (the execution record, the planted defects, the time report, the reference request) and changes no rule or script of the flow; what it found is built by `maintenance-speed-part-1` and measured again by `maintenance-speed-part-2` |
 | 1 | `test-the-difference.md` | pending | Does not run: absorbed into `request-speed`; design: `plans/test-the-difference.md` |
 | 1 | `split-guard-flow.md` | pending | After `git-flow`: `guard_flow.py` split by responsibility, behavior unchanged; source: the warnings board of `git-flow` (W-8); effort high |
 | 1 | `projects-pre-push.md` | pending | After `git-flow`: a pre-push hook in every repository of `projects/` that refuses a session's push to `developer`, `qa`, `main` or a tag even when git bypasses the facade; the flow's scripts and the human outside Claude Code still push; a hooks setting written by `git config --file` into another repository's configuration refused from any folder; source: the warnings board of `git-flow` (W-6, W-20); effort high |
@@ -112,6 +110,8 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/maintenance-speed-part-1.md` | this merge, with `request-speed` | AC-1, AC-3 to AC-8, AC-10, AC-11 and AC-13 proven by a throwaway copy, `tests/test-proofs.py`, the flow rehearsal, the planted defects (9 of 10, as the full proof) and the guard suites; AC-2 failed (the validations 137 s against 90 s); AC-9 partly met (the facade check 40.9 ms, the Bash guards not); AC-12 by the owner in a terminal, AC-14 not run (part 2) |
+| `qa/request-speed.md` | this merge, with `maintenance-speed-part-1` | Closed as an investigation: AC-1 for stage 1, AC-2 on a prototype (and by AC-8 of part 1); AC-3 and AC-4 built by part 1; AC-5 to AC-7 not built; AC-8 for part 2 |
 | `qa/work-folder.md` | this merge | All proven: AC-1 by grep (history kept, W-3), AC-2 and AC-3 by a rehearsal of the root migration on a copy, AC-4 by the owner's test installation and `aiwp update`, AC-5 by the `/import-workspace` scenario; the real root migration, the owner's, after the merge |
 | `qa/session-rename-now.md` | this merge | AC-1, AC-2 by real sessions before the change; AC-4, AC-6 by the skill texts and unit tests; AC-3 in part; AC-5, AC-7 dropped with the owner's smaller scope |
 | `qa/session-names-maintenance.md` | this merge | AC-1 proven by scenarios and real headless sessions in a work clone (at the root once merged); AC-2, AC-3, AC-6 by scenarios; AC-4 by the skill text; AC-5 by the test installation (run by the owner outside a session) and its real sessions for AC-1 |
