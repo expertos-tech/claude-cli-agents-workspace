@@ -212,3 +212,18 @@ Decisions taken under it: the reference request runs for real, headless, in its 
 format of the execution record stays as built, for the plan to confirm; the groups of tests, the one format of the
 proofs and the product's `custom/my-tests/` are designed in the plan, none built now; the comparison of the reviewer's
 effort uses the model the merge really uses, the one exception to "all subagents on Fable".
+
+### The experiments and the final plan (2026-12-07)
+
+Nine experiments ran under that instruction, all in throwaway copies: the reference request end to end (38 minutes,
+34 of them two full runs of `tests/check.sh` at the merge), the merge proof part by part and scenario by scenario, the
+session's git facade on the suite's PATH, the scenarios side by side, the proof after a one-line document commit, the
+selection by what changed replayed on the last 60 pushes, a prototype of the three remedies through the planted
+defects (the same 9 of 10 caught, a clean copy in 164 seconds instead of 613), the reviewer and the developer at
+effort medium against high on the same input (the same findings and the same decisions), the first-turn context of a
+subagent, the hard rules against the code, and the past reviews. The comparison of the developer's effort also used
+the model the flow really uses, the same exception as the reviewer's.
+
+The results, the design and the decisions for the owner are in `maintainers/plans/maintenance-speed.md`, saved in the
+owner's language. Nothing of the flow changes until the owner approves it; the remaining stages of this request are
+then rewritten from its "Execução" table.
