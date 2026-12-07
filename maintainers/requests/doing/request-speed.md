@@ -134,3 +134,33 @@ The subagents of each step run with the step's effort, passed in the call.
 
 One merge of the whole branch into `developer`, typed by the owner. Each item left for later is written as a new
 pending request before that merge.
+
+## Investigation
+
+### Baseline (2026-12-06, before any change)
+
+Measured from the session transcripts and the local telemetry, read only.
+
+| Measure | Value |
+| --- | --- |
+| Verification share of the time in commands | 91% (18.7 h of 20.5 h, 22 days) |
+| Verification share of the thread time | 27% (API 48.3 h, tools 20.8 h) |
+| Active time with a proof running, 16 request sessions | 12h12m of 24h46m (49%) |
+| Model time of the subagents, same sessions | 13h50m (60% of their active time) |
+| `check.sh` outside a merge, same sessions | 32 runs, 3h38m |
+| `check.sh` runs per merge, 66 sessions | about 3.2 |
+| Median duration of `check.sh` | 18 s (2026-11-17), 7m29s (2026-12-06) |
+| Runs with nothing changed since the same proof | 301 runs, 1h35m |
+| Context of a subagent at its first turn | 14 to 36 thousand tokens (median per agent) |
+| Rules inherited by every subagent | about 10 thousand tokens |
+| Subagents at the merge review on effort medium | 30 of 31 |
+
+### Stage 1: the instruments (effort high)
+
+Hypothesis: without a fixed input and a fixed set of defects, no later stage can tell a faster arrangement from a
+weaker one. Experiment: build four instruments and run each once. Measure: each instrument runs and reproduces the
+baseline's order of magnitude. Decision of the owner: the format of the execution record, and whether the instruments
+are enough to judge the next stages.
+
+- The reference request runs end to end in a throwaway copy of this repository with a local bare remote, by a
+  headless session with no prompts inside that copy only (owner's decision, 2026-12-06).
