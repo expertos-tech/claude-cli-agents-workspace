@@ -167,4 +167,6 @@ Merged into `developer` by `/caw-merge` on 2026-12-06, from `feat/session-rename
 
 - The stage: `test_session_rename.py` 17 OK, `test_session_title.py` 62 OK, `test-caw-session-name.py` 10 OK,
   `validate.sh --only python` and `--only markdown` PASS.
-- After the fixes: `test_session_title.py` 62 OK.
+- After the fixes: `test_session_title.py` 62 OK; the first `bash tests/check.sh --base origin/developer
+  --i18n-pending` on 7119d47 failed only in `validate` (ruff: the line of W-3's test too long), fixed by its format.
+- `bash tests/test-install.sh`, run by the owner in a terminal on 7119d47: PASS.
