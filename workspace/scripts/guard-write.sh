@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code PreToolUse hook for Write, Edit and NotebookEdit (git-flow stage 2b): refuses a path inside a .git
-# folder (the hooks and the configuration of a clone hold the locks of the git flow). The decision logic lives in
-# guard_flow.py, next to this file.
+# folder (the hooks and the configuration of a clone hold the locks of the git flow) or inside .work/cache/ (the
+# bytecode the hooks run). The decision logic lives in guard_flow.py, next to this file.
 set -euo pipefail
 
 # Prints the command reference.
@@ -12,8 +12,12 @@ Usage: scripts/guard-write.sh [--help]
 PreToolUse hook (matcher: Write|Edit|NotebookEdit). Reads the hook JSON on stdin.
   deny  a file_path or notebook_path inside a .git folder, or a .git file, as given or with its links resolved: the
         hooks, the configuration and the refs of a repository, written only by git and the scripts of the git flow.
+  deny  a path inside a .work/cache/ folder, as given or with its links resolved: the bytecode the hooks run
+        (scripts/run-cached.py), written only by the hooks themselves.
   ask   input it cannot read, no python3, or any internal error: never a silent pass.
   anything else -> silent (the normal permission flow decides).
+Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder; the check runs through
+scripts/run-cached.py, its bytecode in .work/cache/python/ of that root.
 What a file holds is not judged: the guard of the Bash tool (scripts/guard-bash.sh), the git facade
 (scripts/facade/git) and the hooks of the clones hold the locks of the flow on their own, for every command of a
 session.
@@ -35,6 +39,7 @@ case "${1:-}" in
 esac
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+root="${CLAUDE_PROJECT_DIR:-$(cd "$here/.." && pwd)}"
 
 if ! command -v python3 >/dev/null 2>&1; then
   [ -t 0 ] || cat >/dev/null
@@ -47,7 +52,8 @@ if ! errfile="$(mktemp 2>/dev/null)"; then
   exit 0
 fi
 trap 'rm -f "$errfile"' EXIT
-if ! result="$(python3 -I -B "$here/guard_flow.py" write 2>"$errfile")"; then
+# The script runs through scripts/run-cached.py, its bytecode kept in .work/cache/python/ of the workspace root.
+if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "$here/guard_flow.py" write 2>"$errfile")"; then
   ask "$(head -c 80 "$errfile" | tr -cd 'A-Za-z0-9_ ' || true)"
   exit 0
 fi

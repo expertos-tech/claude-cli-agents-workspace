@@ -21,8 +21,12 @@
 # A link to the facade is followed to the file, whose folder holds the check, so the read-only fast path below needs
 # no Python there; the check finds python3 on PATH, else in the system's default PATH, and fails closed without it.
 #
+# The check runs through scripts/run-cached.py, its bytecode kept in .work/cache/python/ of the workspace root (the
+# parent of scripts/); a cache it cannot use changes no decision.
+#
 # The maintenance's tests/facade/git sources this file, after setting facade_guard (its check), facade_label,
-# facade_home (its folder) and facade_skip (a pattern of other facade folders); run as git, they are never read.
+# facade_home (its folder), facade_skip (a pattern of other facade folders) and facade_root (the root of its cache);
+# run as git, they are never read.
 # Its options are git's (git --help passes through).
 # Exit: the real git's; 1 refused (one line on stderr, git: refused: <why>), the check could not run, or a facade loop;
 # 127 no git.
@@ -59,11 +63,14 @@ guard="$here/../guard_flow.py"
 label="scripts/guard_flow.py"
 home="$here"
 extra=""
+# The workspace root, whose .work/cache/python/ keeps the bytecode of the check (scripts/run-cached.py).
+cache_root="$here/../.."
 if [ "${BASH_SOURCE[0]}" != "$0" ]; then
   guard="${facade_guard:?}"
   label="${facade_label:?}"
   home="${facade_home:?}"
   extra="${facade_skip:?}"
+  cache_root="${facade_root:?}"
 fi
 
 # The loop stop: any loop the rules below miss fails here, never hangs.
@@ -163,7 +170,7 @@ if [ -n "$sub" ]; then
 fi
 
 python="$(command -v python3 2>/dev/null)" || python="$(PATH="$system" command -v python3 2>/dev/null)" || python=python3
-"$python" -I -B "$guard" facade "$real" "$@" </dev/null
+"$python" -I -B "$here/../run-cached.py" "$cache_root" "$guard" facade "$real" "$@" </dev/null
 rc=$?
 case "$rc" in
   0) exec "$real" "$@" ;;

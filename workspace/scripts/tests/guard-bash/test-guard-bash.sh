@@ -63,6 +63,11 @@
 #  D37 the flow guard (guard_flow.py, git-flow BR-5, BR-7, BR-8): a line that names the release variable -> deny with
 #      a reason that never names it; a git move of a permanent branch or a tag in a clone -> deny; commit -n -> deny;
 #      the steps of the flow (promote, bugfix publish, bugfix down) -> silent ..................... test_flow_guard
+#  D38 a line or a Write that writes .work/cache/ (the bytecode the hooks run, scripts/run-cached.py) -> deny; reading
+#      it -> silent .................................................................... test_protected_folders
+#  D39 the first call writes .work/cache/python/ of the root (none with no .work/); with the cache missing,
+#      warm, read-only, corrupt, cut short or stale, every decision of guard-bash.sh and guard-write.sh is the one
+#      of the source with no cache ................................................ test_cache_never_changes_a_decision
 set -uo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -335,6 +340,26 @@ test_protected_folders() {
   has "a Docker mount of Grafana's data asks" '"permissionDecision": "ask"'
   hook_in "cat .history/merge-orders/abc" "$root" "$root"
   silent "reading a merge order prints nothing"
+  mkdir -p "$root/.work/cache/python"
+  hook_in "rm -rf .work/cache/python" "$root" "$root"
+  has "deleting the bytecode cache is refused" '"permissionDecision": "deny"'
+  has "the reason names the cache" ".work/cache/"
+  hook_in "echo x > cache/python/a.pyc" "$root/.work" "$root"
+  has "a write into the cache by a relative path is refused" '"permissionDecision": "deny"'
+  hook_in "python3 -X pycache_prefix=$root/.work/cache/python x.py" "$root" "$root"
+  has "a session's own python writing the cache is refused" '"permissionDecision": "deny"'
+  hook_in "cp /tmp/a.pyc ../../.work/cache/python/" "$clone" "$root"
+  has "a copy from a clone into the cache is refused" '"permissionDecision": "deny"'
+  hook_in "rm -rf .work" "$root" "$root"
+  has "deleting a folder that holds the cache is refused" '"permissionDecision": "deny"'
+  hook_in "ls -la .work/cache/python" "$root" "$root"
+  silent "reading the cache prints nothing"
+  OUT="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$root/.work/cache/python/a.pyc" |
+    bash "$SCRIPTS/guard-write.sh" 2>&1)"; RC=$?
+  has "a Write into the cache is refused" '"permissionDecision": "deny"'
+  OUT="$(printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$root/.work/clones/notes.md" |
+    bash "$SCRIPTS/guard-write.sh" 2>&1)"; RC=$?
+  silent "a Write elsewhere in .work/ prints nothing"
   hook_in "bash scripts/aiwp-cmds.sh deploy billing-api developer" "$root" "$root"
   lacks "deploy makes no permission decision" "permissionDecision"
   has "deploy warns" '"systemMessage": "WARNING: aiwp-cmds.sh deploy'
@@ -488,6 +513,92 @@ test_real_docker() {
   has "once it is also on a non-internal network, exec asks" '"permissionDecision": "ask"'
   docker rm -f "$box" >/dev/null
   docker network rm "${group}_internal" "${group}_edge" >/dev/null
+}
+
+# The decisions of guard-bash.sh and guard-write.sh on a set of lines and paths in workspace $1, one per line; with $2
+# "source", from guard-bash.py and guard_flow.py with no cache at all (python3 -I -B, as before the cache).
+cache_decisions() {
+  local ws="$1" line file
+  for line in "git push" "terraform destroy" "rm -rf .history/merge-orders" "echo x > .work/cache/python/a" \
+    "docker volume rm data" "ls -la" "cd .work/clones/c && git commit -m x"; do
+    if [ "${2:-}" = source ]; then
+      OUT="$(payload "$line" "$ws" | python3 -I -B "$SCRIPTS/guard-bash.py" "$ws" 2>&1)"
+    else
+      OUT="$(payload "$line" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$SCRIPT" 2>&1)"
+    fi
+    printf '%s\n' "$OUT"
+  done
+  for file in "$ws/.git/config" "$ws/.work/cache/python/a.pyc" "$ws/notes.md"; do
+    if [ "${2:-}" = source ]; then
+      OUT="$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$file" |
+        python3 -I -B "$SCRIPTS/guard_flow.py" write 2>&1)"
+    else
+      OUT="$(printf '{"tool_name":"Edit","tool_input":{"file_path":"%s"}}' "$file" |
+        CLAUDE_PROJECT_DIR="$ws" bash "$SCRIPTS/guard-write.sh" 2>&1)"
+    fi
+    printf '%s\n' "$OUT"
+  done
+}
+
+# Replaces every bytecode file of the cache of $1: corrupt (its 16-byte header kept, bad data behind: Python itself
+# raises on it) or cut (shorter than a header); the standard library's files there too.
+spoil_cache() {
+  find "$1/.work/cache/python" -name '*.pyc' -exec python3 -I -c '
+import sys
+for name in sys.argv[2:]:
+    with open(name, "rb") as handle:
+        head = handle.read(16)
+    with open(name, "wb") as handle:
+        handle.write(head + b"\xff\x00garbage" if sys.argv[1] == "corrupt" else head[:7])
+' "$2" {} +
+}
+
+test_cache_never_changes_a_decision() {
+  local ws want got cache bare
+  ws="$(new_root cached)"
+  cache="$ws/.work/cache/python"
+  want="$(cache_decisions "$ws" source)"
+  case "$want" in *'"deny"'*'"ask"'*) check "the reference holds a deny and an ask" 0 ;; *) check "the reference holds a deny and an ask" 1 ;; esac
+  got="$(cache_decisions "$ws")"
+  if [ "$got" = "$want" ]; then check "a missing cache: the same decisions" 0; else check "a missing cache: the same decisions" 1; fi
+  if [ -n "$(find "$cache" -name 'guard-bash.*.pyc')" ] && [ -n "$(find "$cache" -name 'guard_flow.*.pyc')" ]; then
+    check "the first calls wrote the bytecode of guard-bash.py and guard_flow.py" 0
+  else
+    check "the first calls wrote the bytecode of guard-bash.py and guard_flow.py" 1
+  fi
+  got="$(cache_decisions "$ws")"
+  if [ "$got" = "$want" ]; then check "a warm cache: the same decisions" 0; else check "a warm cache: the same decisions" 1; fi
+  chmod -R a-w "$cache"
+  got="$(cache_decisions "$ws")"
+  chmod -R u+w "$cache"
+  if [ "$got" = "$want" ]; then check "a read-only cache: the same decisions" 0; else check "a read-only cache: the same decisions" 1; fi
+  spoil_cache "$ws" corrupt
+  got="$(cache_decisions "$ws")"
+  if [ "$got" = "$want" ]; then check "a corrupt cache: the same decisions" 0; else check "a corrupt cache: the same decisions" 1; fi
+  python3 -I -c 'import marshal, sys; marshal.loads(open(sys.argv[1], "rb").read()[16:])' "$(find "$cache" -name 'guard-bash.*.pyc')"
+  check "a corrupt file is written again by a later call" $?
+  spoil_cache "$ws" cut
+  got="$(cache_decisions "$ws")"
+  if [ "$got" = "$want" ]; then check "a cut cache: the same decisions" 0; else check "a cut cache: the same decisions" 1; fi
+  rm -rf "$ws/.work/cache"
+  : >"$ws/.work/cache"
+  got="$(cache_decisions "$ws")"
+  rm -f "$ws/.work/cache"
+  if [ "$got" = "$want" ]; then check "a file where the cache goes: the same decisions" 0; else check "a file where the cache goes: the same decisions" 1; fi
+  # A stale file: a copy of the scripts, its guard-bash.py changed after its bytecode was written; the change decides.
+  bare="$BASE/stale-scripts"
+  mkdir -p "$bare"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$SCRIPTS/run-cached.py" "$bare/"
+  OUT="$(payload "terraform destroy" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$bare/guard-bash.sh" 2>&1)"
+  sed "s/' changes cloud resources or state/' (stale check) changes cloud resources or state/" "$SCRIPTS/guard-bash.py" \
+    >"$bare/guard-bash.py"
+  touch -t 203001010000 "$bare/guard-bash.py"
+  OUT="$(payload "terraform destroy" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$bare/guard-bash.sh" 2>&1)"; RC=$?
+  has "a changed source is compiled again" "terraform (stale check) changes cloud resources"
+  # No .work/ at the root: no cache, nothing created there.
+  rm -rf "$ws/.work"
+  hook_in "ls" "$ws" "$ws"
+  [ ! -e "$ws/.work" ]; check "no .work/ at the root: nothing is created" $?
 }
 
 test_help_and_args() {
@@ -645,7 +756,7 @@ test_malformed_asks() {
 test_isolated_python() {
   local copy="$BASE/isolated"
   mkdir -p "$copy"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$copy/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$SCRIPTS/run-cached.py" "$copy/"
   echo 'raise SystemExit("planted json.py was imported")' >"$copy/json.py"
   OUT="$(payload "terraform destroy" | bash "$copy/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -655,7 +766,7 @@ test_isolated_python() {
 test_root_fallback() {
   local ws="$BASE/fallback"
   mkdir -p "$ws/scripts"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$ws/scripts/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$SCRIPTS/run-cached.py" "$ws/scripts/"
   git -C "$ws" init -q
   OUT="$(payload "git push" "$ws" | bash "$ws/scripts/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -884,7 +995,7 @@ test_writable_list_failure_asks() {
   ws="$(new_installed inst-broken)"
   copy="$BASE/broken-scripts"
   mkdir -p "$copy"
-  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$copy/"
+  cp "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard_flow.py" "$SCRIPTS/run-cached.py" "$copy/"
   stub "$copy/aiwp.sh" 1 "boom"
   OUT="$(payload "chmod 600 custom/env/x.env" "$ws" | CLAUDE_PROJECT_DIR="$ws" bash "$copy/guard-bash.sh" 2>&1)"; RC=$?
   rc_is 0
@@ -973,6 +1084,7 @@ test_aiwp_core_commands
 test_writable_list_failure_asks
 test_settings_static
 test_flow_guard
+test_cache_never_changes_a_decision
 test_clone_trail
 test_docker_group
 test_protected_folders

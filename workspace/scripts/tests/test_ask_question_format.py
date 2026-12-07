@@ -427,7 +427,10 @@ class InstallTests(unittest.TestCase):
                 for h in entry['hooks']
             ]
 
-        script = '"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py"'
+        script = (
+            '"$CLAUDE_PROJECT_DIR/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
+            '"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py"'
+        )
         self.assertIn(f'python3 -I -B {script} check', commands('PreToolUse', 'AskUserQuestion'))
         self.assertIn(f'python3 -I -B {script} context', commands('SessionStart', 'startup|resume|clear|compact|fork'))
         self.assertIn(f'python3 -I -B {script} remind', commands('UserPromptSubmit'))

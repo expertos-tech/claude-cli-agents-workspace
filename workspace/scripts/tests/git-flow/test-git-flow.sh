@@ -56,7 +56,7 @@ in_flow() {
   if [ ! -x "$R/scripts/facade/git" ]; then
     mkdir -p "$R/scripts/facade"
     cp "$SCRIPTS/facade/git" "$R/scripts/facade/git"
-    cp "$SCRIPTS/guard_flow.py" "$R/scripts/"
+    cp "$SCRIPTS/guard_flow.py" "$SCRIPTS/run-cached.py" "$R/scripts/"
   fi
   env CLAUDECODE=1 PATH="$R/scripts/facade:$PATH" "$@"
 }

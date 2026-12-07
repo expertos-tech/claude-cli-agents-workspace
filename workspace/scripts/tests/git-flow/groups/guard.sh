@@ -77,7 +77,8 @@ guard_neutral() { # what
 guard_fixture() {
   fixture
   mkdir -p "$R/scripts/facade"
-  cp "$SCRIPTS/guard_flow.py" "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard-write.sh" "$R/scripts/"
+  cp "$SCRIPTS/guard_flow.py" "$SCRIPTS/guard-bash.sh" "$SCRIPTS/guard-bash.py" "$SCRIPTS/guard-write.sh" \
+    "$SCRIPTS/run-cached.py" "$R/scripts/"
   cp "$SCRIPTS/facade/git" "$R/scripts/facade/git"
   FACADE_PATH="$R/scripts/facade:$PATH"
   OUT="$(cd "$R" && in_flow bash "$R/scripts/aiwp-cmds.sh" open "$W" billing-api --branch feat/login-null 2>&1)"
