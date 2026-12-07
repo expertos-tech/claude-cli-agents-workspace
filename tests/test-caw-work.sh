@@ -1115,7 +1115,11 @@ test_open_and_run_keep_the_execution_record() {
   eq "no session id in a folder or file name" "" "$(find "$R/.work" -name '*session-acme*')"
   eq "the clone is clean" "" "$(git -C "$C" status --porcelain)"
   eq "the root has no file not committed" "" "$(git -C "$R" status --porcelain)"
-  eq ".work/ is out of git at the root by its exclude file" "1" "$(grep -cx '/.work/' "$R/.git/info/exclude")"
+  # The fixture's .gitignore already ignores .work/, so run-record.py adds no exclude line at the root (it does only
+  # when git would see the folder).
+  git -C "$R" check-ignore -q ".work/logs/$id/request-steps.json"
+  check ".work/ is out of git at the root" $?
+  eq "no exclude line at the root where .gitignore ignores .work/" "0" "$(grep -cx '/.work/' "$R/.git/info/exclude")"
   [ -z "$session_was" ] || export CLAUDE_CODE_SESSION_ID="$session_id"
 }
 
