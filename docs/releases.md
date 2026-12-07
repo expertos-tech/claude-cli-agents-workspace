@@ -57,19 +57,16 @@ The last version of `developer` to `qa`, as the candidate `vmX.Y.Z-rc.N` and, wh
 changed since `qa`, the product's `vX.Y.Z-rc.N`.
 
 1. `bash tests/caw-work.sh promote qa --open`: a promotion clone at `origin/developer`, the changelogs released as the
-   candidates, and the plan of the proof: the product's suites only when the product changed, the maintenance's only
-   when its own files changed (not its records and documents: the root `CHANGELOG.md`, `maintainers/`, `i18n/`,
-   `docs/`, the root `README.md`; a change of the documents alone gets the gate's checks, no suite). Refused, with
-   nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
+   candidates, and the plan of the proof: the validations of what it promotes
+   (`tests/check.sh --validations --base origin/qa --i18n-pending`), never a suite or a test installation, since each
+   area was proven by the request that changed it. Refused, with nothing changed: something pending at the root, no `qa` on the remote yet ([Adoption](#adoption)), a fix of `qa`
    not taken down, nothing to promote.
 2. The translations: one agent brings every pending one up to date.
 3. The requests: `--open` already moved to `qa`, through `workspace/scripts/index.py`, every request of `dev` whose
    recorded sha is in the commit promoted, staged for the version commit; one commit `chore(release): <tags>`. In
    `maintainers/`, the publication accepts only those moves (the index and pure renames of their files).
-4. The proof of the difference the plan names (`tests/check.sh --part product|maintenance --base origin/qa
-   --i18n-pending`, both without `--part`), and the test installation when the installer or a hook changed, each
-   command run word for word through `bash tests/caw-work.sh run <work> -- <command>` on the version commit, which
-   records its pass of that commit.
+4. The validations the plan names, run word for word through `bash tests/caw-work.sh run <work> -- <command>` on the
+   version commit, which records its pass of that commit.
 5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
    pass of `<sha>` for each command of the plan; then `developer` and `qa` to the version commit and its tags, in one
    atomic push; then the closing check.
@@ -81,19 +78,17 @@ production yet, `vX.Y.Z`.
 
 1. `bash tests/caw-work.sh promote main --open`: a clone at the newest candidate `vmX.Y.Z-rc.N` of `qa` (what entered
    `qa` after it stays out), the changelogs made final, `workspace/VERSION` written with a product version, and the
-   plan of the proof: the product's full suites only when the product changed since its last final version, the
-   maintenance's only when its own files changed since its last final version. The owner confirms the candidate.
+   plan of the proof: the strict validations of what `main` gets, the translations up to date
+   (`tests/check.sh --validations --base <last final tag>`), never a suite or a test installation. The owner confirms
+   the candidate.
 2. The requests the candidate covers, the ones `--open` moved from `qa` to `main` in the clone (their recorded sha is
    in the candidate): each acceptance criterion reported as proven, pending or failed in the summary; a criterion
    failed stops the production, and they stay in `qa`.
 3. One commit `chore(release): <tags>`, the only commit over the candidate.
-4. The full proof the plan names (each through `bash tests/caw-work.sh run <work> -- <command>`, which records its
-   pass of the version commit): `tests/check.sh --part product --all --base <last vX.Y.Z>` and the test
-   installation for the product, `tests/check.sh --part maintenance --all --base <last vmX.Y.Z>` for the maintenance
-   (both changed: `tests/check.sh --all`, translations included). A root `CHANGELOG.md` that only records a product
-   publication is a document: the document proof judges it (step 6). Then the review fixtures
-   (`tests/review-fixtures/`), once: made-up changes, one per hard rule, each reviewed by a `reviewer`; a fixture not
-   judged at its expected level is a warning of the production.
+4. The validations the plan names (through `bash tests/caw-work.sh run <work> -- <command>`, which records its pass
+   of the version commit). The documents are judged by the document proof (step 6). The full run
+   (`tests/check.sh --all`), the test installation and the review fixtures (`tests/review-fixtures/`: made-up
+   changes, one per hard rule, each reviewed by a `reviewer`) are tools, run when the owner asks.
 5. The final review of everything since the last final tag, against the requests of step 2, effort `high` (the three
    questions of `.claude/rules/review.md`). A BLOCKER stops it: the fix is a `/caw-bugfix qa`, then
    `/caw-promote main` again. The warnings go to the numbered warnings board, each answered `fix`, `request` or
@@ -106,26 +101,32 @@ production yet, `vX.Y.Z`.
    nothing moved; then `main` (and `qa` when it is the candidate) to the version commit and its tags, in one atomic
    push, only on the commit the checks judged.
 7. The cycle close: `bash tests/caw-work.sh down <work>` takes the final commit into `qa` and `developer`, one step at a
-   time (a fast-forward, or a way-down clone with `main` merged, adapted and proved), until `cycle closed`.
+   time (a fast-forward, or a way-down clone with `main` merged; a clean merge needs no proof, an adapted one the
+   proof of what the adaptation touches), until `cycle closed`.
 8. The GitHub release only when the owner asks, with the product changelog section as its notes; a check that a fresh
    installation picks up the new tag.
 
 ## /caw-bugfix
 
 `/caw-bugfix qa` fixes the candidate in homologation (the next `rc.N`); `/caw-bugfix main` fixes production (the
-patch `X.Y.(Z+1)`). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
+patch `X.Y.(Z+1)`, or the next patch number no tag of its series uses, a `qa` candidate's included). Its tags follow the two series: the maintenance's always, since the root `CHANGELOG.md` records
 the fix; the product's only when the fix changes `workspace/` or `install.sh`.
 
 1. `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): a clone from the last version tag of `qa` or
    `main`, never from `developer`.
-2. The fix with its test and its `### Fixed` entries; the suite; the review (effort `high`).
+2. The fix with its test and its `### Fixed` entries; the proofs of the areas it touches, recorded in its clone; the
+   review (effort `high`).
 3. `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the new versions and prints their
-   tags; the commit `chore(release): <tags>`, the suite again.
-4. `bash tests/caw-work.sh bugfix <work> <tags>`: only the fix's own commits, then `qa` or `main` and the tags in one
-   atomic push.
+   tags and the plan of its proof, the check of a merge (`tests/check.sh --merge --base origin/<qa|main>`: the
+   validations and the recorded proofs of the areas the fix touches); the commit `chore(release): <tags>`, then that
+   plan through `bash tests/caw-work.sh run <work> -- <command>`, which records its pass.
+4. `bash tests/caw-work.sh bugfix <work> <tags>`: refused without that recorded pass; only the fix's own commits, then
+   `qa` or `main` and the tags in one atomic push.
 5. The way down, `main` → `qa` → `developer`: `bash tests/caw-work.sh down <work>`, one step at a time, until
-   `fix done`. A conflict is adapted in its way-down clone, keeping the newer work below (the development version
-   never goes back), and proved before it is published.
+   `fix done`. No suite runs there: a clean merge carries commits already proven; a conflict is adapted in its
+   way-down clone, keeping the newer work below (the development version never goes back), and published once the
+   proof of what the adaptation touches is recorded (the validations and the proofs of the areas of the files it
+   adapted).
 
 A refused or failed step stops there and says what to settle; the same command goes on from where it stopped. Nothing
 is forced, and a tag is never moved, deleted or reused.

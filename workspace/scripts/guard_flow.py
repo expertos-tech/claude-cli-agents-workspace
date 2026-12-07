@@ -17,7 +17,8 @@
   pass-through. Nothing releases it inside a session, a ! command the person types included: an exceptional operation
   runs from a terminal outside Claude Code.
 - scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
-  the configuration, the refs of a repository) is refused.
+  the configuration, the refs of a repository) is refused, and so is one inside .work/cache/ (the bytecode the hooks
+  run, scripts/run-cached.py).
 
 A move of a permanent branch (developer, qa, main, master) in a clone: a commit, merge, cherry-pick, revert, am, pull,
 rebase, reset to another commit or filter-branch while on it; git branch creating, forcing, renaming or copying it;
@@ -102,6 +103,10 @@ GIT_FOLDER_REASON = (
     'Refused: this path is inside a .git folder (the hooks, the configuration and the refs of a repository), which '
     'only git and the scripts of the git flow write; the hooks of a clone hold the commit lock of the flow and the '
     'scans before each push. Change the files of the working tree and commit them.'
+)
+CACHE_FOLDER_REASON = (
+    'Refused: this path is inside .work/cache/, where the hooks keep the bytecode they run (run-cached.py): a file '
+    'put there would run inside the guards. Only the hooks write it; reading it is free.'
 )
 
 # git commit options that take the next word as their value, and those whose value is glued to them.
@@ -920,14 +925,27 @@ def in_git_folder(path):
     return any('.git' in form.split(os.sep) for form in forms)
 
 
+def in_cache_folder(path):
+    """True when a path, as given or with its links resolved, is a .work/cache folder or lies inside one: the
+    bytecode the hooks run (scripts/run-cached.py)."""
+    for form in {os.path.normpath(path), os.path.realpath(path)}:
+        parts = form.split(os.sep)
+        if any(parts[index : index + 2] == ['.work', 'cache'] for index in range(len(parts) - 1)):
+            return True
+    return False
+
+
 def write_verdict(data):
     """Returns the reason to refuse a Write, Edit, MultiEdit or NotebookEdit, or None: the path is inside a .git
-    folder."""
+    folder, or inside .work/cache/."""
     tool_input = data.get('tool_input')
     if not isinstance(tool_input, dict):
         raise TypeError('tool_input is not an object')
-    if any(isinstance(tool_input.get(key), str) and in_git_folder(tool_input[key]) for key in PATH_FIELDS):
+    paths = [tool_input[key] for key in PATH_FIELDS if isinstance(tool_input.get(key), str)]
+    if any(in_git_folder(path) for path in paths):
         return GIT_FOLDER_REASON
+    if any(in_cache_folder(path) for path in paths):
+        return CACHE_FOLDER_REASON
     return None
 
 

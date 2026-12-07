@@ -21,5 +21,5 @@ The documentation of the repository. The product's own guide is [workspace/docs/
 | [Contributing](contributing.md) | Issues, fork, branch, pull request |
 | [Maintenance](maintenance.md) | How the repository is maintained: process, skills, subagents, the merge |
 | [Releases](releases.md) | Branches, the two changelogs and the product release |
-| [Translations](translations.md) | What is translated, where, and how the suite checks it |
+| [Translations](translations.md) | What is translated, where, and how the validations check it |
 | [Repository](repository.md) | The layout of the repository |

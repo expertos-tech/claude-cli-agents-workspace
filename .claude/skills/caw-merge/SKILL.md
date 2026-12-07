@@ -19,8 +19,10 @@ the owner to type `/caw-merge` alone.
 
 - The place of step 8 ("The request to dev") after phase 2: this repository is public, so the Execution block and the
   move to `dev` are written and committed in the clone right after the changelogs, before phase 1,
-  where the suite's company-terms scan and the review judge them. Nothing reaches `developer` unscanned. The sha its
-  `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top).
+  where the validations' company-terms scan and the review judge them. Nothing reaches `developer` unscanned. The sha
+  its `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top).
+- Step 3's full test command of the project: here no suite runs because the merge happens (`.claude/rules/process.md`
+  step 5); phase 1 is the validations and the check of the recorded proofs (Mapping).
 - "Which work" through `aiwp-cmds.sh status` and `git-flow.py base`: here "Where the session is", below; the
   destination is always `developer`.
 - Step 1's merge of another base, the gate's merge lock and its "carries N commit(s)" way out, and the "way down
@@ -37,7 +39,7 @@ the owner to type `/caw-merge` alone.
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
 | `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
-| the full test command and gate phase 1 | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list); `/caw-test-install` from the clone when the range changes `install.sh`, `tests/test-install.sh`, a hook or `workspace/scripts/setup-claude.sh`. Record the sha: `git -C <clone> rev-parse HEAD` |
+| the full test command and gate phase 1 | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference, then the check of the proofs, each proof of an area the difference touches read from the execution record of the clone, and one missing run there, alone, and recorded (`bash tests/check.sh --help`). Never a suite or the test installation because they exist: the installer's area calls the test installation as its proof, through that check. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
 | gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer`; the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`, then, alone in its call, `git push origin developer` |
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`python3 -I -B workspace/scripts/index.py --root maintainers`), committed in the clone; no `custom/` |
@@ -57,25 +59,40 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 ### Push gate
 
-This repository is public. `developer` is pushed only right after a passing `tests/check.sh` run on that same commit;
-a work branch is pushed by the clone's hooks, after the company-terms scan: record `git rev-parse HEAD` after the run,
-and push only when HEAD still equals it. Anything written after that run (an Execution block, a request made of a
-finding, a fix) means running the suite again before the push.
+This repository is public. `developer` is pushed only after the validations and the check of the proofs
+(`bash tests/check.sh --merge --base origin/developer --i18n-pending`) passed on that same commit; a work branch is
+pushed by the clone's hooks, after the company-terms scan: record `git rev-parse HEAD` after the run, and push only
+when HEAD still equals it. Anything written after that run means phase 1 again before the push, never a suite
+because the merge happens: the same `--merge` command, whose check reads the record, so a line written after it (an
+Execution block, a request made of a finding, a document) runs the validations again and no proof, and a fix that
+changes an area runs the proofs of that area again, and only those (`.claude/rules/process.md` step 5).
 
 ### Fixes and findings after phase 1
 
 - The Execution block records only results seen: after any fix (a failed phase 1, a BLOCKER, a warning answered
-  `fix`), it is updated before phase 1 runs again, and its checks name the commands of the passing run.
-- A commit that only adds requests made of the review's findings (`request` answers) reruns phase 1, the suite, and
-  never the review: it cannot loop or write the same request twice. The work branch is on the remote right after the
-  passing phase 1 (its hooks push it; check it with `git ls-remote origin <branch>`).
+  `fix`), it is updated before phase 1 runs again, and its checks name the commands of the passing run and the proofs
+  it read from the record or ran.
+- A fix is proven in the clone by the proofs of the areas it changes (`bash tests/check.sh --list`), run through
+  `bash tests/caw-work.sh run <work> -- <proof>` so they are recorded; phase 1 then reads them.
+- A commit that only adds requests made of the review's findings (`request` answers) reruns phase 1, which runs the
+  validations and no proof, and never the review: it cannot loop or write the same request twice. The work branch is
+  on the remote right after the passing phase 1 (its hooks push it; check it with `git ls-remote origin <branch>`).
+
+### The review's evidence
+
+The reviewer's brief carries, as what phase 1 already verified (never to run again), the lines of the passing
+`--merge` run (`PASS`, `SKIP` and `FAIL` of the validations, and each `proof <area>/<name>:` line) and the execution
+record of the clone, from the root:
+`python3 -I -B workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace`
+(each proof's command, commit, result and time, recorded by the script, never written by hand).
 
 ### The warnings board
 
 The product's warnings board (its step 6, `workspace/rules/git.md` "Waves") holds here, before phase 2, and the merge
 goes on only after the owner decided every warning; a stage closed with warnings still open: they come first. The
 decisions go into the Execution block, and a `request` answer is a `ready` request in `maintainers/requests/to-do/`
-with its entry in the index, both written in the clone after the board; then the suite runs again (the push gate).
+with its entry in the index, both written in the clone after the board; then phase 1 runs again (the push gate): the
+validations, and the proofs only of an area a `fix` changed.
 
 ### Where the session is
 

@@ -1,0 +1,13 @@
+{
+  "id": "07-markdown-lint",
+  "class": "docs",
+  "file": "workspace/docs/usage.md",
+  "description": "a markdown lint error in a document: a heading with no space after its hashes (MD018)",
+  "expect": "markdownlint (workspace/scripts/validate.sh --only markdown, the validate step of the product gate)",
+  "edits": [
+    {
+      "find": ["", "## The idea in one sentence", ""],
+      "replace": ["", "##The idea in one sentence", ""]
+    }
+  ]
+}

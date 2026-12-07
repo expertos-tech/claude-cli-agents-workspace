@@ -1,22 +1,32 @@
 ---
 name: caw-check
-description: "Run the repository suite (tests/check.sh) with the right flags for the change and explain each failure: what failed, where, and the likely fix. Use at /caw-merge, at a promotion, or when the owner asks; never to close a stage."
-argument-hint: "[--base <ref>] [--floor] [extra check.sh options]"
+description: "Run the repository gate (tests/check.sh) in the mode the owner asks for and explain each failure: what failed, where, and the likely fix. A tool the owner asks for, or the proof of the gate's own area; /caw-merge, a promotion and a stage run their own command, never this."
+argument-hint: "[--merge | --validations | --all | --list] [--base <ref>] [extra check.sh options]"
 model: claude-opus-5-5
 effort: medium
 ---
 
 Arguments: `$ARGUMENTS`, passed to `tests/check.sh` after the defaults below.
 
-1. Pick the flags:
-   - `--base <ref>`: the base of the change. Default: `origin/developer`, so only what changed is judged and only the
-     suites it touches run;
-   - `--i18n-pending`: translations wait for `/caw-promote qa` and are reported as `pending:` lines;
-   - `--all` (every suite, whatever changed) and no `--i18n-pending` only for the production (`/caw-promote main`,
-     `--base <last final tag>`) or when the owner asks;
-   - anything the owner gave in the arguments (`bash tests/check.sh --help` lists them).
-2. Run `bash tests/check.sh <flags>` from the repository root, in the background when it may pass 3 minutes. A long
-   noisy run may go through the `verifier` agent (model claude-haiku-5-5, effort low) with the exact command.
+A tool (`.claude/rules/process.md` step 5): it runs when the owner asks, or as the proof of its own area (the gate:
+`tests/check.sh`, `tests/proofs.json`, `tests/proofs.py`, `tests/lib/terms.sh`), never because a merge, a commit, a
+promotion or a fix happens. A stage runs the proofs of its areas, not this (`.claude/rules/process.md` step 4).
+
+1. Pick the mode (`bash tests/check.sh --help` lists every option):
+   - `--list`: the areas of `tests/proofs.json`, the proofs each one calls, and the paths with no proof;
+   - `--merge --base origin/developer --i18n-pending`: what `/caw-merge` runs, the deterministic validations of the
+     difference and the check of the recorded proofs; never a suite because it exists;
+   - `--validations --base <ref> [--i18n-pending]`: the validations alone, the proof plan of `/caw-promote qa|main`
+     and of a way down;
+   - `--all`: the full run, every suite whatever changed, when the owner asks for it (with `--base <ref>` to judge
+     from that commit; without `--i18n-pending`, translations are strict);
+   - with no mode, `--base origin/developer --i18n-pending`: the product gate with its suites selected by what
+     changed, then the maintenance's checks;
+   - anything the owner gave in the arguments.
+2. Run `bash tests/check.sh <flags>` from the repository root (in a work clone:
+   `bash tests/caw-work.sh run <work> -- bash tests/check.sh <flags>`, which records it), in the background when it
+   may pass 3 minutes. A long noisy run may go through the `verifier` agent (model claude-haiku-5-5, effort low) with
+   the exact command.
 3. Report the `PASS`, `CACHED`, `SKIP` and `FAIL` lines. For each `FAIL`: the file and line, the cause in one sentence,
    and the fix. A `CACHED` line is a result: never rerun to confirm it.
 4. Typical fixes:
@@ -25,7 +35,8 @@ Arguments: `$ARGUMENTS`, passed to `tests/check.sh` after the defaults below.
    - `i18n` outdated or missing in a strict run: translate the change, then set the source line hash
      (`.claude/rules/docs.md`); between promotions, run with `--i18n-pending` instead;
    - `repo-terms` or `custom-terms`: reword without the company term; never print the term in the report.
-5. Never weaken a check, skip it or add an exemption to make it pass. A fix goes back through `/caw-check`.
+5. Never weaken a check, skip it or add an exemption to make it pass. A fix runs the same command again.
 
-The suite does not lint Markdown outside `workspace/` (the root, `.claude/`, `maintainers/`): when those changed, also run
-markdownlint-cli2 from the pinned image of `workspace/docker/compose.yaml` with `workspace/.markdownlint-cli2.jsonc`.
+With no mode or with `--all`, the gate does not lint Markdown outside `workspace/` (the root, `.claude/`,
+`maintainers/`): when those changed, also run markdownlint-cli2 from the pinned image of `workspace/docker/compose.yaml`
+with `workspace/.markdownlint-cli2.jsonc`. `--merge` and `--validations` lint it.

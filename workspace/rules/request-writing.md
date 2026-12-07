@@ -79,6 +79,7 @@ Every request says how each step runs, so the workspace session runs it with the
 
 - Never Fable: only the person turns it on, through `/model`. Never an effort above `high` on your own: only when the user asks for it, in those words.
 - A step with a proposal other than the default gets one line of reason. Every proposal goes in one question, in the decision format (`scripts/ask-question-format.py`), with all of them, asked with the blocking doubts (Flow step 4); nothing is written before the person answers. "ok" accepts the proposals; a step the person changes takes the person's value; no proposal: no question, every step the default.
+- A step is proven while it is built, by the tests of what it changes (`rules/quality.md` "Tests"): a step that names its proof, in the line below its heading, names those only ("the tests of billing-api"), never a suite of something the step does not change, and never `/merge`, `/promote` or `/bugfix` as a proof, since running them is use, not development. A request that changes the merge runs every test of the scripts involved; one that changes nothing of the merge runs none of them by running it.
 
 ## Flow
 

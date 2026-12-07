@@ -151,6 +151,51 @@
     },
     {
       "kind": "request",
+      "name": "fast-suites",
+      "path": "maintainers/archive/dropped/fast-suites.md",
+      "status": "dropped",
+      "summary": "the script suites over the 60 s budget brought within it, and the maintenance git facade's fast path shared with the product",
+      "created": "2026-12-06",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-06T04:43:46Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T22:04:54Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dropped"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        },
+        {
+          "name": "split-guard-flow",
+          "order": "suggested"
+        },
+        {
+          "name": "projects-pre-push",
+          "order": "suggested"
+        },
+        {
+          "name": "guard-merge-driver-config",
+          "order": "suggested"
+        }
+      ],
+      "reason": "absorbed into request-speed (owner decision D-1 of the plan request-speed)",
+      "by": "request-speed"
+    },
+    {
+      "kind": "request",
       "name": "merge-main-all-projects",
       "path": "maintainers/archive/dropped/merge-main-all-projects.md",
       "status": "dropped",
@@ -323,6 +368,40 @@
       ],
       "ready": false,
       "reason": "contradicts the owner's decision A of the plan terms-list: a missing terms list is a skip, never a stop"
+    },
+    {
+      "kind": "request",
+      "name": "test-the-difference",
+      "path": "maintainers/archive/dropped/test-the-difference.md",
+      "status": "dropped",
+      "summary": "test only the difference, and one file per responsibility",
+      "created": "2026-12-03",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-03T01:51:10Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T22:04:59Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dropped"
+        }
+      ],
+      "ready": true,
+      "round": 1,
+      "after": [
+        {
+          "name": "index-json-part-5",
+          "order": "suggested"
+        }
+      ],
+      "plan": "test-the-difference",
+      "reason": "absorbed into request-speed (owner decision D-1 of the plan request-speed)",
+      "by": "request-speed"
     },
     {
       "kind": "request",

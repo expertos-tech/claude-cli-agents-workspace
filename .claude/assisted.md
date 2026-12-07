@@ -33,7 +33,7 @@ the product's format and selection:
 | M3 | Branches | A commit or push asked on `developer`, `qa` or `main` | Work in a clone (`/caw-request`, `bash tests/caw-work.sh open <type>/<slug>`); into `developer` by `/caw-merge`, `qa` and `main` only by `/caw-promote` and `/caw-bugfix` | Do it in a clone |
 | M4 | Public | Something private in a file to commit: a company, customer, person or project name, a personal path, an e-mail, an internal URL | The repository is public (`.claude/rules/security.md`): those stay in `.work/`; only the general lesson is committed | — |
 | M5 | Context | A new task after a closing board | A large context makes the agent mix tasks and invent; `/clear`, then start from the request (`/caw-request <file>`) | Clear and start from the request |
-| M6 | Translations | A translation asked between promotions | Translations are done once per cycle, at `/caw-promote qa`; the suite reports them as pending until then | — |
+| M6 | Translations | A translation asked between promotions | Translations are done once per cycle, at `/caw-promote qa`; the validations report them as pending until then | — |
 
 - M2, "Draft the request first" chosen: `/caw-new-request` is the owner's to type; say so with the ideas ready to
   paste.

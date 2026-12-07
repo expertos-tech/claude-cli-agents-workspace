@@ -45,6 +45,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `.work/merges/<repo>/` | `.work/merges/<key>/` of the root |
 | the promotion's commit `chore(requests): promote <n> requests to qa\|main` in `custom/`, after its publication | the moves inside the version commit of `/caw-promote qa\|main` (`bash tests/caw-work.sh promote qa\|main --open`), never a commit of their own on `qa` or `main` |
 | `/docker-deploy` | `/caw-docker-deploy` |
+| the one temporary git repository of a request ("Testing git"), its marks and returns | `bash tests/flow-lab.sh open\|mark\|back\|close <work> ...`, in `.work/clones/<work>/agent-flow-lab/` (git-ignored, removed with the work) |
 
 ## CAW rules
 
@@ -101,3 +102,23 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `CHANGELOG.md` records it; one that changes the product (`workspace/`, `install.sh`) also makes the product's, and
   the root `CHANGELOG.md` records that publication under `### Product`; both tags go in its one atomic push.
   Annotated, on the commit the checks judged, never moved, deleted or reused.
+
+### Proofs
+
+- The areas of this repository and the proofs each one calls are `tests/proofs.json`, printed by
+  `bash tests/check.sh --list`; the rules cite it and never repeat its commands, but for the row below. A stage runs
+  the proofs of the areas it changes (`process.md` step 4); `/caw-merge`, `/caw-promote` and `/caw-bugfix` use the
+  flow and never test it again (`workspace/rules/quality.md` "Tests").
+- The git flow (`tests/lib/flow.sh`, `workspace/scripts/git-flow.py` and `git-flow.json`, `flow-*.py`,
+  `lib/flow-*.sh`, `check-ledger.sh`, `guard_flow.py`, the facades): every request that changes it calls the flow
+  rehearsal in its one temporary repository (`bash tests/flow-lab.sh rehearse <work>`, the chain once: two
+  candidates, the production, a fix of `qa`
+  and its way down, a fix of `main` and its ways down), the unit tests of the flow guard
+  (`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`) and the suite of the root
+  guard (`bash tests/test-caw-guard.sh`). A step of the rehearsal that fails: fix the script, go back to the previous
+  mark (`bash tests/flow-lab.sh back <work> <mark>`, or `rehearse <work> --from <step>`) and run the step again
+  there. Only a whole rehearsal is the proof: a run with `--from` or `--allow-suites` is never counted
+  (`tests/proofs.json`), so the stage ends with one whole run.
+- Tests that build repositories live only here, in `tests/` and `workspace/scripts/tests/`, for a flow of the
+  maintenance or of the product; the scenarios of `tests/test-caw-work.sh` stay as they are, a tool of whoever changes
+  `tests/caw-work.sh`.

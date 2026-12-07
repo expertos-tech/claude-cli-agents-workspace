@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # The review fixtures of tests/review-fixtures/: lists them, and judges the reviewer's report of each one against its
-# expected level. Never calls the model: /caw-promote main runs the reviewer on each fixture and saves the reports.
+# expected level. Never calls the model: the session runs the reviewer on each fixture and saves the reports.
 set -euo pipefail
 
 usage() {
@@ -9,8 +9,8 @@ Usage: bash tests/review-fixtures.sh list | judge <reports folder> | --help
 
 The fixtures (tests/review-fixtures/f<nn>.md) are made-up changes: one per hard rule of workspace/rules/security.md
 "Hard rules", expected BLOCKER, and some expected WARNING only (tests/review-fixtures/levels.txt). They prove that the
-merge review still stops each hard rule and lets the rest through, at the production only (/caw-promote main): each
-run calls the model.
+merge review still stops each hard rule and lets the rest through. A tool: they run when the owner asks (at
+/caw-promote main, for example) or when a request changes the review rules or the fixtures; each run calls the model.
 
   list           one line per fixture: <path of the fixture> (the expected levels are never printed: they are not
                  for the reviewer)

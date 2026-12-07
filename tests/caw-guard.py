@@ -13,10 +13,11 @@ facade tests/facade/git and the hooks tests/caw-work.sh writes into each clone.
   commits of bash tests/caw-work.sh (start, put back, drop, archive). Also anywhere: git's own program run by its
   file, a write of the hooks or configuration of a clone, a change of CLAUDECODE or CLAUDE_CODE_SESSION_ID, a write
   under .history/merge-orders/ of the root and a line that may run tests/caw-order.py (the owner's orders of
-  /caw-promote and /caw-bugfix). Asks when it cannot read a line that names git, and for a git -c that can hide a
-  command. Anything else: silent, the permission mode decides.
-- write (PreToolUse, Write|Edit|NotebookEdit): denies a path inside a .git folder and one under .history/merge-orders/
-  of the root.
+  /caw-promote and /caw-bugfix), and a write under .work/cache/ of the main root, of this checkout or any folder of
+  that name (the bytecode the hooks run, the product's run-cached.py). Asks when it cannot read a line that names
+  git, and for a git -c that can hide a command. Anything else: silent, the permission mode decides.
+- write (PreToolUse, Write|Edit|NotebookEdit): denies a path inside a .git folder or a .work/cache/ folder, and one
+  under .history/merge-orders/ of the root.
 - facade <real-git> [<git arguments>...]: the check of tests/facade/git, for a command from a session (CLAUDECODE set,
   or Claude Code among the processes above it, or that cannot be told): in a work clone, the moves the bash guard
   reads on the line, what a script builds included, but a push to a scratch destination inside the clone's own tmp/
@@ -153,10 +154,14 @@ def emit(decision, reason):
     print(json.dumps({'hookSpecificOutput': output}))
 
 
-def protection(entry, main, alone):
-    """Returns ('deny', reason) for a command that gets around the owner's orders or the hooks of the clones (the
-    product's protection_verdict, read at the main root), in the maintenance's words; else None."""
+def protection(entry, main, alone, root=ROOT):
+    """Returns ('deny', reason) for a command that gets around the owner's orders or the hooks of the clones, or
+    writes the bytecode cache of the hooks (the product's protection_verdict, read at the main root, and the cache of
+    <root>, the checkout this guard runs from, a work clone's own), in the maintenance's words; else None."""
     found = GUARD.protection_verdict(entry, main, alone)
+    if (not found or found[0] != 'deny') and os.path.realpath(root) != os.path.realpath(main):
+        if GUARD.protected_hit(entry, root, GUARD.PYTHON_CACHE, GUARD.CACHE_MARK, every_word=True):
+            return 'deny', GUARD.CACHE_REASON
     if not found or found[0] != 'deny':
         return None
     reason = found[1]
@@ -223,7 +228,7 @@ def decide(data, root=ROOT, run=subprocess.run):
             if GIT_WORD.search(command):
                 asks.append(entry['reason'])
             continue
-        found = protection(entry, main, len(entries) == 1)
+        found = protection(entry, main, len(entries) == 1, root)
         if not found and os.path.basename(entry['argv'][0]) == 'git':
             found = git_verdict(entry, main, run, switched)
         if found and found[0] == 'deny':
@@ -236,8 +241,8 @@ def decide(data, root=ROOT, run=subprocess.run):
 
 
 def write_verdict(data, root=ROOT):
-    """Returns why a Write, Edit or NotebookEdit is refused: a path inside a .git folder (the product's write guard),
-    or under .history/merge-orders/ of the main root; else None."""
+    """Returns why a Write, Edit or NotebookEdit is refused: a path inside a .git folder or a .work/cache/ folder (the
+    product's write guard), or under .history/merge-orders/ of the main root; else None."""
     reason = FLOW.write_verdict(data)
     if reason:
         return reason

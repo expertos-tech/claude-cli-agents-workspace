@@ -1,0 +1,13 @@
+{
+  "id": "01-bash-syntax",
+  "class": "syntax",
+  "file": "tests/caw-work.sh",
+  "description": "a bash syntax error: the function flow() loses its closing brace",
+  "expect": "bash -n tests/caw-work.sh; every scenario of tests/test-caw-work.sh",
+  "edits": [
+    {
+      "find": ["  python3 -I \"$root/workspace/scripts/git-flow.py\" \"$@\"", "}", ""],
+      "replace": ["  python3 -I \"$root/workspace/scripts/git-flow.py\" \"$@\"", ""]
+    }
+  ]
+}

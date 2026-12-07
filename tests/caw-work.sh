@@ -2,11 +2,12 @@
 # Work clones of the maintenance of this repository: each change is made in a local clone under .work/clones/, on its own
 # branch from where the git flow gives its type, and pushed at every commit by the clone's git hooks once the company-terms scan of
 # what leaves passes; a company term is a warning the owner confirms (push --accept-terms), never a refusal. Writes
-# under .work/clones/, the owner's accepted terms next to the terms list, and the transition commits of the index of
-# maintainers/ on developer at the root (start, put back, drop, archive: the closed list), each pushed only after the
-# shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git flow
-# (tests/lib/flow.sh) move developer, qa, main and the version tags from the root, under the owner's order. Modeled on
-# workspace/scripts/aiwp-cmds.sh.
+# under .work/clones/, the execution record of each work branch under .work/logs/ (open, run:
+# workspace/scripts/run-record.py), the owner's accepted terms next to the terms list, and the transition commits of
+# the index of maintainers/ on developer at the root (start, put back, drop, archive: the closed list), each pushed
+# only after the shape check of its one operation (index.py shape); the promotions, fixes and ways down of the git
+# flow (tests/lib/flow.sh) move developer, qa, main and the version tags from the root, under the owner's order.
+# Modeled on workspace/scripts/aiwp-cmds.sh.
 # shellcheck source-path=SCRIPTDIR
 set -euo pipefail
 
@@ -19,9 +20,10 @@ The maintenance works in .work/clones/<work>/claude-cli-agents-workspace/: a loc
 of the change, started where the git flow developer -> qa -> main gives its type (python3 -I
 workspace/scripts/git-flow.py table): an ordinary branch from origin/developer, a fix of qa or main from their last
 version. <work> is <yyyy-mm-dd>-<kebab-slug>: the day the work opened and the slug of its branch. The script writes
-under .work/clones/; start, close --discard, drop and archive also make one transition commit of the index on developer at
-the root, pushed to origin/developer only within the checks below; promote, bugfix and down move developer, qa, main
-and the version tags on the remote, from the root, under the owner's order (below).
+under .work/clones/ and, for the execution record of a work branch (open, run), under .work/logs/; start, close
+--discard, drop and archive also make one transition commit of the index on developer at the root, pushed to
+origin/developer only within the checks below; promote, bugfix and down move developer, qa, main and the version
+tags on the remote, from the root, under the owner's order (below).
 
 The transition commits on developer (index-json part 4, BR-3, BR-6; .claude/rules/security.md): start, put back
 (close --discard), drop and archive, the closed list of the commits that move developer outside /caw-merge. Each moves
@@ -69,6 +71,11 @@ Commands:
         A new or reused clone gets the "language" of this repository's .claude/settings.local.json in its own (git
         ignores it there too), keeping its other keys and never replacing a language it has: "language: <it> (from
         the root .claude/settings.local.json)".
+        A new or reused clone also gets the identity of its work branch (python3 -I -B
+        workspace/scripts/run-record.py init: .work-branch-hash in the clone, kept out of git by the clone's
+        .git/info/exclude, never committed) and its folder of logs .work/logs/<id>/ at this root (.work/ kept out of
+        git by this repository's .git/info/exclude when it is not ignored); one it has is kept. It prints nothing;
+        when it fails, "attention: the execution record of the clone was not started: <why>" and open goes on.
         Every clone, new or reused (and those of promote, bugfix and down), gets the merge driver of the index in its
         own git config: merge.aiwp-index.name and merge.aiwp-index.driver, python3 -I -B '<this root>/workspace/
         scripts/index.py' merge-driver %O %A %B %P, which merges the index.json files .gitattributes names
@@ -104,16 +111,23 @@ Commands:
         as .markdownlint-cli2.cjs) does whatever it holds, a file that run's own commands wrote included; run checks
         the command line, never what a script does. The terms scan of push and of the hooks still judges what leaves.
         A command with --accept-terms is refused: the owner confirms it as a plain command (below).
+        The command runs through the execution record of the work branch (python3 -I -B
+        workspace/scripts/run-record.py run): its output and its exit code as they are, its output also in
+        .work/logs/<id>/<first word>/<nnn>-<step>.log at this root and its step (command, start, end, exit code, the
+        commit and the session it ran on) in .work/logs/<id>/request-steps.json; python3 -I -B
+        workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace lists them.
+        A record that cannot be written never stops the command.
         git merge (the flow merge of the maintenance: the base into the work branch) is refused first, merging
         nothing, when a path changed on either side since the merge base has the attribute merge=aiwp-index and the
         clone's merge.aiwp-index.driver is not configured (git would merge the index as plain text, with no error):
         the message names the configuration and open, which writes it. After a merge that moved HEAD (a --continue
         too), index.py check runs on the data root of each such index it changed; a failure exits 1 (the merge
         stands). The way down (down) checks the same after its merge and before it publishes.
-        In a promotion clone, a command of the plan of its proof ("proof: run in the clone:" of promote --open), word
-        for word: its pass is recorded in the clone's check ledger (workspace/scripts/check-ledger.sh, git-ignored
-        .history/check-ledger) for HEAD, when nothing was left uncommitted before and after and HEAD did not move;
-        "proof: <command>: passed on <sha>, recorded for its publication".
+        In a clone of the flow, a command of the plan of its proof ("proof: run in the clone:" of promote --open,
+        bugfix --version or down), word for word: its pass is recorded in the clone's check ledger
+        (workspace/scripts/check-ledger.sh, git-ignored .history/check-ledger) for HEAD, when nothing was left
+        uncommitted before and after and HEAD did not move; "proof: <command>: passed on <sha>, recorded for its
+        publication".
   push <work>[/<clone>] [--accept-terms]
         Pushes the branch now, exactly as the hooks do (what an automatic push left behind): the terms scan of what
         leaves runs first, in this script, then git push (never forced) through the clone's pre-push hook, which
@@ -221,17 +235,18 @@ one atomic push.
         final already there, or main not inside it (code never homologated: the owner decides); the versions are its
         final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
         (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
-        plan of the proof ("proof:" lines: the product's suites only when it changed since qa, or since its last
-        final for main; the maintenance's only when its own files changed, its records and documents CHANGELOG.md,
-        maintainers/, i18n/, docs/ and README.md aside; with neither, a change of the documents the gate judges
-        (docs/, README.md, the README.md of maintainers/, i18n/) gets the gate's checks alone, no suite; "proof: run
-        in the clone: <commands>", recorded in the clone, git config caw.proof) and the path. With an index of
+        plan of the proof ("proof:" lines: whether the product and the maintenance changed, its records and documents
+        aside; then "proof: run in the clone: <command>", recorded in the clone, git config caw.proof: the
+        validations of what it promotes, never a suite or a test installation, since each area was proven by the
+        request that changed it: qa, bash tests/check.sh --validations --base origin/qa --i18n-pending; main,
+        strict, bash tests/check.sh --validations --base <last final tag of main>) and the path. With an index of
         maintainers/, the requests of the promotion are moved there too, staged for the version commit (index-json
-        part 4, BR-5, D-28): every request of dev (qa, for main) whose recorded sha (repos, this repository) is in the commit promoted (index.py reached qa|main --at
-        claude-cli-agents-workspace=<it>) goes to qa (main) through index.py move: "requests: <n> moved from dev to
-        qa in the version commit: <names>", and "requests: request:<name> stays in dev: <why>" for the others. The
-        session completes the version commit there, one commit "chore(release): <tags>", then runs each command of
-        the plan through run (above), which records its pass.
+        part 4, BR-5, D-28): every request of dev (qa, for main) whose recorded sha (repos, this repository) is in the
+        commit promoted (index.py reached qa|main --at claude-cli-agents-workspace=<it>) goes to qa (main) through
+        index.py move: "requests: <n> moved from dev to qa in the version commit: <names>", and "requests:
+        request:<name> stays in dev: <why>" for the others. The session completes the version commit there, one
+        commit "chore(release): <tags>", then runs the command of the plan through run (above), which records its
+        pass.
   promote qa|main <work> <sha>
         The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, it is <sha>,
         the commit the proof judged, and each command of the plan of its proof has a pass of <sha> recorded by run
@@ -253,11 +268,16 @@ one atomic push.
   bugfix <work> --version
         In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
         under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
-        none yet: of the newest final section of CHANGELOG.md); the product's only when the fix changes workspace/ or
+        none yet: of the newest final section of CHANGELOG.md), the next patch number no tag of its series uses (a
+        qa candidate's included); the product's only when the fix changes workspace/ or
         install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
-        "version:" line per series.
+        "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
+        clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
+        validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
+        never a suite because it exists. The session runs it through run on the version commit.
   bugfix <work> <tags>
-        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", pushed as it
+        The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
+        of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
         permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
         remote. Then "next: ... down <work>".
@@ -267,9 +287,14 @@ one atomic push.
         upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
         fix-<upper>-<sha>/<slug> (git-flow.py start: the tip of the lower branch), with the upper commit merged and
         pushed by its hooks. "conflict: <files>" (exit 1): the session adapts them there, keeping the fix and the
-        newer work below (the development version never goes back), git add, git commit. Clean (exit 0): the session
-        proves it. Then the same command publishes it (pushed as it is, holding the upper commit, the merge lock, the
-        lower branch inside it), the way-down branch leaves the remote, and the next step runs. Prints "fix done" or
+        newer work below (the development version never goes back), git add, git commit. Then the same command
+        publishes it (pushed as it is, holding the upper commit, the merge lock, the lower branch inside it), the
+        way-down branch leaves the remote, and the next step runs. No suite runs in a way down: a clean merge (exit
+        0) carries commits already proven and needs no proof; an adapted one (HEAD differs from what git merges by
+        itself, git merge-tree --write-tree) gets the plan "proof: run in the clone: bash tests/check.sh
+        --validations --base origin/<lower> --i18n-pending" plus the proofs of the areas of tests/proofs.json of the
+        files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
+        run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
 
   index <command> [args]
@@ -556,6 +581,21 @@ def main():
 
 main()
 PY
+}
+
+# The execution record of a work branch, the product's (python3 -I -B workspace/scripts/run-record.py --help) with this
+# repository's paths, no logic of its own here: the identity of the branch in the clone (.work-branch-hash) and its
+# steps and logs under .work/logs/<id>/ of this root.
+record_py="$root/workspace/scripts/run-record.py"
+
+# Gives a clone the identity of its work branch and its folder of logs; a clone that has one keeps it. Never stops
+# open or run: with no run-record.py at this root, nothing; a failure is one "attention:" line.
+record_init() {
+  local clone="$1" base why
+  [ -f "$record_py" ] || return 0
+  base="$(clone_base "$clone")"
+  why="$(python3 -I -B "$record_py" init --root "$root" --clone "$clone" --base "$base" 2>&1 >/dev/null)" ||
+    echo "attention: the execution record of the clone was not started: ${why#error: }"
 }
 
 # The transition commits of the index on developer (index-json part 4, BR-3, BR-6): start, put back (close --discard),
@@ -1118,6 +1158,7 @@ cmd_open() {
       copy_language "$c"
       # An old clone, or one whose hooks were removed, gets them back (workspace/scripts/lib/flow-hooks.sh).
       write_hooks "$c"
+      record_init "$c"
       echo "path: ${c#"$root"/} (already open)"
       [ -z "$request" ] || record_request "$work" "$request"
       return 0
@@ -1172,6 +1213,7 @@ cmd_open() {
   git -C "$clone" config caw.base "$base"
   write_hooks "$clone"
   copy_language "$clone"
+  record_init "$clone"
   if [ "$resumed" -eq 1 ]; then
     git -C "$clone" branch -q --set-upstream-to="origin/$branch"
     git -C "$clone" config caw.pushed "$(git -C "$clone" rev-parse HEAD)"
@@ -1399,8 +1441,26 @@ cmd_run() {
     proof_run "$clone" "$@"
     exit $?
   fi
+  # A git merge: the merge driver of the index checked first, the index checked after (run_merge, which exits).
   [ "$1" != git ] || [ "${2:-}" != merge ] || run_merge "$clone" "$@"
-  exec "$@"
+  # Through the execution record: the output and the exit code as they are, the output also in a log and the step in
+  # request-steps.json, under .work/logs/ of this root. With no run-record.py at this root, the command as it is.
+  [ -f "$record_py" ] || exec "$@"
+  [ -f "$clone/.work-branch-hash" ] || record_init "$clone" >/dev/null
+  exec python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" -- "$@"
+}
+
+# Runs a command of run in the clone (its current folder) through the execution record, as cmd_run does, without
+# replacing the shell: returns the command's exit code. With no run-record.py at this root, the command as it is.
+run_recorded() {
+  local clone="$1"
+  shift
+  if [ ! -f "$record_py" ]; then
+    "$@"
+    return
+  fi
+  [ -f "$clone/.work-branch-hash" ] || record_init "$clone" >/dev/null
+  python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" -- "$@"
 }
 
 # Runs a git merge of run in the clone (the flow merge of the maintenance: the base into the work branch, /caw-merge
@@ -1414,7 +1474,11 @@ run_merge() {
   for a in "${@:3}"; do
     if [ "$skip" -eq 1 ]; then skip=0; continue; fi
     case "$a" in
-      --abort) exec "$@" ;;
+      --abort)
+        rc=0
+        run_recorded "$clone" "$@" || rc=$?
+        exit "$rc"
+        ;;
       --message) skip=1 ;;
       --*) ;;
       -?*)
@@ -1433,7 +1497,7 @@ run_merge() {
     index_driver_require "$clone" "bash tests/caw-work.sh open $(clone_branch "$clone") configures a clone open already" "${revs[@]}" || exit 1
   fi
   before="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
-  "$@" || rc=$?
+  run_recorded "$clone" "$@" || rc=$?
   after="$(git -C "$clone" rev-parse -q --verify HEAD || true)"
   if [ "$rc" -eq 0 ] && [ -n "$before" ] && [ "$after" != "$before" ]; then
     index_check_changed "$clone" "$root/workspace/scripts/index.py" "$before" "$after" ||
@@ -1891,7 +1955,7 @@ cmd_precommit() {
 # (pre-push refuses refs/tags/*), so no tag message leaves. Prints each match; returns 0 when none, 1 on a match, 2 when
 # the scan failed.
 scan_commits() {
-  local clone="$1" patterns="$2" line commit="" meta path mode sha seen=" " rc found=0 paths=""
+  local clone="$1" patterns="$2" line commit="" meta path mode sha seen=" " rc found=0 path_list=""
   shift 2
   while IFS= read -r line; do
     case "$line" in
@@ -1903,7 +1967,7 @@ scan_commits() {
     path="${line#*$'\t'}"
     read -r _ mode _ sha _ <<<"$meta"
     [[ "$sha" =~ $zero_re ]] && continue
-    paths+="${commit:0:12} $path"$'\n'
+    path_list+="${commit:0:12} $path"$'\n'
     [ "$mode" != 160000 ] || continue
     case "$seen" in *" $sha "*) continue ;; esac
     seen+="$sha "
@@ -1912,7 +1976,7 @@ scan_commits() {
     case "$rc" in 0) ;; 1) found=1 ;; *) return 2 ;; esac
   done < <(git -C "$clone" -c core.quotePath=false log --format='commit %H' --raw --no-abbrev --no-renames -m "$@")
   rc=0
-  printf '%s' "$paths" | terms_scan "$patterns" "path" || rc=$?
+  printf '%s' "$path_list" | terms_scan "$patterns" "path" || rc=$?
   case "$rc" in 0) ;; 1) found=1 ;; *) return 2 ;; esac
   rc=0
   git -C "$clone" log --format='%h author %an <%ae> committer %cn <%ce>' "$@" | terms_scan "$patterns" "identity" || rc=$?

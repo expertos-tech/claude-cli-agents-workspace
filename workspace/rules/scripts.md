@@ -21,6 +21,8 @@ paths:
 - Git checks inside a script use `git -C <repo>`, never the caller's cwd.
 - A script in `scripts/` is linted (`bash scripts/validate.sh --only shell`) and has scenario tests under `scripts/tests/`: the possible paths, a few error paths, one regression test per defect found. A new suite is added to `SUITES` and `suite_inputs` of `scripts/check-workspace.sh`.
 - A script in `tools/<item>/` or `custom/pocs/<item>/` only has to parse (`bash -n`).
+- A script does its job; it never tests itself at each call. Its tests run in the request that changes it (`rules/quality.md` "Tests").
+- Tests that build git repositories exist only in the maintenance of the workspace, when it changes a flow of its own or of the product; the workspace gets the scripts that run the flow, not those tests. Such a request validates git in one temporary repository (`rules/git.md` "Testing git"), never a new repository per test.
 
 ## Running
 

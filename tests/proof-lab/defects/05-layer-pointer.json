@@ -1,0 +1,13 @@
+{
+  "id": "05-layer-pointer",
+  "class": "layer",
+  "file": ".claude/rules/review.md",
+  "description": "a broken layer pointer: the first line of the review rule names a product file that does not exist",
+  "expect": "caw-layers of tests/check.sh (tests/lib/layers.sh)",
+  "edits": [
+    {
+      "find": ["@workspace/rules/review.md", ""],
+      "replace": ["@workspace/rules/reviews.md", ""]
+    }
+  ]
+}

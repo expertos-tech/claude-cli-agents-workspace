@@ -414,21 +414,167 @@ hooks = settings["hooks"]
 def commands(event, matcher=None):
     return [h["command"] for e in hooks.get(event, []) if matcher is None or e.get("matcher") == matcher for h in e["hooks"]]
 root = "\"$CLAUDE_PROJECT_DIR/tests/"
+cached = "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" "
 need = [
     ("PreToolUse", "Bash", "bash " + root + "caw-guard.sh\" bash"),
     ("PreToolUse", "Write|Edit|NotebookEdit", "bash " + root + "caw-guard.sh\" write"),
-    ("SessionStart", "startup|resume|clear|compact", "python3 -I -B " + root + "caw-guard.py\" session-env"),
-    ("UserPromptSubmit", None, "python3 -I -B " + root + "caw-order.py\""),
+    ("SessionStart", "startup|resume|clear|compact", cached + root + "caw-guard.py\" session-env"),
+    ("UserPromptSubmit", None, cached + root + "caw-order.py\""),
 ]
 for event, matcher, command in need:
     if command not in commands(event, matcher):
         print("missing: " + event + " " + command)
 if "Edit(/.history/merge-orders/**)" not in settings["permissions"]["deny"]:
     print("missing: the deny of the orders")
+if "Edit(/.work/cache/**)" not in settings["permissions"]["deny"]:
+    print("missing: the deny of the bytecode cache")
+for event, groups in hooks.items():
+    for group in groups:
+        for hook in group["hooks"]:
+            if hook["command"].startswith("python3 ") and not hook["command"].startswith(cached):
+                print("not through run-cached.py: " + hook["command"])
 ' "$HERE/../.claude/settings.json" 2>&1)"
   RC=$?
   rc_is 0
   [ -z "$OUT" ]; check "the settings register the guard" $?
+}
+
+# maintenance-speed-part-1 AC-11: a session never writes the bytecode the hooks run, .work/cache/ of the main root, of
+# the checkout the guard runs from (a work clone's own) or any folder of that name; reading it is free.
+test_cache_is_protected() {
+  mkdir -p "$M/.work/cache/python" "$C/.work/cache/python"
+  denied "$M" 'rm -rf .work/cache/python'
+  has ".work/cache/"
+  denied "$M" 'echo x > .work/cache/python/a.pyc'
+  denied "$M" 'cp /tmp/a.pyc .work/cache/python/'
+  denied "$M" 'python3 -X pycache_prefix=.work/cache/python x.py'
+  denied "$M" 'rm -rf .work'
+  denied "$M/.work" 'rm -rf cache'
+  denied "$M" "touch $C/.work/cache/python/a.pyc"
+  denied "$C" 'mv /tmp/a .work/cache/python/a.pyc'
+  silent "$M" 'ls -la .work/cache/python'
+  silent "$M" 'cat .work/cache/python/a.pyc'
+  silent "$M" 'rm -rf .work/clones/2026-12-05-sample/tmp/x'
+  # The guard of a work clone also holds the clone's own cache, by a path relative to it.
+  OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": "rm -rf cache"}, "cwd": sys.argv[1]}))' "$C/.work" |
+    bash "$C/tests/caw-guard.sh" bash 2>&1)"
+  RC=$?
+  rc_is 0
+  has '"permissionDecision": "deny"'
+  write_hook "$M/.work/cache/python/a.pyc"
+  has '"permissionDecision": "deny"'
+  has ".work/cache/"
+  write_hook "$C/.work/cache/x"
+  has '"permissionDecision": "deny"'
+  write_hook "$M/.work/clones/2026-12-05-sample/notes.md"
+  [ -z "$OUT" ]; check "a write elsewhere in .work/ is silent" $?
+  rm -rf "$M/.work/cache" "$C/.work/cache"
+}
+
+# The decisions of a set of lines and writes, one per line: through the hooks (cached) or, with source, from the source
+# with no cache at all (python3 -I -B tests/caw-guard.py, as before the cache).
+cache_decisions() { # [source]
+  local item where line
+  for item in "$C|git push origin HEAD:qa" "$C|git commit -m x" "$M|git push origin developer:qa" \
+    "$M|git -c alias.st=push st origin HEAD:qa" "$M|rm -rf .history/merge-orders" "$M|ls -la" \
+    "$M|rm -rf .work/cache"; do
+    where="${item%%|*}"
+    line="${item#*|}"
+    if [ "${1:-}" = source ]; then
+      OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_input": {"command": sys.argv[2]}, "cwd": sys.argv[1]}))' \
+        "$where" "$line" | python3 -I -B "$M/tests/caw-guard.py" bash 2>&1)"
+    else
+      bash_hook "$where" "$line"
+    fi
+    printf '%s\n' "$OUT"
+  done
+  for item in "$C/.git/hooks/pre-push" "$M/.work/cache/python/x.pyc" "$C/notes.md"; do
+    if [ "${1:-}" = source ]; then
+      OUT="$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Edit", "tool_input": {"file_path": sys.argv[1]}}))' \
+        "$item" | python3 -I -B "$M/tests/caw-guard.py" write 2>&1)"
+    else
+      write_hook "$item"
+    fi
+    printf '%s\n' "$OUT"
+  done
+  # The facade's check, through Python: refused, then passed.
+  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" push origin HEAD:qa 2>&1)"
+  printf 'facade %s %s\n' "$?" "$(printf '%s' "$OUT" | head -c 60)"
+  OUT="$(PATH="$M/tests/facade:$PATH" git -C "$C" branch --list feat/sample 2>&1)"
+  printf 'facade %s %s\n' "$?" "$OUT"
+}
+
+# Replaces every bytecode file of the cache: corrupt (its 16-byte header kept, bad data behind it: Python itself raises
+# on it) or cut (shorter than a header). The standard library's files there are hit too.
+spoil_cache() { # corrupt|cut
+  find "$M/.work/cache/python" -name '*.pyc' -exec python3 -I -c '
+import sys
+mode = sys.argv[1]
+for name in sys.argv[2:]:
+    with open(name, "rb") as handle:
+        head = handle.read(16)
+    with open(name, "wb") as handle:
+        handle.write(head + b"\xff\x00garbage" if mode == "corrupt" else head[:7])
+' "$1" {} +
+}
+
+# maintenance-speed-part-1 BR-10, BR-12, AC-10: the first call writes .work/cache/python/ of the checkout, and with the
+# cache missing, warm, read-only, corrupt, cut or stale, every decision is the one the source gives with no cache.
+test_cache_never_changes_a_decision() {
+  local want got cache="$M/.work/cache/python" ours
+  # The reference: the source with no cache at all (a file where the cache folder goes, so the facade has none either).
+  rm -rf "$M/.work/cache"
+  : >"$M/.work/cache"
+  want="$(cache_decisions source)"
+  rm -f "$M/.work/cache"
+  printf '%s' "$want" | grep -q '"deny"' && printf '%s' "$want" | grep -q '"ask"' && printf '%s' "$want" | grep -q 'facade 1 '
+  check "the reference holds a deny, an ask and a refusal" $?
+  rm -rf "$M/.work/cache"
+  got="$(cache_decisions)"
+  [ "$got" = "$want" ]; check "a missing cache: the same decisions" $?
+  ours="$(find "$cache" -name 'caw-guard.*.pyc' -o -name 'guard-bash.*.pyc' -o -name 'guard_flow.*.pyc' | wc -l)"
+  [ "$ours" -eq 3 ]; check "the first calls wrote the bytecode of caw-guard.py, guard-bash.py and guard_flow.py" $?
+  [ -n "$(find "$cache" -path '*/json/*.pyc')" ]; check "the standard library's bytecode is kept too" $?
+  got="$(cache_decisions)"
+  [ "$got" = "$want" ]; check "a warm cache: the same decisions" $?
+  chmod -R a-w "$cache"
+  got="$(cache_decisions)"
+  chmod -R u+w "$cache"
+  [ "$got" = "$want" ]; check "a read-only cache: the same decisions" $?
+  spoil_cache corrupt
+  got="$(cache_decisions)"
+  [ "$got" = "$want" ]; check "a corrupt cache: the same decisions" $?
+  python3 -I -c 'import marshal, sys; marshal.loads(open(sys.argv[1], "rb").read()[16:])' \
+    "$(find "$cache" -name 'guard-bash.*.pyc')"
+  check "a corrupt file is written again by a later call" $?
+  spoil_cache cut
+  got="$(cache_decisions)"
+  [ "$got" = "$want" ]; check "a cut cache: the same decisions" $?
+  rm -rf "$M/.work/cache"
+  : >"$M/.work/cache"
+  got="$(cache_decisions)"
+  rm -f "$M/.work/cache"
+  [ "$got" = "$want" ]; check "a file where the cache folder goes: the same decisions" $?
+  # A stale file: the source changed after the cache was written; the change decides.
+  got="$(cache_decisions)"
+  sed 's/A promotion or a fix of qa or main is the owner/A promotion (stale check) or a fix of qa or main is the owner/' \
+    "$M/tests/caw-guard.py" >"$BASE/caw-guard.py" && cat "$BASE/caw-guard.py" >"$M/tests/caw-guard.py"
+  touch -t 203001010000 "$M/tests/caw-guard.py"
+  bash_hook "$M" 'rm -rf .history/merge-orders'
+  git -C "$M" checkout -q -- tests/caw-guard.py
+  has "(stale check)"
+  rm -rf "$M/.work/cache"
+}
+
+# maintenance-speed-part-1 AC-10: the facade's check, run alone on an empty cache, writes its own bytecode there.
+test_facade_writes_its_bytecode() {
+  local cache="$M/.work/cache/python"
+  rm -rf "$M/.work/cache"
+  facade -C "$C" branch --list feat/sample
+  rc_is 0
+  [ -n "$(find "$cache" -name 'caw-guard.*.pyc' 2>/dev/null)" ]; check "the facade wrote the bytecode of caw-guard.py" $?
+  [ -n "$(find "$cache" -name 'guard_flow.*.pyc' 2>/dev/null)" ]; check "the facade wrote the bytecode of guard_flow.py" $?
+  rm -rf "$M/.work/cache"
 }
 
 test_usage() {

@@ -623,6 +623,29 @@ class WriteTests(unittest.TestCase):
         for path in ('/w/.gitignore', '/w/a.git/x', '/w/.github/workflows/ci.yml', '/w/src/git/x'):
             self.assertIsNone(gf.write_verdict({'tool_input': {'file_path': path, 'content': 'x'}}), path)
 
+    def test_a_path_inside_the_bytecode_cache_is_refused(self):
+        # maintenance-speed-part-1 AC-11: .work/cache/ holds the bytecode the hooks run (scripts/run-cached.py).
+        with tempfile.TemporaryDirectory() as folder:
+            os.makedirs(os.path.join(folder, '.work', 'cache', 'python'))
+            os.symlink(os.path.join(folder, '.work', 'cache'), os.path.join(folder, 'c'))
+            for tool_input in (
+                {'file_path': '/w/.work/cache/python/w/scripts/guard-bash.cpython-312.pyc', 'content': 'x'},
+                {'file_path': '/w/.work/cache', 'content': 'x'},
+                {'file_path': '/w/.work/clones/2026-12-05-x/billing-api/.work/cache/x', 'content': 'x'},
+                {'file_path': '/w/.work/x/../cache/a', 'content': 'x'},
+                {'file_path': os.path.join(folder, 'c', 'python', 'a.pyc'), 'content': 'x'},
+                {'notebook_path': '/w/.work/cache/n.ipynb', 'new_source': 'x'},
+            ):  # fmt: skip
+                self.assertEqual(gf.write_verdict({'tool_input': tool_input}), gf.CACHE_FOLDER_REASON, tool_input)
+                neutral(self, gf.CACHE_FOLDER_REASON)
+        for path in (
+            '/w/.work/clones/a',
+            '/w/.work/cache-old/a',
+            '/w/cache/python/a',
+            '/w/.work/playgrounds/p/cache/a',
+        ):
+            self.assertIsNone(gf.write_verdict({'tool_input': {'file_path': path, 'content': 'x'}}), path)
+
     def test_any_content_elsewhere_passes(self):
         for tool_input in (
             {'file_path': '/w/a.txt', 'content': 'hello'},

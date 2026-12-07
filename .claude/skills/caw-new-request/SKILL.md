@@ -73,6 +73,12 @@ The flow probe, temporary, for every operation of its table this skill performs 
   each by `.claude/rules/models.md`). Name the plan it builds in the text too. `index check` passes before the
   summary, and so does `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root
   maintainers --no-focus <name>` (exit 0); a later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
+- The proofs of each stage (`.claude/rules/process.md` step 4): read the areas with `bash tests/check.sh --list` and
+  write into each step, in its why or a line below its heading, the proofs of every area it changes, by their
+  commands as the listing prints them (for example the git flow: the flow rehearsal, the unit tests of the flow guard
+  and `bash tests/test-caw-guard.sh`, `.claude/rules/git.md` "Proofs"). A stage that changes only paths with no proof
+  (rules, skills, agents, documents, records) names none. Never a suite of an area the stage does not change, and
+  never `/caw-merge`, `/caw-promote` or `/caw-bugfix` as a proof.
 - Commit each save, every later change too, by path in the clone: the files of the save (the request and
   `maintainers/requests/index.json`; the plan, both paths of its move to `promoted/` when it moved, and
   `maintainers/plans/index.json` when they changed), a `docs(requests): ...` message, or `docs(plans): ...` for a plan
@@ -80,7 +86,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `bash tests/caw-work.sh run <work> -- git add -- <paths>` and
   `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out. The
   clone's hooks push the branch after the company-terms scan; a refused push is reported, never worked around. No
-  suite here: it runs at `/caw-merge`.
+  suite here: a plan or a request is proven by the validations of `/caw-merge`.
 - Public text: no company names, no personal paths (`.claude/rules/security.md`). A request is saved in English, a
   plan in the owner's language (`CLAUDE.md` "Language"), its `summary` and `keywords` too. On screen, in the owner's
   language: a request by the summary of the product's "Delivery"; a plan by its title, file and language, the

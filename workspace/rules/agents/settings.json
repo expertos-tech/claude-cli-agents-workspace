@@ -28,6 +28,7 @@
     "allow": [],
     "deny": [
       "Edit(/.history/merge-orders/**)",
+      "Edit(/.work/cache/**)",
       "Read(/custom/env/**)",
       "Edit(/custom/env/**)",
       "Read(**/.env)",
@@ -91,7 +92,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" check",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" check",
             "timeout": 10
           }
         ]
@@ -117,7 +118,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/prompt-log.py\" sync --context",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/prompt-log.py\" sync --context",
             "timeout": 20
           }
         ]
@@ -127,7 +128,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/docker-network.py\" session-start",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/docker-network.py\" session-start",
             "timeout": 15
           }
         ]
@@ -137,7 +138,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 10
           }
         ]
@@ -147,7 +148,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" context",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" context",
             "timeout": 10
           }
         ]
@@ -169,12 +170,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/session-title.py\" \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 10
           },
           {
             "type": "command",
-            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" remind",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" remind",
             "timeout": 10
           }
         ]

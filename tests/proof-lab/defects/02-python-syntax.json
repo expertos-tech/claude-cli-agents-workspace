@@ -1,0 +1,13 @@
+{
+  "id": "02-python-syntax",
+  "class": "syntax",
+  "file": "workspace/scripts/session-title.py",
+  "description": "a python syntax error in a hook script: def names() loses its colon",
+  "expect": "python3 -m py_compile; workspace/scripts/tests/test_session_title.py; ruff (validate.sh --only python)",
+  "edits": [
+    {
+      "find": ["", "def names():", ""],
+      "replace": ["", "def names()", ""]
+    }
+  ]
+}

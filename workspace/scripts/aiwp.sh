@@ -103,6 +103,8 @@ folder above with .aiwp/manifest.json).
                 history (a prompt log record in logs/prompts/, or anything in projects/ but README.md) gets the
                 default pilot mode auto in .claude/pilot-mode, when that file does not exist yet; a new workspace
                 has no such file and starts in assisted (scripts/pilot-mode.sh --help).
+                The bytecode the hooks keep in .work/cache/python/ (scripts/run-cached.py) is emptied; the next
+                hook writes it again. Rollback and repair empty it too.
                 Then the custom layer is brought to the names of the new core (scripts/rules-config.py migrate): in
                 custom/rules-config.json an exclude of a renamed core agent (implementer, test-engineer) takes its
                 new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
@@ -128,7 +130,8 @@ folder above with .aiwp/manifest.json).
                 .claude/pilot-mode (nor a link there), writes assisted there, the default it had, so the next
                 update keeps it instead of taking the workspace for one from before /pilot assisted.
   repair        Restore every core file and folder to the manifest's version and permission, from the data
-                folder. Never touches custom/, projects/, tmp/, .work/, logs/, .claude/, .history/ or the tool outputs.
+                folder. Never touches custom/, projects/, tmp/, .work/ (but emptying .work/cache/python/), logs/,
+                .claude/, .history/ or the tool outputs.
   check         Print one line when a newer release exists (one-day cache); never updates. --quiet: print only
                 that line. Always exits 0.
   network       Check Docker against the networks of this machine: scripts/docker-network.py check --box A, of
@@ -1228,6 +1231,20 @@ migrate_custom() {
     echo "warning: scripts/rules-config.py migrate failed; custom/rules-config.json may still name an old core agent (python3 -I -B scripts/rules-config.py migrate)" >&2
 }
 
+# Empties .work/cache/python/ of $WS, the bytecode the hooks keep (scripts/run-cached.py): an update, a rollback or
+# a repair changes the core it was compiled from, and the next hook writes it again. A .work or .work/cache that is a
+# link is left alone (nothing is deleted through it). Never fails the run: a folder that cannot be emptied is a warning
+# (Python compiles a changed source again anyway).
+clear_python_cache() {
+  local cache="$WS/.work/cache/python"
+  [ ! -L "$WS/.work" ] && [ ! -L "$WS/.work/cache" ] || return 0
+  [ -e "$cache" ] || [ -L "$cache" ] || return 0
+  if rm -rf "$cache" 2>/dev/null && { [ ! -d "$WS/.work/cache" ] || mkdir "$cache" 2>/dev/null; }; then
+    return 0
+  fi
+  echo "warning: could not empty .work/cache/python/ of $WS; the hooks compile what changed again anyway" >&2
+}
+
 # Moves what exists nowhere else from tmp/ to .work/ of $WS with the core just installed: scripts/work-folder.py move
 # (its map: work/merges to merges, the rest of work to clones, worktrees, request.md, normalize, deploy by the same
 # name, custom-repos/undone to undone-repos, playground to playgrounds, flow to release-tests; each clone's hooks path
@@ -1841,6 +1858,7 @@ sync_in_subshell() {
   fi
   recover_if_needed
   sync_core "$(dgit rev-parse HEAD)"
+  clear_python_cache
   move_work_folder
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
@@ -2116,6 +2134,7 @@ cmd_rollback() {
   rm -f "$WS/.aiwp/journal"
   echo "rolled back: $current -> $t_version; pinned at $t_version (aiwp update $WS updates it again)"
   keep_assisted_pilot "$cur" "$target"
+  clear_python_cache
   register "$WS" "$t_version" || echo "warning: could not record the version in the registry" >&2
   run_setup --quiet || true
 }
@@ -2140,6 +2159,7 @@ cmd_repair() {
   fi
   writable_dirs "$tsv" >"$WORK/writable"
   restore_core "$tsv" "$commit" ""
+  clear_python_cache
   [ "$RESTORE_FAILED" -eq 0 ] || exit 1
   if [ "$RESTORED" -eq 0 ]; then echo "nothing to repair: the core matches version $version"; else echo "repaired: $RESTORED fixes (version $version)"; fi
 }

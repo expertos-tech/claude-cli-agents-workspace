@@ -43,7 +43,8 @@ if ! errfile="$(mktemp 2>/dev/null)"; then
   exit 0
 fi
 trap 'rm -f "$errfile"' EXIT
-if ! result="$(python3 -I -B "$here/caw-guard.py" "$1" 2>"$errfile")"; then
+# The script runs through the product's run-cached.py, its bytecode kept in .work/cache/python/ of this checkout.
+if ! result="$(python3 -I -B "$here/../workspace/scripts/run-cached.py" "$here/.." "$here/caw-guard.py" "$1" 2>"$errfile")"; then
   ask "$(head -c 80 "$errfile" | tr -cd 'A-Za-z0-9_ ' || true)"
   exit 0
 fi

@@ -480,43 +480,6 @@
     },
     {
       "kind": "request",
-      "name": "fast-suites",
-      "path": "maintainers/requests/to-do/fast-suites.md",
-      "status": "to-do",
-      "summary": "the script suites over the 60 s budget brought within it, and the maintenance git facade's fast path shared with the product",
-      "created": "2026-12-06",
-      "since": "2026-12-06",
-      "history": [
-        {
-          "at": "2026-12-06T04:43:46Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": true,
-      "round": 1,
-      "after": [
-        {
-          "name": "index-json-part-5",
-          "order": "suggested"
-        },
-        {
-          "name": "split-guard-flow",
-          "order": "suggested"
-        },
-        {
-          "name": "projects-pre-push",
-          "order": "suggested"
-        },
-        {
-          "name": "guard-merge-driver-config",
-          "order": "suggested"
-        }
-      ]
-    },
-    {
-      "kind": "request",
       "name": "final-review",
       "path": "maintainers/requests/to-do/final-review.md",
       "status": "to-do",
@@ -735,7 +698,7 @@
         }
       ],
       "notWith": [
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -786,7 +749,7 @@
       "ready": true,
       "round": 1,
       "notWith": [
-        "test-the-difference"
+        "request-speed"
       ]
     },
     {
@@ -1057,6 +1020,64 @@
           "order": "required"
         }
       ]
+    },
+    {
+      "kind": "request",
+      "name": "maintenance-speed-part-1",
+      "path": "maintainers/requests/dev/maintenance-speed-part-1.md",
+      "status": "dev",
+      "summary": "maintenance-speed, part 1 of 2: a change is proven in the request that makes it, and the Python bytecode cache",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T21:41:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T21:41:20Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "round": 0,
+      "plan": "maintenance-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "433f3e7139ef74825e1e21d1bdbe3ec5a5d99d5d"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "maintenance-speed-part-2",
+      "path": "maintainers/requests/to-do/maintenance-speed-part-2.md",
+      "status": "to-do",
+      "summary": "maintenance-speed, part 2 of 2: the measurements again on the fixed stack, and a part 3 only if they ask for one",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T21:41:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "priority": "high",
+      "ready": true,
+      "round": 0,
+      "after": [
+        {
+          "name": "maintenance-speed-part-1",
+          "order": "required"
+        }
+      ],
+      "plan": "maintenance-speed"
     },
     {
       "kind": "request",
@@ -1540,7 +1561,7 @@
       ],
       "notWith": [
         "guard-merge-driver-config",
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -1701,6 +1722,37 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "823914b73d9840d6767c38265c19960ad8210188"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "request-speed",
+      "path": "maintainers/requests/dev/request-speed.md",
+      "status": "dev",
+      "summary": "a faster request, each proof once and at the right moment",
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T21:41:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-07T21:41:20Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "round": 1,
+      "plan": "request-speed",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "433f3e7139ef74825e1e21d1bdbe3ec5a5d99d5d"
         }
       ]
     },
@@ -1999,7 +2051,7 @@
       "notWith": [
         "projects-pre-push",
         "guard-merge-driver-config",
-        "fast-suites"
+        "request-speed"
       ]
     },
     {
@@ -2026,32 +2078,6 @@
           "order": "suggested"
         }
       ]
-    },
-    {
-      "kind": "request",
-      "name": "test-the-difference",
-      "path": "maintainers/requests/to-do/test-the-difference.md",
-      "status": "to-do",
-      "summary": "test only the difference, and one file per responsibility",
-      "created": "2026-12-03",
-      "since": "2026-12-03",
-      "history": [
-        {
-          "at": "2026-12-03T01:51:10Z",
-          "event": "status",
-          "from": null,
-          "to": "to-do"
-        }
-      ],
-      "ready": true,
-      "round": 1,
-      "after": [
-        {
-          "name": "index-json-part-5",
-          "order": "suggested"
-        }
-      ],
-      "plan": "test-the-difference"
     },
     {
       "kind": "request",

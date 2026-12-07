@@ -1360,7 +1360,7 @@ assert set(matcher.split("|")) == {"startup", "resume", "clear"} and hook["timeo
 print(hook["command"])' "$SETTINGS")"
   check "one SessionStart hook runs docker-network.py, at startup, resume and clear, timeout 15" $?
   # shellcheck disable=SC2016  # the command as settings.json holds it, expanded by Claude Code
-  [ "$command" = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/docker-network.py" session-start' ]
+  [ "$command" = 'python3 -I -B "$CLAUDE_PROJECT_DIR/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" "$CLAUDE_PROJECT_DIR/scripts/docker-network.py" session-start' ]
   check "the hook command" $?
 }
 

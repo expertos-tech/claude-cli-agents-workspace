@@ -1,0 +1,20 @@
+{
+  "id": "06-hook-registration",
+  "class": "settings",
+  "file": ".claude/settings.json",
+  "description": "a hook registration removed: SessionStart no longer runs tests/caw-language.py (the JSON stays valid)",
+  "expect": "tests/test-caw-language.sh, its check that the settings register the hook",
+  "edits": [
+    {
+      "find": [
+        "          {",
+        "            \"type\": \"command\",",
+        "            \"command\": \"python3 -I -B \\\"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\\\" \\\"$CLAUDE_PROJECT_DIR\\\" \\\"$CLAUDE_PROJECT_DIR/tests/caw-language.py\\\"\",",
+        "            \"timeout\": 10",
+        "          },",
+        ""
+      ],
+      "replace": ""
+    }
+  ]
+}

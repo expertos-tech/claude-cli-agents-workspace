@@ -2,14 +2,49 @@
 # shellcheck source-path=SCRIPTDIR
 # Gate of the repository, run from its root by whoever maintains it: the product gate on workspace/, then the
 # company-terms scan of the whole repository (the files outside workspace/ included). It writes nothing in the
-# repository but the git-ignored check ledger of the product gate.
+# repository but the git-ignored check ledger of the product gate, a copy under the git-ignored workspace/tmp/ removed
+# after it, and (--merge) the execution record of the proofs it runs.
 set -uo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: tests/check.sh [--part product|maintenance] [check-workspace.sh options] [--help]
+Usage: tests/check.sh --merge --base <ref> [--i18n-pending] [--no-cache] [--verbose]
+       tests/check.sh --validations --base <ref> [--i18n-pending] [--no-cache] [--verbose]
+       tests/check.sh [--part product|maintenance] [check-workspace.sh options]      (the full run, a tool)
+       tests/check.sh --list
+       tests/check.sh --help
 
-Runs the gate of the repository, from any cwd:
+--validations --base <ref>: the deterministic validations of the difference, never a suite (.claude/rules/process.md
+step 5): what changed since the merge base of HEAD and <ref>, committed or not, untracked files included. Each prints
+PASS, SKIP or FAIL; every one runs, whatever failed before it:
+  proof-map    every changed path is in an area of tests/proofs.json or among its paths with no proof
+               (python3 -I -B tests/proofs.py unmapped --base <ref>); a path in neither is named and fails;
+  caw-layers   the check of the layers (step 3 below), not its scenarios;
+  outside      the changed files outside workspace/ (the root, .claude/, tests/, maintainers/, docs/, i18n/): each
+               *.json parses; then workspace/scripts/validate.sh, the product's pinned images and configuration, judges a
+               copy of them made under the git-ignored workspace/tmp/ and removed after (validate.sh judges only
+               files of workspace/; in the copy .claude/ is dot-claude/, which validate.sh would leave out): secrets
+               on every file, markdown and mermaid on *.md, shell (shellcheck, with every *.sh of the repository
+               copied for its sources) on *.sh, python (ruff check and format) on *.py. Its lines name the real paths;
+  product gate workspace/scripts/check-workspace.sh --floor --base <ref> with the options given: its checks other
+               than its suites (decisions, custom-terms, i18n, settings, parse, the lint and the secrets of the
+               changed files of workspace/);
+  index        the check of the index of maintainers/ of step 2 below;
+  repo-terms   the company-terms scan of step 2 below.
+  The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
+  (/caw-promote, /caw-bugfix).
+--merge --base <ref>: --validations, then, when they passed, the check of the proofs
+  (python3 -I -B tests/proofs.py check --base <ref>, its --help): for each area the difference touches, each proof of
+  the area needs a recorded pass in the execution record of this work clone on a commit that holds the last commit
+  of the branch that changed the area, recorded on a clean tree; one missing runs there, alone, through the record,
+  and must pass. One line per proof: "proof <area>/<name>: recorded pass on <sha12> (<date>)", or "missing (<why>)"
+  then "ran: pass|fail". Areas changed only by paths with no proof: nothing runs. What /caw-merge runs. The validations
+  failing: "SKIP proofs", exit 1.
+  Both take only --base (required), --i18n-pending, --no-cache and --verbose (passed to the product gate; --verbose
+  also to the outside lint), never --part, --all or --floor.
+
+With neither (nor --list), the full run, a tool the owner asks for or the proof of an area that calls it (--all for
+every suite whatever changed): every step below, the suites included. The steps of the full run:
   1. workspace/scripts/check-workspace.sh with the options given (for example --all, --base <ref>, --floor,
      --i18n-pending: translation findings are reported as pending and pass, until the release),
      judging the product in workspace/ only;
@@ -55,8 +90,14 @@ Runs the gate of the repository, from any cwd:
      BLOCKER fixture per hard rule of workspace/rules/security.md), with made-up reports. The fixtures themselves run
      against the reviewer only at the production (/caw-promote main): they call the model.
 
---part product|maintenance: one of the two projects of this repository, for the proof of a promotion that changed
-only one of them (/caw-promote, git-flow part 2 BR-6; bash tests/caw-work.sh promote ... --open prints which).
+--list: prints the areas of the repository (tests/proofs.json, through python3 -I -B tests/proofs.py list): for each,
+what it proves and when, its paths and the proofs whoever changes it calls; then the paths with no proof. Nothing else
+runs; its exit code is that of tests/proofs.py.
+
+--part product|maintenance: the full run of one of the two projects of this repository (the proof of the product
+gate's area: --part product, tests/proofs.json; the plan of a promotion that changed only one of them, bash
+tests/caw-work.sh promote ... --open prints which). A usage error with --merge or --validations, which judge what
+changed in both projects.
   product      steps 1 and 2 (index, repo-terms) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
   maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
@@ -73,9 +114,13 @@ The list found is passed to the product gate as AIWP_TERMS_FILE; with accepted t
 list without them is passed instead. Matching lines are printed: never paste them into an issue, a commit or a pull
 request.
 
-Exit codes: 0 every check passed; 1 a check failed; 2 usage error.
+Exit codes: 0 every check passed; 1 a check failed (--merge: a validation, an unmapped path, or a proof that ran
+failed); 2 usage error (--merge, --validations: also a <ref> with no merge base with HEAD).
 
 Examples:
+  bash tests/check.sh --list                                                 # the areas and their proofs
+  bash tests/check.sh --merge --base origin/developer --i18n-pending         # what /caw-merge runs
+  bash tests/check.sh --validations --base origin/qa --i18n-pending          # the validations of a difference
   bash tests/check.sh --all
   bash tests/check.sh --all --base "$(git rev-list --max-parents=0 HEAD)"   # judge every file since the first commit
   bash tests/check.sh --part product --all --base v0.2.0                     # the product's full proof of a production
@@ -86,11 +131,27 @@ for arg in "$@"; do
   case "$arg" in --help | -h) usage; exit 0 ;; esac
 done
 
-# --part, taken out of the options the product gate gets.
+# --list: the map of proofs, alone.
+if [ "${1:-}" = "--list" ]; then
+  [ $# -eq 1 ] || { echo "error: --list takes no other option" >&2; exit 2; }
+  exec python3 -I -B "$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)/tests/proofs.py" list
+fi
+
+# The mode (full, validations, merge), --part and --base, taken out of the options the product gate gets.
+mode=full
 part=""
+base=""
 gate_args=()
+set_mode() {
+  [ "$mode" = full ] || { echo "error: --merge and --validations are two modes: give one" >&2; exit 2; }
+  mode="$1"
+}
 while [ $# -gt 0 ]; do
   case "$1" in
+    --merge | --validations)
+      set_mode "${1#--}"
+      shift
+      ;;
     --part)
       [ $# -ge 2 ] || { echo "error: --part needs product or maintenance" >&2; exit 2; }
       part="$2"
@@ -100,17 +161,52 @@ while [ $# -gt 0 ]; do
       part="${1#--part=}"
       shift
       ;;
+    --base)
+      [ $# -ge 2 ] || { echo "error: --base needs a ref" >&2; exit 2; }
+      base="$2"
+      gate_args+=(--base "$2")
+      shift 2
+      ;;
+    --base=*)
+      base="${1#--base=}"
+      gate_args+=("$1")
+      shift
+      ;;
     *)
       gate_args+=("$1")
       shift
       ;;
   esac
 done
-case "$part" in
-  "" | product) ;;
-  maintenance) gate_args+=(--floor) ;;
-  *) echo "error: --part takes product or maintenance, not $part" >&2; exit 2 ;;
-esac
+verbose=""
+if [ "$mode" != full ]; then
+  [ -z "$part" ] || { echo "error: --$mode judges what changed in both projects: it takes no --part" >&2; exit 2; }
+  [ -n "$base" ] || { echo "error: --$mode needs --base <ref>" >&2; exit 2; }
+  extra=()
+  set -- ${gate_args[@]+"${gate_args[@]}"}
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --base) shift 2 ;;
+      --base=*) shift ;;
+      --i18n-pending | --no-cache | --verbose)
+        [ "$1" != --verbose ] || verbose=--verbose
+        extra+=("$1")
+        shift
+        ;;
+      *)
+        echo "error: --$mode takes only --base, --i18n-pending, --no-cache and --verbose, not $1" >&2
+        exit 2
+        ;;
+    esac
+  done
+  gate_args=(--floor --base "$base" ${extra[@]+"${extra[@]}"})
+else
+  case "$part" in
+    "" | product) ;;
+    maintenance) gate_args+=(--floor) ;;
+    *) echo "error: --part takes product or maintenance, not $part" >&2; exit 2 ;;
+  esac
+fi
 set -- ${gate_args[@]+"${gate_args[@]}"}
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
@@ -134,34 +230,41 @@ if [ -n "$list" ]; then
   terms_accepted "$list" >"$accepted"
 fi
 
-echo "== product gate (workspace/)"
-if [ -z "$list" ]; then
-  bash "$gate" "$@"
-elif [ -s "$accepted" ]; then
-  AIWP_TERMS_FILE="$active" bash "$gate" "$@"
-else
-  AIWP_TERMS_FILE="$list" bash "$gate" "$@"
-fi
-rc=$?
-[ "$rc" -eq 2 ] && exit 2
-[ "$rc" -eq 0 ] || failed=1
-
-echo "== repository"
-# The index of maintainers/ (index-json part 4, BR-4): index.py check on its data root, once an index exists there; both
-# parts, since a promotion of either moves its requests.
-if [ -f "$repo/maintainers/requests/index.json" ] || [ -f "$repo/maintainers/plans/index.json" ] ||
-  [ -f "$repo/maintainers/archive/index.json" ]; then
-  if idx_out="$(python3 -I -B "$repo/workspace/scripts/index.py" --root "$repo/maintainers" check 2>&1)"; then
-    echo "PASS index"
+# The product gate on workspace/ with the options given, the terms list passed as AIWP_TERMS_FILE (without the
+# accepted terms when there are some). Exits 2 on its usage error; a failure sets failed.
+product_gate() {
+  local rc
+  echo "== product gate (workspace/)"
+  if [ -z "$list" ]; then
+    bash "$gate" "$@"
+  elif [ -s "$accepted" ]; then
+    AIWP_TERMS_FILE="$active" bash "$gate" "$@"
   else
-    printf '%s\n' "$idx_out"
-    echo "FAIL index: the index of maintainers/ above (python3 -I -B workspace/scripts/index.py --root maintainers check);" \
-      "a person, never the model, fixes a broken index with the script"
-    failed=1
+    AIWP_TERMS_FILE="$list" bash "$gate" "$@"
   fi
-else
-  echo "SKIP index: maintainers/ has no index yet"
-fi
+  rc=$?
+  [ "$rc" -eq 2 ] && exit 2
+  [ "$rc" -eq 0 ] || failed=1
+}
+
+# The index of maintainers/ (index-json part 4, BR-4; step 2 of the usage): index.py check on its data root, once an
+# index exists there; both parts, since a promotion of either moves its requests. A failure sets failed.
+index_check() {
+  local idx_out
+  if [ -f "$repo/maintainers/requests/index.json" ] || [ -f "$repo/maintainers/plans/index.json" ] ||
+    [ -f "$repo/maintainers/archive/index.json" ]; then
+    if idx_out="$(python3 -I -B "$repo/workspace/scripts/index.py" --root "$repo/maintainers" check 2>&1)"; then
+      echo "PASS index"
+    else
+      printf '%s\n' "$idx_out"
+      echo "FAIL index: the index of maintainers/ above (python3 -I -B workspace/scripts/index.py --root maintainers check);" \
+        "a person, never the model, fixes a broken index with the script"
+      failed=1
+    fi
+  else
+    echo "SKIP index: maintainers/ has no index yet"
+  fi
+}
 # The suites of the maintenance (none with --part product).
 maintenance_suites() {
   if check_caw_layers "$repo"; then
@@ -240,38 +343,183 @@ maintenance_suites() {
     failed=1
   fi
 }
+# The company-terms scan of the whole repository (step 2 of the usage); a finding sets failed.
+repo_terms() {
+  local grc note skipped
+  if [ -z "$list" ]; then
+    echo "SKIP repo-terms: no terms list (set AIWP_TERMS_FILE or AIWP_WORKSPACE)"
+  elif [ ! -s "$active" ] && [ ! -s "$accepted" ]; then
+    echo "SKIP repo-terms: the terms list holds no term"
+  else
+    grc=1
+    if [ -s "$active" ]; then
+      grc=0
+      git -C "$repo" grep -n -I -i -E --untracked -f "$active" -- . ':(exclude)workspace/custom/' || grc=$?
+    fi
+    note=""
+    if [ -s "$accepted" ]; then
+      skipped="$(git -C "$repo" grep -c -I -i -E --untracked -f "$accepted" -- . ':(exclude)workspace/custom/' \
+        2>/dev/null | awk -F: '{ s += $NF } END { print s + 0 }')"
+      note=" (skipped $skipped matching line(s) of company terms the owner accepted)"
+    fi
+    case "$grc" in
+      1) echo "PASS repo-terms$note" ;;
+      0)
+        echo "FAIL repo-terms: the lines above hold a company term; say it without the name$note"
+        failed=1
+        ;;
+      *)
+        echo "FAIL repo-terms: the search failed (git grep $grc)"
+        failed=1
+        ;;
+    esac
+  fi
+}
+
+# The path of a changed file in the copy of the outside lint: every .claude folder becomes dot-claude, which
+# validate.sh does not leave out.
+outside_copy_path() {
+  local p="/$1"
+  p="${p//\/.claude\//\/dot-claude\/}"
+  printf '%s\n' "${p#/}"
+}
+
+# The lint of the changed files outside workspace/ listed in <list> (one path of the repository per line), through
+# workspace/scripts/validate.sh on a copy under the git-ignored workspace/tmp/, removed after (see usage, "outside").
+# Prints its lines with the real paths; returns 1 on a finding or when it could not run.
+outside_lint() {
+  local files="$1" dir at p q checks="secrets" n=0 md="" sh="" py="" bad=0 json_bad=""
+  if [ ! -s "$files" ]; then
+    echo "SKIP outside: no changed file outside workspace/"
+    return 0
+  fi
+  while IFS= read -r p; do
+    case "$p" in
+      *.json) python3 -I -c 'import json, sys; json.load(open(sys.argv[1], encoding="utf-8"))' "$repo/$p" 2>/dev/null ||
+        json_bad="$json_bad $p" ;;
+    esac
+  done <"$files"
+  if [ -n "$json_bad" ]; then
+    echo "  not one JSON document:$json_bad"
+    bad=1
+  fi
+  if ! mkdir -p "$repo/workspace/tmp" || ! dir="$(mktemp -d "$repo/workspace/tmp/caw-validations.XXXXXX")"; then
+    echo "FAIL outside: the copy under workspace/tmp/ could not be made"
+    return 1
+  fi
+  at="tmp/${dir##*/}"
+  : >"$dir.list"
+  while IFS= read -r p; do
+    q="$(outside_copy_path "$p")"
+    if ! { mkdir -p "$dir/$(dirname "$q")" && cp -p "$repo/$p" "$dir/$q"; }; then
+      bad=1
+      echo "  $p could not be copied"
+      continue
+    fi
+    printf '%s/%s\n' "$at" "$q" >>"$dir.list"
+    n=$((n + 1))
+    case "$p" in
+      *.md) md=1 ;;
+      *.sh) sh=1 ;;
+      *.py) py=1 ;;
+    esac
+  done <"$files"
+  # The scripts a changed one may source (shellcheck -x follows them, ../workspace/scripts/ included): every *.sh of
+  # the repository, copied in place and never judged.
+  if [ -n "$sh" ]; then
+    while IFS= read -r p; do
+      q="$(outside_copy_path "$p")"
+      [ -e "$dir/$q" ] || [ ! -f "$repo/$p" ] || { mkdir -p "$dir/$(dirname "$q")" && cp -p "$repo/$p" "$dir/$q"; } ||
+        true
+    done < <(git -C "$repo" ls-files -- '*.sh')
+  fi
+  [ -z "$md" ] || checks="$checks,markdown,mermaid"
+  [ -z "$sh" ] || checks="$checks,shell"
+  [ -z "$py" ] || checks="$checks,python"
+  if ! bash "$repo/workspace/scripts/validate.sh" --path "$at" --only "$checks" --files "$dir.list" $verbose \
+    >"$dir.out" 2>&1; then
+    bad=1
+  fi
+  sed -e "s#/work/$at/##g" -e "s#$at/##g" -e 's#dot-claude/#.claude/#g' -e 's/^/  /' "$dir.out"
+  rm -rf "${dir:?}" "$dir.list" "$dir.out"
+  if [ "$bad" -eq 0 ]; then
+    echo "PASS outside ($n file(s): json, $checks)"
+  else
+    echo "FAIL outside: the changed files outside workspace/ above ($n file(s): json, $checks)"
+  fi
+  return "$bad"
+}
+
+# The validations of the difference since the merge base of HEAD and $base (see usage), no suite; a failure sets
+# failed. Exits 2 when $base has no merge base with HEAD.
+validations() {
+  local since out rc outside_out outside_list pid
+  since="$(git -C "$repo" merge-base HEAD "$base" 2>/dev/null)" ||
+    { echo "error: --base $base: no merge base with HEAD (fetch it, or name another ref)" >&2; exit 2; }
+  echo "== validations: the difference since ${since:0:12} ($base), no suite"
+  if out="$(python3 -I -B "$repo/tests/proofs.py" unmapped --base "$base" 2>&1)"; then
+    echo "PASS proof-map"
+  else
+    printf '%s\n' "$out" | sed 's/^/  /'
+    echo "FAIL proof-map: the changed paths above are in no area of tests/proofs.json and not among its paths with" \
+      "no proof: add each to the area whose proofs judge it, or to no_proof (bash tests/check.sh --list)"
+    failed=1
+  fi
+  if check_caw_layers "$repo"; then
+    echo "PASS caw-layers"
+  else
+    echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
+      "sections, the settings must register the session index hook, and .gitignore and the settings must hold the" \
+      "work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
+    failed=1
+  fi
+  outside_list="$(mktemp)"
+  outside_out="$(mktemp)"
+  {
+    git -C "$repo" -c core.quotePath=false diff --name-only --no-renames --diff-filter=d "$since"
+    git -C "$repo" -c core.quotePath=false ls-files --others --exclude-standard
+  } | { grep -v '^workspace/' || true; } | sort -u | while IFS= read -r p; do
+    [ -f "$repo/$p" ] && [ ! -L "$repo/$p" ] && printf '%s\n' "$p"
+  done >"$outside_list"
+  # The outside lint alongside the product gate: both wait on containers.
+  outside_lint "$outside_list" >"$outside_out" 2>&1 &
+  pid=$!
+  product_gate "$@"
+  rc=0
+  wait "$pid" || rc=$?
+  echo "== outside workspace/"
+  cat "$outside_out"
+  rm -f "$outside_list" "$outside_out"
+  [ "$rc" -eq 0 ] || failed=1
+  echo "== repository"
+  index_check
+  repo_terms
+}
+
+if [ "$mode" != full ]; then
+  validations "$@"
+  if [ "$mode" = merge ]; then
+    echo "== proofs (tests/proofs.json, the execution record)"
+    if [ "$failed" -ne 0 ]; then
+      echo "SKIP proofs: the validations above failed: fix them, then run --merge again"
+    else
+      python3 -I -B "$repo/tests/proofs.py" check --base "$base"
+      rc=$?
+      [ "$rc" -eq 2 ] && exit 2
+      [ "$rc" -eq 0 ] || failed=1
+    fi
+  fi
+  exit "$failed"
+fi
+
+product_gate "$@"
+echo "== repository"
+index_check
 if [ "$part" = product ]; then
   echo "SKIP the maintenance's suites (--part product): caw-layers to review-fixtures"
 else
   maintenance_suites
 fi
-if [ -z "$list" ]; then
-  echo "SKIP repo-terms: no terms list (set AIWP_TERMS_FILE or AIWP_WORKSPACE)"
-elif [ ! -s "$active" ] && [ ! -s "$accepted" ]; then
-  echo "SKIP repo-terms: the terms list holds no term"
-else
-  grc=1
-  if [ -s "$active" ]; then
-    grc=0
-    git -C "$repo" grep -n -I -i -E --untracked -f "$active" -- . ':(exclude)workspace/custom/' || grc=$?
-  fi
-  note=""
-  if [ -s "$accepted" ]; then
-    skipped="$(git -C "$repo" grep -c -I -i -E --untracked -f "$accepted" -- . ':(exclude)workspace/custom/' 2>/dev/null |
-      awk -F: '{ s += $NF } END { print s + 0 }')"
-    note=" (skipped $skipped matching line(s) of company terms the owner accepted)"
-  fi
-  case "$grc" in
-    1) echo "PASS repo-terms$note" ;;
-    0)
-      echo "FAIL repo-terms: the lines above hold a company term; say it without the name$note"
-      failed=1
-      ;;
-    *)
-      echo "FAIL repo-terms: the search failed (git grep $grc)"
-      failed=1
-      ;;
-  esac
-fi
+repo_terms
 
 exit "$failed"

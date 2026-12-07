@@ -62,6 +62,10 @@ mode (auto mode judges destruction); this hook holds only what the workspace nev
         UserPromptSubmit hook that records the order, named in any word or redirection (a wildcard or braces that
         match it too): any command but a reader; a reader (cat, less, ls, grep, wc) too unless it is the one command
         of the line, with no pipe and no redirection.
+  deny  a line that writes, moves, deletes or links a path under .work/cache/ (of the root, or any folder of that
+        name), or a folder that holds the root's: the bytecode the hooks run (scripts/run-cached.py), which a file
+        put there would replace; read the same way as the merge orders (any command but a reader that names a path in
+        it, interpreter code or a Docker mount that names it, links resolved). Reading it runs.
   deny  a change to the machine's network (rules/security.md, hard rule; the session would lose the AI service):
         ip addr/route/link/rule/neigh... add, del, change, replace, set, flush (abbreviations too: ip l s, ip r d);
         ifconfig <if> with changes; route add/del/delete/change/flush; nmcli connection up/down/add/modify/delete,
@@ -229,7 +233,8 @@ exec, docker run --network host) is not judged, nor a container that mounts its 
 names only ip, route, service or wg (common words) stays silent; podman and nerdctl keep their own networks, which the
 check does not read.
 This is a speed bump with the human's confirmation behind it, not a sandbox.
-Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder.
+Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder. The decision runs through
+scripts/run-cached.py, its bytecode in .work/cache/python/ of that root.
 Test seams: GUARD_BASH_DOCKER (docker binary), GUARD_BASH_VALIDATE (validate script), GUARD_BASH_NETWORK_CHECK (a
 command that prints the JSON of docker-network.py check --json, instead of running it).
 
@@ -266,7 +271,8 @@ if ! errfile="$(mktemp 2>/dev/null)"; then
 fi
 trap 'rm -f "$errfile"' EXIT
 # stdout carries only the decision; stderr (the exception type name, or python noise on success) stays apart.
-if ! result="$(python3 -I -B "$here/guard-bash.py" "$root" 2>"$errfile")"; then
+# The script runs through scripts/run-cached.py, its bytecode kept in .work/cache/python/ of the workspace root.
+if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "$here/guard-bash.py" "$root" 2>"$errfile")"; then
   ask "$(head -c 80 "$errfile" | tr -cd 'A-Za-z0-9_ ' || true)"
   exit 0
 fi

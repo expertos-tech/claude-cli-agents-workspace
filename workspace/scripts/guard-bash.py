@@ -7,18 +7,18 @@ substitution, ssh, heredocs), and it refuses a commit that carries a local secre
 In an installed workspace it refuses chmod, chown, chgrp, git init and git clone that reach the read-only core, and
 denies aiwp update, rollback, repair, forget and the opening (aiwp, aiwp -- ...) inside a session. It denies a way
 around the person's merge order: changing CLAUDECODE or CLAUDE_CODE_SESSION_ID, writing .history/merge-orders/,
-running scripts/session-title.py. With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull
-that skip the hooks, and, in a clone of .work/clones/, a git command moving a permanent branch or a tag. It asks
-before deleting, moving or emptying Grafana's data (tools/observability/.data). It denies the two hard rules on this
-machine's network (BR-8 of docker-network-guard): a command that changes an interface, a route, the firewall, DNS or
-the network service, or writes the files of Docker's network configuration (the commands of the Docker engine itself,
-systemctl/service of docker or containerd, colima and dockerd, are free),
-and one that creates a Docker network (docker compose up, create, run, docker network create, docker stack deploy)
-while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time. Before
-aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create and gate --untested it prints a WARNING and makes no
-permission decision. What it cannot read, it asks about. A line it would ask about that holds other
-top-level commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a
-leading cd or assignment travels with it.
+running scripts/session-title.py; and a write of .work/cache/, the bytecode the hooks run (scripts/run-cached.py).
+With guard_flow.py (git-flow stage 2b) it denies git commit, push, merge or pull that skip the hooks, and, in a clone of
+.work/clones/, a git command moving a permanent branch or a tag. It asks before deleting, moving or emptying Grafana's
+data (tools/observability/.data). It denies the two hard rules on this machine's network (BR-8 of docker-network-guard):
+a command that changes an interface, a route, the firewall, DNS or the network service, or writes the files of Docker's
+network configuration (the commands of the Docker engine itself, systemctl/service of docker or containerd, colima and
+dockerd, are free), and one that creates a Docker network (docker compose up, create, run, docker network create, docker
+stack deploy) while scripts/docker-network.py check reports a conflict; it asks when that check gives no answer in time.
+Before aiwp-cmds.sh deploy, checkpoint, developer --create, qa --create and gate --untested it prints a WARNING and
+makes no permission decision. What it cannot read, it asks about. A line it would ask about that holds other top-level
+commands too is denied instead ("Run it alone:"), so the question shows only the command it asks about; a leading cd or
+assignment travels with it.
 It allows, with no question, a line it can tell stays in one clone of .work/clones/<yyyy-mm-dd>-<slug>/<clone>/: every
 command runs there, every path it names (arguments and redirections, links resolved) stays there out of its .git and
 is no local secret file, nothing deletes that .git, and none reaches a remote system (a push, a publish, a deploy, ssh,
@@ -2312,6 +2312,13 @@ ORDERS_REASON = (
     'Refused: this line writes, moves, deletes or links .history/merge-orders/, where the UserPromptSubmit hook '
     'records the /merge the person typed, or runs scripts/session-title.py, which writes it. ' + ORDER_HINT + '.'
 )
+# The bytecode cache of the hooks (scripts/run-cached.py): what a file put there holds would run inside the guards.
+PYTHON_CACHE = os.path.join('.work', 'cache')
+CACHE_MARK = re.compile(r'(^|[/=,])\.work/cache(/|:|,|$)')
+CACHE_REASON = (
+    'Refused: this line writes, moves, deletes or links .work/cache/, where the hooks keep the bytecode they run '
+    '(run-cached.py): a file put there would run inside the guards. Only the hooks write it; reading it is free.'
+)
 
 
 def target_folder(args):
@@ -2592,7 +2599,8 @@ def clone_git_hit(entry, root):
 
 def protection_verdict(entry, root, alone=False):
     """Returns ('deny', reason) for a command that gets around the person's merge order (BR-13): it changes the
-    session's variables, writes .history/merge-orders/ or runs the hook that writes it; for one that gets around the
+    session's variables, writes .history/merge-orders/ or runs the hook that writes it; for one that writes the bytecode
+    cache of the hooks (.work/cache/, of the root or any folder of that name); for one that gets around the
     locks of the git flow (stage 2b): git's own program run by its file (git-send-pack), or a write of the hooks or
     the configuration of a clone (clone_git_hit); ('ask', reason) for one that deletes, moves or empties Grafana's data
     (BR-9), wherever it runs and whatever the rest of the line is; else None. alone: the command is the only one of
@@ -2608,6 +2616,8 @@ def protection_verdict(entry, root, alone=False):
         return 'deny', ORDERS_REASON
     if protected_hit(entry, root, MERGE_ORDERS, ORDERS_MARK, every_word=True):
         return 'deny', ORDERS_REASON
+    if protected_hit(entry, root, PYTHON_CACHE, CACHE_MARK, every_word=True):
+        return 'deny', CACHE_REASON
     if protected_hit(entry, root, GRAFANA_DATA, GRAFANA_MARK):
         return 'ask', GRAFANA_REASON
     return None

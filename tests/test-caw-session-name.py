@@ -139,8 +139,8 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
     def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
-        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the lookup of
-        .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
+        """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the
+        lookup of .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
         places = ('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes')
         for number, place in enumerate(places):
             self.write(self.main, f'{place}/x.md', f'**Session:** rq-place-{number} | rq-other-{number}\n')
@@ -232,7 +232,10 @@ class MaintenanceNamesTests(unittest.TestCase):
         the skills run done, closed and text with no prompt."""
         with open(os.path.join(REPO, '.claude', 'settings.json'), encoding='utf-8') as handle:
             settings = json.load(handle)
-        command = 'python3 -I -B "$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+        command = (
+            'python3 -I -B "$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
+            '"$CLAUDE_PROJECT_DIR/tests/caw-session-name.py" hook'
+        )
 
         def matchers(event):
             """The matchers of the groups of an event that run the hook."""

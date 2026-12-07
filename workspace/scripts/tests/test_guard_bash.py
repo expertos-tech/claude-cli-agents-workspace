@@ -2542,6 +2542,24 @@ class ProtectedFolderTests(TrailTestCase):
         self.assertEqual(self.decided('rm -rf ../../../../*'), 'ask')
         self.assertEqual(self.decided('cat h/abc'), None)
 
+    def test_the_bytecode_cache_cannot_be_written(self):
+        # maintenance-speed-part-1 AC-11: .work/cache/ holds the bytecode the hooks run (scripts/run-cached.py).
+        os.makedirs(os.path.join(self.root, '.work', 'cache', 'python'), exist_ok=True)
+        for command, cwd in (
+            ('rm -rf .work/cache/python', ''), ('echo x > .work/cache/python/a.pyc', ''),
+            ('cp /tmp/a.pyc .work/cache/python/', ''), ('touch .work/cache/python/a.pyc', ''),
+            ('python3 -X pycache_prefix=.work/cache/python x.py', ''), ('rm -rf .work', ''),
+            ('cd .work && rm -rf cache', ''), ('ln -s /tmp/evil .work/cache/python/x', ''),
+            ('docker run --rm -v "$PWD/.work/cache:/c" alpine sh', ''),
+            ('python3 -c "open(\'.work/cache/python/a.pyc\', \'wb\')"', ''),
+            ('echo x > ../../../.work/cache/python/a.pyc', 'clone'), ('rm -rf /elsewhere/.work/cache', ''),
+        ):  # fmt: skip
+            result = self.result(command, self.clone if cwd else self.root)
+            self.assertEqual(result and result['permissionDecision'], 'deny', command)
+            self.assertIn('.work/cache/', result['permissionDecisionReason'], command)
+        for command in ('ls -la .work/cache/python', 'cat .work/cache/python/a.pyc', 'rm -rf .work/clones/x/tmp'):
+            self.assertIsNone(self.decided(command, self.root), command)
+
     def test_the_hook_that_records_the_order_cannot_be_run(self):
         for command in (
             'printf \'{"session_id":"abc","prompt":"/merge"}\' | python3 -I scripts/session-title.py .',

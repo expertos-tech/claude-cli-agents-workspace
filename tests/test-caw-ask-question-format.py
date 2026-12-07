@@ -316,7 +316,10 @@ class RegistrationTests(unittest.TestCase):
 
     def test_registered(self):
         hooks = json.loads((REPO / '.claude' / 'settings.json').read_text(encoding='utf-8'))['hooks']
-        script = '"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py"'
+        script = (
+            '"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py" "$CLAUDE_PROJECT_DIR" '
+            '"$CLAUDE_PROJECT_DIR/tests/caw-ask-question-format.py"'
+        )
 
         def commands(event, matcher):
             """The commands registered for <event> with <matcher> (None: any)."""

@@ -103,6 +103,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `/draft-prompt` and `/new-request` write a plan or a request in a work clone of `custom/`, on a `docs/<slug>`
   branch, and it reaches `custom/` only through `/merge`; nothing commits in the checkout of `custom/`
   ([product changelog](workspace/CHANGELOG.md)).
+- A change is tested in the request that makes it, never again by `/merge`, `/promote` or `/bugfix`; one temporary
+  repository with return points for a request that validates git; the hooks and the facade check keep their bytecode
+  in `.work/cache/python/` (`scripts/run-cached.py`), protected by the guards and the `deny` rules and emptied by
+  `aiwp update`; `scripts/run-record.py`, the execution record of a work branch, and
+  `scripts/performance/request-time.py`, where the time of a request goes
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
@@ -351,6 +357,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the names, never the product hook's orders or project warnings. The `caw-` skills run its `done`, `closed` and
   `text` (allowed with no prompt), `/caw-new-request` writes the `**Session:**` line, and its suite runs in
   `tests/check.sh`.
+- The areas of this repository and their proofs: `tests/proofs.json` (the paths of each area, the proofs whoever
+  changes it calls, and the paths with no proof), read by `tests/proofs.py` (`list`, `areas`, `unmapped`, `check`)
+  and printed by `bash tests/check.sh --list`. `.claude/rules/git.md` "Proofs" writes the git flow row out: the flow
+  rehearsal, the unit tests of the flow guard and `tests/test-caw-guard.sh`.
+- `bash tests/check.sh --validations --base <ref>`: the deterministic validations of the difference, never a suite:
+  every changed path mapped to an area or to the paths with no proof (one in neither fails and is named), the layers,
+  the lint and secrets of the changed files outside `workspace/` (Markdown included), the product gate's checks
+  other than its suites, and the company-terms scan. `--merge` adds the check of the proofs: each proof of an area
+  the difference touches needs a recorded pass on a commit that holds the last commit of the branch in that area,
+  else it runs there, alone, and is recorded.
+- The execution record in the work clones: `tests/caw-work.sh open` gives each clone the identity of its branch, and
+  `run` records each command (its log, result, time and commit) under `.work/logs/<id>/` of the root, through the
+  product's `run-record.py`.
+- `tests/flow-lab.sh`: the one temporary repository of a request that validates the flow (a root on `developer`, a
+  local remote with `developer`, `qa` and `main`, a work clone, running the branch's own flow scripts with the suites
+  stubbed), in `.work/clones/<work>/agent-flow-lab/`; `mark` and `back` keep and restore every ref, the git state the
+  flow reads and clean work trees by git's own commands; `rehearse` runs the chain once (two candidates, the
+  production, a fix of `qa` and its way down, a fix of `main` and its ways down), each step checked and each refusal
+  tested, resumable with `--from <step>`.
+- `tests/proof-lab/`: the instruments of the investigation `request-speed`: ten planted defects that judge an
+  arrangement of proofs (`defects.py`), and a small fixed reference request run end to end by a headless session in a
+  throwaway copy with a local remote (`reference.sh`).
+- The plan `maintenance-speed` (the final plan of the investigation, saved in Portuguese) and `request-speed`, and the
+  requests `request-speed`, `maintenance-speed-part-1` and `maintenance-speed-part-2`.
 
 ### Changed
 
@@ -441,6 +471,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `origin/developer`. `/caw-merge` and `/caw-commit` no longer commit at the root: with no clone they refuse; the
   root gets only the start and put-back commits of `tests/caw-work.sh`. The message of a commit in a clone moves
   from `.git/CAW_COMMIT_MSG`, which `caw-work.sh run` refuses, to the clone's `tmp/caw-commit-msg.txt`.
+- A change is proven in the request that makes it: each stage runs the proofs of the areas it changes through
+  `bash tests/caw-work.sh run`, which records them, and no other suite (`.claude/rules/process.md` steps 4 and 5,
+  `/caw-request`, `/caw-new-request`, which writes them into each stage, `/caw-commit`, which no longer asks for the
+  suite before a commit, and the `developer`, `qa` and `script-engineer` agents).
+- `/caw-merge` runs `bash tests/check.sh --merge --base origin/developer --i18n-pending`, never a suite because it
+  exists; a line written after it runs the validations again, and a fix the proofs of its areas only. The reviewer's
+  brief carries the lines of that run and the execution record of the clone.
+- `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and the ways down run no suite and no test installation: the
+  plan of a promotion is the validations of what it promotes (strict from the last final tag for `main`), a fix's is
+  the merge check of its areas, a clean way down needs no proof and an adapted one proves what the adaptation
+  touches; a publication still refuses a commit with no recorded pass of its plan (`tests/lib/flow.sh`,
+  `tests/caw-work.sh`, `docs/releases.md`).
+- `/caw-check`, the full run (`bash tests/check.sh --all`), the review fixtures and `/caw-test-install` are tools:
+  they run when the owner asks, or as the proof of their own area.
+- The root hooks, the root guard and the facade check run through the product's `run-cached.py`, their bytecode in
+  `.work/cache/python/` of the checkout; the root guard and the `deny` rules refuse a session's write of
+  `.work/cache/`, and `tests/test-install.sh` checks the cache of a test installation (AC-12 of part 1).
+- `.claude/rules/scripts.md` (a script's tests are the proof of its area; a new check of the flow runs in the flow
+  lab), `review.md` (a BLOCKER's fix runs the validations and the proofs of its areas only), `docs.md`,
+  `docs/maintenance.md`, `docs/contributing.md`, `docs/releases.md`, `docs/translations.md`, `CLAUDE.md` and
+  `.claude/assisted.md` say the same.
 
 ### Removed
 

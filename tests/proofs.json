@@ -1,0 +1,314 @@
+{
+  "areas": [
+    {
+      "name": "git-flow",
+      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Whoever changes it calls the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
+      "paths": [
+        "tests/lib/flow.sh",
+        "tests/flow-lab.sh",
+        "workspace/scripts/git-flow.py",
+        "workspace/scripts/git-flow.json",
+        "workspace/scripts/flow-*.py",
+        "workspace/scripts/guard_flow.py",
+        "workspace/scripts/lib/flow-*.sh",
+        "workspace/scripts/check-ledger.sh",
+        "tests/facade/",
+        "workspace/scripts/facade/"
+      ],
+      "proofs": [
+        {
+          "name": "flow-rehearsal",
+          "command": ["bash", "tests/flow-lab.sh", "rehearse"],
+          "accepts": "prefix",
+          "refuses": ["--from", "--allow-suites"],
+          "about": "The flow chain once, whole, in the temporary repository of the work (the work's name may follow; a run --from a step or with --allow-suites is no proof of it): two candidates, the production, a fix of qa and its way down, a fix of main and its ways down, each step and each refusal checked."
+        },
+        {
+          "name": "guard-flow-unit",
+          "command": ["python3", "-m", "unittest", "discover", "-s", "workspace/scripts/tests", "-p", "test_guard_flow.py"],
+          "about": "The unit tests of workspace/scripts/guard_flow.py, the judges of the flow guard."
+        },
+        {
+          "name": "root-guard",
+          "command": ["bash", "tests/test-caw-guard.sh"],
+          "about": "The scenarios of the root guard, its facade and the orders it reads."
+        }
+      ]
+    },
+    {
+      "name": "work-clones",
+      "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, merged, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
+      "paths": [
+        "tests/caw-work.sh",
+        "tests/test-caw-work.sh",
+        "workspace/scripts/lib/flow-*.sh",
+        "workspace/scripts/check-ledger.sh",
+        "workspace/scripts/index.py",
+        "workspace/scripts/index.schema.json",
+        "workspace/scripts/lib/index-driver.sh",
+        ".gitattributes"
+      ],
+      "proofs": [
+        {
+          "name": "caw-work",
+          "command": ["bash", "tests/test-caw-work.sh"],
+          "accepts": "prefix",
+          "refuses": ["--only"],
+          "about": "The scenarios of tests/caw-work.sh, all of them: a pass with --only <scenario> is no proof of the area."
+        }
+      ]
+    },
+    {
+      "name": "migrate-index",
+      "about": "The one move of maintainers/ to the index, run once by the owner: tests/caw-migrate-index.py, its answers and the READMEs it writes, judged on throwaway repositories with a bare origin, and its dry run of this checkout.",
+      "paths": [
+        "tests/caw-migrate-index.py",
+        "tests/caw-migrate-index/",
+        "tests/test-caw-migrate-index.py"
+      ],
+      "proofs": [
+        {
+          "name": "caw-migrate-index",
+          "command": ["python3", "tests/test-caw-migrate-index.py"],
+          "about": "The scenarios of tests/caw-migrate-index.py, all of them."
+        }
+      ]
+    },
+    {
+      "name": "root-guard",
+      "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json.",
+      "paths": [
+        "tests/caw-guard.py",
+        "tests/caw-guard.sh",
+        "tests/caw-order.py",
+        "tests/facade/",
+        "tests/test-caw-guard.sh",
+        "workspace/scripts/guard-bash.py",
+        "workspace/scripts/guard_flow.py",
+        "workspace/scripts/run-cached.py",
+        ".claude/settings.json"
+      ],
+      "proofs": [
+        {
+          "name": "root-guard",
+          "command": ["bash", "tests/test-caw-guard.sh"],
+          "about": "The scenarios of the root guard in a throwaway repository, and its registration in .claude/settings.json."
+        }
+      ]
+    },
+    {
+      "name": "hook-session-index",
+      "about": "The SessionStart hook that builds the session index from the product's index and its layer, the files it reads (workspace/AGENTS.md \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
+      "paths": [
+        "tests/caw-session-index.py",
+        "tests/test-caw-session-index.sh",
+        "workspace/AGENTS.md",
+        ".claude/session-index.md",
+        ".claude/rules/*.md",
+        ".claude/settings.json"
+      ],
+      "proofs": [
+        {
+          "name": "caw-session-index",
+          "command": ["bash", "tests/test-caw-session-index.sh"],
+          "about": "The scenarios of tests/caw-session-index.py on this tree, read only, and on throwaway copies."
+        }
+      ]
+    },
+    {
+      "name": "hook-language",
+      "about": "The SessionStart hook that asks for the preferred language when none is set, and its registration.",
+      "paths": [
+        "tests/caw-language.py",
+        "tests/test-caw-language.sh",
+        ".claude/settings.json"
+      ],
+      "proofs": [
+        {
+          "name": "caw-language",
+          "command": ["bash", "tests/test-caw-language.sh"],
+          "about": "The scenarios of tests/caw-language.py on throwaway folders, never the real settings."
+        }
+      ]
+    },
+    {
+      "name": "hook-ask-question-format",
+      "about": "The once-per-clone choice of root or global for the decision format of AskUserQuestion, the product hook it runs, and their registration.",
+      "paths": [
+        "tests/caw-ask-question-format.py",
+        "tests/test-caw-ask-question-format.py",
+        "workspace/scripts/ask-question-format.py",
+        ".claude/settings.json"
+      ],
+      "proofs": [
+        {
+          "name": "caw-ask-question-format",
+          "command": ["python3", "tests/test-caw-ask-question-format.py"],
+          "about": "The scenarios of tests/caw-ask-question-format.py on throwaway folders, never the real user settings."
+        }
+      ]
+    },
+    {
+      "name": "hook-session-name",
+      "about": "The session names of the maintenance: the product's naming run with this repository's profile, and its registration.",
+      "paths": [
+        "tests/caw-session-name.py",
+        "tests/test-caw-session-name.py",
+        "workspace/scripts/session-title.py",
+        "workspace/scripts/session-rename.py",
+        ".claude/settings.json"
+      ],
+      "proofs": [
+        {
+          "name": "caw-session-name",
+          "command": ["python3", "tests/test-caw-session-name.py"],
+          "about": "The scenarios of tests/caw-session-name.py on throwaway copies of a root and a clone with a fake registry."
+        }
+      ]
+    },
+    {
+      "name": "layers",
+      "about": "The check of the maintenance layers (skills, rules, agents, the session index, the boxes) and of the work folder; the layers themselves are judged by that check among the validations, with no proof of their own.",
+      "paths": [
+        "tests/lib/layers.sh",
+        "tests/test-caw-layers.sh",
+        ".gitignore"
+      ],
+      "proofs": [
+        {
+          "name": "caw-layers",
+          "command": ["bash", "tests/test-caw-layers.sh"],
+          "about": "The scenarios of the layers check on throwaway trees."
+        }
+      ]
+    },
+    {
+      "name": "installer",
+      "about": "What builds and starts an installed workspace: the installer, setup-claude.sh, the CLI of install and update, the product's settings and manifest, and the scripts its hooks call. Whoever changes it calls the test installation (/caw-test-install).",
+      "paths": [
+        "install.sh",
+        "tests/test-install.sh",
+        "workspace/scripts/setup-claude.sh",
+        "workspace/scripts/aiwp.sh",
+        "workspace/rules/agents/settings.json",
+        "workspace/rules/manifest.json",
+        "workspace/.gitignore",
+        "workspace/scripts/guard-bash.sh",
+        "workspace/scripts/guard-bash.py",
+        "workspace/scripts/guard-subagent-model.sh",
+        "workspace/scripts/guard-subagent-model.py",
+        "workspace/scripts/guard-write.sh",
+        "workspace/scripts/ask-question-format.py",
+        "workspace/scripts/release-notice.sh",
+        "workspace/scripts/prompt-log.py",
+        "workspace/scripts/docker-network.py",
+        "workspace/scripts/session-title.py",
+        "workspace/scripts/run-cached.py"
+      ],
+      "proofs": [
+        {
+          "name": "test-install",
+          "command": ["bash", "tests/test-install.sh"],
+          "about": "A disposable workspace installed from the tree under change, its hooks and scripts exercised end to end."
+        }
+      ]
+    },
+    {
+      "name": "product-scripts",
+      "about": "The product's scripts, their tests, its containers and tools: the product gate with its suites selected by what changed (each suite runs when one of its inputs changed, scripts/check-workspace.sh suite_inputs), and its other checks.",
+      "paths": [
+        "workspace/scripts/",
+        "workspace/tools/",
+        "workspace/docker/",
+        "workspace/rules/agents/settings.json",
+        "workspace/.markdownlint-cli2.jsonc"
+      ],
+      "proofs": [
+        {
+          "name": "product-gate",
+          "command": ["bash", "tests/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
+          "about": "The product gate on workspace/ with the suites of what changed, then the company-terms scan."
+        }
+      ]
+    },
+    {
+      "name": "review-fixtures",
+      "about": "The review fixtures (one BLOCKER fixture per hard rule) and their judge, and what the review reads: the hard rules, the review rule and the reviewer agent. The fixtures themselves call the model and run only when the owner asks.",
+      "paths": [
+        "tests/review-fixtures.sh",
+        "tests/review-fixtures/",
+        "tests/test-review-fixtures.sh",
+        "workspace/rules/security.md",
+        "workspace/rules/review.md",
+        "workspace/rules/agents/reviewer.md",
+        ".claude/agents/reviewer.md",
+        ".claude/rules/security.md",
+        ".claude/rules/review.md"
+      ],
+      "proofs": [
+        {
+          "name": "review-fixtures-judge",
+          "command": ["bash", "tests/test-review-fixtures.sh"],
+          "about": "The judge of tests/review-fixtures.sh and the fixture set, with made-up reports."
+        }
+      ]
+    },
+    {
+      "name": "gate",
+      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Whoever changes it calls the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the merge's proof; compare the run with the baseline (defects.py compare).",
+      "paths": [
+        "tests/check.sh",
+        "tests/test-check.sh",
+        "tests/proofs.json",
+        "tests/proofs.py",
+        "tests/test-proofs.py",
+        "tests/lib/terms.sh",
+        "tests/proof-lab/"
+      ],
+      "proofs": [
+        {
+          "name": "proofs-unit",
+          "command": ["python3", "tests/test-proofs.py"],
+          "about": "The scenarios of tests/proofs.py on throwaway trees."
+        },
+        {
+          "name": "planted-defects",
+          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
+          "accepts": "prefix",
+          "refuses": ["--only", "--proof"],
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. More options may follow (--jobs 4), but not --only (a part of the defects) or another --proof."
+        },
+        {
+          "name": "check-modes",
+          "command": ["bash", "tests/test-check.sh"],
+          "about": "The scenarios of tests/check.sh --validations, --merge and --list in one throwaway tree whose product gate, lint, suites and proofs.py are stubs that log their calls."
+        }
+      ]
+    }
+  ],
+  "no_proof": {
+    "about": "Rules, skills, agents, documents and records: no suite proves them. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
+    "paths": [
+      "CLAUDE.md",
+      "README.md",
+      "CHANGELOG.md",
+      "LICENSE",
+      "docs/",
+      "i18n/",
+      "maintainers/",
+      ".claude/*.md",
+      ".claude/agents/*.md",
+      ".claude/rules/*.md",
+      ".claude/skills/**/*.md",
+      "workspace/*.md",
+      "workspace/docs/**/*.md",
+      "workspace/migrations/*.md",
+      "workspace/projects/README.md",
+      "workspace/rules/**/*.md",
+      "workspace/templates/*.md",
+      "workspace/VERSION",
+      "workspace/.gitattributes",
+      "workspace/assets/"
+    ]
+  }
+}

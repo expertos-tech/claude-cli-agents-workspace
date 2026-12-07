@@ -27,7 +27,9 @@ instructions (`CLAUDE.md` "Layout").
 
 - Scripts and hooks follow `.claude/rules/scripts.md`; a hook, the installer or `setup-claude.sh`: `/caw-test-install` is
   named in `OPEN` for the orchestrator. Never run the product's hooks or `setup-claude.sh` inside `workspace/`.
-- The proof of a stage is the suite of what changed (`bash workspace/scripts/tests/<suite>/...`, `bash tests/test-*.sh`)
-  and markdownlint on the changed Markdown; run what the brief names. `tests/check.sh` runs at `/caw-merge`.
+- The proof of a stage is the tests of what changed and the proofs of the areas it changed (`.claude/rules/process.md`
+  step 4; `bash tests/check.sh --list`), plus markdownlint on the changed Markdown; run what the brief names, each from
+  the root as `bash tests/caw-work.sh run <work> -- <proof>` so it is recorded. No other suite: never
+  `tests/check.sh` or a suite of an area the stage did not change.
 - Public repository: no company term, personal path or secret in what you write (`.claude/rules/security.md`).
 - Never commit, merge or push: the session does, in the clone.

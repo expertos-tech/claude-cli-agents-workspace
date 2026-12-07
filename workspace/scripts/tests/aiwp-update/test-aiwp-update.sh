@@ -491,6 +491,43 @@ test_rollback_pins_and_update_clears_the_pin() {
   absent "$WS/.aiwp/pin"
 }
 
+# maintenance-speed-part-1 BR-10, AC-12: update, rollback and repair empty .work/cache/python/, the bytecode the hooks
+# keep (scripts/run-cached.py); a .work/cache that is a link is left alone, and nothing is deleted through it.
+test_update_rollback_and_repair_empty_the_bytecode_cache() {
+  fixture
+  setup_ws || return
+  local cache="$WS/.work/cache/python" outside="$T/outside-cache"
+  plant() { mkdir -p "$cache/a/b" && echo x >"$cache/a/b/guard-bash.cpython-312.pyc"; }
+  plant
+  publish_v2
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  [ -d "$cache" ] && [ -z "$(find "$cache" -mindepth 1)" ]; check "update leaves the cache folder empty" $?
+  plant
+  run_aiwp_in "$WS" update --all
+  has "up to date: 0.2.0"
+  [ -z "$(find "$cache" -mindepth 1)" ]; check "an update with nothing to change empties it too" $?
+  plant
+  run_aiwp_in "$WS" rollback
+  rc_is 0
+  [ -z "$(find "$cache" -mindepth 1)" ]; check "rollback empties it" $?
+  plant
+  run_aiwp_in "$WS" repair
+  has "nothing to repair"
+  [ -z "$(find "$cache" -mindepth 1)" ]; check "repair empties it" $?
+  rm -rf "$WS/.work/cache"
+  mkdir -p "$outside/python"
+  echo keep >"$outside/python/kept.pyc"
+  ln -s "$outside" "$WS/.work/cache"
+  run_aiwp_in "$WS" repair
+  content_is "$outside/python/kept.pyc" keep
+  rm -f "$WS/.work/cache"
+  rm -rf "$WS/.work/cache"
+  run_aiwp_in "$WS" repair
+  rc_is 0
+  absent "$WS/.work/cache/python"
+}
+
 test_crash_mid_rollback_is_undone_by_the_next_run() {
   fixture
   setup_ws || return

@@ -1,0 +1,1228 @@
+#!/usr/bin/env bash
+# The flow lab (maintenance-speed part 1, BR-8, BR-9): one temporary git repository per work, where a request that
+# changes git, the flow or its rules proves it. A root on developer, a local bare remote with developer, qa and main,
+# and a work clone, running the flow scripts of the branch under change; return points kept by git's own commands; and
+# the rehearsal of the git flow, the chain once, each step checked and each refusal tested where it holds. It writes
+# only under .work/clones/<work>/agent-flow-lab/ of the main root, which close of tests/caw-work.sh removes with the
+# work. It never pushes anywhere but the lab's own bare remote, and never touches this repository's refs.
+# The point and step names are kebab-case; the stubs' text and the hook text are meant for the lab, not this script:
+# SC2016 does not apply.
+# shellcheck disable=SC2016
+set -uo pipefail
+
+usage() {
+  cat <<'USAGE'
+Usage: bash tests/flow-lab.sh <command> <work> [args] [--help]
+       bash tests/flow-lab.sh rehearse [options]      (inside a work clone: its own <work>)
+
+The flow lab of a work: .work/clones/<work>/agent-flow-lab/ of the main root (the root whose .work/clones/<work> holds
+the calling clone; run inside a work clone, <work> must be that clone's own work), one folder holding:
+  root/         the lab's root repository on developer, origin the bare remote below; its first commit is the working
+                tree of the branch under change (the tree of the folder this script is in: tracked and untracked
+                files, git-ignored ones aside), so the lab runs the flow scripts being changed. tests/check.sh,
+                tests/test-install.sh and every tests/test-*.sh there are stubs that record their call in
+                proof.log and pass (they fail while proof.fail exists): a plan of the proof stays cheap.
+  remote.git/   the local bare remote: developer, qa and main at that first commit, the product's v0.1.0 on it (the
+                maintenance has no vm tag yet: its first is vm0.2.0, as in this repository).
+  root/.work/clones/<day>-lab-change/claude-cli-agents-workspace
+                the work clone, opened by the lab root's own tests/caw-work.sh open feat/lab-change, its hooks set.
+  home/, terms.txt, proof.log, rehearse.log, bin/ (a docker stub, only when Docker is not reachable at open).
+Every command runs in a sandbox: HOME is home/, no global or system git config, the git facades of a session left out
+of PATH (the lab root's own tests/facade first for what the session would run), CLAUDECODE=1 with the session
+flow-lab, the invented terms list terms.txt, AIWP_GH=false.
+
+Commands:
+  open <work>
+        Opens the lab (above), then marks the point "opened". Refused when the lab exists: rehearse reuses it,
+        close removes it.
+  mark <work> <point>
+        A return point, by git's own commands, all kept in the lab root's repository under refs/flow-lab/<point>/:
+        every ref of the root (root/...), of the remote (remote/...: fetched) and of each clone under the root's
+        .work/clones/ (c<n>/...: fetched, with its HEAD, so a clone deleted later comes back), and one commit,
+        refs/flow-lab/<point>/state, whose tree holds the manifest (the HEAD of each repository, the clones and the
+        work folders), the git config of each repository (the caw.* keys the flow writes among them), the hooks and
+        info/ of each clone, and the git-ignored state the flow reads: .history/ (the owner's orders, the check
+        ledger of a proof) of the root and of each clone, the root's .work/merges/ (the flow's lock and log) and a
+        clone's .work-branch-hash. No folder is copied. Marking a point again replaces it.
+  back <work> <point>
+        Restores the point: every ref of the three repositories (and of each clone) as marked, refs made after it
+        deleted; HEAD, config, hooks and the state above as marked; each work tree reset (git reset --hard) and
+        cleaned (git clean -ffdx; the root keeps .work/); a clone or work folder made after the mark removed, a
+        clone deleted since recreated (git init, then fetched from the root). Then it checks the refs against the
+        point and that every work tree is clean, and lays the code over (below). Prints one line per repository.
+  rehearse [<work>] [--from <step>] [--allow-suites] [--verbose]
+        The chain of the git flow once, in order, in the lab (opened when missing; an existing lab goes back to
+        "opened" first, or to <step> with --from, and runs from there in the same repository). With no <work>, the
+        work of the clone it runs in (.work/clones/<work>/<repo>: the proof of tests/proofs.json, run from the clone);
+        outside a work clone, a usage error. A point is marked before each step (its name) and before each
+        publication (<step>-publish). The steps:
+          candidate   refusals: promote main with no candidate in qa, promote qa with qa equal to developer; a change
+                      of the product and the maintenance (workspace/, tests/, both changelogs) merged into developer;
+                      refusal: something pending at the root; promote qa --open (v0.2.0-rc.1, vm0.2.0-rc.1, the
+                      changelogs released as them); the version commit; refusals: no order, a sha the proof did not
+                      judge, no recorded pass of the plan, a failing proof records nothing; the plan proved through
+                      tests/caw-work.sh run; the publication (one push, both tags annotated on it, the closing
+                      check); back to candidate-publish (the refs of the root, the remote and each clone, the caw.*
+                      config, .history/ with the orders and the check ledger, .work/merges/ and .work-branch-hash as
+                      marked), the same publication again (the same commit and tags); refusal: the same publication
+                      again (the order spent).
+          second      a second change; the second candidate (v0.2.0-rc.2, vm0.2.0-rc.2, renamed in place); refusal: a
+                      company term in what leaves; the publication.
+          production  later work on developer with no changelog entry; refusals: promote qa with nothing to release,
+                      promote main while its clone is open; promote main (v0.2.0, vm0.2.0, workspace/VERSION); refusal:
+                      no recorded pass; the publication (the document proof among it); the cycle close down to
+                      developer (a way-down clone, its merge, its publication).
+          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (the candidates
+                      v0.2.1-rc.1, vm0.2.1-rc.1: a patch of each series; the plan of its proof: the check of a
+                      merge); refusals: tags other than those printed, no order, no recorded pass of its plan; the
+                      plan proved through tests/caw-work.sh run; the publication; its way down.
+          fix-main    a fix of main: bugfix --version (the patches v0.2.2, vm0.2.2: 0.2.1 is a candidate of qa
+                      already); its proof as above; the publication; its ways down
+                      main -> qa -> developer (a changelog conflict adapted as the session would: a union of both
+                      sides; refused with no recorded pass of the plan of the adaptation, its validations, then
+                      proved through tests/caw-work.sh run and published; a clean merge published with no proof).
+        Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
+        --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
+        the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
+        maintenance-speed part 1) it also checks that the plan of each promotion, fix and adapted way down names no
+        suite and no test installation, that no way down names one, and that no stub of a suite or of the test
+        installation is called in any step (proof.log).
+        A failing check prints the step, the command, its exit code and its output, and exits 1: fix the script, then
+        rehearse --from <step> goes back to that point and runs again from there, with the fixed code.
+        --allow-suites      leaves those checks out (the heavy commands are still reported); --expect-no-suites,
+                            their switch before they were the default, is still accepted.
+        --verbose           every check, not only the steps.
+  status <work>
+        The points marked, then one line per repository: the root, the remote, the work clone, and any other clone.
+  flow <work> -- <args of tests/caw-work.sh>
+        Runs the lab root's tests/caw-work.sh with those arguments, from the lab root, in the sandbox, as the session
+        would (for a step by hand: publishing again after back).
+  order <work> promote|bugfix qa|main
+        Records the owner's order in the lab root, as tests/caw-order.py would for /caw-promote or /caw-bugfix.
+  close <work>
+        Removes the lab (read-only files included). Nothing to remove: says so.
+
+The code laid over: before rehearse runs (and at the end of back), each script of tests/ and workspace/scripts/ (*.sh,
+*.py, *.json, the facades) of the branch under change that differs from the lab root's copy is copied over it, marked
+skip-worktree (git update-index) or, when new, excluded in the root's .git/info/exclude: the lab runs the fixed code
+with nothing left uncommitted at its root. Prints "code: N file(s) ..." when there is any.
+
+Exit codes: 0 ok; 1 a failed check, a refusal of this script, a step that failed; 2 usage error.
+
+Examples:
+  bash tests/flow-lab.sh rehearse 2026-12-06-request-speed
+  bash tests/flow-lab.sh rehearse 2026-12-06-request-speed --from production
+  bash tests/flow-lab.sh rehearse                                     # inside the work clone of that work
+  bash tests/flow-lab.sh mark 2026-12-06-request-speed before-publish
+  bash tests/flow-lab.sh back 2026-12-06-request-speed candidate-publish
+  bash tests/flow-lab.sh flow 2026-12-06-request-speed -- promote qa 2026-12-07-promote-qa <sha>
+  bash tests/flow-lab.sh status 2026-12-06-request-speed
+  bash tests/flow-lab.sh close 2026-12-06-request-speed
+USAGE
+}
+
+die() {
+  local code="$1"
+  shift
+  echo "error: $*" >&2
+  exit "$code"
+}
+
+STEPS=(candidate second production fix-qa fix-main)
+WORK_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
+POINT_RE='^[a-z0-9][a-z0-9-]{0,62}$'
+CLONE=claude-cli-agents-workspace
+LAB_BRANCH=feat/lab-change
+TERM_WORD="flowlab""corp"
+
+# The tree of the branch under change: the repository this script is in.
+SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# The main root: the root whose .work/clones/<work>/ holds SELF, else SELF itself.
+MAIN="$SELF"
+OWN_WORK=""
+self_work="$(dirname "$SELF")"
+if [ "$(basename "$(dirname "$self_work")")" = clones ] && [ "$(basename "$(dirname "$(dirname "$self_work")")")" = .work ]; then
+  MAIN="$(dirname "$(dirname "$(dirname "$self_work")")")"
+  OWN_WORK="$(basename "$self_work")"
+fi
+unset self_work
+
+# The git facades of a session leave PATH: the lab puts its own root's facade first where the session would have it.
+kept=""
+IFS=: read -r -a path_entries <<<"${PATH:-}"
+for entry in ${path_entries[@]+"${path_entries[@]}"}; do
+  case "${entry%/}" in */tests/facade | */scripts/facade) continue ;; esac
+  kept="$kept:$entry"
+done
+PATH="${kept#:}"
+export PATH
+unset kept path_entries entry
+REAL_HOME="${HOME:-}"
+
+LAB=""
+LR=""
+RM=""
+VERBOSE=0
+EXPECT=1
+STEP=""
+OUT=""
+RC=0
+LASTCMD=""
+CHECKS=0
+HEAVY=()
+SYNC_IN_BACK=1
+PUBLISHED=""
+TODAY="$(date +%Y-%m-%d)"
+
+# The sandbox of every command of the lab (see usage).
+lab_env() {
+  export HOME="$LAB/home"
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0
+  export GIT_AUTHOR_NAME=flow-lab GIT_AUTHOR_EMAIL=flow-lab@example.com
+  export GIT_COMMITTER_NAME=flow-lab GIT_COMMITTER_EMAIL=flow-lab@example.com
+  unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES GIT_CEILING_DIRECTORIES
+  unset CLAUDE_ENV_FILE GIT_SSH_COMMAND
+  export CLAUDECODE=1 CLAUDE_CODE_SESSION_ID=flow-lab
+  export AIWP_TERMS_FILE="$LAB/terms.txt" AIWP_WORKSPACE="$LAB/home/no-workspace" AIWP_GH=false
+  export DOCKER_CONFIG="${DOCKER_CONFIG:-$REAL_HOME/.docker}"
+  if [ -x "$LAB/bin/docker" ]; then
+    case ":$PATH:" in *":$LAB/bin:"*) ;; *) PATH="$LAB/bin:$PATH" ;; esac
+    export PATH
+  fi
+}
+
+# Validates <work> and sets LAB, LR, RM.
+resolve() {
+  local work="$1"
+  [[ "$work" =~ $WORK_RE ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
+  if [ -n "$OWN_WORK" ] && [ "$work" != "$OWN_WORK" ]; then
+    die 2 "this clone is of the work $OWN_WORK: its lab is bash tests/flow-lab.sh <command> $OWN_WORK"
+  fi
+  [ -d "$MAIN/.work/clones/$work" ] || die 1 "no work .work/clones/$work at $MAIN: open the work first (bash tests/caw-work.sh open)"
+  LAB="$MAIN/.work/clones/$work/agent-flow-lab"
+  LR="$LAB/root"
+  RM="$LAB/remote.git"
+}
+
+need_lab() {
+  [ -d "$LR/.git" ] && [ -d "$RM" ] || die 1 "no lab at ${LAB#"$MAIN"/}: bash tests/flow-lab.sh open <work> (rehearse opens it too)"
+  lab_env
+}
+
+log() { [ -z "$LAB" ] || [ ! -d "$LAB" ] || printf '%s\n' "$*" >>"$LAB/rehearse.log"; }
+
+# --- Running commands as the session would --------------------------------------------------------------------------
+
+# The lab root's tests/caw-work.sh, from the lab root, its facade first on PATH. Output in OUT, exit code in RC.
+cw() {
+  LASTCMD="bash tests/caw-work.sh $*"
+  OUT="$(cd "$LR" && PATH="$LR/tests/facade:$PATH" bash "$LR/tests/caw-work.sh" "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+
+# git in a folder of the lab as the session runs it: the lab facade first on PATH. Output in OUT, exit code in RC.
+sg() {
+  local dir="$1"
+  shift
+  LASTCMD="git -C ${dir#"$LAB"/} $*"
+  OUT="$(cd "$dir" && PATH="$LR/tests/facade:$PATH" git "$@" 2>&1)"
+  RC=$?
+  log "\$ $LASTCMD  [exit $RC]" "$OUT"
+}
+
+# The owner's order, as tests/caw-order.py records it: <kind> <target>.
+write_order() {
+  mkdir -p "$LR/.history/merge-orders/$1"
+  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$LR/.history/merge-orders/$1/flow-lab"
+}
+
+remote_sha() { git -C "$RM" rev-parse -q --verify "$1^{commit}" 2>/dev/null || echo none; }
+proof_count() { if [ -f "$LAB/proof.log" ]; then wc -l <"$LAB/proof.log" | tr -d ' '; else echo 0; fi; }
+work_clone() {
+  local c
+  for c in "$LR"/.work/clones/*-lab-change/"$CLONE"; do
+    [ -d "$c/.git" ] && { echo "$c"; return 0; }
+  done
+  return 1
+}
+
+# --- Checks -----------------------------------------------------------------------------------------------------------
+
+fail() {
+  local indented
+  indented="$(printf '%s\n' "$OUT" | sed 's/^/    /')"
+  {
+    echo "FAIL step ${STEP:-?}: $1"
+    echo "  command: $LASTCMD (exit $RC)"
+    echo "  output:"
+    printf '%s\n' "$indented"
+    if [ -n "$STEP" ]; then
+      echo "  fix the script, then: bash tests/flow-lab.sh rehearse $WORK --from $STEP"
+    fi
+  } >&2
+  log "FAIL step ${STEP:-?}: $1"
+  exit 1
+}
+ok() {
+  CHECKS=$((CHECKS + 1))
+  [ "$VERBOSE" -eq 0 ] || echo "  ok: $1"
+  log "ok: $1"
+}
+check() { if [ "$2" -eq 0 ]; then ok "$1"; else fail "$1"; fi; }
+rc_is() { if [ "$RC" -eq "$1" ]; then ok "$2 (exit $1)"; else fail "$2: exit $1 expected"; fi; }
+rc_not() { if [ "$RC" -ne "$1" ]; then ok "$2 (exit $RC)"; else fail "$2: an exit other than $1 expected"; fi; }
+has() { case "$OUT" in *"$1"*) ok "says [$1]" ;; *) fail "the output lacks [$1]" ;; esac; }
+hasnt() { case "$OUT" in *"$1"*) fail "the output holds [$1]" ;; *) ok "does not say [$1]" ;; esac; }
+eq() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1: expected [$2], got [$3]"; fi; }
+absent() { if [ ! -e "$1" ]; then ok "nothing left: ${1#"$LAB"/}"; else fail "left behind: ${1#"$LAB"/}"; fi; }
+
+# 0 when a command runs a suite or a test installation: tests/test-install.sh; tests/check.sh but its validations
+# (--validations), the check of the recorded proofs of a merge (--merge: a suite there only when a proof of an area
+# the difference touches is missing, which the lab's stubs never are), --list and --part product --floor (the gate's
+# checks alone); any tests/test-*.sh, a scripts/tests/ suite or check-workspace.sh.
+is_suite() {
+  local c=" $1 "
+  case "$c" in
+    *tests/test-install.sh*) return 0 ;;
+    *tests/check.sh*)
+      case "$c" in *" --validations "* | *" --merge "* | *" --list "*) return 1 ;; esac
+      case "$c" in *" --part product "*) case "$c" in *" --floor "*) return 1 ;; esac ;; esac
+      return 0
+      ;;
+    *tests/test-* | *scripts/tests/* | *check-workspace.sh*) return 0 ;;
+  esac
+  return 1
+}
+
+# The calls of a stub of the lab (proof.log) that ran a suite or a test installation (is_suite), counted.
+suite_calls() {
+  local n=0 when name args
+  if [ -f "$LAB/proof.log" ]; then
+    while IFS=$'\t' read -r when name args; do
+      [ -n "$when" ] || continue
+      if is_suite "$name $args"; then n=$((n + 1)); fi
+    done <"$LAB/proof.log"
+  fi
+  echo "$n"
+}
+
+# The heavy commands a text names (a plan, a way down's next line), one per line.
+named_heavy() {
+  printf '%s\n' "$1" |
+    grep -oE 'bash (tests/check\.sh|tests/test-[A-Za-z0-9_-]+\.sh|workspace/scripts/check-workspace\.sh|workspace/scripts/tests/[A-Za-z0-9/_.-]+\.sh)[^);"]*' |
+    sed 's/[ .,]*$//' |
+    while IFS= read -r c; do if is_suite "$c"; then printf '%s\n' "$c"; fi; done
+}
+
+# --- Points ---------------------------------------------------------------------------------------------------------
+
+# The clones under the lab root, one path per line (relative to the root).
+lab_clones() {
+  local c
+  for c in "$LR"/.work/clones/*/*; do
+    [ -d "$c/.git" ] || continue
+    printf '%s\n' "${c#"$LR"/}"
+  done
+}
+head_of() { git -C "$1" symbolic-ref -q HEAD 2>/dev/null || echo detached; }
+
+# Adds the files of a folder to an --index-info list under <prefix>, their blobs written in the root.
+add_dir() { # src prefix out
+  local src="$1" prefix="$2" out="$3" list
+  [ -d "$src" ] || return 0
+  list="$(mktemp)"
+  (cd "$src" && find . -type f) | sed 's#^\./##' | LC_ALL=C sort >"$list"
+  if [ -s "$list" ]; then
+    awk -v p="$src/" '{ print p $0 }' "$list" | git -C "$LR" hash-object -w --no-filters --stdin-paths >"$list.sha" ||
+      { rm -f "$list" "$list.sha"; return 1; }
+    paste "$list" "$list.sha" | while IFS=$'\t' read -r rel sha; do
+      if [ -x "$src/$rel" ]; then printf '100755 %s\t%s/%s\n' "$sha" "$prefix" "$rel"; else printf '100644 %s\t%s/%s\n' "$sha" "$prefix" "$rel"; fi
+    done >>"$out"
+  fi
+  rm -f "$list" "$list.sha"
+}
+add_file() { # file path out
+  local sha
+  [ -f "$1" ] || return 0
+  sha="$(git -C "$LR" hash-object -w --no-filters "$1")" || return 1
+  printf '100644 %s\t%s\n' "$sha" "$2" >>"$3"
+}
+
+# Prints "update <dst><name> <sha>" lines for every ref of a repository but refs/flow-lab/.
+ref_updates() { # repo dst-prefix
+  git -C "$1" for-each-ref --format='%(objectname) %(refname)' refs/ |
+    awk -v p="$2" '$2 !~ /^refs\/flow-lab\// { sub(/^refs\//, "", $2); print "update " p $2 " " $1 }'
+}
+
+cmd_mark() {
+  local p="$1" P="refs/flow-lab/$1" lines idx manifest n=0 c tree commit w
+  [[ "$p" =~ $POINT_RE ]] || die 2 "<point> must be kebab-case: $p"
+  git -C "$LR" for-each-ref --format='delete %(refname)' "$P/" | git -C "$LR" update-ref --stdin || die 1 "could not drop the old $p"
+  lines="$(mktemp)"
+  manifest="$(mktemp)"
+  idx="$(mktemp -u)"
+  printf 'point\t%s\t%s\n' "$p" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >"$manifest"
+  # The root: its refs in its own repository, its HEAD, config and state.
+  { ref_updates "$LR" "$P/root/"; printf 'update %s/head/root %s\n' "$P" "$(git -C "$LR" rev-parse HEAD)"; } |
+    git -C "$LR" update-ref --stdin || die 1 "could not keep the refs of the root"
+  printf 'root\t%s\n' "$(head_of "$LR")" >>"$manifest"
+  { add_file "$LR/.git/config" root/config "$lines" && add_dir "$LR/.history" root/history "$lines" &&
+    add_dir "$LR/.work/merges" root/merges "$lines"; } || die 1 "could not keep the state of the root"
+  # The remote: fetched into the root.
+  git -C "$LR" fetch -q --no-tags --no-write-fetch-head "$RM" "+refs/*:$P/remote/*" || die 1 "could not keep the refs of the remote"
+  printf 'remote\t%s\n' "$(head_of "$RM")" >>"$manifest"
+  add_file "$RM/config" remote/config "$lines" || die 1 "could not keep the config of the remote"
+  # Each clone: fetched into the root with its HEAD.
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    n=$((n + 1))
+    git -C "$LR" fetch -q --no-tags --no-write-fetch-head "$LR/$c" "+refs/*:$P/c$n/*" "+HEAD:$P/head/c$n" ||
+      die 1 "could not keep the refs of $c"
+    printf 'clone\t%s\t%s\t%s\n' "$n" "$c" "$(head_of "$LR/$c")" >>"$manifest"
+    { add_file "$LR/$c/.git/config" "c$n/config" "$lines" && add_dir "$LR/$c/.git/hooks" "c$n/hooks" "$lines" &&
+      add_dir "$LR/$c/.git/info" "c$n/info" "$lines" && add_dir "$LR/$c/.history" "c$n/history" "$lines" &&
+      add_file "$LR/$c/.work-branch-hash" "c$n/files/.work-branch-hash" "$lines"; } || die 1 "could not keep the state of $c"
+  done < <(lab_clones)
+  for w in "$LR"/.work/clones/*/; do
+    [ -d "$w" ] || continue
+    w="${w%/}"
+    printf 'work\t%s\n' "${w##*/}" >>"$manifest"
+  done
+  add_file "$manifest" manifest "$lines" || die 1 "could not keep the manifest"
+  GIT_INDEX_FILE="$idx" git -C "$LR" update-index --add --index-info <"$lines" || die 1 "could not build the state of $p"
+  tree="$(GIT_INDEX_FILE="$idx" git -C "$LR" write-tree)" || die 1 "could not build the state of $p"
+  commit="$(git -C "$LR" commit-tree "$tree" -m "flow-lab point $p")" || die 1 "could not build the state of $p"
+  git -C "$LR" update-ref "$P/state" "$commit" || die 1 "could not keep the state of $p"
+  rm -f "$lines" "$manifest" "$idx"
+  log "mark $p: root, remote, $n clone(s)"
+  [ -n "$STEP" ] || echo "marked: $p (root, remote, $n clone(s))"
+}
+
+# Restores a folder of the state tree <state>:<path> into <dest> (emptied first).
+restore_dir() { # state path dest
+  rm -rf "${3:?}"
+  git -C "$LR" cat-file -e "$1:$2" 2>/dev/null || return 0
+  mkdir -p "$3" && git -C "$LR" archive --format=tar "$1:$2" | tar -xf - -C "$3"
+}
+restore_file() { # state path dest
+  git -C "$LR" cat-file -e "$1:$2" 2>/dev/null || { rm -f "$3"; return 0; }
+  git -C "$LR" show "$1:$2" >"$3.flow-lab" && mv "$3.flow-lab" "$3"
+}
+set_head() { # repo symbolic|detached ref-of-the-sha
+  if [ "$2" = detached ]; then
+    git -C "$1" update-ref --no-deref HEAD "$3"
+  else
+    git -C "$1" symbolic-ref HEAD "$2"
+  fi
+}
+remove_tree() { chmod -R u+rwX "$1" 2>/dev/null; rm -rf "${1:?}"; }
+
+# The refs of a repository as "<sha> <ref>" lines, sorted, refs/flow-lab/ aside.
+refs_of() { git -C "$1" for-each-ref --format='%(objectname) %(refname)' refs/ | grep -v ' refs/flow-lab/' | LC_ALL=C sort; }
+# The refs a point keeps for <key> (root, remote, c<n>), as refs_of prints them.
+refs_kept() { git -C "$LR" for-each-ref --format='%(objectname) %(refname)' "refs/flow-lab/$1/$2/" | sed "s# refs/flow-lab/$1/$2/# refs/#" | LC_ALL=C sort; }
+
+# The code of the branch under change laid over the lab root (see usage): each script whose content differs from the
+# one the lab root's index holds (or that it lacks) is copied over, then marked skip-worktree, or excluded when new.
+# Idempotent: run again, it lays the same files and marks them again.
+sync_code() {
+  local list f sha tracked n=0 rel="" ex="$LR/.git/info/exclude"
+  drop_exclude_block
+  list="$(mktemp)"
+  git -C "$SELF" ls-files -z -co --exclude-standard -- tests workspace/scripts | tr '\0' '\n' | while IFS= read -r f; do
+    case "$f" in
+      tests/check.sh | tests/test-install.sh | tests/test-*.sh) continue ;;
+      *.sh | *.py | *.json | tests/facade/* | workspace/scripts/facade/*) ;;
+      *) continue ;;
+    esac
+    [ ! -f "$SELF/$f" ] || printf '%s\n' "$f"
+  done >"$list"
+  awk -v p="$SELF/" '{ print p $0 }' "$list" | git -C "$LR" hash-object --no-filters --stdin-paths >"$list.sha" ||
+    die 1 "could not read the scripts of $SELF"
+  paste "$list.sha" "$list" >"$list.self"
+  git -C "$LR" ls-files -s | awk '{ split($0, a, "\t"); split(a[1], b, " "); print b[2] "\t" a[2] }' >"$list.lab"
+  : >"$list.new"
+  while IFS=$'\t' read -r f tracked; do
+    if ! [ -f "$LR/$f" ] || ! cmp -s "$SELF/$f" "$LR/$f"; then
+      { mkdir -p "$(dirname "$LR/$f")" && cp -p "$SELF/$f" "$LR/$f"; } || die 1 "could not lay $f over the lab"
+    fi
+    if [ "$tracked" = 1 ]; then git -C "$LR" update-index --skip-worktree -- "$f"; else printf '/%s\n' "$f" >>"$list.new"; fi
+    n=$((n + 1))
+    rel="$f"
+  done < <(awk -F '\t' 'NR == FNR { lab[$2] = $1; next } !($2 in lab) { print $2 "\t0"; next } lab[$2] != $1 { print $2 "\t1" }' \
+    "$list.lab" "$list.self")
+  if [ -s "$list.new" ]; then
+    { echo "# flow-lab overlay start"; cat "$list.new"; echo "# flow-lab overlay end"; } >>"$ex"
+  fi
+  rm -f "$list" "$list.sha" "$list.self" "$list.lab" "$list.new"
+  sha="$(git -C "$SELF" rev-parse --short=12 HEAD 2>/dev/null || echo none)"
+  [ "$n" -eq 0 ] || echo "code: $n script(s) of the branch under change ($sha and its working tree) laid over the lab: $rel among them"
+}
+drop_exclude_block() {
+  local ex="$LR/.git/info/exclude"
+  if [ -f "$ex" ] && grep -q '^# flow-lab overlay start$' "$ex"; then
+    awk '/^# flow-lab overlay start$/ { skip = 1; next } /^# flow-lab overlay end$/ { skip = 0; next } !skip' "$ex" >"$ex.flow-lab" && mv "$ex.flow-lab" "$ex"
+  fi
+}
+# Drops the overlay: its skip-worktree marks and its block of the root's .git/info/exclude.
+strip_exclude() {
+  git -C "$LR" ls-files -v | awk '/^S / { print substr($0, 3) }' | git -C "$LR" update-index --no-skip-worktree --stdin 2>/dev/null
+  drop_exclude_block
+}
+
+cmd_back() {
+  local p="$1" P="refs/flow-lab/$1" state manifest c n path head w keep bad=0 batch nclones=0
+  [[ "$p" =~ $POINT_RE ]] || die 2 "<point> must be kebab-case: $p"
+  state="$(git -C "$LR" rev-parse -q --verify "$P/state")" || die 1 "no point $p in the lab (bash tests/flow-lab.sh status <work> lists them)"
+  manifest="$(git -C "$LR" show "$state:manifest")" || die 1 "the point $p has no manifest"
+  # The root.
+  strip_exclude
+  batch="$(mktemp)"
+  { refs_kept "$p" root | awk '{ print "update " $2 " " $1 }'
+    LC_ALL=C join -v1 -1 2 -2 2 <(refs_of "$LR" | LC_ALL=C sort -k2) <(refs_kept "$p" root | LC_ALL=C sort -k2) | awk '{ print "delete " $1 }'
+  } >"$batch"
+  git -C "$LR" update-ref --stdin <"$batch" || die 1 "could not restore the refs of the root"
+  rm -f "$batch"
+  head="$(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "root" { print $2 }')"
+  set_head "$LR" "$head" "$P/head/root" || die 1 "could not restore HEAD of the root"
+  restore_file "$state" root/config "$LR/.git/config" || die 1 "could not restore the config of the root"
+  { git -C "$LR" reset -q --hard && git -C "$LR" clean -ffdxq -e /.work/; } || die 1 "could not reset the root"
+  { restore_dir "$state" root/history "$LR/.history" && restore_dir "$state" root/merges "$LR/.work/merges"; } ||
+    die 1 "could not restore the state of the root"
+  # The remote.
+  git -C "$RM" fetch -q --no-tags --no-write-fetch-head --prune --update-head-ok "$LR" "+$P/remote/*:refs/*" ||
+    die 1 "could not restore the refs of the remote"
+  head="$(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "remote" { print $2 }')"
+  [ "$head" = detached ] || git -C "$RM" symbolic-ref HEAD "$head"
+  restore_file "$state" remote/config "$RM/config" || die 1 "could not restore the config of the remote"
+  # The clones and work folders made after the point leave; the others are restored, recreated when gone.
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    printf '%s\n' "$manifest" | awk -F '\t' -v c="$c" '$1 == "clone" && $3 == c { found = 1 } END { exit !found }' ||
+      remove_tree "$LR/$c"
+  done < <(lab_clones)
+  for w in "$LR"/.work/clones/*/; do
+    [ -d "$w" ] || continue
+    w="${w%/}"
+    keep="${w##*/}"
+    printf '%s\n' "$manifest" | awk -F '\t' -v w="$keep" '$1 == "work" && $2 == w { found = 1 } END { exit !found }' ||
+      remove_tree "$w"
+  done
+  while IFS=$'\t' read -r _ n path head; do
+    nclones=$((nclones + 1))
+    c="$LR/$path"
+    if [ ! -d "$c/.git" ]; then
+      remove_tree "$c"
+      { mkdir -p "$c" && git init -q "$c"; } || die 1 "could not recreate $path"
+    fi
+    git -C "$c" fetch -q --no-tags --no-write-fetch-head --prune --update-head-ok "$LR" "+$P/c$n/*:refs/*" \
+      "+$P/head/c$n:refs/flow-lab-head" || die 1 "could not restore the refs of $path"
+    set_head "$c" "$head" refs/flow-lab-head || die 1 "could not restore HEAD of $path"
+    git -C "$c" update-ref -d refs/flow-lab-head
+    { restore_file "$state" "c$n/config" "$c/.git/config" && restore_dir "$state" "c$n/hooks" "$c/.git/hooks" &&
+      restore_dir "$state" "c$n/info" "$c/.git/info"; } || die 1 "could not restore the git state of $path"
+    { git -C "$c" reset -q --hard && git -C "$c" clean -ffdxq; } || die 1 "could not reset $path"
+    { restore_dir "$state" "c$n/history" "$c/.history" &&
+      restore_file "$state" "c$n/files/.work-branch-hash" "$c/.work-branch-hash"; } || die 1 "could not restore the state of $path"
+  done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "clone"')
+  # The check: the refs of the point, clean work trees.
+  [ "$(refs_of "$LR")" = "$(refs_kept "$p" root)" ] || { echo "back: the refs of the root differ from $p" >&2; bad=1; }
+  [ "$(refs_of "$RM")" = "$(refs_kept "$p" remote)" ] || { echo "back: the refs of the remote differ from $p" >&2; bad=1; }
+  [ -z "$(git -C "$LR" status --porcelain)" ] || { echo "back: the root is not clean" >&2; bad=1; }
+  while IFS=$'\t' read -r _ n path _; do
+    [ "$(refs_of "$LR/$path")" = "$(refs_kept "$p" "c$n")" ] || { echo "back: the refs of $path differ from $p" >&2; bad=1; }
+    [ -z "$(git -C "$LR/$path" status --porcelain)" ] || { echo "back: $path is not clean" >&2; bad=1; }
+  done < <(printf '%s\n' "$manifest" | awk -F '\t' '$1 == "clone"')
+  [ "$bad" -eq 0 ] || die 1 "back to $p left the lab unlike the point (above)"
+  log "back $p: root, remote, $nclones clone(s)"
+  echo "back: $p: the root, the remote and $nclones clone(s) hold the refs of the point, work trees clean"
+  [ "$SYNC_IN_BACK" -eq 0 ] || sync_code
+}
+
+# --- open, close, status ---------------------------------------------------------------------------------------------
+
+cmd_open() {
+  local list f sha branch name
+  [ ! -e "$LAB" ] || die 1 "the lab is open already: ${LAB#"$MAIN"/} (rehearse reuses it; close removes it)"
+  mkdir -p "$LAB/home" "$LR" || die 1 "could not make ${LAB#"$MAIN"/}"
+  lab_env
+  printf '# the invented company terms of the flow lab\n%s\n' "$TERM_WORD" >"$LAB/terms.txt"
+  : >"$LAB/proof.log"
+  : >"$LAB/rehearse.log"
+  # The tree of the branch under change: tracked and untracked files, git-ignored ones aside.
+  list="$(mktemp)"
+  git -C "$SELF" ls-files -z -co --exclude-standard | while IFS= read -r -d '' f; do
+    if [ -e "$SELF/$f" ] || [ -L "$SELF/$f" ]; then printf '%s\0' "$f"; fi
+  done >"$list"
+  (cd "$SELF" && tar --null -T "$list" -cf -) | tar -xf - -C "$LR" || { rm -f "$list"; die 1 "could not copy the tree of $SELF"; }
+  rm -f "$list"
+  for f in "$LR"/tests/check.sh "$LR"/tests/test-install.sh "$LR"/tests/test-*.sh; do
+    [ -f "$f" ] || continue
+    name="${f#"$LR"/}"
+    cat >"$f" <<STUB
+#!/usr/bin/env bash
+# The flow lab stand-in of $name (tests/flow-lab.sh): it records its call and passes, failing only while
+# proof.fail exists, so a plan of the proof stays cheap.
+printf '%s\t%s\t%s\n' "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$name' "\$*" >>'$LAB/proof.log'
+[ ! -e '$LAB/proof.fail' ]
+STUB
+    chmod 755 "$f"
+  done
+  sha="$(git -C "$SELF" rev-parse --short=12 HEAD 2>/dev/null || echo none)"
+  branch="$(git -C "$SELF" rev-parse --abbrev-ref HEAD 2>/dev/null || echo none)"
+  if ! { git init -q -b developer "$LR" && git -C "$LR" add -A -f &&
+    git -C "$LR" commit -q -m "chore: the flow lab, the tree of $branch at $sha"; }; then
+    die 1 "could not make the first commit of the lab"
+  fi
+  git -C "$LR" tag -a v0.1.0 -m v0.1.0 || die 1 "could not tag v0.1.0"
+  if ! { git init -q --bare -b developer "$RM" && git -C "$LR" remote add origin "$RM" &&
+    git -C "$LR" push -q origin developer:developer developer:qa developer:main v0.1.0 &&
+    git -C "$LR" fetch -q origin && git -C "$LR" branch -q -u origin/developer developer; }; then
+    die 1 "could not make the remote of the lab"
+  fi
+  if ! docker version >/dev/null 2>&1; then
+    mkdir -p "$LAB/bin"
+    printf '#!/usr/bin/env bash\n# The flow lab stand-in of docker: Docker was not reachable when the lab opened.\ncase "${1:-}" in version) echo 0.0.0-flow-lab ;; esac\nexit 0\n' >"$LAB/bin/docker"
+    chmod 755 "$LAB/bin/docker"
+    lab_env
+    echo "attention: Docker is not reachable: the document standard of the production runs against a stub that passes"
+  fi
+  cw open "$LAB_BRANCH"
+  [ "$RC" -eq 0 ] || { echo "$OUT" >&2; die 1 "the work clone of the lab could not be opened (above)"; }
+  cmd_mark opened >/dev/null
+  echo "lab: ${LAB#"$MAIN"/} (the tree of $branch at $sha)"
+  echo "root: developer at $(git -C "$LR" rev-parse --short=12 HEAD); remote: developer, qa, main, v0.1.0; clone: $(work_clone | sed "s#^$LR/##")"
+}
+
+cmd_close() {
+  if [ ! -e "$LAB" ]; then
+    echo "nothing to close: no lab at ${LAB#"$MAIN"/}"
+    return 0
+  fi
+  remove_tree "$LAB"
+  [ ! -e "$LAB" ] || die 1 "could not remove ${LAB#"$MAIN"/}"
+  echo "closed: ${LAB#"$MAIN"/}"
+}
+
+cmd_status() {
+  local p c ahead dirty
+  echo "lab: ${LAB#"$MAIN"/}"
+  for p in $(git -C "$LR" for-each-ref --sort=committerdate --format='%(refname)' 'refs/flow-lab/*/state' | sed -e 's#^refs/flow-lab/##' -e 's#/state$##'); do
+    echo "point: $p ($(git -C "$LR" show "refs/flow-lab/$p/state:manifest" | awk -F '\t' '$1 == "point" { print $3 }'))"
+  done
+  dirty="$(git -C "$LR" status --porcelain | wc -l | tr -d ' ')"
+  echo "root: $(git -C "$LR" rev-parse --abbrev-ref HEAD) $(git -C "$LR" rev-parse --short=12 HEAD) uncommitted=$dirty"
+  echo "remote: developer $(remote_sha developer | cut -c1-12) qa $(remote_sha qa | cut -c1-12) main $(remote_sha main | cut -c1-12) tags=$(git -C "$RM" tag --sort=-creatordate | head -n 4 | tr '\n' ',' | sed 's/,$//')"
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    dirty="$(git -C "$LR/$c" status --porcelain | wc -l | tr -d ' ')"
+    ahead="$(git -C "$LR/$c" config --get caw.branch || echo '?')"
+    echo "clone: $c $ahead HEAD $(git -C "$LR/$c" rev-parse --short=12 HEAD) uncommitted=$dirty"
+  done < <(lab_clones)
+}
+
+# --- The rehearsal -----------------------------------------------------------------------------------------------------
+
+# A change in the work clone, merged into developer as /caw-merge does: <label> <product 0|1> <maintenance 0|1>
+# <changelog entries 0|1>.
+change() {
+  local label="$1" product="$2" maint="$3" entries="$4" C
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
+  sg "$C" fetch -q origin
+  rc_is 0 "the work clone fetches"
+  if ! git -C "$C" merge-base --is-ancestor refs/remotes/origin/developer HEAD; then
+    sg "$C" merge -q --no-edit -m "Merge origin/developer into $LAB_BRANCH" refs/remotes/origin/developer
+    rc_is 0 "the work clone takes developer"
+  fi
+  if [ "$product" = 1 ]; then
+    printf '%s\n' "$label" >>"$C/workspace/flow-lab-change.txt"
+    if [ "$entries" = 1 ]; then
+      cl_entry "$C" workspace/CHANGELOG.md Added "Flow lab: $label."
+      cl_entry "$C" CHANGELOG.md Product "Flow lab: $label."
+    fi
+  fi
+  if [ "$maint" = 1 ]; then
+    printf '%s\n' "$label" >>"$C/tests/flow-lab-change.txt"
+    [ "$entries" = 0 ] || cl_entry "$C" CHANGELOG.md Added "Flow lab, the maintenance: $label."
+  fi
+  sg "$C" add -A
+  sg "$C" commit -q -m "feat: flow lab, $label"
+  rc_is 0 "the change is committed in the work clone"
+  eq "the hooks pushed the work branch" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "refs/heads/$LAB_BRANCH")"
+  # The owner's /caw-merge, which is not rehearsed here: the work branch merged into developer at the root, pushed.
+  LASTCMD="the merge of $LAB_BRANCH into developer at the lab root"
+  OUT="$(git -C "$LR" fetch -q origin 2>&1 && git -C "$LR" merge -q --ff-only refs/remotes/origin/developer 2>&1 &&
+    git -C "$LR" merge -q --no-ff -m "Merge $LAB_BRANCH: $label" "refs/remotes/origin/$LAB_BRANCH" 2>&1 &&
+    git -C "$LR" push -q origin developer 2>&1)"
+  RC=$?
+  rc_is 0 "$label merged into developer"
+}
+cl_entry() { # dir file category text
+  if python3 -I "$LR/workspace/scripts/flow-version.py" entry --category "$3" --text "$4" "$1/$2" >"$1/$2.lab" 2>>"$LAB/rehearse.log" &&
+    mv "$1/$2.lab" "$1/$2"; then
+    return 0
+  fi
+  rm -f "$1/$2.lab"
+  LASTCMD="flow-version.py entry $2"
+  fail "the entry of $2 could not be written"
+}
+
+# Records the heavy commands a text names for this step.
+note_heavy() { # where text
+  local c
+  while IFS= read -r c; do
+    [ -n "$c" ] || continue
+    HEAVY+=("$STEP: $1: $c")
+  done < <(named_heavy "$2")
+}
+
+# promote <target> --open, checked; sets PW (the work) and PC (the clone) and PLAN (caw.proof). With EXPECT (the
+# default), its plan names no suite and no test installation (AC-5).
+PW=""
+PC=""
+PLAN=""
+open_promotion() { # target
+  local c
+  PW="$TODAY-promote-$1"
+  PC="$LR/.work/clones/$PW/$CLONE"
+  cw promote "$1" --open
+  rc_is 0 "promote $1 --open"
+  PLAN="$(git -C "$PC" config --get caw.proof || true)"
+  note_heavy "the plan of promote $1" "$PLAN"
+  if [ "$EXPECT" -eq 1 ]; then
+    while IFS= read -r c; do
+      [ -z "$c" ] || ! is_suite "$c" || fail "AC-5: the plan of promote $1 names a suite or a test installation: $c"
+    done <<<"${PLAN//; /$'\n'}"
+    ok "AC-5: the plan of promote $1 names no suite and no test installation"
+  fi
+}
+version_commit() { # clone
+  local tag
+  tag="$(git -C "$1" config --get caw.tag)"
+  sg "$1" add -A
+  sg "$1" commit -q -m "chore(release): $tag"
+  rc_is 0 "the version commit \"chore(release): $tag\""
+}
+# Runs each command of the plan through tests/caw-work.sh run, as the session does.
+prove() {
+  local cmd words
+  [ -n "$PLAN" ] || { ok "the plan holds no command"; return 0; }
+  while IFS= read -r cmd; do
+    [ -n "$cmd" ] || continue
+    read -ra words <<<"$cmd"
+    cw run "$PW" -- "${words[@]}"
+    rc_is 0 "proof: $cmd"
+    has "recorded for its publication"
+  done <<<"${PLAN//; /$'\n'}"
+}
+# The refusals of a publication before its proof: no order, a sha the proof did not judge, no recorded pass; a failing
+# proof records nothing.
+publication_refusals() { # target kind-of-order
+  local target="$1" sha dev main
+  sha="$(git -C "$PC" rev-parse HEAD)"
+  dev="$(remote_sha developer)"
+  main="$(remote_sha main)"
+  cw promote "$target" "$PW" "$sha"
+  rc_not 0 "refused with no order of the owner"
+  has "/caw-promote"
+  eq "no order: developer unchanged" "$dev" "$(remote_sha developer)"
+  write_order promote "$target"
+  cw promote "$target" "$PW" "$(git -C "$PC" rev-parse HEAD^)"
+  rc_not 0 "refused on a sha the proof did not judge"
+  has "the commit the checks judged"
+  if [ -n "$PLAN" ]; then
+    cw promote "$target" "$PW" "$sha"
+    rc_is 1 "refused with no recorded pass of the plan"
+    has "no recorded passing proof of ${sha:0:12}"
+    eq "no proof: developer unchanged" "$dev" "$(remote_sha developer)"
+    eq "no proof: main unchanged" "$main" "$(remote_sha main)"
+    local first words
+    first="${PLAN%%; *}"
+    read -ra words <<<"$first"
+    : >"$LAB/proof.fail"
+    cw run "$PW" -- "${words[@]}"
+    rm -f "$LAB/proof.fail"
+    rc_not 0 "a failing proof fails"
+    has "nothing recorded"
+  else
+    fail "AC-5: the plan of promote $target is empty: no recorded pass to refuse"
+  fi
+}
+# The publication, checked: both tags annotated on the commit, the branches moved.
+publish_promotion() { # target branches...
+  local target="$1" sha tag t b
+  shift
+  sha="$(git -C "$PC" rev-parse HEAD)"
+  tag="$(git -C "$PC" config --get caw.tag)"
+  cw promote "$target" "$PW" "$sha"
+  rc_is 0 "promote $target publishes"
+  PUBLISHED="${PUBLISHED:+$PUBLISHED, }$tag"
+  has "promotion done: $tag at"
+  has "closing check: passed"
+  for b in "$@"; do eq "$b on the remote" "$sha" "$(remote_sha "refs/heads/$b")"; done
+  for t in $tag; do
+    eq "$t on the commit" "$sha" "$(remote_sha "refs/tags/$t")"
+    eq "$t annotated" tag "$(git -C "$RM" cat-file -t "refs/tags/$t")"
+  done
+}
+# The state a point keeps, for a comparison: the HEAD and refs of the root, the remote and each clone, the caw.* config
+# of the root and each clone, and the files (content hashes) of each .history/, of the root's .work/merges/ and of a
+# clone's .work-branch-hash.
+lab_state() {
+  local c d
+  for d in "$LR" "$RM"; do
+    echo "== ${d#"$LAB"/}: $(head_of "$d") $(git -C "$d" rev-parse -q --verify HEAD || echo none)"
+    refs_of "$d"
+  done
+  git -C "$LR" config --get-regexp '^caw\.' || true
+  state_files "$LR/.history" "$LR/.work/merges"
+  while IFS= read -r c; do
+    echo "== $c: $(head_of "$LR/$c") $(git -C "$LR/$c" rev-parse -q --verify HEAD || echo none)"
+    refs_of "$LR/$c"
+    git -C "$LR/$c" config --get-regexp '^caw\.' || true
+    state_files "$LR/$c/.history" "$LR/$c/.work-branch-hash"
+  done < <(lab_clones)
+}
+state_files() { # path...
+  local p f
+  for p in "$@"; do
+    [ -e "$p" ] || continue
+    find "$p" -type f | LC_ALL=C sort | while IFS= read -r f; do
+      printf '%s %s\n' "$(git -C "$LR" hash-object --no-filters "$f")" "${f#"$LR"/}"
+    done
+  done
+}
+# What a publication left on the remote: the branches and every tag, each with its commit.
+remote_published() {
+  git -C "$RM" for-each-ref --format='%(refname)' refs/heads refs/tags | while IFS= read -r r; do
+    echo "$r $(remote_sha "$r")"
+  done
+}
+
+close_clone() { # work
+  cw close "$1"
+  rc_is 0 "close $1"
+  absent "$LR/.work/clones/$1"
+}
+
+# The way down of a work, step by step until it ends: a clean merge published with no proof, a changelog conflict
+# adapted (a union of both sides), then refused until the plan of its proof is recorded, which runs as the session
+# would; each heavy command it names reported. With EXPECT (the default), no suite is named or runs there (AC-6).
+way_down() { # work ending
+  local work="$1" ending="$2" n=0 before dwork plan cmd words f files lower
+  before="$(suite_calls)"
+  while [ "$n" -lt 8 ]; do
+    n=$((n + 1))
+    cw down "$work"
+    note_heavy "the way down of $work" "$OUT"
+    if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$OUT")" ]; then
+      fail "AC-6: the way down names a suite or a test installation"
+    fi
+    dwork="$(printf '%s\n' "$OUT" | sed -n 's#^path: \.work/clones/\([^/]*\)/.*#\1#p' | tail -n 1)"
+    case "$RC:$OUT" in
+      0:*"$ending"*) ok "down $work: $ending"; break ;;
+      0:*"merged: "*)
+        ok "down $work: a way-down clone, merged ($dwork)"
+        has "a clean merge carries commits already proven, no proof"
+        ;;
+      1:*"no recorded passing proof"*)
+        dwork="$(printf '%s\n' "$OUT" | sed -n 's#^  bash tests/caw-work\.sh run \([^ ]*\) -- .*#\1#p' | head -n 1)"
+        [ -n "$dwork" ] || fail "an adapted way down refused with no run to make named"
+        lower="${dwork##*-to-}"
+        ok "down $work: the adapted way down into $lower is refused with no recorded pass of its plan"
+        eq "no proof: $lower unchanged" "$(git -C "$LR/.work/clones/$dwork/$CLONE" rev-parse "refs/remotes/origin/$lower")" \
+          "$(remote_sha "refs/heads/$lower")"
+        plan="$(git -C "$LR/.work/clones/$dwork/$CLONE" config --get caw.proof || true)"
+        [ -n "$plan" ] || fail "the adapted way down recorded no plan of its proof"
+        case "$plan" in "bash tests/check.sh --validations --base origin/$lower --i18n-pending"*) ok "its plan: the validations first" ;;
+          *) fail "the plan of the adapted way down does not start with its validations: $plan" ;; esac
+        note_heavy "the plan of the way down into $lower" "$plan"
+        if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
+          fail "AC-6: the plan of the adapted way down names a suite: $plan"
+        fi
+        while IFS= read -r cmd; do
+          [ -n "$cmd" ] || continue
+          read -ra words <<<"$cmd"
+          cw run "$dwork" -- "${words[@]}"
+          rc_is 0 "the adapted way down proved by its plan: $cmd"
+          has "recorded for its publication"
+        done <<<"${plan//; /$'\n'}"
+        ;;
+      1:*"conflict: "*)
+        files="$(printf '%s\n' "$OUT" | sed -n 's/^conflict: //p' | tail -n 1)"
+        ok "down $work: a conflict in $files ($dwork)"
+        for f in $files; do
+          case "$f" in CHANGELOG.md | */CHANGELOG.md) ;; *) fail "a conflict outside the changelogs: $f" ;; esac
+          adapt_union "$LR/.work/clones/$dwork/$CLONE" "$f"
+        done
+        sg "$LR/.work/clones/$dwork/$CLONE" commit -q --no-edit
+        rc_is 0 "the adapted way down is committed (and pushed by its hooks)"
+        ;;
+      0:*"way down: "*) ok "down $work: a step published" ;;
+      *) fail "down $work: an outcome the rehearsal does not know" ;;
+    esac
+  done
+  [ "$n" -lt 8 ] || fail "down $work did not end in 8 runs"
+  if [ "$EXPECT" -eq 1 ]; then
+    eq "AC-6: no suite ran in the way down of $work" "$before" "$(suite_calls)"
+  fi
+}
+# Adapts a conflicted changelog of a clone as the session would: both sides kept, the lower branch's first.
+adapt_union() { # clone file
+  local d="$1" f="$2" t
+  t="$(mktemp -d)"
+  git -C "$d" show ":1:$f" >"$t/base" 2>/dev/null || : >"$t/base"
+  { git -C "$d" show ":2:$f" >"$t/ours" && git -C "$d" show ":3:$f" >"$t/theirs"; } || fail "the sides of $f could not be read"
+  git merge-file --union "$t/ours" "$t/base" "$t/theirs"
+  cp "$t/ours" "$d/$f"
+  rm -rf "$t"
+  sg "$d" add -- "$f"
+  rc_is 0 "$f adapted"
+}
+
+step_candidate() {
+  local C before after published first
+  cw promote main --open
+  rc_is 1 "promote main with no candidate in qa is refused"
+  has "qa holds no candidate"
+  absent "$LR/.work/clones/$TODAY-promote-main"
+  cw promote qa --open
+  rc_is 1 "promote qa with qa equal to developer is refused"
+  has "nothing to promote: qa is developer"
+  absent "$LR/.work/clones/$TODAY-promote-qa"
+  change "candidate 1" 1 1 1
+  : >"$LR/flow-lab-pending.txt"
+  cw promote qa --open
+  rm -f "$LR/flow-lab-pending.txt"
+  rc_is 1 "promote qa with a file pending at the root is refused"
+  has "pending at the root"
+  absent "$LR/.work/clones/$TODAY-promote-qa"
+  open_promotion qa
+  has "version: v0.2.0-rc.1, the product's candidate"
+  has "version: vm0.2.0-rc.1, the maintenance's candidate"
+  grep -q '^## \[0.2.0-rc.1\] - ' "$PC/workspace/CHANGELOG.md"
+  check "workspace/CHANGELOG.md released as 0.2.0-rc.1" $?
+  grep -q '^## \[0.2.0-rc.1\] - ' "$PC/CHANGELOG.md"
+  check "CHANGELOG.md released as 0.2.0-rc.1" $?
+  grep -q '^- Product v0.2.0-rc.1 published in qa' "$PC/CHANGELOG.md"
+  check "CHANGELOG.md records the product's candidate" $?
+  version_commit "$PC"
+  publication_refusals qa
+  prove
+  cmd_mark candidate-publish
+  before="$(lab_state)"
+  published="$PUBLISHED"
+  publish_promotion qa developer qa
+  first="$(remote_published)"
+  # Back to the point before the publication: the lab as marked, then the same promotion published again.
+  LASTCMD="bash tests/flow-lab.sh back <work> candidate-publish"
+  OUT="$(SYNC_IN_BACK=1 cmd_back candidate-publish 2>&1)"
+  RC=$?
+  rc_is 0 "back to candidate-publish"
+  has "back: candidate-publish: the root, the remote and"
+  after="$(lab_state)"
+  if [ "$before" = "$after" ]; then
+    ok "back: refs, caw.* config, .history/ (orders, ledger), .work/merges/ and .work-branch-hash as marked"
+  else
+    OUT="$(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+    fail "back to candidate-publish left the lab unlike the point (diff marked -> restored below)"
+  fi
+  PUBLISHED="$published"
+  publish_promotion qa developer qa
+  eq "published again after back: the same commit and tags" "$first" "$(remote_published)"
+  cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
+  rc_not 0 "the same publication again is refused"
+  has "already ended"
+  eq "the root's developer follows" "$(remote_sha developer)" "$(git -C "$LR" rev-parse developer)"
+  close_clone "$PW"
+  C="$(work_clone)"
+  [ -n "$C" ]
+  check "the work clone stays" $?
+}
+
+step_second() {
+  local term="$LR/.work/clones/$TODAY-promote-qa/$CLONE/flow-lab-term.txt" sha
+  change "candidate 2" 1 1 1
+  open_promotion qa
+  has "version: v0.2.0-rc.2, the product's candidate"
+  has "version: vm0.2.0-rc.2, the maintenance's candidate"
+  grep -q '^## \[0.2.0-rc.2\] - ' "$PC/workspace/CHANGELOG.md" && ! grep -q '^## \[0.2.0-rc.1\]' "$PC/workspace/CHANGELOG.md"
+  check "the cycle in QA renamed in place: 0.2.0-rc.2, no 0.2.0-rc.1 section" $?
+  printf '%s\n' "$TERM_WORD" >"$term"
+  version_commit "$PC"
+  write_order promote qa
+  prove
+  sha="$(remote_sha developer)"
+  cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
+  rc_not 0 "a company term in what leaves stops the publication"
+  has "company term"
+  eq "a term: developer unchanged" "$sha" "$(remote_sha developer)"
+  eq "a term: no tag" none "$(remote_sha refs/tags/vm0.2.0-rc.2)"
+  sg "$PC" reset -q --soft HEAD~1
+  sg "$PC" rm -q --cached flow-lab-term.txt
+  rm -f "$term"
+  version_commit "$PC"
+  prove
+  cmd_mark second-publish
+  publish_promotion qa developer qa
+  close_clone "$PW"
+}
+
+step_production() {
+  local M sha
+  change "later work" 1 0 0
+  cw promote qa --open
+  rc_is 1 "promote qa with a product change and nothing to release is refused"
+  has "nothing to release"
+  absent "$LR/.work/clones/$TODAY-promote-qa"
+  open_promotion main
+  M="$PC"
+  has "version: v0.2.0, the production of v0.2.0-rc.2"
+  has "version: vm0.2.0, the production of vm0.2.0-rc.2"
+  has "proof: the documents from main"
+  eq "workspace/VERSION" 0.2.0 "$(cat "$M/workspace/VERSION")"
+  grep -q '^## \[0.2.0\] - ' "$M/workspace/CHANGELOG.md" && grep -q '^## \[0.2.0\] - ' "$M/CHANGELOG.md"
+  check "both changelogs made final as 0.2.0" $?
+  cw promote main --open
+  rc_is 1 "promote main while its clone is open is refused"
+  has "is open already"
+  version_commit "$M"
+  publication_refusals main
+  prove
+  cmd_mark production-publish
+  publish_promotion main main qa
+  has "documents: main"
+  has "next: the cycle close"
+  sha="$(git -C "$M" rev-parse HEAD)"
+  way_down "$PW" "cycle closed"
+  git -C "$RM" merge-base --is-ancestor "$sha" developer
+  check "developer holds the production" $?
+  close_clone "$TODAY-promote-main-to-developer"
+  close_clone "$PW"
+}
+
+# A fix clone: open fix-<dest>/<slug>; sets FW, FC.
+FW=""
+FC=""
+open_fix() { # dest slug
+  FW="$TODAY-$2"
+  FC="$LR/.work/clones/$FW/$CLONE"
+  cw open "fix-$1/$2"
+  rc_is 0 "open fix-$1/$2"
+  eq "the fix enters $1" "$1" "$(git -C "$FC" config --get caw.base)"
+}
+fix_commit() { # label entries
+  printf '%s\n' "$1" >>"$FC/workspace/flow-lab-fix-${FW##*-}.txt"
+  if [ "$2" = 1 ]; then
+    cl_entry "$FC" workspace/CHANGELOG.md Fixed "Flow lab: $1."
+    cl_entry "$FC" CHANGELOG.md Fixed "Flow lab: $1."
+  fi
+  sg "$FC" add -A
+  sg "$FC" commit -q -m "fix: flow lab, $1"
+  rc_is 0 "the fix is committed"
+}
+publish_fix() { # dest
+  local tag sha t tags
+  version_commit "$FC"
+  tag="$(git -C "$FC" config --get caw.tag)"
+  read -ra tags <<<"$tag"
+  sha="$(git -C "$FC" rev-parse HEAD)"
+  eq "the hooks pushed the version commit" "$sha" "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
+  cw bugfix "$FW" v9.9.9
+  rc_is 2 "tags other than those --version printed are refused"
+  cw bugfix "$FW" "${tags[@]}"
+  rc_not 0 "refused with no order of the owner"
+  has "/caw-bugfix"
+  write_order bugfix "$1"
+  prove_fix "$1" "$sha"
+  cmd_mark "$STEP-publish"
+  cw bugfix "$FW" "${tags[@]}"
+  rc_is 0 "bugfix publishes $tag"
+  PUBLISHED="${PUBLISHED:+$PUBLISHED, }$tag"
+  has "published: $1 at"
+  eq "$1 on the remote" "$sha" "$(remote_sha "refs/heads/$1")"
+  for t in $tag; do eq "$t on the commit" "$sha" "$(remote_sha "refs/tags/$t")"; done
+  eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
+}
+
+# The proof of a fix in its own clone (BR-7): its plan (caw.proof, written by bugfix --version) is the check of a merge,
+# never a suite; the publication refuses with no recorded pass of it; then the plan runs through tests/caw-work.sh run.
+prove_fix() { # dest sha
+  local plan cmd words before tags
+  plan="$(git -C "$FC" config --get caw.proof || true)"
+  [ -n "$plan" ] || fail "bugfix --version recorded no plan of the proof"
+  note_heavy "the plan of the fix of $1" "$plan"
+  if [ "$EXPECT" -eq 1 ] && [ -n "$(named_heavy "$plan")" ]; then
+    fail "the plan of the fix of $1 names a suite or a test installation: $plan"
+  fi
+  case "$plan" in "bash tests/check.sh --merge --base origin/$1"*) ok "the plan of the fix: the check of a merge into $1" ;;
+    *) fail "the plan of the fix of $1 is not the check of a merge: $plan" ;; esac
+  before="$(remote_sha "refs/heads/$1")"
+  read -ra tags <<<"$(git -C "$FC" config --get caw.tag)"
+  cw bugfix "$FW" "${tags[@]}"
+  rc_is 1 "refused with no recorded pass of the plan of the fix"
+  has "no recorded passing proof of ${2:0:12}"
+  eq "no proof: $1 unchanged" "$before" "$(remote_sha "refs/heads/$1")"
+  while IFS= read -r cmd; do
+    [ -n "$cmd" ] || continue
+    read -ra words <<<"$cmd"
+    cw run "$FW" -- "${words[@]}"
+    rc_is 0 "the fix proved: $cmd"
+    has "recorded for its publication"
+  done <<<"${plan//; /$'\n'}"
+}
+
+step_fix_qa() {
+  open_fix qa flow-lab-qa
+  fix_commit "the qa fix" 0
+  cw bugfix "$FW" --version
+  rc_is 1 "a fix with nothing to release is refused"
+  has "no product version for the fix"
+  fix_commit "the qa fix, with its entries" 1
+  cw bugfix "$FW" --version
+  rc_is 0 "bugfix --version of qa"
+  has "version: v0.2.1-rc.1, the product's"
+  has "version: vm0.2.1-rc.1, the maintenance's"
+  case "$(git -C "$FC" config --get caw.tag)" in *-rc.*) ok "a fix of qa makes candidates" ;; *) fail "a fix of qa made no candidate" ;; esac
+  publish_fix qa
+  way_down "$FW" "fix done"
+  git -C "$RM" merge-base --is-ancestor qa developer
+  check "developer holds the fix of qa" $?
+  close_clone "$FW-to-developer"
+  close_clone "$FW"
+}
+
+step_fix_main() {
+  open_fix main flow-lab-main
+  fix_commit "the main fix" 1
+  cw bugfix "$FW" --version
+  rc_is 0 "bugfix --version of main"
+  has "version: v0.2.2, the product's"
+  has "version: vm0.2.2, the maintenance's"
+  eq "workspace/VERSION" 0.2.2 "$(cat "$FC/workspace/VERSION")"
+  publish_fix main
+  way_down "$FW" "fix done"
+  git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
+  check "main in qa in developer" $?
+  [ ! -d "$LR/.work/clones/$FW-to-qa" ] || close_clone "$FW-to-qa"
+  [ ! -d "$LR/.work/clones/$FW-to-developer" ] || close_clone "$FW-to-developer"
+  close_clone "$FW"
+  eq "no branch of a fix or a way down left on the remote" "developer $LAB_BRANCH main qa" \
+    "$(git -C "$RM" for-each-ref --format='%(refname:lstrip=2)' refs/heads | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+}
+
+cmd_rehearse() {
+  local from="" s run=0 t0 t1 calls suites h
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --from) [ $# -ge 2 ] || die 2 "--from needs a step: ${STEPS[*]}"; from="$2"; shift 2 ;;
+      --expect-no-suites) EXPECT=1; shift ;;
+      --allow-suites) EXPECT=0; shift ;;
+      --verbose) VERBOSE=1; shift ;;
+      *) die 2 "unknown option of rehearse: $1" ;;
+    esac
+  done
+  if [ -n "$from" ]; then
+    case " ${STEPS[*]} " in *" $from "*) ;; *) die 2 "--from takes a step: ${STEPS[*]}" ;; esac
+  fi
+  t0="$SECONDS"
+  if [ ! -d "$LR/.git" ]; then
+    [ -z "$from" ] || die 1 "no lab yet: rehearse without --from opens it"
+    cmd_open
+  else
+    lab_env
+    SYNC_IN_BACK=0
+    echo "lab: ${LAB#"$MAIN"/}"
+    cmd_back "${from:-opened}"
+  fi
+  sync_code
+  log "rehearse ${from:+--from $from }$([ "$EXPECT" -eq 1 ] || echo --allow-suites) at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+  for s in "${STEPS[@]}"; do
+    [ "$run" -eq 1 ] || [ -z "$from" ] || [ "$s" = "$from" ] || continue
+    run=1
+    STEP="$s"
+    t1="$SECONDS"
+    calls="$(proof_count)"
+    suites="$(suite_calls)"
+    PUBLISHED=""
+    cmd_mark "$s"
+    "step_${s//-/_}"
+    if [ "$EXPECT" -eq 1 ]; then
+      eq "AC-5, AC-6: no suite and no test installation ran in the step $s" "$suites" "$(suite_calls)"
+    fi
+    echo "step $s: passed ($((SECONDS - t1)) s, $(($(proof_count) - calls)) call(s) of a stub; published ${PUBLISHED:-nothing})"
+  done
+  STEP=""
+  if [ "${#HEAVY[@]}" -eq 0 ]; then
+    echo "heavy: none named"
+  else
+    for h in "${HEAVY[@]}"; do echo "heavy: $h"; done
+  fi
+  echo "rehearsal: passed, $CHECKS checks in $((SECONDS - t0)) s$([ "$EXPECT" -eq 0 ] || echo ', no suite and no test installation ran')"
+}
+
+# --- Main ------------------------------------------------------------------------------------------------------------
+
+[ $# -ge 1 ] || { usage >&2; exit 2; }
+COMMAND="$1"
+shift
+case "$COMMAND" in
+  --help | -h | help) usage; exit 0 ;;
+  open | mark | back | rehearse | status | close | flow | order) ;;
+  *) echo "error: unknown command: $COMMAND" >&2; usage >&2; exit 2 ;;
+esac
+case "${1:-}" in --help | -h) usage; exit 0 ;; esac
+# rehearse with no <work> (the form of tests/proofs.json, run from a work clone): the work of this clone.
+if [ "$COMMAND" = rehearse ] && { [ $# -eq 0 ] || [ "${1#--}" != "$1" ]; }; then
+  [ -n "$OWN_WORK" ] || die 2 "usage: bash tests/flow-lab.sh rehearse <work> [options] (with no <work>, only inside a work clone .work/clones/<work>/<repo>)"
+  set -- "$OWN_WORK" "$@"
+fi
+[ $# -ge 1 ] || die 2 "usage: bash tests/flow-lab.sh $COMMAND <work> ..."
+WORK="$1"
+shift
+resolve "$WORK"
+case "$COMMAND" in
+  open)
+    [ $# -eq 0 ] || die 2 "usage: open <work>"
+    cmd_open
+    ;;
+  mark)
+    [ $# -eq 1 ] || die 2 "usage: mark <work> <point>"
+    need_lab
+    cmd_mark "$1"
+    ;;
+  back)
+    [ $# -eq 1 ] || die 2 "usage: back <work> <point>"
+    need_lab
+    cmd_back "$1"
+    ;;
+  rehearse)
+    [ -d "$LR/.git" ] || [ ! -e "$LAB" ] || die 1 "${LAB#"$MAIN"/} is no lab: close it first"
+    cmd_rehearse "$@"
+    ;;
+  status)
+    [ $# -eq 0 ] || die 2 "usage: status <work>"
+    need_lab
+    cmd_status
+    ;;
+  flow)
+    [ "${1:-}" = -- ] && [ $# -ge 2 ] || die 2 "usage: flow <work> -- <args of tests/caw-work.sh>"
+    shift
+    need_lab
+    cw "$@"
+    printf '%s\n' "$OUT"
+    exit "$RC"
+    ;;
+  order)
+    [ $# -eq 2 ] || die 2 "usage: order <work> promote|bugfix qa|main"
+    case "$1:$2" in promote:qa | promote:main | bugfix:qa | bugfix:main) ;; *) die 2 "usage: order <work> promote|bugfix qa|main" ;; esac
+    need_lab
+    write_order "$1" "$2"
+    echo "order: $1 $2 (session flow-lab of the lab root)"
+    ;;
+  close)
+    [ $# -eq 0 ] || die 2 "usage: close <work>"
+    cmd_close
+    ;;
+esac
