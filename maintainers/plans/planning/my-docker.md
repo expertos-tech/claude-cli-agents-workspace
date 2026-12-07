@@ -1,4 +1,4 @@
-# `custom/my-docker/`: um lugar para os containers gerais da pessoa, e o `/run-tools` que os sobe
+# `custom/my-docker/`: um lugar para os containers gerais da pessoa, e a skill `/my-docker` que os sobe
 
 ## 1. Problema
 
@@ -60,7 +60,9 @@ depois, com uma mensagem que induz ao erro.
 
 ## 3. Recomendação
 
-Pasta A, skill A, volumes A, e o defeito do instalador corrigido no mesmo pedido, em uma etapa própria.
+Pasta A e volumes A. Para a skill, a recomendação era estender `/run-tools`; a pessoa decidiu por uma skill nova,
+`/my-docker` (D-2), que reusa a lógica de `run-tools.py` por um módulo comum, sem cópia. O instalador só ganha uma
+mensagem clara da pasta não vazia (D-4).
 
 ## 4. Desenho
 
@@ -68,11 +70,12 @@ Pasta A, skill A, volumes A, e o defeito do instalador corrigido no mesmo pedido
 
 ```text
 custom/my-docker/
-  README.md                 o que é, as regras abaixo, como subir (/run-tools)
+  README.md                 o que é, as regras abaixo, como subir (/my-docker)
   <stack>/
     compose.yaml            name: my-docker-<stack>; x-run-tools em cada serviço principal
     .env.example            as variáveis, sem valores reais
     config/                 arquivos montados read-only, quando a stack precisa
+    data/                   dados de bind mount, só numa stack importada; git-ignored
 ```
 
 - O `.env` preenchido fica em `custom/env/my-docker-<stack>.env`, git-ignored, criado por `/local-env my-docker/<stack>`
@@ -83,48 +86,53 @@ custom/my-docker/
 
 - Um serviço geral, de terceiros ou compartilhado entre projetos, mora em `custom/my-docker/<stack>/`; nunca solto
   numa pasta qualquer, nem dentro de um projeto que não é o dono dele.
-- Dados só em named volumes. Bind mount só de um arquivo ou pasta de `custom/my-docker/<stack>/`, por caminho
-  relativo e read-only; nunca de um caminho absoluto.
+- Uma stack nova guarda dados em named volumes. Bind mount só de um caminho dentro de `custom/my-docker/<stack>/`,
+  por caminho relativo; nunca de um caminho absoluto. Dados num bind mount (só os de uma stack importada) ficam em
+  `<stack>/data/`, git-ignored.
 - Portas: a regra das POCs (>= 20000, a convencional + 20000 quando cabe: Postgres 25432, Redis 26379), com a linha
   na tabela "Host ports" de `custom/projects.md`, no mesmo commit que passa a usá-la.
 - Cada stack é o seu compose project, `my-docker-<stack>`, para o console de containers mostrar um grupo por stack.
+- Uma stack nova é escrita pelo Claude, numa sessão, por estas regras e pelo `README.md` da pasta (D-3): sem comando
+  de scaffold.
 
-### `/run-tools`
+### A skill `/my-docker`
 
-- `run-tools.py list` lê também `custom/my-docker/*/compose.yaml` (com `AIWP_CUSTOM_DIR` valendo como hoje): cada
-  stack é um item, com o título e a URL do `x-run-tools` do serviço principal; sem `x-run-tools`, o nome da pasta.
-- Antes do `up` de uma stack: um bind mount de caminho absoluto, ou de um caminho fora da pasta da stack, ou que não
-  existe, recusa a stack com o motivo (as outras sobem); a porta ocupada e a configuração ausente como já são.
-- O guard de rede, o rollback das imagens e o `down` que nunca apaga volume valem para as stacks como valem para as
-  ferramentas.
-- Na skill, um grupo de checkboxes "My Docker"; o limite de 4 opções por pergunta e 16 no total já é tratado.
+- `list`, `up <stack>...`, `down <stack>...`, `status`, num script do core (`scripts/my-docker.sh`, fino) cuja lógica
+  é a de `run-tools.py`: o que as duas usam (leitura do `x-run-tools`, porta ocupada, configuração ausente, guard de
+  rede com o box C, rollback das imagens, `down` que nunca apaga volume) passa a um módulo comum, chamado pelas duas;
+  nada copiado.
+- `list` lê `custom/my-docker/*/compose.yaml` (com `AIWP_CUSTOM_DIR` valendo como em `/run-tools`): cada stack é um
+  item, com título e URL do `x-run-tools` do serviço principal; sem `x-run-tools`, o nome da pasta.
+- Antes do `up` de uma stack: um bind mount de caminho absoluto, ou fora da pasta da stack, recusa a stack com o
+  motivo (as outras sobem).
+- A skill mostra as stacks em checkboxes, como `/run-tools`; `--down` para as escolhidas.
 
 ### `/import-workspace`
 
-- Um compose file do workspace antigo fora de um repositório de projeto vira candidato a stack de
-  `custom/my-docker/<stack>/`, ao lado de POC, ferramenta e projeto.
-- A importação copia o arquivo como está; cada bind mount absoluto ou de dados é listado no relatório como pendência,
-  para a pessoa converter em named volume. A importação não reescreve o compose.
+- Identifica cada stack Docker do workspace antigo (um compose file fora de um repositório de projeto).
+- Uma stack que o workspace novo já tem como ferramenta (de `tools/`, como `observability`) não é trazida; as outras
+  vão para `custom/my-docker/<stack>/`.
+- Os caminhos do compose são ajustados à pasta nova: cada bind mount que apontava para o workspace antigo passa a um
+  caminho relativo dentro de `custom/my-docker/<stack>/` (dados em `data/`), copiando o que ele montava. Um bind mount
+  para fora do workspace antigo fica como está e entra no relatório como pendência.
 
 ### O instalador
 
-- Antes de reiniciar o Docker: listar os containers com restart policy (`always`, `unless-stopped`, `on-failure`)
-  cujos bind mounts ficam dentro da pasta de destino; havendo algum, avisar que eles vão recriar pastas ali e dizer
-  como pará-los, antes da pergunta do restart.
-- Depois do restart, verificar a pasta de novo; ela deixou de estar vazia: parar com uma mensagem que nomeia as pastas
-  novas e a causa provável (containers com bind mounts ali), em vez da mensagem de `aiwp new` sobre projetos.
+- A pasta da instalação tem de estar vazia; essa é a única validação. Não há aviso de containers nem nova verificação
+  depois do restart do Docker: depois da migração, o workspace antigo deixa de existir, e o caso não se repete.
+- A mensagem de pasta não vazia (do instalador e do `aiwp new`) tem de mostrar o problema: destacada, com a pasta,
+  o que foi encontrado nela (as entradas) e o que fazer (esvaziar a pasta ou escolher outra), sem a orientação de mover
+  projetos como causa única.
 
 ## 5. Decisões
 
-- **D-1. Nome da pasta.** Recomendado: `custom/my-docker/`, como pedido, no padrão de `custom/my-rules/`.
-- **D-2. Skill.** Recomendado: estender `/run-tools`, não criar uma skill nova.
-- **D-3. Criar uma stack.** Recomendado: sem comando de scaffold; a pessoa pede numa sessão ("sobe um Postgres
-  compartilhado") e o Claude escreve a stack pelas regras acima e pelo `README.md` da pasta. Alternativa: um
-  `init-repo.sh --my-docker <stack>` que cria o esqueleto.
-- **D-4. O instalador entra neste pedido.** Recomendado: sim, numa etapa própria (effort high: é o instalador).
-  Alternativa: um pedido separado, de tamanho `adjustment`.
-- **D-5. `/import-workspace` entra neste pedido.** Recomendado: sim, como detecção e cópia, com as pendências no
-  relatório.
+- **D-1. Nome da pasta.** `custom/my-docker/`, no padrão de `custom/my-rules/`.
+- **D-2. Skill.** Uma skill nova, `/my-docker`, com a lógica comum a `run-tools.py` num módulo compartilhado.
+- **D-3. Criar uma stack.** Sem comando de scaffold: o Claude escreve a stack pelas regras e pelo `README.md` da pasta.
+- **D-4. Instalador.** Só a validação da pasta vazia, com uma mensagem destacada do que encontrou; sem aviso de
+  containers e sem nova verificação depois do restart. Entra neste pedido, numa etapa própria.
+- **D-5. `/import-workspace`.** Entra: identifica as stacks, traz as que o workspace não tem como ferramenta e ajusta os
+  caminhos do compose à pasta nova.
 
 ### Decisões assumidas (a pessoa pode reverter)
 

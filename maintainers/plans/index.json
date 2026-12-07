@@ -347,7 +347,7 @@
       "name": "my-docker",
       "path": "maintainers/plans/planning/my-docker.md",
       "status": "planning",
-      "summary": "custom/my-docker/: lugar para os containers gerais da pessoa, subidos pelo /run-tools; o instalador avisa sobre containers que recriam pastas",
+      "summary": "custom/my-docker/: lugar para os containers gerais da pessoa, a skill /my-docker que os sobe, o /import-workspace que traz as stacks antigas e a mensagem clara de pasta não vazia do instalador",
       "keywords": [
         "my-docker",
         "docker",
