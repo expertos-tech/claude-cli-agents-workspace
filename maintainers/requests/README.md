@@ -58,7 +58,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
-| 1 | `work-folder.md` | doing | `.work/` for what exists nowhere else (work clones, worktrees, `request.md`, analyses, drafts), `tmp/` only for the disposable, in the product and the root, by a direct path replacement; the root moves once by a temporary script the owner runs with the other sessions stopped; open branches merged later get the same replacement; design: `plans/work-folder.md` (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at `/merge`, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
@@ -102,6 +101,7 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/work-folder.md` | this merge | All proven: AC-1 by grep (history kept, W-3), AC-2 and AC-3 by a rehearsal of the root migration on a copy, AC-4 by the owner's test installation and `aiwp update`, AC-5 by the `/import-workspace` scenario; the real root migration, the owner's, after the merge |
 | `qa/session-names-maintenance.md` | this merge | AC-1 proven by scenarios and real headless sessions in a work clone (at the root once merged); AC-2, AC-3, AC-6 by scenarios; AC-4 by the skill text; AC-5 by the test installation (run by the owner outside a session) and its real sessions for AC-1 |
 | `qa/plans-and-requests-branch.md` | this merge | AC-4 proven by a rehearsal with the real scripts; AC-1 to AC-3 by the skill text, their session run pending |
 | `qa/git-flow.md` | this merge, with `git-flow-2` | All proven: AC-1 to AC-17 by three end-to-end runs and the git-flow suite; AC-3, AC-4, AC-5 and AC-7 with the deviations of E-4 and E-5/E-6 (no human release in a session, no deploy branch) |

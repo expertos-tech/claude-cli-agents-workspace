@@ -87,3 +87,60 @@ The subagents of each step run with the step's effort, passed in the call.
 
 - Authorized: the temporary script moves the root's open clones and notes from `tmp/` to `.work/`. Reason: the owner
   runs it once, with the other sessions stopped.
+
+---
+
+## Execution — 2026-12-06, merged into developer
+
+- **Done, by step:** Step 1 (effort high, the product): the criterion in `workspace/rules/rules.md` "Workspace
+  layout" and `workspace/rules/git.md` "Work area"; `tmp/work`, `tmp/worktrees`, `tmp/request.md`, `tmp/normalize`
+  and `tmp/custom-repos/undone` become `.work/<same name>` in the scripts, guards, facade, skills, rules and docs;
+  `.work` in `AIWP_WRITABLE_ROOT`, the `.gitignore`, `claudeMdExcludes`, the `validate.sh` skips and
+  `gitleaks-root.toml`; the new `workspace/scripts/work-folder.py` (the move at `aiwp update`, with its tests) (2cb7136).
+  Step 2 (effort high, the maintenance): `tests/caw-work.sh` opens clones in `.work/work/`; the root guard, the git
+  facade, the session index, the session names, the question-format hook and the flow's `order_root` find the main
+  root from `.work/work`; `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/`; `CLAUDE.md`, the
+  layers, agents, skills, `docs/`, `.gitignore`, `.claude/settings.json` (`claudeMdExcludes`, `Edit(/.work/work/**)`)
+  and the pending requests follow (df731e3); `origin/developer` merged in, its new lines of `session-title.py`
+  replaced (26d84b6) and the maintenance-profile fixture of `test_session_title.py` (e7db06e), BR-7. W-2 of the
+  stage's board: `tmp/deploy`, `tmp/playground`, `tmp/flow` and the root's `tmp/deploy-main` also go to `.work/`,
+  moved at update with an `attention:` line for a deploy or a playground in use (d5f933b). Step 3 (effort high): the
+  temporary root migration script `tmp/migrate-work-folder.sh` (outside the repository: a thin wrapper of
+  `work-folder.py` with the root's list `work`, `request.md`, `requests`, `analyses`, `pending-requests`, `*.md`), its
+  rehearsal on a copy of the root, and the owner's AC-4 run of a test installation. Changelogs (5e4f231).
+- **Decisions:** the product's list, case by case: `tmp/qa/`, `tmp/run-tools/`, `tmp/custom-repos.<random>/` and
+  `tmp/import-*` stay in `tmp/` (regenerated); at the root `tmp/test-install/`, `tmp/import-*`, `tmp/iw-*`, `tmp/nr-*`,
+  `tmp/proof/`, `tmp/baselines/`, `tmp/review-fixtures/`, the logs and the clone's `tmp/caw-commit-msg.txt` stay.
+  A plain folder whose target exists is merged entry by entry (reruns); any other existing target is refused. No dual
+  support: the root's hooks and `caw-work.sh` recognize clones only in `.work/work/`, so the root migration runs right
+  after this merge. `aiwp remove` does not exist yet: nothing to change for BR-6. The settings keep `Edit(/.work/work/**)`
+  only, no rule for all of `.work/**`.
+- **Deviations:** the root migration script is not committed (BR-4: it does not stay); W-2 widened the list beyond
+  the plan's candidates.
+- **Acceptance criteria:** AC-1 proven: `grep` of the moved paths in the product and the maintenance finds them only
+  in the move script and its tests, the reading of an older workspace (`/import-workspace`, `measure.py`), the update
+  help and `docs/usage.md`'s migration sentence, and the history the owner kept (W-3). AC-2 proven on a copy of the
+  root (every remote a local bare repository): the three open clones moved to `.work/work/` with their absolute
+  `core.hooksPath` rewritten, their uncommitted changes kept (23 in one), a commit in a moved clone ran its hooks and
+  pushed, `bash tests/caw-work.sh status` listed them; nothing deleted. AC-3 proven on the same copy: after
+  `rm -rf tmp`, `status` and `open` worked; `/caw-merge` itself not run there. AC-4 proven: the owner's
+  `bash tmp/ac4-work-folder.sh` in a terminal: `tests/test-install.sh` PASS (with `writable folder .work`), then
+  `aiwp update` 0.1.0 -> 0.1.1 moved the clone, the worktree and `request.md`, no `attention:` line, and with `tmp/`
+  emptied: the unpushed commit kept, the hooks path followed, a commit ran the hook, the worktree listed at
+  `.work/worktrees` with its change, also after `git worktree prune` (13 checks, 0 failed). AC-5 proven by the
+  `/import-workspace` scenario of `test_workspace_import.py`.
+- **Checks:** the suites of the difference: product 14 shell suites and 10 Python test files, `test_work_folder.py`,
+  `aiwp-update`, `playground`, `aiwp-cmds`, git-flow `promote`, `bugfix` and `production` (the last failed once across
+  midnight UTC on a date comparison, then passed alone); maintenance `test-caw-work.sh` (74), `test-caw-guard.sh` (12),
+  `test-caw-session-index.sh` (21), `test-caw-session-name.py` (10), `test-caw-ask-question-format.py` (21),
+  `test-caw-layers.sh` (35); `validate.sh --only shell,python,markdown` on the changed files. Known and not of this
+  change: `aiwp`'s `test_install_warns_about_docker_and_claude` fails with rc 127 on `developer` too; inside a session
+  the git facade refuses the tag of `tests/test-install.sh` (run by the owner in a terminal). The merge's
+  `bash tests/check.sh --base origin/developer --i18n-pending`: its result on the sha merged is in the merge's summary.
+- **Warnings:** the stage's board: W-1 (`aiwp rollback` does not move `.work/` back) accept: the owner runs the
+  migration's dry run first, the script is deterministic, a follow-up script if anything is missing, and it is
+  deleted after the run; W-2 (`tmp/deploy`, `tmp/playground`, `tmp/flow` in use) fix in d5f933b; W-3 (the old paths
+  in the history: plans, `qa/`, `done/`, decision records, changelogs, `i18n/`) accept: history stays history.
+- **Left:** the owner, right after this merge, with every other session stopped and in a terminal:
+  `bash tmp/migrate-work-folder.sh --dry-run`, then `bash tmp/migrate-work-folder.sh`, then delete it and
+  `tmp/ac4-work-folder.sh`.
