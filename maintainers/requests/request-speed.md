@@ -1,0 +1,133 @@
+# Functional request: a faster request, each proof once and at the right moment
+
+**Project:** claude-cli-agents-workspace
+
+**Session:** rq-request-speed | rq-proof-once
+
+This prompt is a development environment; our only concern is the security of the data.
+
+**State:** ready. **Where it runs:** the work clone of the branch `perf/request-speed`, in the session that wrote it;
+it changes the maintenance (`CLAUDE.md`, `.claude/`, `tests/`) and the product (`workspace/`). Design:
+`maintainers/plans/request-speed.md` (decisions D-1 to D-9). Source: the owner, 2026-12-06. It replaces the pending
+requests `test-the-difference.md` and `fast-suites.md`, which do not run.
+
+## 1. Objective
+
+A request takes far longer than its work asks for. Measured over 22 days: verification is 91% of the time spent in
+commands, `check.sh` runs about 3.2 times per merge and grew from 18 seconds to over 7 minutes, 301 runs repeated a
+proof with nothing changed since the last one, and every subagent starts with about 10 thousand tokens of rules it
+does not read. This request is an investigation: each stage tests one hypothesis, measures it against that baseline
+and ends with a decision of the owner, and what the owner decides is fixed in this same branch. The target is a
+session as close as possible to a simple one, request by request, keeping the autonomy and the deterministic
+validations already reached.
+
+## 3. Business rules
+
+- BR-1: every stage states a hypothesis, runs an experiment, measures it against the baseline and stops for a decision
+  of the owner (adopt, adjust or drop). Nothing becomes a rule on an opinion: a rule, a skill, an agent or a script
+  changes only after that decision, and in this branch.
+- BR-2: two instruments judge every experiment. A fixed set of planted defects (a syntax error, a logic error, a
+  broken layer pointer, a contradictory rule): a proof is loosened or moved only when the new arrangement still
+  catches every defect the old one caught. A reference request, small and fixed, run end to end before and after a
+  change, in a temporary repository with a remote of its own when the real flow is needed: time and cost are compared
+  on the same input.
+- BR-3: the execution record. When a work branch opens, its identity is written to a git-ignored file at the root of
+  its clone, removed with the branch. Scripts record each run under `.work/logs/<branch identity>/` at the root, in
+  the maintenance and in the product (`.work/` created when missing): one log per script with its steps, and one
+  JSON file with the progress, the steps and where each result is. Each step records the commit it ran on. A step
+  that passed with nothing changed since is not run again; a step that failed is. Only scripts write the record,
+  never the model, and a result is read from the record, never produced by running the step again.
+- BR-4: what a request proves, defined once. A stage: what it did works; unit tests only where the language of the
+  change has them, only on what was created, changed and what calls it; nothing beyond what was asked; no
+  contradiction created between documents, rules and scripts; what worked still works, by the load of the whole
+  repository (in a project, its full build) and a dry run of each changed script that has one. `--help` proves
+  nothing. The merge: the difference of the work branch against `developer`, nothing beyond the request, the same
+  proof of "still works", and the review. The promotion keeps the full proof.
+- BR-5: that definition is one data file read by the scripts and the skills, product and maintenance, and a check
+  fails on a rule text that orders a proof outside it. Every contradiction and every unbounded wording the analysis
+  listed is rewritten or removed.
+- BR-6: the merge review runs in reviewer subagents with instructions and no context of the session, on opus at
+  effort high unless the owner asks otherwise. Whether the merge keeps its qa and its double return review is decided
+  from what they found in past merges.
+- BR-7: a subagent never needs to read the rules of the workspace or of the maintenance. Its brief says what to do,
+  how, and only the rules of that task, with its hard rules; a file it needs is given by path. It reports its
+  progress to the executing session through the execution record, and the executing session works mostly as an
+  orchestrator.
+- BR-8: what the owner asks has priority over any rule. A request against a rule becomes one question that explains
+  the rule and offers two answers: go on anyway, or cancel and follow the rule. The hard rules are a hypothesis too:
+  each one is tested for the destructive error it prevents and for a deterministic validator that already covers it,
+  and is kept, loosened or removed only by the owner's decision on that evidence, one by one.
+- BR-9: the measurement stays after the investigation. The measurement scripts live in the repository with no private
+  data; the telemetry records the text of each command; a report gives the verification time per request.
+
+## 4. Acceptance criteria
+
+- AC-1: Given a stage of this request, when it ends, then the request holds its hypothesis, the measure before and
+  after, and the owner's decision.
+- AC-2: Given the set of planted defects, when the adopted arrangement of proofs runs on each one, then every defect
+  the previous arrangement caught is caught, and the time of both is recorded.
+- AC-3: Given a work branch with a step that passed, when the same step is asked again with nothing changed, then it
+  does not run and its result comes from the record; when a file it reads changed, or it had failed, then it runs.
+- AC-4: Given a merge with a documentation commit made after the suite passed, when the merge goes on, then no suite
+  whose inputs did not change runs again.
+- AC-5: Given a rule, a skill or an agent that orders a proof the definition does not hold, when the check runs, then
+  it fails and names the file and the line.
+- AC-6: Given a subagent started by the executing session, when it takes its first turn, then its context holds the
+  brief, its hard rules and the rules of its task only, and its size is recorded against the baseline.
+- AC-7: Given a request of the owner that goes against a rule, when the session reaches it, then it asks once, with
+  the rule explained and the two answers, and follows the answer.
+- AC-8: Given the reference request, when it runs after the last stage, then its active time, its verification time
+  and its number of runs are below the ones measured before the first change, and the closing report gives the three.
+
+## 7. Out of scope
+
+- The requests in progress `work-folder` and `index-json`: nothing they do changes here, and `.work/` is only used.
+- A change of a proof of the promotions (`/caw-promote`, `/caw-bugfix`).
+- What can wait with no priority: it becomes one new request per item.
+
+## 11. Steps and effort
+
+| Step | Profile | Effort | Why |
+| --- | --- | --- | --- |
+| The instruments: the baseline, the measurement scripts, the planted defects, the reference request, the execution record as a prototype | developer | high | every later decision rests on them |
+| Skipping what passed: `check.sh` per suite, a merge with a documentation commit after it | developer | high | a wrong skip hides a break |
+| The duration of `check.sh`: why it grew, selection by what changed, one scenario instead of a whole suite | developer | medium | clear scope, measured |
+| "Still works": the load of the whole repository and the dry run of sample scripts, against the planted defects | developer, qa to prove | high | defines the proof of every stage |
+| The merge: reviewer effort on past merges, what qa and the return review found, what is written before the run | developer | high | the gate of what enters `developer` |
+| The subagents: the self-contained brief, the rules per task, the hard rules by hook, progress through the record | architect, developer | high | changes agents and hooks |
+| The rules: the one definition of the proofs, the contradictions, the question on a request against a rule, the hard rules one by one | architect, developer | high | security rules |
+| The close: the continuous measurement, the reference request again, the report with the decisions and the saving | developer, qa to prove | medium | clear scope |
+
+The subagents of each step run with the step's effort, passed in the call.
+
+## Assumed decisions
+
+- Open: how `test-the-difference.md` and `fast-suites.md` leave the queue. Decided: their rows say they are absorbed
+  into this request and do not run, their files stay where they are until the migration of `index-json` archives
+  them. Reason: the rules on `developer` today have no archive.
+- Open: what the identity of a work branch holds. Decided: whatever makes it unique and stable while the branch
+  lives. Reason: the workspace decides how.
+- Open: the commands the record covers. Decided: every proof of the flow, the suite of the merge included. Reason:
+  the merge is where most repetition was measured.
+- Open: how long a record is kept. Decided: until the owner deletes it; nothing removes it in this request. Reason:
+  it is the data of the measurement.
+- Open: the evidence that changes a hard rule. Decided: the owner decides each one at its stage, from the experiment.
+  Reason: a hard rule changes only by the owner's decision.
+- Open: the order with `merge-queue` and `final-review`, which change `/caw-merge` too. Decided: this request first.
+  Reason: it changes what the merge runs.
+- Open: who enters `developer` first among this request, `index-json` and `work-folder`. Decided: whoever finishes
+  first; the others bring `developer` into their branch before their merge. Reason: they change shared scripts.
+- Open: the model time of the subagents, the largest measured block. Decided: the stage of the subagents also
+  measures model, effort and the size of a stage. Reason: no other stage reaches it.
+- Open: acceptance criteria. Decided: AC-1 to AC-8, derived from the BRs. Reason: the plan brings only the rules.
+
+## Authorizations
+
+- Authorized: this request runs in its own branch before it is on `developer`, moved to `doing/` in that branch and
+  never by `start`, with one merge at the end. Reason: "no final apenas um /caw-merge e tudo sobe para developer".
+- Authorized: all the subagents of this session run on Fable. Reason: "nessa sessão, todos os subagentes em fable".
+
+## At the end
+
+One merge of the whole branch into `developer`, typed by the owner. Each item left for later is written as a new
+pending request before that merge.

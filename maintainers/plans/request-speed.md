@@ -1,6 +1,6 @@
 # Request mais rápido: cada prova uma vez, no momento certo
 
-Status: draft (2026-12-06). Criticality: high.
+Status: request: maintainers/requests/request-speed.md (2026-12-06). Criticality: high.
 
 ## Contexto
 
@@ -129,3 +129,58 @@ investigação: cada frente é testada e medida antes de virar regra.
    - Os requests em andamento `index-json` e `work-folder` mudam os mesmos scripts e pastas: quem entra primeiro em
      `developer`?
    - O tempo de modelo dos subagentes é o maior bloco medido: qual etapa o ataca (modelo, esforço, tamanho do stage)?
+
+## Problema
+
+Um request leva muito mais tempo do que o trabalho dele pede, e as tentativas de aliviar as regras foram feitas sem
+medida. A análise mostra quatro causas, em ordem de peso: o tempo de modelo dos subagentes, a duração e a repetição
+do `check.sh` no merge, as repetições de prova sem nenhuma mudança, e regras espalhadas que se contradizem e levam o
+modelo à opção mais cara.
+
+## Opções
+
+| Opção | O que é | Ganho | Custo |
+| --- | --- | --- | --- |
+| A. Reescrever as regras de teste | Um novo texto para stage, merge e promoção | Rápido de fazer | Repete as tentativas anteriores: sem medida, não se sabe o que escapa |
+| B. Só encurtar as suítes | O que `fast-suites` propunha | Ataca a duração do `check.sh` | Não muda o que roda nem quando; não toca os subagentes |
+| C. Investigação com instrumentos | Cada frente como experimento medido, com decisão do dono e correção na mesma branch | Cada mudança tem evidência de tempo e de defeitos pegos | Mais longo; pede os instrumentos antes |
+
+## Recomendação
+
+A opção C. As opções A e B entram como etapas dela, depois de medidas.
+
+## Desenho
+
+1. Instrumentos: a linha de base, os scripts de medição no repositório sem dado privado, um conjunto fixo de defeitos
+   plantados (I-1) e um request de referência pequeno e fixo (I-2), que pode rodar em um repositório temporário com
+   remoto próprio quando o fluxo real for necessário.
+2. O registro de execução: a identidade da branch em um arquivo ignorado pelo git na raiz do clone; os registros em
+   `.work/logs/<identidade>/` na raiz, com um log por script e um JSON de andamento; cada etapa grava o commit em
+   que rodou; só scripts escrevem; o resultado é lido do registro.
+3. Uma definição única das provas por momento, em um arquivo de dados que scripts e skills leem, com uma checagem
+   que acusa texto de regra que mande rodar prova fora dela (I-3).
+4. O merge com uma prova só: o que é escrito antes da rodada, o que não refaz suíte, reviewer sem contexto em opus
+   high.
+5. Subagentes com briefing autocontido, regras por tarefa, regras duras por hook e progresso pelo registro.
+6. A pergunta única para um pedido contra uma regra, e as regras duras testadas uma a uma.
+7. A medição contínua: o texto do comando na telemetria e um relatório de tempo de verificação por request (I-4).
+
+## Decisões
+
+- D-1: `test-the-difference` e `fast-suites` saem da fila e este plano é novo. Resposta do dono: "mover os dois para
+  archive e vamos criar um plano novo"; seguem as regras de hoje em `developer`, e a migração do `index-json` arquiva
+  depois.
+- D-2: `--help` não é prova; a carga do repositório inteiro e o dry-run são provas diferentes. Resposta do dono.
+- D-3: o registro de execução usa a identidade da branch de trabalho, em `.work/logs/` na raiz, na manutenção e no
+  produto, com um JSON de andamento. Resposta do dono. Premissa: a pasta `.work/` existe no produto.
+- D-4: o plano vira um request de investigação. Resposta do dono.
+- D-5: corrigir o máximo possível nesta sessão e nesta branch, com um único `/caw-merge`; o que puder esperar vira
+  um request novo por item. Resposta do dono.
+- D-6: as regras duras também são hipótese: testar se cada uma é necessária. Resposta do dono; cada mudança é
+  decidida uma a uma, com a evidência.
+- D-7: investigar na manutenção e levar ao produto o que for decidido. Resposta do dono.
+- D-8: as melhorias I-1 a I-4 entram. Resposta do dono, com a opção de um repositório temporário com remoto.
+- D-9: assumidas, que o dono pode derrubar: o registro cobre toda prova do fluxo; os registros ficam até o dono
+  apagar; este request vem antes de `merge-queue` e `final-review`; entre este, `index-json` e `work-folder`, entra
+  primeiro quem terminar; a etapa dos subagentes mede também modelo, esforço e tamanho do stage.
+
