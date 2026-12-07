@@ -17,7 +17,7 @@ Creates or syncs .claude/ (git-ignored) from rules/ and the custom layer (versio
                                 which the workspace must not load; one path or glob relative to the workspace root
                                 per line, inside projects/<repo>/ or custom/pocs/<poc>/ only, # and blank lines
                                 ignored, any other line skipped with a warning; and, in its permissions.allow, after
-                                the source's own and never twice, the core allow rules: edits in tmp/work/, the
+                                the source's own and never twice, the core allow rules: edits in .work/clones/, the
                                 aiwp-cmds.sh commands open, status, push, up, down and index, exactly the three
                                 pilot-mode.sh commands of /pilot (show, set auto, set assisted), the rename of
                                 the session (scripts/session-rename.py) and the reads of the git flow
@@ -61,7 +61,7 @@ USAGE
 }
 
 # The core allow rules, added to permissions.allow of every generated .claude/settings.json, after the source's own
-# and never twice: the autonomous work of /request edits its clone in tmp/work/ and runs the border commands of
+# and never twice: the autonomous work of /request edits its clone in .work/clones/ and runs the border commands of
 # aiwp-cmds.sh with no prompt. Generated here, not written in rules/agents/settings.json, so they are part of the
 # mandatory core that no configuration removes; a deny or ask rule still wins (Claude Code checks deny, ask, allow).
 # close stays out on purpose: a wildcard cannot leave out --discard. /pilot reads and writes the default pilot mode with
@@ -77,7 +77,7 @@ USAGE
 # merged (/merge step 8) moves the request of a clone phase 2 merged to dev/ with its Execution block and the sha
 # phase 1 judged, in one commit of custom/ checked by index.py shape (that file and that entry only), then pushes it.
 core_allow=(
-  "Edit(/tmp/work/**)"
+  "Edit(/.work/clones/**)"
   "Bash(bash scripts/aiwp-cmds.sh open *)"
   "Bash(bash scripts/aiwp-cmds.sh status)"
   "Bash(bash scripts/aiwp-cmds.sh status *)"

@@ -1,4 +1,5 @@
 {
+  "after:aiwp-remove-v2:work-folder": "none",
   "after:assisted-mode:autonomous-work": "none",
   "after:colima-console-test-on-linux:accordion-motion": "none",
   "after:fork-my-rules:rules": "required",

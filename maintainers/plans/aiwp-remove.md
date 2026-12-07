@@ -1,6 +1,6 @@
 # Remover um workspace instalado
 
-Status: draft (2026-12-05). Criticality: medium.
+Status: request: maintainers/requests/aiwp-remove-v2.md (2026-12-07). Criticality: medium.
 
 ## Contexto
 
@@ -190,3 +190,88 @@ Decisões do owner sobre a análise (2026-12-06):
      novas (`maintainers/plans/index-json.md`, requests `index-json-part-1` a `index-json-part-5`).
    - Lê o estado de cada um no momento em que escrever: o que já estiver no `developer` vale como está; o que ainda
      não estiver entra no request como dependência na ordem do README dos requests, nunca como regra copiada para ele.
+
+## Plano final (2026-12-07)
+
+Escrito pelo `/caw-new-request` com as respostas do owner. Onde estas seções diferem das "Instruções" acima, elas
+prevalecem.
+
+### Problema
+
+- O núcleo de um workspace instalado é só leitura, então remover a pasta pede um `chmod` e um `rm -rf` à mão, sem
+  checagem nenhuma, que levam junto os projetos e o `custom/` da pessoa.
+- Não há comando que remova um workspace e diga o que se perderia.
+
+### Opções
+
+| Opção | O que é | Ganho | Custo |
+| --- | --- | --- | --- |
+| A | Só documentar melhor a linha manual | Nenhum código | Continua sem checagem e apaga os projetos e o `custom/` |
+| B | `aiwp remove` que confere e apaga a pasta inteira (o desenho do request antigo) | Um comando simples | Exige tudo no remoto antes, perde o que não é git, e a pasta some |
+| C | `aiwp remove` que apaga só o que é do workspace e preserva os dados da pessoa | Nada de `projects/` e `custom/` se perde; só para no que se apaga | Mais regras e mais casos a testar |
+
+### Recomendação
+
+Opção C, decidida pelo owner (2026-12-05 e 2026-12-06).
+
+### Desenho
+
+- **Pasta:** age numa pasta que é um workspace instalado ou está na lista de instalados, com os links resolvidos
+  antes. Fora dela só muda a entrada na lista. Uma pasta já removida responde "já removida em `<data>`" e sai com 0.
+- **Sessão:** nunca dentro de uma sessão do Claude Code (`aiwp` recusa, `guard-bash` nega), menos o `--dry-run`.
+- **Fica:** `custom/` e `projects/`, onde estão e como estão, sem serem movidos; `logs/` e `.history/`, em
+  `pre-remove/logs/` e `pre-remove/history/`.
+- **Sai:** todo o resto da pasta: o núcleo, `.claude/`, `tmp/`, a pasta de trabalho `.work/` inteira, as saídas das
+  ferramentas e o que mais houver na raiz. Um link de `projects/` que apontava para o que foi apagado é removido e
+  listado.
+- **Paradas**, conferidas antes de qualquer mudança, com código 1 e sem opção que force: um `claude` rodando no
+  workspace; um clone de trabalho com mudança sem commit, commit ou branch fora do remoto, ou sem remoto; uma
+  worktree da pasta de trabalho com mudança sem commit, e só isso, porque os commits dela ficam no repositório do
+  projeto; uma pasta de outro dono que não dá para ler ou apagar. A pendência de `custom/` e de `projects/` não
+  para: vai para o resumo e para o README novo.
+- **Lista e perguntas:** sem parada, o comando mostra o que fica e o que sai, com os clones de trabalho que ainda
+  existem, os repositórios guardados de uma POC ou ferramenta desfeita e os containers ativos do workspace, e
+  pergunta uma vez. Com algo ativo num playground, antes disso lista cada um, diz que será apagado e pergunta:
+  cancelar ou continuar. Sem terminal, só com `--yes`.
+- **Falha no meio:** cada passo vai para `pre-remove/remove.log`; rodar de novo termina de onde parou; o workspace
+  só sai da lista no fim.
+- **`--dry-run`:** mostra tudo isso sem mudar nem perguntar nada, também dentro de uma sessão.
+- **Docker e Kubernetes:** nunca tocados; os containers do workspace aparecem antes da pergunta e no aviso final.
+- **README novo**, no idioma da pessoa: o que foi feito, onde está cada coisa, as pendências, os links removidos e o
+  aviso do Docker.
+- **Pasta de trabalho:** o desenho lê a `.work/` do `work-folder` (clones de trabalho, worktrees, repositórios
+  guardados, playgrounds, deploy), e os lugares antigos em `tmp/` num workspace que ainda não foi atualizado.
+
+### Decisões
+
+Do owner, de 2026-12-05 e 2026-12-06, em "Instruções":
+
+- D-1. Construir o comando.
+- D-2. Exclusivo do produto, sem camada `caw-`.
+- D-3. Um workspace só; os dados da pessoa ficam.
+- D-4. O comando só para no que se apaga, sem confirmação nem opção que force.
+- D-5. Docker e Kubernetes nunca tocados; os containers do workspace são listados.
+- D-6. A leitura volta, sem `sudo`, só às pastas do próprio usuário; a de outro dono é parada.
+- D-7. `aiwp uninstall`, os pools do Docker e o aviso de workspace esquecido ficam fora.
+
+Do owner, de 2026-12-07, ao escrever o request:
+
+- D-8. O request antigo vai para `maintainers/requests/done/` com a linha `replaced by aiwp-remove-v2.md`; a migração
+  do `index-json` o leva para `archive/dropped/`. A pasta `maintainers/archive/` ainda não existe em `developer`.
+- D-9. O aviso do passo destrutivo é mantido: o request leva a autorização.
+- D-10 (I-1, aceita). `projects/` fica no lugar, como o `custom/`; o log nasce em `pre-remove/remove.log` e não há
+  `.pre-remove` temporária.
+- D-11 (I-2, recusada). O comando apaga tudo o que não é preservado, e não só o que conhece.
+- D-12 (I-3, recusada). Um link quebrado em `projects/` é removido e listado, não deixado como está.
+- D-13 (I-4). A `.work/` é apagada inteira depois da conferência dos clones; o que não é clone não é preservado.
+- D-14 (I-5, aceita). `--dry-run`, que roda também dentro de uma sessão.
+- D-15 (I-6, aceita). Os containers ativos aparecem antes da pergunta e no fim.
+- D-16 (I-7, aceita). Uma pasta já removida diz que já foi removida.
+- D-17. Um repositório guardado de uma POC ou ferramenta desfeita é apagado com a `.work/`, e aparece na lista antes
+  da pergunta.
+- D-18. Com algo ativo num playground, o comando lista, informa que será apagado e pergunta: cancelar ou continuar.
+- D-19 (aviso W-1 da revisão do merge, corrigido). Uma worktree só para o comando por mudança sem commit.
+- D-20 (aviso W-2 da revisão do merge, aceito). A devolução de permissão e a parada por pasta de outro dono valem
+  para a pasta inteira do workspace, `custom/` e `projects/` incluídos, como está escrito no request.
+
+Assumidas, que o owner pode mudar: estão em "Assumed decisions" do request.

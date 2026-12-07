@@ -344,6 +344,70 @@ mine"
   [ "$(inode_mtime "$WS/custom/my-rules/agents/qa.md")" = "$own_before" ]; check "the own qa.md still untouched" $?
 }
 
+# --- update: what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py, request work-folder AC-4)
+
+# Publishes release $1 on the test's remote, after main, with the real scripts/work-folder.py.
+publish_work_folder() {
+  local version="$1" src="$T/src-$1"
+  rm -rf "$src"
+  git clone -q "$T/remote.git" "$src" && git -C "$src" checkout -q main || return 1
+  cp "$HERE/../../work-folder.py" "$src/workspace/scripts/work-folder.py"
+  printf '%s\n' "$version" >"$src/workspace/VERSION"
+  printf '# Changelog\n\n## [%s] - 2026-12-06\n\n- The .work/ folder.\n' "$version" >"$src/workspace/CHANGELOG.md"
+  fx_commit "$src" "release $version"
+  git -C "$src" tag "v$version"
+  git -C "$src" push -q origin main "v$version"
+}
+
+test_update_moves_the_work_clones_and_worktrees_to_dot_work() {
+  fixture
+  setup_ws || return
+  local project="$WS/projects/billing-api" clone="$WS/tmp/work/2026-12-06-totals/billing-api"
+  local wt="$WS/tmp/worktrees/billing-api/feat-x" new_clone="$WS/.work/clones/2026-12-06-totals/billing-api"
+  local new_wt="$WS/.work/worktrees/billing-api/feat-x" unpushed
+  git init -q -b main "$project" && fx_write "$project" total.txt 1 && fx_commit "$project" first
+  git clone -q --local "$project" "$clone" && git -C "$clone" switch -q -c feat/totals
+  mkdir -p "$clone/.git/hooks"
+  # The $(...) is the hook's, not this script's.
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\ntouch "$(git rev-parse --git-dir)/hook-ran"\n' >"$clone/.git/hooks/post-commit"
+  chmod +x "$clone/.git/hooks/post-commit"
+  # As aiwp-cmds.sh open writes it: absolute, by the file's path, from outside any repository.
+  (cd / && git config --file "$clone/.git/config" core.hooksPath "$clone/.git/hooks")
+  fx_write "$clone" total.txt 2 && fx_commit "$clone" "never pushed"
+  unpushed="$(git -C "$clone" rev-parse HEAD)"
+  git -C "$project" worktree add -q -b feat/x "$wt"
+  echo draft >"$wt/total.txt"
+  echo '# Totals' >"$WS/tmp/request.md"
+  publish_work_folder 0.1.1 || { check "publish v0.1.1" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "updated: 0.1.0 -> 0.1.1"
+  has "moved: tmp/work/2026-12-06-totals -> .work/clones/2026-12-06-totals"
+  has "moved: tmp/worktrees/billing-api/feat-x -> .work/worktrees/billing-api/feat-x"
+  has "moved: tmp/request.md -> .work/request.md"
+  hasnt "attention:"
+  # tmp/ deleted with nothing lost (the root is read-only: its content, every entry).
+  find "$WS/tmp" -mindepth 1 -maxdepth 1 -exec rm -rf {} +
+  [ -z "$(ls -A "$WS/tmp")" ]; check "tmp/ emptied" $?
+  [ "$(git -C "$new_clone" rev-parse HEAD)" = "$unpushed" ]; check "the commit never pushed is kept" $?
+  [ "$(cd / && git config --file "$new_clone/.git/config" core.hooksPath)" = "$new_clone/.git/hooks" ]
+  check "the hooks path follows the clone" $?
+  fx_write "$new_clone" total.txt 3 && fx_commit "$new_clone" "after the move"
+  present "$new_clone/.git/hook-ran"
+  git -C "$project" worktree prune
+  git -C "$project" worktree list --porcelain | grep -qxF "worktree $new_wt"; check "the worktree is listed" $?
+  [ "$(git -C "$new_wt" status --porcelain)" = " M total.txt" ]; check "its uncommitted change is kept" $?
+  content_is "$WS/.work/request.md" "# Totals"
+  # The next update finds nothing left to move: no line about it.
+  publish_work_folder 0.1.2 || { check "publish v0.1.2" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  hasnt "moved:"
+}
+
 test_crash_mid_update_is_undone_by_the_next_run() {
   fixture
   setup_ws || return

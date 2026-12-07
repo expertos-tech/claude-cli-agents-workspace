@@ -495,11 +495,12 @@ test_new_layout_and_modes() {
   mode_is "$WS/scripts/aiwp.sh" 555
   mode_is "$WS/scripts/setup-claude.sh" 555
   local d
-  for d in custom projects tmp logs .claude .history tools/observability/.data; do
+  for d in custom projects tmp .work logs .claude .history tools/observability/.data; do
     [ -d "$WS/$d" ]; check "writable folder $d" $?
     [ -w "$WS/$d" ]; check "$d is writable" $?
   done
   mode_is "$WS/tmp" 755
+  mode_is "$WS/.work" 755
   mode_is "$WS/logs" 755
   ! manifest_paths | grep -q '^logs/'; check "logs/ is never in the manifest" $?
   mode_is "$WS/tools/observability/.data" 755

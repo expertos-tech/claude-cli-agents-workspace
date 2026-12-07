@@ -1,6 +1,6 @@
 ---
 name: caw-request
-description: "Run the request written in a Markdown file as if the owner had typed it: a bare name is asked of the index of maintainers/ (in doing: resume or start over), else looked up in tmp/requests/, then tmp/; a path reads only that file; no argument reads tmp/request.md; --status shows what this session is doing; --drop drops a request in to-do. Use only when the owner asks."
+description: "Run the request written in a Markdown file as if the owner had typed it: a bare name is asked of the index of maintainers/ (in doing: resume or start over), else looked up in .work/requests/, then .work/notes/; a path reads only that file; no argument reads .work/request.md; --status shows what this session is doing; --drop drops a request in to-do. Use only when the owner asks."
 argument-hint: "[name | path] | --status | --drop <name> [reason] [--by <name>]"
 disable-model-invocation: true
 model: claude-opus-5-5
@@ -15,8 +15,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- A bare name unknown to the index refused at once: here the lookup goes on in `maintainers/requests/`, `doing/` and
-  `tmp/` ("CAW rules").
+- A bare name unknown to the index refused at once: here the lookup goes on in `maintainers/requests/`, `doing/`,
+  `.work/requests/` and `.work/notes/` ("CAW rules").
 - `custom/` and its commit and push; the move to `doing` after the clones open, and the commit of a request written by
   hand by `open` (here `start` moves a request already on `origin/developer` before the clone opens, "CAW rules").
 - The step records and the drop's reason and substitute committed in `custom/` of the root checkout: here in a work
@@ -32,7 +32,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`show`, `find`, `eligible`, `list`, `next`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`workspace/rules/index.md`, with `maintainers/` for `custom/`) |
 | `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, recorded in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |
-| `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `tmp/work/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
+| `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
 | `open ... --request <name>`, `--resume` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, then `bash tests/caw-work.sh open <type>/<slug> --request <name>` (`--resume` the same) |
 | `bash scripts/aiwp-cmds.sh status`: `request=`, `uncommitted=`, `not-pushed=`, `stale:`; `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`: the same lines; `[caw-work.sh status]` |
 | `bash scripts/aiwp-cmds.sh close <work> --discard [--start-over]` | `bash tests/caw-work.sh close <work> --discard [--start-over]` |
@@ -48,12 +48,12 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
-- Arguments, from the repository root: none → `tmp/request.md`; a name with no `/` → its entry in the index,
+- Arguments, from the repository root: none → `.work/request.md`; a name with no `/` → its entry in the index,
   `bash tests/caw-work.sh index show request:<name> --json` (its status and its path; the product's step 3 decides by
-  the status); unknown to the index (exit 2), the first that exists of `tmp/requests/<name>`, `tmp/<name>`, exactly as
-  given (never add `.md`, complete a prefix or pick a similar name; `index find <words>` searches, for the owner to
-  choose); a path → only that file, relative to the root or absolute. Not found: say the index does not know the name
-  and list every exact path tried, then stop. Never list a folder of `maintainers/` to find a request.
+  the status); unknown to the index (exit 2), the first that exists of `.work/requests/<name>`, `.work/notes/<name>`,
+  exactly as given (never add `.md`, complete a prefix or pick a similar name; `index find <words>` searches, for the
+  owner to choose); a path → only that file, relative to the root or absolute. Not found: say the index does not know
+  the name and list every exact path tried, then stop. Never list a folder of `maintainers/` to find a request.
 - A way down pending: before anything, `git fetch -q origin`, then whether `origin/qa` is in `origin/developer` and
   `origin/main` in `origin/qa`. Not (a fix of `qa` or `main` not taken down yet): the request still runs, but say that
   `/caw-bugfix` ends it first (`bash tests/caw-work.sh down <its work>`), so the stage starts from a `developer` that
@@ -73,8 +73,8 @@ Read that file in full and follow it as the procedure, with the sections below o
   the file and its index entry in one transition commit pushed to `developer`, only within its checks;
   `.claude/rules/git.md` "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch
   holds the move. `start` refused: report its reasons and stop; never move the file, edit an `index.json`, commit at
-  the root or push by hand. A request of `tmp/requests/`, `tmp/`, `tmp/request.md`, a path elsewhere or a request
-  typed in the conversation: no `start`, no `--request`. A question or read-only work moves nothing.
+  the root or push by hand. A request of `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or a
+  request typed in the conversation: no `start`, no `--request`. A question or read-only work moves nothing.
 - Then it moves only as the product's step 8 says, through the index: to `dev` by `/caw-merge`, with its Execution
   block; to `qa` and `main` in the version commit of `/caw-promote qa` and `/caw-promote main`; back to `to-do` by
   `bash tests/caw-work.sh close <work> --discard` (the put-back commit). A stage that stops writes its `## Stopped`
@@ -92,14 +92,14 @@ Read that file in full and follow it as the procedure, with the sections below o
   `chore(requests): ...` commit, and `➜ Next: /caw-merge from the clone`. Neither given: nothing more.
 - A loose request (no request file: typed in the conversation):
   here it never goes through `start`, which needs the file on `origin/developer`. Before any change, write it to
-  `tmp/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section, and have an
+  `.work/requests/<yyyy-mm-dd>-<kebab-slug>.md` (git-ignored; never overwriting) with a "Requested" section, and have an
   `architect` subagent (`.claude/agents/architect.md`, claude-opus-5-5, effort `high`, its brief the owner's words and
   that path only) write its business rules and acceptance criteria there; show them, then open the clone without
   `--request` and go on: they reach the closing board, and `/caw-merge` writes the request from that file into
   `maintainers/requests/to-do/`, recorded in the index, and moves it to `dev`.
 - Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
   `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
-  stage's effort. The effort ladder's counter is `tmp/work/<work>/attempts.json` of the root, kept by
+  stage's effort. The effort ladder's counter is `.work/clones/<work>/attempts.json` of the root, kept by
   `python3 -I -B workspace/scripts/attempts.py --root <repository root> <command> ...` (its `--help`).
 - End with the report of `.claude/rules/process.md` step 6.
 
@@ -109,7 +109,7 @@ Its status in the index is `doing` (`bash tests/caw-work.sh index show request:<
 finished, and its work may still be running in another session. Before any change, say so, with what is known of that
 work:
 
-- The work folder and its branch: the `tmp/work/<work>  request=maintainers/requests/doing/<name>` line of
+- The work folder and its branch: the `.work/clones/<work>  request=maintainers/requests/doing/<name>` line of
   `bash tests/caw-work.sh status`, and the `branch=` of its clone. No work records it (a `stale:` line): the branch
   named in the body of its start commit
   (`git log -1 --format=%B --grep "^chore(requests): start <name>$" origin/developer`), else ask the owner which

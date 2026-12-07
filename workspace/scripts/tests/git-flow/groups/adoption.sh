@@ -84,7 +84,7 @@ test_adoption_creates_qa_at_main_once() {
   hasnt "created on the remote"
   has "adoption done"
   eq "a second run changes nothing on the remote" "$refs" "$(rrefs billing-api)"
-  [ ! -d "$R/tmp/work/merges/.fixes" ]
+  [ ! -d "$R/.work/merges/.fixes" ]
   check "no way down recorded" $?
 }
 
@@ -157,12 +157,12 @@ test_adoption_main_ahead_of_developer_is_a_pending_way_down() {
   work="$(date -u +%Y-%m-%d)-adopt-billing-api"
   has "way down pending: recorded as the fix $work"
   eq "qa at main" "$main" "$(rsha billing-api qa)"
-  eq "the record" "projects/billing-api	fix-qa/adoption	qa" "$(cat "$R/tmp/work/merges/.fixes/$work")"
+  eq "the record" "projects/billing-api	fix-qa/adoption	qa" "$(cat "$R/.work/merges/.fixes/$work")"
   adopt billing-api --create
   rc_is 0
   has "way down pending: recorded as the fix $work"
-  eq "recorded once" 1 "$(find "$R/tmp/work/merges/.fixes" -type f | wc -l | tr -d ' ')"
-  eq "logged once" 1 "$(grep -c '	published	done	' "$R/tmp/work/merges/billing-api/fix-qa_adoption.log")"
+  eq "recorded once" 1 "$(find "$R/.work/merges/.fixes" -type f | wc -l | tr -d ' ')"
+  eq "logged once" 1 "$(grep -c '	published	done	' "$R/.work/merges/billing-api/fix-qa_adoption.log")"
   bugfix_order qa
   bugfix plan "$work"
   rc_is 0
@@ -171,7 +171,7 @@ test_adoption_main_ahead_of_developer_is_a_pending_way_down() {
   rc_is 0
   has "fix not done: 1 way-down step(s) left"
   eq "the way-down branch carries main" "fix-qa-${main:0:12}/adoption" \
-    "$(git -C "$R/tmp/work/$work-to-developer/billing-api" config aiwp.branch)"
+    "$(git -C "$R/.work/clones/$work-to-developer/billing-api" config aiwp.branch)"
   bugfix_step "$work-to-developer"
   rc_is 0
   bugfix down "$work"

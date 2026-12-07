@@ -12,7 +12,7 @@ The design behind a large one is in `maintainers/plans/`.
 | Folder | State | Moved by |
 | --- | --- | --- |
 | `requests/` | Pending: `idea` (decisions open) or `ready`; Status `pending` | An approved plan, an idea, or a finding of a review; `bash tests/caw-work.sh close <work> --discard` puts one back |
-| `requests/doing/` | In progress: its work is open in a clone of `tmp/work/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
+| `requests/doing/` | In progress: its work is open in a clone of `.work/clones/`, from its start until `/caw-merge`; Status `doing` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
 | `requests/qa/` | On `developer`, not in production; an "Execution" block records each merge, and "Published in qa vX.Y.Z-rc.N" each candidate it entered | `/caw-merge`, from `doing/` (or from `requests/`, for one that never went through `doing/`); `/caw-bugfix qa` for its own request |
 | `requests/done/` | In production; each acceptance criterion's status in its "Execution" block, and "Released in vX.Y.Z" added | `/caw-promote main` (the requests its candidates cover); `/caw-bugfix main` for its own request |
 
@@ -24,7 +24,7 @@ board or a summary names it `in progress: <work>`. There is no backlog: an idea 
 
 ## Pending
 
-Each runs in its own session and clone under `tmp/work/` (`/caw-request <name>`), and enters `developer` through
+Each runs in its own session and clone under `.work/clones/` (`/caw-request <name>`), and enters `developer` through
 `/caw-merge`, one at a time; a request starts only after the ones it depends on are on `developer`.
 
 ### Recommended order
@@ -47,8 +47,9 @@ Nothing runs now: `docker-network-guard`, `request-in-progress`, `assisted-mode`
    `quality.md`); `git-flow` is in qa (it changes `/merge`, `/caw-merge`, the promotions and their proof).
    `index-json-part-1` to `-part-5` run in one clone from now, by the owner's exception, and enter `developer` only
    after `git-flow`.
-2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `onboard`, and the ideas
-   `prompt-log-results`, `gate-audit-gaps` and `aiwp-remove` once the owner answers their decisions.
+2. **Round 2:** `fork-my-rules` (needs `rules`), `tools-hub` (needs `run-tools`), `aiwp-remove-v2` (after
+   `work-folder`), `onboard`, and the ideas `prompt-log-results` and `gate-audit-gaps` once the owner answers their
+   decisions.
 
 The ideas with no round wait for their design. `rules`, `run-tools`, `import-workspace` and
 `validators-warn-not-block` are in qa.
@@ -58,7 +59,6 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | Round | Request | Status | Notes |
 | --- | --- | --- | --- |
 | 0 | `final-review.md` | pending | Last of round 0, before the first release, with `rules-size-budget` folded in; a whole-product review in a new session; every release now also ends with a final review |
-| 1 | `work-folder.md` | doing | `.work/` for what exists nowhere else (work clones, worktrees, `request.md`, analyses, drafts), `tmp/` only for the disposable, in the product and the root, by a direct path replacement; the root moves once by a temporary script the owner runs with the other sessions stopped; open branches merged later get the same replacement; design: `plans/work-folder.md` (effort high) |
 | 1 | `workspace-import-modules.md` | pending | After `import-workspace-code-folders`: `workspace-import.py` (about 4900 lines) split into modules, no change of behaviour; source: the owner, 2026-12-02 (effort high) |
 | 1 | `import-from-fork.md` | pending | After the first release: the first real test of `aiwp update` |
 | 1 | `test-the-difference.md` | pending | After `profiles` (both change the agents and `quality.md`): while implementing only compiling and unit tests, one proof of the difference at `/merge`, the release by dependency since the last tag, a size warning per changed file, `quality.md` and the agents as layers; design: `plans/test-the-difference.md` |
@@ -75,6 +75,7 @@ The ideas with no round wait for their design. `rules`, `run-tools`, `import-wor
 | 2 | `new-request-split-parts.md` | pending | After `index-json`: `/new-request` proposes splitting a request into `<name>-part-N` parts chained by the `required` dependencies of `index-json`, the human decides; source: the owner, 2026-12-05 |
 | 2 | `fork-my-rules.md` | pending | Needs `rules`; design: `plans/fork-my-rules.md` |
 | 2 | `tools-hub.md` | pending | Needs `run-tools`; design: `plans/tools-hub.md` |
+| 2 | `aiwp-remove-v2.md` | pending | After `work-folder` (it defines `.work/`): `aiwp remove <folder>` removes one installed workspace and keeps `custom/`, `projects/`, the logs and the history; stops only on work the deletion would lose; `--dry-run`; never touches Docker; product only; design: `plans/aiwp-remove.md` (effort high) |
 | — | `session-names-plans.md` | pending | After `session-rename-now` is on `developer`: `plan-<words>` for `/draft-prompt`, `new-rq-<words>` for `/new-request`, recorded at the first save with the rename trigger, and their closed forms at the `/merge` of that clone, product and `caw-`; source: the owner, 2026-12-06 (effort high) |
 
 ### Ready: findings of the reviews
@@ -93,7 +94,6 @@ Round 1: `merge-queue`.
 | 1 | `measure-quality-indicators.md` | pending | Three decisions; after `import-from-fork` (both change `measure.py`) |
 | 2 | `prompt-log-results.md` | pending | Two decisions |
 | 2 | `gate-audit-gaps.md` | pending | Three decisions |
-| 2 | `aiwp-remove.md` | pending | Whether to build it; Docker, unreadable folder and uninstall added from use |
 | 2 | `onboard.md` | pending | Four decisions; needs `rules`; design: `plans/distribution.md` |
 | — | `repo-terms-skip-stops-merge.md` | pending | Today no terms list exists here |
 | — | `workflow-agent-session-name.md` | pending | The parent session name in the labels of Workflow agents |
@@ -104,6 +104,7 @@ Round 1: `merge-queue`.
 
 | Request | Merged into `developer` | Acceptance criteria |
 | --- | --- | --- |
+| `qa/work-folder.md` | this merge | All proven: AC-1 by grep (history kept, W-3), AC-2 and AC-3 by a rehearsal of the root migration on a copy, AC-4 by the owner's test installation and `aiwp update`, AC-5 by the `/import-workspace` scenario; the real root migration, the owner's, after the merge |
 | `qa/session-rename-now.md` | this merge | AC-1, AC-2 by real sessions before the change; AC-4, AC-6 by the skill texts and unit tests; AC-3 in part; AC-5, AC-7 dropped with the owner's smaller scope |
 | `qa/session-names-maintenance.md` | this merge | AC-1 proven by scenarios and real headless sessions in a work clone (at the root once merged); AC-2, AC-3, AC-6 by scenarios; AC-4 by the skill text; AC-5 by the test installation (run by the owner outside a session) and its real sessions for AC-1 |
 | `qa/plans-and-requests-branch.md` | this merge | AC-4 proven by a rehearsal with the real scripts; AC-1 to AC-3 by the skill text, their session run pending |
@@ -161,3 +162,4 @@ Round 1: `merge-queue`.
 | `done/merge-main-all-projects.md` | Not released on its own: incorporated into `git-flow.md` |
 | `done/qa-validation-on-developer.md` | Not released on its own: replaced by `git-flow.md` |
 | `done/release-per-project-proof.md` | Not released on its own: incorporated into `merge-main-all-projects.md`, then into `git-flow.md` |
+| `done/aiwp-remove.md` | Not released on its own: replaced by `aiwp-remove-v2.md` |

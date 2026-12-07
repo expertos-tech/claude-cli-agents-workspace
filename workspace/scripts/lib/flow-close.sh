@@ -60,7 +60,7 @@ flow_squash_of() {
 
 # flow_squash_holds <src> <sha> <lower> <lower tip>
 # Prints the commit of <lower> that holds <sha> by a squash, and succeeds: a merge into <lower> through a pull request
-# whose log (tmp/work/merges/<repo>/ of the workspace $root, scripts/lib/flow-lock.sh) records the commit the checks
+# whose log (.work/merges/<repo>/ of the workspace $root, scripts/lib/flow-lock.sh) records the commit the checks
 # judged ("pr done ... sha=<judged> destination=<lower>", <sha> in it) and the commit <lower> took for it ("recorded
 # done ... tip=<t> destination=<lower> before=<b>", the record of the merge: the one of the branch of the pull request
 # names no before=), with <t> in <lower tip> and the squash of <judged> on <b> (flow_squash_of). The way down of a fix
@@ -68,7 +68,7 @@ flow_squash_of() {
 flow_squash_holds() {
   local src="$1" sha="$2" lower="$3" low="$4" dir judged tip before
   [ -n "${root:-}" ] && [ -n "$low" ] && declare -F flow_repo_key >/dev/null || return 1
-  dir="$root/tmp/work/merges/$(flow_repo_key "$root" "$src")"
+  dir="$root/.work/merges/$(flow_repo_key "$root" "$src")"
   [ -d "$dir" ] || return 1
   while read -r judged tip before; do
     if git -C "$src" merge-base --is-ancestor "$sha" "$judged" 2>/dev/null &&

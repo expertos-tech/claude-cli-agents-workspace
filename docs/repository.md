@@ -14,5 +14,6 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/repository.md) · [Español]
 | `maintainers/` | The maintainers' work, in the open: plans, requests (one folder per status, `to-do/` to `main/`), the archive, each with its `index.json`, and reviews |
 | `i18n/` | Translations of the documents and READMEs (`pt-BR`, `es`), with the same structure as the repository |
 | `install.sh` | The installer |
-| `tmp/` | Git-ignored scratch: test installations, work clones (`tmp/work/`) and private notes |
+| `tmp/` | Git-ignored scratch, deletable at any time: test installations, rehearsals, proofs |
+| `.work/` | Git-ignored, what exists nowhere else: work clones (`.work/clones/`), `.work/request.md`, loose requests (`.work/requests/`), private notes (`.work/notes/`); and the checkout of `main` that `/caw-docker-deploy` runs from (`.work/deploy-main`) |
 | `logs/` | Git-ignored logs of the maintenance |

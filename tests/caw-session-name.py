@@ -1,11 +1,11 @@
 """The session names of the maintenance: the product's naming (workspace/scripts/session-title.py and
 session-rename.py) run with this repository's profile, for a session at the root or in a work clone
-(tmp/work/<work>/claude-cli-agents-workspace). A thin wrapper: every rule of a name is the product's; this file only
+(.work/clones/<work>/claude-cli-agents-workspace). A thin wrapper: every rule of a name is the product's; this file only
 gives the profile and calls it.
 
 The profile: caw-NN for a session that runs no request; /caw-request <name> gives rq-<words> (a bare name found
 through the index of maintainers/, else looked up in maintainers/requests/, maintainers/requests/doing/,
-tmp/requests/, then tmp/); /caw-promote qa|main gives caw-release-<environment>, its end
+.work/requests/, then .work/notes/); /caw-promote qa|main gives caw-release-<environment>, its end
 caw-closed-release-<environment>; /caw-bugfix qa|main [<description> | <request file>] gives fix-<words>; done,
 closed [--request <file>] (a bare name found through the index of maintainers/, else looked up in
 maintainers/requests/, doing/ and qa/; the folders serve until maintainers/ is indexed) and text as the product's
@@ -63,7 +63,7 @@ def profile(store, root):
         closed_release='caw-closed-release',
         commands=(('request', 'caw-request'), ('promote', 'caw-promote'), ('bugfix', 'caw-bugfix')),
         index_root='maintainers',
-        request_places=('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp'),
+        request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes'),
         merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
         rename='python3 -I -B tests/caw-session-name.py',
         store=os.path.join(store_root(root), '.history', 'session-names'),

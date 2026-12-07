@@ -10,8 +10,11 @@
 *.tfstate
 *.tfstate.*
 *.tfplan
-# Scratch files, worktrees and tmp/request.md, the default input of /request
+# Scratch only: disposable, deletable at any time with no loss
 /tmp/
+# What exists nowhere else: the work clones and worktrees, .work/request.md (the default input of /request), the
+# evidence of /normalize-projects, the kept .git of a POC or tool put back
+/.work/
 # Logs of the workspace (the prompt log of scripts/prompt-log.py in logs/prompts/): local, never versioned
 /logs/
 # The custom layer: a git repo of its own (rules/rules.md "Custom layer")

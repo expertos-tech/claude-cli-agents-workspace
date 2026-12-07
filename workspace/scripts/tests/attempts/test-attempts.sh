@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Scenarios of scripts/attempts.py end to end: a throwaway workspace (the script under scripts/) with a work folder in
-# tmp/work/, each call a new process, as a new session would be. The items and works are invented (billing-api).
+# .work/clones/, each call a new process, as a new session would be. The items and works are invented (billing-api).
 # Run: bash scripts/tests/attempts/test-attempts.sh [--only <test_name>]
 # shellcheck disable=SC2319  # check reads the status of the test right before it, on purpose
 set -uo pipefail
@@ -54,7 +54,7 @@ next_is() {
 # A throwaway workspace with the script and an empty work folder.
 fixture() {
   W="$BASE/$CURRENT/ws"
-  mkdir -p "$W/scripts" "$W/tmp/work/$WORK"
+  mkdir -p "$W/scripts" "$W/.work/clones/$WORK"
   cp "$SCRIPTS/attempts.py" "$W/scripts/"
 }
 
@@ -63,11 +63,11 @@ test_the_climb_from_medium() {
   next_is "continue at medium" 0
   fail_at medium "round each line"
   next_is "continue at medium" 0
-  [ -f "$W/tmp/work/$WORK/attempts.json" ]; check "the counter file is written" $?
-  [ ! -e "$W/tmp/work/$WORK/attempts.md" ]; check "no markdown counter" $?
+  [ -f "$W/.work/clones/$WORK/attempts.json" ]; check "the counter file is written" $?
+  [ ! -e "$W/.work/clones/$WORK/attempts.md" ]; check "no markdown counter" $?
   eq "it is the JSON counter" "1 medium failed" "$(python3 -I -c 'import json,sys
 d = json.load(open(sys.argv[1]))
-print(len(d["attempts"]), d["attempts"][0]["effort"], d["attempts"][0]["result"])' "$W/tmp/work/$WORK/attempts.json")"
+print(len(d["attempts"]), d["attempts"][0]["effort"], d["attempts"][0]["result"])' "$W/.work/clones/$WORK/attempts.json")"
   fail_at medium "round the total"
   next_is "subagent developer at high" 0
   fail_at high "use Decimal"
@@ -124,11 +124,11 @@ test_a_repeated_approach_is_refused() {
   fixture
   fail_at medium "Round each line"
   local before
-  before="$(cat "$W/tmp/work/$WORK/attempts.json")"
+  before="$(cat "$W/.work/clones/$WORK/attempts.json")"
   at record "$WORK" "$ITEM" --effort high --cause "other" --approach "  round   EACH line " --result failed
   rc_is 2
   has "approach already tried"
-  eq "nothing more written" "$before" "$(cat "$W/tmp/work/$WORK/attempts.json")"
+  eq "nothing more written" "$before" "$(cat "$W/.work/clones/$WORK/attempts.json")"
   at record "$WORK" test_tax_rate --effort medium --cause "c" --approach "round each line" --result failed
   rc_is 0
 }
@@ -163,11 +163,11 @@ test_a_deleted_work_folder_resets_the_counter() {
   fail_at medium "round each line"
   fail_at medium "round the total"
   next_is "subagent developer at high" 0
-  rm -rf "$W/tmp/work/$WORK"
+  rm -rf "$W/.work/clones/$WORK"
   at next "$WORK" "$ITEM"
   rc_is 2
   has "no work folder"
-  mkdir -p "$W/tmp/work/$WORK"
+  mkdir -p "$W/.work/clones/$WORK"
   next_is "continue at medium" 0
   fail_at medium "round each line"
   next_is "continue at medium" 0
@@ -182,14 +182,14 @@ test_max_is_refused() {
   rc_is 2
   at grant "$WORK" "$ITEM" max
   rc_is 2
-  [ ! -e "$W/tmp/work/$WORK/attempts.json" ]; check "nothing written" $?
+  [ ! -e "$W/.work/clones/$WORK/attempts.json" ]; check "nothing written" $?
 }
 
 test_refusals() {
   fixture
   at record nope "$ITEM" --effort medium --cause "c" --approach "a" --result failed
   rc_is 2
-  has "no work folder tmp/work/nope"
+  has "no work folder .work/clones/nope"
   at record ../.. "$ITEM" --effort medium --cause "c" --approach "a" --result failed
   rc_is 2
   at record "$WORK" "$ITEM" --effort medium --cause "" --approach "a" --result failed
@@ -203,7 +203,7 @@ test_refusals() {
   rc_is 2
   at grant "$WORK" "$ITEM" high
   rc_is 2
-  [ ! -e "$W/tmp/work/$WORK/attempts.json" ]; check "nothing written" $?
+  [ ! -e "$W/.work/clones/$WORK/attempts.json" ]; check "nothing written" $?
   at grant "$WORK" "$ITEM" xhigh
   at grant "$WORK" "$ITEM" xhigh
   rc_is 2
@@ -245,7 +245,7 @@ test_a_pipe_and_a_line_break_stay_one_row() {
 
 test_a_broken_counter_file_fails() {
   fixture
-  local file="$W/tmp/work/$WORK/attempts.json" bad before
+  local file="$W/.work/clones/$WORK/attempts.json" bad before
   for bad in '| Item | Effort |' '{"attempts": [' '[]' '{"attempts": {}}' '{"attempts": [], "x": 1}' \
     '{"attempts": [{"item": "i"}]}' \
     '{"attempts": [{"item": "i", "effort": "max", "class": "code", "cause": "c", "approach": "a", "result": "failed"}]}' \

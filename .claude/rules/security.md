@@ -47,8 +47,8 @@ The closed list is the product's, with these rows over its rows of the same subj
   is a warning with confirmation, never a refusal: only the owner keeps one, after the warning
   (`bash tests/caw-work.sh push <work> --accept-terms`), and that answer is not asked again. A secret is a hard rule.
 - Never print a matching line of the terms list into an issue, a commit, a pull request or a report: say "company term".
-- Private analyses of real use (transcripts, measurements, project names, prompts) live in the git-ignored `tmp/` or in
-  the owner's custom layer. What reaches the repository is the general finding.
+- Private analyses of real use (transcripts, measurements, project names, prompts) live in the git-ignored `.work/` or
+  in the owner's custom layer. What reaches the repository is the general finding.
 - Examples and fixtures use invented data: `acme`, `example.com`, `billing-api`.
 - A change that weakens a protection of the product (a hook, a deny rule, the gate, a file mode) needs the owner's
   explicit approval (a request or the conversation) and the review at its merge (`review.md`).

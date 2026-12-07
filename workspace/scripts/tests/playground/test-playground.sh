@@ -29,8 +29,8 @@ W="2026-11-30-try-shop"
 # Stops whatever a test left running from the throwaway workspaces, then removes them.
 cleanup() {
   local folder
-  for folder in "$BASE"/ws.*/tmp/playground/*/*/; do
-    [ -d "$folder" ] && "$PY3" -I "$SCRIPTS/playground.py" stop --root "${folder%/tmp/playground/*}" --folder "$folder" >/dev/null 2>&1
+  for folder in "$BASE"/ws.*/.work/playgrounds/*/*/; do
+    [ -d "$folder" ] && "$PY3" -I "$SCRIPTS/playground.py" stop --root "${folder%/.work/playgrounds/*}" --folder "$folder" >/dev/null 2>&1
   done
   rm -rf "$BASE"
 }
@@ -71,14 +71,14 @@ export AIWP_PLAYGROUND_PLATFORM=linux-x64 AIWP_PLAYGROUND_OS_RELEASE="$BASE/fx/o
 fixture() {
   R="$BASE/ws.$CURRENT"
   rm -rf "$R"
-  mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp/work/$W"
+  mkdir -p "$R/scripts/lib" "$R/projects" "$R/.work/clones/$W"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/playground.py" "$SCRIPTS/agent-copy.py" "$SCRIPTS/docker-network.py" "$R/scripts/"
   cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
   local name
   for name in shop site; do
-    repo "$R/tmp/work/$W/$name" "$name"
-    git -C "$R/tmp/work/$W/$name" config aiwp.branch feat/try-shop
-    git -C "$R/tmp/work/$W/$name" config aiwp.base developer
+    repo "$R/.work/clones/$W/$name" "$name"
+    git -C "$R/.work/clones/$W/$name" config aiwp.branch feat/try-shop
+    git -C "$R/.work/clones/$W/$name" config aiwp.base developer
   done
   repo "$R/projects/site" site
 }
@@ -128,10 +128,10 @@ sys.exit(1)' "$1"
 
 test_a_copy_runs_without_docker_and_close_destroys_it() {
   fixture
-  local folder="$R/tmp/playground/$W/shop" web db
+  local folder="$R/.work/playgrounds/$W/shop" web db
   run playground "$W/shop"
   rc_is 0
-  has "playground: tmp/playground/$W/shop (from tmp/work/$W/shop)"
+  has "playground: .work/playgrounds/$W/shop (from .work/clones/$W/shop)"
   has "left out: cache (redis:7): no official portable build of redis"
   has "verified: postgres 16.10.0 (sha256 of the published checksum)"
   has "started: db postgres 16.10.0 127.0.0.1:"
@@ -142,7 +142,7 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   OUT="$(curl -fsS "http://127.0.0.1:$web/")"
   has "\"DATABASE_URL\": \"postgres://shop:secret@127.0.0.1:$db/shop\""
   has "\"HOST\": \"127.0.0.1\""
-  [ -z "$(git -C "$R/tmp/work/$W/shop" status --porcelain)" ]; check "the clone is untouched" $?
+  [ -z "$(git -C "$R/.work/clones/$W/shop" status --porcelain)" ]; check "the clone is untouched" $?
   ! nothing_runs_in "$folder"; check "the check sees what runs" $?
   run status "$W"
   rc_is 0
@@ -150,9 +150,9 @@ test_a_copy_runs_without_docker_and_close_destroys_it() {
   run close "$W" --discard
   rc_is 0
   has "stopped: $W/shop (web, db)"
-  has "deleted: tmp/playground/$W/shop"
-  has "closed: tmp/work/$W"
-  absent "$R/tmp/playground/$W"
+  has "deleted: .work/playgrounds/$W/shop"
+  has "closed: .work/clones/$W"
+  absent "$R/.work/playgrounds/$W"
   nothing_runs_in "$folder"; check "nothing left running" $?
   ! curl -fsS "http://127.0.0.1:$web/" >/dev/null 2>&1; check "the app no longer answers" $?
 }
@@ -161,25 +161,25 @@ test_the_gate_merge_destroys_the_playground_of_its_clone_only() {
   fixture
   run playground "$W/shop"
   rc_is 0
-  run playground "tmp/work/$W/site/"
+  run playground ".work/clones/$W/site/"
   rc_is 0
   has "started: site static (python3 http.server) http://127.0.0.1:"
   run _destroy-copies "$W/shop"
-  has "deleted: tmp/playground/$W/shop"
-  absent "$R/tmp/playground/$W/shop"
-  present "$R/tmp/playground/$W/site/playground.json"
-  nothing_runs_in "$R/tmp/playground/$W/shop"; check "nothing of shop runs" $?
+  has "deleted: .work/playgrounds/$W/shop"
+  absent "$R/.work/playgrounds/$W/shop"
+  present "$R/.work/playgrounds/$W/site/playground.json"
+  nothing_runs_in "$R/.work/playgrounds/$W/shop"; check "nothing of shop runs" $?
   run _destroy-copies "$W"
-  has "deleted: tmp/playground/$W/site"
-  absent "$R/tmp/playground/$W"
+  has "deleted: .work/playgrounds/$W/site"
+  absent "$R/.work/playgrounds/$W"
 }
 
 test_the_final_stack_stop_status_and_destroy() {
   fixture
-  local folder="$R/tmp/playground/final/site"
+  local folder="$R/.work/playgrounds/final/site"
   run playground site
   rc_is 0
-  has "playground: tmp/playground/final/site (from projects/site)"
+  has "playground: .work/playgrounds/final/site (from projects/site)"
   run playground --status
   rc_is 0
   has "playground: site running ports=site:"
@@ -187,7 +187,7 @@ test_the_final_stack_stop_status_and_destroy() {
   has "playground: site running ports=site:"
   run playground --status site
   has "  site static (python3 http.server) http://127.0.0.1:"
-  has "  folder: tmp/playground/final/site"
+  has "  folder: .work/playgrounds/final/site"
   run playground --stop site
   rc_is 0
   has "stopped: site (site)"
@@ -200,14 +200,14 @@ test_the_final_stack_stop_status_and_destroy() {
   rc_is 0
   run playground --destroy site
   rc_is 0
-  has "deleted: tmp/playground/final/site"
+  has "deleted: .work/playgrounds/final/site"
   absent "$folder"
   nothing_runs_in "$folder"; check "destroyed" $?
   run playground --status
   has "no playground"
   run playground --destroy site
   rc_is 0
-  has "no playground: tmp/playground/final/site"
+  has "no playground: .work/playgrounds/final/site"
 }
 
 test_a_checksum_mismatch_is_refused() {
@@ -221,8 +221,8 @@ test_a_checksum_mismatch_is_refused() {
   rc_is 1
   has "failed: db: refused: embedded-postgres-binaries-linux-amd64-16.10.0.jar: its sha256 does not match the checksum its source publishes; nothing of it was kept"
   has "started: web"
-  [ -z "$(ls -A "$R/tmp/playground/$W/shop/downloads")" ]; check "nothing of the download kept" $?
-  absent "$R/tmp/playground/$W/shop/runtimes/postgres-16.10.0"
+  [ -z "$(ls -A "$R/.work/playgrounds/$W/shop/downloads")" ]; check "nothing of the download kept" $?
+  absent "$R/.work/playgrounds/$W/shop/runtimes/postgres-16.10.0"
   run playground --destroy "$W/shop"
   rc_is 0
 }
@@ -231,7 +231,7 @@ test_a_checksum_mismatch_is_refused() {
 # binaries, which publish no signature OpenPGP can verify, keep the checksum and say so. No keyring is left behind.
 test_signatures_are_verified_and_a_checksum_only_source_is_named() {
   fixture
-  local folder="$R/tmp/playground/$W/shop"
+  local folder="$R/.work/playgrounds/$W/shop"
   run playground "$W/shop"
   rc_is 0
   has "verified: node 20.18.0 (sha256 of the checksum file signed by the key $PINNED)"
@@ -281,12 +281,12 @@ print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$BASE/fx/mir
   run_on_mirror "$sums.sig" ""
   rc_is 1
   has "failed: web: refused: node-v20.18.0-linux-x64.tar.gz: SHASUMS256.txt: its signature cannot be read"
-  [ -z "$(find "$R/tmp/playground/$W/shop" -maxdepth 1 -name '.gnupg-*')" ]; check "no throwaway keyring left" $?
+  [ -z "$(find "$R/.work/playgrounds/$W/shop" -maxdepth 1 -name '.gnupg-*')" ]; check "no throwaway keyring left" $?
   OUT="$(cd "$R" && AIWP_PLAYGROUND_MIRROR="" bash scripts/aiwp-cmds.sh playground "$W/shop" 2>&1)"
   RC=$?
   rc_is 1
   has "error: refused: AIWP_PLAYGROUND_FINGERPRINTS is for tests only, with AIWP_PLAYGROUND_MIRROR"
-  hasnt "playground: tmp/playground"
+  hasnt "playground: .work/playgrounds"
   run playground --destroy "$W/shop"
   rc_is 0
 }
@@ -295,7 +295,7 @@ print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$BASE/fx/mir
 # each named with how to bind 127.0.0.1; nothing is left listening.
 test_a_wide_listener_is_refused_and_stopped() {
   fixture
-  local folder="$R/tmp/playground/$W/shop" web db
+  local folder="$R/.work/playgrounds/$W/shop" web db
   OUT="$(cd "$R" && FAKE_WIDE=1 bash scripts/aiwp-cmds.sh playground "$W/shop" 2>&1)"
   RC=$?
   rc_is 1
@@ -346,7 +346,7 @@ test_usage_and_refusals() {
   RC=$?
   rc_is 0
   has "Usage: python3 -I playground.py start --root <workspace>"
-  absent "$R/tmp/playground"
+  absent "$R/.work/playgrounds"
 }
 
 # guard-bash never denies the playground: none of its lines creates a Docker network or changes the machine's.

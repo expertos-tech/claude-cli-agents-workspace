@@ -88,7 +88,7 @@ Environment: AIWP_QA_COPY_NOW  the <yyyymmdd-hhmmss> of the copy's name instead 
              form is refused, exit 2).
 Exit codes: 0 done; 1 failed (git failed, the clone changed for verify); 2 usage error or a path refused;
 4 empty scope.
-Example: python3 -I -B scripts/qa-copy.py copy tmp/work/2026-12-02-billing/billing-api
+Example: python3 -I -B scripts/qa-copy.py copy .work/clones/2026-12-02-billing/billing-api
          python3 -I -B scripts/qa-copy.py scope tmp/qa/20261202-101500-billing-api --base origin/developer --tool pit
 """
 

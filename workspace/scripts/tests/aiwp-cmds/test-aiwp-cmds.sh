@@ -136,7 +136,7 @@ run() {
   RC=$?
 }
 
-clone() { echo "$R/tmp/work/$W/${1:-app}"; }
+clone() { echo "$R/.work/clones/$W/${1:-app}"; }
 remote_sha() { git -C "$BASE/remote.$CURRENT.git" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
 commit_in() { # clone, file, content: commits and returns the hook output in OUT
   printf '%s\n' "$3" >"$1/$2"
@@ -149,7 +149,7 @@ test_open_creates_a_pushed_clone() {
   fixture
   run open "$W" app
   rc_is 0
-  has "path: tmp/work/$W/app"
+  has "path: .work/clones/$W/app"
   has "pushed: feat/sample-change"
   has "copied: .env"
   local c
@@ -230,7 +230,7 @@ test_open_refuses_bad_arguments() {
   rc_is 2
   run open "$W" app --branch feat/developer
   rc_is 2
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
 }
 
 test_every_commit_is_pushed() {
@@ -324,18 +324,18 @@ test_close_keeps_what_would_be_lost() {
   git -C "$R/projects/app" fetch -q origin feat/sample-change
   git -C "$R/projects/app" merge -q --ff-only FETCH_HEAD
   # The effort-ladder counter is part of the work folder; any other file that is no clone is still refused.
-  printf '{"attempts": []}\n' >"$R/tmp/work/$W/attempts.json"
-  printf 'notes\n' >"$R/tmp/work/$W/notes.txt"
+  printf '{"attempts": []}\n' >"$R/.work/clones/$W/attempts.json"
+  printf 'notes\n' >"$R/.work/clones/$W/notes.txt"
   run close "$W"
   rc_is 1
   has "notes.txt: not a clone made by open"
   hasnt "attempts.json"
-  [ -f "$R/tmp/work/$W/attempts.json" ]; check "nothing deleted on a refusal" $?
-  rm "$R/tmp/work/$W/notes.txt"
+  [ -f "$R/.work/clones/$W/attempts.json" ]; check "nothing deleted on a refusal" $?
+  rm "$R/.work/clones/$W/notes.txt"
   run close "$W"
   rc_is 0
-  has "closed: tmp/work/$W"
-  [ ! -e "$R/tmp/work/$W" ]; check "folder deleted, the counter with it" $?
+  has "closed: .work/clones/$W"
+  [ ! -e "$R/.work/clones/$W" ]; check "folder deleted, the counter with it" $?
   run open "$W" app
   rc_is 1
   has "already exists on the remote"
@@ -352,21 +352,21 @@ test_run_and_status() {
   run open "$W" app
   run run "$W/app" -- pwd
   rc_is 0
-  has "tmp/work/$W/app"
+  has ".work/clones/$W/app"
   run run "$W/app" pwd
   rc_is 2
   run run ../../projects/app -- pwd
   rc_is 1
-  has "is not a clone under tmp/work"
+  has "is not a clone under .work/clones"
   run run "$W/nowhere" -- pwd
   rc_is 1
   has "not found"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh run "$R/projects/app" -- pwd 2>&1)"
   RC=$?
   rc_is 1
-  has "is not a clone under tmp/work"
+  has "is not a clone under .work/clones"
   run status
-  has "tmp/work/$W/app  branch=feat/sample-change base=developer ahead=0 not-pushed=0 uncommitted=0"
+  has ".work/clones/$W/app  branch=feat/sample-change base=developer ahead=0 not-pushed=0 uncommitted=0"
 }
 
 test_open_custom_for_a_poc() {
@@ -491,7 +491,7 @@ test_publications_are_blocked_by_a_network_conflict() {
   has "  2. Run without Docker"
   has "blocked: nothing published (the Docker network check fails)"
   ! grep -q 'compose\|network create' "$DOCKER_LOG"; check "up: nothing created" $?
-  [ ! -e "$R/tmp/work/$W/agent-app.compose.yaml" ]; check "up: no override written" $?
+  [ ! -e "$R/.work/clones/$W/agent-app.compose.yaml" ]; check "up: no override written" $?
   stub_config "" app
   dock deploy app
   rc_is 3
@@ -561,7 +561,7 @@ test_up_publishes_the_copy_in_its_own_group() {
   printf 'services: {}\n' >"$(clone)/compose.yaml"
   dock up "$W/app"
   rc_is 0
-  local g=agent_1116-sample-change ov="$R/tmp/work/$W/agent-app.compose.yaml" web db
+  local g=agent_1116-sample-change ov="$R/.work/clones/$W/agent-app.compose.yaml" web db
   has "group: $g"
   has "published: $g"
   web="$(printf '%s\n' "$OUT" | sed -n 's|^port: web 80/tcp -> \([0-9]*\) http://localhost:[0-9]* AGENT_PORT_WEB_80$|\1|p')"
@@ -579,7 +579,7 @@ test_up_publishes_the_copy_in_its_own_group() {
   [ "$(grep -c '^    name: !reset null' "$ov")" -eq 2 ]; check "fixed network and volume names dropped" $?
   grep -q "published: \"$web\"" "$ov" && grep -q 'host_ip: "127.0.0.1"' "$ov"; check "web port moved, host ip kept" $?
   grep -q "AGENT_PORT_WEB_80: \"$web\"" "$ov"; check "port variable in the environment" $?
-  eq "ports file" "AGENT_GROUP=$g AGENT_PORT_DB_5432=$db AGENT_PORT_WEB_80=$web" "$(sort "$R/tmp/work/$W/agent-app.ports.env" | tr '\n' ' ' | sed 's/ $//')"
+  eq "ports file" "AGENT_GROUP=$g AGENT_PORT_DB_5432=$db AGENT_PORT_WEB_80=$web" "$(sort "$R/.work/clones/$W/agent-app.ports.env" | tr '\n' ' ' | sed 's/ $//')"
   [ -z "$(git -C "$(clone)" status --porcelain -- . ':!compose.yaml')" ]; check "nothing written in the clone" $?
   # Again: the same group and the same ports while they are free.
   dock up "$W/app"
@@ -598,13 +598,13 @@ test_a_second_clone_or_another_folder_gets_its_own_group() {
   stub_config
   run open "$W" app
   printf 'services: {}\n' >"$(clone)/compose.yaml"
-  printf 'name: "agent_1116-sample-change"\n' >"$R/tmp/work/$W/agent-api.compose.yaml"
+  printf 'name: "agent_1116-sample-change"\n' >"$R/.work/clones/$W/agent-api.compose.yaml"
   # The base group of another work, 2026-11-16-sample-change-app, is never this clone's: the clone's name follows --.
   echo /elsewhere/sample-change-app >"$STUB/containers/agent_1116-sample-change-app"
   dock up "$W/app"
   rc_is 0
   has "group: agent_1116-sample-change--app"
-  rm "$R/tmp/work/$W/agent-api.compose.yaml" "$R/tmp/work/$W/agent-app.compose.yaml"
+  rm "$R/.work/clones/$W/agent-api.compose.yaml" "$R/.work/clones/$W/agent-app.compose.yaml"
   # The work's group runs from another folder: this clone takes its own name.
   echo /elsewhere/api >"$STUB/containers/agent_1116-sample-change"
   dock up "$W/app"
@@ -658,9 +658,9 @@ test_up_starts_a_service_off_the_safe_list_with_a_warning() {
   hasnt "service db sets"
   has "published: agent_1116-sample-change"
   grep -q 'up -d --build$' "$DOCKER_LOG"; check "the copy started" $?
-  grep -q 'internal: true' "$R/tmp/work/$W/agent-app.compose.yaml"; check "its networks still internal" $?
-  [ "$(grep -c '"com.aiwp.copy.safe": "false"' "$R/tmp/work/$W/agent-app.compose.yaml")" = 1 ]; check "web labeled unsafe" $?
-  [ "$(grep -c '"com.aiwp.copy.safe": "true"' "$R/tmp/work/$W/agent-app.compose.yaml")" = 1 ]; check "db labeled safe" $?
+  grep -q 'internal: true' "$R/.work/clones/$W/agent-app.compose.yaml"; check "its networks still internal" $?
+  [ "$(grep -c '"com.aiwp.copy.safe": "false"' "$R/.work/clones/$W/agent-app.compose.yaml")" = 1 ]; check "web labeled unsafe" $?
+  [ "$(grep -c '"com.aiwp.copy.safe": "true"' "$R/.work/clones/$W/agent-app.compose.yaml")" = 1 ]; check "db labeled safe" $?
 }
 
 test_down_stops_the_group_and_keeps_volumes() {
@@ -688,7 +688,7 @@ test_status_lists_the_groups_of_each_clone() {
   rc_is 0
   has "copy: agent_1116-sample-change running 1/1 ports=web:80->61500"
   hasnt "agent_0101-other"
-  printf 'name: "agent_1116-sample-change--app"\n' >"$R/tmp/work/$W/agent-app.compose.yaml"
+  printf 'name: "agent_1116-sample-change--app"\n' >"$R/.work/clones/$W/agent-app.compose.yaml"
   dock status "$W"
   has "copy: agent_1116-sample-change--app down ports=-"
   DOCKER_DOWN=1 dock status
@@ -721,7 +721,7 @@ test_close_destroys_only_the_copy_groups_by_label() {
   grep -qx "docker image rm sha256:ddd" "$DOCKER_LOG"; check "untagged image of the group" $?
   grep -q 'other-name\|c-app\|app_data\|label=com.docker.compose.project=app ' "$DOCKER_LOG" &&
     ! grep -q 'rm .*\(other-name\|c-app\|app_data\)' "$DOCKER_LOG"; check "another project removed" $?
-  [ ! -e "$R/tmp/work/$W" ]; check "folder closed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder closed" $?
 }
 
 test_a_name_that_is_not_a_copy_group_is_never_destroyed() {
@@ -786,11 +786,11 @@ test_deploy_main_builds_a_checkout_of_main_under_the_final_name() {
   git -C "$R/projects/app" commit -q -am "developer only"
   dock deploy app main
   rc_is 0
-  grep -q "^cwd $R/tmp/deploy/app-main$" "$DOCKER_LOG"; check "built from the checkout of main" $?
+  grep -q "^cwd $R/.work/deploy/app-main$" "$DOCKER_LOG"; check "built from the checkout of main" $?
   grep -q 'compose -p app -f compose.yaml up -d --build' "$DOCKER_LOG"; check "-p forced to the final name" $?
   has "deployed: app from projects/app main at $(git -C "$R/projects/app" rev-parse --short main)"
   has "copied: .env"
-  [ ! -e "$R/tmp/deploy/app-main" ]; check "checkout removed" $?
+  [ ! -e "$R/.work/deploy/app-main" ]; check "checkout removed" $?
   eq "projects/app stays on developer" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
 }
 
@@ -799,7 +799,7 @@ test_deploy_main_builds_a_checkout_of_main_under_the_final_name() {
 test_deploy_main_binds_the_data_of_projects_and_never_deletes_a_bound_checkout() {
   fixture
   docker_stub
-  local app="$R/projects/app" co="$R/tmp/deploy/app-main"
+  local app="$R/projects/app" co="$R/.work/deploy/app-main"
   printf 'pgdata/\n' >>"$app/.gitignore"
   printf 'services: {}\n' >"$app/compose.yaml"
   printf 'services: {}\n' >"$app/compose.prod.yaml"
@@ -836,7 +836,7 @@ test_deploy_main_binds_the_data_of_projects_and_never_deletes_a_bound_checkout()
   echo "$co/pgdata" >"$STUB/mounts/app"
   dock deploy app main
   rc_is 1
-  has "refused: a container binds tmp/deploy/app-main"
+  has "refused: a container binds .work/deploy/app-main"
   [ -d "$co/pgdata" ]; check "bound checkout kept" $?
   ! grep -q 'up -d' "$DOCKER_LOG"; check "still nothing deployed" $?
 }
@@ -1113,12 +1113,12 @@ test_close_and_stop_look_at_branches_stashes_and_extra_files() {
   git -C "$R/projects/app" merge -q --ff-only FETCH_HEAD
   printf 'wip\n' >"$c/w.txt"
   git -C "$c" stash -q -u
-  mkdir -p "$R/tmp/work/$W/notes"
+  mkdir -p "$R/.work/clones/$W/notes"
   run close "$W"
   rc_is 1
   has "a stash"
   has "notes: not a clone made by open"
-  [ -d "$R/tmp/work/$W" ]; check "nothing deleted" $?
+  [ -d "$R/.work/clones/$W" ]; check "nothing deleted" $?
 }
 
 test_every_kind_of_env_file_commit_is_refused() {
@@ -1205,26 +1205,26 @@ test_open_names_a_nested_repo_after_its_path() {
   local_repo app/inner
   run open "$W" app/inner
   rc_is 0
-  has "path: tmp/work/$W/app--inner"
+  has "path: .work/clones/$W/app--inner"
   eq "source" "$R/projects/app/inner" "$(git -C "$(clone app--inner)" config aiwp.source)"
   run run "$W/app--inner" -- git rev-parse --abbrev-ref HEAD
   rc_is 0
   has "feat/sample-change"
   run status "$W"
-  has "tmp/work/$W/app--inner  branch=feat/sample-change"
+  has ".work/clones/$W/app--inner  branch=feat/sample-change"
   mv "$(clone app--inner)" "$(clone inner)"
   run open "$W" app/inner
   rc_is 0
-  has "path: tmp/work/$W/inner (already open)"
+  has "path: .work/clones/$W/inner (already open)"
   [ ! -e "$(clone app--inner)" ]; check "no second clone of the same repo" $?
   local w2="2026-11-17-other-change"
   local_repo app--inner
   run open "$w2" app--inner
   rc_is 0
-  has "path: tmp/work/$w2/app--inner"
+  has "path: .work/clones/$w2/app--inner"
   run open "$w2" app/inner
   rc_is 1
-  has "tmp/work/$w2/app--inner exists and is not a clone of app/inner"
+  has ".work/clones/$w2/app--inner exists and is not a clone of app/inner"
   run open "$w2" .
   rc_is 2
 }
@@ -1249,8 +1249,8 @@ test_open_fix_main_starts_from_the_remote_main() {
   hasnt "hotfix:"
   has "start: fix-main/login-null starts from the tip of main, which has no version tag yet"
   has "pushed: fix-main/login-null"
-  has "path: tmp/work/$hw/app"
-  c="$R/tmp/work/$hw/app"
+  has "path: .work/clones/$hw/app"
+  c="$R/.work/clones/$hw/app"
   eq "branch" fix-main/login-null "$(git -C "$c" symbolic-ref --short HEAD)"
   eq "starts at the remote main" "$(remote_sha main)" "$(git -C "$c" rev-parse HEAD)"
   if git -C "$c" merge-base --is-ancestor "$(remote_sha developer)" HEAD; then check "no commit of developer" 1; fi
@@ -1271,7 +1271,7 @@ test_open_fix_main_starts_from_the_remote_main() {
   has "(already open)"
   run open "$hw" app
   rc_is 1
-  has "tmp/work/$hw/app is open already on fix-main/login-null, not feat/hotfix-login-null: use another <work>"
+  has ".work/clones/$hw/app is open already on fix-main/login-null, not feat/hotfix-login-null: use another <work>"
   run open "$W" app
   run open "$W" app --branch fix-main/login-null
   rc_is 1
@@ -1290,7 +1290,7 @@ test_open_fix_main_without_a_local_main() {
   run open "$hw" app --branch fix-main/no-local-main
   rc_is 0
   has "pushed: fix-main/no-local-main"
-  c="$R/tmp/work/$hw/app"
+  c="$R/.work/clones/$hw/app"
   eq "branch" fix-main/no-local-main "$(git -C "$c" symbolic-ref --short HEAD)"
   eq "starts at the remote main" "$(remote_sha main)" "$(git -C "$c" rev-parse HEAD)"
   eq "projects/app still has no local main" "" "$(git -C "$R/projects/app" branch --list main)"
@@ -1305,7 +1305,7 @@ test_open_fix_main_refuses_a_repo_without_main_or_developer() {
   run open "$hw" app --branch fix-main/login-null
   rc_is 1
   has "app has no main on its remote: a fix-main/ branch starts from the last version of main; nothing was created"
-  [ ! -e "$R/tmp/work/$hw" ]; check "no clone folder" $?
+  [ ! -e "$R/.work/clones/$hw" ]; check "no clone folder" $?
   eq "no branch on the remote" none "$(remote_sha fix-main/login-null)"
   local_repo solo
   git -C "$R/projects/solo" branch -q -D main
@@ -1316,24 +1316,24 @@ test_open_fix_main_refuses_a_repo_without_main_or_developer() {
   local_repo good
   run open "$hw" good solo --branch fix-main/login-null
   rc_is 1
-  [ ! -e "$R/tmp/work/$hw" ]; check "nothing created for the good repo either" $?
+  [ ! -e "$R/.work/clones/$hw" ]; check "nothing created for the good repo either" $?
   # Regression: a repo that does not exist stops the check of the others, never passes as an empty folder.
   run open "$hw" good missing --branch fix-main/login-null
   rc_is 1
   has "repo not found: missing"
   hasnt "missing has no main"
-  [ ! -e "$R/tmp/work/$hw" ]; check "nothing created with a missing repo" $?
+  [ ! -e "$R/.work/clones/$hw" ]; check "nothing created with a missing repo" $?
   run open "$hw" good --from-main
   rc_is 2
   has "unknown option: --from-main"
   run open "$hw" good --branch fix-main/main
   rc_is 2
   has "the slug cannot be a base (main)"
-  [ ! -e "$R/tmp/work/$hw" ]; check "still nothing created" $?
+  [ ! -e "$R/.work/clones/$hw" ]; check "still nothing created" $?
   run open "$hw" good --branch fix-main/login-null
   rc_is 0
   has "attention: good has no remote"
-  eq "no remote: from the local main" "$(git -C "$R/projects/good" rev-parse main)" "$(git -C "$R/tmp/work/$hw/good" rev-parse HEAD)"
+  eq "no remote: from the local main" "$(git -C "$R/projects/good" rev-parse main)" "$(git -C "$R/.work/clones/$hw/good" rev-parse HEAD)"
 }
 
 # The index of custom/ (scripts/index.py on custom/, the clock fixed) and a request committed in requests/to-do/ with
@@ -1374,28 +1374,28 @@ test_open_request_moves_it_to_doing_once() {
   run open "$W" app --request r.md
   unset CLAUDECODE
   rc_is 0
-  has "path: tmp/work/$W/app"
+  has "path: .work/clones/$W/app"
   has "shape: ok"
   has "committed in custom/"
   has "chore(requests): start r"
   has "pushed: custom/ main"
   # W-6: the commit it sits on (the request added, not pushed) leaves with it, named.
   has "  with a commit it sits on, not a transition of the index: $(git -C "$R/custom" log -1 --format=%h HEAD~1) add r"
-  has "request: custom/requests/doing/r.md (in progress in tmp/work/$W)"
+  has "request: custom/requests/doing/r.md (in progress in .work/clones/$W)"
   [ -f "$R/custom/requests/doing/r.md" ] && [ ! -e "$R/custom/requests/to-do/r.md" ]; check "moved to doing/" $?
   eq "one commit in custom/" "$((before + 1))" "$(custom_commits)"
   eq "start commit title" "chore(requests): start r" "$(custom_title)"
-  git -C "$R/custom" log -1 --format=%B | grep -q "in progress: tmp/work/$W, branch feat/sample-change, repos app"; check "body names the work" $?
+  git -C "$R/custom" log -1 --format=%B | grep -q "in progress: .work/clones/$W, branch feat/sample-change, repos app"; check "body names the work" $?
   git -C "$R/custom" log -1 --format=%B | grep -qx '\[#automatic-agent-commit\]'; check "agent trailer inside Claude Code" $?
   eq "the rename and its entry only" "$(printf 'M\trequests/index.json\nR100\trequests/to-do/r.md\trequests/doing/r.md')" "$(custom_paths)"
   eq "the entry is doing" '"doing"' "$(entry_field r status)"
   eq "one history entry more" 2 "$(ixc history r | wc -l | tr -d ' ')"
   eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
   eq "pushed to the remote of custom/" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
-  eq "the work records it" "custom/requests/doing/r.md" "$(cat "$R/tmp/work/$W/.request")"
+  eq "the work records it" "custom/requests/doing/r.md" "$(cat "$R/.work/clones/$W/.request")"
   run status
-  has "tmp/work/$W  request=custom/requests/doing/r.md"
-  has "tmp/work/$W/app  branch=feat/sample-change"
+  has ".work/clones/$W  request=custom/requests/doing/r.md"
+  has ".work/clones/$W/app  branch=feat/sample-change"
   hasnt "stale:"
   # Resume in the same work: found in doing through the index, the clone reused, no new commit.
   run open "$W" app --request r
@@ -1424,7 +1424,7 @@ test_open_request_commits_an_untracked_request_then_moves_it() {
   has "committed in custom/: "
   has "chore(requests): add u"
   has "chore(requests): start u"
-  has "request: custom/requests/doing/u.md (in progress in tmp/work/$W)"
+  has "request: custom/requests/doing/u.md (in progress in .work/clones/$W)"
   [ -f "$R/custom/requests/doing/u.md" ] && [ ! -e "$R/custom/requests/to-do/u.md" ]; check "moved to doing/" $?
   eq "two commits in custom/" "$((before + 2))" "$(custom_commits)"
   eq "the add commit holds the request and its entry" "$(printf 'A\trequests/index.json\nA\trequests/to-do/u.md')" "$(custom_paths HEAD~1)"
@@ -1435,7 +1435,7 @@ test_open_request_commits_an_untracked_request_then_moves_it() {
  M README.md
 ?? notes.md" "$(git -C "$R/custom" status --porcelain --untracked-files=all | sort)"
   eq "staged.md still staged, not committed" "staged" "$(git -C "$R/custom" show :staged.md)"
-  eq "the work records it" "custom/requests/doing/u.md" "$(cat "$R/tmp/work/$W/.request")"
+  eq "the work records it" "custom/requests/doing/u.md" "$(cat "$R/.work/clones/$W/.request")"
 }
 
 test_open_request_commits_a_changed_request_then_moves_it() {
@@ -1472,7 +1472,7 @@ more, not committed" "$(git -C "$R/custom" show HEAD:requests/doing/c.md)"
   rc_is 1
   has "cannot be committed as request:e alone"
   has "request:d: its entry changed, and it is not an item of this operation"
-  [ ! -e "$R/tmp/work/2026-11-18-third" ]; check "nothing cloned" $?
+  [ ! -e "$R/.work/clones/2026-11-18-third" ]; check "nothing cloned" $?
   eq "custom/ unchanged" "$state" "$(custom_state)"
 }
 
@@ -1490,7 +1490,7 @@ test_open_request_with_a_secret_is_refused_with_nothing_changed() {
   has "leaks found"
   has "holds a secret"
   hasnt "ghp_0123"
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing cloned" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing cloned" $?
   eq "no branch on the remote" none "$(remote_sha feat/sample-change)"
   eq "custom/ unchanged" "$before" "$(custom_state)"
   [ ! -e "$R/custom/requests/doing" ]; check "nothing moved" $?
@@ -1503,7 +1503,7 @@ test_open_request_with_a_secret_is_refused_with_nothing_changed() {
   rc_is 1
   has "custom/requests/to-do/t.md holds a secret"
   eq "custom/ unchanged again" "$before" "$(custom_state)"
-  [ ! -e "$R/tmp/work/$W" ]; check "still nothing cloned" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "still nothing cloned" $?
 }
 
 test_open_request_refuses_when_the_scan_cannot_run() {
@@ -1520,7 +1520,7 @@ test_open_request_refuses_when_the_scan_cannot_run() {
   has "the secret scan of custom/requests/to-do/u.md did not run (Docker did not respond)"
   has "commit it and requests/index.json by path in custom/"
   [ ! -e "$VALIDATE_LOG" ]; check "validate not called without Docker" $?
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing cloned" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing cloned" $?
   eq "custom/ unchanged" "$before" "$(custom_state)"
   # validate.sh failing with no finding (a tool error) is no pass either.
   printf '#!/usr/bin/env bash\necho "FAIL secrets: image pull failed"\nexit 1\n' >"$BASE/validate.sh"
@@ -1535,7 +1535,7 @@ test_open_request_refuses_when_the_scan_cannot_run() {
   run open "$W" app --request i
   rc_is 1
   has "custom/requests/to-do/i.md is ignored by git in custom/"
-  [ ! -e "$R/tmp/work/$W" ]; check "still nothing cloned" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "still nothing cloned" $?
 }
 
 test_open_request_refuses_before_anything_is_created() {
@@ -1544,7 +1544,7 @@ test_open_request_refuses_before_anything_is_created() {
   run open "$W" app --request nope.md
   rc_is 1
   has "request not found in the index of custom/: nope"
-  run open "$W" app --request tmp/request.md
+  run open "$W" app --request .work/request.md
   rc_is 2
   run open "$W" app --request custom/requests/qa/c.md
   rc_is 2
@@ -1571,7 +1571,7 @@ test_open_request_refuses_before_anything_is_created() {
   rc_is 1
   has "custom/requests/doing/c.md exists: that request is in progress"
   rm -f "$R/custom/requests/doing/c.md"
-  [ ! -e "$R/tmp/work/$W" ]; check "nothing created" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "nothing created" $?
   eq "no branch on the remote" none "$(remote_sha feat/sample-change)"
   eq "c did not move" '"to-do"' "$(entry_field c status)"
   # Merged already: refused.
@@ -1586,12 +1586,12 @@ test_open_request_refuses_before_anything_is_created() {
   rc_is 0
   run open 2026-11-17-other app --branch feat/other --request c
   rc_is 1
-  has "is in progress in tmp/work/$W: resume it there, or start over"
-  [ ! -e "$R/tmp/work/2026-11-17-other" ]; check "no other work created" $?
+  has "is in progress in .work/clones/$W: resume it there, or start over"
+  [ ! -e "$R/.work/clones/2026-11-17-other" ]; check "no other work created" $?
   todo_request d
   run open "$W" app --request d
   rc_is 1
-  has "tmp/work/$W records another request (custom/requests/doing/c.md)"
+  has ".work/clones/$W records another request (custom/requests/doing/c.md)"
   eq "d did not move" '"to-do"' "$(entry_field d status)"
 }
 
@@ -1691,7 +1691,7 @@ test_close_discard_puts_the_request_back_in_to_do() {
   before="$(custom_commits)"
   run close "$W" --discard
   rc_is 0
-  has "closed: tmp/work/$W"
+  has "closed: .work/clones/$W"
   has "shape: ok"
   has "attention: custom/ has no remote: the commit stays in custom/"
   has "request: custom/requests/to-do/r.md (pending again)"
@@ -1739,20 +1739,20 @@ test_status_names_the_request_and_flags_stale_doing_files() {
   git -C "$R/custom" commit -q -m "old in doing"
   todo_request r
   run status
-  has "no clone under tmp/work/"
+  has "no clone under .work/clones/"
   has "stale: custom/requests/doing/old.md (no open work records it: /request old.md resumes it or starts over)"
   run open "$W" app --request r
   run status
-  has "tmp/work/$W  request=custom/requests/doing/r.md"
+  has ".work/clones/$W  request=custom/requests/doing/r.md"
   has "stale: custom/requests/doing/old.md"
   hasnt "stale: custom/requests/doing/r.md"
   run status "$W"
-  has "tmp/work/$W  request=custom/requests/doing/r.md"
+  has ".work/clones/$W  request=custom/requests/doing/r.md"
   hasnt "stale:"
   # The file left doing/ while the work stays open: named missing.
   git -C "$R/custom" mv requests/doing/r.md requests/r2.md
   run status
-  has "tmp/work/$W  request=custom/requests/doing/r.md (missing)"
+  has ".work/clones/$W  request=custom/requests/doing/r.md (missing)"
   # A plain close after the work merged: the work goes; a file still in doing/ becomes stale.
   git -C "$R/custom" mv requests/r2.md requests/doing/r.md
   git -C "$R/projects/app" fetch -q origin feat/sample-change
@@ -1788,9 +1788,9 @@ test_start_over_deletes_the_work_and_its_remote_branch() {
   run close "$W" --discard --start-over
   rc_is 0
   has "deleted on the remote: feat/sample-change (app)"
-  has "closed: tmp/work/$W"
+  has "closed: .work/clones/$W"
   has "request: custom/requests/doing/r.md stays in doing/"
-  [ ! -e "$R/tmp/work/$W" ]; check "no old work folder" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "no old work folder" $?
   eq "no remote branch" none "$(remote_sha feat/sample-change)"
   eq "developer untouched" "$dev" "$(remote_sha developer)"
   eq "still in doing/" "Discarded on $(date +%Y-%m-%d): started over." "$(tail -n 1 "$R/custom/requests/doing/r.md")"
@@ -1802,9 +1802,9 @@ test_start_over_deletes_the_work_and_its_remote_branch() {
   run open "$w2" app --branch feat/sample-change --request r
   rc_is 0
   has "pushed: feat/sample-change"
-  eq "new clone from the base" "$(git -C "$R/projects/app" rev-parse developer)" "$(git -C "$R/tmp/work/$w2/app" rev-parse HEAD)"
+  eq "new clone from the base" "$(git -C "$R/projects/app" rev-parse developer)" "$(git -C "$R/.work/clones/$w2/app" rev-parse HEAD)"
   eq "no new commit in custom/" "$((before + 1))" "$(custom_commits)"
-  eq "the new work records it" "custom/requests/doing/r.md" "$(cat "$R/tmp/work/$w2/.request")"
+  eq "the new work records it" "custom/requests/doing/r.md" "$(cat "$R/.work/clones/$w2/.request")"
   # A ## Stopped section already marked: no second line, no commit.
   run close "$w2" --discard --start-over
   rc_is 0
@@ -1820,7 +1820,7 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
   c="$(clone)"
   commit_in "$c" a.txt wave-one
   sha="$(git -C "$c" rev-parse HEAD)"
-  rm -rf "${R:?}/tmp/work/$W"
+  rm -rf "${R:?}/.work/clones/$W"
   before="$(custom_commits)"
   run status
   has "stale: custom/requests/doing/r.md"
@@ -1843,15 +1843,15 @@ test_resume_opens_the_remote_branch_when_the_folder_is_gone() {
 }
 
 # What phase 1 and phase 2 of the gate leave for merged, without running them: the clone's HEAD recorded as the sha
-# phase 1 judged, kept by a passed phase 2 (tmp/work/<work>/.gate-<clone>.merged; .gate-<clone> while phase 2 has not
+# phase 1 judged, kept by a passed phase 2 (.work/clones/<work>/.gate-<clone>.merged; .gate-<clone> while phase 2 has not
 # passed), and developer of projects/<repo> and of its remote at it.
 gate_passed() { # clone
   local c sha
   c="$(clone "${1:-app}")"
   sha="$(git -C "$c" rev-parse HEAD)"
-  rm -f "$R/tmp/work/$W/.gate-${1:-app}"
+  rm -f "$R/.work/clones/$W/.gate-${1:-app}"
   printf '%s %s %s\n' "$sha" "$(git -C "$R/projects/app" rev-parse developer)" "$(date +%s)" \
-    >"$R/tmp/work/$W/.gate-${1:-app}.merged"
+    >"$R/.work/clones/$W/.gate-${1:-app}.merged"
   git -C "$R/projects/app" fetch -q origin feat/sample-change
   git -C "$R/projects/app" merge -q --ff-only "$sha"
   git -C "$R/projects/app" push -q origin developer
@@ -1876,7 +1876,7 @@ test_merged_moves_the_request_to_dev_with_the_judged_sha() {
   rc_is 1
   has "phase 1 of the gate has not passed for $W/app"
   sha="$(git -C "$c" rev-parse HEAD)"
-  printf '%s x 0\n' "$sha" >"$R/tmp/work/$W/.gate-app"
+  printf '%s x 0\n' "$sha" >"$R/.work/clones/$W/.gate-app"
   run merged "$W/app"
   rc_is 1
   has "developer of projects/app does not hold $sha yet: run phase 2 first"
@@ -2054,7 +2054,7 @@ test_merged_from_to_do_and_refusals() {
   eq "check" "OK" "$(ixc check)"
   # A fix of qa or main is /bugfix's.
   run open 2026-11-30-fix app --branch fix-main/login-null
-  printf '%s x 0\n' "$sha" >"$R/tmp/work/2026-11-30-fix/.gate-app"
+  printf '%s x 0\n' "$sha" >"$R/.work/clones/2026-11-30-fix/.gate-app"
   run merged 2026-11-30-fix/app --request o
   rc_is 1
   has "is a fix of main or its way down: /bugfix records its request"
@@ -2160,15 +2160,15 @@ test_drop_refuses_and_changes_nothing() {
   ixc move merged dev >/dev/null
   ixc move plan:p promoted --request r >/dev/null
   git -C "$R/custom" add -A && git -C "$R/custom" commit -q -m "moves"
-  mkdir -p "$R/tmp/work/$W"
-  printf 'custom/requests/doing/busy.md\n' >"$R/tmp/work/$W/.request"
+  mkdir -p "$R/.work/clones/$W"
+  printf 'custom/requests/doing/busy.md\n' >"$R/.work/clones/$W/.request"
   local state
   state="$(custom_state)"
   run drop busy --reason "not needed"
   rc_is 1
-  has "refused: request:busy is in progress in tmp/work/$W (its clone is open)"
+  has "refused: request:busy is in progress in .work/clones/$W (its clone is open)"
   has "close $W --discard"
-  rm -rf "$R/tmp/work/$W"
+  rm -rf "$R/.work/clones/$W"
   run drop busy
   rc_is 1
   has "refused: request:busy is in doing"

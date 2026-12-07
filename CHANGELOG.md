@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/` (work clones,
+  worktrees, `request.md`, the deploy checkout, playgrounds, a promotion's worktrees); `tmp/` can be deleted at any
+  time, and `aiwp update` moves the old paths once (`scripts/work-folder.py`) ([product changelog](workspace/CHANGELOG.md)).
 - `/merge` writes the changelog entries at every merge, under `## [Unreleased]` with no number; the version comes
   from the promotion or the fix ([product changelog](workspace/CHANGELOG.md)).
 - The git flow `developer` → `qa` → `main` in every repo of `projects/` (decision record 0006): one table of branch
@@ -100,6 +103,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `aiwp-remove-v2` (ready, round 2, after `work-folder`), from the plan `aiwp-remove` with the
+  owner's decisions D-8 to D-18: `aiwp remove <folder>` removes one installed workspace and keeps `custom/`,
+  `projects/`, the logs and the history, stops only on work the deletion would lose, has a `--dry-run` and never
+  touches Docker; the old request `aiwp-remove` retired to `maintainers/requests/done/`, replaced by it.
 - The plan `work-folder` evolved with the owner's decisions and its request `work-folder` (ready, round 1):
   what exists nowhere else (work clones, worktrees, a stopped stage's `request.md`, analyses, draft requests) moves
   from `tmp/` to a git-ignored `.work/`, in the product and the root, by a direct path replacement, with a one-time
@@ -326,6 +333,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The root keeps its work in `.work/`, each folder named for what it holds: `tests/caw-work.sh` opens clones in
+  `.work/clones/`, and the lock and log of each merge and promotion are in `.work/merges/`; the root guard, the git
+  facade, the session index, the session names and the question-format hook find the main root from there;
+  `/caw-request` reads `.work/request.md`, `.work/requests/` and `.work/notes/`; private analyses and drafts go to
+  `.work/`, loose notes to `.work/notes/`; `/caw-docker-deploy` checks `main` out in `.work/deploy-main`;
+  `.gitignore`, `claudeMdExcludes` and `Edit(/.work/clones/**)` follow. `tmp/` holds only what a command regenerates (test installations, rehearsals, logs).
+  An open root moves once with a temporary script the owner runs, outside the repository.
 - `.claude/rules/scripts.md`: a new script whose logic the product also needs lives in `workspace/scripts/`, and the
   maintenance calls it through a wrapper with no logic of its own, until the plan `scripts-no-copy` is requested.
 - The `caw-` skills ignore the session renames and the `**Session:**` line of the product skills: no product hook runs

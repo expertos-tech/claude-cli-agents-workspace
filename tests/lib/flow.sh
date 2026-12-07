@@ -35,12 +35,12 @@ flow_version() {
 # Prints the root that keeps the owner's orders: the main root when this repository is a work clone of it (a session
 # started in a clone), else this root (tests/caw-order.py writes there).
 order_root() {
-  local work tmp main
+  local work dot_work main
   work="$(dirname "$root")"
-  tmp="$(dirname "$(dirname "$work")")"
-  main="$(dirname "$tmp")"
-  if [ "$(basename "$root")" = "$clone_dir" ] && [ "$(basename "$(dirname "$work")")" = work ] &&
-    [ "$(basename "$tmp")" = tmp ] && [ -f "$main/tests/caw-work.sh" ]; then
+  dot_work="$(dirname "$(dirname "$work")")"
+  main="$(dirname "$dot_work")"
+  if [ "$(basename "$root")" = "$clone_dir" ] && [ "$(basename "$(dirname "$work")")" = clones ] &&
+    [ "$(basename "$dot_work")" = .work ] && [ -f "$main/tests/caw-work.sh" ]; then
     echo "$main"
   else
     echo "$root"
@@ -60,7 +60,7 @@ flow_require_order() {
   FLOW_ORDER_FILE="$(printf '%s\n' "$out" | sed -n 's/^FILE=//p' | tail -n 1)"
 }
 
-# Makes a clone of this repository for the flow under tmp/work/<work>/, its hooks set at the clone, its origin the
+# Makes a clone of this repository for the flow under .work/clones/<work>/, its hooks set at the clone, its origin the
 # root's, with the remote's branches and tags only. Prints nothing; dies, leaving nothing, when it cannot.
 flow_clone() {
   local work="$1" clone="$work_root/$1/$clone_dir" url c
@@ -432,7 +432,7 @@ promote_open() {
   today="$(date +%Y-%m-%d)"
   work="$today-promote-$target"
   clone="$work_root/$work/$clone_dir"
-  [ ! -e "$clone" ] || die 1 "tmp/work/$work is open already: publish it (promote $target $work) or close it (close $work --discard)"
+  [ ! -e "$clone" ] || die 1 ".work/clones/$work is open already: publish it (promote $target $work) or close it (close $work --discard)"
   if [ "$target" = qa ]; then
     fetch_root || die 1 "could not fetch origin at the root; nothing was created"
     root_pending_refuse
@@ -525,7 +525,7 @@ promote_open() {
   fi
   proof_plan "$clone" "$target" "$start" "$pbase" "$mbase"
   echo "next: the rest of the version commit in the clone, then one commit \"chore(release): $tags\"; then bash tests/caw-work.sh promote $target $work"
-  echo "path: tmp/work/$work/$clone_dir"
+  echo "path: .work/clones/$work/$clone_dir"
 }
 
 # Fetches the commit a clone holds at HEAD into the root, which pushes it: the root has no hooks (git-flow A-12), and
@@ -740,7 +740,7 @@ promote_publish() {
   local target="$1" work="$2" judged="$3" clone start tag sha rc now specs=() pr="" merged="" moved missing problems
   clone="$(clone_path "$work")"
   [ "$(git -C "$clone" config --get caw.flow)" = "promote-$target" ] ||
-    die 1 "tmp/work/$work is no promotion to $target (bash tests/caw-work.sh promote $target --open makes one)"
+    die 1 ".work/clones/$work is no promotion to $target (bash tests/caw-work.sh promote $target --open makes one)"
   flow_require_order promote "$target"
   flow_lock "$root" "$root" "promote-$target" "promote-$target" || exit 1
   start="$(git -C "$clone" config --get caw.start)"
@@ -950,7 +950,7 @@ bugfix_publish() {
 
 # down <work>: the next step of the way down of a fix (or of the cycle close of a production), main -> qa ->
 # developer, until none is pending: a lower branch inside the upper one fast-forwards; any other gets a way-down clone
-# (tmp/work/<work>-to-<lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the session adapts,
+# (.work/clones/<work>-to-<lower>/, on fix-<upper>-<sha>/<slug>) with the upper commit merged, which the session adapts,
 # proves and then publishes by the same command.
 cmd_down() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
@@ -959,12 +959,12 @@ cmd_down() {
   flow_libs
   local work="$1" origin kind="" pairs upper lower up low rc
   origin="$work_root/$work/$clone_dir"
-  [ -e "$origin/.git" ] || die 1 "not found: tmp/work/$work/$clone_dir (the fix or the production the way down comes from)"
+  [ -e "$origin/.git" ] || die 1 "not found: .work/clones/$work/$clone_dir (the fix or the production the way down comes from)"
   kind="$(git -C "$origin" config --get caw.flow || flow type "$(clone_branch "$origin")" 2>/dev/null || true)"
   case "$kind" in
     promote-main) flow_require_order promote main ;;
     fix-qa | fix-main) flow_require_order bugfix any ;;
-    *) die 1 "tmp/work/$work is no fix of qa or main nor a production: nothing goes down from it" ;;
+    *) die 1 ".work/clones/$work is no fix of qa or main nor a production: nothing goes down from it" ;;
   esac
   flow_lock "$root" "$root" down "down-$work" || exit 1
   while :; do
@@ -1046,19 +1046,19 @@ down_step() {
   dclone="$work_root/$dwork/$clone_dir"
   index_lib
   if [ -e "$dclone/.git" ]; then
-    dbranch="$(clone_branch "$dclone")" || die 1 "tmp/work/$dwork/$clone_dir is not a clone made by this script"
-    [ -z "$(git -C "$dclone" status --porcelain)" ] || die 1 "tmp/work/$dwork has files not committed (a conflict not committed?); nothing moved"
+    dbranch="$(clone_branch "$dclone")" || die 1 ".work/clones/$dwork/$clone_dir is not a clone made by this script"
+    [ -z "$(git -C "$dclone" status --porcelain)" ] || die 1 ".work/clones/$dwork has files not committed (a conflict not committed?); nothing moved"
     sha="$(git -C "$dclone" rev-parse HEAD)"
     fetch_origin "$dclone" || die 1 "could not fetch origin; nothing moved"
     [ "$(git -C "$dclone" rev-parse -q --verify "refs/remotes/origin/$dbranch" || true)" = "$sha" ] ||
       die 1 "the way down is not pushed as it is here: bash tests/caw-work.sh push $dwork, then this again; nothing moved"
     git -C "$dclone" merge-base --is-ancestor "$up" "$sha" ||
-      die 1 "tmp/work/$dwork does not hold $upper at ${up:0:12} ($upper moved since it opened): close it (close $dwork --discard) and run this again; nothing moved"
+      die 1 ".work/clones/$dwork does not hold $upper at ${up:0:12} ($upper moved since it opened): close it (close $dwork --discard) and run this again; nothing moved"
     flow_require_own_commits "$root" "$dclone" "$dbranch" "$lower" || exit 1
     git -C "$dclone" merge-base --is-ancestor "refs/remotes/origin/$lower" "$sha" ||
-      die 1 "$lower moved since the way down opened: merge origin/$lower into tmp/work/$dwork, prove it, then this again; nothing moved"
+      die 1 "$lower moved since the way down opened: merge origin/$lower into .work/clones/$dwork, prove it, then this again; nothing moved"
     index_check_changed "$dclone" "$root/workspace/scripts/index.py" "refs/remotes/origin/$lower" "$sha" ||
-      die 1 "the index check fails in tmp/work/$dwork (above): a person, never the model, fixes the index there (workspace/scripts/index.py), commits, proves it, then this again; nothing moved"
+      die 1 "the index check fails in .work/clones/$dwork (above): a person, never the model, fixes the index there (workspace/scripts/index.py), commits, proves it, then this again; nothing moved"
     flow_scan "$dclone" "$sha"
     flow_take_to_root "$dclone" "$sha"
     down_publish "$sha" "$lower" "$dbranch"
@@ -1082,12 +1082,12 @@ down_step() {
   git -C "$dclone" config caw.base "$base"
   write_hooks "$dclone"
   copy_language "$dclone"
-  echo "path: tmp/work/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
+  echo "path: .work/clones/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
   # The clone's merge driver of the index is configured (write_hooks): an index both sides changed merges by it.
   if git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
     echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
     if ! index_check_changed "$dclone" "$root/workspace/scripts/index.py" "$start" HEAD; then
-      echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in tmp/work/$dwork/$clone_dir (workspace/scripts/index.py), commits, proves it; then bash tests/caw-work.sh down $work"
+      echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits, proves it; then bash tests/caw-work.sh down $work"
       return 11
     fi
     echo "next: prove it (bash tests/caw-work.sh run $dwork -- bash tests/check.sh --base origin/$lower --i18n-pending), then bash tests/caw-work.sh down $work publishes it"
@@ -1095,6 +1095,6 @@ down_step() {
   fi
   conflicts="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
   echo "conflict: ${conflicts% }"
-  echo "next: adapt each file in tmp/work/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; prove it; then bash tests/caw-work.sh down $work"
+  echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; prove it; then bash tests/caw-work.sh down $work"
   return 11
 }

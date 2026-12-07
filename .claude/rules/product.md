@@ -6,13 +6,15 @@ What must stay true of the product in `workspace/`, whatever the change.
   `rules/security.md`; the hooks `guard-bash`, `guard-subagent-model`, `Stop`, `session-title`, `prompt-log`; the
   `deny` rules; `/merge`, `/commit`, `/request`, `aiwp-cmds.sh`, `aiwp-gate.sh`, `setup-claude.sh`.
 - **Installs copy only `workspace/`**, by an inclusion list, never by a list of what to exclude. Nothing from the root
-  (`CLAUDE.md`, `.claude/`, `tests/`, `maintainers/`, `tmp/`, `i18n/`, `install.sh`, `README.md`, `LICENSE`) ever
-  reaches an installed workspace, on install or update. The manifest records only paths of `workspace/`.
+  (`CLAUDE.md`, `.claude/`, `tests/`, `maintainers/`, `tmp/`, `.work/`, `i18n/`, `install.sh`, `README.md`,
+  `LICENSE`) ever reaches an installed workspace, on install or update. The manifest records only paths of
+  `workspace/`.
 - **Read-only installed core**: no `.git`; folders and executables 555, other files 444. Writable only `custom/`,
-  `projects/`, `tmp/`, `logs/`, `.claude/`, `.history/` and a closed list of tool outputs, defined once at the top of
-  `workspace/scripts/aiwp.sh` (Grafana data, console binaries, `node_modules`, front-end builds). So the product never
-  writes inside a core folder at runtime: requests, filled `.env` files and generated files go to `custom/`, logs to
-  `logs/`, or to that list.
+  `projects/`, `tmp/`, `.work/`, `logs/`, `.claude/`, `.history/` and a closed list of tool outputs, defined once at
+  the top of `workspace/scripts/aiwp.sh` (Grafana data, console binaries, `node_modules`, front-end builds). So the
+  product never writes inside a core folder at runtime: requests, filled `.env` files and generated files go to
+  `custom/`, work clones and drafts to `.work/`, with what a running stack, playground or promotion uses, logs to
+  `logs/`, or to that list; `tmp/` holds only what can be deleted at any time, even while something runs.
 - **Free project layout**: any folder of `projects/`, at any depth, may be a repository, inside another one too; no
   tool refuses a layout, and `guard-bash` protects the whole tree of `projects/`.
 - **`.env`**: `.env.example` next to each tool and in `docker/`; the filled file in `custom/env/<tool>.env`, git-ignored,

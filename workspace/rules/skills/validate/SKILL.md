@@ -6,7 +6,7 @@ model: claude-opus-5-5
 effort: medium
 ---
 
-Arguments: `$ARGUMENTS`. Folder relative to the root. Default: the clone of the request (`tmp/work/<work>/<clone>`), relative to the root, because `sonar.sh` refuses an absolute one; with no clone, `.`. Other flags go to `scripts/validate.sh`.
+Arguments: `$ARGUMENTS`. Folder relative to the root. Default: the clone of the request (`.work/clones/<work>/<clone>`), relative to the root, because `sonar.sh` refuses an absolute one; with no clone, `.`. Other flags go to `scripts/validate.sh`.
 
 1. From the root checkout: `bash scripts/validate.sh --path <dir> [--only|--skip ...]`. Docker unavailable: say so and list the checks that did not run.
 2. `--sonar` (only when the user wrote it; it starts containers): `bash scripts/sonar.sh status`; down → `bash scripts/sonar.sh up`; then `bash scripts/sonar.sh scan --key <the repo's folder name in lowercase kebab-case, never a clone's> --path <dir>`.

@@ -119,7 +119,7 @@ Then, in the session:
 in my-app, add a GET /health endpoint that answers 200 with the application version
 ```
 
-Claude asks only what blocks the start, opens a clone in `tmp/work/<date>-<subject>/my-app/`, tells you the path and
+Claude asks only what blocks the start, opens a clone in `.work/clones/<date>-<subject>/my-app/`, tells you the path and
 works only there, with tests. Each commit goes to the remote after a secret scan. When it is done:
 
 ```text

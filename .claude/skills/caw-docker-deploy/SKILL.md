@@ -23,7 +23,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | Product | Here |
 | --- | --- |
 | `projects/<repo>` on `developer` | the root of this repository, on `developer` with no change (`git status` clean) |
-| a temporary checkout of `main` | `git worktree add --detach tmp/deploy-main origin/main` after `git fetch -q origin`, removed afterwards (`git worktree remove tmp/deploy-main`) |
+| a temporary checkout of `main` | `git worktree add --detach .work/deploy-main origin/main` after `git fetch -q origin`, removed afterwards (`git worktree remove .work/deploy-main`) |
 | `bash scripts/aiwp-cmds.sh deploy <repo> <branch>` | `bash workspace/scripts/run-tools.sh up <tool>...` from that tree, with `AIWP_CUSTOM_DIR` set to the `custom/` of the installed workspace that holds the tools' configuration (default `$HOME/Development/ai-workspace/custom`) |
 | `bash scripts/aiwp-cmds.sh rollback <repo>` | the `rollback-latest` tags `run-tools.sh up` wrote, as its `--help` says |
 

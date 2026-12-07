@@ -7,7 +7,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 ## Ignore from the product rule
 
 - Repos, its first bullet (`custom/`, `projects/`, the installation with no `.git`): the repos here are this
-  repository at the root, on `developer`, and its clones in `tmp/work/`.
+  repository at the root, on `developer`, and its clones in `.work/clones/`.
 - Repos, "The flow": the table holds here as it is, for this repository (`developer`, `qa`, `main`); its adoption is
   `docs/releases.md` "Adoption", not `/normalize-projects`.
 - Authorization: the bullets of `projects/` and of the custom layer; the clone bullet's amend, rebase and reset of a
@@ -42,7 +42,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `/merge`, `/promote qa\|main`, `/bugfix qa\|main` | `/caw-merge`, `/caw-promote qa\|main`, `/caw-bugfix qa\|main` |
 | `bash scripts/aiwp-flow.sh`, `bash scripts/aiwp-cmds.sh promote`, `bugfix`, `bugfix down` | `bash tests/caw-work.sh promote`, `bugfix`, `down` (`--help` there) |
 | `python3 -I scripts/git-flow.py` | `python3 -I workspace/scripts/git-flow.py` |
-| `tmp/work/merges/<repo>/` | `tmp/work/merges/<key>/` of the root |
+| `.work/merges/<repo>/` | `.work/merges/<key>/` of the root |
 | the promotion's commit `chore(requests): promote <n> requests to qa\|main` in `custom/`, after its publication | the moves inside the version commit of `/caw-promote qa\|main` (`bash tests/caw-work.sh promote qa\|main --open`), never a commit of their own on `qa` or `main` |
 | `/docker-deploy` | `/caw-docker-deploy` |
 

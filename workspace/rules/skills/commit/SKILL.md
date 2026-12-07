@@ -7,7 +7,7 @@ model: claude-opus-5-5
 effort: medium
 ---
 
-Arguments: `$ARGUMENTS`. `--repo <dir>`: a clone of `tmp/work/` (`tmp/work/<work>/<clone>`), or `custom`; default: the clones and the custom files changed in this session. `projects/` and the core take no commit here (`rules/git.md` "Authorization"). `--all`: every pending change of that checkout, not only this session's.
+Arguments: `$ARGUMENTS`. `--repo <dir>`: a clone of `.work/clones/` (`.work/clones/<work>/<clone>`), or `custom`; default: the clones and the custom files changed in this session. `projects/` and the core take no commit here (`rules/git.md` "Authorization"). `--all`: every pending change of that checkout, not only this session's.
 
 Follow `rules/git.md`. This request authorizes commits only: no new branch, no merge. In a clone, the commit is pushed by the clone's own hooks.
 

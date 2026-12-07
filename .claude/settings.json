@@ -8,8 +8,10 @@
   "claudeMdExcludes": [
     "**/claude-cli-agents-workspace/workspace/**",
     "**/claude-cli-agents-workspace/tmp/**",
+    "**/claude-cli-agents-workspace/.work/**",
     "**/claude-cli-agents-workspace/.claude/worktrees/*/workspace/**",
-    "**/claude-cli-agents-workspace/.claude/worktrees/*/tmp/**"
+    "**/claude-cli-agents-workspace/.claude/worktrees/*/tmp/**",
+    "**/claude-cli-agents-workspace/.claude/worktrees/*/.work/**"
   ],
   "hooks": {
     "SessionStart": [
@@ -105,7 +107,7 @@
   },
   "permissions": {
     "allow": [
-      "Edit(/tmp/work/**)",
+      "Edit(/.work/clones/**)",
       "Bash(bash tests/caw-work.sh *)",
       "Bash(python3 -I -B tests/caw-session-name.py done*)",
       "Bash(python3 -I -B tests/caw-session-name.py closed*)",

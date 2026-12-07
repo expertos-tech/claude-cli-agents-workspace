@@ -27,12 +27,12 @@ SPEC.loader.exec_module(guard)
 # outside the workspace, and folders that are no repo at all.
 ROOT = '/w'
 PROJECT = '/w/projects/p'
-CLONE = '/w/tmp/work/c'
+CLONE = '/w/.work/clones/c'
 CUSTOM = '/w/custom'
 ELSEWHERE = '/elsewhere/r'
 NO_REPO = '/norepo'
 # What scripts/aiwp.sh _writable prints (a part of it: the root folders, .aiwp and one tool output).
-WRITABLE = 'custom\nprojects\ntmp\nlogs\n.claude\n.history\n.aiwp\ntools/observability/.data\n'
+WRITABLE = 'custom\nprojects\ntmp\n.work\nlogs\n.claude\n.history\n.aiwp\ntools/observability/.data\n'
 
 
 class FakeRun:
@@ -290,11 +290,11 @@ class GitTests(unittest.TestCase):
             'cd /w && git push', 'git -C /w push', 'git -C ../.. push', 'cd /tmp; git -C /w/projects/p reset --hard',
             'env -C /w git push', 'GIT_DIR=/w/.git git push', 'git --git-dir=/w/.git push',
             'git --git-dir /w/projects/p/.git push', 'git --work-tree=/w push', 'export GIT_DIR=/w/.git; git push',
-            'cd /w/tmp/work/c && git push; cd /w && git push',
+            'cd /w/.work/clones/c && git push; cd /w && git push',
         ):  # fmt: skip
             self.assertEqual(verdict(command, CLONE), 'deny', command)
         for command in (
-            'cd /w/tmp/work/c && git push', 'git -C /w/tmp/work/c reset --hard', 'env -C /tmp git push',
+            'cd /w/.work/clones/c && git push', 'git -C /w/.work/clones/c reset --hard', 'env -C /tmp git push',
             '(cd /w && git status) && git push', 'cd /w; cd -; git push', 'git -C /norepo push',
         ):  # fmt: skip
             self.assertIsNone(verdict(command, CLONE), command)
@@ -399,12 +399,12 @@ class FlowGuardTests(unittest.TestCase):
     def test_ac3_moves_of_a_permanent_branch_or_a_tag_in_a_clone_are_refused(self):
         for command in (
             'git push origin HEAD:main', 'git push origin HEAD:qa', 'git push origin developer:main',
-            'git -C /w/tmp/work/c push origin +HEAD:refs/heads/main', 'git push origin v1.2.0',
+            'git -C /w/.work/clones/c push origin +HEAD:refs/heads/main', 'git push origin v1.2.0',
             'git push origin --delete v1.0.0', 'git push origin :refs/tags/v1.0.0', 'git push --tags',
             'git tag v1.3.0', 'git tag -f v1.0.0 HEAD', 'git branch -f qa HEAD', 'git branch -m main',
             'git update-ref refs/heads/main HEAD', 'git update-ref refs/tags/v1.0.0 HEAD', 'git checkout -B main',
             'git switch -c qa', 'git fetch . HEAD:qa', 'git config core.hooksPath /dev/null',
-            'git checkout main && git merge developer', 'cd /w/tmp/work/c && git switch qa && git commit -m x',
+            'git checkout main && git merge developer', 'cd /w/.work/clones/c && git switch qa && git commit -m x',
             'git checkout main; git reset --hard HEAD~1',
         ):  # fmt: skip
             self.assertTrue(self.refused(command).startswith('Refused: '), command)
@@ -437,7 +437,7 @@ class FlowGuardTests(unittest.TestCase):
         for command in (
             'git config aiwp.branch main', 'git config --local aiwp.base qa', 'git config --unset aiwp.branch',
             'git config set aiwp.branch main', 'git config --remove-section aiwp', 'git config AIWP.Branch main',
-            'git config --rename-section aiwp x', 'git -C /w/tmp/work/c config aiwp.pushed abc',
+            'git config --rename-section aiwp x', 'git -C /w/.work/clones/c config aiwp.pushed abc',
         ):  # fmt: skip
             self.assertIn('aiwp.* settings of a clone', self.refused(command), command)
         for command in ('git config hook.pre-push.command true', 'git config include.path ../x',
@@ -1325,12 +1325,12 @@ class CommitTests(unittest.TestCase):
             self.assertEqual(guard.staging_of(guard.git_parts(argv), None)['scope'], 'unknown', argv)
 
     def test_staging_of_one_commit_does_not_reach_the_next(self):
-        clone = os.path.join(self.root, 'tmp', 'work', 'c')
+        clone = os.path.join(self.root, '.work', 'clones', 'c')
         self.write('.env', 'KEY=1')
         self.write('src/b.txt', 'plain', clone)
         run = FakeRun({clone: {'staged': ['src/b.txt']}, self.top: {'staged': ['a.txt'], 'untracked': ['.env']}})
         command = (
-            'cd tmp/work/c && git add -A && git commit -m x; cd ../../../custom && git add a.txt && git commit -m y'
+            'cd .work/clones/c && git add -A && git commit -m x; cd ../../../custom && git add a.txt && git commit -m y'
         )
         self.assertIsNone(self.commit(run, command, cwd=self.root))
         self.assertEqual(run.listed, ['custom/a.txt'])
@@ -1523,19 +1523,20 @@ class CommitTests(unittest.TestCase):
                 self.assertTrue(self.denied(run, command, cwd=self.root), command)
 
     def test_cd_inside_a_subshell_does_not_move_the_commit(self):
-        clone = os.path.join(self.root, 'tmp', 'work', 'c')
+        clone = os.path.join(self.root, '.work', 'clones', 'c')
         for command in (
-            '(cd ../tmp/work/c && npm test) && git commit -m x', '(cd ../tmp/work/c && git status); git commit -m x',
-            'pushd ../tmp/work/c >/dev/null; npm test; popd >/dev/null; git commit -m x',
-            'cd ../tmp/work/c && npm test; cd - >/dev/null; git commit -m x',
-            'echo $(cd ../tmp/work/c && ls); git commit -m x',
-            'echo `cd ../tmp/work/c && ls`; git commit -m x',
+            '(cd ../.work/clones/c && npm test) && git commit -m x',
+            '(cd ../.work/clones/c && git status); git commit -m x',
+            'pushd ../.work/clones/c >/dev/null; npm test; popd >/dev/null; git commit -m x',
+            'cd ../.work/clones/c && npm test; cd - >/dev/null; git commit -m x',
+            'echo $(cd ../.work/clones/c && ls); git commit -m x',
+            'echo `cd ../.work/clones/c && ls`; git commit -m x',
         ):  # fmt: skip
             run = FakeRun({clone: {'staged': ['src/b.txt']}, self.top: {'staged': ['.env']}})
             self.assertTrue(self.denied(run, command), command)
 
     def test_commit_in_a_clone_or_another_repo_is_not_scanned(self):
-        clone = os.path.join(self.root, 'tmp', 'work', 'c')
+        clone = os.path.join(self.root, '.work', 'clones', 'c')
         self.write('.env', 'KEY=1', clone)
         run = FakeRun({clone: {'staged': ['.env']}})
         for command in ('git commit -m x', 'git commit --amend -m x', 'git add -A && git commit -m x'):
@@ -1583,7 +1584,7 @@ class ReviewFindingsTests(unittest.TestCase):
 
     def test_writes_that_looked_like_reads(self):
         for command in (
-            'git fetch /w/tmp/work/c HEAD:main', 'git fetch --update-head-ok . x:developer', 'git fetch -u . x:y',
+            'git fetch /w/.work/clones/c HEAD:main', 'git fetch --update-head-ok . x:developer', 'git fetch -u . x:y',
             'git branch --color newc', 'git tag --column newt', 'git notes --ref list add', 'git stash -m list',
             'git diff --output=a HEAD~1', 'git log --output a',
         ):  # fmt: skip
@@ -1606,7 +1607,7 @@ class ReviewFindingsTests(unittest.TestCase):
             ('git push ../../../projects/p HEAD:main', CLONE),
             ('git clone https://example.com/r.git ../../../projects/y', CLONE),
             ('git config --file /w/projects/p/.git/config core.x y', CLONE),
-            ('git --git-dir=/w/tmp/work/c/.git --work-tree=/w/projects/p checkout -- .', CLONE),
+            ('git --git-dir=/w/.work/clones/c/.git --work-tree=/w/projects/p checkout -- .', CLONE),
         ):  # fmt: skip
             self.assertEqual(verdict(command, cwd), 'deny', command)
         self.assertIsNone(verdict('git clone https://example.com/r.git /tmp/zz', ROOT))
@@ -1627,12 +1628,12 @@ class ReviewFindingsTests(unittest.TestCase):
         for command in (
             'bash scripts/aiwp-cmds.sh run w/c -- git -C ../../../../projects/p commit -m x',
             'scripts/aiwp-cmds.sh run w/c -- terraform destroy',
-            'bash scripts/aiwp-cmds.sh run tmp/work/w/c -- terraform apply',
+            'bash scripts/aiwp-cmds.sh run .work/clones/w/c -- terraform apply',
             'bash scripts/aiwp-cmds.sh run w/c -- bash -c "terraform apply"',
         ):  # fmt: skip
             self.assertEqual(verdict(command, ROOT), 'deny', command)
-        self.assertIsNone(verdict('bash scripts/aiwp-cmds.sh run tmp/work/c -- git commit -m x', ROOT))
-        self.assertIsNone(verdict('bash scripts/aiwp-cmds.sh run tmp/work/c -- git push origin HEAD', ROOT))
+        self.assertIsNone(verdict('bash scripts/aiwp-cmds.sh run .work/clones/c -- git commit -m x', ROOT))
+        self.assertIsNone(verdict('bash scripts/aiwp-cmds.sh run .work/clones/c -- git push origin HEAD', ROOT))
         question(self, decision('cd "$X" && bash scripts/aiwp-cmds.sh run w/c -- git push', cwd=ROOT), False)
         self.assertIsNone(guard.aiwp_run(['bash', 'scripts/aiwp-cmds.sh', 'status'], ROOT))
         self.assertIsNone(guard.aiwp_run(['ls', '-la'], ROOT))
@@ -1671,15 +1672,15 @@ class InstalledWorkspaceTests(unittest.TestCase):
         self.addCleanup(self.remove_tree, self.base)
         self.ws = os.path.join(self.base, 'ws')
         for folder in (
-            '.aiwp', 'rules', 'scripts', 'docs', 'tools/observability/.data', 'custom/env', 'projects/x',
-            'tmp/work/y',
+            '.aiwp', 'rules', 'scripts', 'docs', 'tools/observability/.data', 'custom/env', 'projects/x', 'tmp',
+            '.work/clones/y',
         ):  # fmt: skip
             Path(self.ws, folder).mkdir(parents=True)
         Path(self.ws, '.aiwp', 'manifest.json').write_text('{}', encoding='utf-8')
-        for name in ('rules/a.md', 'custom/env/x.env', 'projects/x/run.sh', 'tmp/work/y/f.txt'):
+        for name in ('rules/a.md', 'custom/env/x.env', 'projects/x/run.sh', '.work/clones/y/f.txt'):
             Path(self.ws, name).write_text('x', encoding='utf-8')
         os.symlink('../rules', os.path.join(self.ws, 'tmp', 'link-to-rules'))
-        os.link(os.path.join(self.ws, 'rules', 'a.md'), os.path.join(self.ws, 'tmp', 'work', 'y', 'hard.md'))
+        os.link(os.path.join(self.ws, 'rules', 'a.md'), os.path.join(self.ws, '.work', 'clones', 'y', 'hard.md'))
         self.outside = os.path.join(self.base, 'outside')
         Path(self.outside, 'rules').mkdir(parents=True)
 
@@ -1707,7 +1708,8 @@ class InstalledWorkspaceTests(unittest.TestCase):
             'sudo -u x chown -R me rules', 'env chmod 777 rules', 'chown -R me rules', 'chown me:staff scripts',
             'chgrp staff docs', 'chgrp -R staff .', 'chmod 777 tmp/link-to-rules', 'chmod 777 tmp/link-to-rules/a.md',
             'ln -s ../rules tmp/r && chmod 777 tmp/r', 'ln -sf ../rules tmp/r; chmod -R 777 tmp/r/',
-            'ln -s ../../rules -t tmp/work && chmod 777 tmp/work/rules', 'cd tmp && ln -s ../rules && chmod 777 rules',
+            'ln -s ../../rules -t .work/clones && chmod 777 .work/clones/rules',
+            'cd tmp && ln -s ../rules && chmod 777 rules',
             'cp -al rules tmp/rl && chmod -R 777 tmp/rl', 'cp --link -r rules tmp/rl; chmod 777 tmp/rl',
             'cp -s ../rules/x.md tmp/x && chmod 777 tmp/x',
             'cp -al rules tmp/rl && chmod -R 777 tmp', 'ln rules/x.md tmp/x; chmod -R u+w tmp',
@@ -1718,10 +1720,10 @@ class InstalledWorkspaceTests(unittest.TestCase):
             'chmod -R -v u+w custom rules', 'chmod -w rules', 'chmod u+w rules -R', 'chown --from=a:b me rules',
             'chown --reference custom/env/x.env scripts', 'find . -exec chmod u+w {} +',
             'find rules -exec chmod 777 {} \\;', 'find . -name "*.md" -execdir chown me {} +',
-            "find docs -exec sh -c 'chmod 777 \"$1\"' _ {} \\;", 'find -L tmp/work -exec chmod u+w {} +',
-            'xargs chmod 777', 'ls | xargs chmod 777', 'bash -c "chmod 777 rules"', 'chown -R -L me tmp/work/y',
+            "find docs -exec sh -c 'chmod 777 \"$1\"' _ {} \\;", 'find -L .work/clones -exec chmod u+w {} +',
+            'xargs chmod 777', 'ls | xargs chmod 777', 'bash -c "chmod 777 rules"', 'chown -R -L me .work/clones/y',
             'chgrp -RH staff projects/x', 'git init', 'git init rules', 'git -C scripts init', 'git init --bare docs/x',
-            'git init --separate-git-dir=rules/g tmp/work/z', 'git init --separate-git-dir docs/g tmp/work/z',
+            'git init --separate-git-dir=rules/g .work/clones/z', 'git init --separate-git-dir docs/g .work/clones/z',
             'git --git-dir=docs/g init', 'git clone https://example.com/r.git', 'git clone -b main ../r.git rules/r',
             'git clone https://example.com/r.git -- docs/r', 'cd rules && git init', 'sudo chmod 777 ' + self.ws,
         ):  # fmt: skip
@@ -1729,11 +1731,11 @@ class InstalledWorkspaceTests(unittest.TestCase):
             self.assertEqual(result and result['permissionDecision'], 'deny', command)
             self.assertIn('installed workspace', result['permissionDecisionReason'], command)
         for command, cwd in (
-            ('chmod 777 ../../../rules', 'tmp/work/y'), ('chmod 777 ../rules', 'tmp'),
-            ('echo ../../../rules | xargs chmod 777', 'tmp/work/y'),
-            ('find ../../../rules -print0 | xargs -0 chmod 777', 'tmp/work/y'),
-            ('ls ../../../docs | xargs -I{} chmod 777 {}', 'tmp/work/y'), ('chmod 777 .', 'rules'),
-            ('git init ../../../rules/x', 'tmp/work/y'), ('git clone ../r.git', 'docs'),
+            ('chmod 777 ../../../rules', '.work/clones/y'), ('chmod 777 ../rules', 'tmp'),
+            ('echo ../../../rules | xargs chmod 777', '.work/clones/y'),
+            ('find ../../../rules -print0 | xargs -0 chmod 777', '.work/clones/y'),
+            ('ls ../../../docs | xargs -I{} chmod 777 {}', '.work/clones/y'), ('chmod 777 .', 'rules'),
+            ('git init ../../../rules/x', '.work/clones/y'), ('git clone ../r.git', 'docs'),
         ):  # fmt: skip
             self.assertEqual(self.verdict(command, os.path.join(self.ws, cwd)), 'deny', (command, cwd))
 
@@ -1751,10 +1753,11 @@ class InstalledWorkspaceTests(unittest.TestCase):
 
     def test_writable_paths_and_paths_outside_stay_silent(self):
         for command in (
-            'chmod 600 custom/env/x.env', 'chmod -R u+w tmp/work/y', 'chmod 755 projects/x/run.sh',
-            'chmod 600 custom/env/*.env', 'chmod u+w tmp/work/y/*', 'find tmp/work -exec chmod u+w {} +',
+            'chmod 600 custom/env/x.env', 'chmod -R u+w .work/clones/y', 'chmod 755 projects/x/run.sh',
+            'chmod 600 custom/env/*.env', 'chmod u+w .work/clones/y/*', 'find .work/clones -exec chmod u+w {} +',
             'chown -R me projects/x', 'chmod -R u+w tools/observability/.data', 'chmod 700 .aiwp',
-            'git -C tmp/work/y init', 'git init tmp/work/z', 'git init custom/sub', 'git clone ../r.git tmp/work/r',
+            'git -C .work/clones/y init', 'git init .work/clones/z', 'git init custom/sub',
+            'git clone ../r.git .work/clones/r',
             'chmod 777 ' + self.outside + '/rules', 'chmod -R 777 /nonexistent-x/y', 'F=custom/env/x.env; chmod 600 $F',
             'chmod --help', 'git init --help', 'ssh host chmod 777 ' + self.ws + '/rules',
             'docker exec c chmod -R 777 /', 'chmod 777 tmp/new-file', 'ln -s ../tmp tmp/t && chmod 777 tmp/t',
@@ -1762,8 +1765,9 @@ class InstalledWorkspaceTests(unittest.TestCase):
         ):  # fmt: skip
             self.assertIsNone(self.verdict(command), command)
         for command, cwd in (
-            ('ls | xargs chmod u+w', 'tmp/work/y'), ('chmod +x run.sh', 'projects/x'), ('git init', 'tmp/work/y'),
-            ('find . -exec chmod u+w {} +', 'tmp/work/y'), ('echo f.txt | xargs chmod 600', 'tmp/work/y'),
+            ('ls | xargs chmod u+w', '.work/clones/y'), ('chmod +x run.sh', 'projects/x'),
+            ('git init', '.work/clones/y'),
+            ('find . -exec chmod u+w {} +', '.work/clones/y'), ('echo f.txt | xargs chmod 600', '.work/clones/y'),
         ):  # fmt: skip
             self.assertIsNone(self.verdict(command, os.path.join(self.ws, cwd)), (command, cwd))
 
@@ -1779,14 +1783,14 @@ class InstalledWorkspaceTests(unittest.TestCase):
 
     def test_what_the_line_cannot_spell_out_asks(self):
         for command, cwd in (
-            ('chmod +x $F', ''), ('chmod 600 custom/env/$NAME', ''), ('chmod 777 "$(cat list)"', 'tmp/work/y'),
-            ('cd "$X" && chmod 777 rules', ''), ('git init "$D"', ''), ('chmod 666 hard.md', 'tmp/work/y'),
+            ('chmod +x $F', ''), ('chmod 600 custom/env/$NAME', ''), ('chmod 777 "$(cat list)"', '.work/clones/y'),
+            ('cd "$X" && chmod 777 rules', ''), ('git init "$D"', ''), ('chmod 666 hard.md', '.work/clones/y'),
             ('for f in *.sh; do chmod +x "$f"; done', 'projects/x'),
         ):  # fmt: skip
             result = self.result(command, os.path.join(self.ws, cwd))
             question(self, result, False, command)  # a leading cd travels with the asked command
             self.assertIn('may reach the read-only core', result['permissionDecisionReason'], command)
-        self.assertIn('other hard links', self.result('chmod 666 tmp/work/y/hard.md')['permissionDecisionReason'])
+        self.assertIn('other hard links', self.result('chmod 666 .work/clones/y/hard.md')['permissionDecisionReason'])
 
     def test_a_writable_list_that_cannot_be_read_asks(self):
         for writable in (
@@ -1949,24 +1953,24 @@ class InputTests(unittest.TestCase):
             self.assertEqual((code, out, err.strip()), (2, '', name))
 
 
-# A work of tmp/work/ and its two clones, as aiwp-cmds.sh open makes them (BR-1).
+# A work of .work/clones/ and its two clones, as aiwp-cmds.sh open makes them (BR-1).
 WORK = '2026-11-18-add-export'
 
 
 class CloneApprovalTests(unittest.TestCase):
-    """A line that stays in one clone of tmp/work/ and reaches no remote system is allowed with no question (BR-1,
+    """A line that stays in one clone of .work/clones/ and reaches no remote system is allowed with no question (BR-1,
     AC-1); a path that leaves the clone, a remote, two clones or what the hook cannot tell stays silent (AC-2); every
     deny and ask of today keeps its precedence."""
 
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.clone = os.path.join(self.root, 'tmp', 'work', WORK, 'billing-api')
-        self.other = os.path.join(self.root, 'tmp', 'work', WORK, 'billing-web')
+        self.clone = os.path.join(self.root, '.work', 'clones', WORK, 'billing-api')
+        self.other = os.path.join(self.root, '.work', 'clones', WORK, 'billing-web')
         self.outside = os.path.join(self.root, 'outside')
         for folder in (
             self.clone + '/src', self.clone + '/.git/hooks', self.other, self.outside, self.root + '/projects/x',
-            self.root + '/tmp/work/scratch/c',
+            self.root + '/.work/clones/scratch/c',
         ):  # fmt: skip
             Path(folder).mkdir(parents=True)
         for name in ('src/app.py', 'src/b.py', 'f'):
@@ -1991,13 +1995,13 @@ class CloneApprovalTests(unittest.TestCase):
         ):  # fmt: skip
             result = self.result(command)
             self.assertEqual(result and result['permissionDecision'], 'allow', command)
-            self.assertIn('tmp/work/' + WORK + '/billing-api', result['permissionDecisionReason'], command)
+            self.assertIn('.work/clones/' + WORK + '/billing-api', result['permissionDecisionReason'], command)
 
     def test_a_line_that_leads_into_the_clone_from_the_root_is_allowed(self):
         for command in (
-            'cd tmp/work/' + WORK + '/billing-api && make test',
+            'cd .work/clones/' + WORK + '/billing-api && make test',
             'bash scripts/aiwp-cmds.sh run ' + WORK + '/billing-api -- pytest',
-            'scripts/aiwp-cmds.sh run tmp/work/' + WORK + '/billing-api -- npm test > /dev/null',
+            'scripts/aiwp-cmds.sh run .work/clones/' + WORK + '/billing-api -- npm test > /dev/null',
         ):  # fmt: skip
             result = self.result(command, self.root)
             self.assertEqual(result and result['permissionDecision'], 'allow', command)
@@ -2036,8 +2040,8 @@ class CloneApprovalTests(unittest.TestCase):
 
     def test_outside_a_clone_nothing_is_allowed(self):
         for command, cwd in (
-            ('npm test', self.root), ('ls', os.path.join(self.root, 'tmp', 'work', WORK)),
-            ('npm test', os.path.join(self.root, 'tmp', 'work', 'scratch', 'c')),
+            ('npm test', self.root), ('ls', os.path.join(self.root, '.work', 'clones', WORK)),
+            ('npm test', os.path.join(self.root, '.work', 'clones', 'scratch', 'c')),
             ('npm test', os.path.join(self.root, 'projects', 'x')),
             ('bash /elsewhere/scripts/aiwp-cmds.sh run ' + WORK + '/billing-api -- pytest', self.root),
             ('bash scripts/aiwp-cmds.sh run scratch/c -- pytest', self.root),
@@ -2104,7 +2108,18 @@ class CloneApprovalTests(unittest.TestCase):
         self.assertIsNone(guard.clone_of(self.root, None))
         self.assertIsNone(guard.clone_of(self.root, '/w/$X'))
         self.assertEqual(guard.clone_of(self.root, self.clone + '/src'), self.clone)
-        self.assertIsNone(guard.clone_of(self.root, self.root + '/tmp/work/' + WORK))
+        self.assertIsNone(guard.clone_of(self.root, self.root + '/.work/clones/' + WORK))
+
+    def test_clone_and_kind_only_under_clones(self):
+        """W-2 of work-folder: a folder of tmp/work/ or .work/work/, the former places, or of .work/merges/ is no
+        clone, by clone_of nor by path_kind; one of .work/clones/ is."""
+        for rel in (f'tmp/work/{WORK}/billing-api', f'.work/work/{WORK}/billing-api', '.work/merges/billing-api'):
+            folder = os.path.join(self.root, rel)
+            os.makedirs(folder, exist_ok=True)
+            self.assertIsNone(guard.clone_of(self.root, folder), rel)
+            self.assertIsNone(guard.path_kind(self.root, folder), rel)
+        self.assertEqual(guard.clone_of(self.root, self.clone), self.clone)
+        self.assertEqual(guard.path_kind(self.root, self.clone), 'clone')
         self.assertTrue(guard.word_stays('https://example.com/x', self.clone, self.clone))
         self.assertFalse(guard.word_stays('a:/etc/x', self.clone, self.clone))
         self.assertFalse(guard.redirects_stay([('>', 'x')], None, None))
@@ -2229,7 +2244,7 @@ class TrailTestCase(unittest.TestCase):
     def setUp(self):
         self.root = os.path.realpath(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root, True)
-        self.work = os.path.join(self.root, 'tmp', 'work', WORK)
+        self.work = os.path.join(self.root, '.work', 'clones', WORK)
         self.clone = os.path.join(self.work, 'billing-api')
         for folder in (
             self.clone + '/src', self.clone + '/.git/hooks', self.work + '/billing-web', self.root + '/scripts',
@@ -2390,7 +2405,7 @@ class DockerGroupTests(TrailTestCase):
     def test_helpers(self):
         self.assertEqual(guard.own_groups(self.clone), {GROUP, GROUP + '--billing-api', WEB_GROUP})
         # A clone's group never takes the base name of another work: 2026-11-18-fix/billing-api is not fix-billing-api.
-        fix = os.path.join(self.root, 'tmp', 'work', '2026-11-18-fix', 'billing-api')
+        fix = os.path.join(self.root, '.work', 'clones', '2026-11-18-fix', 'billing-api')
         Path(fix).mkdir(parents=True)
         self.assertEqual(guard.own_groups(fix), {'agent_1118-fix', 'agent_1118-fix--billing-api'})
         self.assertIsNone(self.decided('docker compose -p agent_1118-fix-billing-api ps', fix))
@@ -2398,7 +2413,7 @@ class DockerGroupTests(TrailTestCase):
                          ['app', '-x'])  # fmt: skip
         self.assertEqual(guard.pflag_operands(['--', '-v'], *guard.DOWN_OPTIONS), ['-v'])
         self.assertIsNone(guard.pflag_operands(['-q'], *guard.DOWN_OPTIONS))
-        self.assertEqual(guard.own_groups(os.path.join(self.root, 'tmp', 'work', '2026-11-18-gone', 'c')),
+        self.assertEqual(guard.own_groups(os.path.join(self.root, '.work', 'clones', '2026-11-18-gone', 'c')),
                          {'agent_1118-gone'})  # fmt: skip
         self.assertEqual(guard.option_value(['-pX'], 0), ('-p', 'X', 1))
         self.assertEqual(guard.option_value(['--file'], 0), ('--file', '', 2))

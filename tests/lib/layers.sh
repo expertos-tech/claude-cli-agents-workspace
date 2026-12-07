@@ -229,8 +229,46 @@ sys.exit(1)
   return 1
 }
 
+# The claudeMdExcludes entries that keep .work/ of the root and of a Claude Code worktree out of the context, and the
+# permission that lets a session edit its work clone with no prompt, exactly as .claude/settings.json holds them.
+CAW_WORK_EXCLUDES=('**/claude-cli-agents-workspace/.work/**' '**/claude-cli-agents-workspace/.claude/worktrees/*/.work/**')
+CAW_WORK_EDIT='Edit(/.work/clones/**)'
+
+# Checks the work folder of <repo> (CLAUDE.md "Layout", "The trail and the prompts"): its .gitignore ignores /.work/,
+# and .claude/settings.json keeps .work/ out of the context ($CAW_WORK_EXCLUDES in claudeMdExcludes) and allows
+# $CAW_WORK_EDIT. A settings file missing or not JSON is reported by check_session_hook, not twice here.
+check_work_folder() {
+  local repo="$1" bad=0 msg line
+  if ! grep -qxF -- '/.work/' "$repo/.gitignore" 2>/dev/null; then
+    echo "  .gitignore: must ignore /.work/ (a line /.work/): the work clones and what exists nowhere else live there"
+    bad=1
+  fi
+  [ -f "$repo/.claude/settings.json" ] || return "$bad"
+  msg="$(python3 -I -B -c '
+import json, sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        settings = json.load(handle)
+except (OSError, ValueError):
+    sys.exit(0)
+settings = settings if isinstance(settings, dict) else {}
+excludes = settings.get("claudeMdExcludes")
+excludes = excludes if isinstance(excludes, list) else []
+permissions = settings.get("permissions") if isinstance(settings.get("permissions"), dict) else {}
+allow = permissions.get("allow") if isinstance(permissions.get("allow"), list) else []
+problems = ["claudeMdExcludes must hold " + entry for entry in sys.argv[3:] if entry not in excludes]
+if sys.argv[2] not in allow:
+    problems.append("permissions.allow must hold " + sys.argv[2] + " (the edits of a work clone, with no prompt)")
+print("\n".join(problems))
+sys.exit(1 if problems else 0)
+' "$repo/.claude/settings.json" "$CAW_WORK_EDIT" "${CAW_WORK_EXCLUDES[@]}" 2>&1)" && return "$bad"
+  while IFS= read -r line; do echo "  .claude/settings.json: $line"; done <<<"${msg:-the check of the work folder failed}"
+  return 1
+}
+
 # Checks every maintenance layer of <repo>: the skills, the rules, the agents, the boxes, the session index and its
-# hook.
+# hook, and the work folder in .gitignore and the settings.
 # Returns 1 when any has a problem.
 check_caw_layers() {
   local repo="$1" bad=0
@@ -240,5 +278,6 @@ check_caw_layers() {
   check_assisted_layer "$repo" || bad=1
   check_session_index "$repo" || bad=1
   check_session_hook "$repo" || bad=1
+  check_work_folder "$repo" || bad=1
   return "$bad"
 }

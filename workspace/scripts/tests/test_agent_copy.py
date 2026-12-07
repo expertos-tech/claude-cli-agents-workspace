@@ -171,10 +171,10 @@ class CopyTestCase(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.root = os.path.realpath(self.tmp.name)
-        self.clone = os.path.join(self.root, 'tmp/work/2026-11-18-add-export/billing-api')
+        self.clone = os.path.join(self.root, '.work/clones/2026-11-18-add-export/billing-api')
         os.makedirs(self.clone)
         Path(self.clone, 'compose.yaml').write_text('services: {}\n', encoding='utf-8')
-        self.override = os.path.join(self.root, 'tmp/work/2026-11-18-add-export/agent-billing-api.compose.yaml')
+        self.override = os.path.join(self.root, '.work/clones/2026-11-18-add-export/agent-billing-api.compose.yaml')
         self.fake = FakeDocker()
         env = mock.patch.dict(os.environ, {}, clear=False)
         env.start()
@@ -832,7 +832,7 @@ class DeployBindsTests(CopyTestCase):
     def setUp(self):
         super().setUp()
         self.repo = os.path.join(self.root, 'projects', 'billing-api')
-        self.checkout = os.path.join(self.root, 'tmp', 'deploy', 'billing-api-main')
+        self.checkout = os.path.join(self.root, '.work', 'deploy', 'billing-api-main')
         for folder in (self.repo, self.checkout):
             os.makedirs(os.path.join(folder, 'conf'))
             for name, text in (('compose.yaml', 'services: {}\n'), ('conf/nginx.conf', 'server {}\n'), ('pw', 's\n')):

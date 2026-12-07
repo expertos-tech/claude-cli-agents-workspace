@@ -306,15 +306,15 @@ sha256_hex() {
 # Returns 0 when $1, a path relative to the repo root, is a document that needs translations; $2 is the product
 # folder relative to the repo root, with its trailing slash (empty when the product is the repo root). In scope: every
 # README.md and every .md of the root docs/; in the product, every .md of its docs/ and of tools/<name>/docs/. Never:
-# i18n/, .claude/ and tmp/ (of the root or the product), node_modules/ at any depth, docs/decisions/.
+# i18n/, .claude/, tmp/ and .work/ (of the root or the product), node_modules/ at any depth, docs/decisions/.
 is_i18n_document() {
   local p="$1" product="$2" rest="$1" tool_rest in_product=0
   case "$p" in
-    i18n/* | .claude/* | tmp/* | docs/decisions/* | node_modules/* | */node_modules/*) return 1 ;;
+    i18n/* | .claude/* | tmp/* | .work/* | docs/decisions/* | node_modules/* | */node_modules/*) return 1 ;;
   esac
   case "$p" in "$product"*) rest="${p#"$product"}" in_product=1 ;; esac
   if [ "$in_product" = 1 ]; then
-    case "$rest" in i18n/* | .claude/* | tmp/* | docs/decisions/*) return 1 ;; esac
+    case "$rest" in i18n/* | .claude/* | tmp/* | .work/* | docs/decisions/*) return 1 ;; esac
   fi
   case "$rest" in README.md | */README.md | docs/*.md) return 0 ;; esac
   if [ "$in_product" = 1 ]; then
@@ -538,7 +538,7 @@ suite_inputs() {
     tests/aiwp-project-state/test-aiwp-project-state.sh) echo "aiwp-project-state.sh lib/projects.sh tests/aiwp-project-state" ;;
     tests/custom-repos/test-custom-repos.sh) echo "custom-repos.sh lib/projects.sh aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh aiwp-project-state.sh git-flow.py git-flow.json agent-copy.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/flow-order.sh tests/custom-repos lib/index-driver.sh" ;;
     tests/aiwp/test-aiwp.sh) echo "aiwp.sh release-notice.sh pilot-mode.sh docker-network.py tests/aiwp tests/docker-network/fake-docker.py ../rules/agents/settings.json" ;;
-    tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update" ;;
+    tests/aiwp-update/test-aiwp-update.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update work-folder.py" ;;
     tests/aiwp-update-list/test-aiwp-update-list.sh) echo "aiwp.sh docker-network.py tests/aiwp/lib.sh tests/aiwp/fixture.sh tests/docker-network/fake-docker.py tests/aiwp-update-list" ;;
     tests/pilot-mode/test-pilot-mode.sh) echo "pilot-mode.sh rules-config.py tests/pilot-mode ../rules/manifest.json" ;;
     tests/sync-env/test-sync-env.sh) echo "sync-env.sh lib/env.sh tests/sync-env" ;;

@@ -20,7 +20,7 @@ command).
 | Status and folder | Where its code is | Moved there by |
 | --- | --- | --- |
 | `to-do/` | Nowhere yet: `ready`, or an idea with decisions open (`ready` false) | `/caw-new-request`, in a work clone, through `/caw-merge`; `bash tests/caw-work.sh close <work> --discard` puts one back |
-| `doing/` | On its work branch, in a clone of `tmp/work/`, from its start until `/caw-merge` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
+| `doing/` | On its work branch, in a clone of `.work/clones/`, from its start until `/caw-merge` | `/caw-request`, through `bash tests/caw-work.sh start <name>`, before its clone opens |
 | `dev/` | On `developer`, with an "Execution" block of each merge | `/caw-merge` (`bash tests/caw-work.sh merged`), in the work branch |
 | `qa/` | In a candidate of `qa` | `/caw-promote qa`, in its version commit |
 | `main/` | In a final of `main` | `/caw-promote main`, in its version commit |

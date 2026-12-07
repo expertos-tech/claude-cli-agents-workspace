@@ -26,7 +26,7 @@ tests/caw-session-name.py:
   words, then the first three, the date left out). Every suggestion held: no rename, the request recorded for the
   session with no words, and the context asks the model to tell the person and ask for a new name (session-rename.py
   text, which keeps that request).
-  The request file is the one /request reads: tmp/request.md with no argument, the file the index of custom/ gives
+  The request file is the one /request reads: .work/request.md with no argument, the file the index of custom/ gives
   for a bare name, with or without .md (scripts/index.py show, through session-rename.py indexed_request: a request in
   to-do, doing, dev, qa or main; no index, an unknown name or a failed run of the script: no request), else a path
   relative to the root.
@@ -42,7 +42,7 @@ tests/caw-session-name.py:
   until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
-tmp/work/<work>/<clone>), by the "**Project:**" line or by the focus of the request's entry in the index, gets the
+.work/clones/<work>/<clone>), by the "**Project:**" line or by the focus of the request's entry in the index, gets the
 state of each (scripts/aiwp-project-state.sh) added to the context when it has no marker or is out of date, with the
 order to warn the person and ask for authorization to run /normalize-projects, and when a way down is pending (the
 porcelain field down: main not in qa, or qa not in developer), with the order to tell the person. It never blocks:
@@ -85,7 +85,7 @@ MAX_READ = 200_000
 NORMALIZE_COMMAND = re.compile(r'^\s*/normalize-projects\b')
 POC_PATH = re.compile(r'(?<![\w./-])custom/pocs/([a-z0-9]+(?:-[a-z0-9]+)*)')
 # A clone's folder is its repo path relative to projects/ with each '/' written as '--' (scripts/aiwp-cmds.sh open).
-CLONE_PATH = re.compile(r'(?<![\w./-])tmp/work/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
+CLONE_PATH = re.compile(r'(?<![\w./-])\.work/clones/[^/\s]+/([a-z0-9]+(?:--?[a-z0-9]+)*)')
 # The walk of projects/ for the warning, breadth first so the shallow repos come first: how deep a repo may sit (a repo
 # inside another one included), how many folders it reads at most, and the folder names it never enters (dependencies
 # and build outputs, never a project's own repo).
@@ -115,12 +115,12 @@ TARGET_ORDERS = {'promote': PROMOTE_ORDERS, 'bugfix': BUGFIX_ORDERS}
 
 
 def request_file(root, argument, places):
-    """Returns (file, focus) of what /request reads: tmp/request.md, for a bare name the file the index of the
+    """Returns (file, focus) of what /request reads: .work/request.md, for a bare name the file the index of the
     profile's data root gives with the focus of its entry (session-rename.py indexed_request), else the first of the
     places (the request_places of the profile; none in an installed workspace) where it exists (none: the first), or a
     path relative to the root; the focus is '' when there is none, and the file None for a bare name found nowhere."""
     if not argument:
-        return os.path.join(root, 'tmp', 'request.md'), ''
+        return os.path.join(root, '.work', 'request.md'), ''
     if '/' not in argument:
         found = names().indexed_request(root, argument)
         if found:
@@ -156,7 +156,7 @@ def read_request(root, argument, places):
 
 def request_argument(prompt, command='request'):
     """Returns the file argument of a prompt that runs /<command>, the request command of the profile (typed or
-    expanded, slash_command): '' with no argument (tmp/request.md); None for another prompt or more than one
+    expanded, slash_command): '' with no argument (.work/request.md); None for another prompt or more than one
     argument."""
     args = slash_command(prompt, command)
     words = args.split() if args is not None else []
@@ -528,7 +528,7 @@ def workspace_projects(root):
 def named_targets(text, projects, focus=()):
     """Returns the targets of the projects a text names, in order, at most MAX_NAMED: by the focus of a request's
     entry in the index or the **Project:** line, by a path (projects/<path>, its nearest repo only; custom/pocs/<poc>;
-    tmp/work/<work>/<clone>) or by a distinctive folder name as a word, in the same case."""
+    .work/clones/<work>/<clone>) or by a distinctive folder name as a word, in the same case."""
     every = [target for targets in projects.values() for target in targets]
     named = []
 

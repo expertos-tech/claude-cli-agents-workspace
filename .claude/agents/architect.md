@@ -19,7 +19,7 @@ instructions (`CLAUDE.md` "Layout").
 | the human | the owner |
 | `rules/review.md`, `rules/security.md`, `rules/models.md`, `rules/git.md`, `rules/docs.md`, `rules/scripts.md` | `.claude/rules/<the same name>`, each a layer over the product rule |
 | `rules/quality.md`, `rules/rules.md`, `templates/request.md`, `rules/agents/<name>.md` | `workspace/rules/quality.md`, `workspace/rules/rules.md`, `workspace/templates/request.md`, `workspace/rules/agents/<name>.md` |
-| projects, a project's clone, `scripts/`, `docker/` | this repository and its clone in `tmp/work/` (`bash tests/caw-work.sh`); `workspace/scripts/`, `tests/`, `install.sh` |
+| projects, a project's clone, `scripts/`, `docker/` | this repository and its clone in `.work/clones/` (`bash tests/caw-work.sh`); `workspace/scripts/`, `tests/`, `install.sh` |
 | `/merge`, `/request`, `/new-request`, `/profile` | `/caw-merge`, `/caw-request`, `/caw-new-request`, `/caw-profile` |
 | `CHANGELOG.md` | both changelogs, written only by `/caw-merge` |
 
@@ -28,6 +28,6 @@ instructions (`CLAUDE.md` "Layout").
 - Decision records of the product: `workspace/docs/decisions/` (`.claude/rules/docs.md`). A design of the maintenance
   goes into a plan of `maintainers/plans/` (`.claude/rules/process.md` step 2), in the owner's language.
 - A loose request here: its business rules and acceptance criteria go into the file the brief names
-  (`tmp/requests/<file>`), in English.
+  (`.work/requests/<file>`), in English.
 - Web searches with generic terms only: never a company, customer or project name, a path or an internal URL.
 - Respect `.claude/rules/product.md`: a change to the mandatory core or the hard rules needs a plan the owner decides.

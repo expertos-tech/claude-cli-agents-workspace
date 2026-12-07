@@ -3,7 +3,7 @@
 # Variables come from custom/env/docker.env (template: .env.example here), passed with --env-file.
 # The workspace is mounted read-only: the containers run as root, which would get past the read-only core of an
 # installed workspace. Only terraform and infracost write, and only in the module folder scripts/validate.sh mounts
-# writable on top (a folder of projects/, tmp/ or custom/).
+# writable on top (a folder of projects/, .work/, tmp/ or custom/).
 name: ai-workspace-tools
 
 x-tool: &tool

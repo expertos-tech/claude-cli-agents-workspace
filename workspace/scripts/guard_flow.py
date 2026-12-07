@@ -4,18 +4,18 @@
 - scripts/guard-bash.py (PreToolUse, Bash) imports it: git commit, push, merge and pull that skip the hooks
   (--no-verify, -n on commit), and a git config that sets what runs as the hooks in the configuration of every
   repository (--global, --system, or --file of those files), are refused anywhere (skips_hooks); in a clone of
-  tmp/work/, a git command that would move a permanent branch or a tag, or that this module does not judge, is refused
-  (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
+  .work/clones/, a git command that would move a permanent branch or a tag, or that this module does not judge, is
+  refused (verdict), and so is a git config write of the clone's own settings (aiwp.*, line=True).
 - scripts/facade/git, first on the PATH of the session only (scripts/setup-claude.sh), runs `facade`: for a command
   from a session (CLAUDECODE set, or Claude Code among the processes above it, or that test cannot tell: git-flow.py
-  session) it refuses at run time, in a clone of tmp/work/ and in a repository of projects/, the same moves the guard
-  reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass: a git
-  run by scripts/aiwp-gate.sh or scripts/aiwp-flow.sh of this workspace, told by the process tree (flow_owned: the bash
-  process that runs the script file itself, with no code put into it by its environment, or a subshell of it, is the
-  parent of the git, or of the timeout that runs it); a command the flow runs for the session (a --test) runs below a
-  shell of its own and is not theirs. Anywhere else, or outside a session, the facade is a pure pass-through. Nothing
-  releases it inside a session, a ! command the person types included: an exceptional operation runs from a terminal
-  outside Claude Code.
+  session) it refuses at run time, in a clone of .work/clones/ and in a repository of projects/, the same moves the
+  guard reads on the line, what a script or an interpreter builds included. In projects/ the flow's own scripts pass:
+  a git run by scripts/aiwp-gate.sh or scripts/aiwp-flow.sh of this workspace, told by the process tree (flow_owned:
+  the bash process that runs the script file itself, with no code put into it by its environment, or a subshell of
+  it, is the parent of the git, or of the timeout that runs it); a command the flow runs for the session (a --test)
+  runs below a shell of its own and is not theirs. Anywhere else, or outside a session, the facade is a pure
+  pass-through. Nothing releases it inside a session, a ! command the person types included: an exceptional operation
+  runs from a terminal outside Claude Code.
 - scripts/guard-write.sh (PreToolUse, Write|Edit|NotebookEdit) runs `write`: a path inside a .git folder (the hooks,
   the configuration, the refs of a repository) is refused.
 
@@ -41,7 +41,7 @@ Usage: python3 -I -B scripts/guard_flow.py facade <real-git> [<git arguments>...
        python3 -I -B scripts/guard_flow.py --help
 facade: exit 0, the command may run; 1, refused, one line on stderr ("git: refused: <why>"); 2, usage error.
 write: prints the hook decision JSON (deny), or nothing; exit 0; 2 on input it cannot read (the wrapper asks).
-Example: python3 -I -B scripts/guard_flow.py facade /usr/bin/git -C tmp/work/2026-12-05-login/billing-api push \\
+Example: python3 -I -B scripts/guard_flow.py facade /usr/bin/git -C .work/clones/2026-12-05-login/billing-api push \\
              origin HEAD:main
 """
 
@@ -383,8 +383,8 @@ class GitReader:
 
 
 def in_clone(path, root=ROOT):
-    """True when a path lies in a clone of the work trail: <root>/tmp/work/<work>/<clone>."""
-    work = os.path.join(os.path.realpath(root), 'tmp', 'work')
+    """True when a path lies in a clone of the work trail: <root>/.work/clones/<work>/<clone>."""
+    work = os.path.join(os.path.realpath(root), '.work', 'clones')
     return bool(path) and path.startswith(work + os.sep)
 
 

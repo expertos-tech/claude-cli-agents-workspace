@@ -168,7 +168,7 @@ class SessionTitleTests(unittest.TestCase):
         machine, whatever folder it was opened in (another installed workspace, the maintenance's root or a clone)."""
         self.session('s1', 'ai-workspace-01')
         self.session('elsewhere', 'ai-workspace-30', cwd='/other/folder')
-        self.session('clone', 'rq-login-sso', cwd='/other/tmp/work/2026-12-06-x/claude-cli-agents-workspace')
+        self.session('clone', 'rq-login-sso', cwd='/other/.work/clones/2026-12-06-x/claude-cli-agents-workspace')
         self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-31')
         indexed(self.root, 'a', REQUEST)
         self.assertEqual(self.name('s2', '/request a.md'), 'rq-sso-login')
@@ -183,7 +183,7 @@ class SessionTitleTests(unittest.TestCase):
             closed_release='caw-closed-release',
             commands=(('request', 'caw-request'), ('promote', 'caw-promote'), ('bugfix', 'caw-bugfix')),
             index_root='maintainers',
-            request_places=('maintainers/requests', 'maintainers/requests/doing', 'tmp/requests', 'tmp'),
+            request_places=('maintainers/requests', 'maintainers/requests/doing', '.work/requests', '.work/notes'),
             merged_places=('maintainers/requests', 'maintainers/requests/doing', 'maintainers/requests/qa'),
             rename='python3 -I -B tests/caw-session-name.py',
             store=store,
@@ -197,7 +197,7 @@ class SessionTitleTests(unittest.TestCase):
             self.write('maintainers/requests/doing/a.md', REQUEST)
             self.assertIsNone(self.name('s1', '/request a.md'))
             self.assertEqual(self.name('s1', '/caw-request a.md'), 'rq-login-sso')
-            self.write('tmp/requests/b.md', '**Session:** rq-loose-one | rq-loose-two\n')
+            self.write('.work/requests/b.md', '**Session:** rq-loose-one | rq-loose-two\n')
             self.assertEqual(self.name('s2', '/caw-request b.md'), 'rq-loose-one')
             self.assertEqual(self.name('s3', '/caw-promote qa'), 'caw-release-qa')
             self.assertEqual(self.rename_as('s3', 'closed'), 0)
@@ -359,7 +359,7 @@ class SessionTitleTests(unittest.TestCase):
         """W-4: /request as Claude Code may pass it (<command-name>/request</command-name> first, the file in
         <command-args>) names the session as the typed form does."""
         indexed(self.root, 'a', REQUEST)
-        self.write('tmp/request.md', '# Scratch\n')
+        self.write('.work/request.md', '# Scratch\n')
         expanded = '<command-message>request</command-message>\n<command-name>/request</command-name>\n'
         self.assertEqual(self.name('s1', expanded + '<command-args>a.md</command-args>'), 'rq-login-sso')
         self.assertEqual(self.state('s1')['request'], 'a.md')
@@ -400,7 +400,7 @@ class SessionTitleTests(unittest.TestCase):
         """BR-8: the first two words of the file name, then the first three, the date left out."""
         indexed(self.root, '2026-11-20-add-login-sso', '# Add login\n')
         indexed(self.root, 'fix', '# Fix\n', status='doing')
-        self.write('tmp/request.md', '# Scratch\n')
+        self.write('.work/request.md', '# Scratch\n')
         self.assertEqual(self.name('s1', '/request 2026-11-20-add-login-sso.md'), 'rq-add-login')
         self.session('s1', 'rq-add-login')
         self.assertEqual(self.name('s2', '/request 2026-11-20-add-login-sso.md'), 'rq-add-login-sso')
@@ -409,7 +409,7 @@ class SessionTitleTests(unittest.TestCase):
 
     def test_where_the_request_file_is_read_from(self):
         """BR-9 of index-json-part-2: a bare name, with or without .md, is the file the index gives, in any status of
-        the flow; a path from the root and tmp/request.md as before; a file the index does not hold is never found by
+        the flow; a path from the root and .work/request.md as before; a file the index does not hold is never found by
         trying folders."""
         self.write('custom/requests/r.md', '**Session:** rq-loose-one | rq-loose-two\n')
         self.write('custom/requests/loose.md', '**Session:** rq-loose-one | rq-loose-two\n')
@@ -428,7 +428,7 @@ class SessionTitleTests(unittest.TestCase):
         self.write('docs/req.md', '**Session:** `rq-by-path` | `rq-path-two`\n')
         self.assertEqual(self.name(None, '/request docs/req.md'), 'rq-by-path')
         self.assertEqual(self.name(None, '/request custom/requests/qa/in-qa.md'), 'rq-in-qa')
-        self.write('tmp/request.md', '**Session:** rq-scratch | rq-scratch-two\n')
+        self.write('.work/request.md', '**Session:** rq-scratch | rq-scratch-two\n')
         self.assertEqual(self.name(None, '/request'), 'rq-scratch')
         for prompt in ('/request missing.md', '/request ../outside.md', '/request /etc/passwd', '/request --status',
                        '/request loose.md'):  # fmt: skip
@@ -1022,7 +1022,7 @@ class ProjectWarningTests(unittest.TestCase):
     def test_an_out_of_date_project_named_by_path_or_clone(self):
         self.repo('acme/shop-web', 'outdated', marker='0.1.0', pending='0.2.0,0.3.0')
         self.repo('acme/current', 'current', marker='0.2.0')
-        text = self.warning('look at projects/acme/shop-web/src/app and tmp/work/2026-11-16-x/current')
+        text = self.warning('look at projects/acme/shop-web/src/app and .work/clones/2026-11-16-x/current')
         self.assertIn('`shop-web` (projects/acme/shop-web) is on workspace version 0.1.0', text)
         self.assertIn('the workspace is on 0.2.0, with the migrations 0.2.0, 0.3.0 pending', text)
         self.assertIn('`/normalize-projects acme/shop-web`', text)
@@ -1034,7 +1034,7 @@ class ProjectWarningTests(unittest.TestCase):
         """A clone of a nested repo is named after its path with '--' (billing--billing-api), never its first part."""
         self.repo('billing', 'current', marker='0.2.0')
         self.repo('billing/billing-api', 'outdated', marker='0.1.0', pending='0.2.0')
-        text = self.warning('see tmp/work/2026-11-17-x/billing--billing-api/src')
+        text = self.warning('see .work/clones/2026-11-17-x/billing--billing-api/src')
         self.assertIn('(projects/billing/billing-api)', text)
         self.assertEqual(self.calls[-1][0][4:], ['projects/billing/billing-api'])
 
