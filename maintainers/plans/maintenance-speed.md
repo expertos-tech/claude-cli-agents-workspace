@@ -82,8 +82,14 @@ Cada pacote diz o que muda, a evidência, o equivalente no produto e como o risc
 - O cenário mais longo (`test_publish_is_atomic_or_nothing`, 62 s) é dividido: ele é o piso do paralelo.
 - O facade em si mais barato, para toda sessão e não só para a suíte: o modo `facade` de `tests/caw-guard.py` e de
   `workspace/scripts/guard_flow.py` deixa de carregar o `guard-bash.py` (3,7 mil linhas, lidas e compiladas a cada
-  `git`), e o fast path em bash perde os processos que não precisa criar. Um bytecode cache não entra: um cache que a
-  sessão pode escrever seria um jeito de trocar o código do guard (E-18).
+  `git`), e o fast path em bash perde os processos que não precisa criar (E-18).
+- Bytecode cache na pasta de dados que o instalador já usa na home (`~/.local/share/claude-cli-agents-workspace` no
+  Linux, `~/Library/Application Support/claude-cli-agents-workspace` no macOS), por `-X pycache_prefix`, que funciona
+  com `-I`: o check do facade e os hooks de `PreToolUse` deixam de recompilar o fonte a cada chamada (35 ms a menos,
+  medido), e o Python refaz o cache sozinho quando o fonte muda, ou seja, depois de um update. Vale para o produto
+  instalado e para a manutenção, sem escrever dentro do core nem do repositório. Condição: essa pasta entra nos
+  caminhos que o guard e as regras `deny` protegem, porque hoje nada a protege e um `.pyc` trocado ali seria
+  executado pelo guard sem deixar rastro no git.
 - Isolamento: o que um cenário exporta e não desfaz (a variável de sessão do `flow_fixture`, `GATE_TERMS_OUT`) passa
   a ser desfeito; `--only <nome que não existe>` sai com 2 em vez de "ok: 1 tests".
 - No produto: o mesmo corte do facade herdado em uma função comum das suítes (duas suítes do produto hoje falham
@@ -254,8 +260,8 @@ Assumidas, que o dono pode derrubar:
   equivalente ao check, contra 117 ms hoje), mas as regras do fluxo são lidas por três chamadores (o hook de Bash, o
   facade e os hooks de um clone): ou passam a existir em duas linguagens, ou tudo é reescrito, com os testes. O
   binário também precisa ser construído por sistema e ficar onde a sessão não escreve. Antes disso vêm os cortes do
-  pacote 1 e, no produto instalado, o bytecode compilado na instalação dentro do core somente leitura (medido: 35 ms
-  a menos por chamada). Volta a ser avaliado se o facade ainda aparecer na medição do pacote 8.
+  pacote 1, entre eles o bytecode cache na pasta de dados da home, ideia do dono (medido: 35 ms a menos por
+  chamada). Volta a ser avaliado se o facade ainda aparecer na medição do pacote 8.
 
 ## Fora do plano
 
