@@ -434,7 +434,7 @@ class Queries(Base):
 
     def test_next_per_group_and_alias(self):
         """The first of each group, of one group (aliases too), --all, --json, none."""
-        self.assertEqual(self.ok('next').strip(), 'next: none (no request in to-do)')
+        self.assertTrue(self.ok('next').startswith('no index at maintainers/'))
         self.put(
             entry('request', 'caw-2', 'to-do', ready=True, focus='caw', created='2026-11-02'),
             entry('request', 'caw-1', 'to-do', ready=True, focus='caw', created='2026-11-01'),
@@ -518,6 +518,40 @@ class Queries(Base):
         finished = entry('request', 'over', 'doing', steps=[step(1, 'low', 'done')])
         self.put(finished)
         self.assertIn('forecast: nothing left', self.ok('progress', 'over'))
+
+    def test_progress_weighs_the_ladder(self):
+        """xhigh and max weigh more than high, in the order of the ladder: a step the ladder raises never lowers the
+        total (W-7)."""
+
+        def steps(*efforts):
+            """Steps pending at those efforts."""
+            return [{'id': f'step{n}', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': effort,
+                     'status': 'pending'} for n, effort in enumerate(efforts, 1)]  # fmt: skip
+
+        self.assertEqual([ix.EFFORT_WEIGHT[e] for e in ('low', 'medium', 'high', 'xhigh', 'max')], [1, 2, 3, 4, 5])
+        self.put(entry('request', 'r', 'doing', steps=steps('high', 'medium')))
+        self.assertIn('done: 0 of 5 effort units', self.ok('progress', 'r'))
+        self.ok('set', 'r', '--step', 'step1', 'effort=xhigh')
+        out = self.ok('progress', 'r')
+        self.assertIn('done: 0 of 6 effort units, 0% (weights low 1, medium 2, high 3, xhigh 4, max 5)', out)
+        self.ok('set', 'r', '--step', 'step1', 'effort=max')
+        self.assertEqual(json.loads(self.ok('progress', 'r', '--json'))['totalUnits'], 7)
+
+    def test_no_index_at_the_data_root(self):
+        """A data root with no index file at all (not migrated yet) is named as such by list, next, find and reached,
+        never shown as an index with no request; exit 0, --json unchanged; one index file is an index (W-14)."""
+        said = 'no index at maintainers/: none of requests/, plans/ or archive/ has its index.json yet'
+        for argv in (('list',), ('next',), ('next', 'caw'), ('find', 'invoice'), ('reached', 'qa')):
+            code, out, err = self.ix(*argv)
+            self.assertEqual(code, 0, err)
+            self.assertTrue(out.startswith(said), (argv, out))
+            self.assertNotIn('none', out.replace('none of', ''), argv)
+        self.assertEqual(json.loads(self.ok('list', '--json')), [])
+        self.assertEqual(json.loads(self.ok('next', '--json')), [])
+        self.put(entry('plan', 'p', 'planning'))
+        self.assertEqual(self.ok('list', '--kind', 'request').strip(), 'items: none')
+        self.assertEqual(self.ok('next').strip(), 'next: none (no request in to-do)')
+        self.assertEqual(self.ok('reached', 'qa').strip(), 'requests in dev: none')
 
 
 class Writes(Base):
@@ -883,6 +917,159 @@ class Writes(Base):
         self.assertTrue(self.exists('maintainers/archive/plans/b.md'))
         self.assertEqual(len(self.item('archive', 'a')['history']), 5)
         self.assertEqual(self.ok('check').strip(), 'OK')
+
+
+class TwoIndexes(Base):
+    """The compare and swap of a write that changes two indexes at once (W-13): another writer changes the one not
+    written yet; the write is refused and the one written is put back, so neither is half written."""
+
+    def fixture(self):
+        """A request in to-do referenced by another, and its substitute: drop --by writes requests and archive."""
+        self.put(
+            entry('request', 'old', 'to-do'),
+            entry('request', 'new', 'to-do'),
+            entry('request', 'x', 'to-do', after=[{'name': 'old', 'order': 'required'}]),
+        )
+        return {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+
+    def meddle(self, again=False):
+        """write_index that, after its first real write, lets another session change the other index of the
+        operation (a request added to requests, a dropped plan to the archive); again: the one written changes too."""
+        real = ix.write_index
+        written = []
+
+        def write(ctx, col, items):
+            """The real write, then the other session's change, once."""
+            done = real(ctx, col, items)
+            if not written:
+                written.append(os.path.basename(os.path.dirname(col['file'])))
+                if written[0] == 'archive':
+                    self.put(entry('request', 'other', 'to-do'))
+                else:
+                    self.put(entry('plan', 'gone', 'dropped'))
+                if again:
+                    self.put(entry('plan', 'gone-too', 'dropped') if written[0] == 'archive'
+                             else entry('request', 'other-too', 'to-do'))  # fmt: skip
+            return done
+
+        return mock.patch.object(ix, 'write_index', write), written
+
+    def test_drop_by_refused_and_put_back(self):
+        """drop --by: refused, the index written first restored, the file in place; run again, it completes."""
+        before = self.fixture()
+        patch, written = self.meddle()
+        with patch:
+            code, _out, err = self.ix('drop', 'old', '--reason', 'absorbed', '--by', 'new')
+        self.assertEqual(code, 1, err)
+        self.assertIn('changed since it was read', err)
+        self.assertIn('nothing written', err)
+        self.assertEqual(written, ['archive'])
+        self.assertEqual(self.raw('archive'), before['archive'])
+        self.assertEqual(self.item('requests', 'old')['status'], 'to-do')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'old', 'order': 'required'}])
+        self.assertIn('other', [i['name'] for i in self.index('requests')])
+        self.assertTrue(self.exists('maintainers/requests/to-do/old.md'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+        self.ok('drop', 'old', '--reason', 'absorbed', '--by', 'new')
+        self.assertEqual(self.item('archive', 'old')['by'], 'new')
+        self.assertEqual(self.item('requests', 'x')['after'], [{'name': 'new', 'order': 'required'}])
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_the_archive_is_written_first(self):
+        """Put back impossible (the index written changed again): the archive was written first, so the entry is in
+        both indexes, never in neither, and the same drop run again completes it."""
+        self.fixture()
+        patch, _written = self.meddle(again=True)
+        with patch:
+            code, _out, err = self.ix('drop', 'old', '--by', 'new')
+        self.assertEqual(code, 1, err)
+        self.assertIn('changed again since', err)
+        self.assertEqual(self.item('archive', 'old')['status'], 'dropped')
+        self.assertEqual(self.item('requests', 'old')['status'], 'to-do')
+        self.ok('drop', 'old')
+        self.assertNotIn('old', [i['name'] for i in self.index('requests')])
+        self.assertTrue(self.exists('maintainers/archive/dropped/old.md'))
+        self.assertEqual(self.ok('check').strip(), 'OK')
+
+    def test_archive_refused_and_put_back(self):
+        """archive writes the archive and requests: the same refusal, nothing left written."""
+        self.put(entry('request', 'old', 'main', since='2026-11-01'))
+        before = {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+        patch, _written = self.meddle()
+        with patch:
+            self.assertEqual(self.ix('archive')[0], 1)
+        self.assertEqual(self.raw('archive'), before['archive'])
+        self.assertEqual(self.item('requests', 'old')['status'], 'main')
+        self.assertTrue(self.exists('maintainers/requests/main/old.md'))
+
+
+class Links(Base):
+    """add, move, drop and archive never follow a symbolic link: the item file or a folder below the data root
+    (W-15); refused, nothing written."""
+
+    def link(self, rel, target):
+        """A symbolic link at rel (under the folder above the data root) to target."""
+        path = self.base / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.symlink_to(target)
+        return path
+
+    def refused(self, *argv, link):
+        """Runs a command that must be refused naming the link, writing no index."""
+        before = {coll: self.raw(coll) for coll in ix.COLLECTIONS}
+        code, out, err = self.ix(*argv)
+        self.assertEqual(code, 1, out + err)
+        self.assertIn(f'{link} is a symbolic link', err)
+        self.assertEqual({coll: self.raw(coll) for coll in ix.COLLECTIONS}, before)
+
+    def test_add(self):
+        """The item file a link, its status folder a link, --file a link or through a folder link."""
+        outside = self.write('elsewhere/r.md', '# r\n')
+        self.link('maintainers/requests/to-do/r.md', outside)
+        self.refused('add', 'request', 'r', link='maintainers/requests/to-do/r.md')
+        self.write('maintainers/drafts/s.md', '# s\n')
+        self.link('maintainers/inbox', self.root / 'drafts')
+        self.refused('add', 'request', 's', '--file', str(self.root / 'inbox' / 's.md'),
+                     link='maintainers/inbox')  # fmt: skip
+        self.link('maintainers/drafts/t.md', self.root / 'drafts' / 's.md')
+        self.assertIn('not a file inside', self.ix('add', 'request', 't', '--file', str(self.root / 'drafts/t.md'))[2])
+        os.remove(self.root / 'requests/to-do/r.md')
+        os.rmdir(self.root / 'requests/to-do')
+        self.link('maintainers/requests/to-do', self.base / 'elsewhere')
+        self.refused('add', 'request', 'r', link='maintainers/requests/to-do')
+        self.assertTrue((self.base / 'elsewhere/r.md').is_file())
+        self.assertTrue((self.root / 'drafts/s.md').is_file())
+
+    def test_move(self):
+        """The item file a link, or the folder of the target status a link out of the data root."""
+        self.put(entry('request', 'r', 'to-do'), files=False)
+        self.link('maintainers/requests/to-do/r.md', self.write('elsewhere/r.md', '# r\n'))
+        self.refused('move', 'r', 'dev', link='maintainers/requests/to-do/r.md')
+        self.assertTrue((self.root / 'requests/to-do/r.md').is_symlink())
+        self.put(entry('request', 's', 'to-do'))
+        (self.base / 'outside').mkdir()
+        self.link('maintainers/requests/dev', self.base / 'outside')
+        self.refused('move', 's', 'dev', link='maintainers/requests/dev')
+        self.assertTrue(self.exists('maintainers/requests/to-do/s.md'))
+        self.assertEqual(list((self.base / 'outside').iterdir()), [])
+        self.put(entry('request', 'u', 'dev'), files=False)
+        self.write('outside/u.md', '# u\n')
+        self.refused('move', 'u', 'qa', link='maintainers/requests/dev')
+
+    def test_drop_and_archive(self):
+        """drop and archive refuse an item file that is a link, and a link in place of the archive's folder."""
+        self.put(entry('request', 'd', 'to-do'), files=False)
+        self.link('maintainers/requests/to-do/d.md', self.write('elsewhere/d.md', '# d\n'))
+        self.refused('drop', 'd', link='maintainers/requests/to-do/d.md')
+        self.put(entry('request', 'm', 'main', since='2026-11-01'), files=False)
+        self.link('maintainers/requests/main/m.md', self.write('elsewhere/m.md', '# m\n'))
+        self.refused('archive', link='maintainers/requests/main/m.md')
+        os.remove(self.root / 'requests/main/m.md')
+        self.write('maintainers/requests/main/m.md', '# m\n')
+        (self.base / 'outside').mkdir()
+        self.link('maintainers/archive', self.base / 'outside')
+        self.refused('archive', link='maintainers/archive')
+        self.assertTrue(self.exists('maintainers/requests/main/m.md'))
 
 
 class Check(Base):

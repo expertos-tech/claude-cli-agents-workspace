@@ -39,7 +39,9 @@ Transitions (anything else is refused, naming the allowed ones):
 Commands:
   list [--status <s>[,<s>]] [--kind request|plan] [--group <g>] [--archive] [--json]
         One line per item, "kind:name  status  path  summary", sorted by kind and name; the archive only with
-        --archive (or a --status of it). "items: none" when nothing matches.
+        --archive (or a --status of it). "items: none" when nothing matches. list, find, next and reached on a data
+        root with no index file at all (not migrated yet, or nothing added yet) say "no index at <root>/: ..." in place
+        of finding nothing (exit 0; --json prints its empty form).
   show <name> [--json]
         The fields of the index, one "field: value" line each, then "---" and the file's content. Archived items too.
         A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
@@ -85,10 +87,10 @@ Commands:
         A request's steps from the index and its history: one line per step "<id>  <status>  <effort>  <model>
         <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
         done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
-        the effort done over the total in units (low 1, medium 2, high 3) and the percent, the time running (the steps
-        done plus the current one), and the forecast: the time per unit of the steps done with their start and end in
-        history, times the units left; none such: "forecast: no basis yet"; every step done: "forecast: nothing
-        left". Read only.
+        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort the ladder raises
+        weighs more) and the percent, the time running (the steps done plus the current one), and the forecast: the
+        time per unit of the steps done with their start and end in history, times the units left; none such:
+        "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
   eligible <name>
         Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
         request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not
@@ -176,8 +178,10 @@ Writes. Every write (add, set, move, drop, archive) computes the new state in me
 they would be, and is refused, writing nothing, when the result has a failure the indexes did not have before. An
 index is written whole, indented, one field per line, items sorted by kind and name, UTF-8, through a temporary file
 and a rename, and only when it still holds what was read: changed meanwhile (another session), the write is refused
-and nothing is written. The indexes are written first, then the files move (on the filesystem only: the caller stages
-and commits by path; git is only read, by history --git, show, reached and shape). The same operation run again
+and nothing is written (an index already written by it is put back; the archive is written first). A symbolic link
+below the data root, as an item file, a folder or an index, is never followed: add, move, drop and archive refuse it.
+The indexes are written first, then the files move (on the filesystem only: the caller stages and commits by path;
+git is only read, by history --git, show, reached and shape). The same operation run again
 completes an interrupted one (an index written and its file not moved, a file moved and its index not written, an
 entry in both indexes) without a second history entry; a completed one says "already" and exits 0.
 
@@ -211,6 +215,9 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 INDEX = 'index.json'
 VERSION = 1
 COLLECTIONS = ('requests', 'plans', 'archive')
+# The order a write that changes several indexes writes them: the archive first, so an operation stopped between two
+# writes leaves an entry in both indexes (the same operation run again completes it), never in neither.
+WRITE_ORDER = ('archive', 'requests', 'plans')
 KINDS = ('request', 'plan')
 ACTIVE = {'request': 'requests', 'plan': 'plans'}
 STATUSES = {'request': ('to-do', 'doing', 'dev', 'qa', 'main'), 'plan': ('planning', 'promoted')}
@@ -271,8 +278,9 @@ SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECAS
 HEADING_RE = re.compile(r'^(#{1,6})\s')
 STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
 DEFAULT_DAYS = 7
-# The units of effort of a step, for the progress of a request.
-EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3}
+# The units of effort of a step, for the progress of a request, in the order of the effort ladder (an effort it raises
+# weighs more, never less); an effort the index does not know weighs as medium.
+EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3, 'xhigh': 4, 'max': 5}
 # The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).
 PROMOTION = {'qa': 'dev', 'main': 'qa'}
 # The states of a repository that hold a request back from a promotion.
@@ -519,6 +527,15 @@ def load_state(ctx, strict=True):
     return state
 
 
+def no_index(ctx, state):
+    """The line a query prints, in place of saying it found nothing, for a data root with no index file at all (not
+    migrated yet, or nothing added yet); None when one of the three exists."""
+    if any(col['raw'] is not None or col['error'] for col in state.values()):
+        return None
+    return (f'no index at {ctx.top}/: none of requests/, plans/ or archive/ has its {INDEX} yet (not migrated, or '
+            'nothing added: the first add writes one)')  # fmt: skip
+
+
 def entries(state, colls=COLLECTIONS):
     """(collection, entry) of every entry of the collections given."""
     return [(coll, item) for coll in colls for item in items_of(state[coll])]
@@ -748,22 +765,41 @@ def dump(items):
 
 
 def write_index(ctx, col, items):
-    """Writes an index through a temporary file and a rename, only when it still holds what was read."""
+    """Writes an index through a temporary file and a rename, only when it still holds what was read. Returns the
+    bytes written, None when it already held them."""
     text = dump(items).encode('utf-8')
     current = read_raw(col['file'])
     if current != col['raw']:
         raise Refused(f'{shown(ctx, col["file"])} changed since it was read (another session?): nothing more written; '
                       'run the command again')  # fmt: skip
     if current == text:
-        return
-    directory = os.path.dirname(col['file'])
+        return None
+    replace_file(col['file'], text)
+    return text
+
+
+def replace_file(path, data):
+    """Writes the bytes of a file through a temporary file in its folder and a rename."""
+    directory = os.path.dirname(path)
     os.makedirs(directory, exist_ok=True)
     temporary = os.path.join(directory, f'.{INDEX}.{os.getpid()}.tmp')
     with open(temporary, 'wb') as handle:
-        handle.write(text)
+        handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
-    os.replace(temporary, col['file'])
+    os.replace(temporary, path)
+
+
+def put_back(col, written):
+    """Puts an index back as it was read, only when it still holds the bytes this run wrote (an index that did not
+    exist is removed). True when it was put back."""
+    if read_raw(col['file']) != written:
+        return False
+    if col['raw'] is None:
+        os.remove(col['file'])
+    else:
+        replace_file(col['file'], col['raw'])
+    return True
 
 
 def shown(ctx, path):
@@ -771,8 +807,31 @@ def shown(ctx, path):
     return os.path.relpath(path, ctx.parent).replace(os.sep, '/')
 
 
+def link_below(ctx, rel):
+    """The first component below the data root of a path (relative to the folder above the data root) that is a
+    symbolic link, as messages name it; None when none is (a component that does not exist is none). The data root
+    itself and the folders above it are never looked at."""
+    parts = rel.split('/')
+    current = ctx.root
+    for depth in range(2, len(parts) + 1):
+        current = os.path.join(current, parts[depth - 1])
+        if os.path.islink(current):
+            return '/'.join(parts[:depth])
+    return None
+
+
+def refuse_links(ctx, *paths):
+    """Refuses, writing nothing, a path (relative to the folder above the data root) with a symbolic link below the
+    data root: an item file or a folder of the data root is never followed."""
+    for rel in paths:
+        link = link_below(ctx, rel) if isinstance(rel, str) else None
+        if link is not None:
+            raise Refused(f'{link} is a symbolic link: the index never follows one; nothing written')
+
+
 def move_file(ctx, source, target):
     """Moves an item file within the data root; refused when the source is a link or the target exists."""
+    refuse_links(ctx, source, target)
     src, dst = ctx.absolute(source), ctx.absolute(target)
     if os.path.islink(src) or not os.path.isfile(src):
         raise Refused(f'{source} is not a regular file')
@@ -782,10 +841,15 @@ def move_file(ctx, source, target):
     os.rename(src, dst)
 
 
-def commit(ctx, state, files, changes, moves=()):
-    """Writes a change: changes {collection: new items}, moves [(source, target)]. The result is checked first with
-    the files where they would be; a failure it adds to the ones already there refuses it, writing nothing. Then the
-    indexes (the archive first), then the files."""
+def commit(ctx, state, files, changes, moves=(), paths=()):
+    """Writes a change: changes {collection: new items}, moves [(source, target)], paths: the item files the change
+    records with no move. A symbolic link below the data root on any of those paths or on an index written refuses
+    it, writing nothing; so does a result that adds a failure of check to the ones already there (checked with the
+    files where they would be). Then the indexes, the archive first (WRITE_ORDER), each only when it still holds what
+    was read: one changed meanwhile refuses the rest and puts back the ones written (nothing written), or, changed
+    again since, says so (the same operation run again completes it). Then the files."""
+    indexes = [f'{ctx.top}/{coll}/{INDEX}' for coll in WRITE_ORDER if coll in changes]
+    refuse_links(ctx, *[p for move in moves for p in move], *paths, *indexes)
     future_files = dict(files)
     for source, target in moves:
         future_files[target] = future_files.pop(source)
@@ -801,9 +865,19 @@ def commit(ctx, state, files, changes, moves=()):
         if coll in changes and read_raw(state[coll]['file']) != state[coll]['raw']:
             raise Refused(f'{ctx.top}/{coll}/{INDEX} changed since it was read (another session?): nothing written; '
                           'run the command again')  # fmt: skip
-    for coll in COLLECTIONS:
-        if coll in changes:
-            write_index(ctx, state[coll], changes[coll])
+    written = []
+    try:
+        for coll in WRITE_ORDER:
+            if coll in changes:
+                text = write_index(ctx, state[coll], changes[coll])
+                if text is not None:
+                    written.append((coll, text))
+    except Refused as error:
+        kept = [f'{ctx.top}/{coll}/{INDEX}' for coll, text in reversed(written) if not put_back(state[coll], text)]
+        if not kept:
+            raise Refused(str(error).replace('nothing more written', 'nothing written')) from error
+        raise Refused(f'{error}; {", ".join(kept)} changed again since it was written: left as written, and the same '
+                      'operation run again completes it') from error  # fmt: skip
     for source, target in moves:
         move_file(ctx, source, target)
 
@@ -913,7 +987,7 @@ def cmd_list(ctx, opts, _args):
     if '--json' in opts:
         print(json.dumps([ordered(i) for i in found], indent=2, ensure_ascii=False))
     elif not found:
-        print('items: none')
+        print(no_index(ctx, state) or 'items: none')
     else:
         print('\n'.join(line(i) for i in found))
     return EXIT_OK
@@ -953,6 +1027,9 @@ def cmd_find(ctx, opts, args):
     words = [w.casefold() for w in args]
     colls = COLLECTIONS if '--archive' in opts else tuple(ACTIVE.values())
     scope = sorted((i for _c, i in entries(state, colls)), key=lambda i: (str(i.get('kind')), str(i.get('name'))))
+    if no_index(ctx, state):
+        print(no_index(ctx, state))
+        return EXIT_OK
     hits = []
     for item in scope:
         keywords = item.get('keywords') if isinstance(item.get('keywords'), list) else []
@@ -1053,6 +1130,9 @@ def cmd_next(ctx, opts, args):
     if '--json' in opts:
         print(json.dumps([{'group': g, 'items': [ordered(i) for i in its]} for g, its in result], indent=2,
                          ensure_ascii=False))  # fmt: skip
+        return EXIT_OK
+    if no_index(ctx, state):
+        print(no_index(ctx, state))
         return EXIT_OK
     if not result:
         print('next: none (no request in to-do)')
@@ -1236,8 +1316,8 @@ def cmd_progress(ctx, opts, args):
         print(f'{row["id"]}  {row["status"]}  {row["effort"]}  {row["model"]}{time}')
     print(f'current: {data["current"] or "none (every step done)"}')
     if data['totalUnits']:
-        print(f'done: {data["doneUnits"]} of {data["totalUnits"]} effort units, {data["percent"]}% '
-              '(weights low 1, medium 2, high 3)')  # fmt: skip
+        weights = ', '.join(f'{effort} {units}' for effort, units in EFFORT_WEIGHT.items())
+        print(f'done: {data["doneUnits"]} of {data["totalUnits"]} effort units, {data["percent"]}% (weights {weights})')
     print(f'running: {duration(data["runningSeconds"])} (the steps done, plus the current one since its start)')
     left = data['totalUnits'] - data['doneUnits']
     if data['steps'] and not left:
@@ -1396,7 +1476,7 @@ def cmd_reached(ctx, opts, args):
         else:
             print(f'{label_}  stays: every repository is outside the git flow')
     if not rows:
-        print(f'requests in {source}: none')
+        print(no_index(ctx, state) or f'requests in {source}: none')
     return EXIT_OK
 
 
@@ -1446,6 +1526,7 @@ def cmd_add(ctx, opts, args):
     files = scan_files(ctx)
     status = INITIAL[kind]
     target = expected_path(ctx, kind, name, status)
+    refuse_links(ctx, target)
     source = None
     if '--file' in opts:
         source = given_file(ctx, opts['--file'])
@@ -1480,7 +1561,7 @@ def cmd_add(ctx, opts, args):
     item = {'kind': kind, 'name': name, 'path': target, 'status': status, **fields, 'created': ctx.today,
             'since': ctx.today, 'history': [status_event(ctx, None, status)]}  # fmt: skip
     coll = ACTIVE[kind]
-    commit(ctx, state, files, {coll: items_of(state[coll]) + [item]}, moves)
+    commit(ctx, state, files, {coll: items_of(state[coll]) + [item]}, moves, [target])
     print(f'added: {kind}:{name} {status} {target}')
     return EXIT_OK
 
@@ -1493,6 +1574,15 @@ def given_file(ctx, text):
     real = os.path.realpath(path)
     if os.path.islink(path) or not real.startswith(real_root + os.sep):
         raise Refused(f'--file {text}: not a file inside {ctx.top}/')
+    probe = path
+    while os.path.dirname(probe) != probe:
+        parent = os.path.realpath(os.path.dirname(probe))
+        if parent != real_root and not parent.startswith(real_root + os.sep):
+            break
+        if os.path.islink(probe):
+            raise Refused(f'--file {text}: {shown(ctx, probe)} is a symbolic link: the index never follows one; '
+                          'nothing written')  # fmt: skip
+        probe = os.path.dirname(probe)
     if not real.endswith('.md'):
         raise Refused(f'--file {text}: not a .md file')
     rel = f'{ctx.top}/' + os.path.relpath(real, real_root).replace(os.sep, '/')
@@ -1618,12 +1708,13 @@ def cmd_move(ctx, opts, args):
         if problems:
             raise Refused(f'{kind}:{name} cannot start: {"; ".join(problems)}')
     source = expected_path(ctx, kind, name, current)
+    refuse_links(ctx, source, target_path)
     if source in files and target_path in files:
         raise Refused(f'both {source} and {target_path} exist')
     if source not in files and target_path not in files:
         raise Refused(f'no file {source}')
     moves = [(source, target_path)] if source in files else []
-    commit(ctx, state, files, {coll: replaced(items_of(state[coll]), item, new)}, moves)
+    commit(ctx, state, files, {coll: replaced(items_of(state[coll]), item, new)}, moves, [source, target_path])
     print(f'moved: {kind}:{name} {current} -> {target} {target_path}')
     return EXIT_OK
 
@@ -1720,12 +1811,13 @@ def cmd_drop(ctx, opts, args):
             rewritten(i, name, by) if any(i is r for r, f in refs if f in ('after', 'notWith')) else i for i in active
         ]
     source = expected_path(ctx, kind, name, status)
+    refuse_links(ctx, source, target)
     if source in files and target in files:
         raise Refused(f'both {source} and {target} exist')
     if source not in files and target not in files:
         raise Refused(f'no file {source}')
     moves = [(source, target)] if source in files else []
-    commit(ctx, state, files, changes, moves)
+    commit(ctx, state, files, changes, moves, [source, target])
     print(f'dropped: {kind}:{name} {status} -> dropped {target}')
     for ref, field in refs:
         moved = by is not None and field in ('after', 'notWith')
@@ -1787,7 +1879,8 @@ def cmd_archive(ctx, opts, _args):
     if not done:
         print('nothing to archive')
         return EXIT_OK
-    commit(ctx, state, files, changes, moves)
+    paths = [expected_path(ctx, i['kind'], i['name'], s) for i in done for s in (ARCHIVE_FROM[i['kind']], 'archived')]
+    commit(ctx, state, files, changes, moves, paths)
     for item in sorted(done, key=lambda i: (i['kind'], i['name'])):
         print(f'archived: {label(item)} {item.get("path")}')
     return EXIT_OK
