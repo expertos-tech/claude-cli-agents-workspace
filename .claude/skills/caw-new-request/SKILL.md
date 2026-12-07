@@ -40,6 +40,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 - Arguments: `--status [...]` first: the product's "Status", read only, at the root, and nothing else. Otherwise
   `plan` or `request` first, then the ideas as free text or the path of a file holding them. Default: `request` when
   the path is a draft plan of `/caw-draft-prompt` (a plan in `planning`, by

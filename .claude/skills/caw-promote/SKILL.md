@@ -51,6 +51,10 @@ keeps asking.
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 ### /caw-promote qa
 
 1. At the root: `bash tests/caw-work.sh promote qa --open`. It prints one `version:` line per series (the product's

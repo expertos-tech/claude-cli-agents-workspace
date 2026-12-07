@@ -48,6 +48,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 - Arguments, from the repository root: none → `.work/request.md`; a name with no `/` → its entry in the index,
   `bash tests/caw-work.sh index show request:<name> --json` (its status and its path; the product's step 3 decides by
   the status); unknown to the index (exit 2), the first that exists of `.work/requests/<name>`, `.work/notes/<name>`,

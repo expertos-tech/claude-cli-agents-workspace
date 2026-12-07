@@ -34,6 +34,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 - The archive is one of the closed list of transition commits on `developer` (`.claude/rules/git.md` "Remote",
   `.claude/rules/security.md`): `bash tests/caw-work.sh archive` makes it and pushes it, only within its checks (the
   root on `developer`, nothing uncommitted, equal to `origin/developer` after a fetch; the commit of the move alone).

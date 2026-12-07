@@ -51,6 +51,10 @@ the owner to type `/caw-merge` alone.
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 ### Push gate
 
 This repository is public. `developer` is pushed only right after a passing `tests/check.sh` run on that same commit;

@@ -36,6 +36,10 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 - Ask the index for the pending plans and requests of the subject (`bash tests/caw-work.sh index find <words>`, then
   `index show <name>` and only the file it gives), never listing a folder of `maintainers/`: one this plan depends on,
   or one of the same subject, is named among the gaps.

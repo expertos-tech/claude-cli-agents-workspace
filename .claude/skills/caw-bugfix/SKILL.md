@@ -44,6 +44,10 @@ asking.
 
 ## CAW rules
 
+The flow probe, temporary, for every operation of its table this skill performs (read in full when the skill runs):
+
+@.claude/flow-probe.md
+
 - A fix of `qa` or `main` follows the two tag series (git-flow part 2, BR-10, BR-11): the maintenance's tag always,
   since the root `CHANGELOG.md` records the fix; the product's only when the fix changes `workspace/` or
   `install.sh`, and then the root `CHANGELOG.md` records that publication under `### Product`. So a fix of the
