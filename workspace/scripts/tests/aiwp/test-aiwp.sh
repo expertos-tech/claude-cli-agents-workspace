@@ -556,6 +556,14 @@ PY
 /archive/index.json merge=aiwp-index" ]; check "custom/.gitattributes declares the merge driver of the index" $?
   [ "$(git -C "$WS/custom" check-attr merge -- requests/index.json other/index.json)" = "requests/index.json: merge: aiwp-index
 other/index.json: merge: unspecified" ]; check "only the indexes of the collections take the driver" $?
+  # custom/my-docker/: its README left uncommitted for the person; the ignore line of its data in the skeleton's commit.
+  grep -q '^# My Docker$' "$WS/custom/my-docker/README.md"; check "custom/my-docker/README.md written" $?
+  [ "$(git -C "$WS/custom" status --porcelain)" = "?? my-docker/" ]; check "custom/my-docker/ left uncommitted" $?
+  git -C "$WS/custom" show HEAD:.gitignore | grep -qxF 'my-docker/*/data/'
+  check "the skeleton's .gitignore ignores the data of a stack" $?
+  [ "$(git -C "$WS/custom" check-ignore my-docker/pg/data/x my-docker/pg/.env)" = "my-docker/pg/data/x
+my-docker/pg/.env" ]; check "a stack's data/ and .env are ignored" $?
+  ! git -C "$WS/custom" check-ignore -q my-docker/pg/compose.yaml; check "a stack's compose.yaml is not ignored" $?
   # The core cannot be changed in place.
   ! (echo x >>"$WS/AGENTS.md") 2>/dev/null; check "a core file cannot be written" $?
   ! touch "$WS/docs/new-file" 2>/dev/null; check "no file can be created in a core folder" $?
@@ -606,6 +614,13 @@ test_new_custom_from_url() {
   rc_is 0
   has "custom/: cloned from"
   present "$T/ws2/custom/notes.md"
+  # A cloned layer with no my-docker/: the folder and the ignore line come, uncommitted.
+  has "custom/.gitignore: my-docker/*/data/ added (not committed"
+  has "custom/my-docker/README.md: the home of your general containers (not committed"
+  grep -qxF 'my-docker/*/data/' "$T/ws2/custom/.gitignore"; check "the ignore line added to a cloned layer" $?
+  [ "$(git -C "$T/ws2/custom" rev-list --count HEAD)" = 1 ]; check "nothing committed in a cloned layer" $?
+  [ "$(git -C "$T/ws2/custom" status --porcelain)" = "?? .gitignore
+?? my-docker/" ]; check "the ignore file and my-docker/ left uncommitted" $?
 }
 
 test_new_failure_leaves_nothing() {

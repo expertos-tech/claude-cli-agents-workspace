@@ -18,7 +18,8 @@ Builds tmp/test-install/<timestamp>/ (git-ignored):
 Then checks: no .git at the workspace root; core files 444, executables 555, core folders 555; the writable folders
 present and writable; the manifest lists exactly the files of workspace/ in the snapshot, with their sha256 and mode;
 no file from outside workspace/ in the workspace; the workspace is in the registry; a project made by init-repo.sh
-carries the marker and the UserPromptSubmit hook warns about one without it; aiwp repair finds nothing to repair; the
+carries the marker and the UserPromptSubmit hook warns about one without it; custom/my-docker/README.md is there,
+uncommitted, before and after aiwp update; aiwp repair finds nothing to repair; the
 hooks of the workspace's settings (the Bash and write guards, the question format, the session title) keep their
 bytecode in its own .work/cache/python/, a second run compiles nothing, no bytecode lands in the read-only core, and
 aiwp update leaves .work/cache/python/ empty.
@@ -90,6 +91,9 @@ check "the installation ignores the higher tags vm9.9.9 and v9.9.9-rc.1 (another
 python3 -I -c 'import json, sys; sys.exit(0 if [w["path"] for w in json.load(open(sys.argv[1]))["workspaces"]] == [sys.argv[2]] else 1)' \
   "$data/workspaces.json" "$(cd "$ws" && pwd -P)"
 check "the workspace is in the registry" $?
+grep -q '^# My Docker$' "$ws/custom/my-docker/README.md" &&
+  [ "$(git -C "$ws/custom" status --porcelain)" = "?? my-docker/" ]
+check "custom/my-docker/README.md written and left uncommitted" $?
 if ! python3 -I - "$ws" "$data" "$commit" <<'PY'
 """Checks modes, the manifest and that nothing from outside workspace/ reached the workspace."""
 import hashlib
@@ -240,6 +244,8 @@ check "no bytecode inside the read-only core" $?
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" update "$ws" 2>&1)"
 [ -d "$cache" ] && [ -z "$(find "$cache" -mindepth 1 2>/dev/null)" ]
 check "aiwp update leaves .work/cache/python/ empty" $?
+[ "$(git -C "$ws/custom" status --porcelain)" = "?? my-docker/" ] && grep -q '^# My Docker$' "$ws/custom/my-docker/README.md"
+check "aiwp update keeps custom/my-docker/README.md as it was, uncommitted" $?
 out="$(cd "$ws" && env -u CLAUDE_CODE_CHILD_SESSION AIWP_TEST_NO_ANCESTOR_CHECK=1 "$HOME/.local/bin/aiwp" repair 2>&1)" && case "$out" in *"nothing to repair"*) true ;; *) false ;; esac
 check "after the hooks and the update, the core still matches its manifest" $?
 # The question format hook lives only in the workspace's own settings: install and update leave the user settings

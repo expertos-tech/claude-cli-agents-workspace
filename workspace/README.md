@@ -44,7 +44,7 @@ To remove a workspace, give write permission back first, since the core is read 
 
 ### 2. Connect your custom layer
 
-The custom layer is a **private repository of yours** that holds what belongs to nobody else: your company, the cloud and the tenant, the visual identity, the list of your projects, the requests (pending, in qa, in production), the lessons, your own tools (`custom/tools/`) and the filled `.env` files (`custom/env/`, never committed). Create an empty repository on your git server: `aiwp new` asks for its URL (or takes it with `--custom <url>`) and clones it into `custom/`; an empty repository gets a skeleton and a first commit.
+The custom layer is a **private repository of yours** that holds what belongs to nobody else: your company, the cloud and the tenant, the visual identity, the list of your projects, the requests (pending, in qa, in production), the lessons, your own tools (`custom/tools/`), your general containers (`custom/my-docker/`) and the filled `.env` files (`custom/env/`, never committed). Create an empty repository on your git server: `aiwp new` asks for its URL (or takes it with `--custom <url>`) and clones it into `custom/`; an empty repository gets a skeleton and a first commit.
 
 Just want to try it out? Leave the URL empty: `aiwp new` creates a local repository with the skeleton, and you can give it a remote later (`git -C custom remote add origin <url>`). What goes in the layer is in `rules/rules.md`, section "Custom layer".
 
@@ -154,6 +154,6 @@ To write requests outside the development session, create a project in Claude ju
 - `templates/`: the forms you copy and fill in: a functional request (`templates/request.md`), whose smallest size, an adjustment, also holds an idea.
 - `VERSION` and `CHANGELOG.md`: the installed release and what each release changed.
 - `projects/`: one independent git repository per project, never part of the core.
-- `custom/`: your custom layer, a git repository of its own, with your tools in `custom/tools/` and the filled `.env` files in `custom/env/` (git-ignored). Performance measurements live in `custom/performance/`. The prompt log, per project and per week, lives outside it, in `logs/prompts/` at the workspace root, never versioned (`scripts/prompt-log.py`).
+- `custom/`: your custom layer, a git repository of its own, with your tools in `custom/tools/`, your general containers (shared services and third-party images, one stack per folder) in `custom/my-docker/`, and the filled `.env` files in `custom/env/` (git-ignored). Performance measurements live in `custom/performance/`. The prompt log, per project and per week, lives outside it, in `logs/prompts/` at the workspace root, never versioned (`scripts/prompt-log.py`).
 - `.work/`: what exists nowhere else, outside git: the work clones (`.work/clones/`, one per request), the worktrees (`.work/worktrees/`) and the default request of `/request` (`.work/request.md`); and what a running stack, playground or promotion uses (`.work/deploy/`, `.work/playgrounds/`, `.work/release-tests/`).
 - `tmp/`: temporary files only; it can be deleted at any time, even while something runs.

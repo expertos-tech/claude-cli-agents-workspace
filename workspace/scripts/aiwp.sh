@@ -81,6 +81,8 @@ folder above with .aiwp/manifest.json).
                 custom/: --custom <url> clones that repository (an empty one gets a skeleton and a first commit);
                 without it a terminal asks for the URL (empty: a new local repository); with no terminal a local
                 skeleton is created.
+                Then custom/my-docker/README.md, the home of general containers, when missing, and the line
+                my-docker/*/data/ in custom/.gitignore when missing (a new skeleton has it); not committed.
                 Language: a terminal then asks, once, the preferred language of communication with Claude, its
                 English name (portuguese, spanish: English letters, spaces, hyphens and parentheses, at most 40;
                 anything else is asked again), and writes it as "language", the native Claude Code setting, in
@@ -109,6 +111,8 @@ folder above with .aiwp/manifest.json).
                 custom/rules-config.json an exclude of a renamed core agent (implementer, test-engineer) takes its
                 new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
                 nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
+                At every update custom/ gets custom/my-docker/README.md when missing, never overwriting one, and the
+                line my-docker/*/data/ in custom/.gitignore when missing; nothing committed, a failure a warning.
                 Then what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py move, the new
                 core's), each folder named for what it holds: the merge locks and logs (tmp/work/merges/ to
                 .work/merges/), the work clones (the rest of tmp/work/ to .work/clones/), tmp/worktrees/,
@@ -1433,6 +1437,8 @@ It is a git repository of its own. Put here:
   `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
   homologation (`/promote qa`), `main/` once in production (`/promote main`).
 - `config/prompt-log/sources.json`: other folders whose sessions the prompt log reads (the log itself is in `logs/`).
+- `my-docker/<stack>/`: your general containers, services shared by several projects and third-party images, one
+  compose project per stack; its rules are in `my-docker/README.md` (`/my-docker` starts and stops them).
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
 - `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index
   (`python3 -I -B scripts/index.py --help`), never as plain text.
@@ -1442,11 +1448,13 @@ EOF
 # Blank lines and lines starting with # are ignored. Example (remove the leading # to use it):
 # acme-corp
 EOF
-  cat >"$dir/.gitignore" <<'EOF'
+  cat >"$dir/.gitignore" <<EOF
 # Filled .env files: never committed.
 env/
 *.env
 .env
+# The data of the bind mounts of a stack of my-docker/: never committed.
+$MY_DOCKER_IGNORE
 EOF
   # The index of each collection merges by the driver of the index (python3 -I -B scripts/index.py --help, "The merge
   # driver"), which scripts/setup-claude.sh configures in custom/: only the lines missing are added, the others kept.
@@ -1466,6 +1474,81 @@ EOF
   else
     git -C "$dir" -c user.name=aiwp -c user.email= commit -q -m "chore: start the custom layer"
   fi
+}
+
+# The line of custom/.gitignore that keeps the data of a stack's bind mounts out of the custom layer.
+MY_DOCKER_IGNORE='my-docker/*/data/'
+
+# Gives custom/ of workspace $1 its my-docker/ folder, the home of the person's general containers (rules/rules.md
+# "Workspace layout"): the folder and its README.md when missing, never overwriting one that exists, and the line
+# $MY_DOCKER_IGNORE in custom/.gitignore only when missing. Nothing is committed: the person commits it. No custom/
+# folder: nothing. A failure is a warning, never a failed new or update.
+ensure_my_docker() {
+  local custom="$1/custom" dir="$1/custom/my-docker" ignore
+  [ -d "$custom" ] || return 0
+  ignore="$custom/.gitignore"
+  if ! { [ -f "$ignore" ] && grep -qxF -- "$MY_DOCKER_IGNORE" "$ignore"; }; then
+    # A last line with no newline would run into the line added.
+    if [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ]; then echo >>"$ignore" || true; fi
+    if printf '# The data of the bind mounts of a stack of my-docker/: never committed.\n%s\n' "$MY_DOCKER_IGNORE" \
+      >>"$ignore"; then
+      echo "custom/.gitignore: $MY_DOCKER_IGNORE added (not committed: commit it in custom/)"
+    else
+      echo "warning: could not add $MY_DOCKER_IGNORE to custom/.gitignore; add it by hand" >&2
+    fi
+  fi
+  [ ! -e "$dir/README.md" ] && [ ! -L "$dir/README.md" ] || return 0
+  if [ -e "$dir" ] && [ ! -d "$dir" ]; then
+    echo "warning: custom/my-docker exists and is not a folder: left as it is" >&2
+    return 0
+  fi
+  if mkdir -p "$dir" 2>/dev/null && my_docker_readme >"$dir/README.md"; then
+    echo "custom/my-docker/README.md: the home of your general containers (not committed: commit it in custom/)"
+  else
+    echo "warning: could not write custom/my-docker/README.md" >&2
+  fi
+}
+
+# Prints the README.md of custom/my-docker/: the rules of a stack (rules/rules.md "Workspace layout" and "Host ports").
+my_docker_readme() {
+  cat <<'EOF'
+# My Docker
+
+The home of your general containers: services shared by several projects and third-party images (Postgres, Redis,
+Kafka, Keycloak...) that belong to no project of `projects/`, no tool of `tools/` or `custom/tools/` and no POC.
+Never leave one loose in another folder, or inside a project that does not own it.
+
+## A stack
+
+Each stack is a folder of its own, `custom/my-docker/<stack>/` (kebab-case, by purpose):
+
+```text
+custom/my-docker/<stack>/
+  compose.yaml     name: my-docker-<stack>; x-run-tools (title, url) on its main service
+  .env.example     the variables, with no real value
+  .env             the values: written by /local-env, never committed (custom/.gitignore)
+  config/          files mounted read only, when the stack needs them
+  data/            data of a bind mount, only in a stack brought by /import-workspace; never committed
+```
+
+- One compose project per stack: `name: my-docker-<stack>` at the top of its `compose.yaml`, so each one starts and
+  stops on its own and the container console shows one group per stack.
+- Data in named volumes. A bind mount only of a path inside the stack's folder, written relative (`./config/...`),
+  never an absolute path or a path outside the folder: when Docker restarts, the source of a bind mount that is
+  missing is created on the host, so an absolute one brings folders back where they no longer belong. The data of a
+  bind mount (an imported stack only) lives in `<stack>/data/`.
+- Host ports: as a POC's, >= 20000, the conventional port + 20000 when it fits (Postgres 25432, Redis 26379), never
+  in 32768-60999; each one listed in the "Host ports" table of `custom/projects.md`, in the commit that starts using
+  it.
+- No real value in `compose.yaml` or `.env.example`: secrets go in `.env`.
+
+A new stack is written by Claude in a session, by these rules; there is no command that generates one.
+
+## Start and stop
+
+`/my-docker` lists the stacks with checkboxes and starts the ones ticked; `/my-docker --down` stops them, keeping
+their volumes and images.
+EOF
 }
 
 # Sets up custom/ of new workspace $1: clones $2 when given, else asks on a terminal, else a local skeleton.
@@ -1579,6 +1662,7 @@ cmd_new() {
   mkdir -p "$WS/.aiwp"
   write_manifest "$version" "$tag" "$commit" "$WORK/new.tsv"
   setup_custom "$WS" "$url"
+  ensure_my_docker "$WS"
   ask_language "$WS"
   apply_modes "$WORK/new.tsv"
   verify_core "$WORK/new.tsv" || die "the new workspace does not match its manifest"
@@ -1860,6 +1944,7 @@ sync_in_subshell() {
   sync_core "$(dgit rev-parse HEAD)"
   clear_python_cache
   move_work_folder
+  ensure_my_docker "$WS"
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
   remove_single_claude_link || true
