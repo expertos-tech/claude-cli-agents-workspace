@@ -111,6 +111,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `aiwp update`; `scripts/run-record.py`, the execution record of a work branch, and
   `scripts/performance/request-time.py`, where the time of a request goes
   ([product changelog](workspace/CHANGELOG.md)).
+- `tools/telemetry-relay`: a local OTLP relay with no Docker that fans out the telemetry to several destinations,
+  each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
+  and a menu launcher ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
