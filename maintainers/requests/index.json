@@ -1387,8 +1387,8 @@
     {
       "kind": "request",
       "name": "new-request-status-script",
-      "path": "maintainers/requests/doing/new-request-status-script.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/new-request-status-script.md",
+      "status": "dev",
       "summary": "a deterministic --status for /new-request: one index command builds each view, text and JSON",
       "keywords": [
         "status",
@@ -1402,7 +1402,7 @@
         "doing"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-08",
       "history": [
         {
           "at": "2026-12-07T21:34:33Z",
@@ -1443,6 +1443,12 @@
           "from": "doing",
           "to": "done",
           "step": "step2"
+        },
+        {
+          "at": "2026-12-08T00:43:30Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1453,6 +1459,12 @@
         "new-request-split-parts"
       ],
       "plan": "new-request-status-script",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "15619c54b86079f0554cde6e12cde45fd85756d0"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

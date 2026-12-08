@@ -83,3 +83,75 @@ Why: the skills change only once the command exists. Covers: BR-8, AC-6.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan brings only the rules.
 - Open: the size. Decided: `feature`, over its usual length. Reason: five views served by two wrappers, each rule
   with its proof; BR-1 points at the skill's "Status" section instead of repeating it.
+
+## Execution
+
+Run on 2026-12-07 and 2026-12-08 (session `rq-status-view`), work `2026-12-07-new-request-status-script`, branch
+`feat/new-request-status-script`.
+
+### Done by step
+
+- step1 (developer, claude-opus-5-5, medium; implemented by a `script-engineer` subagent with the same model and
+  effort): `aec03fd feat(scripts): index status builds each view of /new-request --status, text and JSON`. The command
+  `status [--doing | --open | --done | --archive <days>] [--json] [--works <json>]` of `workspace/scripts/index.py`,
+  with the global options `--run-command` and `--works-source`; `workspace/scripts/aiwp-cmds.sh` and
+  `tests/caw-work.sh` pass their names and the open works only for `index status`; tests in
+  `workspace/scripts/tests/test_index.py` (class `Status`), one scenario each in
+  `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh` and `tests/test-caw-work.sh`; `workspace/scripts/README.md`.
+- step2 (developer, claude-opus-5-5, medium): `4c82b18 feat(skills): /new-request --status shows the output of index
+  status as it came` (the "Status" section of `workspace/rules/skills/new-request/SKILL.md`, the mapping of
+  `.claude/skills/caw-new-request/SKILL.md`); `4f17d49` step2 done in the index.
+- Side items on the owner's order, in this branch: `3f251f0` the plan `status-doing-branch` (the stage's warnings
+  board); `7e5a7cf` and `dbdf917` the request `maintenance-speed-part-1-1`; `15619c5` the changelogs.
+
+### Decisions taken while running
+
+- Choices the request left open, taken by the step1 subagent (owner: kept for now, listed in the plan
+  `status-doing-branch`, D-2): the text layout frozen in `Status.EXPECTED`; `--works` a JSON list of
+  `{work, request, clones}` built by each wrapper from each work's `.request` file; with no `--works`,
+  `in progress: unknown (no --works given)`; with no eligible request, `➜ Run: none (...)`; `--status` lists no
+  request in `doing` (only the count); `--archive` from day 0 to N, up to 5 digits; a drop's reason as `dropReason` in
+  the JSON; `--done` about 6 s on the real index (one git call per `repos` entry); in `--open`, `to-do` before `doing`
+  in a group.
+
+### Deviations
+
+- `index status --doing` shows `branch -`: the index entry has no branch, and the open works carry none. Not fixed:
+  the owner chose a plan (`maintainers/plans/planning/status-doing-branch.md`).
+- The first run of both recorded proofs (product-gate 1732 s, caw-work 631 s, both passing) was not counted: the
+  session edited the step2 files in the clone while they ran, so the record kept them as run on uncommitted changes.
+  Both ran again on `4f17d49`, clean.
+
+### Acceptance criteria
+
+- AC-1 proven: `test_index.py` class `Status`, each view run twice against `Status.EXPECTED` with `AIWP_INDEX_NOW`
+  fixed (in the suite `scripts/tests/index/test-index.sh` of the product gate below).
+- AC-2 proven: the same class, the JSON document with `version` and the items with group, order, reason and source.
+- AC-3 proven: the same class, the reasons of `eligible` and the run line with `/request` and `/caw-request`; and the
+  scenario `test_index_status_passes_the_names_and_the_works` of each wrapper.
+- AC-4 proven: the same class, `in progress: no open work` with no run line.
+- AC-5 proven: the same class, the refusals on stderr with exit 2 and nothing on stdout.
+- AC-6 pending: the "Status" section of both skills reads one command, one code block, at most one line before it
+  (`4c82b18`); the observed run of `/new-request --status` and `/caw-new-request --status` in a session was not made.
+  The command itself was observed on the root index (`index status --doing`, 66 ms, one call).
+
+### Checks
+
+- Recorded proofs on `4f17d49` (`python3 -I -B workspace/scripts/run-record.py show`, read by
+  `python3 -I -B tests/proofs.py check`): `bash tests/test-caw-work.sh` pass (86 tests, 496 s); `bash tests/check.sh
+  --part product --base origin/developer --i18n-pending` pass (106 s; its 9 selected suites cached from the passing run
+  of the same inputs: test-index, test-aiwp-cmds, test-aiwp-gate, test-git-flow, test-custom-repos, the three
+  workspace-import suites, test-playground).
+- Step1's own checks (by the subagent): `python3 -m unittest discover -s workspace/scripts/tests -p test_index.py`
+  (92 tests), the two `--only` scenarios, `validate.sh --only shell,python`.
+- `/caw-merge` phase 1: see the last run before the push.
+
+### Warnings
+
+- Stage board: W-1 (the branch in `--doing`) plan `maintainers/plans/planning/status-doing-branch.md`; W-2 (the
+  subagent's open choices) plan, the same file, D-2.
+
+### Left
+
+- AC-6's observed run of both skills.
+- The plan `status-doing-branch`; the request `maintenance-speed-part-1-1`.
