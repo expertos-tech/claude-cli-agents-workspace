@@ -1066,7 +1066,9 @@
         "test-caw-work",
         "run-record",
         "request-time",
-        "speed"
+        "speed",
+        "sample-project",
+        "validations"
       ],
       "created": "2026-12-08",
       "since": "2026-12-08",
@@ -1096,7 +1098,7 @@
             "developer"
           ],
           "model": "claude-opus-5-5",
-          "effort": "high",
+          "effort": "medium",
           "status": "pending"
         },
         {
@@ -1114,11 +1116,29 @@
             "developer"
           ],
           "model": "claude-opus-5-5",
-          "effort": "medium",
+          "effort": "high",
           "status": "pending"
         },
         {
           "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
           "profile": [
             "developer"
           ],
