@@ -423,7 +423,7 @@
       "name": "deliver-ready-software",
       "path": "maintainers/requests/to-do/deliver-ready-software.md",
       "status": "to-do",
-      "summary": "the skills that plan and run a request state at their top that a request delivers ready software",
+      "summary": "the skills that plan and run a request state at their top that a request delivers ready software, its tests never part of running it, and each changed script says so in its header",
       "keywords": [
         "ready software",
         "mandatory rule",
@@ -433,6 +433,7 @@
         "draft-prompt",
         "new-request",
         "tests at execution",
+        "script header",
         "no repeated suites"
       ],
       "created": "2026-12-08",

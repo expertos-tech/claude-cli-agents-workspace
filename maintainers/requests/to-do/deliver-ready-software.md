@@ -13,14 +13,26 @@ copy in `.claude/`.
 ```markdown
 **MANDATORY, NON-NEGOTIABLE: a request delivers ready software.** It ends with the code, script, configuration, rule
 or document it asks for, finished, together with the tests and validations that proved it, kept and documented where
-the next change to that same item finds them. Those tests and validations run only while this request builds, changes
-or fixes what it asks for, and only on that and on what calls it; they never become a run that a later request, a
-merge, a promotion or a fix repeats without changing that item (`rules/quality.md` "Tests"). The execution does what
-the request asks, and nothing else.
+the next change to that same item finds them. Those tests and validations are development, never part of running what
+was delivered: they run only while a request creates, changes or fixes that item, on it and on what calls it. So:
+
+- a script's tests never run before, after or inside a run of that script;
+- a skill that calls a script (a merge, a promotion, a fix, an install) runs the script, never its tests;
+- a hook's tests never run when the hook fires;
+- a project's tests never run because its build, deploy or a merge of another project is used; they run when a request
+  changes that project;
+- a rule, a skill or a document checked while written is not checked again each time it is read or run.
+
+What refuses at execution is a guard or a deterministic validation of the state it acts on, never a test of the
+delivered item run again (`rules/quality.md` "Tests"). Every script a request creates or changes carries, in its header
+comment, where its tests are and this line: "These tests are development tests: run them only when changing this
+script, never before, after or as part of running it." The execution does what the request asks, and nothing else.
 ```
 
 **Where:** `workspace/rules/skills/request/SKILL.md`, `workspace/rules/skills/draft-prompt/SKILL.md`,
 `workspace/rules/skills/new-request/SKILL.md`.
 **Done when:** the block is the first thing of the body of the three product skills, identical in all three; no file of
 `.claude/` repeats it; and no other line of those three skills says otherwise.
+**Out of scope:** the headers of the scripts that exist today: only a script a request creates or changes from now on
+gets the line (assumed decision).
 **Effort:** medium
