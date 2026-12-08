@@ -119,6 +119,48 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
 - O fim de um subagente em segundo plano dispara o `UserPromptSubmit`, que é o mesmo efeito que o gatilho de rename da
   sessão (haiku) usa hoje. O subagente do log, quando roda, pode servir de gatilho e poupar o outro.
 
+### 4. Flow probe no produto
+
+- Hoje, só na manutenção: `.claude/flow-probe.md` confere cada operação de planos e requests no índice e grava uma
+  linha em `logs/flow-probe.jsonl`. As operações conferidas:
+  - criação de plano e de request;
+  - promoção de plano;
+  - início, conversão, devolução e descarte;
+  - merge, promoção a `qa` e a `main`;
+  - bugfix e arquivamento.
+
+  Ao fim, mostra o quadro `FLOW PROBE`, com uma linha por operação e item:
+
+  ```text
+  ━━━ FLOW PROBE: <skill> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  <operation> <item>:  index-check ok · status ok · file ok · history ok · remote ok · only ok · format skip
+  Result:  OK | FAIL (<check>: <what was expected, what was seen>)   log: logs/flow-probe.jsonl
+  ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ```
+
+  As checagens:
+  - `index-check`: o índice válido;
+  - `status`: o status esperado;
+  - `file`: o arquivo na pasta do status e só ali;
+  - `history`: a última transição, desta execução;
+  - `remote`: o commit no remote;
+  - `only`: o commit só com os arquivos do item;
+  - `format`: o formato do request.
+- O dono quer esse quadro também no produto: a pessoa vê, ao fim de cada operação, que o fluxo no índice de `custom/`
+  ficou certo, sem precisar perguntar.
+- Diferenças a tratar no produto:
+  - Na manutenção o probe é temporário: sai quando o log mostra cada operação OK (request `index-json-revalidate`). No
+    produto ele vira parte do log detalhado:
+    - com a flag ligada, roda e grava em `logs/`;
+    - desligada, decidir se o quadro ainda aparece (as checagens são só leitura e baratas) ou se some.
+  - As checagens passam a ser um script do produto (por exemplo `scripts/flow-probe.py`), e não um texto que o modelo
+    segue passo a passo. A manutenção vira uma camada sobre ele, como as outras (`CLAUDE.md` "Layout").
+  - Os lugares mudam:
+    - `custom/` no lugar de `maintainers/`;
+    - os clones de `custom/` e dos projetos;
+    - os repositórios de cada projeto no `remote` de um merge ou de uma promoção.
+  - Uma falha nunca para a skill e nunca vira aviso: vai para o log e para o quadro, e o `/bug-report` a inclui.
+
 ## Orientações finais
 
 1. Avalie esta proposta antes de agir.
@@ -137,5 +179,8 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
    - Item 3: o `/bug-report` funciona com a flag desligada, só com o que houver?
    - Item 3: a manutenção ganha o mesmo log, como camada sobre o do produto (como o `flow-probe` faz hoje)?
    - Item 3: liga com o request `measure-quality-indicators` (em `to-do`), que mede indicadores de qualidade?
+   - Item 4: com a flag desligada, o quadro `FLOW PROBE` ainda aparece no produto?
+   - Item 4: o probe da manutenção (temporário) deixa de existir quando o do produto chegar, ou o `index-json-revalidate`
+     o remove antes?
    - Este request termina com uma publicação (`/caw-promote qa` e `main`), já que sem ela o fix não chega ao
      workspace instalado?

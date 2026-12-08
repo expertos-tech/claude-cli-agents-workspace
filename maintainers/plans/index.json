@@ -555,7 +555,7 @@
       "name": "product-urgent-fixes",
       "path": "maintainers/plans/planning/product-urgent-fixes.md",
       "status": "planning",
-      "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado por /request) e log detalhado de uso com /bug-report",
+      "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado por /request), log detalhado de uso com /bug-report e o flow probe no produto",
       "keywords": [
         "stop hook",
         "dono do clone",
@@ -564,7 +564,7 @@
         "performance",
         "tempos de execução",
         "bug-report",
-        "telemetria",
+        "flow probe",
         "subagente",
         "relato de uso"
       ],
