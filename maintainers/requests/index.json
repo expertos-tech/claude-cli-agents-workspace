@@ -1054,6 +1054,82 @@
     },
     {
       "kind": "request",
+      "name": "maintenance-speed-part-1-1",
+      "path": "maintainers/requests/to-do/maintenance-speed-part-1-1.md",
+      "status": "to-do",
+      "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
+      "keywords": [
+        "proofs",
+        "parallel",
+        "suites",
+        "check-workspace",
+        "test-caw-work",
+        "run-record",
+        "request-time",
+        "speed"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:34:29Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "perf",
+      "after": [
+        {
+          "name": "maintenance-speed-part-1",
+          "order": "required"
+        }
+      ],
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-2",
       "path": "maintainers/requests/to-do/maintenance-speed-part-2.md",
       "status": "to-do",
