@@ -35,7 +35,7 @@ D-3 (English labels).
   source brackets go; the line counting the other statuses stays, last.
 - BR-6: `--open` shows the same panel as `--status`. `--doing`, `--done` and `--archive <days>`: the same
   header line, then one table per status with the columns `| | Name | Path | Summary | Detail |`, the traffic light
-  as in BR-3, and Detail holding what the view shows today, joined by `; ` (work, clones, step and percent; the tag of
+  as in BR-3, and Detail holding what the view shows today, joined by semicolons (work, clones, step and percent; the tag of
   each repository and `missing:`; `reason` and `by`). `--json` and its contract do not change.
 - BR-7: The skills show the output as it came, outside a code block so the tables render, with nothing before it, and
   their "Status" section describes this layout and nothing else.
