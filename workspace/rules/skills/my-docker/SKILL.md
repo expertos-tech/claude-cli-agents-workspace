@@ -22,7 +22,7 @@ stack by hand.
    question format hook lets only that header, `Tools` and `Round` pass unchecked). Each option: the label is the
    title; the description is the URL and the state in plain words: "already up", "stopped", and each line of
    `missing` ("bind mount refused: ...", "volume refused: ...", "secret refused: ...", "config refused: ...",
-   "configuration missing: ...", "port ... busy: ..."). A question takes 2 to 4 options: up to 4 stacks, one
+   "name: ... expected name: my-docker-<stack>", "configuration missing: ...", "port ... busy: ..."). A question takes 2 to 4 options: up to 4 stacks, one
    question; more, split into questions of 2 to 4 (at most 4 questions, 16 stacks); one stack alone joins a question
    with "None" as the second option; a stack left out is named in the reply.
 3. Nothing ticked: say that nothing was started and stop. Unticking a stack that is up stops nothing.
@@ -37,6 +37,7 @@ stack by hand.
    - each `refused:` line with its fix: a bind mount, a volume's `device:` or a secret or config `file:` against the
      rules (move the data into a named volume, or into a folder inside the stack written relative, `./data`; offer
      to change the compose file by the rules of `custom/my-docker/README.md`, and change it only on the person's yes),
+     a compose `name:` other than `my-docker-<stack>` (offer to change that line, only on the person's yes),
      a missing file (the stack's README or its compose file says what goes in it), a missing variable (`/local-env
      custom/my-docker/<stack>`, then the person fills the value in an editor), a busy port (what holds it).
 

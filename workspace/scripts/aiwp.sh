@@ -74,8 +74,8 @@ folder above with .aiwp/manifest.json).
                 prints its box when a Docker network or address pool collides with a network of this machine; it
                 never stops the opening, and prints nothing when no Docker engine answers.
   new <folder>  Create a workspace in a missing or empty folder (one with content: a highlighted message naming the
-                folder, what is in it and what to do; exit 1, nothing created) and add it to the registry: copy the tracked files
-                of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
+                folder, what is in it and what to do; exit 1, nothing created) and add it to the registry:
+                copy the tracked files of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
                 writable folders custom/, projects/, tmp/, .work/, logs/, .claude/, .history/), write .aiwp/manifest.json,
                 create the writable folders, make the core read-only, set up custom/ and run
                 scripts/setup-claude.sh.

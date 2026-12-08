@@ -15,14 +15,17 @@ exists; title, description and URL come from the x-run-tools block of its main s
 AIWP_CUSTOM_DIR names another custom/ folder to read the stacks from instead (as in run-tools.sh).
 
   list [--json]  The stacks: id, title, description, URL, compose project, state (up, stopped), ports, and what keeps
-                 each from starting (a bind mount against the rules, configuration missing, a busy port). JSON also
+                 each from starting (a bind mount, a named volume's device: or a secret or config file: against the
+                 rules, a compose name: other than my-docker-<stack>, configuration missing, a busy port). JSON also
                  names the folder of the stacks. Without --json, the same as status.
   status         The same list as a Markdown table.
   up <stack>...  Starts the stacks named. A publication to Docker: the network check runs first (scripts/
                  docker-network.py guard --point tools); while a Docker network or address pool collides with a network
                  of this machine, no stack starts, box C is printed and the exit code is 3. Then each stack is checked:
                  a bind mount written as an absolute path, or whose source resolves outside the stack's folder (.., ~,
-                 ${VAR}, a link), a missing file or variable, or a host port another container or process holds
+                 ${VAR}, a link), a named volume's device: or a secret or config file: written or resolving the same
+                 way, a compose name: other than my-docker-<stack>, a missing file or variable, or a host port another
+                 container or process holds
                  refuses that stack with the reason, and the others still start. Before the build, the current image
                  of each service gets the tags <name>:rollback-latest and <name>:rollback-<yyyymmdd-hhmmss> (the
                  newest 3 kept). Then docker compose -p my-docker-<stack> up -d --build --wait for each. Ends with the
