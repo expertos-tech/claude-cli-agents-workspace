@@ -320,4 +320,8 @@ primeiro request por decisão dele:
   e última rodada); bloqueante, para e pergunta à pessoa com cenário, impacto e sugestões, e ela pode ignorar, aumentar
   o effort (com limite de tempo) ou dizer como seguir. Decisão do dono. Assumida: o disjuntor substitui a subida
   automática da "Effort ladder" do produto.
+- D-21: não duplicar regras nem scripts entre produto e manutenção; a manutenção importa e implementa só a diferença.
+  Para regras, o `@` como referência em qualquer Markdown de instruções, definido no `AGENTS.md` do produto e anunciado
+  por um hook de início de sessão do produto, com o índice de regras; o índice da manutenção vira um wrapper fino
+  sobre ele. Decisão do dono. Assumidas: as duplicatas fora do que este request toca viram um request `ready` cada.
 - Request: `product-urgent-fixes`.

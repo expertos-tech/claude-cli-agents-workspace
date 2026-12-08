@@ -1823,6 +1823,15 @@
           "model": "claude-opus-5-5",
           "effort": "medium",
           "status": "pending"
+        },
+        {
+          "id": "step10",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
         }
       ]
     },

@@ -133,6 +133,14 @@ of running a whole test matrix at every step of an investigation, and answer eve
 
   This takes the place of the automatic raise of the effort ladder (`rules/models.md` "Effort ladder"): a higher
   effort is the person's choice at the breaker. It holds in the product and, through its layers, in the maintenance.
+- BR-21: A rule or a script is never duplicated between the product and the maintenance: the maintenance imports the
+  product's and writes only its difference. For rules, one convention in both: a line holding only `@<path>`, in any
+  Markdown file of the instructions (`AGENTS.md`, `CLAUDE.md`, a rule, a skill, an agent, a rule of `custom/`), names a
+  file to read in full when the file holding it applies. The product states it in its `AGENTS.md` and a session-start
+  hook of the product announces it, with the session's rules index built from the "Reference" of `AGENTS.md` and the
+  person's own rules. A product rule that needs the text of another one points at it with `@` instead of copying it.
+  The maintenance's session index becomes a thin wrapper over that hook with its own layer, as its session names
+  already are over the product's.
 
 ## 4. Acceptance criteria
 
@@ -196,6 +204,13 @@ of running a whole test matrix at every step of an investigation, and answer eve
 - AC-22: Given a failure that blocks every front after its rounds, when the session stops, then its question carries
   the scenario, the impact and the suggestions with the three choices of BR-20; given a failure skipped as not
   blocking, then the closing names it "not verified" and the warnings board holds it with its evidence and time.
+- AC-23: Given a skill of the product holding a line `@rules/quality.md`, when a session of an installed workspace runs
+  that skill, then the session index of the start names the convention, and the session reads that rule in full
+  before the skill's task; given an `@` inside a sentence or a code block, then it is no pointer.
+- AC-24: Given the product's session index hook and the maintenance's wrapper, when the maintenance session starts,
+  then its index holds the same product rows with the maintenance's layer applied, and the wrapper holds no logic of
+  building the index; given the product's rules after this request, then no rule copies a paragraph another rule
+  holds where an `@` pointer would do.
 
 ## 5. Non-functional requirements (optional)
 
@@ -277,6 +292,12 @@ Why: rules and skills only, measured by the log and the footer. Covers: BR-15, B
 AC-17, AC-18, AC-19, AC-21, AC-22.
 Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` changes.
 
+### step10: one convention of `@` pointers and a session index in the product
+
+Why: a hook of the product and the maintenance's hook turned into a wrapper. Covers: BR-21, AC-23, AC-24.
+Proofs: `bash tests/test-caw-session-index.sh`; `bash tests/test-install.sh`;
+`bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-layers.sh`.
+
 ## Assumed decisions
 
 - Open: where the owner of a clone is kept. Decided: in the clone itself, next to its branch; the session id reaches
@@ -305,7 +326,13 @@ Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` change
 - Open: how the circuit breaker meets the effort ladder. Decided: the breaker replaces the ladder's automatic raise
   to `high`; a higher effort, `xhigh` included, is the person's choice at the breaker, with a time limit. Reason: two
   rules for the same failure would contradict each other.
-- Open: the acceptance criteria. Decided: AC-1 to AC-22, derived from the BRs. Reason: the plan brings the rules.
+- Open: how the product makes `@` a pointer outside `CLAUDE.md`, where Claude Code imports it natively. Decided: the
+  convention in `AGENTS.md` and a session-start hook of the product that announces it with the rules index, as the
+  maintenance does. Reason: a skill, a rule or an agent is not imported by Claude Code.
+- Open: the duplicates that exist today. Decided: this request turns the session index into a wrapper and replaces the
+  copies it finds in the rules it touches; any other duplicate found becomes a `ready` request, one per duplicate.
+  Reason: a full sweep of every rule and script would double this request.
+- Open: the acceptance criteria. Decided: AC-1 to AC-24, derived from the BRs. Reason: the plan brings the rules.
 
 ## At the end
 
