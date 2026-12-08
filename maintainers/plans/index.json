@@ -618,6 +618,32 @@
     },
     {
       "kind": "plan",
+      "name": "status-doing-branch",
+      "path": "maintainers/plans/planning/status-doing-branch.md",
+      "status": "planning",
+      "summary": "index status --doing shows no branch: the open works or the start should carry it",
+      "keywords": [
+        "status",
+        "doing",
+        "branch",
+        "works",
+        "index.py"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:07:26Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "low",
+      "priority": "medium"
+    },
+    {
+      "kind": "plan",
       "name": "test-the-difference",
       "path": "maintainers/plans/promoted/test-the-difference.md",
       "status": "promoted",
