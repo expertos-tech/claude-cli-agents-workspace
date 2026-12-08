@@ -3496,34 +3496,56 @@ test_index_is_the_product_script_on_maintainers() {
   rc_is 2
 }
 
-# new-request-status-script BR-5, BR-7, AC-3, AC-4: index status gets the maintenance's run command and source and the
-# works of .work/clones/ that record a request, with their clones; a request in doing is never offered to run.
+# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5: index status gets the
+# maintenance's run and plan commands, the works of .work/clones/ that record a request, with their clones, and the
+# language of the root's .claude/settings.local.json (none: English); a request in doing is never offered to run.
 test_index_status_passes_the_names_and_the_works() {
   fixture
   cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
-  mkdir -p "$R/maintainers/requests/to-do"
+  mkdir -p "$R/maintainers/requests/to-do" "$R/maintainers/plans/planning"
   printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
   printf '# busy\n' >"$R/maintainers/requests/to-do/busy.md"
   printf '# idle\n' >"$R/maintainers/requests/to-do/idle.md"
+  printf '# draft\n' >"$R/maintainers/plans/planning/draft-idea.md"
   ix_at "$R" add request sample-change summary="A sample" ready=true
   ix_at "$R" add request busy summary="Busy" ready=true
   ix_at "$R" add request idle summary="Idle" ready=true
+  ix_at "$R" add plan draft-idea summary="A draft" criticality=high
   ix_at "$R" move busy doing
   ix_at "$R" move idle doing
   mkdir -p "$C/.git"
   printf 'maintainers/requests/doing/busy.md\n' >"$R/.work/clones/$W/.request"
+  rm -f "$R/.claude/settings.local.json"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
   rc_is 0
-  has "➜ Run: /caw-request sample-change"
+  has "| 🔵 | 1 | — | busy in progress: $W | Busy |"
+  has "| 🔵 | 2 | — | idle in progress: no open work | Idle |"
+  has "- Request: \`/caw-request sample-change\`, in a new session"
+  has "- Plan: \`/caw-new-request draft-idea\`"
+  hasnt "/caw-request busy"
+  hasnt "/caw-request idle"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --doing
   rc_is 0
-  has "  busy in progress: $W  [caw-work.sh status]"
-  has "clones   [caw-work.sh status]  claude-cli-agents-workspace"
-  has "  idle in progress: no open work  [caw-work.sh status]"
+  has "| 🔵 | busy | maintainers/requests/doing/busy.md | Busy | $W; branch -; clones claude-cli-agents-workspace; no steps"
+  has "| 🔵 | idle | maintainers/requests/doing/idle.md | Idle | no open work; branch -; clones none; no steps"
   hasnt "/caw-request"
+  mkdir -p "$R/.claude"
+  printf '{\n  "language": "portuguese"\n}\n' >"$R/.claude/settings.local.json"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  rc_is 0
+  has "**Próximo a rodar**"
+  has "- Request: \`/caw-request sample-change\`, numa sessão nova"
+  hasnt "Next to run"
+  printf 'not json\n' >"$R/.claude/settings.local.json"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  rc_is 0
+  has "**Next to run**"
   run index status --works '[]'
   rc_is 2
   has "--works given twice"
+  run index status --language english
+  rc_is 0
+  has "**Next to run**"
 }
 
 # index-json BR-10, AC-5: open configures the merge driver of the index in the clone (new or reused); a merge run in the

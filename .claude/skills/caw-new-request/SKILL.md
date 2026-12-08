@@ -28,7 +28,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `custom/requests/to-do/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/requests/to-do/<kebab-name>.md` of the clone |
 | a plan of `/draft-prompt`, `custom/plans/planning/<file>` | a draft plan of `/caw-draft-prompt`, `maintainers/plans/planning/<name>.md` |
 | `bash scripts/aiwp-cmds.sh index <command>` that writes (`add`, `set`, `move`) or checks (`check`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
-| `bash scripts/aiwp-cmds.sh index status [...]` of "Status", its output shown as it came | `bash tests/caw-work.sh index status [...]` at the root, once per call: the same command on `maintainers/`, with `/caw-request`, `[caw-work.sh status]` and the open works of this root passed by the wrapper |
+| `bash scripts/aiwp-cmds.sh index status [...]` of "Status", its output shown as it came | `bash tests/caw-work.sh index status [...]` at the root, once per call: the same command on `maintainers/`, with `/caw-request`, `/caw-new-request`, the open works of this root and the `language` of this root's `.claude/settings.local.json` passed by the wrapper |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`next`, `list`, `find`, `show`, `eligible`, `progress`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`--help` of `python3 -I -B workspace/scripts/index.py`) |
 | `bash scripts/aiwp-cmds.sh status`, `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`, `[caw-work.sh status]` |
 | `requests/index.json`, `plans/index.json` of `custom/` | `maintainers/requests/index.json`, `maintainers/plans/index.json` of the clone |
