@@ -559,6 +559,106 @@
     },
     {
       "kind": "plan",
+      "name": "product-import-improvements",
+      "path": "maintainers/plans/planning/product-import-improvements.md",
+      "status": "planning",
+      "summary": "importação de workspace e inclusão de projetos: modelo de POCs e tools, migração adaptativa, normalização mais automática",
+      "keywords": [
+        "importação",
+        "import-workspace",
+        "normalize-projects",
+        "migração",
+        "POCs",
+        "tools",
+        "índice de projetos",
+        "history.txt",
+        "normalize-backlog",
+        "resíduos"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low"
+    },
+    {
+      "kind": "plan",
+      "name": "product-urgent-fixes",
+      "path": "maintainers/plans/promoted/product-urgent-fixes.md",
+      "status": "promoted",
+      "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado), log detalhado de uso com /bug-report, flow probe e o fluxo dos projetos para custom/, POCs e tools sem qa",
+      "keywords": [
+        "stop hook",
+        "merge custom",
+        "log de uso",
+        "performance",
+        "lentidão",
+        "matriz e2e",
+        "mensagem sem resposta",
+        "bug-report",
+        "flow probe",
+        "fluxo custom sem qa"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:33Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-08T14:21:09Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "request": "product-urgent-fixes"
+    },
+    {
+      "kind": "plan",
+      "name": "product-use-fixes",
+      "path": "maintainers/plans/planning/product-use-fixes.md",
+      "status": "planning",
+      "summary": "fixes de uso do produto (nome da sessão, AskUserQuestion por tipo e multi-choice, guard-bash) e experiência do usuário igual à da manutenção",
+      "keywords": [
+        "nome da sessão",
+        "numeração",
+        "AskUserQuestion",
+        "multi-choice",
+        "guard-bash",
+        "versão developer",
+        "rc",
+        "quadro de fechamento",
+        "próximo passo",
+        "experiência do usuário"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high"
+    },
+    {
+      "kind": "plan",
       "name": "profiles",
       "path": "maintainers/plans/promoted/profiles.md",
       "status": "promoted",

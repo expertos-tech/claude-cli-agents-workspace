@@ -1234,6 +1234,10 @@
         {
           "name": "maintenance-speed-part-1",
           "order": "required"
+        },
+        {
+          "name": "product-urgent-fixes",
+          "order": "suggested"
         }
       ],
       "plan": "maintenance-speed"
@@ -1756,6 +1760,132 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "product-urgent-fixes",
+      "path": "maintainers/requests/to-do/product-urgent-fixes.md",
+      "status": "to-do",
+      "summary": "urgent product fixes (Stop hook owner, custom merge not blocked), the project flow without qa for custom, POCs and tools, a detailed usage log with /bug-report, telemetry and the flow probe, and tests in the smallest slice",
+      "keywords": [
+        "stop hook",
+        "clone owner",
+        "custom merge",
+        "custom flow",
+        "usage log",
+        "bug-report",
+        "telemetry",
+        "flow probe",
+        "version",
+        "slowness"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T14:21:08Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "my-docker",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "index-json-revalidate"
+      ],
+      "plan": "product-urgent-fixes",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step8",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step9",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
         }
       ]
     },
