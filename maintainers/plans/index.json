@@ -521,6 +521,99 @@
     },
     {
       "kind": "plan",
+      "name": "product-import-improvements",
+      "path": "maintainers/plans/planning/product-import-improvements.md",
+      "status": "planning",
+      "summary": "importação de workspace e inclusão de projetos: modelo de POCs e tools, migração adaptativa, normalização mais automática",
+      "keywords": [
+        "importação",
+        "import-workspace",
+        "normalize-projects",
+        "migração",
+        "POCs",
+        "tools",
+        "índice de projetos",
+        "history.txt",
+        "normalize-backlog",
+        "resíduos"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low"
+    },
+    {
+      "kind": "plan",
+      "name": "product-urgent-fixes",
+      "path": "maintainers/plans/planning/product-urgent-fixes.md",
+      "status": "planning",
+      "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado por /request) e log detalhado de uso com /bug-report",
+      "keywords": [
+        "stop hook",
+        "dono do clone",
+        "merge custom",
+        "log de uso",
+        "performance",
+        "tempos de execução",
+        "bug-report",
+        "telemetria",
+        "subagente",
+        "relato de uso"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:33Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high"
+    },
+    {
+      "kind": "plan",
+      "name": "product-use-fixes",
+      "path": "maintainers/plans/planning/product-use-fixes.md",
+      "status": "planning",
+      "summary": "fixes de uso do produto (nome da sessão, AskUserQuestion por tipo e multi-choice, guard-bash) e experiência do usuário igual à da manutenção",
+      "keywords": [
+        "nome da sessão",
+        "numeração",
+        "AskUserQuestion",
+        "multi-choice",
+        "guard-bash",
+        "falso positivo",
+        "quadro de fechamento",
+        "próximo passo",
+        "experiência do usuário",
+        "custom"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high"
+    },
+    {
+      "kind": "plan",
       "name": "profiles",
       "path": "maintainers/plans/promoted/profiles.md",
       "status": "promoted",

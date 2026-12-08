@@ -1,0 +1,141 @@
+# Correções urgentes do produto e log detalhado de uso
+
+## Contexto
+
+- Origem: uso real de um workspace instalado entre 2026-12-07 e 2026-12-08, com várias sessões ao mesmo tempo (a
+  importação de um workspace anterior, a normalização de 18 repositórios, o import das POCs e tools e uma sessão que só
+  registrava os problemas). O relato completo ficou num arquivo local do dono, fora do repositório, com nomes de
+  empresa. Este plano traz só a lição geral.
+- Este é o primeiro de três planos ligados, na ordem de prioridade do dono:
+  1. este: os fixes urgentes e o log detalhado de uso, num request urgente e imediato;
+  2. `product-use-fixes`: os fixes de uso do dia a dia e, logo depois, a experiência do usuário igual à da manutenção;
+  3. `product-import-improvements`: importação e inclusão de projetos, por último, porque o fluxo já foi feito.
+- Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O instalador lê só tags `vX.Y.Z`, então um fix
+  só chega a um workspace instalado depois de uma publicação (`/caw-promote qa` e `main`). Vários problemas relatados
+  podem já estar corrigidos em `developer` sem ter sido publicados (veja `product-use-fixes`).
+- O dono também pediu um fix de performance. Ele não estava no relato. O log detalhado deste plano é a forma de medir
+  e mostrar onde o tempo vai.
+
+## Instruções
+
+### 1. Stop hook cobra push de clones de outra sessão
+
+- Hoje: `cmd_stop_check` (`workspace/scripts/aiwp-cmds.sh`, perto da linha 1985) percorre todos os clones de
+  `.work/clones/*/*/`. Ele bloqueia o fim de qualquer sessão enquanto um deles tem commit sem push.
+- Risco: uma sessão que obedece dá push no meio do trabalho de outra. A sessão que só registrava foi bloqueada duas vezes
+  por clones da normalização.
+- O que se quer:
+  - o hook cobra só a sessão que abriu o clone;
+  - um clone sem dono gera aviso, nunca bloqueio;
+  - quem retoma a work de outra sessão assume a posse;
+  - o `status` mostra o dono.
+- Pistas do relato:
+  - o hook já recebe o JSON do Claude Code, que traz o `session_id`;
+  - o `open` roda pelo Bash e não recebe esse JSON, então o id precisa chegar a ele (o SessionStart grava no
+    `CLAUDE_ENV_FILE`, ou um hook registra o dono quando vê o `open`).
+- Onde gravar o dono:
+  - um `index.json` em `.work/clones/`, com lock, porque várias sessões escrevem ao mesmo tempo;
+  - ou no próprio clone, como o `aiwp.branch` já é gravado (`aiwp.session`), sem disputa.
+
+### 2. `/merge` de `custom/` trava enquanto qualquer `/request` roda
+
+- Hoje: o `/request` grava o início e o fim de cada step (`index set --step`) no `requests/index.json` do checkout de
+  `custom/` e só faz o commit no checkpoint da onda. A fase 1 do gate de um clone de `custom/` recusa com o checkout
+  sujo. Com sessões em paralelo, o checkout fica sujo quase o tempo todo, e o merge de planos e requests trava.
+- Caso real: o `/merge` de um clone `docs/<slug>` foi recusado pela entrada de step de um request de outra sessão,
+  commitada só 12 minutos depois. Em seguida foi recusado de novo, por um arquivo no stage da mesma sessão.
+- Caminhos possíveis:
+  - um commit imediato e pequeno de cada evento de step, só da entrada do request, como o `start` e o `merged` já fazem
+    (conferido por `index shape`);
+  - ou o gate tolera sujeira só nas entradas de outros requests em `doing` e a fase 2 atualiza o checkout sem tocar nelas.
+- Critério do dono: com um `/request` rodando em outra sessão e o step dele em `doing`, o `/merge` de um clone de
+  `custom/` passa as fases 1 e 2 sem tocar no registro da outra sessão, e esse registro chega ao remote intacto.
+
+### 3. Log detalhado de uso, ligado por uma flag em `.work/`
+
+O objetivo é ter um relato completo do uso real: performance, tempos de execução, recusas, erros e o que a pessoa
+reclamou, sem precisar montar à mão um arquivo como o que originou estes planos.
+
+#### A flag
+
+- Uma flag em `.work/` liga e desliga o log, por exemplo um arquivo `.work/usage-log`. `.work/` é gravável e fica fora
+  do git. Desligada, o custo é zero: nenhum hook grava e nenhum subagente roda.
+- Um comando liga e desliga, com a pessoa vendo o estado (por exemplo `bash scripts/aiwp-cmds.sh usage-log on|off|status`,
+  ou uma opção do `/pilot`).
+- O log em si vai para `logs/`, que é onde o produto guarda logs (`rules` do produto: "logs to `logs/`"), por exemplo
+  `logs/usage/<yyyy-mm-dd>.jsonl`. A flag fica em `.work/`, como o dono pediu.
+
+#### Duas camadas de captura
+
+1. **Eventos, por script e hooks, sem modelo:**
+   - o início e o fim de cada sessão;
+   - cada skill chamada;
+   - cada chamada de ferramenta, com início, fim e duração (PreToolUse e PostToolUse);
+   - a duração de cada hook;
+   - as recusas do guard e as perguntas de permissão, com o motivo;
+   - o início e o fim de cada subagente, com modelo, effort e tokens.
+
+   São fatos baratos e exatos, gravados como JSON por linha.
+2. **Relato da operação, por um subagente sonnet de effort medium, ao fim de cada operação:**
+   - Operações: `/request` (cada step), `/merge`, `/promote`, `/bugfix`, `/new-request`, `/draft-prompt`,
+     `/import-workspace`, `/normalize-projects` e as demais skills que mudam estado.
+   - O subagente roda em segundo plano e lê os logs oficiais do Claude Code (o transcript da sessão), junto com os
+     eventos da camada 1. Ele grava uma entrada da operação:
+     - o tempo total e o tempo por fase;
+     - o tempo esperando a pessoa;
+     - as ferramentas mais lentas;
+     - as repetições e as recusas;
+     - os tokens por subagente;
+     - o que deu errado e uma linha de diagnóstico.
+   - Recomendação: os números saem de um script determinístico, e o subagente só interpreta e resume. Já existe base para
+     esse script: `workspace/scripts/performance/request-time.py` lê os transcripts e diz onde vai o tempo de um request,
+     e `measure.py` mede.
+
+#### `/bug-report`
+
+- A pessoa digita `/bug-report <o que aconteceu>` a qualquer momento.
+- A skill grava no log uma entrada com:
+  - data e sessão;
+  - a operação em andamento;
+  - o texto da pessoa.
+- Um subagente (sonnet, effort medium) junta o contexto:
+  - os últimos eventos;
+  - as últimas recusas e erros;
+  - o comando que falhou;
+  - a versão do workspace (`VERSION` e commit do core);
+  - o sistema operacional.
+- Saída: a entrada no log e um relato pronto para mandar ao produto, em Markdown, sem segredo e sem termos de empresa.
+  É exatamente o que o dono montou à mão em 2026-12-08.
+- Um comando junta os relatos de um período num documento só, ordenado por gravidade, pronto para virar plano
+  (`/draft-prompt`).
+
+#### Segurança e custo
+
+- O log nunca é commitado nem sai da máquina, a não ser pelo relato que a pessoa exporta.
+- Um transcript pode ter conteúdo sensível. A camada 1 grava só metadados (horários, nomes de ferramenta, códigos de
+  saída, tamanhos), nunca o conteúdo. O `/bug-report` pode citar trechos, sempre passando pelo scan de segredos e pelos
+  termos de empresa (`custom/core-terms.txt`) antes da exportação.
+- O custo de um subagente por operação só existe com a flag ligada. O log tem rotação ou limite de tamanho.
+- O fim de um subagente em segundo plano dispara o `UserPromptSubmit`, que é o mesmo efeito que o gatilho de rename da
+  sessão (haiku) usa hoje. O subagente do log, quando roda, pode servir de gatilho e poupar o outro.
+
+## Orientações finais
+
+1. Avalie esta proposta antes de agir.
+2. Pergunte em caso de dúvida.
+3. Pesquise as boas práticas na web só com termos genéricos: nunca um nome de empresa, cliente ou projeto, um caminho ou
+   uma URL interna numa busca.
+4. Não fique preso a este texto: evolua a ideia e proponha melhorias.
+5. Lacunas encontradas:
+   - Item 1: o dono do clone fica num `index.json` em `.work/clones/` (com lock) ou na configuração de cada clone?
+   - Item 2: commit imediato de cada evento de step, ou o gate tolera a sujeira de outros requests?
+   - Item 3: o fix de performance pedido é este log, ou existe uma lentidão específica a corrigir já?
+   - Item 3: o log fica em `logs/usage/` (regra do produto) com a flag em `.work/`, ou tudo em `.work/`?
+   - Item 3: o subagente roda em toda operação, ou só nas que passam de um tempo mínimo?
+   - Item 3: o Claude Code tem telemetria oficial (OpenTelemetry) que daria os tempos sem ler o transcript? Pesquisar
+     antes de escolher a fonte.
+   - Item 3: o `/bug-report` funciona com a flag desligada, só com o que houver?
+   - Item 3: a manutenção ganha o mesmo log, como camada sobre o do produto (como o `flow-probe` faz hoje)?
+   - Item 3: liga com o request `measure-quality-indicators` (em `to-do`), que mede indicadores de qualidade?
+   - Este request termina com uma publicação (`/caw-promote qa` e `main`), já que sem ela o fix não chega ao
+     workspace instalado?
