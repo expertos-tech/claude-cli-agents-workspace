@@ -114,6 +114,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `status-panel-layout` (`maintainers/requests/to-do/status-panel-layout.md`): a new layout for the
+  status views of `index status`, a header line and, per group, two Markdown tables with a traffic light, then the
+  next one to run, labels in the owner's language.
 - The plan `local-telemetry-collector` (`maintainers/plans/promoted/local-telemetry-collector.md`) and its request
   `local-telemetry-collector` (`maintainers/requests/to-do/local-telemetry-collector.md`): a new product tool,
   `telemetry-relay`, a local service with no Docker that fans out OTLP telemetry to several destinations, with a
