@@ -314,4 +314,10 @@ primeiro request por decisão dele:
   na fatia e o que mudou; o subagent não lê o ambiente. No produto e na manutenção. Decisão do dono.
 - D-19: o rodapé de toda skill que muda estado sai do registro de execução, como a manutenção já faz, montado por
   script, com o log de uso ligado ou não. Decisão do dono: "seguir o mesmo padrão" da manutenção.
+- D-20: disjuntor de investigação, no produto e na manutenção. Depois de duas rodadas sem resolver, contadas por falha
+  e não por execução, a sessão se pergunta "posso seguir sem isso?": sim, skip com motivo e aviso, "não verificado"
+  no fechamento, nunca para hard rule de segurança; não, mas há outras frentes, ataca-as e volta uma vez (a terceira
+  e última rodada); bloqueante, para e pergunta à pessoa com cenário, impacto e sugestões, e ela pode ignorar, aumentar
+  o effort (com limite de tempo) ou dizer como seguir. Decisão do dono. Assumida: o disjuntor substitui a subida
+  automática da "Effort ladder" do produto.
 - Request: `product-urgent-fixes`.

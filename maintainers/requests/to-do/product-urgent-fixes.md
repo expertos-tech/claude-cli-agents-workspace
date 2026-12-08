@@ -117,6 +117,22 @@ of running a whole test matrix at every step of an investigation, and answer eve
   the runs per test level with the duration of each and the total, the attempts of each failing test until it passed,
   the failures by class, and the subagents with their model and effort. It is shown whether the usage log is on or
   off.
+- BR-20: An investigation has a circuit breaker. A round is one hypothesis, one change or probe, and one run of the
+  test, counted per failure (the same test with the same error signature), never per run: the same violation in 36
+  projects is one failure. After two rounds without a fix, the session asks itself "can I go on without it?":
+  - yes, it blocks nothing: the failure is isolated by a skip with its reason written in the project, and goes to the
+    warnings board with its evidence and the time spent; the closing shows it as "not verified", never as passed. Never
+    for a hard rule of security;
+  - no, but other fronts do not depend on it: the session works on them and comes back once, for a third and last
+    round; that round failing makes it blocking;
+  - blocking (everything depends on it, or no front is left): the execution stops and the person is asked, in the
+    decision format, with the scenario (what fails, where, the evidence, the rounds and the time spent), the impact
+    (what is not delivered or not verified, and the risk of going on without it) and the suggestions (the hypotheses
+    left and what each would cost). The person can ignore it (a documented skip and a warning, and the work goes on),
+    raise the effort (an investigation by a subagent at a higher effort, with a time limit), or say how to go on.
+
+  This takes the place of the automatic raise of the effort ladder (`rules/models.md` "Effort ladder"): a higher
+  effort is the person's choice at the breaker. It holds in the product and, through its layers, in the maintenance.
 
 ## 4. Acceptance criteria
 
@@ -173,6 +189,13 @@ of running a whole test matrix at every step of an investigation, and answer eve
   step ends, then its footer shows the runs per level with each duration and the total, two attempts for that test,
   the failures by class and the subagents with model and effort, built from the execution record, with the usage log
   off.
+- AC-21: Given the product's rules and the effort ladder, when they are read, then they state the circuit breaker of
+  BR-20, the round counted per failure and not per run, and the raise of effort as the person's choice; given the
+  execution record of a work, then each round of a failing test is recorded, so a third round with no question to the
+  person shows in the footer.
+- AC-22: Given a failure that blocks every front after its rounds, when the session stops, then its question carries
+  the scenario, the impact and the suggestions with the three choices of BR-20; given a failure skipped as not
+  blocking, then the closing names it "not verified" and the warnings board holds it with its evidence and time.
 
 ## 5. Non-functional requirements (optional)
 
@@ -248,10 +271,10 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 Why: a read-only script and a board in the skills, with the maintenance's probe as its layer. Covers: BR-13, AC-13.
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`.
 
-### step9: the test levels, the environment limits, the subagent brief, and an answer to every mid-work message
+### step9: test levels, environment limits, subagent brief, circuit breaker, mid-work answers
 
-Why: rules and skills only, measured by the log and the footer. Covers: BR-15, BR-16, BR-17, BR-18, AC-15, AC-17,
-AC-18, AC-19.
+Why: rules and skills only, measured by the log and the footer. Covers: BR-15, BR-16, BR-17, BR-18, BR-20, AC-15,
+AC-17, AC-18, AC-19, AC-21, AC-22.
 Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` changes.
 
 ## Assumed decisions
@@ -279,7 +302,10 @@ Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` change
 - Open: the version format of an installation from a branch. Decided: BR-8. Reason: exact, with no new state.
 - Open: what the footer reads. Decided: the execution record of the work, the one the maintenance already uses, built
   by a script. Reason: the owner asked for the maintenance's pattern; no agent has to report a number.
-- Open: the acceptance criteria. Decided: AC-1 to AC-20, derived from the BRs. Reason: the plan brings the rules.
+- Open: how the circuit breaker meets the effort ladder. Decided: the breaker replaces the ladder's automatic raise
+  to `high`; a higher effort, `xhigh` included, is the person's choice at the breaker, with a time limit. Reason: two
+  rules for the same failure would contradict each other.
+- Open: the acceptance criteria. Decided: AC-1 to AC-22, derived from the BRs. Reason: the plan brings the rules.
 
 ## At the end
 
