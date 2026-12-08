@@ -63,7 +63,8 @@ fix     The fix of the conflicts (aiwp network --fix, or aiwp network --fix --ye
         changes. When the pools need the administrator password inside
         a Claude Code session or with no terminal, nothing runs at all: message D, exit 3. Then the check runs again;
         exit 0 only when it passes. Run again, it changes nothing more.
-guard   The check before a publication to Docker (aiwp-cmds.sh up, deploy and rollback, run-tools.sh up, sonar.sh up):
+guard   The check before a publication to Docker (aiwp-cmds.sh up, deploy and rollback, run-tools.sh up, my-docker.sh up,
+        sonar.sh up):
         no engine answers or nothing collides: exit 0, nothing printed. A conflict: box C of --point (as --box C),
         exit 3. The check does not finish within --limit (default 30 s): one blocked: line, exit 3, so nothing is
         published blind. --project <name>: the check after a publication; only a colliding network of that compose
@@ -1062,8 +1063,8 @@ def session_context(state, lang, box):
             f'person says it ended. Otherwise show what it printed. Then run `{script} check` and say the result.',
             "Answer 2 (go on): show message B below exactly, then go on with the person's request.",
             f'While `{script} check` exits 1, publish nothing to Docker and create no Docker network: no docker '
-            'network create, docker compose up/create/run, docker stack deploy, aiwp-cmds.sh up or deploy, run-tools '
-            "or sonar; the workspace's own validation containers (validate.sh, the gate) are not publications.",
+            'network create, docker compose up/create/run, docker stack deploy, aiwp-cmds.sh up or deploy, run-tools, '
+            "my-docker or sonar; the workspace's own validation containers (validate.sh, the gate) are not publications.",
             'Message B:',
             words['message_b'],
             'Message D:',

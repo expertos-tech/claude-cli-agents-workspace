@@ -297,6 +297,17 @@ class BindRuleTests(MyDockerTestCase):
         self.store_stack(f'{folder}/data', './data')
         self.assertIn('mounts ./data at /var/lib/data, outside', self.refusals()[0])
 
+    def test_written_and_resolved_mounts_pair_by_target_whatever_their_order(self):
+        folder = self.folder('acme-store')
+        os.makedirs(os.path.join(folder, 'data'))
+        inside, inside_written = bind(f'{folder}/data', '/b', create=False, written='./data')
+        absolute, absolute_written = bind('/srv/acme', '/a', written='/srv/acme')
+        resolved = {'store': {'image': 'acme/store:16', 'volumes': [inside, absolute]}}
+        raw = {'store': {'image': 'acme/store:16', 'volumes': [absolute_written, inside_written]}}
+        self.fake.add('acme-store', resolved, '', raw)
+        self.assertEqual(len(self.refusals()), 1)
+        self.assertIn('service store mounts /srv/acme at /a, an absolute path', self.refusals()[0])
+
     def test_without_the_written_config_only_the_resolved_path_counts(self):
         self.store_stack('/srv/acme/data', '/srv/acme/data')
         self.fake.fail[r'--no-path-resolution'] = (1, 'unknown flag')
@@ -310,6 +321,29 @@ class BindRuleTests(MyDockerTestCase):
         self.assertTrue(self.fake.called(r'-p my-docker-acme-cache .*up -d --build --wait --wait-timeout 300$'))
         self.assertFalse(self.fake.called(r'-p my-docker-acme-store .* up '))
         self.assertIn('| acme-cache |', out)
+
+
+class NameTests(MyDockerTestCase):
+    """The top name: of a stack's compose file is its project, my-docker-<stack>; another name refuses it."""
+
+    def test_another_name_refuses_the_stack(self):
+        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        Path(folder, 'compose.yaml').write_text('name: acme-store\nservices: {}\n', encoding='utf-8')
+        missing = self.stacks_by_id()['acme-store']['missing']
+        self.assertEqual(len(missing), 1)
+        self.assertIn('name: acme-store in compose.yaml, expected name: my-docker-acme-store', missing[0])
+        result, out, _ = self.quiet(md.cmd_up, self.root, ['acme-store', 'acme-cache'])
+        self.assertEqual(result, 1)
+        self.assertIn('refused: acme-store: name: acme-store', out)
+        started = [call for call in self.fake.joined() if ' up -d ' in call]
+        self.assertEqual(len(started), 1)
+        self.assertIn('-p my-docker-acme-cache ', started[0])
+
+    def test_the_right_name_or_none_is_accepted(self):
+        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
+        Path(folder, 'compose.yaml').write_text('services: {}\n', encoding='utf-8')
+        self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
 
 
 class ConfigurationTests(MyDockerTestCase):

@@ -48,7 +48,6 @@ MACHINE_TOOLS = [
 ]
 OVERRIDE_FILE = 'tmp/run-tools/custom-dir.compose.yaml'
 INCLUDE_LINE = re.compile(r"""^\s*-\s*(?:path:\s*)?["']?([a-z0-9][a-z0-9-]*)/compose\.ya?ml["']?\s*$""")
-NAME_LINE = re.compile(r"""^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$""")
 
 
 def group_layout(root):
@@ -61,7 +60,7 @@ def group_layout(root):
         raise Refused(f'cannot read {GROUP_FILE}: {error.strerror}') from error
     name, ids = '', []
     for line in lines:
-        found = NAME_LINE.match(line)
+        found = DS.NAME_LINE.match(line)
         if found and not name:
             name = found.group(1)
         found = INCLUDE_LINE.match(line)

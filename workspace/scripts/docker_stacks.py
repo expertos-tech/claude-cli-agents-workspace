@@ -22,6 +22,8 @@ KEEP_ROLLBACK_TAGS = 3
 CUSTOM_DIR_VAR = 'AIWP_CUSTOM_DIR'
 NETWORK_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docker-network.py')
 BLOCKED = 3
+# The top name: line of a compose file, its project name.
+NAME_LINE = re.compile(r"""^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$""")
 
 
 class Refused(Exception):

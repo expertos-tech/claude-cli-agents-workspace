@@ -75,15 +75,17 @@ def bind_refusals(root, folder, config, raw):
     """Returns the reason of each bind mount of a stack that breaks its rule: one written as an absolute path, or one
     whose source, resolved (.., ~, ${VAR}, a link), falls outside the stack's folder. raw is the config printed with
     --no-path-resolution --no-interpolate, the paths as written (None: only the resolved check runs); its mounts are
-    matched to the resolved ones by position."""
+    matched to the resolved ones by their target, unique within a service, so an order compose may change never
+    pairs a mount with another one's source."""
     refusals = []
     for name, service in (config.get('services') or {}).items():
         written_mounts = (((raw or {}).get('services') or {}).get(name) or {}).get('volumes') or []
-        for index, mount in enumerate(service.get('volumes') or []):
+        written_by_target = {m.get('target'): m.get('source', '') for m in written_mounts if isinstance(m, dict)}
+        for mount in service.get('volumes') or []:
             if mount.get('type') != 'bind':
                 continue
             source = os.path.join(folder, mount.get('source', ''))
-            written = written_mounts[index].get('source', '') if index < len(written_mounts) else ''
+            written = written_by_target.get(mount.get('target'), '')
             if written.startswith('/'):
                 why = 'an absolute path'
             elif not inside(source, folder):
@@ -96,6 +98,26 @@ def bind_refusals(root, folder, config, raw):
                 f'(README of {shown(root, stacks_dir(root))})'
             )
     return refusals
+
+
+def name_refusal(path, project):
+    """Returns why the top name: line of a stack's compose file breaks its rule (a name other than its project,
+    my-docker-<stack>), or None: the name matches, or there is none (the -p of every command gives the project)."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except OSError:
+        return None
+    for line in lines:
+        found = DS.NAME_LINE.match(line)
+        if found:
+            if found.group(1) == project:
+                return None
+            return (
+                f'name: {found.group(1)} in {COMPOSE_FILE}, expected name: {project}, so the stack is the same '
+                'compose project however it starts'
+            )
+    return None
 
 
 def read_stack(root, stack_id):
@@ -124,6 +146,9 @@ def read_stack(root, stack_id):
         stack['missing'].append(f'compose error: {error}')
         return stack
     DS.describe(stack, config, blocks)
+    wrong_name = name_refusal(os.path.join(folder, COMPOSE_FILE), project)
+    if wrong_name:
+        stack['missing'].append(wrong_name)
     for name, service in (config.get('services') or {}).items():
         stack['services'].append(DS.service_model(name, service, project))
     code, out, _ = DS.run([*base, '--format', 'json', '--no-path-resolution', '--no-interpolate'], root)
