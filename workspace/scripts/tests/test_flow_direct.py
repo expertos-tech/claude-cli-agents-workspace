@@ -292,5 +292,205 @@ class TestRealGit(unittest.TestCase):
         self.assertIn('## [Unreleased]\n\n## [1.0.1] - 2026-12-08\n\n### Changed\n\n- feat: team notes\n', out)
 
 
+# ----- the targets, the plan and the changelog with no git: fake readers in place of the module's git -----
+
+
+class RepoReader(FakeReader):
+    """A FakeReader that also answers the reads DirectPlan and cmd_changelog make at their start: the remote, the
+    tags."""
+
+    def __init__(self, remote=True, tag_names=('v1.0.0',), **reader):
+        """remote: whether git remote get-url origin passes; tag_names: what tags() returns."""
+        super().__init__(**reader)
+        self.has_origin, self.tag_names = remote, list(tag_names)
+
+    def run(self, *args):
+        """git remote get-url <remote>: 0 with a remote, 2 without."""
+        return (0, 'https://example.com/acme/custom.git\n') if self.has_origin else (2, '')
+
+    def tags(self):
+        """The tag names given."""
+        return self.tag_names
+
+
+class FakeGit:
+    """gf.Git in is_repo_root: rev-parse --show-toplevel prints the folder itself, or fails for a folder broken."""
+
+    def __init__(self, repo):
+        """Keeps the folder."""
+        self.repo = repo
+
+    def run(self, *args):
+        """The folder as its own top level; exit 128 for a folder named broken."""
+        if os.path.basename(self.repo) == 'broken':
+            return 128, ''
+        return 0, self.repo + '\n'
+
+
+class NoGitBase(unittest.TestCase):
+    """product-urgent-fixes BR-3: a workspace on disk whose repositories are folders with a .git, read by fakes."""
+
+    def setUp(self):
+        """custom/ and the POC cache-test with a .git; tools: log-viewer (no .git), broken (rev-parse fails), a link;
+        projects/billing-api with a .git."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+        for rel in ('custom', 'custom/pocs/cache-test', 'custom/tools/broken', 'projects/billing-api'):
+            (self.root / rel / '.git').mkdir(parents=True)
+        (self.root / 'custom/tools/log-viewer').mkdir(parents=True)
+        os.symlink(self.root / 'custom/pocs/cache-test', self.root / 'custom/tools/link')
+        patcher = mock.patch.object(fdr.gf, 'Git', FakeGit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.readers = {}
+
+    def use_readers(self, blob=LOG, **readers):
+        """Each repository path gets its RepoReader (default: developer D one commit ahead of main M, on origin); the
+        CHANGELOG.md of every commit is blob."""
+        self.readers = readers
+
+        def make(repo):
+            """The reader of a repository folder."""
+            rel = os.path.relpath(repo, self.root)
+            return self.readers.get(rel) or promotable()
+
+        for name, value in (('ProjectReader', make), ('read_blob', lambda repo, rev, path: blob)):
+            patcher = mock.patch.object(fdr.fp if name == 'ProjectReader' else fdr.fpr, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+
+def promotable(**extra):
+    """A RepoReader of a repository whose developer (D) is one commit ahead of main (M), both on origin."""
+    refs = {
+        'refs/remotes/origin/developer': 'D',
+        'refs/heads/developer': 'D',
+        'refs/remotes/origin/main': 'M',
+        'refs/tags/v1.0.0': 'M',
+    }
+    refs.update(extra.pop('refs', {}))
+    return RepoReader(refs=refs, ancestors=[('M', 'D')], counts={('D', 'M'): 1}, **extra)
+
+
+class TestTargetsNoGit(NoGitBase):
+    """product-urgent-fixes BR-3: the targets, every repository of the kind or the names given."""
+
+    def test_every_repository_of_the_kind(self):
+        """custom/ and the POC; a folder with no .git, a rev-parse that fails and a link are left out."""
+        self.assertEqual(fdr.targets(str(self.root), []), ['custom', 'custom/pocs/cache-test'])
+        code, out, _ = run('targets', '--root', str(self.root))
+        self.assertEqual((code, out.split()), (0, ['custom', 'custom/pocs/cache-test']))
+
+    def test_no_repository_at_all(self):
+        """An empty workspace: nothing printed, exit 0; the readable plan of --all says so."""
+        empty = self.root / 'projects'
+        self.assertEqual(run('targets', '--root', str(empty)), (0, '', ''))
+        self.use_readers()
+        code, out, _ = run('plan', '--root', str(empty), '--all')
+        self.assertEqual(code, 0)
+        self.assertIn('no repository of custom/', out)
+
+    def test_names_given(self):
+        """Each once, a trailing / and ./ left out; a project: usage; missing or not its own repository: refused."""
+        names = ['custom/', './custom', 'custom/pocs/cache-test']
+        self.assertEqual(fdr.targets(str(self.root), names), ['custom', 'custom/pocs/cache-test'])
+        code, _, err = run('targets', '--root', str(self.root), 'projects/billing-api')
+        self.assertEqual(code, fdr.EXIT_USAGE)
+        self.assertIn('is not a repository of custom/', err)
+        code, _, err = run('targets', '--root', str(self.root), 'custom/tools/nope')
+        self.assertEqual((code, err.strip()), (fdr.EXIT_REFUSED, 'refused: not found: custom/tools/nope'))
+        for name in ('custom/tools/log-viewer', 'custom/tools/broken'):
+            with self.subTest(name=name):
+                code, _, err = run('targets', '--root', str(self.root), name)
+                self.assertEqual(code, fdr.EXIT_REFUSED)
+                self.assertIn('not a repository of its own yet: bash scripts/custom-repos.sh apply', err)
+
+
+class TestPlanNoGit(NoGitBase):
+    """product-urgent-fixes BR-3: the plan read from fake repositories, its output and its exit codes."""
+
+    def test_promote_readable_and_tsv(self):
+        """A target to promote: the readable line and its difference; TSV in column order; exit 0."""
+        self.use_readers()
+        code, out, _ = run('plan', '--root', str(self.root), '--date', DATE, 'custom')
+        self.assertEqual(code, 0, out)
+        self.assertIn('custom: promote v1.1.0 from developer at D: 1 commit(s); minor', out)
+        self.assertIn('  difference to main: M..D', out)
+        code, out, err = run('plan', '--root', str(self.root), '--date', DATE, '--tsv', 'custom')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(out.split('\t')[:6], ['custom', 'promote', 'v1.1.0', '1.1.0', 'D', 'M'])
+
+    def test_stop_with_tsv_names_it_on_stderr(self):
+        """A target that stops: exit 1, each stop named on stderr with --tsv, the readable STOP line without."""
+        self.use_readers(**{'custom/pocs/cache-test': promotable(refs={'refs/remotes/origin/main': None})})
+        argv = ('plan', '--root', str(self.root), '--date', DATE)
+        code, out, err = run(*argv, '--tsv', 'custom', 'custom/pocs/cache-test')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertEqual(err.strip(), 'stop: custom/pocs/cache-test: no main: tell the human')
+        self.assertEqual(len(out.splitlines()), 2)
+        code, out, _ = run(*argv, 'custom/pocs/cache-test')
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('custom/pocs/cache-test: STOP: no main: tell the human', out)
+
+    def test_listing_and_local_branches(self):
+        """--all: no developer is left out (skip); with no remote the local branches are read."""
+        local = RepoReader(remote=False, refs={'refs/heads/developer': 'D', 'refs/heads/main': 'M'},
+                           ancestors=[('M', 'D')], counts={('D', 'M'): 2}, head='feature')  # fmt: skip
+        self.use_readers(**{'custom': local, 'custom/pocs/cache-test': RepoReader(refs={'refs/heads/main': 'M'})})
+        code, out, err = run('plan', '--root', str(self.root), '--date', DATE, '--all')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('custom: promote v1.1.0 from developer at D: 2 commit(s)', out)
+        self.assertIn('custom/pocs/cache-test: left out (no developer', out)
+        result = fdr.plan(str(self.root), ['custom/pocs/cache-test'], date=DATE)
+        self.assertEqual(result['rows'][0]['action'], 'stop')
+        self.assertEqual(len(result['stop']), 1)
+
+    def test_major_and_default_date(self):
+        """--major of a target: a major; of another target: usage; no --date: today."""
+        self.use_readers()
+        row = fdr.plan(str(self.root), ['custom'], majors=['custom/'])['rows'][0]
+        self.assertEqual((row['action'], row['label']), ('promote', '2.0.0'))
+        code, _, err = run('plan', '--root', str(self.root), '--major', 'custom/pocs/cache-test', 'custom')
+        self.assertEqual(code, fdr.EXIT_USAGE)
+        self.assertIn('--major names a target of this promotion, not custom/pocs/cache-test', err)
+
+    def test_has_remote(self):
+        """A remote named and present; absent; none named."""
+        self.assertTrue(fdr.has_remote(RepoReader(), 'origin'))
+        self.assertFalse(fdr.has_remote(RepoReader(remote=False), 'origin'))
+        self.assertFalse(fdr.has_remote(RepoReader(), ''))
+
+
+class TestChangelogNoGit(NoGitBase):
+    """product-urgent-fixes BR-3: the CHANGELOG.md of a version commit, from fake reads."""
+
+    def test_entries_kept(self):
+        """Unreleased with entries: released as the version given."""
+        self.use_readers(**{'custom': promotable()})
+        code, out, err = run('changelog', '--repo', str(self.root / 'custom'), '--rev', 'D', '--version', '1.1.0',
+                             '--date', DATE)  # fmt: skip
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('## [Unreleased]\n\n## [1.1.0] - 2026-12-08\n\n### Added\n\n- Team notes.\n', out)
+
+    def test_no_changelog_and_no_main(self):
+        """No CHANGELOG.md on the commit and no main: a new one, filled from every subject of the commit."""
+        self.use_readers(blob=None, **{'custom': RepoReader(remote=False, commits={'D': ('feat: cache hit', 1, [])})})
+        code, out, _ = run('changelog', '--repo', str(self.root / 'custom'), '--rev', 'D', '--version', '0.0.1',
+                           '--date', DATE)  # fmt: skip
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith('# Changelog\n\n## [Unreleased]\n\n## [0.0.1] - 2026-12-08\n'), out)
+        self.assertIn('### Changed\n\n- feat: cache hit\n', out)
+
+    def test_nothing_to_release_is_refused(self):
+        """An empty Unreleased and only transition commits: refused, exit 1."""
+        reader = promotable(commits={'M..D': ('chore(requests): start x', 1, [])})
+        self.use_readers(blob=EMPTY, **{'custom': reader})
+        code, _, err = run('changelog', '--repo', str(self.root / 'custom'), '--rev', 'D', '--version', '1.0.1',
+                           '--date', DATE)  # fmt: skip
+        self.assertEqual(code, fdr.EXIT_REFUSED)
+        self.assertIn('refused: nothing to release', err)
+
+
 if __name__ == '__main__':
     unittest.main()
