@@ -291,6 +291,18 @@ Two hard rules protect the machine: Claude publishes nothing to Docker and creat
 - **`scripts/heavy-run.sh`.** Before a task heavy on CPU or GPU (graphics, 3D rendering), it reads the temperature: at 88 °C or more, it waits for 85 °C. Tests, builds and containers run directly, with no queue.
 - **A shared resource** (a port, a Compose project in use): two clones of the same project compete for the same ports. Start the stack of one at a time, and tell the session what is already running.
 
+## The usage log
+
+A detailed log of what the sessions do, off by default, to see where an operation spends its time and to report a
+problem. `python3 -I -B scripts/usage-log.py on` turns it on, `off` turns it off, `status` shows the state, the folder
+and the days kept. On, the hooks write, with no model involved, one JSON line per event in
+`logs/usage/<yyyy-mm-dd>.jsonl`, readable only by you and kept 30 days: the start and end of each session with the
+version of the installation, each skill or command called, each tool call with its duration, the hooks with theirs,
+each refusal or question of a guard, each permission question, each subagent with its model, effort and tokens, and
+each of your messages with whether it got an answer, a message sent while the session works included. Only metadata:
+never the text of a prompt, a command, the input or output of a tool, or a file. Off, nothing is written and nothing
+runs for it. It never leaves the machine.
+
 ## Validating
 
 | What | Command |
@@ -343,3 +355,4 @@ The checks live in `docker/compose.yaml`, with a fixed version and digest. A che
 | Company: cloud, visual identity, projects and ports | `custom/` (`custom/README.md`) |
 | Work clones, worktrees and drafts: what exists nowhere else | `.work/` (outside git; the clones in `.work/clones/<work>/`, `aiwp-cmds.sh status`) |
 | Temporary files, deletable at any time | `tmp/` |
+| The usage log, when on (`scripts/usage-log.py status`) | `logs/usage/` |

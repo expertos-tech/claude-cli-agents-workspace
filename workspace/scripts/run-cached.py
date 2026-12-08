@@ -13,6 +13,10 @@ read as bytecode (cut short, or bad data behind a valid header, which Python its
 the source is compiled instead. With no .work/ folder at <root> (not a workspace, or a test's folder), no cache is used
 and nothing is created there. The folder is protected like the merge orders: the guards and the deny rules keep a
 session from writing it, so only the hooks fill it.
+With the usage log on (.work/usage-log/on of <root>, scripts/usage-log.py) and a pipe or a socket on stdin, as a hook
+has, the run is timed, and its script, first word, duration and exit code are appended to the log after it ends (a
+failure of the log is dropped); usage-log.py itself and a run with stdin from a file, /dev/null or a terminal (the
+check of facade/git) are not timed.
 
 Usage: python3 -I -B scripts/run-cached.py <root> <script> [<arguments>...]
        python3 -I -B scripts/run-cached.py --help
@@ -25,10 +29,15 @@ Example: echo '{"tool_input": {"command": "ls"}, "cwd": "."}' \\
 
 import builtins
 import importlib.machinery
+import importlib.util
 import os
+import stat
 import sys
+import time
 
 CACHE = os.path.join('.work', 'cache', 'python')
+USAGE_FLAG = os.path.join('.work', 'usage-log', 'on')
+USAGE_SCRIPT = 'usage-log.py'
 EXIT_USAGE = 2
 
 
@@ -89,6 +98,56 @@ def run(script, arguments):
     return 0
 
 
+def hook_timer(root, script):
+    """Returns the start time of a run to time: the usage log of <root> is on and stdin is a pipe or a socket (a hook);
+    else None. usage-log.py, which writes the log, is never timed."""
+    if os.path.basename(script) == USAGE_SCRIPT:
+        return None
+    try:
+        if not os.path.isfile(os.path.join(root, USAGE_FLAG)):
+            return None
+        mode = os.fstat(0).st_mode
+    except (OSError, ValueError):
+        return None
+    return time.monotonic() if stat.S_ISFIFO(mode) or stat.S_ISSOCK(mode) else None
+
+
+def exit_code(value):
+    """Returns the exit code a SystemExit with this value gives."""
+    if value is None:
+        return 0
+    return value if isinstance(value, int) else 1
+
+
+def note_hook(root, script, arguments, started, code):
+    """Appends the run's duration to the usage log through usage-log.py next to this runner; never raises."""
+    try:
+        spec = importlib.util.spec_from_file_location(
+            'usage_log', os.path.join(os.path.dirname(os.path.abspath(__file__)), USAGE_SCRIPT)
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.note_hook(root, script, arguments, (time.monotonic() - started) * 1000, code)
+    except Exception:  # noqa: BLE001, S110 - the log never changes what a hook does
+        pass
+
+
+def timed(root, script, arguments):
+    """Runs the script as run() does and, when hook_timer() says so, records its duration in the usage log."""
+    started = hook_timer(root, script)
+    if started is None:
+        return run(script, arguments)
+    code = 1
+    try:
+        code = run(script, arguments)
+        return code
+    except SystemExit as stop:
+        code = exit_code(stop.code)
+        raise
+    finally:
+        note_hook(root, script, arguments, started, code)
+
+
 def main(argv=None):
     """Entry point; returns the exit code of a script that returns, or of a usage error."""
     argv = sys.argv[1:] if argv is None else argv
@@ -99,7 +158,7 @@ def main(argv=None):
         print('error: run-cached.py needs the workspace root and the script to run (--help)', file=sys.stderr)
         return EXIT_USAGE
     use_cache(argv[0])
-    return run(argv[1], argv[2:])
+    return timed(argv[0], argv[1], argv[2:])
 
 
 if __name__ == '__main__':

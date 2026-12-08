@@ -16,6 +16,7 @@ PreToolUse hook (matcher: Write|Edit|NotebookEdit). Reads the hook JSON on stdin
         (scripts/run-cached.py), written only by the hooks themselves.
   ask   input it cannot read, no python3, or any internal error: never a silent pass.
   anything else -> silent (the normal permission flow decides).
+With the usage log on (scripts/usage-log.py), each deny or ask is recorded there: the guard and the decision only.
 Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder; the check runs through
 scripts/run-cached.py, its bytecode in .work/cache/python/ of that root.
 What a file holds is not judged: the guard of the Bash tool (scripts/guard-bash.sh), the git facade
@@ -27,9 +28,26 @@ Example:
 USAGE
 }
 
+# Records a deny, an ask or a block of this guard in the usage log when its flag is on (scripts/usage-log.py,
+# product-urgent-fixes BR-10): the guard and the decision only, never what it judged; a failure of the log changes
+# nothing. $1: the decision JSON printed, or the decision itself.
+usage_note() {
+  local decision="$1"
+  case "$1" in
+    *'"permissionDecision": "deny"'* | *'"permissionDecision":"deny"'*) decision=deny ;;
+    *'"permissionDecision": "ask"'* | *'"permissionDecision":"ask"'*) decision=ask ;;
+    deny | ask | block) ;;
+    *) return 0 ;;
+  esac
+  [ -f "$root/.work/usage-log/on" ] || return 0
+  python3 -I -B "$here/run-cached.py" "$root" "$here/usage-log.py" guard "$root" guard-write "$decision" \
+    </dev/null >/dev/null 2>&1 || true
+}
+
 # Prints the decision that hands the edit to the human, with the cause.
 ask() {
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-write could not evaluate the edit (%s). Confirm only if it writes nothing inside a .git folder."}}\n' "$1"
+  usage_note ask
 }
 
 case "${1:-}" in
@@ -58,3 +76,4 @@ if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "$here/guard_flow.py"
   exit 0
 fi
 [ -z "$result" ] || printf '%s\n' "$result"
+usage_note "$result"

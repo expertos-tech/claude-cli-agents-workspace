@@ -528,8 +528,8 @@ suite_inputs() {
   case "$1" in
     tests/test-projects-layout.sh) echo "tests/test-projects-layout.sh init-repo.sh custom-repos.sh history.sh lib/projects.sh ../VERSION" ;;
     tests/check-workspace/test-check-workspace.sh) echo "check-workspace.sh check-ledger.sh validate.sh lib/env.sh tests/check-workspace" ;;
-    tests/guard-subagent-model/test-guard-subagent-model.sh) echo "guard-subagent-model.sh guard-subagent-model.py tests/guard-subagent-model ../rules/agents/settings.json" ;;
-    tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json guard_flow.py guard-write.sh facade tests/test_guard_flow.py git-flow.py git-flow.json" ;;
+    tests/guard-subagent-model/test-guard-subagent-model.sh) echo "guard-subagent-model.sh guard-subagent-model.py tests/guard-subagent-model ../rules/agents/settings.json usage-log.py run-cached.py" ;;
+    tests/guard-bash/test-guard-bash.sh) echo "guard-bash.sh guard-bash.py usage-log.py run-cached.py aiwp.sh docker-network.py tests/docker-network/fake-docker.py tests/guard-bash tests/test_guard_bash.py ../rules/agents/settings.json guard_flow.py guard-write.sh facade tests/test_guard_flow.py git-flow.py git-flow.json" ;;
     tests/setup-claude/test-setup-claude.sh) echo "setup-claude.sh rules-config.py tests/setup-claude ../rules/manifest.json facade lib/index-driver.sh" ;;
     tests/heavy-run/test-heavy-run.sh) echo "heavy-run.sh tests/heavy-run" ;;
     tests/aiwp-cmds/test-aiwp-cmds.sh) echo "aiwp-cmds.sh index.py index.schema.json git-flow.py git-flow.json agent-copy.py docker-network.py lib/projects.sh lib/flow-order.sh tests/aiwp-cmds tests/test_agent_copy.py tests/docker-network/fake-docker.py lib/index-driver.sh" ;;

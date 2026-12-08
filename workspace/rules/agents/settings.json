@@ -29,6 +29,7 @@
     "deny": [
       "Edit(/.history/merge-orders/**)",
       "Edit(/.work/cache/**)",
+      "Edit(/logs/usage/**)",
       "Read(/custom/env/**)",
       "Edit(/custom/env/**)",
       "Read(**/.env)",
@@ -96,6 +97,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "SessionStart": [
@@ -152,6 +163,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "startup|resume|clear|compact|fork",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "Stop": [
@@ -161,6 +182,15 @@
             "type": "command",
             "command": "bash \"$CLAUDE_PROJECT_DIR/scripts/aiwp-cmds.sh\" _stop-check",
             "timeout": 60
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
           }
         ]
       }
@@ -176,6 +206,71 @@
           {
             "type": "command",
             "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/ask-question-format.py\" remind",
+            "timeout": 10
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Notification": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreCompact": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -f \"$CLAUDE_PROJECT_DIR/.work/usage-log/on\" ] || { cat >/dev/null; exit 0; }; python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/usage-log.py\" hook \"$CLAUDE_PROJECT_DIR\"",
             "timeout": 10
           }
         ]
