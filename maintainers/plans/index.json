@@ -920,6 +920,36 @@
       ],
       "criticality": "high",
       "request": "work-folder"
+    },
+    {
+      "kind": "plan",
+      "name": "workflow-orchestration",
+      "path": "maintainers/plans/planning/workflow-orchestration.md",
+      "status": "planning",
+      "summary": "Orquestração por Workflow: produto primeiro, maintainer só importando o que tem no produto",
+      "keywords": [
+        "workflow",
+        "orquestração",
+        "subagents",
+        "revisão do merge",
+        "pipeline",
+        "produto primeiro",
+        "sem cópia",
+        "camada",
+        "agentes em paralelo"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T21:08:03Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high"
     }
   ]
 }
