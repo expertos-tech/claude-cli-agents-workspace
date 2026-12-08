@@ -23,7 +23,9 @@ Commands:
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
         it), and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone
-        named by the last folder, as before 0.2.0, too). Every clone, new or reused, gets the merge driver of the
+        named by the last folder, as before 0.2.0, too). Inside a Claude Code session (CLAUDE_CODE_SESSION_ID), the
+        session becomes the clone's owner (aiwp.session), new or reused: a session that resumes another one's work
+        takes it over. Every clone, new or reused, gets the merge driver of the
         index in its own git config (merge.aiwp-index.driver: python3 -I -B scripts/index.py --help, "The merge
         driver"; unused where no .gitattributes names it). For a repo of projects/ it also prints its state
         (scripts/aiwp-project-state.sh): with no marker or out of date, an attention: line asks for authorization to
@@ -79,7 +81,9 @@ Commands:
   status [<work>]
         Per work that records a request: ".work/clones/<work>  request=custom/requests/doing/<name>" (with "(missing)"
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,
-        files changed not committed; then one "copy:" line per Docker group of the clone (its agent_ group, by the
+        files changed not committed, and owner=<session id> (the Claude Code session whose open made the clone or
+        opened it again, the one the Stop hook asks for its push; none: opened from a terminal or before the owner was
+        recorded); then one "copy:" line per Docker group of the clone (its agent_ group, by the
         compose folder label or its override file): state, host ports and networks=<service>:edge|internal. Docker
         not reachable: one line "Docker: not reachable", same exit code. Then, when the clone has a playground (below),
         "playground: <work>/<clone> running|partial|stopped ports=<service>:<port>,...". Without <work>, last: the
@@ -279,7 +283,8 @@ Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
 down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a POC
 or tool of its own, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
-of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
+of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
+with no owner only warns, one of another session is skipped), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge).
 
@@ -1012,6 +1017,8 @@ cmd_open() {
       [ "$out" = "$branch" ] || die 1 ".work/clones/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
       # An old clone, or one whose hooks were removed, gets them back (scripts/lib/flow-hooks.sh).
       write_hooks "$clone"
+      # A session that opens a clone again (it resumes the work of another session) becomes its owner.
+      own_clone "$clone"
       echo "path: .work/clones/$work/$name (already open)"
       continue
     fi
@@ -1020,6 +1027,7 @@ cmd_open() {
     url="$(git -C "$src" remote get-url origin 2>/dev/null || true)"
     git -C "$clone" config aiwp.source "$src"
     git -C "$clone" config aiwp.branch "$branch"
+    own_clone "$clone"
     [ -z "$fix_work" ] || git -C "$clone" config aiwp.fix "$fix_work"
     # With no remote, origin is projects/<repo> itself: its branches are the clone's tracking refs.
     start_repo="$clone"
@@ -1111,6 +1119,15 @@ cmd_run() {
   exec "$@"
 }
 
+# The session that owns a clone: the Claude Code session whose open made it or opened it again, kept in the clone's own
+# configuration (aiwp.session), so parallel sessions share no file. Only the Stop hook of that session asks for its push.
+# Outside a session (a terminal: no CLAUDE_CODE_SESSION_ID) the owner stays as it is; a clone with none only warns.
+own_clone() {
+  local clone="$1" id="${CLAUDE_CODE_SESSION_ID:-}"
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || return 0
+  git -C "$clone" config aiwp.session "$id"
+}
+
 # Prints the commits of HEAD (detached included) and of the local branches that no remote-tracking ref of origin has (the tracking refs are the remote's own:
 # open drops the ones a local clone copies from projects/).
 off_remote() {
@@ -1120,13 +1137,14 @@ off_remote() {
 
 # Prints the status lines of one clone.
 clone_status() {
-  local clone="$1" branch base ahead off dirty
+  local clone="$1" branch base ahead off dirty owner
   branch="$(git -C "$clone" config --get aiwp.branch || echo '?')"
   base="$(git -C "$clone" config --get aiwp.base || echo '?')"
   ahead="$(git -C "$clone" rev-list --count "origin/$base..refs/heads/$branch" 2>/dev/null || echo '?')"
   off="$(off_remote "$clone" | grep -c . || true)"
   dirty="$(git -C "$clone" status --porcelain | wc -l | tr -d ' ')"
-  printf '%s  branch=%s base=%s ahead=%s not-pushed=%s uncommitted=%s\n' "${clone#"$root"/}" "$branch" "$base" "$ahead" "$off" "$dirty"
+  owner="$(git -C "$clone" config --local --get aiwp.session 2>/dev/null || echo none)"
+  printf '%s  branch=%s base=%s ahead=%s not-pushed=%s uncommitted=%s owner=%s\n' "${clone#"$root"/}" "$branch" "$base" "$ahead" "$off" "$dirty" "$owner"
 }
 
 # Runs scripts/agent-copy.py, the Docker work of the task copies.
@@ -1981,25 +1999,45 @@ compose_down() {
   (cd "$folder" && docker compose "$@" down)
 }
 
-# _stop-check: Claude Code Stop hook. Blocks the end of a reply once while a clone has commits not on its remote.
+# _stop-check: Claude Code Stop hook. Blocks the end of a reply once while a clone the session owns (aiwp.session, set by
+# open) has commits not on its remote; a clone of another session is not its business, and one with no owner (opened
+# before the owner was recorded, or from a terminal) only warns, never blocks.
 cmd_stop_check() {
-  local active clone stale=""
-  # A second stop in a row means the session already tried: let it end, so the hook never loops.
-  active="$(python3 -I -c 'import json, sys
+  local session clone owner own="" orphan=""
+  # A second stop in a row means the session already tried: let it end, so the hook never loops. The session id comes
+  # from the same JSON; none (or not JSON) owns no clone.
+  session="$(python3 -I -c 'import json, re, sys
 try:
-    print("yes" if json.load(sys.stdin).get("stop_hook_active") else "no")
+    data = json.load(sys.stdin)
 except ValueError:
-    print("no")')"
-  [ "$active" = no ] || exit 0
+    data = {}
+data = data if isinstance(data, dict) else {}
+sid = str(data.get("session_id") or "")
+if data.get("stop_hook_active"):
+    print("-active-")
+elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", sid):
+    print(sid)')"
+  [ "$session" != -active- ] || exit 0
   for clone in "$work_root"/*/*/; do
     clone="${clone%/}"
     [ -d "$clone/.git" ] || continue
     git -C "$clone" config --get aiwp.branch >/dev/null 2>&1 || continue
-    [ -z "$(off_remote "$clone")" ] || stale+="${clone#"$work_root"/} "
+    [ -n "$(off_remote "$clone")" ] || continue
+    owner="$(git -C "$clone" config --local --get aiwp.session 2>/dev/null || true)"
+    if [ -z "$owner" ]; then
+      orphan+="${clone#"$work_root"/} "
+    elif [ -n "$session" ] && [ "$owner" = "$session" ]; then
+      own+="${clone#"$work_root"/} "
+    fi
   done
-  [ -n "$stale" ] || exit 0
-  python3 -I -c 'import json, sys; print(json.dumps({"decision": "block", "reason": sys.argv[1]}))' \
-    "Commits not on the remote in .work/clones: ${stale% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
+  if [ -n "$own" ]; then
+    python3 -I -c 'import json, sys; print(json.dumps({"decision": "block", "reason": sys.argv[1]}))' \
+      "Commits not on the remote in .work/clones: ${own% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
+  elif [ -n "$orphan" ]; then
+    python3 -I -c 'import json, sys; print(json.dumps({"systemMessage": sys.argv[1]}))' \
+      "warning: commits not on the remote in .work/clones with no owning session: ${orphan% }. The session that works there pushes them (bash scripts/aiwp-cmds.sh push <work>/<clone>); opening the clone again makes a session its owner."
+  fi
+  exit 0
 }
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }

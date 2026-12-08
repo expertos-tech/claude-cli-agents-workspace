@@ -47,6 +47,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # The commits open and close make in custom/ carry [#automatic-agent-commit] only inside Claude Code.
 unset CLAUDECODE
+# The owner of a clone is the session of CLAUDE_CODE_SESSION_ID at open: a test names its session itself (as_session).
+unset CLAUDE_CODE_SESSION_ID
 FAILED=0
 COUNT=0
 OUT=""
@@ -137,6 +139,15 @@ run() {
 }
 
 clone() { echo "$R/.work/clones/$W/${1:-app}"; }
+as_session() { # session id, aiwp-cmds.sh arguments...: runs it as that Claude Code session would, the output in OUT
+  local id="$1"
+  shift
+  OUT="$(cd "$R" && CLAUDE_CODE_SESSION_ID="$id" bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)"
+  RC=$?
+}
+stop_as() { # session id: the Stop hook of that session, its output in OUT
+  OUT="$(printf '{"stop_hook_active": false, "session_id": "%s"}' "$1" | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+}
 remote_sha() { git -C "$BASE/remote.$CURRENT.git" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
 commit_in() { # clone, file, content: commits and returns the hook output in OUT
   printf '%s\n' "$3" >"$1/$2"
@@ -292,21 +303,74 @@ test_prepush_refuses_bases_env_files_and_secrets() {
 
 test_stop_check_blocks_once_while_a_commit_is_off_the_remote() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   eq "all pushed: silent" "" "$OUT"
   export SCAN_EXIT=3
   commit_in "$c" x.txt x
   unset SCAN_EXIT
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   has "$W/app"
-  OUT="$(echo '{"stop_hook_active": true}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  OUT="$(echo '{"stop_hook_active": true, "session_id": "s-one"}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
   eq "second stop in a row passes" "" "$OUT"
+  # Not JSON, or no session id: no session owns the clone, so nothing to block.
   OUT="$(echo 'not json' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  hasnt '"decision": "block"'
+}
+
+# product-urgent-fixes BR-1, BR-2 (AC-1, AC-2, AC-3): the Stop hook asks only the session that owns the clone; a
+# clone with no owner warns; a session that opens another one's clone again becomes its owner, and status shows it.
+test_stop_check_asks_only_the_owner_of_the_clone() {
+  fixture
+  as_session s-one open "$W" app
+  as_session s-two open "$W-b" app --branch feat/other-change
+  rc_is 0
+  local c1 c2
+  c1="$(clone)"
+  c2="$R/.work/clones/$W-b/app"
+  eq "open records the owner" "s-one" "$(git -C "$c1" config --get aiwp.session)"
+  export SCAN_EXIT=3
+  commit_in "$c1" one.txt one
+  commit_in "$c2" two.txt two
+  unset SCAN_EXIT
+  stop_as s-one
   has '"decision": "block"'
+  has "$W/app"
+  hasnt "$W-b/app"
+  stop_as s-two
+  has '"decision": "block"'
+  has "$W-b/app"
+  hasnt "$W/app[ .]"
+  stop_as s-three
+  eq "a session with no clone of its own is not asked" "" "$OUT"
+  # AC-3: s-three resumes the work of s-one (open again) and becomes its owner; s-one is asked no more.
+  as_session s-three open "$W" app
+  rc_is 0
+  has "(already open)"
+  stop_as s-three
+  has '"decision": "block"'
+  has "$W/app"
+  stop_as s-one
+  eq "the former owner is not asked" "" "$OUT"
+  run status "$W"
+  has "owner=s-three"
+  # A terminal opening it again leaves the owner as it is.
+  run open "$W" app
+  eq "a terminal keeps the owner" "s-three" "$(git -C "$c1" config --get aiwp.session)"
+  # AC-2: a clone with no owner (opened before the owner was recorded, or by a terminal) warns, never blocks.
+  git -C "$c1" config --unset aiwp.session
+  stop_as s-three
+  hasnt '"decision": "block"'
+  has '"systemMessage"'
+  has "no owning session: $W/app"
+  run status "$W"
+  has "owner=none"
+  # A session id that could break a path or a command is not recorded.
+  as_session 'x;rm' open "$W" app
+  eq "an invalid id is not recorded" "" "$(git -C "$c1" config --get aiwp.session || true)"
 }
 
 test_close_keeps_what_would_be_lost() {
@@ -1095,14 +1159,14 @@ test_prepush_scans_what_the_remote_lacks_not_the_local_tracking_refs() {
 
 test_close_and_stop_look_at_branches_stashes_and_extra_files() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
   export SCAN_EXIT=3
   commit_in "$c" a.txt a
   unset SCAN_EXIT
   git -C "$c" switch -q --detach HEAD~1
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   run close "$W"
   rc_is 1
@@ -1174,14 +1238,14 @@ test_prepush_scans_against_the_remote_being_pushed_to() {
 
 test_a_commit_on_a_detached_head_is_not_lost() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
   git -C "$c" switch -q --detach
   printf 'precious\n' >"$c/p.txt"
   git -C "$c" add p.txt
   git -C "$c" commit -q -m precious >/dev/null 2>&1
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   run close "$W"
   rc_is 1
