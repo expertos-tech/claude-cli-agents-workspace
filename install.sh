@@ -112,6 +112,18 @@ except OSError as error:
   echo "$$" >"$file"
 }
 
+# Records in data folder $1 the ref $2 it was just checked out from and the commit (.git/aiwp/source, ref= and
+# commit=, the file aiwp reads: aiwp.sh --help "Versions"); printable characters only. A failure only warns.
+record_source() {
+  local file="$1/.git/aiwp/source" ref commit
+  ref="$(printf '%s' "$2" | tr -cd '[:graph:]')"
+  commit="$(git 9>&- -C "$1" rev-parse HEAD)" || commit=""
+  if ! { printf 'ref=%s\ncommit=%s\n' "$ref" "$commit" >"$file.tmp.$$" && mv -f "$file.tmp.$$" "$file"; } 2>/dev/null; then
+    rm -f "$file.tmp.$$" 2>/dev/null
+    echo "warning: could not record the ref of the installation in $file"
+  fi
+}
+
 # Returns 0 when a Docker engine answers docker info within 20 seconds (AIWP_NET_DOCKER, else docker on PATH). With
 # arguments (sg docker -c), the probe runs through them: a user just added to the group docker, before a new login.
 docker_answers() {
@@ -260,7 +272,7 @@ docker_step() {
 install_main() {
   local default_url="https://github.com/expertos-tech/claude-cli-agents-workspace.git"
   local url="${AIWP_REPO_URL:-$default_url}"
-  local os data ref version bin link target missing="" tool tty=0 problem installed=0 developer=0 folder="" folders=0 arg
+  local os data ref version exact bin link target missing="" tool tty=0 problem installed=0 developer=0 folder="" folders=0 arg
   WORKSPACE_DIR=""
 
   # The arguments in order: --developer and one folder, before or after each other; --help as soon as it comes.
@@ -274,7 +286,10 @@ Usage: bash install.sh [--developer] [<workspace folder>] [--help]
 Installs or updates Claude CLI Agents Workspace for the current user, then creates a workspace:
   1. checks the prerequisites: git and python3 are required; claude is recommended. It installs none of them.
   2. clones the full repository into the local data folder, or fetches it when it is already there, and checks out
-     the newest release tag vX.Y.Z (with --developer, the newest commit of the branch developer):
+     the newest release tag vX.Y.Z (with --developer, the newest commit of the branch developer), records that ref
+     and its commit in .git/aiwp/source of the data folder, and prints it with the exact version (from a tag, the
+     tag: 0.2.0; from developer or another ref, the newest tag reachable, the commits after it and the commit:
+     0.2.0-rc.1+12.9cca36d):
        Linux and WSL  ${XDG_DATA_HOME:-~/.local/share}/claude-cli-agents-workspace
        macOS          ~/Library/Application Support/claude-cli-agents-workspace
   3. links ~/.local/bin/aiwp to the aiwp command of that folder, and says how to put ~/.local/bin on PATH.
@@ -304,9 +319,10 @@ write /etc/docker/daemon.json and to restart the system engine.
 
 Options:
   --developer     check out the branch developer of the repository instead of the newest release tag: the unreleased
-                  product, for testers (it wins over AIWP_REF). It is not a release: aiwp update moves it only to a
-                  release newer than its workspace/VERSION, never to a newer commit of developer; run the installer
-                  with --developer again to follow developer, or without it to go back to the newest release.
+                  product, for testers (it wins over AIWP_REF). It is not a release, and its version says so
+                  (0.2.0-rc.1+12.9cca36d): aiwp update moves it only to a release newer than its workspace/VERSION,
+                  never to a newer commit of developer; run the installer with --developer again to follow
+                  developer, or without it to go back to the newest release.
   --help, -h      this help
 
 Environment:
@@ -421,7 +437,12 @@ HELP
     { echo "error: $ref is not a tag, branch or commit of $url" >&2; return 1; }
   git 9>&- -C "$data" checkout --quiet --detach "$target"
   version="$(cat "$data/workspace/VERSION" 2>/dev/null || echo 'no VERSION')"
-  echo "checked out: $ref ($version)"
+  record_source "$data" "$ref"
+  # The exact version (0.2.0, 0.2.0-rc.1, 0.2.0-rc.1+12.9cca36d), computed by the aiwp.sh just checked out; a release
+  # older than it says only its VERSION.
+  exact="$(bash "$data/workspace/scripts/aiwp.sh" _exact "$data" HEAD 9>&- 2>/dev/null </dev/null)" || exact=""
+  [ -n "$exact" ] || exact="$version"
+  echo "checked out: $ref ($exact)"
   if [ "$developer" -eq 1 ]; then
     echo "note: developer is not a release: aiwp update moves this installation only to a release newer than $version, never to a newer commit of developer; run the installer with --developer again to follow developer, or without it to go back to the newest release"
   fi

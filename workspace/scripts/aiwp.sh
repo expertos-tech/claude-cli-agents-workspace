@@ -60,12 +60,19 @@ Usage: aiwp [-- <claude arguments>]
        aiwp rollback | repair
        aiwp check [--quiet]
        aiwp network [--fix [--yes]]
-       aiwp version | --help
+       aiwp version [--exact] | --help
 
 Works with the installation in the data folder (Linux and WSL: ${XDG_DATA_HOME:-~/.local/share}/
 claude-cli-agents-workspace; macOS: ~/Library/Application Support/claude-cli-agents-workspace), the registry of the
 installed workspaces there (workspaces.json), and the work workspace that holds the current folder (the nearest
 folder above with .aiwp/manifest.json).
+
+Versions: what is shown is the exact version of what is installed. From a release or candidate tag, that tag without
+the v (0.2.0, 0.2.0-rc.1); from developer or any other ref, the newest such tag reachable, the commits after it and
+the commit (0.2.0-rc.1+12.9cca36d); with no such tag, workspace/VERSION, the commits of its history and the commit.
+The data folder records the ref it was checked out from (install.sh, aiwp update: .git/aiwp/source), and the
+manifest records the exact version ("exact") and that ref ("ref") next to the version of workspace/VERSION, which is
+what update and the migrations compare: an installation from developer updates and migrates as before.
 
   (no command)  Open the workspace: check for a new release (at most once a day, 5 s limit, offline goes on) and,
                 when there is one, say so; never update. Then run scripts/setup-claude.sh and start claude on the
@@ -89,8 +96,8 @@ folder above with .aiwp/manifest.json).
                 .claude/settings.local.json, keeping its other keys. An empty answer or no terminal writes nothing:
                 Claude replies in the language you write in. update, the opening and scripts/setup-claude.sh never
                 ask it and never change that file.
-  list          Print each registered workspace with its version and state: up to date, update available, core
-                changed, folder missing, pinned, or stopped halfway.
+  list          Print the data folder's exact version and ref, and each registered workspace with its exact version
+                and state: up to date, update available, core changed, folder missing, pinned, or stopped halfway.
   forget <folder>  Remove a workspace from the registry (a folder that is gone, or one you no longer update). The
                 folder itself is never touched.
   update        In a terminal: list every registered workspace (number, path, version, state) and ask: [1] Update
@@ -99,7 +106,9 @@ folder above with .aiwp/manifest.json).
                 workspace whose core changed (an edited file, a changed permission, a missing file) or whose folder
                 is missing is skipped and reported, and the others go on. Each replaced or removed file is backed
                 up in .aiwp/backup/<version>/ (the last 3 are kept), a journal is written, files are swapped by
-                rename and unchanged files are not touched. A summary table ends the run. Before it swaps a
+                rename and unchanged files are not touched; its lines (up to date: X, update: X -> Y, updated:) name
+                the exact versions. A workspace whose files are already those of the data folder's commit stays as
+                it is, its manifest brought to that commit. A summary table ends the run. Before it swaps a
                 workspace where claude is running, it names the process and asks.
                 A workspace that comes from a core with no rules/assisted.md (before /pilot assisted) and has
                 history (a prompt log record in logs/prompts/, or anything in projects/ but README.md) gets the
@@ -156,7 +165,10 @@ folder above with .aiwp/manifest.json).
                 --fix --yes: the same, with no question before the restart (with no terminal, the only way it
                 restarts Docker), once the person agreed that running containers stop. --yes without --fix: usage
                 error.
-  version       Print the installed and the workspace versions.
+  version       Print the exact versions of the data folder and of the workspace, each with the ref it came from
+                and its commit. --exact: one line, the exact version of the workspace holding the current folder
+                (from its manifest), else of the data folder; exit 1 when there is neither. It is the one place
+                scripts read the version from: bash scripts/aiwp.sh version --exact, from the workspace root.
 
 Inside a Claude Code session (the Bash tool, a hook) aiwp refuses update, rollback, repair, forget, the opening and a
 new over a registered folder: they change the rules of the open session or start claude inside it. Close the
@@ -184,6 +196,7 @@ Examples:
   aiwp network
   aiwp network --fix
   aiwp network --fix --yes
+  aiwp version --exact
 USAGE
 }
 
@@ -278,8 +291,8 @@ semver_max() {
 }
 
 # The helper for what bash does badly: reading git trees with hashes, JSON, verification, the remote tags.
-# Subcommands: tree, manifest-read, manifest-write, verify, ls-remote, changelog, reg-list, reg-set, reg-del,
-# reg-has for the registry of workspaces, and settings-language (see each function below).
+# Subcommands: tree, manifest-read, manifest-write, exact-version, verify, ls-remote, changelog, reg-list, reg-set,
+# reg-del, reg-has for the registry of workspaces, and settings-language (see each function below).
 py() {
   AIWP_USER_FOLDERS="$AIWP_WRITABLE_ROOT" python3 -I - "$@" <<'PY'
 """Helper of aiwp.sh; each subcommand prints tab-separated lines for bash."""
@@ -355,16 +368,74 @@ def tree(data, commit, dest=None, wanted_file=None):
 
 
 def manifest_read(path):
-    """Prints the header (#, version, tag, commit) and one line per file: mode, sha256, path."""
+    """Prints the header (#, version, tag, commit, exact, ref) and one line per file: mode, sha256, path. A manifest
+    written before the exact version and the ref (product-urgent-fixes BR-8) reads its version as exact and - as ref."""
     with open(path, encoding='utf-8') as handle:
         data = json.load(handle)
-    print('\t'.join(['#', data['version'], data.get('tag') or '-', data['commit']]))
+    exact = one_line(data.get('exact')) or data['version']
+    ref = one_line(data.get('ref')) or '-'
+    print('\t'.join(['#', data['version'], data.get('tag') or '-', data['commit'], exact, ref]))
     for item in data['files']:
         print('\t'.join([item['mode'], item['sha256'], item['path']]))
 
 
-def manifest_write(out, version, tag, commit, tsv):
-    """Writes the manifest JSON from the tab-separated lines (mode, sha256, path) of the tsv file."""
+def one_line(value):
+    """Returns value as text with no tab or line break (anything else as an empty text), for a tab-separated field."""
+    if not isinstance(value, str):
+        return ''
+    return re.sub(r'[\t\r\n]', '', value)
+
+
+# The release and candidate tags of the product, and the line git describe --long prints for one of them.
+RELEASE_TAG = re.compile(r'^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$')
+DESCRIBED = re.compile(r'^(v\d+\.\d+\.\d+(?:-rc\.\d+)?)-(\d+)-g[0-9a-f]+$')
+
+
+def release_key(tag):
+    """Orders the release and candidate tags: by X.Y.Z, and a final release after every candidate of its version."""
+    major, minor, patch, rc = RELEASE_TAG.match(tag).groups()
+    return (int(major), int(minor), int(patch), 1 if rc is None else 0, int(rc or 0))
+
+
+def version_name(tags_at, described, base, count, sha):
+    """Returns the exact version of a commit (product-urgent-fixes BR-8), from what git says of it: on a release or
+    candidate tag vX.Y.Z[-rc.N] (tags_at, the tags at the commit), the newest of them without the v; else the newest
+    tag reachable (described, the line of git describe --tags --long) and the commits after it, X.Y.Z[-rc.N]+N.<sha7>;
+    no such tag: base (workspace/VERSION, 0.0.0 when missing) and count, the commits of its whole history,
+    base+count.<sha7>. The 7 characters of the full sha are fixed, so the same commit always reads the same."""
+    short = sha[:7]
+    releases = [tag for tag in tags_at if RELEASE_TAG.match(tag)]
+    if releases:
+        return max(releases, key=release_key)[1:]
+    match = DESCRIBED.match(described or '')
+    if match:
+        return f'{match.group(1)[1:]}+{match.group(2)}.{short}'
+    return f'{base or "0.0.0"}+{count}.{short}'
+
+
+def exact_version(data, commit='HEAD'):
+    """Prints the exact version of commit (default HEAD) of the repository at data (version_name); fails when the
+    commit is not there."""
+
+    def git(*args):
+        """Runs git in data; returns its output stripped, or None when it fails."""
+        done = subprocess.run(['git', '-C', data, *args], capture_output=True, text=True, check=False)
+        return done.stdout.strip() if done.returncode == 0 else None
+
+    sha = git('rev-parse', '-q', '--verify', f'{commit}^{{commit}}')
+    if not sha:
+        fail(f'not a commit of {data}: {commit}')
+    tags_at = (git('tag', '--points-at', sha) or '').split()
+    described = git('describe', '--tags', '--long', '--match', 'v[0-9]*', sha) or ''
+    base = ''.join((git('cat-file', 'blob', f'{sha}:workspace/VERSION') or '').split())
+    count = git('rev-list', '--count', sha) or '0'
+    print(version_name(tags_at, described, base, count, sha))
+
+
+def manifest_write(out, version, tag, commit, tsv, exact='', ref=''):
+    """Writes the manifest JSON from the tab-separated lines (mode, sha256, path) of the tsv file; exact and ref, the
+    exact version and the ref the installation came from (product-urgent-fixes BR-8), are the version and null when
+    empty. The format stays 1: the two keys are optional to a reader."""
     files = []
     with open(tsv, encoding='utf-8') as handle:
         for line in handle:
@@ -377,6 +448,8 @@ def manifest_write(out, version, tag, commit, tsv):
         'version': version,
         'tag': None if tag in ('', '-') else tag,
         'commit': commit,
+        'exact': one_line(exact) or version,
+        'ref': None if one_line(ref) in ('', '-') else one_line(ref),
         'files': files,
     }
     with open(out, 'w', encoding='utf-8') as handle:
@@ -648,6 +721,7 @@ COMMANDS = {
     'tree': tree,
     'manifest-read': manifest_read,
     'manifest-write': manifest_write,
+    'exact-version': exact_version,
     'verify': verify,
     'ls-remote': ls_remote,
     'changelog': changelog,
@@ -873,7 +947,8 @@ make_work() {
   WORK="$(mktemp -d "$base/work.XXXXXX")"
 }
 
-# Writes the manifest's lines (mode, sha256, path) to $2 and prints "version<TAB>tag<TAB>commit" of manifest $1.
+# Writes the manifest's lines (mode, sha256, path) to $2 and prints "version<TAB>tag<TAB>commit<TAB>exact<TAB>ref" of
+# manifest $1 (exact: the version, ref: "-" for a manifest older than product-urgent-fixes BR-8).
 read_manifest() {
   local all="$WORK/manifest.all"
   py manifest-read "$1" >"$all" || die "cannot read the manifest $1"
@@ -1028,10 +1103,11 @@ verify_core() {
   return 1
 }
 
-# Writes the manifest atomically from tsv $4: version $1, tag $2, commit $3.
+# Writes the manifest atomically from tsv $4: version $1, tag $2, commit $3, exact version $5 and ref $6 (both optional:
+# the version and none when empty).
 write_manifest() {
   local tmp="$WS/.aiwp/.manifest.json.tmp.$$"
-  py manifest-write "$tmp" "$1" "$2" "$3" "$4"
+  py manifest-write "$tmp" "$1" "$2" "$3" "$4" "${5:-}" "${6:-}"
   chmod 444 "$tmp"
   mv -f "$tmp" "$WS/.aiwp/manifest.json"
 }
@@ -1046,6 +1122,44 @@ tag_at() {
   local tag
   tag="$(dgit tag --points-at "$1" | semver_max)"
   echo "${tag:--}"
+}
+
+# Prints the exact version of commit $1 of the data folder (product-urgent-fixes BR-8): the release or candidate tag
+# at it without the v (0.2.0, 0.2.0-rc.1), else the newest such tag reachable, the commits after it and the commit
+# (0.2.0-rc.1+12.9cca36d), else workspace/VERSION, the commits of its history and the commit (0.1.0+40.9cca36d). The
+# py helper exact-version computes it; when it fails, the VERSION at the commit.
+exact_at() {
+  py exact-version "$DATA" "$1" 2>/dev/null || version_at "$1"
+}
+
+# The record of the ref the data folder was last checked out from, by install.sh or aiwp update (ref=, commit=).
+AIWP_SOURCE_FILE=".git/aiwp/source"
+
+# Records that the data folder was checked out from ref $1 at its current commit (written atomically; a failure only
+# warns). The ref keeps printable characters only.
+record_source() {
+  local file="$DATA/$AIWP_SOURCE_FILE" ref
+  ref="$(printf '%s' "$1" | tr -cd '[:graph:]')"
+  { mkdir -p "$(dirname "$file")" &&
+    printf 'ref=%s\ncommit=%s\n' "$ref" "$(dgit rev-parse HEAD)" >"$file.tmp.$$" &&
+    mv -f "$file.tmp.$$" "$file"; } 2>/dev/null ||
+    echo "warning: could not record the ref of the data folder in $file" >&2
+}
+
+# Prints the ref the data folder's HEAD came from: the recorded one when its commit is HEAD, else the release tag at
+# HEAD, else "-" (an installation by an installer that predates the record, moved since by hand).
+data_ref() {
+  local file="$DATA/$AIWP_SOURCE_FILE" ref="" commit="" head
+  head="$(dgit rev-parse HEAD 2>/dev/null)" || head=""
+  if [ -f "$file" ]; then
+    ref="$(sed -n 's/^ref=//p' "$file" | head -n 1 | tr -cd '[:graph:]')"
+    commit="$(sed -n 's/^commit=//p' "$file" | head -n 1)"
+  fi
+  if [ -n "$ref" ] && [ -n "$head" ] && [ "$commit" = "$head" ]; then
+    echo "$ref"
+  else
+    tag_at HEAD
+  fi
 }
 
 # Prints the newest release known: the remote's (checked at most once a day unless $1 is "fresh", 5 s limit) and the
@@ -1086,6 +1200,7 @@ data_checkout() {
     return 1
   fi
   dgit checkout --quiet --detach "refs/tags/$tag" 2>/dev/null || { echo "could not check out $tag in $DATA"; return 1; }
+  record_source "$tag" >&2
 }
 
 # Prints the changelog entries from version $2 (excluded) to $3 (included) at commit $1.
@@ -1099,13 +1214,17 @@ show_changelog() {
 # backs up what it replaces or removes, writes the journal, swaps only what changed, then the manifest. Sets
 # SYNC_RESULT to what it did, for the summary.
 sync_core() {
-  local commit="$1" header old_version new_version tag op rel mode backup changes
+  local commit="$1" header old_version new_version tag op rel mode backup changes old_exact new_exact ref
   local old="$WORK/old.tsv" new="$WORK/new.tsv" plan="$WORK/plan" stage="$WORK/stage" wanted="$WORK/wanted"
   header="$(read_manifest "$WS/.aiwp/manifest.json" "$old")"
   old_version="$(echo "$header" | cut -f 1)"
+  old_exact="$(echo "$header" | cut -f 4)"
   new_version="$(version_at "$commit")"
   [ -n "$new_version" ] || die "no workspace/VERSION at $commit in the data folder"
   tag="$(tag_at "$commit")"
+  # What is shown is the exact version (BR-8); what is compared, and names the backups, stays the VERSION.
+  new_exact="$(exact_at "$commit")"
+  ref="$(data_ref)"
   writable_dirs "$old" >"$WORK/writable"
   if ! verify_core "$old"; then
     echo "error: the core differs from the manifest of $old_version: this workspace was not updated and nothing in it changed." >&2
@@ -1121,13 +1240,19 @@ sync_core() {
     END { for (p in os) if (!(p in seen)) print "remove\t" p }' "$old" "$new" | LC_ALL=C sort -t "$(printf '\t')" -k2 >"$plan"
   writable_dirs "$new" >"$WORK/writable"
   if [ ! -s "$plan" ] && [ "$old_version" = "$new_version" ]; then
-    echo "up to date: $new_version"
+    # The same files from another commit (a newer commit of developer that changed nothing in workspace/): the
+    # manifest still names exactly what is installed.
+    if [ "$(echo "$header" | cut -f 3)" != "$commit" ] || [ "$old_exact" != "$new_exact" ] ||
+      [ "$(echo "$header" | cut -f 5)" != "$ref" ]; then
+      write_manifest "$new_version" "$tag" "$commit" "$new" "$new_exact" "$ref"
+    fi
+    echo "up to date: $new_exact"
     ensure_writable_dirs
     rm -f "$WS/.aiwp/pin"
-    SYNC_RESULT="up to date ($new_version)"
+    SYNC_RESULT="up to date ($new_exact)"
     return 0
   fi
-  echo "update: $old_version -> $new_version"
+  echo "update: $old_exact -> $new_exact"
   show_changelog "$commit" "$old_version" "$new_version"
   awk -F'\t' '$1 == "add" || $1 == "write" { print $2 }' "$plan" >"$wanted"
   mkdir -p "$stage"
@@ -1167,14 +1292,14 @@ sync_core() {
   prune_dirs "$WORK/old-dirs" "$new"
   ensure_writable_dirs
   apply_modes "$new"
-  write_manifest "$new_version" "$tag" "$commit" "$new"
+  write_manifest "$new_version" "$tag" "$commit" "$new" "$new_exact" "$ref"
   rm -f "$WS/.aiwp/journal" "$WS/.aiwp/pin"
   prune_backups
   keep_auto_pilot "$old" "$new"
   migrate_custom
   changes="$(awk -F'\t' '{ n[$1]++ } END { printf "%d changed, %d added, %d removed", n["write"] + n["chmod"], n["add"], n["remove"] }' "$plan")"
-  echo "updated: $old_version -> $new_version ($changes); backup in .aiwp/backup/$old_version/"
-  SYNC_RESULT="updated $old_version -> $new_version"
+  echo "updated: $old_exact -> $new_exact ($changes); backup in .aiwp/backup/$old_version/"
+  SYNC_RESULT="updated $old_exact -> $new_exact"
 }
 
 # Succeeds when the workspace $WS has history: a prompt log under logs/prompts/ with a record (a week file whose
@@ -1568,7 +1693,7 @@ ask_language() {
 
 # aiwp new <folder> [--custom <url>]
 cmd_new() {
-  local target="" url="" commit tag version created=0 d
+  local target="" url="" commit tag version exact ref created=0 d
   while [ $# -gt 0 ]; do
     case "$1" in
       --custom)
@@ -1604,6 +1729,8 @@ cmd_new() {
   version="$(version_at "$commit")"
   [ -n "$version" ] || die "the data folder has no workspace/VERSION at $commit"
   tag="$(tag_at "$commit")"
+  exact="$(exact_at "$commit")"
+  ref="$(data_ref)"
   if [ ! -e "$target" ]; then mkdir -p "$target"; created=1; fi
   WS="$(cd "$target" && pwd -P)"
   # On a failure, remove what was created: the folder was missing or empty.
@@ -1614,7 +1741,7 @@ cmd_new() {
   writable_dirs "$WORK/new.tsv" >"$WORK/writable"
   while IFS= read -r d; do mkdir -p "$WS/$d"; chmod 755 "$WS/$d"; done <"$WORK/writable"
   mkdir -p "$WS/.aiwp"
-  write_manifest "$version" "$tag" "$commit" "$WORK/new.tsv"
+  write_manifest "$version" "$tag" "$commit" "$WORK/new.tsv" "$exact" "$ref"
   setup_custom "$WS" "$url"
   adopt_custom --no-push
   ask_language "$WS"
@@ -1622,7 +1749,7 @@ cmd_new() {
   verify_core "$WORK/new.tsv" || die "the new workspace does not match its manifest"
   register "$WS" "$version" || die "could not add $WS to the registry $(registry)"
   trap cleanup EXIT
-  echo "created: $WS (version $version${tag:+, $tag})"
+  echo "created: $WS (version $exact, $ref)"
   run_setup || exit 1
   cat <<NEXT
 
@@ -1667,17 +1794,18 @@ newest_version() {
 # Prints the state of workspace $1 against the newest version $2: folder missing, stopped halfway, core changed,
 # pinned at X, update available (X) or up to date. Reads only.
 ws_state() {
-  local ws="$1" newest="$2" tsv="$WORK/state.tsv" version
+  local ws="$1" newest="$2" tsv="$WORK/state.tsv" version exact
   [ -f "$ws/.aiwp/manifest.json" ] || { echo "folder missing"; return 0; }
   [ ! -f "$ws/.aiwp/journal" ] || { echo "stopped halfway (aiwp update restores it)"; return 0; }
   version="$(py manifest-read "$ws/.aiwp/manifest.json" 2>/dev/null >"$tsv.all" && head -n 1 "$tsv.all" | cut -f 2)" ||
     { echo "manifest unreadable"; return 0; }
+  exact="$(head -n 1 "$tsv.all" | cut -f 5)"
   tail -n +2 "$tsv.all" >"$tsv"
   writable_dirs "$tsv" >"$WORK/state.writable"
   if [ -n "$(py verify "$ws" "$tsv" "$WORK/state.writable" 2>/dev/null | head -n 1)" ]; then
     echo "core changed"
   elif [ -f "$ws/.aiwp/pin" ]; then
-    echo "pinned at $version"
+    echo "pinned at ${exact:-$version}"
   elif [ -n "$newest" ] && semver_gt "$newest" "$version"; then
     echo "update available ($newest)"
   else
@@ -1692,9 +1820,18 @@ ws_version() {
   echo "${v:--}"
 }
 
-# Prints the registered workspaces as a numbered table against the newest version $1; fills REG_PATHS and REG_STATES.
+# Prints the exact version in the manifest of workspace $1 (its version for a manifest older than BR-8), or "-".
+ws_exact() {
+  local v
+  v="$(py manifest-read "$1/.aiwp/manifest.json" 2>/dev/null | head -n 1 | cut -f 5)" || v=""
+  echo "${v:--}"
+}
+
+# Prints the registered workspaces as a numbered table against the newest version $1, each with its exact version (the
+# column as wide as the longest, at least 9); fills REG_PATHS and REG_STATES.
 print_registry() {
-  local newest="$1" path version created updated state n=0
+  local newest="$1" path version created updated state n=0 width=9 i
+  local -a versions=()
   REG_PATHS=()
   REG_STATES=()
   py reg-list "$(registry)" >"$WORK/registry" || die "cannot read the registry $(registry)"
@@ -1702,16 +1839,20 @@ print_registry() {
     echo "No workspace is registered. Create one with: aiwp new <folder>"
     return 0
   fi
-  printf '%3s  %-9s  %-28s  %s\n' "#" VERSION STATE PATH
   while IFS=$'\t' read -r path version created updated; do
     : "$created" "$updated"
-    n=$((n + 1))
     state="$(ws_state "$path" "$newest")"
-    [ "$state" = "folder missing" ] || version="$(ws_version "$path")"
+    [ "$state" = "folder missing" ] || version="$(ws_exact "$path")"
     REG_PATHS+=("$path")
     REG_STATES+=("$state")
-    printf '%3s  %-9s  %-28s  %s\n' "$n" "$version" "$state" "$path"
+    versions+=("$version")
+    [ "${#version}" -le "$width" ] || width="${#version}"
   done <"$WORK/registry"
+  printf '%3s  %-*s  %-28s  %s\n' "#" "$width" VERSION STATE PATH
+  for i in "${!REG_PATHS[@]}"; do
+    n=$((i + 1))
+    printf '%3s  %-*s  %-28s  %s\n' "$n" "$width" "${versions[$i]}" "${REG_STATES[$i]}" "${REG_PATHS[$i]}"
+  done
 }
 
 # aiwp list
@@ -1723,7 +1864,7 @@ cmd_list() {
   make_work
   newest_version cached
   newest="$NEWEST"
-  echo "installed: $(version_at HEAD) ($DATA); newest release known: ${newest:-unknown}"
+  echo "installed: $(exact_at HEAD) ($(data_ref), $DATA); newest release known: ${newest:-unknown}"
   print_registry "$newest"
   if here="$(find_workspace)" && ! registered "$here"; then
     echo "note: this workspace is not registered yet: $here; run aiwp in it, in a terminal, to add it"
@@ -1854,8 +1995,10 @@ cmd_update() {
     head_commit="$(dgit rev-parse HEAD)"
     tag_commit="$(dgit rev-parse -q --verify "refs/tags/$tag^{commit}" || true)"
     if [ "$head_commit" != "$tag_commit" ]; then
+      local data_exact
+      data_exact="$(exact_at HEAD)"
       why="$(data_checkout "$tag")" || die "$why; nothing was updated"
-      echo "data folder: $data_version -> $newest"
+      echo "data folder: $data_exact -> $newest"
       rm -rf "$WORK"
       WORK=""
       AIWP_DATA_LOCK="$DATA/.git/aiwp/update.lock" exec bash "$DATA/workspace/scripts/aiwp.sh" _sync "${flags[@]+"${flags[@]}"}" -- "${paths[@]+"${paths[@]}"}"
@@ -1993,11 +2136,11 @@ cmd_sync() {
   done
   echo
   if [ ! -s "$results" ]; then
-    echo "Summary: no workspace to update (data folder at $(version_at HEAD))."
+    echo "Summary: no workspace to update (data folder at $(exact_at HEAD))."
     rm -f "$results"
     return 0
   fi
-  echo "Summary (data folder at $(version_at HEAD)):"
+  echo "Summary (data folder at $(exact_at HEAD)):"
   printf '  %-40s  %s\n' RESULT WORKSPACE
   while IFS=$'\t' read -r path level result; do
     printf '  %-40s  %s\n' "$result" "$path"
@@ -2095,7 +2238,7 @@ cmd_network() {
 
 # aiwp rollback: back to the version of the newest backup, pinned.
 cmd_rollback() {
-  local header current backup="" name target cur plan t_header t_version t_commit op rel mode sha
+  local header current backup="" name target cur plan t_header t_version t_commit t_exact op rel mode sha
   refuse_in_session "$MSG_ROLLBACK"
   require_workspace
   require_data
@@ -2120,6 +2263,7 @@ cmd_rollback() {
   t_header="$(read_manifest "$backup/manifest.json" "$target")"
   t_version="$(echo "$t_header" | cut -f 1)"
   t_commit="$(echo "$t_header" | cut -f 3)"
+  t_exact="$(echo "$t_header" | cut -f 4)"
   writable_dirs "$cur" >"$WORK/writable"
   if ! verify_core "$cur"; then
     echo "error: the core differs from the manifest of $current: the rollback stopped and changed nothing." >&2
@@ -2167,11 +2311,11 @@ cmd_rollback() {
   prune_dirs "$WORK/old-dirs" "$target"
   ensure_writable_dirs
   apply_modes "$target"
-  write_manifest "$t_version" "$(echo "$t_header" | cut -f 2)" "$t_commit" "$target"
+  write_manifest "$t_version" "$(echo "$t_header" | cut -f 2)" "$t_commit" "$target" "$t_exact" "$(echo "$t_header" | cut -f 5)"
   echo "$t_version" >"$WS/.aiwp/pin.tmp"
   mv -f "$WS/.aiwp/pin.tmp" "$WS/.aiwp/pin"
   rm -f "$WS/.aiwp/journal"
-  echo "rolled back: $current -> $t_version; pinned at $t_version (aiwp update $WS updates it again)"
+  echo "rolled back: $(echo "$header" | cut -f 4) -> $t_exact; pinned at $t_exact (aiwp update $WS updates it again)"
   keep_assisted_pilot "$cur" "$target"
   clear_python_cache
   register "$WS" "$t_version" || echo "warning: could not record the version in the registry" >&2
@@ -2241,18 +2385,44 @@ journal_note() {
   fi
 }
 
-# aiwp version
+# aiwp version [--exact]: the exact versions (product-urgent-fixes BR-8) of the data folder and of the workspace, each
+# with the ref it came from and its commit. --exact: one line, the exact version of the workspace holding the current
+# folder, else of the data folder; exit 1 when there is neither. The one place /bug-report and the usage log read the
+# version from.
 cmd_version() {
-  local commit header
+  local commit header exact=0 ref tag
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --exact) exact=1 ;;
+      --help | -h) usage; exit 0 ;;
+      *) die_usage "unknown option for version: $1" ;;
+    esac
+    shift
+  done
+  if [ "$exact" -eq 1 ]; then
+    if WS="$(find_workspace)"; then
+      header="$(py manifest-read "$WS/.aiwp/manifest.json" 2>/dev/null | head -n 1)" || header=""
+      [ -n "$(echo "$header" | cut -f 5)" ] || die "cannot read the manifest $WS/.aiwp/manifest.json"
+      echo "$header" | cut -f 5
+    elif [ -d "$DATA/.git" ]; then
+      exact_at HEAD
+    else
+      die "not inside a workspace, and not installed: $DATA"
+    fi
+    return 0
+  fi
   if [ -d "$DATA/.git" ]; then
     commit="$(dgit rev-parse HEAD)"
-    echo "installed: $(version_at "$commit") ($(tag_at "$commit"), $DATA)"
+    echo "installed: $(exact_at "$commit") ($(data_ref), commit $commit, $DATA)"
   else
     echo "installed: none ($DATA)"
   fi
   if WS="$(find_workspace)"; then
     header="$(py manifest-read "$WS/.aiwp/manifest.json" | head -n 1)"
-    echo "workspace: $(echo "$header" | cut -f 2) ($(echo "$header" | cut -f 3), $WS)"
+    ref="$(echo "$header" | cut -f 6)"
+    tag="$(echo "$header" | cut -f 3)"
+    [ "$ref" != "-" ] || ref="$tag"
+    echo "workspace: $(echo "$header" | cut -f 5) ($ref, commit $(echo "$header" | cut -f 4), $WS)"
     if [ -f "$WS/.aiwp/pin" ]; then echo "pinned at: $(cat "$WS/.aiwp/pin")"; fi
     journal_note
   fi
@@ -2272,6 +2442,12 @@ main() {
   case "$cmd" in
     --help | -h | help) usage; return 0 ;;
     _writable) [ $# -eq 1 ] || die_usage "_writable takes no argument"; print_writable; return 0 ;;
+    # The exact version of a commit of a repository (BR-8), for install.sh, which has no workspace and no data folder
+    # of aiwp's own yet: _exact <repository> [<commit>].
+    _exact)
+      [ $# -ge 2 ] && [ $# -le 3 ] || die_usage "_exact takes a repository and an optional commit"
+      py exact-version "$2" "${3:-HEAD}"
+      return 0 ;;
     "" | -- | new | list | forget | update | rollback | repair | check | network | version | --version | _sync) ;;
     *) die_usage "unknown command: $cmd (to pass arguments to claude: aiwp -- <arguments>)" ;;
   esac
@@ -2287,7 +2463,7 @@ main() {
     repair) shift; [ $# -eq 0 ] || { [ "$1" = --help ] && { usage; return 0; }; die_usage "repair takes no argument"; }; cmd_repair ;;
     check) shift; cmd_check "$@" ;;
     network) shift; cmd_network "$@" ;;
-    version | --version) cmd_version ;;
+    version | --version) shift; cmd_version "$@" ;;
     _sync) shift; cmd_sync "$@" ;;
   esac
 }

@@ -59,9 +59,11 @@ cd <workspace> && aiwp
 
 The data folder keeps `workspaces.json`, with every installed workspace (path, version, created, updated). `aiwp new` registers a workspace, and the first `aiwp` run in one that is not registered adds it.
 
+Every version `aiwp` shows, at install, in `list`, `update` and `version`, and the line `Workspace version: X.` at the session start, is the exact version of what is installed: from a release or candidate tag, that tag (`0.2.0`, `0.2.0-rc.1`); from `developer` or any other ref, the newest tag reachable, the commits after it and the commit (`0.2.0-rc.1+12.9cca36d`). `aiwp version` also names the ref and the commit it came from; `bash scripts/aiwp.sh version --exact` prints only the version, for a script.
+
 | Command | Does |
 | --- | --- |
-| `aiwp list` | Each registered workspace with its version and state: up to date, update available (X), core changed, folder missing, pinned at X, stopped halfway |
+| `aiwp list` | Each registered workspace with its exact version and state: up to date, update available (X), core changed, folder missing, pinned at X, stopped halfway |
 | `aiwp forget <folder>` | Removes the entry (for a folder that is gone, or one you no longer update); never touches the folder |
 | `aiwp update` | Lists the registered workspaces (number, version, state, path) and asks `[1] Update all` (the default), `[2] Choose which` (numbers) or `[3] Cancel` |
 | `aiwp update <folder>` | Updates only that workspace, without asking |

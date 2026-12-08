@@ -8,7 +8,7 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/commands-and-updates.md) · 
 | --- | --- |
 | `aiwp` | Opens the workspace in the current folder: checks for a new release and only says so, then starts `claude` with the arguments you give after `--` |
 | `aiwp new <folder>` | Creates a new workspace: copies the product, asks for your custom repository, builds `.claude/`, adds it to the registry |
-| `aiwp list` | Lists the registered workspaces with their version and state |
+| `aiwp list` | Lists the registered workspaces with their exact version and state |
 | `aiwp forget <folder>` | Removes a workspace from the registry; never touches the folder |
 | `aiwp update` | Lists the registered workspaces and asks: update all, choose which, or cancel |
 | `aiwp update --all` | Updates every registered workspace without asking; pinned ones stay as they are |
@@ -16,7 +16,7 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/commands-and-updates.md) · 
 | `aiwp rollback` | Goes back to the version of the newest backup and pins the workspace to it |
 | `aiwp repair` | Restores core files that differ from the manifest or have the wrong permission |
 | `aiwp check` | Says in one line whether a newer release exists, without updating anything |
-| `aiwp version` | Shows the installed version and the workspace's |
+| `aiwp version` | Shows the installed version and the workspace's, each with the ref and the commit it came from; `--exact` prints only the version |
 
 ## How updates work
 
@@ -54,7 +54,8 @@ with its state: up to date, update available, core changed, folder missing, pinn
   `tmp/`, `.work/`, `.claude/`, `.history/` and a closed list of generated tool outputs (the Grafana data,
   `node_modules`, built pages and console binaries). To remove a workspace, give write permission back first:
   `chmod -R u+w <folder> && rm -rf <folder>` (push `custom/` and your projects before).
-- **Manifest:** each workspace records the version and the hash of every file it got. An update replaces only what the
+- **Manifest:** each workspace records the version, its exact form with the ref and the commit it came from (for
+  example `0.2.0-rc.1+12.9cca36d` from `developer`), and the hash of every file it got. An update replaces only what the
   new release changed, deletes what it removed, and skips a workspace whose core differs from the manifest (the update
   shows it in the summary); `aiwp repair` restores it.
 - **Backup:** files are swapped by rename, after a backup in `.aiwp/backup/<version>/` (the last 3 are kept), with a

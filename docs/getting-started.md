@@ -78,9 +78,11 @@ installer older than 0.2.0 does not know the option, so take the installer from 
 curl -fsSL https://raw.githubusercontent.com/expertos-tech/claude-cli-agents-workspace/developer/install.sh | bash -s -- --developer ~/my-workspace
 ```
 
-The option goes before or after the folder, and wins over `AIWP_REF`. Such an installation is not a release:
-`aiwp update` moves it only to a release newer than its version, never to a newer commit of `developer`. Run the
-installer with `--developer` again to follow `developer`, or without it to go back to the newest release.
+The option goes before or after the folder, and wins over `AIWP_REF`. Such an installation is not a release, and its
+version says so: the newest tag before it, the commits after that tag and the commit, for example
+`0.2.0-rc.1+12.9cca36d`, at install, in `aiwp list`, `aiwp update`, `aiwp version` and at the session start.
+`aiwp update` moves it only to a release newer than its `workspace/VERSION`, never to a newer commit of `developer`.
+Run the installer with `--developer` again to follow `developer`, or without it to go back to the newest release.
 
 The candidate in homologation lives on the branch `qa`, tagged `vX.Y.Z-rc.N` ([releases](releases.md)). The installer
 never takes a candidate by itself; to test one, name its tag in `AIWP_REF` (for example `AIWP_REF=v0.2.0-rc.1`), the
