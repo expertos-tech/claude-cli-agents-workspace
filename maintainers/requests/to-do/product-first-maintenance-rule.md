@@ -30,8 +30,10 @@ the maintenance much more stable than the product.
   two holds the more advanced rule.
 - BR-4: Each pair is shown to the owner in plain text, never with `AskUserQuestion` (an exception to item 2 of the rule,
   for this step only, so no detail is lost): what each script does, examples of its behavior (the input and the result
-  of each one), which rule is more advanced, and the options `merge`, `use A` (the product's), `use B` (the
-  maintenance's), with a recommendation. The step waits for the owner's decision on each pair and goes on only with it.
+  of each one), which rule is more advanced, and the options by descriptive names, each with what it means for that
+  pair: "Merge both" (what the product's script takes of the maintenance's), "Use the product's script" (what the
+  maintenance loses or gains), "Use the maintenance's script" (what moves into the product), with a recommendation;
+  never a bare letter. The step waits for the owner's decision on each pair and goes on only with it.
 - BR-5: A pair decided goes to the product's script: what the decision keeps of the maintenance's enters the product
   first, is tested there first, and the maintenance then calls the product's script, with the same output for the same
   input but the difference the owner decided. No script is split into smaller parts and no other fix is made.
