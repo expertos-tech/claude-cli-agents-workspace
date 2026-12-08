@@ -553,8 +553,8 @@
     {
       "kind": "plan",
       "name": "product-urgent-fixes",
-      "path": "maintainers/plans/planning/product-urgent-fixes.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/product-urgent-fixes.md",
+      "status": "promoted",
       "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado), log detalhado de uso com /bug-report, flow probe e o fluxo dos projetos para custom/, POCs e tools sem qa",
       "keywords": [
         "stop hook",
@@ -576,10 +576,17 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-08T14:21:09Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "criticality": "high",
-      "priority": "high"
+      "priority": "high",
+      "request": "product-urgent-fixes"
     },
     {
       "kind": "plan",

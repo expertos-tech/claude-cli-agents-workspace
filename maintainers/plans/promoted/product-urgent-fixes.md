@@ -258,3 +258,50 @@ primeiro request por decisão dele:
    - Item 6: o `/rules add` espera o ok antes do commit?
    - Este request termina com uma promoção a `qa` (`/caw-promote qa`), para o workspace instalado de `developer`
      ganhar uma `rc` real e o fix chegar a quem instala por tag?
+
+## Problema, opções e recomendação
+
+- Problema: com várias sessões ao mesmo tempo, o Stop hook cobra o push de clones alheios e o `/merge` de `custom/`
+  trava. O `custom/`, as POCs e as tools não têm o fluxo dos projetos. E o uso real não é medido nem relatado: cada
+  problema precisou ser montado à mão.
+- Opções principais e recomendação:
+  - Dono do clone: um `index.json` em `.work/clones/` com lock, ou o próprio clone. Recomendado e decidido: o clone.
+  - `/merge` de `custom/`: commit imediato de cada evento de step, ou o gate tolerando sujeira alheia. Recomendado e
+    decidido: commit imediato, no formato do `start` e do `merged`.
+  - Fonte dos tempos: OpenTelemetry (exige um coletor) ou hooks e transcript (sem serviço). Recomendado e decidido:
+    hooks e transcript por padrão, OpenTelemetry opcional, com um receptor local na manutenção.
+  - Checkout de `custom/` com duas branches: `developer` com cópia só leitura de `main` para as stacks, ou `main`.
+    Decidido: `developer` e a cópia de `main`.
+
+## Desenho, com as melhorias aceitas
+
+- I-1: a versão de uma instalação de `developer` por `git describe` (por exemplo `0.2.0-rc.1+12.9cca36d`), gravada com a
+  ref e o commit.
+- I-2: os tempos vêm de hooks e transcript; o OpenTelemetry oficial do Claude Code é fonte opcional. Pedido do dono na
+  resposta: um passo a mais, a manutenção abre um receptor local de telemetria para receber os dados das sessões do
+  workspace instalado.
+- I-3: os números da operação saem de um script determinístico; o subagente sonnet medium só interpreta.
+- I-4: o fim do subagente do log serve de gatilho do rename da sessão quando os dois acontecem na mesma resposta.
+- I-5: o `.claude/flow-probe.md` da manutenção vira camada sobre o script do produto.
+- I-6: o `maintenance-speed-part-2` vem depois deste request (`suggested`), para usar o mesmo log.
+
+## Decisões
+
+- D-1: o dono do clone fica no próprio clone. Assumida, aceita pelo dono.
+- D-2: commit imediato de cada evento de step. Assumida, aceita.
+- D-3: flag em `.work/usage-log`, log em `logs/usage/`, 30 dias. Assumida, aceita.
+- D-4: o subagente roda em toda operação que muda estado, com a flag ligada. Assumida, aceita.
+- D-5: `/bug-report` funciona com a flag desligada. Assumida, aceita.
+- D-6: o quadro `FLOW PROBE` aparece sempre. Assumida, aceita.
+- D-7: a promoção do produto fica fora do request. Assumida, aceita.
+- D-8: `notWith` o `index-json-revalidate`. Assumida, aceita.
+- D-9: checkout de `custom/` em `developer`; as stacks sobem de uma cópia só leitura de `main`. Decisão do dono.
+- D-10: `/promote main` com `custom`, POCs e tools como alvos, tag final `vX.Y.Z`, sem `rc`. Assumida, aceita.
+- D-11: testes do que mudou por tipo de arquivo. Assumida, aceita.
+- D-12: uma migração cria `developer`; o modelo de repositórios atual continua. Assumida, aceita.
+- D-13: o limite de ambiente conhecido fica no projeto. Assumida, aceita.
+- D-14: a menor fatia vale para toda suíte parametrizada. Assumida, aceita.
+- D-15: a resposta no meio do trabalho é regra, medida pelo log. Assumida, aceita.
+- Esforço: opus `high` nos steps 1 a 7, opus `medium` nos steps 8 e 9. Decisão do dono.
+- Melhorias: todas (I-1 a I-6), mais o receptor local de telemetria. Decisão do dono.
+- Request: `product-urgent-fixes`.
