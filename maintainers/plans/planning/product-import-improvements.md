@@ -18,7 +18,9 @@
   - o `custom/.gitignore`;
   - as tags, com prefixo do item (`<item>/vX.Y.Z`);
   - o `open`, que abre o repositório do tipo, e o gate, que confere que o diff ficou na pasta do item;
-  - um remote por tipo.
+  - um remote por tipo;
+  - cada repositório segue o fluxo dos projetos sem `qa` (branch, testes do que mudou, `/merge` para `developer`,
+    promoção para `main`), definido em `product-urgent-fixes`, item 5.
 
   O `aiwp update` funde os repositórios antigos com o histórico. O modelo atual está espalhado em regras, docs e
   scripts (`custom-repos.sh`, `init-repo.sh`, `aiwp-cmds.sh`, `aiwp-gate.sh`, `workspace-import.py` e outros).

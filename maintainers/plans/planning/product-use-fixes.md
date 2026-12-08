@@ -140,8 +140,8 @@ Prioridade menor dentro deste plano:
   - um bloco comum e um bloco da stack no `.gitignore` de cada repositório;
   - uma fonte só para as listas.
 - **`custom/` nasce sem remote:** a instalação pede o remote ou avisa, e o início de sessão lembra.
-- **Fluxo simplificado do `custom/`:** uma branch `developer` só para `my-dockers/`, com gate próprio e `/promote custom`.
-  Os registros (requests, planos) continuam direto na `main`. Isso liga com o request `my-docker`, em `doing`.
+- **O fluxo dos projetos para `custom/`, POCs e tools, sem `qa`:** foi para o primeiro request, por decisão do dono
+  (`product-urgent-fixes`, item 5).
 - **`/rules add`:**
   - o assunto e as instruções ficam separados por `:`, para o nome do arquivo não virar a frase inteira;
   - a regra própria é separada da regra do core no "adjust it instead";
@@ -168,7 +168,5 @@ Prioridade menor dentro deste plano:
    - Item 5: a sessão do produto precisa de um índice de regras no início, como a manutenção tem?
    - Item 5: o quadro de fechamento vira um script que monta o quadro a partir do estado (índice, works, avisos), em vez
      de texto escrito pelo modelo?
-   - Item 6: `my-rules/` e `rules-config.json` passam pela `developer` do `custom/` ou continuam direto na `main`?
-   - Item 6: o `/rules add` espera o ok antes do commit?
    - Dependências: o request `prompt-log-results` (em `to-do`) cuida de títulos de sessão legíveis, e o `onboard` (em
      `to-do`) cuida da primeira configuração do `custom/`. Juntar ou ordenar?

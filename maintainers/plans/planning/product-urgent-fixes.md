@@ -7,7 +7,8 @@
   registrava os problemas). O relato completo ficou num arquivo local do dono, fora do repositório, com nomes de
   empresa. Este plano traz só a lição geral.
 - Este é o primeiro de três planos ligados, na ordem de prioridade do dono:
-  1. este: os fixes urgentes e o log detalhado de uso, num request urgente e imediato;
+  1. este: os fixes urgentes, o log detalhado de uso e o fluxo dos projetos para `custom/`, POCs e tools, num
+     request urgente e imediato;
   2. `product-use-fixes`: os fixes de uso do dia a dia e, logo depois, a experiência do usuário igual à da manutenção;
   3. `product-import-improvements`: importação e inclusão de projetos, por último, porque o fluxo já foi feito.
 - Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O workspace do uso real foi instalado a partir
@@ -161,6 +162,27 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
     - os repositórios de cada projeto no `remote` de um merge ou de uma promoção.
   - Uma falha nunca para a skill e nunca vira aviso: vai para o log e para o quadro, e o `/bug-report` a inclui.
 
+### 5. O fluxo dos projetos para `custom/`, POCs e tools, sem `qa`
+
+A ideia do dono, que substitui a proposta do relato (uma `developer` só para `my-dockers/`), e que entra neste
+primeiro request por decisão dele:
+
+- Hoje o `custom/` só tem `main`, e toda sessão commita direto nela. As POCs e tools ficam fora do git flow
+  (`workspace/CHANGELOG.md`: "The workspace itself, `custom/`, a POC and a tool are outside the flow").
+- O fluxo é o mesmo dos projetos:
+  1. cria a branch de trabalho;
+  2. roda os testes do que foi alterado;
+  3. faz o `/merge`, com o quadro de avisos, para uma branch `developer` nova;
+  4. promove para `main`.
+- A única diferença é que não há `qa`: a promoção vai de `developer` direto para `main`, sem candidato `rc`.
+- É o mesmo modelo que a manutenção já usa aqui: tudo entra por um clone e pelo merge em `developer`, e os registros
+  do índice (início, devolução, descarte, arquivamento) são commits de transição em `developer`.
+- Vale para o repositório de `custom/` e para os repositórios de POCs e tools. Com o modelo de um repositório por tipo
+  (`product-import-improvements`, item 1, que fica para depois), são três repositórios.
+- Adoção: uma migração do `aiwp update` cria a `developer` a partir da `main` em cada um.
+- Liga com o request `my-docker`, em `doing`, e com o fix do `/merge` de `custom/` travado (item 2 deste plano): o
+  commit imediato de cada evento de step passa a ser um commit de transição em `developer`.
+
 ## Orientações finais
 
 1. Avalie esta proposta antes de agir.
@@ -182,5 +204,12 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
    - Item 4: com a flag desligada, o quadro `FLOW PROBE` ainda aparece no produto?
    - Item 4: o probe da manutenção (temporário) deixa de existir quando o do produto chegar, ou o `index-json-revalidate`
      o remove antes?
+   - Item 5: o checkout de `custom/` fica em `developer` (onde entram os registros) ou em `main`
+     (de onde as stacks de `my-dockers/` sobem de verdade)?
+   - Item 5: qual é o comando de promoção (`/promote custom`, `/promote main custom`, ou o
+     próprio `/promote main` reconhecendo `custom/`, POCs e tools)? E qual é a tag (`custom-vX.Y.Z`, `<item>/vX.Y.Z`)?
+   - Item 5: que testes o gate roda para o que mudou em `custom/` (`my-dockers/`, `my-rules/`,
+     registros) e numa POC ou tool?
+   - Item 6: o `/rules add` espera o ok antes do commit?
    - Este request termina com uma promoção a `qa` (`/caw-promote qa`), para o workspace instalado de `developer`
      ganhar uma `rc` real e o fix chegar a quem instala por tag?
