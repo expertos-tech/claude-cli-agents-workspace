@@ -137,12 +137,13 @@ Commands:
                       the traffic light (🔵 for doing, else by criticality); Order counts each table from 1;
                       Criticality is the index's, — with none. Requests: the ones in doing by name, their Path
                       "<name> in progress: <work>, <current step>" ("step <id>" for an id that is not stepN; ", every
-                      step done"; no steps: nothing after the work; never a run command), then the eligible ones in the order of next. The other
-                      table: the requests next leaves out, by name, their Summary ending " — <every reason of
-                      eligible>"; then the plans in planning by criticality (high first, none last) and name, their
-                      Summary ending " — no request". Then "Next to run": the ones in doing named first, the first of
-                      next ("<run command> <name>", in a new session; none eligible: said) and the plan in planning
-                      of the highest criticality ("<plan command> <plan>"; none: said). Nothing at all: one line.
+                      step done"; no steps: nothing after the work; never a run command), then the eligible ones
+                      in the order of next. The other table: the requests next leaves out, by name, their Summary
+                      ending " — <every reason of eligible>"; then the plans in planning by criticality (high
+                      first, none last) and name, their Summary ending " — no request". Then "Next to run": the
+                      ones in doing named first, the first of next ("<run command> <name>", in a new session; none
+                      eligible: said) and the plan in planning of the highest criticality ("<plan command> <plan>";
+                      none: said). Nothing at all: one line.
           --doing     one table of the requests in doing, by name, with the columns "| | Name | Path | Summary |
                       Detail |"; Detail: "<work>; branch <branch>|-; clones <clones>|none; <current step>, <done> of
                       <total> effort units, <percent>%" ("every step done"; no steps: "no steps in the index"; the
@@ -1935,7 +1936,9 @@ def done_detail(item):
 def archive_detail(item):
     """The Detail cell of --archive: since, and the reason and by of a drop."""
     parts = [f'since {item["since"]}']
-    parts += [f'{key} {item[field]}' for key, field in (('reason', 'dropReason'), ('by', 'by')) if item[field] is not None]
+    parts += [
+        f'{key} {item[field]}' for key, field in (('reason', 'dropReason'), ('by', 'by')) if item[field] is not None
+    ]
     return '; '.join(parts)
 
 
@@ -2006,7 +2009,7 @@ def cmd_status(ctx, opts, _args):
         rows = [{**i, 'path': found.get(f'{i["kind"]}:{i["name"]}', {}).get('path'),
                  'light': light(found.get(f'{i["kind"]}:{i["name"]}', i))} for i in items]  # fmt: skip
         if view == 'archive':
-            first = (datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days))
+            first = datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days)
             blocks.append(lab['window'].format(days=days, first=first.isoformat()))
             statuses = ARCHIVE_STATUSES
         else:

@@ -1944,6 +1944,32 @@ class WithoutGit(Base):
 
 LEGEND = '🔵 in progress · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality'
 NO_GIT = f'Index: not in a git repository · {LEGEND}'
+TAX_REPORT_ROW = (
+    '| ⚪ | 2 | — | maintainers/requests/to-do/tax-report.md | the tax-report request — notWith billing-sync, '
+    'which is doing |'
+)
+REFUND_ROW = (
+    '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | '
+    'the refund-flow request — ready is not true; required audit-trail is to-do |'
+)
+BILLING_SYNC_ROW = (
+    '| 🔵 | billing-sync | maintainers/requests/doing/billing-sync.md | the billing-sync request | '
+    '2026-12-05-billing-sync; branch feat/billing-sync; clones billing-api, custom; '
+    'step2, 2 of 5 effort units, 40% |'
+)
+LOGIN_SSO_ROW = (
+    '| 🔵 | login-sso | maintainers/requests/doing/login-sso.md | the login-sso request | '
+    'no open work; branch -; clones none; no steps in the index |'
+)
+PAY_API_ROW = (
+    '| ⚪ | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | '
+    'repo acme/api abc1234 no tag yet; '
+    'missing: acme/api (no such repository or commit here): it stays in dev until every one is in qa |'
+)
+GONE_Z_ROW = (
+    '| ⚪ | gone-z | maintainers/archive/dropped/gone-z.md | the gone-z request | since 2026-12-05; '
+    'reason absorbed; by invoice-export |'
+)
 
 
 class Status(Base):
@@ -2028,8 +2054,8 @@ class Status(Base):
 
 | | Order | Criticality | Path | Summary |
 | --- | --- | --- | --- | --- |
-| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready is not true; required audit-trail is to-do |
-| ⚪ | 2 | — | maintainers/requests/to-do/tax-report.md | the tax-report request — notWith billing-sync, which is doing |
+{REFUND_ROW}
+{TAX_REPORT_ROW}
 | 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — no request |
 
 **Next to run**
@@ -2051,8 +2077,8 @@ Other statuses: requests dev 1, qa 1, main 1; plans promoted 1
 
 | | Name | Path | Summary | Detail |
 | --- | --- | --- | --- | --- |
-| 🔵 | billing-sync | maintainers/requests/doing/billing-sync.md | the billing-sync request | 2026-12-05-billing-sync; branch feat/billing-sync; clones billing-api, custom; step2, 2 of 5 effort units, 40% |
-| 🔵 | login-sso | maintainers/requests/doing/login-sso.md | the login-sso request | no open work; branch -; clones none; no steps in the index |
+{BILLING_SYNC_ROW}
+{LOGIN_SSO_ROW}
 
 Other statuses: requests to-do 6, dev 1, qa 1, main 1; plans planning 2, promoted 1
 """,
@@ -2063,7 +2089,7 @@ Other statuses: requests to-do 6, dev 1, qa 1, main 1; plans planning 2, promote
 
 | | Name | Path | Summary | Detail |
 | --- | --- | --- | --- | --- |
-| ⚪ | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api abc1234 no tag yet; missing: acme/api (no such repository or commit here): it stays in dev until every one is in qa |
+{PAY_API_ROW}
 
 **qa**
 
@@ -2094,7 +2120,7 @@ The last 7 days (since 2026-11-29 or later)
 
 | | Name | Path | Summary | Detail |
 | --- | --- | --- | --- | --- |
-| ⚪ | gone-z | maintainers/archive/dropped/gone-z.md | the gone-z request | since 2026-12-05; reason absorbed; by invoice-export |
+{GONE_Z_ROW}
 
 Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2, promoted 1
 """,
@@ -2136,8 +2162,8 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         for line in (
             '**Bloqueados e pendentes sem request (grupo billing)**',
             '| 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — sem request |',
-            '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready is not true; '
-            'required audit-trail is to-do |',
+            '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready is '
+            'not true; required audit-trail is to-do |',
             '**Próximo a rodar**',
             '- Request: `/caw-request login-audit`, numa sessão nova',
             '- Plano: `/caw-new-request plan-c`',
@@ -2200,7 +2226,8 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         self.assertEqual([(i['name'], i['work'], i['clones'], i['source']) for i in doing],
                          [('billing-sync', '2026-12-05-billing-sync', ['billing-api', 'custom'],
                            ['index list', 'caw-work.sh status', 'index progress']),
-                          ('login-sso', 'no open work', [], ['index list', 'caw-work.sh status', 'index progress'])])  # fmt: skip
+                          ('login-sso', 'no open work', [],
+                           ['index list', 'caw-work.sh status', 'index progress'])])  # fmt: skip
         self.assertIsNone(json.loads(self.status('--doing', '--json')[1])['run'])
         opened = json.loads(self.status('--open', '--json')[1])
         self.assertEqual((opened['view'], opened['counts']['request']), ('open', {'dev': 1, 'qa': 1, 'main': 1}))
@@ -2218,7 +2245,9 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
             code, said, _err = self.ix('eligible', name)
             self.assertEqual(code, 1)
             reason = said.split(': ', 2)[2].strip()
-            self.assertRegex(out, rf'(?m)^\| (⚪|🟡) \| [0-9] \| .*/{name}\.md \| the {name} request — {re.escape(reason)} \|$')
+            self.assertRegex(
+                out, rf'(?m)^\| (⚪|🟡) \| [0-9] \| .*/{name}\.md \| the {name} request — {re.escape(reason)} \|$'
+            )
         product = self.status(names=('/request', 'aiwp-cmds.sh status', '/new-request'))[1]
         self.assertIn('\n- Request: `/request login-audit`, in a new session\n- Plan: `/new-request plan-c`\n', product)
         self.assertEqual(self.status(names=())[1], product)
@@ -2369,6 +2398,10 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         )
         code, out, err = self.status('--done')
         self.assertEqual((code, err), (0, ''))
+        pay_api = (
+            f'| 🟡 | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api '
+            f'{untagged[:12]} no tag yet; missing: acme/api (not in qa yet): it stays in dev until every one is in qa |'
+        )
         self.assertEqual(
             out,
             f"""\
@@ -2378,7 +2411,7 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
 
 | | Name | Path | Summary | Detail |
 | --- | --- | --- | --- | --- |
-| 🟡 | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api {untagged[:12]} no tag yet; missing: acme/api (not in qa yet): it stays in dev until every one is in qa |
+{pay_api}
 
 **qa**
 
