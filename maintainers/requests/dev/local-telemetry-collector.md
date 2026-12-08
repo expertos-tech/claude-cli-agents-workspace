@@ -127,3 +127,65 @@ Proofs: the tool's own tests, and the product gate (`bash tests/check.sh --part 
 ## Authorizations
 
 - Authorized: the tool sends the telemetry as received to every destination, personal data included (the user's e-mail, account ids, tool input and commands), external destinations too. Reason: the owner chose "send as received" over removing the personal data first.
+
+## Execution — 2026-12-08, merged into developer
+
+Done, by step (branch `feat/telemetry-relay`):
+
+- step1 (high): `02377df` `feat(telemetry-relay): add the local OTLP fan-out service`: the Go service in
+  `workspace/tools/telemetry-relay` (OTLP gRPC `127.0.0.1:24317` and HTTP `127.0.0.1:24318`, one SQLite queue per
+  destination, one sender per destination, the destinations file of the custom layer with `${VAR}` credentials), the
+  `systemd --user` unit and its install and uninstall scripts; `93d30df` records the step.
+- step2 (high): `72f6563` `feat(telemetry-relay): park refused items in a dead letter per destination`: retries with
+  a doubling wait, the dead letter after `RELAY_DEAD_LETTER_AFTER` (5 minutes), replay and discard in the relay and
+  the store; `6f4189d` records the step.
+- step3 (medium): `3afd7e7` `feat(telemetry-relay): add the screen, its settings actions and the menu launcher`: the
+  screen on `127.0.0.1:24319` (`RELAY_UI_LISTEN`) with the status of each destination (queue, dead letter, ok or
+  refusing, last error, sent, failed) and the actions (replay, discard, clear the queue, stop, start at login off or
+  on), the guard (exact Host, exact Origin on every POST, a JSON body, CSP), the menu launcher and its open script;
+  `d3edafa` records the step.
+- `9be19e6` `docs(changelog): unreleased entries`: `workspace/CHANGELOG.md` and the root `CHANGELOG.md`.
+
+Decisions taken while running:
+
+- "Sent" counts delivered items and "failed" counts refused attempts, both in memory since the service started.
+- Stop, like discard and clear, needs `{"confirm": true}` on the server as well as the confirmation of the screen; it
+  ends the process with exit 0, so `Restart=on-failure` does not start it again.
+- A POST with no `Origin` is refused: only the screen's own page acts, never a request made by hand.
+- The launcher reads `RELAY_UI_LISTEN` from the env file with `sed`, never by running the file (it holds the
+  credentials), and never starts the service.
+
+Deviations: none from the business rules.
+
+Acceptance criteria:
+
+- AC-1: pending, a manual check: after `make install`, a restart of the machine and a login, the service runs with no
+  container. Not run in this work (no real install).
+- AC-2: proven by `TestEveryDestinationReceivesEveryItemAsSent` (relay; gRPC, http/protobuf and http/json sources).
+- AC-3: proven by `TestRefusingDestinationDoesNotBlockTheOthers` and `TestRefusedItemsEnterTheDeadLetterAfterTheTime`.
+- AC-4: proven by `TestQueueSurvivesRestart` (relay), `TestQueueSurvivesReopen` and `TestDeadLetterSurvivesReopen`
+  (store).
+- AC-5: proven by `TestReplayDeliversTheDeadLetter`, `TestDiscardSendsNothing` (relay) and `TestDeadLetterActions`
+  (screen).
+- AC-6: proven by `TestStatusShowsARefusingDestination` (screen) and `TestStatusReportsHealth` (relay).
+- AC-7: proven by `TestStopAndStartAtLogin` (screen, with a fake `systemctl`) and `TestSetEnabled` (autostart); the
+  real disable at the next login is a manual check, not run.
+- AC-8: proven by `linux/test-launcher.sh` (stubs of `systemctl`, `xdg-open`, `notify-send` and `gdbus`); the real
+  menu and notification are a manual check, not run.
+- AC-9: proven by `TestGuardRefuses` (another origin, no origin, another host, a form or text body, a cross-site
+  fetch, GET, PUT or DELETE on an action: 403, and the dead letter, the service and the start at login unchanged).
+
+Checks seen in this work:
+
+- `make check` in `workspace/tools/telemetry-relay` (gofmt, vet, build, the Go tests, `bash -n` of `linux/*.sh`, the
+  launcher test): pass on `3afd7e7`.
+- The proof of the area `product-scripts`, `bash tests/check.sh --part product --base origin/developer
+  --i18n-pending`, through the execution record: pass on `3afd7e7`.
+- Not run: shellcheck and shfmt on `linux/*.sh` (not installed on this machine); a real `make install` and
+  `make uninstall`.
+- Phase 1 of the merge, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, runs after this block,
+  on the commit that holds it; its result is in the summary of the merge.
+
+Warnings: none from the steps.
+
+Left: the manual checks of AC-1, AC-7 and AC-8 on a desktop.
