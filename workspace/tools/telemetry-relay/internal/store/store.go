@@ -1,5 +1,5 @@
-// Package store keeps the queue of each destination in one SQLite file, so what was received and not delivered
-// survives a restart of the service or of the machine.
+// Package store keeps the queue and the dead letter of each destination in one SQLite file, so what was received
+// and not delivered survives a restart of the service or of the machine.
 package store
 
 import (
@@ -26,7 +26,21 @@ CREATE TABLE IF NOT EXISTS queue (
 	received_at INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS queue_by_destination ON queue (destination, id);
+CREATE TABLE IF NOT EXISTS dead_letter (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	destination TEXT    NOT NULL,
+	signal      TEXT    NOT NULL,
+	encoding    TEXT    NOT NULL,
+	payload     BLOB    NOT NULL,
+	received_at INTEGER NOT NULL,
+	dead_at     INTEGER NOT NULL,
+	last_error  TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS dead_letter_by_destination ON dead_letter (destination, id);
 `
+
+// lastErrorBytes bounds the error kept with each dead letter entry.
+const lastErrorBytes = 1024
 
 // Item is one payload as received, before the fan-out.
 type Item struct {
@@ -147,14 +161,91 @@ func (s *Store) QueueSize(ctx context.Context, destination string) (int, error) 
 	return n, err
 }
 
-// Orphans returns the destinations that still hold queued entries but are not in names: a destination removed
-// from the file keeps its entries until it comes back.
+// DeadLetterSize returns how many entries the destination's dead letter holds.
+func (s *Store) DeadLetterSize(ctx context.Context, destination string) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM dead_letter WHERE destination = ?`, destination).Scan(&n)
+	return n, err
+}
+
+// MoveToDeadLetter moves every entry of the destination's queue received at or before cutoff to its dead letter,
+// with the time and the error of the refusal, in one transaction, and returns how many moved.
+func (s *Store) MoveToDeadLetter(ctx context.Context, destination string, cutoff, deadAt time.Time,
+	lastError string) (int, error) {
+	if len(lastError) > lastErrorBytes {
+		lastError = lastError[:lastErrorBytes]
+	}
+	return s.move(ctx,
+		`INSERT INTO dead_letter (destination, signal, encoding, payload, received_at, dead_at, last_error)
+		 SELECT destination, signal, encoding, payload, received_at, ?, ? FROM queue
+		 WHERE destination = ? AND received_at <= ? ORDER BY id`,
+		[]any{deadAt.UnixMilli(), lastError, destination, cutoff.UnixMilli()},
+		`DELETE FROM queue WHERE destination = ? AND received_at <= ?`,
+		[]any{destination, cutoff.UnixMilli()})
+}
+
+// Replay moves the whole dead letter of the destination back to the end of its queue, in its order, and returns
+// how many moved. Each entry keeps the time it was received.
+func (s *Store) Replay(ctx context.Context, destination string) (int, error) {
+	return s.move(ctx,
+		`INSERT INTO queue (destination, signal, encoding, payload, received_at)
+		 SELECT destination, signal, encoding, payload, received_at FROM dead_letter
+		 WHERE destination = ? ORDER BY id`,
+		[]any{destination},
+		`DELETE FROM dead_letter WHERE destination = ?`,
+		[]any{destination})
+}
+
+// Discard deletes the whole dead letter of the destination and returns how many entries it held.
+func (s *Store) Discard(ctx context.Context, destination string) (int, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM dead_letter WHERE destination = ?`, destination)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// move copies rows with copySQL and deletes them with deleteSQL in one transaction; both must select the same
+// rows. It returns how many rows were copied.
+func (s *Store) move(ctx context.Context, copySQL string, copyArgs []any, deleteSQL string,
+	deleteArgs []any) (int, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	res, err := tx.ExecContext(ctx, copySQL, copyArgs...)
+	if err != nil {
+		return 0, err
+	}
+	copied, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	res, err = tx.ExecContext(ctx, deleteSQL, deleteArgs...)
+	if err != nil {
+		return 0, err
+	}
+	deleted, err := res.RowsAffected()
+	if err != nil {
+		return 0, err
+	}
+	if copied != deleted {
+		return 0, fmt.Errorf("move: copied %d entries but would delete %d", copied, deleted)
+	}
+	return int(copied), tx.Commit()
+}
+
+// Orphans returns the destinations that still hold entries, queued or in their dead letter, but are not in
+// names: a destination removed from the file keeps its entries until it comes back.
 func (s *Store) Orphans(ctx context.Context, names []string) (map[string]int, error) {
 	known := map[string]bool{}
 	for _, n := range names {
 		known[n] = true
 	}
-	rows, err := s.db.QueryContext(ctx, `SELECT destination, COUNT(*) FROM queue GROUP BY destination`)
+	rows, err := s.db.QueryContext(ctx, `SELECT destination, COUNT(*) FROM (
+		SELECT destination FROM queue UNION ALL SELECT destination FROM dead_letter) GROUP BY destination`)
 	if err != nil {
 		return nil, err
 	}

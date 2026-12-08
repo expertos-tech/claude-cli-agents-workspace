@@ -1,5 +1,5 @@
 // Command telemetry-relay receives OTLP telemetry on the loopback host and sends every item, as received, to
-// every configured destination, each through a queue of its own that survives a restart.
+// every configured destination, each through a queue and a dead letter of its own that survive a restart.
 package main
 
 import (
@@ -152,7 +152,7 @@ func closeExporters(exporters map[string]exporter.Exporter) {
 	}
 }
 
-// reportOrphans logs the queues of destinations no longer in the file: their entries are kept.
+// reportOrphans logs the queues and dead letters of destinations no longer in the file: their entries are kept.
 func reportOrphans(st *store.Store, names []string, logger *slog.Logger) {
 	orphans, err := st.Orphans(context.Background(), names)
 	if err != nil {
@@ -160,6 +160,7 @@ func reportOrphans(st *store.Store, names []string, logger *slog.Logger) {
 		return
 	}
 	for name, count := range orphans {
-		logger.Warn("queue of a destination not in the file is kept", "destination", name, "entries", count)
+		logger.Warn("queue and dead letter of a destination not in the file are kept", "destination", name,
+			"entries", count)
 	}
 }

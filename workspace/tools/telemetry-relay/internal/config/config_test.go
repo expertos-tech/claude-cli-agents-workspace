@@ -58,6 +58,29 @@ func TestLoadDefaultsAndDestinations(t *testing.T) {
 	if cfg.Destinations[0].Timeout != 10*time.Second {
 		t.Fatalf("default timeout: %s", cfg.Destinations[0].Timeout)
 	}
+	// BR-5: a refused item is sent again for 5 minutes before it goes to the dead letter.
+	if cfg.Retry.DeadLetterAfter != 5*time.Minute {
+		t.Fatalf("dead letter after: %s", cfg.Retry.DeadLetterAfter)
+	}
+}
+
+// BR-5: the time before the dead letter can be set, and a value that is not a positive duration stops the start.
+func TestLoadDeadLetterAfter(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	cfg, err := Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x", "RELAY_DEAD_LETTER_AFTER": "90s",
+	}), "/home/someone")
+	if err != nil || cfg.Retry.DeadLetterAfter != 90*time.Second {
+		t.Fatalf("dead letter after: %s %v", cfg.Retry.DeadLetterAfter, err)
+	}
+	for _, bad := range []string{"0s", "-1m", "soon"} {
+		_, err := Load(env(map[string]string{
+			"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x", "RELAY_DEAD_LETTER_AFTER": bad,
+		}), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_DEAD_LETTER_AFTER") {
+			t.Fatalf("%s: got %v", bad, err)
+		}
+	}
 }
 
 // BR-2: a listen address off the loopback host, or the same one twice, stops the start.

@@ -3,6 +3,7 @@ package relay_test
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"net"
@@ -133,7 +134,15 @@ type harness struct {
 	stop     func()
 }
 
+// fastRetry retries in milliseconds and keeps a refused item out of the dead letter for the whole test.
+var fastRetry = config.Retry{Initial: 10 * time.Millisecond, Max: 50 * time.Millisecond, DeadLetterAfter: time.Hour}
+
 func startRelay(t *testing.T, dbPath string, destinations []config.Destination) *harness {
+	t.Helper()
+	return startRelayWith(t, dbPath, destinations, fastRetry)
+}
+
+func startRelayWith(t *testing.T, dbPath string, destinations []config.Destination, retry config.Retry) *harness {
 	t.Helper()
 	st, err := store.Open(dbPath)
 	if err != nil {
@@ -149,8 +158,7 @@ func startRelay(t *testing.T, dbPath string, destinations []config.Destination) 
 		exporters[d.Name] = e
 		names = append(names, d.Name)
 	}
-	r := relay.New(st, names, exporters, config.Retry{Initial: 10 * time.Millisecond, Max: 50 * time.Millisecond},
-		quietLogger, time.Now)
+	r := relay.New(st, names, exporters, retry, quietLogger, time.Now)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { r.Run(ctx); close(done) }()
@@ -383,5 +391,220 @@ func TestHTTPReceiverRefusals(t *testing.T) {
 	}
 	if n, _ := h.store.QueueSize(context.Background(), "only"); n != 0 {
 		t.Fatalf("stored %d refused items", n)
+	}
+}
+
+// deadLetterRetry sends a refused item again for a short dead letter time.
+func deadLetterRetry(after time.Duration) config.Retry {
+	return config.Retry{Initial: 10 * time.Millisecond, Max: 50 * time.Millisecond, DeadLetterAfter: after}
+}
+
+// waitDeadLetter waits until the destination's dead letter holds want items and its queue is empty.
+func waitDeadLetter(t *testing.T, st *store.Store, name string, want int) {
+	t.Helper()
+	deadline := time.Now().Add(waitFor)
+	for {
+		d, errD := st.DeadLetterSize(context.Background(), name)
+		q, errQ := st.QueueSize(context.Background(), name)
+		if errD == nil && errQ == nil && d == want && q == 0 {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: dead letter %d (want %d), queue %d: %v %v", name, d, want, q, errD, errQ)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// AC-3, BR-5: with one destination refusing the connection and another accepting, the accepting one receives
+// at once, and the refused items stay queued during the dead letter time, then enter the refusing one's dead
+// letter.
+func TestRefusedItemsEnterTheDeadLetterAfterTheTime(t *testing.T) {
+	const after = time.Second
+	httpURL, httpGot := httpDestination(t)
+	h := startRelayWith(t, filepath.Join(t.TempDir(), "relay.db"), []config.Destination{
+		destination("down", config.ProtocolGRPC, closedEndpoint(t)),
+		destination("up", config.ProtocolHTTP, httpURL),
+	}, deadLetterRetry(after))
+	_, raw := traceRequest(t)
+	start := time.Now()
+	for i := 0; i < 3; i++ {
+		post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	}
+	for i := 0; i < 3; i++ {
+		expect(t, httpGot, "the destination that is up")
+	}
+	if elapsed := time.Since(start); elapsed > after/2 {
+		t.Fatalf("the destination that is up waited %s", elapsed)
+	}
+	// Still inside the dead letter time: the refused items wait in the queue.
+	if d, _ := h.store.DeadLetterSize(context.Background(), "down"); d != 0 && time.Since(start) < after {
+		t.Fatalf("dead letter before the time: %d", d)
+	}
+	if q, _ := h.store.QueueSize(context.Background(), "down"); q != 3 && time.Since(start) < after {
+		t.Fatalf("queue before the time: %d", q)
+	}
+	waitDeadLetter(t, h.store, "down", 3)
+	if elapsed := time.Since(start); elapsed < after {
+		t.Fatalf("dead letter after %s, before the time %s", elapsed, after)
+	}
+	waitDrained(t, h.store, "up")
+	if d, _ := h.store.DeadLetterSize(context.Background(), "up"); d != 0 {
+		t.Fatalf("the destination that is up has a dead letter: %d", d)
+	}
+}
+
+// BR-5: the dead letter time counts from the first refusal, not from the arrival: an item that waited in the
+// queue longer than that time and is refused once is sent again, not parked.
+func TestDeadLetterTimeCountsFromTheFirstRefusal(t *testing.T) {
+	var calls int
+	var mu sync.Mutex
+	got := make(chan []byte, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		calls++
+		first := calls == 1
+		mu.Unlock()
+		if first {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		got <- body
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	h := startRelayWith(t, filepath.Join(t.TempDir(), "relay.db"),
+		[]config.Destination{destination("flaky", config.ProtocolHTTP, u)}, deadLetterRetry(200*time.Millisecond))
+	_, raw := traceRequest(t)
+	old := store.Item{Signal: otlp.Traces, Encoding: otlp.Protobuf, Payload: raw, ReceivedAt: time.Now().Add(-time.Hour)}
+	if err := h.relay.Accept(context.Background(), old); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case body := <-got:
+		if !bytes.Equal(body, raw) {
+			t.Fatalf("changed: %x", body)
+		}
+	case <-time.After(waitFor):
+		t.Fatal("the item refused once was not sent again")
+	}
+	waitDrained(t, h.store, "flaky")
+	if d, _ := h.store.DeadLetterSize(context.Background(), "flaky"); d != 0 {
+		t.Fatalf("parked after one refusal: %d", d)
+	}
+}
+
+// AC-5, BR-5: once the destination is back, a replay delivers its dead letter and leaves it empty; a replay
+// while the destination still refuses sends the items again for the whole dead letter time before they return.
+func TestReplayDeliversTheDeadLetter(t *testing.T) {
+	const after = 300 * time.Millisecond
+	backListener := listen(t)
+	backAddr := backListener.Addr().String()
+	_ = backListener.Close() // down for now
+	endpoint := &url.URL{Scheme: "http", Host: backAddr}
+	h := startRelayWith(t, filepath.Join(t.TempDir(), "relay.db"),
+		[]config.Destination{destination("back", config.ProtocolHTTP, endpoint)}, deadLetterRetry(after))
+	_, raw := traceRequest(t)
+	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	waitDeadLetter(t, h.store, "back", 2)
+
+	// Still down: the replayed items wait in the queue for the dead letter time again, then return.
+	replayedAt := time.Now()
+	if n, err := h.relay.ReplayDeadLetter(context.Background(), "back"); err != nil || n != 2 {
+		t.Fatalf("replayed %d %v, want 2", n, err)
+	}
+	time.Sleep(after / 3)
+	if q, _ := h.store.QueueSize(context.Background(), "back"); q != 2 && time.Since(replayedAt) < after {
+		t.Fatalf("replayed items left the queue before the time: %d queued", q)
+	}
+	waitDeadLetter(t, h.store, "back", 2)
+	if elapsed := time.Since(replayedAt); elapsed < after {
+		t.Fatalf("back in the dead letter after %s, before the time %s", elapsed, after)
+	}
+
+	// Back online: the replay delivers both.
+	again, err := net.Listen("tcp4", backAddr)
+	if err != nil {
+		t.Skipf("the port was taken meanwhile: %v", err)
+	}
+	got := make(chan received, 4)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got <- received{signal: filepath.Base(r.URL.Path), body: body}
+	}))
+	_ = srv.Listener.Close()
+	srv.Listener = again
+	srv.Start()
+	t.Cleanup(srv.Close)
+	n, err := h.relay.ReplayDeadLetter(context.Background(), "back")
+	if err != nil || n != 2 {
+		t.Fatalf("replayed %d %v, want 2", n, err)
+	}
+	if d, _ := h.store.DeadLetterSize(context.Background(), "back"); d != 0 {
+		t.Fatalf("dead letter after replay: %d", d)
+	}
+	for i := 0; i < 2; i++ {
+		if r := expect(t, got, "after replay"); r.signal != "traces" || !bytes.Equal(r.body, raw) {
+			t.Fatalf("changed by the replay: %s %x", r.signal, r.body)
+		}
+	}
+	waitDrained(t, h.store, "back")
+	if d, _ := h.store.DeadLetterSize(context.Background(), "back"); d != 0 {
+		t.Fatalf("dead letter after delivery: %d", d)
+	}
+}
+
+// AC-5: a discard empties the dead letter and sends nothing, even with the destination back.
+func TestDiscardSendsNothing(t *testing.T) {
+	var (
+		mu       sync.Mutex
+		accepted int
+		refusing = true
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if refusing {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		accepted++
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	h := startRelayWith(t, filepath.Join(t.TempDir(), "relay.db"),
+		[]config.Destination{destination("dropped", config.ProtocolHTTP, u)}, deadLetterRetry(100*time.Millisecond))
+	_, raw := traceRequest(t)
+	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	waitDeadLetter(t, h.store, "dropped", 1)
+	mu.Lock()
+	refusing = false
+	mu.Unlock()
+
+	n, err := h.relay.DiscardDeadLetter(context.Background(), "dropped")
+	if err != nil || n != 1 {
+		t.Fatalf("discarded %d %v, want 1", n, err)
+	}
+	waitDeadLetter(t, h.store, "dropped", 0)
+	time.Sleep(200 * time.Millisecond) // the sender had time to send, had anything been queued
+	mu.Lock()
+	defer mu.Unlock()
+	if accepted != 0 {
+		t.Fatalf("the discard sent %d items", accepted)
+	}
+}
+
+// Replay and discard refuse a destination that is not configured, and change nothing.
+func TestDeadLetterOperationsRefuseUnknownDestination(t *testing.T) {
+	httpURL, _ := httpDestination(t)
+	h := startRelay(t, filepath.Join(t.TempDir(), "relay.db"),
+		[]config.Destination{destination("known", config.ProtocolHTTP, httpURL)})
+	if _, err := h.relay.ReplayDeadLetter(context.Background(), "other"); !errors.Is(err, relay.ErrUnknownDestination) {
+		t.Fatalf("replay: %v", err)
+	}
+	if _, err := h.relay.DiscardDeadLetter(context.Background(), "other"); !errors.Is(err, relay.ErrUnknownDestination) {
+		t.Fatalf("discard: %v", err)
 	}
 }

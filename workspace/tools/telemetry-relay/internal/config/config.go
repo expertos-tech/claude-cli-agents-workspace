@@ -48,10 +48,12 @@ type Destination struct {
 	Timeout time.Duration
 }
 
-// Retry holds the waits between the attempts of one item at one destination.
+// Retry holds the waits between the attempts of one item at one destination, and how long a refused item is
+// sent again before it goes to the destination's dead letter.
 type Retry struct {
-	Initial time.Duration
-	Max     time.Duration
+	Initial         time.Duration
+	Max             time.Duration
+	DeadLetterAfter time.Duration
 }
 
 // Config is the validated relay configuration.
@@ -95,8 +97,9 @@ func Load(getenv func(string) string, home string) (Config, error) {
 		MaxBodyBytes:     r.positiveInt("RELAY_MAX_BODY_BYTES", 8*mebibyte),
 		ShutdownTimeout:  r.duration("RELAY_SHUTDOWN_TIMEOUT", 10*time.Second),
 		Retry: Retry{
-			Initial: r.duration("RELAY_RETRY_INITIAL", time.Second),
-			Max:     r.duration("RELAY_RETRY_MAX", 30*time.Second),
+			Initial:         r.duration("RELAY_RETRY_INITIAL", time.Second),
+			Max:             r.duration("RELAY_RETRY_MAX", 30*time.Second),
+			DeadLetterAfter: r.duration("RELAY_DEAD_LETTER_AFTER", 5*time.Minute),
 		},
 	}
 	r.check(checkLoopback("RELAY_GRPC_LISTEN", cfg.GRPCListen))

@@ -8,7 +8,7 @@ Support tools for local environments, part of the workspace core. One folder per
 | container-console-docker-ce | tool | Local browser console to watch docker-ce and manage containers, Compose and Kubernetes, opened from a GNOME shortcut |
 | container-console-colima | tool | macOS twin of container-console-docker-ce: local browser console to control Colima and manage containers, Compose and Kubernetes, opened from a Dock icon |
 | claude-usage | tool | Local report of Claude Code usage per day, session and model, read from the logs in `~/.claude/projects` |
-| telemetry-relay | tool | Local OTLP receiver that sends every item, as received, to several destinations, each with a queue of its own that survives a restart; a `systemd --user` service with no Docker |
+| telemetry-relay | tool | Local OTLP receiver that sends every item, as received, to several destinations, each with a queue and a dead letter of its own that survive a restart; a `systemd --user` service with no Docker |
 | fable-alert | tool | Visual alert (terminal background and banner) when the Claude Code session runs on Fable, with a status line and a startup recorder |
 | login-simulator | tool | Local login in place of Auth0: fixed fictitious users, one-click login, no internet, always on in Docker |
 | azurite-console | tool | Page to see and operate the local Azurite: blobs, queues, tables and the access log, with its own compose |

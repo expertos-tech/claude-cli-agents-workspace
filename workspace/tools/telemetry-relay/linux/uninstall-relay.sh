@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Removes what linux/install-relay.sh wrote. It keeps the queues (~/.local/state/telemetry-relay) and the
-# configuration of the custom layer.
+# Removes what linux/install-relay.sh wrote. It keeps the queues and the dead letters
+# (~/.local/state/telemetry-relay) and the configuration of the custom layer.
 set -euo pipefail
 
 readonly MARKER="Installed by telemetry-relay"

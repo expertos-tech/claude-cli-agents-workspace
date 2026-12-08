@@ -1,11 +1,15 @@
 // Package relay fans each received item out to the queue of every destination and runs one sender per
-// destination, so a destination that is slow or down never delays the others.
+// destination, so a destination that is slow or down never delays the others. What a destination keeps refusing
+// goes to its dead letter, from where the person replays or discards it.
 package relay
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"telemetry-relay/internal/config"
@@ -22,6 +26,9 @@ type Relay struct {
 	now     func() time.Time
 }
 
+// ErrUnknownDestination is returned for a dead letter operation on a destination that is not configured.
+var ErrUnknownDestination = errors.New("unknown destination")
+
 // sender drains the queue of one destination, in order, one item at a time.
 type sender struct {
 	name     string
@@ -30,6 +37,10 @@ type sender struct {
 	retry    config.Retry
 	store    *store.Store
 	logger   *slog.Logger
+	now      func() time.Time
+	// replayed tells the sender a replay happened: the refusals count again from zero, so the replayed items are
+	// sent again for the whole dead letter time.
+	replayed atomic.Bool
 }
 
 // New builds a relay over the store with one sender per exporter, keyed by destination name in names' order.
@@ -44,6 +55,7 @@ func New(st *store.Store, names []string, exporters map[string]exporter.Exporter
 			retry:    retry,
 			store:    st,
 			logger:   logger.With("destination", name),
+			now:      now,
 		})
 	}
 	return r
@@ -62,6 +74,46 @@ func (r *Relay) Accept(ctx context.Context, item store.Item) error {
 		s.notify()
 	}
 	return nil
+}
+
+// ReplayDeadLetter moves the destination's dead letter back to the end of its queue and wakes its sender; it
+// returns how many items were moved.
+func (r *Relay) ReplayDeadLetter(ctx context.Context, name string) (int, error) {
+	s, err := r.sender(name)
+	if err != nil {
+		return 0, err
+	}
+	n, err := r.store.Replay(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	s.replayed.Store(true)
+	s.notify()
+	r.logger.Info("dead letter replayed", "destination", name, "items", n)
+	return n, nil
+}
+
+// DiscardDeadLetter deletes the destination's dead letter, sending nothing; it returns how many items it held.
+func (r *Relay) DiscardDeadLetter(ctx context.Context, name string) (int, error) {
+	if _, err := r.sender(name); err != nil {
+		return 0, err
+	}
+	n, err := r.store.Discard(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	r.logger.Info("dead letter discarded", "destination", name, "items", n)
+	return n, nil
+}
+
+// sender returns the sender of a configured destination.
+func (r *Relay) sender(name string) (*sender, error) {
+	for _, s := range r.senders {
+		if s.name == name {
+			return s, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: %q", ErrUnknownDestination, name)
 }
 
 // Run starts every sender and blocks until ctx ends and they all stopped.
@@ -86,9 +138,12 @@ func (s *sender) notify() {
 }
 
 // run sends the oldest entry until the queue is empty, then waits for a wake. A refused entry stays at the head
-// of the queue and is sent again after a wait that doubles up to the maximum.
+// of the queue and is sent again after a wait that doubles up to the maximum. Once the destination has refused
+// for the dead letter time, every entry that waited at least that long goes to its dead letter; a replay starts
+// that time again.
 func (s *sender) run(ctx context.Context) {
 	wait := s.retry.Initial
+	var refusingSince time.Time // zero while the destination accepts
 	for ctx.Err() == nil {
 		entry, ok, err := s.store.Next(ctx, s.name)
 		if err != nil {
@@ -107,16 +162,58 @@ func (s *sender) run(ctx context.Context) {
 			if ctx.Err() != nil {
 				return
 			}
-			s.logger.Warn("destination refused", "signal", entry.Signal, "error", err, "retry_in", wait)
-			sleep(ctx, wait)
+			now := s.now()
+			if s.replayed.Swap(false) || refusingSince.IsZero() {
+				refusingSince = now
+			}
+			if s.deadLetter(ctx, now, refusingSince, err) {
+				continue
+			}
+			pause := min(wait, s.deadline(entry, refusingSince).Sub(now))
+			if pause <= 0 { // the move failed: wait as usual before the next attempt
+				pause = wait
+			}
+			s.logger.Warn("destination refused", "signal", entry.Signal, "error", err, "retry_in", pause)
+			sleep(ctx, pause)
 			wait = min(wait*2, s.retry.Max)
 			continue
 		}
+		refusingSince = time.Time{}
+		s.replayed.Store(false)
 		wait = s.retry.Initial
 		if err := s.store.Delete(ctx, entry.ID); err != nil && ctx.Err() == nil {
 			s.logger.Error("delete delivered entry", "error", err)
 		}
 	}
+}
+
+// deadline is when a refused entry goes to the dead letter: the dead letter time after the later of its arrival
+// and the start of the refusals, so every entry is sent again for that long while the destination refuses.
+func (s *sender) deadline(entry store.Entry, refusingSince time.Time) time.Time {
+	start := entry.ReceivedAt
+	if refusingSince.After(start) {
+		start = refusingSince
+	}
+	return start.Add(s.retry.DeadLetterAfter)
+}
+
+// deadLetter moves to the dead letter every entry whose deadline passed, and says whether any moved.
+func (s *sender) deadLetter(ctx context.Context, now, refusingSince time.Time, refusal error) bool {
+	cutoff := now.Add(-s.retry.DeadLetterAfter)
+	if refusingSince.After(cutoff) {
+		return false
+	}
+	n, err := s.store.MoveToDeadLetter(ctx, s.name, cutoff, now, refusal.Error())
+	if err != nil {
+		if ctx.Err() == nil {
+			s.logger.Error("move to the dead letter", "error", err)
+		}
+		return false
+	}
+	if n > 0 {
+		s.logger.Warn("items moved to the dead letter", "items", n, "error", refusal)
+	}
+	return n > 0
 }
 
 // sleep waits for d or until ctx ends.
