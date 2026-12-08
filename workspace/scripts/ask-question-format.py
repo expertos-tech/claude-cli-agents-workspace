@@ -101,8 +101,8 @@ RULES = """Rules:
 - The example is about the real case (data, file, command, value), never about the question itself.
 - The recommended option comes first, its label "<Name> (Recommended)", and the Recommendation starts with that name.
 - Write the question and the options in the person's preferred language.
-- Not checked: the checkbox selections of /run-tools and /import-workspace, the link question of /import-workspace
-  (header Link) and the ASSISTED boxes."""
+- Not checked: the checkbox selections of /run-tools, /my-docker and /import-workspace, the link question of
+  /import-workspace (header Link) and the ASSISTED boxes."""
 
 REMINDER = (
     "Reminder: AskUserQuestion needs the decision format in its question field, in the person's preferred language. "

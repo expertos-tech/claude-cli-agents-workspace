@@ -47,12 +47,14 @@ class FakeDocker:
         self.containers = []
         self.images = {}
 
-    def add(self, stack, services, yaml_text='', raw=None):
-        """Declares the config of a stack: {service: resolved model}, its YAML and the config as written."""
+    def add(self, stack, services, yaml_text='', raw=None, top=None, raw_top=None):
+        """Declares the config of a stack: {service: resolved model}, its YAML and the config as written; top and
+        raw_top add top-level sections (volumes, secrets, configs) to the resolved and the written config."""
         written = raw if raw is not None else services
+        top = top or {}
         self.stacks[f'my-docker-{stack}'] = {
-            'json': {'name': f'my-docker-{stack}', 'services': services},
-            'raw': {'name': f'my-docker-{stack}', 'services': written},
+            'json': {'name': f'my-docker-{stack}', 'services': services, **top},
+            'raw': {'name': f'my-docker-{stack}', 'services': written, **(top if raw_top is None else raw_top)},
             'yaml': yaml_text or f'name: my-docker-{stack}\nservices:\n',
         }
 
@@ -250,6 +252,18 @@ class ListTests(MyDockerTestCase):
         self.assertEqual([item['id'] for item in listed['stacks']], ['acme-cache'])
         self.assertTrue(self.fake.called(f'-f {other}/my-docker/acme-cache/compose.yaml config'))
 
+    def test_state_up_needs_every_service_running(self):
+        services = {name: {'image': f'acme/{name}:1'} for name in ('api', 'worker')}
+        self.folder('acme-pair')
+        self.fake.add('acme-pair', services)
+        self.fake.containers = [
+            container('p1', 'my-docker-acme-pair', 'api'),
+            container('p2', 'my-docker-acme-pair', 'worker', running=False),
+        ]
+        self.assertEqual(self.stacks_by_id()['acme-pair']['state'], 'stopped')
+        self.fake.containers[1] = container('p2', 'my-docker-acme-pair', 'worker')
+        self.assertEqual(self.stacks_by_id()['acme-pair']['state'], 'up')
+
     def test_state_up_and_its_own_port(self):
         self.fake.containers = [container('c1', 'my-docker-acme-cache', 'cache', port=CACHE_PORT)]
         self.busy = {CACHE_PORT}
@@ -266,6 +280,10 @@ class BindRuleTests(MyDockerTestCase):
 
     def test_relative_inside_is_accepted(self):
         self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.assertEqual(self.refusals(), [])
+
+    def test_the_stack_folder_itself_is_accepted(self):
+        self.store_stack(f'{self.stacks}/acme-store', '.')
         self.assertEqual(self.refusals(), [])
 
     def test_an_absolute_path_is_refused_even_inside_the_folder(self):
@@ -321,6 +339,56 @@ class BindRuleTests(MyDockerTestCase):
         self.assertTrue(self.fake.called(r'-p my-docker-acme-cache .*up -d --build --wait --wait-timeout 300$'))
         self.assertFalse(self.fake.called(r'-p my-docker-acme-store .* up '))
         self.assertIn('| acme-cache |', out)
+
+
+class TopLevelPathTests(MyDockerTestCase):
+    """The bind mount rule also holds for a named volume bound to a device and a secret or config read from a file."""
+
+    def refusals(self, top, raw_top=None):
+        """Declares acme-store with these top-level sections and returns its missing list."""
+        self.folder('acme-store')
+        self.fake.add('acme-store', {'store': {'image': 'acme/store:16'}}, '', None, top, raw_top)
+        return self.stacks_by_id()['acme-store']['missing']
+
+    @staticmethod
+    def device(path, **opts):
+        """Returns a named volume of the local driver bound to a host path."""
+        return {'driver_opts': {'type': 'none', 'o': 'bind', 'device': path, **opts}}
+
+    def test_a_volume_bound_to_an_absolute_device_is_refused(self):
+        missing = self.refusals({'volumes': {'data': self.device('/srv/acme')}})
+        self.assertEqual(len(missing), 1)
+        self.assertIn('volume refused: data binds /srv/acme, an absolute path', missing[0])
+        bound = {'data': {'driver_opts': {'o': 'rbind,ro', 'device': '/srv/acme'}}}
+        self.assertIn('volume refused: data binds /srv/acme', self.refusals({'volumes': bound})[0])
+
+    def test_a_volume_bound_to_a_relative_device_inside_is_accepted(self):
+        self.assertEqual(self.refusals({'volumes': {'data': self.device('./data')}}), [])
+        self.assertEqual(self.refusals({'volumes': {'data': {'driver_opts': {'type': 'nfs', 'device': ':/x'}}}}), [])
+
+    def test_a_volume_bound_outside_is_refused(self):
+        missing = self.refusals({'volumes': {'data': self.device('../shared')}})
+        self.assertIn('volume refused: data binds ../shared, outside custom/my-docker/acme-store', missing[0])
+
+    def test_a_secret_file_absolute_is_refused(self):
+        missing = self.refusals({'secrets': {'key': {'file': '/etc/acme/key'}}})
+        self.assertEqual(missing[0].split(';')[0], 'secret refused: key reads /etc/acme/key, an absolute path')
+
+    def test_a_secret_and_config_file_inside_are_accepted(self):
+        folder = f'{self.stacks}/acme-store'
+        top = {'secrets': {'key': {'file': f'{folder}/key'}}, 'configs': {'conf': {'file': f'{folder}/app.conf'}}}
+        raw_top = {'secrets': {'key': {'file': './key'}}, 'configs': {'conf': {'file': './app.conf'}}}
+        self.assertEqual(self.refusals(top, raw_top), [])
+
+    def test_a_config_file_resolving_outside_is_refused(self):
+        top = {'configs': {'conf': {'file': f'{self.stacks}/app.conf'}}}
+        missing = self.refusals(top, {'configs': {'conf': {'file': '../app.conf'}}})
+        self.assertIn('config refused: conf reads ../app.conf, outside custom/my-docker/acme-store', missing[0])
+
+    def test_an_entry_no_service_uses_is_read_as_written(self):
+        missing = self.refusals({}, {'secrets': {'old': {'file': '/etc/acme/old'}, 'env': {'environment': 'HOME'}}})
+        self.assertEqual(len(missing), 1)
+        self.assertIn('secret refused: old reads /etc/acme/old, an absolute path', missing[0])
 
 
 class NameTests(MyDockerTestCase):

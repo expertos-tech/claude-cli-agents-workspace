@@ -21,9 +21,10 @@ stack by hand.
 2. Show checkboxes in one `AskUserQuestion` call, `multiSelect: true`, the header `Stacks` on every question (the
    question format hook lets only that header, `Tools` and `Round` pass unchecked). Each option: the label is the
    title; the description is the URL and the state in plain words: "already up", "stopped", and each line of
-   `missing` ("bind mount refused: ...", "configuration missing: ...", "port ... busy: ..."). A question takes 2 to 4
-   options: up to 4 stacks, one question; more, split into questions of 2 to 4 (at most 4 questions, 16 stacks); one
-   stack alone joins a question with "None" as the second option; a stack left out is named in the reply.
+   `missing` ("bind mount refused: ...", "volume refused: ...", "secret refused: ...", "config refused: ...",
+   "configuration missing: ...", "port ... busy: ..."). A question takes 2 to 4 options: up to 4 stacks, one
+   question; more, split into questions of 2 to 4 (at most 4 questions, 16 stacks); one stack alone joins a question
+   with "None" as the second option; a stack left out is named in the reply.
 3. Nothing ticked: say that nothing was started and stop. Unticking a stack that is up stops nothing.
 4. Run `bash scripts/my-docker.sh up <ids ticked>`. A first pull or build can pass 3 minutes: run it in the background
    and say so. Exit 3: the Docker network check fails and no stack started. Show box C exactly as printed and ask 1 or
@@ -33,11 +34,11 @@ stack by hand.
    say so and stop.
 5. Reply in the language of the conversation:
    - the table the script prints at the end: stack, state, URL;
-   - each `refused:` line with its fix: a bind mount against the rules (move the data into a named volume, or into a
-     folder inside the stack written relative, `./data`; offer to change the compose file by the rules of
-     `custom/my-docker/README.md`, and change it only on the person's yes), a missing file (the stack's README or its
-     compose file says what goes in it), a missing variable (`/local-env custom/my-docker/<stack>`, then the person
-     fills the value in an editor), a busy port (what holds it).
+   - each `refused:` line with its fix: a bind mount, a volume's `device:` or a secret or config `file:` against the
+     rules (move the data into a named volume, or into a folder inside the stack written relative, `./data`; offer
+     to change the compose file by the rules of `custom/my-docker/README.md`, and change it only on the person's yes),
+     a missing file (the stack's README or its compose file says what goes in it), a missing variable (`/local-env
+     custom/my-docker/<stack>`, then the person fills the value in an editor), a busy port (what holds it).
 
 ## Stop (`--down`)
 

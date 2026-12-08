@@ -4,9 +4,10 @@ A stack is a folder of the custom layer, custom/my-docker/<stack>/ (AIWP_CUSTOM_
 /run-tools), with its compose.yaml, run as the compose project my-docker-<stack>, and its filled .env in the same
 folder. Title, description and URL come from the x-run-tools block of its main service, else the folder name. The
 logic it shares with /run-tools (compose reading, missing configuration, busy port, the Docker network guard, the
-rollback tags, a stop that removes nothing) is docker_stacks.py, next to this file. Before up, a stack whose bind mount
-is written absolute or resolves outside its folder is refused, and the other stacks still start. Everything goes
-through the docker command on PATH, so the tests replace it with a fake.
+rollback tags, a stop that removes nothing) is docker_stacks.py, next to this file. Before up, a stack whose bind mount,
+named volume bound to a device, or secret or config file is written absolute or resolves outside its folder is refused,
+and the other stacks still start. Everything goes through the docker command on PATH, so the tests replace it with a
+fake.
 """
 
 import importlib.util
@@ -71,6 +72,24 @@ def inside(path, folder):
     return path == folder or path.startswith(folder + os.sep)
 
 
+def path_refusal(root, folder, written, resolved):
+    """Returns why a host path of a stack breaks its rule, or None: 'an absolute path' when written absolute, or
+    'outside <folder>' when resolved (relative to the stack's folder, its links resolved) it falls outside it."""
+    if written.startswith('/'):
+        return 'an absolute path'
+    if not inside(os.path.join(folder, resolved), folder):
+        return f'outside {shown(root, folder)}'
+    return None
+
+
+def refusal(root, what, path, why):
+    """Returns the reason of a refused host path: what mounts or reads it, the path, why, and the rule's way out."""
+    return (
+        f'{what} {path}, {why}; keep the data in a named volume, or mount a path inside the stack folder written '
+        f'relative (README of {shown(root, stacks_dir(root))})'
+    )
+
+
 def bind_refusals(root, folder, config, raw):
     """Returns the reason of each bind mount of a stack that breaks its rule: one written as an absolute path, or one
     whose source, resolved (.., ~, ${VAR}, a link), falls outside the stack's folder. raw is the config printed with
@@ -84,19 +103,49 @@ def bind_refusals(root, folder, config, raw):
         for mount in service.get('volumes') or []:
             if mount.get('type') != 'bind':
                 continue
-            source = os.path.join(folder, mount.get('source', ''))
+            source = mount.get('source', '')
             written = written_by_target.get(mount.get('target'), '')
-            if written.startswith('/'):
-                why = 'an absolute path'
-            elif not inside(source, folder):
-                why = f'outside {shown(root, folder)}'
-            else:
-                continue
-            refusals.append(
-                f'bind mount refused: service {name} mounts {written or source} at {mount.get("target", "")}, '
-                f'{why}; keep the data in a named volume, or mount a path inside the stack folder written relative '
-                f'(README of {shown(root, stacks_dir(root))})'
-            )
+            why = path_refusal(root, folder, written, source)
+            if why:
+                refusals.append(
+                    refusal(
+                        root,
+                        f'bind mount refused: service {name} mounts',
+                        f'{written or os.path.join(folder, source)} at {mount.get("target", "")}',
+                        why,
+                    )
+                )
+    return refusals
+
+
+def host_path(section, entry):
+    """Returns the host path of a top-level entry: the device a named volume binds (driver_opts with o: holding bind
+    or rbind, or type: none), or the file: of a secret or config; '' when it has none."""
+    if not isinstance(entry, dict):
+        return ''
+    if section != 'volumes':
+        return entry.get('file') or ''
+    opts = entry.get('driver_opts') or {}
+    binds = {'bind', 'rbind'} & set(str(opts.get('o', '')).split(',')) or opts.get('type') == 'none'
+    return (opts.get('device') or '') if binds else ''
+
+
+def top_level_refusals(root, folder, config, raw):
+    """Returns the reason of each top-level host path that breaks the bind mount rule: a named volume that binds a
+    device, a secret or a config read from a file:. Entries pair by name; raw (None: only the resolved check runs)
+    holds every entry as written, the resolved config only those a service uses, its file: resolved, its device: as
+    written but interpolated."""
+    refusals = []
+    for section, verb in (('volumes', 'binds'), ('secrets', 'reads'), ('configs', 'reads')):
+        resolved = config.get(section) or {}
+        written = (raw or {}).get(section) or {}
+        for name in sorted(set(resolved) | set(written)):
+            as_written = host_path(section, written.get(name))
+            path = host_path(section, resolved.get(name)) or as_written
+            why = path_refusal(root, folder, as_written, path) if path else None
+            if why:
+                what = f'{section[:-1]} refused: {name} {verb}'
+                refusals.append(refusal(root, what, as_written or path, why))
     return refusals
 
 
@@ -152,7 +201,8 @@ def read_stack(root, stack_id):
     for name, service in (config.get('services') or {}).items():
         stack['services'].append(DS.service_model(name, service, project))
     code, out, _ = DS.run([*base, '--format', 'json', '--no-path-resolution', '--no-interpolate'], root)
-    stack['missing'] += bind_refusals(root, folder, config, json.loads(out) if code == 0 else None)
+    raw = json.loads(out) if code == 0 else None
+    stack['missing'] += bind_refusals(root, folder, config, raw) + top_level_refusals(root, folder, config, raw)
     stack['missing'] += DS.missing_files(root, stack['services'], f'README of {shown(root, stacks_dir(root))}')
     env = os.path.join(folder, ENV_FILE)
     values = {**DS.read_env_file(env), **os.environ}

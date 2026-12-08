@@ -390,6 +390,16 @@ test_install_non_empty_folder_asks_only_the_path() {
   [ "$(version_of "$HOME/ws-home")" = 0.1.0 ]; check "~ expands to HOME" $?
 }
 
+# The installer runs alone (curl | bash), so it keeps its own copy of not_empty_message: the two stay the same.
+test_install_and_aiwp_share_the_not_empty_message() {
+  local installer aiwp
+  installer="$(sed -n '/^not_empty_message()/,/^}/p' "$INSTALLER")"
+  aiwp="$(sed -n '/^not_empty_message()/,/^}/p' "$AIWP")"
+  OUT="$installer" RC=0
+  [ -n "$installer" ]; check "not_empty_message found in install.sh" $?
+  [ "$installer" = "$aiwp" ]; check "not_empty_message of install.sh equals the one of aiwp.sh" $?
+}
+
 test_install_again_can_only_update_the_installation() {
   fixture
   run_install

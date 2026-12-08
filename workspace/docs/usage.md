@@ -288,7 +288,7 @@ Two hard rules protect the machine: Claude publishes nothing to Docker and creat
 Your general containers, services shared by several projects and third-party images (Postgres, Redis, Kafka...), live in `custom/my-docker/<stack>/`, one folder per stack, by the rules of `custom/my-docker/README.md`. `/my-docker` shows checkboxes with the stacks, each with its URL and state, and starts the ones you tick; `/my-docker --down` stops them.
 
 - Each stack is its own compose project, `my-docker-<stack>`, so it starts and stops on its own and the container console shows one group per stack. Its filled `.env` lives in the stack folder (`/local-env custom/my-docker/<stack>`).
-- A stack whose bind mount is written as an absolute path, or resolves outside its folder, is refused with the reason; so is one with a busy port or a missing file or variable. The other stacks ticked still start.
+- A stack whose bind mount, named volume bound to a host path (`device:`), or secret or config `file:` is written as an absolute path, or resolves outside its folder, is refused with the reason; so is one with a busy port or a missing file or variable. The other stacks ticked still start.
 - Each start tags the images it replaces as `<name>:rollback-latest`; `--down` only stops: containers, volumes and images stay.
 - No stack yet: ask Claude to write one by the rules of the folder's README; there is no command that generates it.
 

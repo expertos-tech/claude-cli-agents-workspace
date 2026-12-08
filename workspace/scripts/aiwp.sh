@@ -1536,8 +1536,9 @@ custom/my-docker/<stack>/
   stops on its own and the container console shows one group per stack.
 - Data in named volumes. A bind mount only of a path inside the stack's folder, written relative (`./config/...`),
   never an absolute path or a path outside the folder: when Docker restarts, the source of a bind mount that is
-  missing is created on the host, so an absolute one brings folders back where they no longer belong. The data of a
-  bind mount (an imported stack only) lives in `<stack>/data/`.
+  missing is created on the host, so an absolute one brings folders back where they no longer belong. The same holds
+  for a named volume bound to a host path (`driver_opts` with `device:`) and the `file:` of a secret or config. The
+  data of a bind mount (an imported stack only) lives in `<stack>/data/`.
 - Host ports: as a POC's, >= 20000, the conventional port + 20000 when it fits (Postgres 25432, Redis 26379), never
   in 32768-60999; each one listed in the "Host ports" table of `custom/projects.md`, in the commit that starts using
   it.
