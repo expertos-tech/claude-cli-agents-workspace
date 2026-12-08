@@ -114,6 +114,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The requests `deliver-ready-software` and `product-first-maintenance-rule`
+  (`maintainers/requests/to-do/deliver-ready-software.md`, `maintainers/requests/to-do/product-first-maintenance-rule.md`)
+  and the draft plan `maintenance-scripts-folder` (`maintainers/plans/planning/maintenance-scripts-folder.md`): the
+  skills that plan and run a request open with the rule that a request delivers ready software, whose tests are never
+  part of running it; the maintenance's skills and review rule open with the rule of the product first and the
+  maintenance by reference, with a `target` field in the index and the duplicate scripts decided with the owner; and
+  the maintenance's scripts moved out of `tests/` into a `scripts/` folder.
 - The request `status-panel-layout` (`maintainers/requests/to-do/status-panel-layout.md`): a new layout for the
   status views of `index status`, a header line and, per group, two Markdown tables with a traffic light, then the
   next one to run, labels in the owner's language.
