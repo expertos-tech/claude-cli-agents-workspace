@@ -13,7 +13,8 @@
   3. `product-import-improvements`: importação e inclusão de projetos, por último, porque o fluxo já foi feito.
 - Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O workspace do uso real foi instalado a partir
   de `developer` (`install.sh --developer`), mas se apresenta como `0.1.0`, e nada diz de qual commit veio. O
-  `/bug-report` e o log precisam dessa versão; a forma de informá-la está em `product-use-fixes`, item 4.
+  `/bug-report` e o log precisam dessa versão; a forma de informá-la entrou neste plano (BR-8 do
+  request, step4).
 - O dono também pediu um fix de performance. Ele não estava no relato. O caso concreto de lentidão veio depois (item 6),
   com uma mensagem da pessoa que ficou sem resposta (item 7). O log detalhado deste plano é a forma de medir e mostrar
   onde o tempo vai.
@@ -165,7 +166,7 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
 
 ### 5. O fluxo dos projetos para `custom/`, POCs e tools, sem `qa`
 
-A ideia do dono, que substitui a proposta do relato (uma `developer` só para `my-dockers/`), e que entra neste
+A ideia do dono, que substitui a proposta do relato (uma `developer` só para `custom/my-docker/`), e que entra neste
 primeiro request por decisão dele:
 
 - Hoje o `custom/` só tem `main`, e toda sessão commita direto nela. As POCs e tools ficam fora do git flow
@@ -250,10 +251,10 @@ primeiro request por decisão dele:
    - Item 4: o probe da manutenção (temporário) deixa de existir quando o do produto chegar, ou o `index-json-revalidate`
      o remove antes?
    - Item 5: o checkout de `custom/` fica em `developer` (onde entram os registros) ou em `main`
-     (de onde as stacks de `my-dockers/` sobem de verdade)?
+     (de onde as stacks de `custom/my-docker/` sobem de verdade)?
    - Item 5: qual é o comando de promoção (`/promote custom`, `/promote main custom`, ou o
      próprio `/promote main` reconhecendo `custom/`, POCs e tools)? E qual é a tag (`custom-vX.Y.Z`, `<item>/vX.Y.Z`)?
-   - Item 5: que testes o gate roda para o que mudou em `custom/` (`my-dockers/`, `my-rules/`,
+   - Item 5: que testes o gate roda para o que mudou em `custom/` (`custom/my-docker/`, `my-rules/`,
      registros) e numa POC ou tool?
    - Item 6: o `/rules add` espera o ok antes do commit?
    - Este request termina com uma promoção a `qa` (`/caw-promote qa`), para o workspace instalado de `developer`

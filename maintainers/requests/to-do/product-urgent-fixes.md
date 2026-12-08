@@ -42,7 +42,9 @@ of running a whole test matrix at every step of an investigation, and answer eve
   `## How to test`.
 - BR-6: The checkout of `custom/` stays on `developer`, where the registry and the work enter. The person's container
   stacks start from a read-only copy of `main` kept in `.work/`, refreshed at each promotion, so a stack never runs
-  what was not promoted.
+  what was not promoted. What is local to a stack and never versioned (its filled `.env` and its data folder in
+  `custom/my-docker/<stack>/`) stays in the checkout of `custom/`, outside the copy, and the stack started from the
+  copy reads its `.env` and writes its data there.
 - BR-7: The adoption is a migration of `aiwp update` that creates `developer` from `main` in `custom/` and in each POC
   and tool repository. The current repository model (one repository per POC or tool) stays.
 - BR-8: The version of an installation names exactly what is installed: from a tag, that tag; from `developer` or any
@@ -125,14 +127,18 @@ of running a whole test matrix at every step of an investigation, and answer eve
 - AC-14: Given the maintenance's receiver running and an installed workspace with the flag on, when a session there
   runs a tool, then the receiver records that tool's result with its duration and no prompt or tool content, and the
   receiver cannot be reached from another machine.
-- AC-15: Given a failing test in a matrix of browsers, widths and projects, when the session investigates it, then the
-  runs before the final one use one slice of the matrix, and the whole matrix runs once at the end.
-- AC-16: Given 72 identical failures across a matrix, when the run reaches the repeated failure, then it stops and
-  shows the failure once with its count.
+- AC-15: Given the product's rules and the test step of `/request`, when they are read, then they state the smallest
+  slice of BR-15 for every parameterized suite, with the whole matrix once at the final run, and the stop at an
+  identical repeated failure shown once with its count; given the usage log of a run, then each test command is
+  recorded with its duration, so a whole-matrix run before the final one shows in the operation report.
+- AC-16: Given a stack in `custom/my-docker/<stack>/` with a filled `.env` and a data folder, when it starts from the
+  read-only copy of `main`, then it reads that `.env` and writes its data in the checkout of `custom/`, and the copy
+  stays unchanged.
 - AC-17: Given an environment limit recorded in a project, when a later session runs the suite, then the limited cases
   are skipped with the recorded reason and no probing run happens.
-- AC-18: Given a session running tests, when the person sends a question, then the next text of the session answers it
-  before any other action is reported.
+- AC-18: Given the product's rules, when they are read, then they state BR-16; given the usage log with the flag on,
+  when the person sends a message while the session works, then the log records the message and whether a text
+  answer came before the next action, and the operation report names any message left unanswered.
 
 ## 5. Non-functional requirements (optional)
 
@@ -173,10 +179,11 @@ when `workspace/scripts/index.py` changes.
 ### step3: the project flow without qa for custom/, POCs and tools
 
 Why: a new flow with its adoption migration, on top of the fixed merge. Covers: BR-4, BR-5, BR-6, BR-7, AC-5, AC-6,
-AC-7.
+AC-7, AC-16.
 Proofs: `bash tests/flow-lab.sh rehearse <work>`;
 `python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`; `bash tests/test-caw-guard.sh`;
-`bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-install.sh`.
+`bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-install.sh`;
+`bash tests/test-caw-work.sh` when `workspace/scripts/lib/flow-*.sh` changes.
 
 ### step4: the exact version of an installation from developer
 
@@ -198,7 +205,8 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 Why: a listening port and data from another installation. Covers: BR-14, AC-14.
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-install.sh`;
-`python3 tests/test-proofs.py` and `bash tests/test-check.sh` for the new maintenance paths in `tests/proofs.json`.
+`python3 tests/test-proofs.py`, `bash tests/test-check.sh` and the planted-defects proof of the `gate` area
+(`bash tests/check.sh --list`) for the new maintenance paths in `tests/proofs.json`.
 
 ### step8: the flow probe in the product
 
@@ -207,7 +215,7 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 ### step9: tests in the smallest slice, and an answer to every mid-work message
 
-Why: rules and skills only, measured by the log. Covers: BR-15, BR-16, AC-15, AC-16, AC-17, AC-18.
+Why: rules and skills only, measured by the log. Covers: BR-15, BR-16, AC-15, AC-17, AC-18.
 Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` changes.
 
 ## Assumed decisions

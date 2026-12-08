@@ -1732,6 +1732,12 @@
       "priority": "high",
       "ready": true,
       "type": "fix",
+      "after": [
+        {
+          "name": "my-docker",
+          "order": "suggested"
+        }
+      ],
       "notWith": [
         "index-json-revalidate"
       ],
