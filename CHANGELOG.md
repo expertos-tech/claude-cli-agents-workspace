@@ -112,6 +112,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `my-docker` and its plan (`maintainers/requests/to-do/my-docker.md`,
+  `maintainers/plans/promoted/my-docker.md`): `custom/my-docker/` as the home of the person's general containers, the
+  `/my-docker` skill on logic shared with `/run-tools`, the stacks of an older workspace in `/import-workspace`, and a
+  clear message for a folder that is not empty at install.
+- The plan `migration-references` (`maintainers/plans/planning/migration-references.md`): one rule of references for
+  a migration, owned by `/normalize-projects` and read by `/import-workspace` through an `@` pointer, so moved paths
+  and remapped ports are fixed in the migration itself.
 - The request `new-request-status-script` and its plan (`maintainers/requests/to-do/new-request-status-script.md`,
   `maintainers/plans/promoted/new-request-status-script.md`): `/new-request --status` built by one command of the
   index script, as text and JSON, the same output for the same index.

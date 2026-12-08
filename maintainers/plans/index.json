@@ -326,6 +326,36 @@
     },
     {
       "kind": "plan",
+      "name": "migration-references",
+      "path": "maintainers/plans/planning/migration-references.md",
+      "status": "planning",
+      "summary": "Referências corrigidas na migração: uma regra só do /normalize-projects, importada pelo /import-workspace com @, e o gate aceitando a substituição pura do mapa aprovado",
+      "keywords": [
+        "migração",
+        "referências",
+        "caminhos",
+        "portas",
+        "normalize-projects",
+        "import-workspace",
+        "gate",
+        "ponteiro @",
+        "my-docker"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:30:29Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium"
+    },
+    {
+      "kind": "plan",
       "name": "multi-workspace-install",
       "path": "maintainers/plans/planning/multi-workspace-install.md",
       "status": "planning",
@@ -341,6 +371,43 @@
         }
       ],
       "criticality": "low"
+    },
+    {
+      "kind": "plan",
+      "name": "my-docker",
+      "path": "maintainers/plans/promoted/my-docker.md",
+      "status": "promoted",
+      "summary": "custom/my-docker/: lugar para os containers gerais da pessoa, a skill /my-docker que os sobe, o /import-workspace que traz as stacks antigas e a mensagem clara de pasta não vazia do instalador",
+      "keywords": [
+        "my-docker",
+        "docker",
+        "compose",
+        "stack",
+        "run-tools",
+        "bind mount",
+        "named volume",
+        "instalador",
+        "import-workspace"
+      ],
+      "created": "2026-12-07",
+      "since": "2026-12-07",
+      "history": [
+        {
+          "at": "2026-12-07T23:43:05Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-07T23:57:25Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "request": "my-docker"
     },
     {
       "kind": "plan",
