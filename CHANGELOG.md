@@ -114,6 +114,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `status-panel-layout` (`maintainers/requests/to-do/status-panel-layout.md`): a new layout for the
+  status views of `index status`, a header line and, per group, two Markdown tables with a traffic light, then the
+  next one to run, labels in the owner's language.
 - The plan `workflow-orchestration` (`maintainers/plans/planning/workflow-orchestration.md`), a draft with high
   priority: orchestration of subagents by Claude Code's `Workflow` tool, product first, the maintenance only importing
   it through its layers, with the gaps left as questions.
