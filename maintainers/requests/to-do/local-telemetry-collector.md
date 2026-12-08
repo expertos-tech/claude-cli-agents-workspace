@@ -44,6 +44,9 @@ destination does not accept is lost.
 - BR-8: A launcher in the applications menu of the workstation opens the settings screen directly. With the service
   stopped, it shows a standard notification of the operating system with the command to run in a terminal to start
   the service.
+- BR-9: The actions of the screen (stop, turn off the start, clear, replay, discard) accept only requests from the
+  screen itself, on the loopback host: a request from another origin or another host name is refused and changes
+  nothing.
 
 ## 4. Acceptance criteria
 
@@ -64,6 +67,9 @@ destination does not accept is lost.
   settings screen, then it is stopped and does not start at the next login.
 - AC-8: Given the service stopped, when the person clicks the launcher, then an operating system notification shows
   the command that starts the service; with the service running, the launcher opens the settings screen.
+- AC-9: Given the service running, when a page of another origin, or a request with a host name other than the
+  loopback one, asks to discard a dead letter or stop the service, then it is refused and the dead letter and the
+  service stay as they were.
 
 ## 5. Non-functional requirements (optional)
 
@@ -105,7 +111,7 @@ Proofs: the tool's own tests, and the product gate (`bash tests/check.sh --part 
 
 ### step3: the screen, the settings and the launcher
 
-Why: what the person sees and controls. Covers: BR-6, BR-7, BR-8, AC-5, AC-6, AC-7, AC-8.
+Why: what the person sees and controls. Covers: BR-6, BR-7, BR-8, BR-9, AC-5, AC-6, AC-7, AC-8, AC-9.
 Proofs: the tool's own tests, and the product gate (`bash tests/check.sh --part product --base origin/developer --i18n-pending`).
 
 ## Assumed decisions
@@ -116,7 +122,7 @@ Proofs: the tool's own tests, and the product gate (`bash tests/check.sh --part 
 - Open: what refusing means and the retries. Decided: connection refused, timeout or an error response, retried for up to 5 minutes before the dead letter. Reason: a short outage must not fill the dead letter.
 - Open: retention and clearing. Decided: the dead letter never expires; clearing and discarding ask for a confirmation. Reason: it is the only copy of what was not delivered.
 - Open: the tool's name. Decided: `telemetry-relay`. Reason: it does not clash with the collector inside `observability`.
-- Open: acceptance criteria. Decided: AC-1 to AC-8, derived from the BRs. Reason: the ideas bring only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-9, derived from the BRs. Reason: the ideas bring only the rules.
 
 ## Authorizations
 

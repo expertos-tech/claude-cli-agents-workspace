@@ -100,7 +100,7 @@ construir é de quem implementa (a request é funcional); esta recomendação é
 
 ## Decisões
 
-- D-1: o collector usa portas próprias, e a `observability` vira um destino pela rede. Resposta: portas próprias.
+- D-1: o collector usa portas próprias, e a `observability` pode ser um destino pela rede. Resposta: portas próprias.
 - D-2: dados pessoais na telemetria para destinos externos. Resposta: enviar como chega, sem remoção (autorizado).
 - D-3: melhorias aceitas: I-1 (reenviar e limpar o dead letter pela tela) e I-3 (saúde de cada destino na tela).
   Recusadas: I-2 (sinais por destino) e I-4 (snippet do settings).
@@ -114,3 +114,5 @@ construir é de quem implementa (a request é funcional); esta recomendação é
   limpeza; limpar pede confirmação.
 - D-8 (assumida): destinos configurados por arquivo do custom layer, não pela tela.
 - D-9: esforço: step1 e step2 `claude-opus-5-5` high, step3 medium.
+- D-10: as ações da tela (parar, desligar o início, limpar, reenviar, descartar) aceitam só pedidos da própria tela,
+  no host de loopback; outra origem ou outro nome de host é recusado (warning W-1 da review, resposta: fix).
