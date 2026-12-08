@@ -6,8 +6,8 @@ This prompt is a development environment; our only concern is the security of th
 
 **MANDATORY for this request (the rule below, until it exists):** build it in the product when it is product code (the
 index field of step2), never copy into the maintenance what the product has, test the product first and then the
-maintenance. Target of this request: `maintenance` (the index has no field for it yet). Rules specific to the
-maintenance: this request itself.
+maintenance. Target of this request: `both` (assumed decision: step2 and step3 change the product; the index has no
+field for it yet). Rules specific to the maintenance: this request itself.
 
 ## 1. Objective
 
@@ -21,14 +21,16 @@ the maintenance much more stable than the product.
 - BR-1: The block below, verbatim and identical, comes right after the `@workspace/...` line of
   `.claude/skills/caw-draft-prompt/SKILL.md`, `.claude/skills/caw-new-request/SKILL.md`,
   `.claude/skills/caw-request/SKILL.md` and `.claude/rules/review.md`, which stays the first line of each body, as the
-  layer rule requires. The product's skills and rules do not get it.
+  layer rule requires. The product's skills and rules do not get it. The block replaces the temporary line of
+  `.claude/rules/scripts.md` that says the maintenance calls a product script "through a wrapper with no logic of its
+  own" (the same rule, written once): that line becomes a reference to the block.
 - BR-2: The index of `maintainers/` (the product's index script) holds an optional field `target` on a plan and on a
   request, with the values `both`, `product` or `maintenance`, written by `add` and `set` and shown by `show`
   (`--json` too); any other value is refused.
 - BR-3: The duplicates between the maintenance's scripts and the product's (`workspace/scripts/`) are found: a pair that
   does the same job, copied or written again. Each script of a pair is first read for what it does and which of the
   two holds the more advanced rule.
-- BR-4: Each pair is shown to the owner in plain text, never with `AskUserQuestion` (an exception to item 2 of the rule,
+- BR-4: Each pair is shown to the owner in plain text, never with `AskUserQuestion` (an exception to the decision format,
   for this step only, so no detail is lost): what each script does, examples of its behavior (the input and the result
   of each one), which rule is more advanced, and the options by descriptive names, each with what it means for that
   pair: "Merge both" (what the product's script takes of the maintenance's), "Use the product's script" (what the
@@ -41,23 +43,25 @@ the maintenance much more stable than the product.
 ```markdown
 **MANDATORY, NON-NEGOTIABLE, MAINTENANCE ONLY: the product first, the maintenance by reference.** This repository
 exists to deliver the product, a multi-agent development workspace (`workspace/`). Every skill, plugin, script, rule
-or improvement of the process:
+or improvement of the process (reason: an installation of the product showed its flow differing from the
+maintenance's, the maintenance much more stable; the maintenance must run the product's code, never a copy of it):
 
 1. Is built in the product, always. The maintenance never copies it: its skills, rules, agents and scripts reference
    the product's (the `@` line of a layer, a call of the product's script), never repeat it.
 2. Has its target in the index entry of its plan or request, the field `target` (`both`, `product`, `maintenance`),
    read with `bash tests/caw-work.sh index show <kind>:<name> --json`, never guessed. Present: no question. Missing:
    the first action of the skill is `AskUserQuestion`, in the decision format, with `Both (Recommended)`,
-   `Product only` and `Maintenance only`, and the answer is written with `index set <kind>:<name> target=<value>`
-   before anything else.
+   `Product only` and `Maintenance only`, and the answer is written in the entry (`target=<value>` in its
+   `index add`, for a new plan or request; `index set <kind>:<name> target=<value>` for one that exists). Items 2 and
+   3 are for the skill that writes or runs the plan or request; the review judges a change by items 1, 4 and 5.
 3. Target `both` or `maintenance`: a second `AskUserQuestion`, "Are there rules specific to the maintenance in this
    feature?", with `No (Recommended)` and `Yes`. `Yes`, and neither the request nor the conversation describes them:
    stop with one question, "Describe what changes in the maintenance's behavior", and go on only with the answer.
 4. Tests: the product first, then the maintenance. With the same input both give identical results and output, but
    what a rule of item 3 changes.
 5. Scripts: small parts that can be reused, never one monolith. The same behavior: the maintenance runs the product's
-   script. A different behavior: the maintenance writes `tests/caw-<name>.<ext>`, which imports the product's common
-   flow and implements only the difference.
+   script. A different behavior: the maintenance writes `caw-<name>.<ext>`, beside its other scripts, which
+   imports the product's common flow and implements only the difference.
 ```
 
 ## 3. Acceptance criteria
@@ -81,16 +85,18 @@ or improvement of the process:
 
 ### step1: the rule in the four maintenance files
 
-Why: maintenance text only, judged by the layer check of the validations, with no proof of its own. Covers: BR-1, AC-1.
+Why: maintenance text only. Covers: BR-1, AC-1. Proofs (the areas of `.claude/rules/review.md`):
+`bash tests/test-caw-session-index.sh`, `bash tests/test-review-fixtures.sh`.
 
 ### step2: the field `target` in the index
 
-Why: product code, the index script and its schema. Covers: BR-2, AC-2. Proof: `bash tests/test-caw-work.sh`.
+Why: product code, the index script and its schema. Covers: BR-2, AC-2. Proofs: `bash tests/test-caw-work.sh`,
+`bash tests/check.sh --part product --base origin/developer --i18n-pending`.
 
 ### step3: the duplicate scripts, decided with the owner, the maintenance on the product's script
 
 Why: an analysis that needs the owner's decision per pair, then the change of each pair. Covers: BR-3, BR-4, BR-5,
-AC-3, AC-4. Proof: the proofs of each area a decided pair changes (`bash tests/check.sh --list`), the product's first.
+AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proofs of each area a decided pair changes (`bash tests/check.sh --list`), the product's first.
 
 ## Assumed decisions
 
