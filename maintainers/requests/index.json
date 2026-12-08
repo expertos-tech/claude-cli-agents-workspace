@@ -1462,6 +1462,49 @@
     },
     {
       "kind": "request",
+      "name": "my-docker-import",
+      "path": "maintainers/requests/to-do/my-docker-import.md",
+      "status": "to-do",
+      "summary": "The stacks of an older workspace in /import-workspace, into custom/my-docker/, with their paths and ports",
+      "keywords": [
+        "my-docker",
+        "import-workspace",
+        "docker",
+        "compose",
+        "stack",
+        "bind mount",
+        "ports",
+        "migration-references"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T20:34:14Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": false,
+      "type": "feat",
+      "plan": "my-docker",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "new-request-split-parts",
       "path": "maintainers/requests/to-do/new-request-split-parts.md",
       "status": "to-do",

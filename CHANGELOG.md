@@ -117,6 +117,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `my-docker-import` (`maintainers/requests/to-do/my-docker-import.md`): the step4 of `my-docker`, the
+  stacks of an older workspace in `/import-workspace`, taken out at its merge; `ready` false until the request of the
+  plan `migration-references` exists.
 - The plan `local-telemetry-collector` (`maintainers/plans/promoted/local-telemetry-collector.md`) and its request
   `local-telemetry-collector` (`maintainers/requests/to-do/local-telemetry-collector.md`): a new product tool,
   `telemetry-relay`, a local service with no Docker that fans out OTLP telemetry to several destinations, with a
