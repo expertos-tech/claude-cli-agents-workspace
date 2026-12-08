@@ -1244,6 +1244,13 @@
           "from": "pending",
           "to": "doing",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-08T01:33:29Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
         }
       ],
       "criticality": "medium",
@@ -1268,7 +1275,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "doing"
+          "status": "done"
         },
         {
           "id": "step3",

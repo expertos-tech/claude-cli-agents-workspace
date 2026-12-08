@@ -114,3 +114,18 @@ Covers: BR-7, BR-8, AC-6, AC-7. Proofs: `bash tests/check.sh --part product --ba
   projects; the table of `custom/projects.md` keeps them unique.
 - Open: what `--down` removes. Decided: nothing; containers stop, volumes and images stay. Reason: as `/run-tools`.
 - Open: acceptance criteria. Decided: AC-1 to AC-7, derived from the BRs. Reason: the plan brings only the rules.
+
+## Stopped
+
+Stopped on 2026-12-08, branch `feat/my-docker`, after `4a6d48c`.
+
+- step1 (`c1ed388`) and step3 (`2244fdb`): built; the product gate passed on `4a6d48c`. Their other proof,
+  `bash tests/test-install.sh`, cannot run inside a Claude Code session: the git facade judges the throwaway bare
+  repository the test creates under the clone's `tmp/` as part of the clone (`in_clone` of
+  `workspace/scripts/guard_flow.py`) and refuses its tag. Next: the owner runs, in a terminal, from the root,
+  `bash tests/caw-work.sh run 2026-12-07-my-docker -- bash tests/test-install.sh`; with it green, both steps are
+  `done`.
+- step2 (`4a6d48c`): done; its proofs passed.
+- step4: not started. It waits for the plan `migration-references` (still `planning`, with no request): the rule of
+  references and the `@` pointer it uses do not exist yet. Next: that plan decided and its request merged, set as a
+  `required` predecessor of this request, then `/caw-request my-docker` resumes here.
