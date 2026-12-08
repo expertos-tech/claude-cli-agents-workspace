@@ -74,13 +74,18 @@ custom/my-docker/
   <stack>/
     compose.yaml            name: my-docker-<stack>; x-run-tools em cada serviço principal
     .env.example            as variáveis, sem valores reais
+    .env                    os valores, git-ignored (custom/.gitignore já ignora .env)
     config/                 arquivos montados read-only, quando a stack precisa
     data/                   dados de bind mount, só numa stack importada; git-ignored
 ```
 
-- O `.env` preenchido fica em `custom/env/my-docker-<stack>.env`, git-ignored, criado por `/local-env my-docker/<stack>`
-  (o mesmo padrão de `custom/env/<tool>.env`); nunca um `.env` dentro de `custom/my-docker/`.
-- `aiwp new` e `aiwp update` criam `custom/my-docker/` com o `README.md`, como fazem com `custom/my-rules/`.
+- O `.env` preenchido fica na pasta da stack, `custom/my-docker/<stack>/.env`, escrito por `/local-env` (que já faz
+  isso para qualquer pasta fora do core) e ignorado por `custom/.gitignore`. `custom/env/` existe só para as pastas do
+  core, que são read-only (W-2).
+- `aiwp new` e `aiwp update` criam `custom/my-docker/` com o `README.md`, sem commit, para a pessoa; nunca
+  sobrescrevem uma pasta ou um README que já existe; a linha `my-docker/*/data/` entra em `custom/.gitignore` só
+  quando falta (W-1). Hoje nenhum dos dois cria pasta em `custom/`: o esqueleto de `aiwp new` só cita `my-rules/` no
+  README, e um `custom/` clonado com `--custom` não ganha esqueleto.
 
 ### Regras (em `rules/rules.md` "Workspace layout" e "Host ports")
 
@@ -109,12 +114,19 @@ custom/my-docker/
 
 ### `/import-workspace`
 
-- Identifica cada stack Docker do workspace antigo (um compose file fora de um repositório de projeto).
+- O import já trata uma pasta com Dockerfile ou compose como candidato (C-n). Um candidato que não é repositório e
+  cujo arquivo principal é um compose ganha a resposta `my-docker`, oferecida antes da rodada de POC; nada é
+  oferecido duas vezes (W-3).
 - Uma stack que o workspace novo já tem como ferramenta (de `tools/`, como `observability`) não é trazida; as outras
   vão para `custom/my-docker/<stack>/`.
-- Os caminhos do compose são ajustados à pasta nova: cada bind mount que apontava para o workspace antigo passa a um
-  caminho relativo dentro de `custom/my-docker/<stack>/` (dados em `data/`), copiando o que ele montava. Um bind mount
-  para fora do workspace antigo fica como está e entra no relatório como pendência.
+- Os caminhos do compose são ajustados à pasta nova pela regra de referências do plano `migration-references`, a mesma
+  do `/normalize-projects`, lida pelo ponteiro `@` (W-3): cada bind mount que apontava para o workspace antigo passa a
+  um caminho relativo dentro da stack (dados em `data/`), copiando o que ele montava. Um bind mount para fora do
+  workspace antigo segue as perguntas de links (L-n).
+- Portas (W-4): uma porta fora da faixa mostra a porta, a nova (convencional + 20000) e cada referência à antiga em
+  `custom/` e `projects/` (arquivo e linha), e pergunta: (1) remapear as portas e atualizar as referências
+  (recomendado), (2) só remapear as portas, (3) não alterar a configuração do Docker (não recomendado). As
+  referências em `custom/` o import atualiza; as de um projeto, a mesma regra de referências, na normalização dele.
 
 ### O instalador
 
@@ -140,3 +152,14 @@ custom/my-docker/
 - Faixa de portas igual à das POCs, com a unicidade garantida pela tabela "Host ports" de `custom/projects.md`.
 - Restart policy livre na stack: sem bind mount absoluto, um restart não recria pasta no host.
 - `down` só para; volume e imagem ficam, como em `/run-tools` hoje.
+
+## 6. Respostas da revisão do merge
+
+| Warning | Decisão |
+| --- | --- |
+| W-1: o README em `custom/` | corrigido: sem commit, nunca sobrescreve, `.gitignore` só quando falta |
+| W-2: onde fica o `.env` | na pasta da stack, `custom/my-docker/<stack>/.env` |
+| W-3: a importação e a regra de caminhos | um plano próprio, `migration-references`: a regra única de referências, aplicada pelo `/normalize-projects` com aprovação e pelo `/import-workspace` por `@`; a etapa do import deste pedido espera por ele |
+| W-4: portas da stack importada | avisar com as referências encontradas e perguntar as três opções |
+| W-5: decisões assumidas | corrigido no pedido |
+| W-6: tamanho | uma linha de motivo no pedido |
