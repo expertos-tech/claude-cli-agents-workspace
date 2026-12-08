@@ -2,6 +2,7 @@
 
 - [What it is](#what-it-is)
 - [How to run](#how-to-run)
+- [The screen](#the-screen)
 - [How to test](#how-to-test)
 - [How to uninstall](#how-to-uninstall)
 - [How to deploy](#how-to-deploy)
@@ -17,7 +18,9 @@ service or of the machine.
 It is a Go service with no Docker. It listens only on the loopback host, on its own ports: OTLP/gRPC on
 `127.0.0.1:24317` and OTLP/HTTP (protobuf or JSON) on `127.0.0.1:24318`. The `observability` tool keeps `4317` and
 `4318`, and it can be one of the destinations. A source uses the relay only when you point it there. It starts by
-itself at every login to the graphical session (`systemd --user`).
+itself at every login to the graphical session (`systemd --user`). A local screen in the browser, on
+`127.0.0.1:24319`, shows the queues and the health of each destination and runs the actions on them and on the
+service; the launcher "Telemetry Relay" of the applications menu opens it.
 
 What reaches the relay is sent unchanged: no field is removed, personal data included (a user's e-mail, account ids,
 tool input and commands). Only list a destination that may receive all of it.
@@ -59,8 +62,10 @@ only the build uses.
 
    It builds the binary in `~/.cache/telemetry-relay/bin` (this folder is read-only in an installed workspace), then
    `linux/install-relay.sh` installs it in `~/.local/bin`, writes the unit `telemetry-relay.service` with the paths of
-   this workspace's custom layer, enables it for every login and starts it. It refuses to run with no destinations
-   file, and to overwrite a unit it did not write. Running it again is safe; after changing the destinations or the
+   this workspace's custom layer, enables it for every login and starts it. It also installs the launcher of the
+   screen: `~/.local/share/applications/telemetry-relay.desktop`, its icon and the script it runs,
+   `~/.local/bin/telemetry-relay-open`. It refuses to run with no destinations file, and to overwrite a unit, a
+   launcher or an open script it did not write. Running it again is safe; after changing the destinations or the
    env file, `systemctl --user restart telemetry-relay` applies them.
 4. Point a source at the relay. For Claude Code, in its settings: `OTEL_EXPORTER_OTLP_PROTOCOL` `grpc` and
    `OTEL_EXPORTER_OTLP_ENDPOINT` `http://127.0.0.1:24317` (or `http/protobuf` and `http://127.0.0.1:24318`).
@@ -70,20 +75,68 @@ only by you. The log goes to the journal: `journalctl --user -u telemetry-relay`
 error, each move to a dead letter, replay and discard, never the telemetry. A destination removed from the file keeps
 its queued and dead letter items, named in the log at each start, until it comes back.
 
+## The screen
+
+The screen is a page of the service itself, at `http://127.0.0.1:24319/` (`RELAY_UI_LISTEN`, a loopback address).
+It shows the project's identity, refreshes every 2 seconds and shows:
+
+- The service: running, and whether it starts at login (on, off, or unknown when `systemctl --user` cannot answer).
+  When the page gets no answer, the service shows as stopped.
+- Each destination, in the order of the file: its protocol and host, its health, the items in its queue and in its
+  dead letter, sent, failed and the last error with its time.
+  - Health: `ok`, or `refusing` from a refused attempt until the next item it accepts.
+  - Sent: the items the destination accepted. Failed: the refused attempts, so one item sent again three times
+    counts three. Both count since the service started, in memory, and start from zero at each start.
+  - The last error is the text of the last refusal, kept after the destination accepts again. The screen never
+    shows the telemetry, the headers or the credentials of a destination.
+
+The settings area runs the actions and shows the result of each one (`backup: 12 items replayed`) or its error:
+
+- Per destination: Replay dead letter (back to the end of its queue, sent again), Discard dead letter (deleted,
+  nothing sent) and Clear queue (what waits in the queue is deleted and never sent; the dead letter stays).
+  Discard and Clear ask for a confirmation first in the page.
+- The service: Stop the service, after a confirmation. It stops cleanly and does not restart by itself; it starts
+  again at the next login when the start at login is on, or now with `systemctl --user start telemetry-relay`.
+  Turn off (or on) the start at login runs `systemctl --user disable` (or `enable`) on the unit; it does not stop
+  or start the running service.
+
+Only the screen's own page acts. The service answers only the host names `127.0.0.1:<port>` and `localhost:<port>`,
+which stops a site that rebinds its DNS name to the loopback host, and an action needs a `POST` with the `Origin` of
+the screen itself (`http://127.0.0.1:<port>` or `http://localhost:<port>`) and a JSON body. A page of another site,
+a request with no `Origin`, a link or a form is refused with 403 and changes nothing; the refusal is in the journal
+with its route and reason. The page runs no inline script, and no other site can frame it.
+
+The launcher "Telemetry Relay" of the applications menu runs `~/.local/bin/telemetry-relay-open`. With the service
+running, it opens the screen in the browser, at `RELAY_UI_LISTEN` of the env file when it is a `127.0.0.1:<port>`
+address, else at the default. With the service stopped, it shows a notification of the desktop, "Telemetry relay is
+stopped", with the command that starts it: `systemctl --user start telemetry-relay`. It never starts the service
+itself.
+
 ## How to test
 
 ```bash
 make check
 ```
 
-It runs `gofmt`, `go vet`, the build and the tests. The tests start the receivers and fake destinations on free
-loopback ports: every destination receives every item with the same fields (gRPC, http/protobuf and http/json
-sources), a destination that refuses the connection keeps its items and does not delay the others, the refused
-items enter its dead letter only after the dead letter time, a replay delivers them once the destination is back and
-a discard sends nothing, and the queue and the dead letter survive a restart of the service.
+It runs `gofmt`, `go vet`, the build and the tests, parses the scripts of `linux/` and runs
+`linux/test-launcher.sh`. The tests start the receivers and fake destinations on free loopback ports: every
+destination receives every item with the same fields (gRPC, http/protobuf and http/json sources), a destination
+that refuses the connection keeps its items and does not delay the others, the refused items enter its dead letter
+only after the dead letter time, a replay delivers them once the destination is back and a discard sends nothing,
+and the queue and the dead letter survive a restart of the service.
+
+The tests of the screen serve it on a free port over a running relay: a refusing destination shows as refusing with
+its last error and its failed count growing; replay, discard and clear from the screen, and a discard or a clear
+without the confirmation refused with nothing changed; stop ends the service and turning off the start at login
+calls the control (a fake, never the real systemd); and every refusal of the guard (another origin, no origin,
+another host name, another content type, a `GET` on an action) answers 403 and changes nothing. The launcher's test
+runs the open script with stub `systemctl`, `xdg-open`, `notify-send` and `gdbus` and a temporary env file: running,
+it opens the screen's address; stopped, it shows the notification with the command and opens nothing.
 
 By hand, after `make install`: `systemctl --user status telemetry-relay` shows it running, with no container
-(`docker ps` lists nothing for it); after a restart of the machine and a login, it is running again.
+(`docker ps` lists nothing for it); after a restart of the machine and a login, it is running again. The launcher
+of the applications menu opens the screen; after Stop the service in the screen, the launcher shows the
+notification, and `systemctl --user start telemetry-relay` starts it again.
 
 ## How to uninstall
 
@@ -91,8 +144,9 @@ By hand, after `make install`: `systemctl --user status telemetry-relay` shows i
 make uninstall
 ```
 
-It stops and disables the service and removes the unit and the binary. It keeps the queues, the dead letters and the
-configuration of the custom layer.
+It stops and disables the service and removes the unit, the binary and the launcher (the desktop file, its icon and
+the open script); a unit, launcher or open script it did not write is kept and named. It keeps the queues, the dead
+letters and the configuration of the custom layer.
 
 ## How to deploy
 

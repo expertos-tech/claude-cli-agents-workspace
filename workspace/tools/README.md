@@ -36,7 +36,7 @@ A port appears only once. Project: the conventional one when free, otherwise ano
 | 4317, 4318 | `tools/observability` | tool | OTLP gRPC and HTTP |
 | 17850 | `tools/container-console-colima` | tool | service (`CONSOLE_LISTEN`); macOS, launchd agent |
 | 27850 | `tools/container-console-docker-ce` | tool | service (`CONSOLE_LISTEN`); Linux and WSL, `systemd --user` |
-| 24317, 24318 | `tools/telemetry-relay` | tool | OTLP gRPC and HTTP of the relay (`RELAY_GRPC_LISTEN`, `RELAY_HTTP_LISTEN`); Linux, `systemd --user` |
+| 24317, 24318, 24319 | `tools/telemetry-relay` | tool | OTLP gRPC and HTTP of the relay (`RELAY_GRPC_LISTEN`, `RELAY_HTTP_LISTEN`) and its screen (`RELAY_UI_LISTEN`); Linux, `systemd --user` |
 | 28080 | `tools/login-simulator` | tool | login simulator in place of Auth0; generated photos at `172.31.250.10:8080`, network `login-simulator` with the fixed subnet `172.31.250.0/24` |
 | 25174 | `tools/azurite-console` | tool | Vite in development |
 | 28090 | `tools/safe-browsing-simulator` | tool | Google Safe Browsing simulator (Lookup v4); network `safe-browsing-simulator` |

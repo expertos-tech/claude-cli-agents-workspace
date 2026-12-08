@@ -20,6 +20,7 @@ const (
 	loopbackHost       = "127.0.0.1"
 	defaultGRPCListen  = loopbackHost + ":24317"
 	defaultHTTPListen  = loopbackHost + ":24318"
+	defaultUIListen    = loopbackHost + ":24319"
 	mebibyte           = 1 << 20
 	maxDestinationFile = mebibyte
 )
@@ -58,8 +59,10 @@ type Retry struct {
 
 // Config is the validated relay configuration.
 type Config struct {
-	GRPCListen       string
-	HTTPListen       string
+	GRPCListen string
+	HTTPListen string
+	// UIListen is the address of the screen, the local page that shows the queues and runs the actions.
+	UIListen         string
 	StateDir         string
 	DestinationsFile string
 	MaxBodyBytes     int
@@ -92,6 +95,7 @@ func Load(getenv func(string) string, home string) (Config, error) {
 	cfg := Config{
 		GRPCListen:       r.text("RELAY_GRPC_LISTEN", defaultGRPCListen),
 		HTTPListen:       r.text("RELAY_HTTP_LISTEN", defaultHTTPListen),
+		UIListen:         r.text("RELAY_UI_LISTEN", defaultUIListen),
 		StateDir:         r.text("RELAY_STATE_DIR", defaultStateDir(getenv, home)),
 		DestinationsFile: getenv("RELAY_DESTINATIONS_FILE"),
 		MaxBodyBytes:     r.positiveInt("RELAY_MAX_BODY_BYTES", 8*mebibyte),
@@ -104,8 +108,12 @@ func Load(getenv func(string) string, home string) (Config, error) {
 	}
 	r.check(checkLoopback("RELAY_GRPC_LISTEN", cfg.GRPCListen))
 	r.check(checkLoopback("RELAY_HTTP_LISTEN", cfg.HTTPListen))
+	r.check(checkLoopback("RELAY_UI_LISTEN", cfg.UIListen))
 	if cfg.GRPCListen == cfg.HTTPListen {
 		r.check(errors.New("RELAY_GRPC_LISTEN and RELAY_HTTP_LISTEN must differ"))
+	}
+	if cfg.UIListen == cfg.GRPCListen || cfg.UIListen == cfg.HTTPListen {
+		r.check(errors.New("RELAY_UI_LISTEN must differ from RELAY_GRPC_LISTEN and RELAY_HTTP_LISTEN"))
 	}
 	if !filepath.IsAbs(cfg.StateDir) {
 		r.check(errors.New("RELAY_STATE_DIR: must be an absolute path"))

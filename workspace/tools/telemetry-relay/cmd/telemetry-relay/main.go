@@ -15,10 +15,12 @@ import (
 	"syscall"
 	"time"
 
+	"telemetry-relay/internal/autostart"
 	"telemetry-relay/internal/config"
 	"telemetry-relay/internal/exporter"
 	"telemetry-relay/internal/receiver"
 	"telemetry-relay/internal/relay"
+	"telemetry-relay/internal/screen"
 	"telemetry-relay/internal/store"
 )
 
@@ -30,7 +32,8 @@ func main() {
 	}
 }
 
-// run wires the service and blocks until a termination signal arrives.
+// run wires the service and blocks until a termination signal arrives or the screen stops it; both end with a
+// nil error, so systemd does not restart a service the person stopped.
 func run() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -61,36 +64,38 @@ func run() error {
 	return serve(ctx, cfg, st, exporters, logger)
 }
 
-// serve listens on both ports, runs the senders and stops them all when ctx ends or a listener fails.
+// serve listens on the OTLP ports and the screen's, runs the senders and stops them all when ctx ends, the
+// screen asks to stop, or a listener fails.
 func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters map[string]exporter.Exporter,
 	logger *slog.Logger) error {
-	grpcListener, err := net.Listen("tcp4", cfg.GRPCListen)
+	listeners, err := listenAll(cfg.GRPCListen, cfg.HTTPListen, cfg.UIListen)
 	if err != nil {
 		return err
 	}
-	httpListener, err := net.Listen("tcp4", cfg.HTTPListen)
-	if err != nil {
-		_ = grpcListener.Close()
-		return err
-	}
-	r := relay.New(st, cfg.Names(), exporters, cfg.Retry, logger, time.Now)
-	grpcServer := receiver.NewGRPCServer(r, cfg.MaxBodyBytes, logger)
-	httpServer := &http.Server{
-		Handler:           receiver.NewHTTPHandler(r, cfg.MaxBodyBytes, logger),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       60 * time.Second,
-	}
-
+	grpcListener, httpListener, uiListener := listeners[0], listeners[1], listeners[2]
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	errs := make(chan error, 2)
+
+	r := relay.New(st, cfg.Destinations, exporters, cfg.Retry, logger, time.Now)
+	grpcServer := receiver.NewGRPCServer(r, cfg.MaxBodyBytes, logger)
+	httpServer := newHTTPServer(receiver.NewHTTPHandler(r, cfg.MaxBodyBytes, logger))
+	uiServer := newHTTPServer(screen.New(screen.Options{
+		Relay:     r,
+		Autostart: autostart.NewSystemd(autostart.Unit, nil),
+		Stop:      cancel,
+		Port:      uiListener.Addr().(*net.TCPAddr).Port,
+		Logger:    logger,
+	}))
+
+	errs := make(chan error, 3)
 	var wg sync.WaitGroup
-	wg.Add(3)
+	wg.Add(4)
 	go func() { defer wg.Done(); r.Run(ctx) }()
 	go func() { defer wg.Done(); errs <- grpcServer.Serve(grpcListener) }()
 	go func() { defer wg.Done(); errs <- ignoreClosed(httpServer.Serve(httpListener)) }()
-	logger.Info("service started", "grpc", cfg.GRPCListen, "http", cfg.HTTPListen, "destinations", cfg.Names())
+	go func() { defer wg.Done(); errs <- ignoreClosed(uiServer.Serve(uiListener)) }()
+	logger.Info("service started", "grpc", cfg.GRPCListen, "http", cfg.HTTPListen, "screen", cfg.UIListen,
+		"destinations", cfg.Names())
 
 	var serveErr error
 	select {
@@ -98,23 +103,51 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	case serveErr = <-errs:
 	}
 	cancel()
-	shutdown(cfg.ShutdownTimeout, grpcServer, httpServer)
+	shutdown(cfg.ShutdownTimeout, grpcServer, httpServer, uiServer)
 	wg.Wait()
 	logger.Info("service stopped")
 	return serveErr
+}
+
+// listenAll opens a TCP listener on each address, or none of them.
+func listenAll(addresses ...string) ([]net.Listener, error) {
+	listeners := make([]net.Listener, 0, len(addresses))
+	for _, address := range addresses {
+		l, err := net.Listen("tcp4", address)
+		if err != nil {
+			for _, opened := range listeners {
+				_ = opened.Close()
+			}
+			return nil, err
+		}
+		listeners = append(listeners, l)
+	}
+	return listeners, nil
+}
+
+// newHTTPServer serves the handler with the timeouts of the service.
+func newHTTPServer(handler http.Handler) *http.Server {
+	return &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 }
 
 // shutdown stops accepting, lets the calls in progress finish within the timeout, then closes what is left.
 func shutdown(timeout time.Duration, grpcServer interface {
 	GracefulStop()
 	Stop()
-}, httpServer *http.Server) {
+}, httpServers ...*http.Server) {
 	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	done := make(chan struct{})
 	go func() { grpcServer.GracefulStop(); close(done) }()
-	if err := httpServer.Shutdown(ctx); err != nil {
-		_ = httpServer.Close()
+	for _, httpServer := range httpServers {
+		if err := httpServer.Shutdown(ctx); err != nil {
+			_ = httpServer.Close()
+		}
 	}
 	select {
 	case <-done:

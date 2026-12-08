@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"telemetry-relay/internal/otlp"
@@ -39,8 +40,8 @@ CREATE TABLE IF NOT EXISTS dead_letter (
 CREATE INDEX IF NOT EXISTS dead_letter_by_destination ON dead_letter (destination, id);
 `
 
-// lastErrorBytes bounds the error kept with each dead letter entry.
-const lastErrorBytes = 1024
+// LastErrorBytes bounds the error kept with each dead letter entry, and the last error the relay reports.
+const LastErrorBytes = 1024
 
 // Item is one payload as received, before the fan-out.
 type Item struct {
@@ -172,9 +173,7 @@ func (s *Store) DeadLetterSize(ctx context.Context, destination string) (int, er
 // with the time and the error of the refusal, in one transaction, and returns how many moved.
 func (s *Store) MoveToDeadLetter(ctx context.Context, destination string, cutoff, deadAt time.Time,
 	lastError string) (int, error) {
-	if len(lastError) > lastErrorBytes {
-		lastError = lastError[:lastErrorBytes]
-	}
+	lastError = BoundError(lastError)
 	return s.move(ctx,
 		`INSERT INTO dead_letter (destination, signal, encoding, payload, received_at, dead_at, last_error)
 		 SELECT destination, signal, encoding, payload, received_at, ?, ? FROM queue
@@ -182,6 +181,14 @@ func (s *Store) MoveToDeadLetter(ctx context.Context, destination string, cutoff
 		[]any{deadAt.UnixMilli(), lastError, destination, cutoff.UnixMilli()},
 		`DELETE FROM queue WHERE destination = ? AND received_at <= ?`,
 		[]any{destination, cutoff.UnixMilli()})
+}
+
+// BoundError cuts an error text to LastErrorBytes, at a whole character.
+func BoundError(text string) string {
+	if len(text) <= LastErrorBytes {
+		return text
+	}
+	return strings.ToValidUTF8(text[:LastErrorBytes], "")
 }
 
 // Replay moves the whole dead letter of the destination back to the end of its queue, in its order, and returns
@@ -199,6 +206,18 @@ func (s *Store) Replay(ctx context.Context, destination string) (int, error) {
 // Discard deletes the whole dead letter of the destination and returns how many entries it held.
 func (s *Store) Discard(ctx context.Context, destination string) (int, error) {
 	res, err := s.db.ExecContext(ctx, `DELETE FROM dead_letter WHERE destination = ?`, destination)
+	if err != nil {
+		return 0, err
+	}
+	n, err := res.RowsAffected()
+	return int(n), err
+}
+
+// ClearQueue deletes every entry waiting in the destination's queue, sending nothing, and returns how many it
+// held. It is safe while the destination's sender runs: the entry it is sending is already read, and its delete
+// after the send finds nothing.
+func (s *Store) ClearQueue(ctx context.Context, destination string) (int, error) {
+	res, err := s.db.ExecContext(ctx, `DELETE FROM queue WHERE destination = ?`, destination)
 	if err != nil {
 		return 0, err
 	}

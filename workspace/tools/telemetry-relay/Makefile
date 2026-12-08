@@ -13,18 +13,20 @@ build:
 test:
 	$(GO) test -count=1 ./...
 
-## check: format, vet, compile and test
+## check: format, vet, compile and test, then parse the scripts and test the launcher
 check:
 	@unformatted="$$(gofmt -l cmd internal)"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
 	$(GO) vet ./...
 	$(GO) build ./...
 	$(GO) test -count=1 ./...
+	for script in linux/*.sh; do bash -n "$$script" || exit 1; done
+	bash linux/test-launcher.sh
 
-## install: build and install the binary and the systemd --user unit, then start the service
+## install: build and install the binary, the systemd --user unit and the launcher, then start the service
 install: build
 	RELAY_BINARY="$(BINARY)" bash linux/install-relay.sh
 
-## uninstall: stop the service and remove what install wrote; the queues and the configuration stay
+## uninstall: stop the service and remove what install wrote, the launcher included; the queues and the configuration stay
 uninstall:
 	bash linux/uninstall-relay.sh

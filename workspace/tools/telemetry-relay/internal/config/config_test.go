@@ -105,6 +105,40 @@ func TestLoadRefusesNonLoopbackListen(t *testing.T) {
 	}
 }
 
+// BR-6, BR-9: the screen listens on the loopback host, on its own port by default; another loopback port is
+// taken, and a host off the loopback or a port of the OTLP listeners stops the start.
+func TestLoadUIListen(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	base := map[string]string{"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x"}
+	with := func(key, value string) map[string]string {
+		values := map[string]string{key: value}
+		for k, v := range base {
+			values[k] = v
+		}
+		return values
+	}
+	cfg, err := Load(env(base), "/home/someone")
+	if err != nil || cfg.UIListen != "127.0.0.1:24319" {
+		t.Fatalf("default: %q %v", cfg.UIListen, err)
+	}
+	cfg, err = Load(env(with("RELAY_UI_LISTEN", "127.0.0.1:25000")), "/home/someone")
+	if err != nil || cfg.UIListen != "127.0.0.1:25000" {
+		t.Fatalf("set: %q %v", cfg.UIListen, err)
+	}
+	for _, bad := range []string{"0.0.0.0:24319", "localhost:24319", "127.0.0.1", "127.0.0.1:70000"} {
+		_, err := Load(env(with("RELAY_UI_LISTEN", bad)), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN") {
+			t.Fatalf("%s: got %v", bad, err)
+		}
+	}
+	for _, taken := range []string{"127.0.0.1:24317", "127.0.0.1:24318"} {
+		_, err := Load(env(with("RELAY_UI_LISTEN", taken)), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN must differ") {
+			t.Fatalf("%s: got %v", taken, err)
+		}
+	}
+}
+
 // The destinations file is required, and a bad setting is reported with the others at once.
 func TestLoadRequiresDestinationsFile(t *testing.T) {
 	_, err := Load(env(map[string]string{"RELAY_RETRY_INITIAL": "nope"}), "/home/someone")

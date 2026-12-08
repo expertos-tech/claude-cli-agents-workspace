@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"telemetry-relay/internal/otlp"
 )
@@ -164,7 +165,7 @@ func TestMoveToDeadLetterByCutoff(t *testing.T) {
 		Scan(&deadAt, &lastError); err != nil {
 		t.Fatal(err)
 	}
-	if deadAt != 9000 || len(lastError) != lastErrorBytes {
+	if deadAt != 9000 || len(lastError) != LastErrorBytes {
 		t.Fatalf("dead_at %d, last_error %d bytes", deadAt, len(lastError))
 	}
 	// Nothing old enough: nothing moves.
@@ -293,5 +294,58 @@ func TestOrphansCountDeadLetter(t *testing.T) {
 	orphans, err := st.Orphans(ctx, nil)
 	if err != nil || orphans["gone"] != 3 {
 		t.Fatalf("orphans: %v %v", orphans, err)
+	}
+}
+
+// BR-7: clearing a queue deletes only that destination's queue, never its dead letter or another queue, and a
+// delete of an entry read before the clear finds nothing.
+func TestClearQueue(t *testing.T) {
+	st, _ := openTemp(t)
+	defer func() { _ = st.Close() }()
+	ctx := context.Background()
+	if err := st.Enqueue(ctx, []string{"a"}, receivedAt("dead", 1000)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.MoveToDeadLetter(ctx, "a", time.UnixMilli(1000), time.UnixMilli(5000), "refused"); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{"one", "two"} {
+		if err := st.Enqueue(ctx, []string{"a", "b"}, item(p)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	head, _, err := st.Next(ctx, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n, err := st.ClearQueue(ctx, "a"); err != nil || n != 2 {
+		t.Fatalf("cleared %d %v, want 2", n, err)
+	}
+	if err := st.Delete(ctx, head.ID); err != nil {
+		t.Fatalf("delete after the clear: %v", err)
+	}
+	if q, _ := st.QueueSize(ctx, "a"); q != 0 {
+		t.Fatalf("queue of a: %d", q)
+	}
+	if d, _ := st.DeadLetterSize(ctx, "a"); d != 1 {
+		t.Fatalf("dead letter of a: %d", d)
+	}
+	if q, _ := st.QueueSize(ctx, "b"); q != 2 {
+		t.Fatalf("queue of b: %d", q)
+	}
+	if n, err := st.ClearQueue(ctx, "a"); err != nil || n != 0 {
+		t.Fatalf("clear of empty: %d %v", n, err)
+	}
+}
+
+// BoundError keeps a short text and cuts a long one at a whole character.
+func TestBoundError(t *testing.T) {
+	if got := BoundError("refused"); got != "refused" {
+		t.Fatalf("short: %q", got)
+	}
+	long := strings.Repeat("a", LastErrorBytes-1) + "é" + "tail"
+	got := BoundError(long)
+	if len(got) != LastErrorBytes-1 || !utf8.ValidString(got) {
+		t.Fatalf("long: %d bytes, valid %v", len(got), utf8.ValidString(got))
 	}
 }

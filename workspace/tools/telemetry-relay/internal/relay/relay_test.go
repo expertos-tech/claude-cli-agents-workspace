@@ -149,16 +149,14 @@ func startRelayWith(t *testing.T, dbPath string, destinations []config.Destinati
 		t.Fatal(err)
 	}
 	exporters := map[string]exporter.Exporter{}
-	names := make([]string, 0, len(destinations))
 	for _, d := range destinations {
 		e, err := exporter.New(d)
 		if err != nil {
 			t.Fatal(err)
 		}
 		exporters[d.Name] = e
-		names = append(names, d.Name)
 	}
-	r := relay.New(st, names, exporters, retry, quietLogger, time.Now)
+	r := relay.New(st, destinations, exporters, retry, quietLogger, time.Now)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { r.Run(ctx); close(done) }()
@@ -606,5 +604,121 @@ func TestDeadLetterOperationsRefuseUnknownDestination(t *testing.T) {
 	}
 	if _, err := h.relay.DiscardDeadLetter(context.Background(), "other"); !errors.Is(err, relay.ErrUnknownDestination) {
 		t.Fatalf("discard: %v", err)
+	}
+	if _, err := h.relay.ClearQueue(context.Background(), "other"); !errors.Is(err, relay.ErrUnknownDestination) {
+		t.Fatalf("clear queue: %v", err)
+	}
+}
+
+// statusOf returns the status of one destination.
+func statusOf(t *testing.T, r *relay.Relay, name string) relay.DestinationStatus {
+	t.Helper()
+	statuses, err := r.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range statuses {
+		if s.Name == name {
+			return s
+		}
+	}
+	t.Fatalf("no status for %s", name)
+	return relay.DestinationStatus{}
+}
+
+// AC-6, BR-6: a refusing destination shows as refusing with its last error and a failed count that grows, the
+// accepting one as ok with what it delivered; the status names the endpoint's host, never its path or headers.
+func TestStatusReportsHealth(t *testing.T) {
+	httpURL, httpGot := httpDestination(t)
+	down := closedEndpoint(t)
+	withPath := *httpURL
+	withPath.Path = "/secret-path"
+	okDest := destination("accepting", config.ProtocolHTTP, &withPath)
+	okDest.Headers = map[string]string{"authorization": "Bearer hidden"}
+	h := startRelay(t, filepath.Join(t.TempDir(), "relay.db"), []config.Destination{
+		okDest, destination("refusing", config.ProtocolHTTP, down),
+	})
+	_, raw := traceRequest(t)
+	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	expect(t, httpGot, "accepting")
+	waitDrained(t, h.store, "accepting")
+
+	first := waitStatus(t, h.relay, "refusing", func(s relay.DestinationStatus) bool { return s.Failed >= 1 })
+	later := waitStatus(t, h.relay, "refusing", func(s relay.DestinationStatus) bool { return s.Failed > first.Failed })
+	if later.State != relay.StateRefusing || later.LastError == "" || later.LastErrorAt.IsZero() || later.Queue != 1 {
+		t.Fatalf("refusing status: %+v", later)
+	}
+	ok := statusOf(t, h.relay, "accepting")
+	if ok.State != relay.StateOK || ok.Sent != 1 || ok.Failed != 0 || ok.LastError != "" {
+		t.Fatalf("accepting status: %+v", ok)
+	}
+	if ok.Endpoint != httpURL.Host || ok.Protocol != config.ProtocolHTTP {
+		t.Fatalf("endpoint %q protocol %q", ok.Endpoint, ok.Protocol)
+	}
+	if order, _ := h.relay.Status(context.Background()); order[0].Name != "accepting" || order[1].Name != "refusing" {
+		t.Fatalf("not in the order of the file: %+v", order)
+	}
+}
+
+// waitStatus waits until the destination's status meets the condition.
+func waitStatus(t *testing.T, r *relay.Relay, name string, cond func(relay.DestinationStatus) bool) relay.DestinationStatus {
+	t.Helper()
+	deadline := time.Now().Add(waitFor)
+	for {
+		s := statusOf(t, r, name)
+		if cond(s) {
+			return s
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: status never met the condition: %+v", name, s)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// BR-7: clearing the queue of a refusing destination, while its sender runs, empties it and keeps its dead letter;
+// once the destination accepts again, the state goes back to ok and nothing cleared is sent.
+func TestClearQueueWhileSending(t *testing.T) {
+	var (
+		mu       sync.Mutex
+		accepted int
+		refusing = true
+	)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if refusing {
+			w.WriteHeader(http.StatusServiceUnavailable)
+			return
+		}
+		accepted++
+	}))
+	t.Cleanup(srv.Close)
+	u, _ := url.Parse(srv.URL)
+	h := startRelay(t, filepath.Join(t.TempDir(), "relay.db"),
+		[]config.Destination{destination("flaky", config.ProtocolHTTP, u)})
+	_, raw := traceRequest(t)
+	for i := 0; i < 3; i++ {
+		post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	}
+	waitStatus(t, h.relay, "flaky", func(s relay.DestinationStatus) bool { return s.State == relay.StateRefusing })
+	if n, err := h.relay.ClearQueue(context.Background(), "flaky"); err != nil || n != 3 {
+		t.Fatalf("cleared %d %v, want 3", n, err)
+	}
+	time.Sleep(100 * time.Millisecond) // an attempt in flight during the clear ends refused
+	mu.Lock()
+	refusing = false
+	mu.Unlock()
+	time.Sleep(200 * time.Millisecond) // the sender had time to send, had anything been left
+	mu.Lock()
+	got := accepted
+	mu.Unlock()
+	if got != 0 {
+		t.Fatalf("the clear left %d items sent", got)
+	}
+	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
+	s := waitStatus(t, h.relay, "flaky", func(s relay.DestinationStatus) bool { return s.Sent == 1 })
+	if s.State != relay.StateOK || s.LastError == "" {
+		t.Fatalf("after a delivery: %+v", s)
 	}
 }

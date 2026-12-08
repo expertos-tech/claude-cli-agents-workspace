@@ -26,12 +26,14 @@ type Relay struct {
 	now     func() time.Time
 }
 
-// ErrUnknownDestination is returned for a dead letter operation on a destination that is not configured.
+// ErrUnknownDestination is returned for an operation on a destination that is not configured.
 var ErrUnknownDestination = errors.New("unknown destination")
 
 // sender drains the queue of one destination, in order, one item at a time.
 type sender struct {
 	name     string
+	protocol string
+	endpoint string
 	exporter exporter.Exporter
 	wake     chan struct{}
 	retry    config.Retry
@@ -41,15 +43,78 @@ type sender struct {
 	// replayed tells the sender a replay happened: the refusals count again from zero, so the replayed items are
 	// sent again for the whole dead letter time.
 	replayed atomic.Bool
+	health   health
 }
 
-// New builds a relay over the store with one sender per exporter, keyed by destination name in names' order.
-func New(st *store.Store, names []string, exporters map[string]exporter.Exporter, retry config.Retry,
-	logger *slog.Logger, now func() time.Time) *Relay {
-	r := &Relay{store: st, names: names, logger: logger, now: now}
-	for _, name := range names {
+// health counts, in memory since the service started, what one destination accepted and refused. It holds only
+// counts and the text of the last error, never telemetry.
+type health struct {
+	sent   atomic.Int64
+	failed atomic.Int64
+
+	mu          sync.Mutex
+	refusing    bool
+	lastError   string
+	lastErrorAt time.Time
+}
+
+// delivered records an item the destination accepted: it is no longer refusing.
+func (h *health) delivered() {
+	h.sent.Add(1)
+	h.mu.Lock()
+	h.refusing = false
+	h.mu.Unlock()
+}
+
+// refused records one refused attempt and its error: the destination is refusing until its next success.
+func (h *health) refused(err error, at time.Time) {
+	h.failed.Add(1)
+	h.mu.Lock()
+	h.refusing = true
+	h.lastError = store.BoundError(err.Error())
+	h.lastErrorAt = at
+	h.mu.Unlock()
+}
+
+// State values of a destination in its status.
+const (
+	StateOK       = "ok"
+	StateRefusing = "refusing"
+)
+
+// DestinationStatus is what the screen shows of one destination: no header, credential or telemetry.
+type DestinationStatus struct {
+	Name     string `json:"name"`
+	Protocol string `json:"protocol"`
+	// Endpoint is the host and port of the destination, never its path or headers.
+	Endpoint   string `json:"endpoint"`
+	Queue      int    `json:"queue"`
+	DeadLetter int    `json:"deadLetter"`
+	// State is StateOK or StateRefusing: refusing from a refusal until the next delivery.
+	State       string    `json:"state"`
+	LastError   string    `json:"lastError,omitempty"`
+	LastErrorAt time.Time `json:"lastErrorAt,omitzero"`
+	// Sent and Failed count, since the service started, the items delivered and the refused attempts.
+	Sent   int64 `json:"sent"`
+	Failed int64 `json:"failed"`
+}
+
+// New builds a relay over the store with one sender per destination, in the order of the file, each with the
+// exporter of its name.
+func New(st *store.Store, destinations []config.Destination, exporters map[string]exporter.Exporter,
+	retry config.Retry, logger *slog.Logger, now func() time.Time) *Relay {
+	r := &Relay{store: st, logger: logger, now: now}
+	for _, d := range destinations {
+		name := d.Name
+		r.names = append(r.names, name)
+		endpoint := ""
+		if d.Endpoint != nil {
+			endpoint = d.Endpoint.Host
+		}
 		r.senders = append(r.senders, &sender{
 			name:     name,
+			protocol: d.Protocol,
+			endpoint: endpoint,
 			exporter: exporters[name],
 			wake:     make(chan struct{}, 1),
 			retry:    retry,
@@ -104,6 +169,48 @@ func (r *Relay) DiscardDeadLetter(ctx context.Context, name string) (int, error)
 	}
 	r.logger.Info("dead letter discarded", "destination", name, "items", n)
 	return n, nil
+}
+
+// ClearQueue deletes the destination's queue, sending nothing; its dead letter stays. It returns how many items
+// the queue held.
+func (r *Relay) ClearQueue(ctx context.Context, name string) (int, error) {
+	if _, err := r.sender(name); err != nil {
+		return 0, err
+	}
+	n, err := r.store.ClearQueue(ctx, name)
+	if err != nil {
+		return 0, err
+	}
+	r.logger.Info("queue cleared", "destination", name, "items", n)
+	return n, nil
+}
+
+// Status returns the state of every destination, in the order of the file.
+func (r *Relay) Status(ctx context.Context) ([]DestinationStatus, error) {
+	statuses := make([]DestinationStatus, 0, len(r.senders))
+	for _, s := range r.senders {
+		queue, err := r.store.QueueSize(ctx, s.name)
+		if err != nil {
+			return nil, err
+		}
+		deadLetter, err := r.store.DeadLetterSize(ctx, s.name)
+		if err != nil {
+			return nil, err
+		}
+		status := DestinationStatus{
+			Name: s.name, Protocol: s.protocol, Endpoint: s.endpoint, Queue: queue, DeadLetter: deadLetter,
+			State: StateOK, Sent: s.health.sent.Load(), Failed: s.health.failed.Load(),
+		}
+		s.health.mu.Lock()
+		if s.health.refusing {
+			status.State = StateRefusing
+		}
+		status.LastError = s.health.lastError
+		status.LastErrorAt = s.health.lastErrorAt
+		s.health.mu.Unlock()
+		statuses = append(statuses, status)
+	}
+	return statuses, nil
 }
 
 // sender returns the sender of a configured destination.
@@ -163,6 +270,7 @@ func (s *sender) run(ctx context.Context) {
 				return
 			}
 			now := s.now()
+			s.health.refused(err, now)
 			if s.replayed.Swap(false) || refusingSince.IsZero() {
 				refusingSince = now
 			}
@@ -178,6 +286,7 @@ func (s *sender) run(ctx context.Context) {
 			wait = min(wait*2, s.retry.Max)
 			continue
 		}
+		s.health.delivered()
 		refusingSince = time.Time{}
 		s.replayed.Store(false)
 		wait = s.retry.Initial
