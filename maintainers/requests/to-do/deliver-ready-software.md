@@ -24,9 +24,9 @@ was delivered: they run only while a request creates, changes or fixes that item
 - a rule, a skill or a document checked while written is not checked again each time it is read or run.
 
 What refuses at execution is a guard or a deterministic validation of the state it acts on, never a test of the
-delivered item run again (`rules/quality.md` "Tests"). Every script a request creates or changes carries, in its header
-comment, where its tests are and this line: "These tests are development tests: run them only when changing this
-script, never before, after or as part of running it." The execution does what the request asks, and nothing else.
+delivered item run again (`rules/quality.md` "Tests"). Every script a request creates or changes carries this whole
+block, verbatim, in its header comment, followed by the path of its tests. The execution does what the request asks,
+and nothing else.
 ```
 
 **Where:** `workspace/rules/skills/request/SKILL.md`, `workspace/rules/skills/draft-prompt/SKILL.md`,
@@ -34,5 +34,5 @@ script, never before, after or as part of running it." The execution does what t
 **Done when:** the block is the first thing of the body of the three product skills, identical in all three; no file of
 `.claude/` repeats it; and no other line of those three skills says otherwise.
 **Out of scope:** the headers of the scripts that exist today: only a script a request creates or changes from now on
-gets the line (assumed decision).
+gets the block (assumed decision).
 **Effort:** medium
