@@ -2168,6 +2168,129 @@ Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, mai
         self.assertEqual((code, out), (2, ''))
         self.assertIn('--run-command given twice', err)
 
+    def tagged_repo(self):
+        """projects/acme/api in the folder above the data root: main and qa at a commit tagged v1.0.0, developer one
+        commit after it, untagged; returns (tagged sha, untagged sha)."""
+        git_bin = shutil.which('git')
+        if git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        repo = self.base / 'projects' / 'acme' / 'api'
+        repo.mkdir(parents=True)
+
+        def run(*args):
+            done = subprocess.run([git_bin, '-C', str(repo), *args], check=True, capture_output=True, text=True,
+                                  env=env)  # fmt: skip
+            return done.stdout.strip()
+
+        run('init', '-q', '-b', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'first')
+        run('tag', 'v1.0.0')
+        run('branch', 'qa')
+        run('switch', '-q', '-c', 'developer')
+        run('commit', '-q', '--allow-empty', '-m', 'feat: login')
+        return run('rev-parse', 'main'), run('rev-parse', 'HEAD')
+
+    def test_done_names_the_version_tag_of_each_repo(self):
+        """--done: a sha held by a version tag reads "tag <tag>", text and JSON; one no tag holds yet reads "no tag
+        yet" and, in dev, names what it waits for."""
+        tagged, untagged = self.tagged_repo()
+        self.put(
+            entry('request', 'pay-api', 'dev', repos=[{'name': 'acme/api', 'sha': untagged}]),
+            entry('request', 'pay-ui', 'qa', repos=[{'name': 'acme/api', 'sha': tagged}]),
+            entry('request', 'pay-db', 'main', repos=[{'name': 'acme/api', 'sha': tagged}]),
+        )
+        code, out, err = self.status('--done')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            out,
+            f"""\
+dev  [index list --status dev; git]
+  pay-api  the pay-api request
+    repo: acme/api {untagged[:12]} no tag yet
+    missing: acme/api (not in qa yet): it stays in dev until every one is in qa
+qa  [index list --status qa; git]
+  pay-ui  the pay-ui request
+    repo: acme/api {tagged[:12]} tag v1.0.0
+main  [index list --status main; git]
+  pay-db  the pay-db request
+    repo: acme/api {tagged[:12]} tag v1.0.0
+Other statuses  [index list --json]: requests to-do 0, doing 0; plans planning 0, promoted 0
+""",
+        )
+        items = json.loads(self.status('--done', '--json')[1])['items']
+        self.assertEqual(
+            [(i['name'], i['repos']) for i in items],
+            [('pay-api', [{'name': 'acme/api', 'sha': untagged, 'tag': None}]),
+             ('pay-ui', [{'name': 'acme/api', 'sha': tagged, 'tag': 'v1.0.0'}]),
+             ('pay-db', [{'name': 'acme/api', 'sha': tagged, 'tag': 'v1.0.0'}])],
+        )  # fmt: skip
+
+    def test_archive_bounds_and_order(self):
+        """--archive <days>: an item exactly <days> days old is listed, one <days>+1 old and one dated after today
+        are not; items of the same since follow kind, then name, whatever the order of the index file."""
+        items = [
+            entry('request', 'zz-same', 'archived', since='2026-12-02'),
+            entry('request', 'aa-same', 'dropped', since='2026-12-02', reason='absorbed'),
+            entry('plan', 'mm-same', 'archived', since='2026-12-02'),
+            entry('request', 'future', 'archived', since='2026-12-07'),
+            entry('request', 'too-old', 'archived', since='2026-11-28'),
+            entry('request', 'edge', 'dropped', since='2026-11-29'),
+        ]
+        self.put(*items)
+        index = self.root / 'archive' / 'index.json'
+        data = json.loads(index.read_text())
+        data['items'].sort(key=lambda i: (i['kind'], i['name']), reverse=True)
+        index.write_text(json.dumps(data, indent=2) + '\n')
+        code, out, err = self.status('--archive', '7')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            out,
+            """\
+Archived or dropped in the last 7 days (since 2026-11-29 or later)  [index list --archive]
+  SINCE       STATUS    NAME             SUMMARY
+  2026-12-02  archived  plan:mm-same     the mm-same plan
+  2026-12-02  dropped   request:aa-same  the aa-same request
+    reason: absorbed
+  2026-12-02  archived  request:zz-same  the zz-same request
+  2026-11-29  dropped   request:edge     the edge request
+Other statuses  [index list --json]: requests to-do 0, doing 0, dev 0, qa 0, main 0; plans planning 0, promoted 0
+""",
+        )
+        document = json.loads(self.status('--archive', '7', '--json')[1])
+        self.assertEqual([i['name'] for i in document['items']], ['mm-same', 'aa-same', 'zz-same', 'edge'])
+        self.assertEqual(
+            document['counts'],
+            {'request': {'to-do': 0, 'doing': 0, 'dev': 0, 'qa': 0, 'main': 0}, 'plan': {'planning': 0, 'promoted': 0}},
+        )
+
+    def test_works_out_of_order_print_the_same(self):
+        """--works with works and clones out of order reads as in order: the same bytes, the same parse."""
+        self.fixture()
+        ordered = [
+            {'work': '2026-12-01-billing-sync', 'request': 'billing-sync', 'clones': ['api', 'custom']},
+            {'work': '2026-12-05-billing-sync', 'request': 'maintainers/requests/doing/billing-sync.md',
+             'clones': ['billing-api', 'custom', 'web']},
+        ]  # fmt: skip
+        shuffled = [{**w, 'clones': list(reversed(w['clones']))} for w in reversed(ordered)]
+        for argv in (('--doing',), ('--doing', '--json'), ('--open',)):
+            with self.subTest(view=argv):
+                first = self.status(*argv, works=json.dumps(ordered))
+                self.assertEqual(self.status(*argv, works=json.dumps(shuffled)), first)
+        self.assertIn('billing-sync in progress: 2026-12-01-billing-sync, 2026-12-05-billing-sync', first[1])
+        expected = {
+            'billing-sync': [
+                {'work': '2026-12-01-billing-sync', 'clones': ['api', 'custom']},
+                {'work': '2026-12-05-billing-sync', 'clones': ['billing-api', 'custom', 'web']},
+            ]
+        }
+        self.assertEqual(ix.parse_works(json.dumps(shuffled)), expected)
+
     def test_no_index_and_no_items(self):
         """A data root with no index says so above the view; each view with nothing to show says none."""
         code, out, err = self.status()
