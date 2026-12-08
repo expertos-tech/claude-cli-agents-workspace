@@ -358,10 +358,12 @@ test_install_empty_folder_another_path() {
   mkdir -p "$T/empty" "$T/full"
   echo mine >"$T/full/mine.txt"
   answers "$T/answers" "Choose [1-2]:" 3 "Answer 1 or 2." 2 "(a new or an empty folder):" "$T/full" \
-    "give a new or an empty folder." "$T/ws-other" "custom layer repository" "" "Preferred language" ""
+    "THE FOLDER IS NOT EMPTY" "$T/ws-other" "custom layer repository" "" "Preferred language" ""
   in_pty "$T/empty" "$T/answers" bash "$INSTALLER"
   rc_is 0
-  has "$T/full is not empty: give a new or an empty folder."
+  has "Folder:      $T/full"
+  has "Found:       mine.txt"
+  has "give another path below"
   has "created: $T/ws-other"
   absent "$T/ws-other/.claude/settings.local.json"
   [ "$(version_of "$T/ws-other")" = 0.1.0 ]; check "workspace created in the path given" $?
@@ -380,7 +382,8 @@ test_install_non_empty_folder_asks_only_the_path() {
   # shellcheck disable=SC2016  # $1 expands in the inner bash
   in_pty "$T/cwd" "$T/answers" bash -c 'cat "$1" | bash' _ "$INSTALLER"
   rc_is 0
-  has "This folder is not empty ($T/cwd)"
+  has "THE FOLDER IS NOT EMPTY"
+  has "Folder:      $T/cwd"
   hasnt "Install here"
   has "created: $HOME/ws-home"
   absent "$HOME/ws-home/.claude/settings.local.json"
@@ -464,14 +467,27 @@ test_install_no_tty_takes_the_folder_from_the_environment_or_the_argument() {
   RC=$?
   rc_is 0
   [ "$(version_of "$T/from-pipe")" = 0.1.0 ]; check "curl | bash -s -- <folder>" $?
-  # A folder with content: refused before anything is installed.
-  mkdir -p "$T/full"
-  echo mine >"$T/full/mine.txt"
+  # my-docker AC-5: a folder with projects/ and .history/ (what containers of an older installation bring back):
+  # refused before anything is installed, with the highlighted message naming the folder and both entries.
+  mkdir -p "$T/full/projects" "$T/full/.history"
   rm -rf "$DATA"
   AIWP_WORKSPACE="$T/full" run_install
   rc_is 1
-  has "is not empty: the workspace goes into a new or an empty folder; nothing was installed"
+  has "THE FOLDER IS NOT EMPTY"
+  has "Folder:      $T/full"
+  has "Found:       .history/  projects/"
+  has "nothing was installed"
+  has "/import-workspace"
   absent "$DATA"
+  [ "$(ls -A "$T/full")" = ".history
+projects" ]; check "the folder keeps only what it had" $?
+  # Many entries: the first 10 named, then how many more.
+  mkdir -p "$T/many"
+  for i in 01 02 03 04 05 06 07 08 09 10 11 12; do : >"$T/many/f$i"; done
+  AIWP_WORKSPACE="$T/many" run_install
+  rc_is 1
+  has "f10  (and 2 more)"
+  hasnt "f11"
   run_install --bogus
   rc_is 2
   run_install a b
@@ -572,13 +588,21 @@ my-docker/pg/.env" ]; check "a stack's data/ and .env are ignored" $?
 test_new_refuses_non_empty_folder() {
   fixture
   run_install
-  mkdir -p "$WS"
+  # my-docker AC-5: projects/ and .history/ in the folder: the highlighted message, and nothing created.
+  mkdir -p "$WS/projects" "$WS/.history"
   echo mine >"$WS/mine.txt"
   run_aiwp_in "$T" new "$WS"
   rc_is 1
-  has "is not empty. Install into a new folder"
-  has "/normalize-projects"
+  has "THE FOLDER IS NOT EMPTY"
+  has "Folder:      $WS"
+  has "Found:       .history/  mine.txt  projects/"
+  has "nothing was created"
+  hasnt "/normalize-projects"
   content_is "$WS/mine.txt" mine
+  [ "$(ls -A "$WS")" = ".history
+mine.txt
+projects" ]; check "nothing created in the folder" $?
+  ! grep -qF "$WS" "$DATA/workspaces.json" 2>/dev/null; check "the folder is not registered" $?
 }
 
 test_new_usage_errors() {

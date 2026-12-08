@@ -73,7 +73,8 @@ folder above with .aiwp/manifest.json).
                 added to it. Before claude starts, the Docker network check runs (as aiwp network, 10 s limit) and
                 prints its box when a Docker network or address pool collides with a network of this machine; it
                 never stops the opening, and prints nothing when no Docker engine answers.
-  new <folder>  Create a workspace in a missing or empty folder and add it to the registry: copy the tracked files
+  new <folder>  Create a workspace in a missing or empty folder (one with content: a highlighted message naming the
+                folder, what is in it and what to do; exit 1, nothing created) and add it to the registry: copy the tracked files
                 of workspace/ at the checked-out release (nothing else of the repository, and nothing under the
                 writable folders custom/, projects/, tmp/, .work/, logs/, .claude/, .history/), write .aiwp/manifest.json,
                 create the writable folders, make the core read-only, set up custom/ and run
@@ -1612,6 +1613,32 @@ ask_language() {
   fi
 }
 
+# Prints the message of folder $1 that is not empty: a framed block naming the folder, the entries found in it (at most
+# 10, a folder with a trailing /, then how many more) and what to do; $2 is what was not done ("nothing was
+# installed"). In bold red when stdout is a terminal, so it stands out of the lines around it.
+not_empty_message() {
+  local dir="$1" done_line="$2" on="" off="" name found="" count=0 line
+  if [ -t 1 ]; then on=$'\033[1;31m'; off=$'\033[0m'; fi
+  while IFS= read -r name; do
+    count=$((count + 1))
+    [ "$count" -le 10 ] || continue
+    if [ -d "$dir/$name" ] && [ ! -L "$dir/$name" ]; then name="$name/"; fi
+    found="${found:+$found  }$name"
+  done < <(LC_ALL=C ls -A "$dir" 2>/dev/null)
+  [ "$count" -le 10 ] || found="$found  (and $((count - 10)) more)"
+  line='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+  printf '%s━━━ THE FOLDER IS NOT EMPTY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$on" "$off"
+  printf 'Folder:      %s\n' "$dir"
+  printf 'Found:       %s\n' "$found"
+  printf 'Why:         a new workspace goes only into a new or an empty folder; %s.\n' "$done_line"
+  printf 'What to do:  empty this folder (move what is in it somewhere else), or choose another folder.\n'
+  printf '             Work of an older workspace there: install into another folder, then bring it with\n'
+  printf '             /import-workspace <this folder> in a session of the new one.\n'
+  printf '             Folders that came back after a Docker restart: containers of an older installation\n'
+  printf '             mount them; stop those containers, then empty the folder.\n'
+  printf '%s%s%s\n' "$on" "$line" "$off"
+}
+
 # aiwp new <folder> [--custom <url>]
 cmd_new() {
   local target="" url="" commit tag version created=0 d
@@ -1636,8 +1663,10 @@ cmd_new() {
   if in_claude_session && registered "$target"; then refuse_in_session "$MSG_NEW"; fi
   if [ -e "$target" ]; then
     [ -d "$target" ] || die "$target exists and is not a folder"
-    [ -z "$(ls -A "$target")" ] ||
-      die "$target is not empty. Install into a new folder, then move your projects into its projects/ and your POCs into custom/pocs/, and run /normalize-projects in a session there"
+    if [ -n "$(ls -A "$target")" ]; then
+      not_empty_message "$target" "nothing was created" >&2
+      exit 1
+    fi
   fi
   local parent
   parent="$(cd "$(dirname "$target")" 2>/dev/null && pwd -P || true)"
