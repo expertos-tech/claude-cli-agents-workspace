@@ -184,6 +184,55 @@ test_open_creates_a_pushed_clone() {
     "$(git -C "$c" config merge.aiwp-index.driver)"
 }
 
+# product-urgent-fixes BR-19, AC-20: run goes through the execution record of the work branch (scripts/run-record.py,
+# copied in here; the other scenarios run with none, so run is there exactly what it was): the output and the exit code
+# as they are, the step in .work/logs/<id>/request-steps.json with the --level and --class it passes through, the
+# footer built from it; a value off the list of run-record.py is refused with 2, running nothing.
+test_run_goes_through_the_execution_record() {
+  fixture
+  cp "$(dirname "$SCRIPT")/run-record.py" "$R/scripts/"
+  run open "$W" app
+  rc_is 0
+  local c id record
+  c="$(clone)"
+  run run "$W/app" -- sh -c 'echo plain'
+  rc_is 0
+  eq "the output as it is" "plain" "$OUT"
+  id="$(head -n 1 "$c/.work-branch-hash" 2>/dev/null)"
+  [[ "$id" =~ ^[0-9a-f]{12}$ ]]; check "the identity of the branch: [$id]" $?
+  eq "its base" "base: developer" "$(sed -n 3p "$c/.work-branch-hash")"
+  eq "out of git" "" "$(git -C "$c" status --porcelain)"
+  run run "$W/app" --level 1 --class environment -- sh -c 'echo "Error: port 5432 busy"; exit 3'
+  rc_is 3
+  eq "the failure as it is" "Error: port 5432 busy" "$OUT"
+  run run "$W/app" --level 2 -- true
+  rc_is 0
+  record="$R/.work/logs/$id/request-steps.json"
+  eq "the steps with their level, class and signature" "- pass - -
+1 fail environment sh -c echo \"Error: port 5432 busy\"; exit 3: Error: port <n> busy
+2 pass - -" "$(python3 -I -c 'import json, sys
+for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
+    print(s.get("level", "-"), s["result"], s.get("class", "-"), s.get("signature", "-"))
+' "$record" 2>&1)"
+  OUT="$(cd "$R" && python3 -I -B scripts/run-record.py footer --root . --work ".work/clones/$W" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "level 1: 1 run"
+  has "level 2: 1 run"
+  has "not a test: 1 run"
+  has "Failures by class: environment 1"
+  run run "$W/app" --level 4 -- touch marker
+  rc_is 2
+  [ ! -e "$c/marker" ]; check "nothing ran" $?
+  run run "$W/app" --class -- true
+  rc_is 2
+  run run "$W/app" --verbose -- true
+  rc_is 2
+  has "usage: run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>..."
+  run run "$W/app" --level 1
+  rc_is 2
+}
+
 # W-16 of git-flow: open of a clone already open writes its hooks again and points its core.hooksPath at them (the
 # clone's own configuration file, scripts/lib/flow-hooks.sh), so a clone opened before a hook existed gets it and its
 # locks hold.

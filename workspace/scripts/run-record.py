@@ -3,7 +3,12 @@ result and the commit it ran on, so a result is read from the record and never p
 
 Usage: python3 -I -B scripts/run-record.py init --root <root> --clone <clone> [--base <branch>]
        python3 -I -B scripts/run-record.py run --root <root> --clone <clone> [--script <name>] [--step <name>]
-                                               -- <command>...
+                                               [--level 1|2|3] [--class <class>] -- <command>...
+       python3 -I -B scripts/run-record.py classify --root <root> --clone <clone> --class <class> [--n <n>]
+       python3 -I -B scripts/run-record.py agent --root <root> [--clone <clone>] --type <type> --model <model>
+                                                 --effort <effort> [--request-step <name>]
+       python3 -I -B scripts/run-record.py footer --root <root> [--clone <clone>]... [--work <folder>]
+                                                  [--since <time>] [--until <time>] [--this-session] [--json]
        python3 -I -B scripts/run-record.py show --root <root> --clone <clone> [--json]
        python3 -I -B scripts/run-record.py last --root <root> --clone <clone> --step <name>
        python3 -I -B scripts/run-record.py --help
@@ -20,14 +25,28 @@ The identity is <clone>/.work-branch-hash, written once and never committed:
   created: ...   when init ran, local time with its UTC offset
 The record is <root>/.work/logs/<id>/request-steps.json, written by this script:
   {"id", "branch", "base", "start", "created", "steps": [{"n", "script", "step", "command", "cwd", "start", "end",
-   "duration", "exit_code", "result", "log", "commit", "dirty", "end_commit", "end_dirty", "session"}, ...]}
+   "duration", "exit_code", "result", "log", "commit", "dirty", "end_commit", "end_dirty", "session", "level",
+   "class", "signature"}, ...]}
 n counts the steps of the record from 1; command is the list of its words; start and end are local times with their
 UTC offset, duration is in seconds; result is running until the command ends, then pass (exit code 0) or fail; log
 is the path of the step's log under <root>; commit is the commit HEAD pointed at and dirty whether the tree had
 uncommitted changes, both as the command started, and end_commit and end_dirty the same as it ended (null until
 then), so a reader tells a result of one commit from one of a tree that moved while it ran; each is null where git
 cannot tell; session is CLAUDE_CODE_SESSION_ID, present only when that variable is set. A step whose process was
-killed before it could write its end stays running, its end_commit and end_dirty null.
+killed before it could write its end stays running, its end_commit and end_dirty null. level is the test level the
+session gave (1, 2 or 3), present only when given: a step with none is no test. class and signature are present only
+on a fail: class is the class of the failure (code, environment, infrastructure, unstable-test), as --class or
+classify gave it, else unclassified; signature is "<test>: <error>", the same for the same failure of the same test:
+<test> the command with each path argument (a word with a / and no blank) reduced to its file name, <error> the
+first line of the log that names an error or a failure (error, fail, failed, failure, traceback, exception, assert,
+fatal, panic, denied, refused, not found; none: the last line that is not blank; an empty log: "exit <code>") with
+its colours, hex ids (7 hex digits or more, a digit among them), long tokens (24 characters or more), paths and
+numbers replaced by <hex>, <token>, <path> and <n>. Records
+written before these fields read as they are: a step with no level is no test, a fail with no class unclassified,
+with no signature its test and "exit <code>".
+The subagents are <root>/.work/logs/agents.jsonl, one JSON line each, appended by agent (the file 600):
+  {"at", "session", "record", "type", "model", "effort", "request_step"}: record is the id of the clone given (absent
+  with no --clone), session and request_step only when known.
 
 init --root <root> --clone <clone> [--base <branch>]
         Writes the identity, keeps it out of git with a line in the clone's .git/info/exclude (the project's tracked
@@ -35,7 +54,8 @@ init --root <root> --clone <clone> [--base <branch>]
         <root>/.work/logs/<id>/ and, when <root> is a git work tree that does not ignore .work/, adds /.work/ to its
         .git/info/exclude. A clone that has an identity keeps it: the same id, whatever was committed since. Prints
         id: <id>.
-run --root <root> --clone <clone> [--script <name>] [--step <name>] -- <command>...
+run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2|3] [--class <class>]
+    -- <command>...
         Runs the command with the clone as its working folder and no shell, its standard input untouched, and copies
         its output as it comes to the terminal (stdout to stdout, stderr to stderr) and to
         <root>/.work/logs/<id>/<script>/<nnn>-<step>.log, then records the step. The command writes to pipes, never
@@ -46,24 +66,51 @@ run --root <root> --clone <clone> [--script <name>] [--step <name>] -- <command>
         extension (bash tests/check.sh: check; python3 -m unittest: unittest; sh -c ...: sh), the subcommand of git,
         else the first word. In both names, a character that is not a letter, a digit, a dot, a dash or an
         underscore becomes a dash. Output still held by a process the command left in the background is copied for
-        2 seconds after the command ends.
+        2 seconds after the command ends. --level records the test level of the command (rules/quality.md
+        "Tests"); none: the command is no test. --class records the class of its failure when it fails (a run that
+        passes keeps none): the session that already classified the failure it runs again for.
+classify --root <root> --clone <clone> --class <class> [--n <n>]
+        Gives a failed step its class: step n, else the last failed step of the record. Exit 1: no such failed step.
+agent --root <root> [--clone <clone>] --type <type> --model <model> --effort <effort> [--request-step <name>]
+        Records a subagent as the skill launches it: its type (the agent), model and effort, the step of the request
+        it works for, the clone it works in (its identity, written first when it has none) and the session. Each
+        value is a short name (letters, digits and . _ : -, at most 80).
+footer --root <root> [--clone <clone>]... [--work <folder>] [--since <time>] [--until <time>] [--this-session]
+       [--json]
+        Prints the footer a skill ends with, built from the record only (product-urgent-fixes BR-19): the runs per
+        test level, each with its result, duration and test, and the total of each level and of all; the attempts
+        of each failure signature, in the order the runs started, until a run of the same test passed ("then
+        passed") or not ("still failing"); the failures by class; the subagents with their type, model, effort and
+        request step. The records read: each --clone, and each folder of --work (a work: .work/clones/<work>) that
+        has an identity; none given: every record under <root>/.work/logs/. --since and --until (ISO 8601, a time
+        with no offset is local, a date alone its midnight; or epoch seconds) keep the runs that started and the
+        subagents launched in that window; --this-session only those of CLAUDE_CODE_SESSION_ID (refused when it is
+        not set). With no --clone, --work, --since or --this-session: refused, so a footer never mixes every work
+        by mistake. --json prints the same as one JSON object. A record that cannot be read: exit 1.
 show --root <root> --clone <clone> [--json]
         Prints a short table of the steps (a * after the commit: uncommitted changes), or steps: none; --json prints
         the record as it is ({} when there is none).
 last --root <root> --clone <clone> --step <name>
         Prints the last finished record of that step as JSON; exit 1 when there is none.
 
-Writes only the identity, the two exclude lines, and the files under <root>/.work/logs/<id>/. The record is
+Writes only the identity, the two exclude lines, the files under <root>/.work/logs/<id>/ and
+<root>/.work/logs/agents.jsonl. The record is
 rewritten whole, under a lock, into a new file that replaces the old one, so several processes may write at once
 and a reader never sees half a record.
 Exit codes: run: the command's own (127 the command was not found, 126 it could not be run, 128+N it was killed by
 signal N); a record that cannot be read or written never changes it and never stops the command: it runs, with one
 line on stderr. Otherwise 0 ok; 1 failed (the identity or the record cannot be read or written, or is not of the
-shape above; last: no finished record of the step); 2 usage error.
+shape above; last: no finished record of the step; classify: no such failed step); 2 usage error (a --level or
+--class off its list included).
 Example: python3 -I -B scripts/run-record.py init --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --base developer
          python3 -I -B scripts/run-record.py run --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --script bash --step unit -- bash scripts/test.sh --unit
+         python3 -I -B scripts/run-record.py run --root . --clone .work/clones/2026-12-02-billing/billing-api \\
+             --level 1 -- python3 -m unittest tests/test_invoice.py
+         python3 -I -B scripts/run-record.py agent --root . --clone .work/clones/2026-12-02-billing/billing-api \\
+             --type developer --model claude-opus-5-5 --effort high --request-step step2
+         python3 -I -B scripts/run-record.py footer --root . --work .work/clones/2026-12-02-billing
          python3 -I -B scripts/run-record.py last --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --step unit
 """
@@ -99,6 +146,25 @@ GRACE_SECONDS = 2
 CHUNK = 65536
 GIT_ENV_DROPPED = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX')
 COLUMNS = ('n', 'script', 'step', 'result', 'exit', 'seconds', 'commit', 'start')
+LEVELS = (1, 2, 3)
+CLASSES = ('code', 'environment', 'infrastructure', 'unstable-test')
+UNCLASSIFIED = 'unclassified'
+AGENTS_FILE = 'agents.jsonl'
+VALUE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$')
+# The first line of a log that names an error or a failure; its colours, then what changes from run to run.
+ERROR_LINE_RE = re.compile(
+    r'(?i)(error|\bfail(ed|ure|s)?\b|traceback|exception|assert|\bfatal\b|\bpanic|denied|refused|not found)'
+)
+HEX_RE = re.compile(r'\b(?:0x)?[0-9A-Fa-f]{7,}\b')
+NORMALIZE = (
+    (re.compile(r'\x1b\[[0-9;?]*[A-Za-z]'), ''),
+    (re.compile(r'[A-Za-z0-9_+=-]{24,}'), '<token>'),
+    (re.compile(r'(?:[A-Za-z]:)?(?:~|\.{1,2})?(?:/[^\s:\'"(),]+)+|\b[\w.-]+(?:/[\w.-]+)+'), '<path>'),
+    (re.compile(r'\d+(?:\.\d+)?'), '<n>'),
+    (re.compile(r'\s+'), ' '),
+)
+SIGNATURE_MAX = 160
+LOG_TAIL = 1 << 20
 RIGHT = ('n', 'exit', 'seconds')
 
 
@@ -164,6 +230,56 @@ def derive_step(command):
 def exit_code_of(returncode):
     """The exit code of a finished process, as a shell gives it: 128+N when signal N killed it."""
     return 128 - returncode if returncode < 0 else returncode
+
+
+def test_name(command):
+    """The name of the test a command runs: its words, each path argument (a word with a / and no blank) reduced to
+    its file name."""
+    words = [
+        os.path.basename(word.rstrip('/')) or word if '/' in word and not re.search(r'\s', word) else word
+        for word in command or []
+    ]
+    return ' '.join(words)[:SIGNATURE_MAX]
+
+
+def hex_id(found):
+    """<hex> for a run of 7 or more hex digits that holds a digit (an id, a sha), else the word as it is."""
+    word = found.group(0)
+    return '<hex>' if any(c.isdigit() for c in word) else word
+
+
+def normalize(line):
+    """The line with its colours taken out and the hex ids, long tokens, paths and numbers replaced, so the same
+    failure gives the same text from run to run."""
+    text = NORMALIZE[0][0].sub('', line)
+    text = HEX_RE.sub(hex_id, text)
+    for pattern, replacement in NORMALIZE[1:]:
+        text = pattern.sub(replacement, text)
+    return text.strip()[:SIGNATURE_MAX]
+
+
+def error_line(text, code):
+    """The first line of an output that names an error or a failure, else its last line that is not blank, else
+    "exit <code>"; normalized."""
+    lines = [line for line in text.splitlines() if line.strip()]
+    for line in lines:
+        if ERROR_LINE_RE.search(NORMALIZE[0][0].sub('', line)):
+            return normalize(line) or f'exit {code}'
+    return (normalize(lines[-1]) if lines else '') or f'exit {code}'
+
+
+def read_log(path):
+    """The text of a log, its first LOG_TAIL bytes; empty when it cannot be read."""
+    try:
+        with open(path, 'rb') as handle:
+            return handle.read(LOG_TAIL).decode('utf-8', 'replace')
+    except OSError:
+        return ''
+
+
+def signature(command, text, code):
+    """The failure signature of a failed run: "<test>: <error>"."""
+    return f'{test_name(command)}: {error_line(text, code)}'
 
 
 def git(folder, *args):
@@ -359,8 +475,9 @@ def update_record(folder, ident, change):
         raise Failed(f'cannot write {path}: {error}') from error
 
 
-def begin_step(root, clone, ident, script, step, command):
-    """Records a step as running, with the next number of the record; returns (n, the path of its log)."""
+def begin_step(root, clone, ident, script, step, command, level=None):
+    """Records a step as running, with the next number of the record and its test level when given; returns (n, the
+    path of its log)."""
     folder = logs_dir(root, ident)
     commit, dirty = git_state(clone)
 
@@ -389,15 +506,17 @@ def begin_step(root, clone, ident, script, step, command):
         session = os.environ.get('CLAUDE_CODE_SESSION_ID')
         if session:
             entry['session'] = session
+        if level is not None:
+            entry['level'] = level
         record['steps'].append(entry)
         return number, log
 
     return update_record(folder, ident, change)
 
 
-def end_step(root, clone, ident, number, code, seconds):
+def end_step(root, clone, ident, number, code, seconds, failure=None):
     """Records the end of a step: its end, duration, exit code and result, and the commit and the state of the tree
-    of the clone as the command ended."""
+    of the clone as the command ended; on a fail, the class and the signature of failure ({'class', 'signature'})."""
     end_commit, end_dirty = git_state(clone)
 
     def change(record):
@@ -406,6 +525,8 @@ def end_step(root, clone, ident, number, code, seconds):
             if entry['n'] == number:
                 entry.update(end=now(), duration=round(seconds, 3), exit_code=code, result=PASS if code == 0 else FAIL)
                 entry.update(end_commit=end_commit, end_dirty=end_dirty)
+                if code != 0 and failure:
+                    entry.update(failure)
 
     update_record(logs_dir(root, ident), ident, change)
 
@@ -585,7 +706,7 @@ def cmd_run(args, command):
     step = safe_name(args.step) if args.step else derive_step(command)
     try:
         ident = ensure_identity(root, clone)
-        number, log_path = begin_step(root, clone, ident, script, step, command)
+        number, log_path = begin_step(root, clone, ident, script, step, command, args.level)
     except Failed as error:
         not_recorded(error)
         return run_plain(command, clone)
@@ -601,8 +722,9 @@ def cmd_run(args, command):
         finally:
             with contextlib.suppress(OSError, ValueError):
                 log.close()
+    failure = {'class': args.failure_class or UNCLASSIFIED, 'signature': signature(command, read_log(log_path), code)}
     try:
-        end_step(root, clone, ident, number, code, time.monotonic() - started)
+        end_step(root, clone, ident, number, code, time.monotonic() - started, failure)
     except Failed as error:
         not_recorded(error)
     return code
@@ -669,11 +791,293 @@ def cmd_last(args, _command):
     return EXIT_OK
 
 
+def cmd_classify(args, _command):
+    """Gives a failed step of the record its class: step --n, else the last failed one; 1 when there is none."""
+    root, clone = folders(args)
+    ident = read_identity(clone)
+    if ident is None:
+        raise Failed(f'{clone} has no execution record')
+
+    def change(record):
+        """Sets the class of the step; returns its number, or None when there is no such failed step."""
+        failed = [s for s in record['steps'] if s.get('result') == FAIL and (args.n is None or s['n'] == args.n)]
+        if not failed:
+            return None
+        failed[-1]['class'] = args.failure_class
+        return failed[-1]['n']
+
+    number = update_record(logs_dir(root, ident), ident, change)
+    if number is None:
+        print('error: no such failed step in the record', file=sys.stderr)
+        return EXIT_FAILED
+    print(f'step {number}: {args.failure_class}')
+    return EXIT_OK
+
+
+def value(option, text):
+    """The text of an option that must be a short name; Refused otherwise."""
+    if not isinstance(text, str) or not VALUE_RE.match(text):
+        raise Refused(f'{option} needs a short name (letters, digits and . _ : -), got {text!r}')
+    return text
+
+
+def append_line(path, entry):
+    """Appends one JSON line to a file in one write, the file 600 and opened with no link followed."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+    try:
+        if os.fstat(descriptor).st_mode & 0o077:
+            os.fchmod(descriptor, 0o600)
+        os.write(descriptor, (json.dumps(entry, ensure_ascii=False, separators=(',', ':')) + '\n').encode('utf-8'))
+    finally:
+        os.close(descriptor)
+
+
+def cmd_agent(args, _command):
+    """Records a subagent the skill launches in <root>/.work/logs/agents.jsonl."""
+    if not args.root or not os.path.isdir(args.root):
+        raise Refused(f'--root needs an existing folder, got {args.root!r}')
+    root = os.path.abspath(args.root)
+    entry = {'at': now()}
+    session = os.environ.get('CLAUDE_CODE_SESSION_ID')
+    if session and VALUE_RE.match(session):
+        entry['session'] = session
+    fields = (('--type', 'type', args.type), ('--model', 'model', args.model), ('--effort', 'effort', args.effort))
+    for option, key, text in fields:
+        entry[key] = value(option, text)
+    if args.request_step is not None:
+        entry['request_step'] = value('--request-step', args.request_step)
+    if args.clone is not None:
+        _root, clone = folders(args)
+        entry['record'] = ensure_identity(root, clone)['id']
+    path = os.path.join(root, WORK_DIR, 'logs', AGENTS_FILE)
+    try:
+        append_line(path, entry)
+    except OSError as error:
+        raise Failed(f'cannot write {path}: {error}') from error
+    print(f'agent: {entry["type"]} {entry["model"]} {entry["effort"]}')
+    return EXIT_OK
+
+
+def moment(text, end=False):
+    """Epoch seconds of a time: ISO 8601 (no offset: local time; a date alone: its midnight, or the end of that day
+    when end is True) or epoch digits; None when it is none of them."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    text = text.strip()
+    if re.fullmatch(r'\d+(\.\d+)?', text):
+        return float(text)
+    try:
+        when = datetime.fromisoformat(text.replace('Z', '+00:00'))
+    except ValueError:
+        return None
+    if re.fullmatch(r'\d{4}-\d\d-\d\d', text) and end:
+        return when.astimezone().timestamp() + 86400
+    return (when if when.tzinfo else when.astimezone()).timestamp()
+
+
+def footer_records(args, root):
+    """The records the footer reads: [(record, path)]: those of --clone and of the clones of --work, else every
+    record under <root>/.work/logs/."""
+    clones = [os.path.abspath(c) for c in args.clone or []]
+    for option, folder in [('--clone', c) for c in clones] + [('--work', args.work)] * bool(args.work):
+        if not os.path.isdir(folder):
+            raise Refused(f'{option} needs an existing folder, got {folder!r}')
+    if args.work:
+        work = os.path.abspath(args.work)
+        clones += [
+            os.path.join(work, n)
+            for n in sorted(os.listdir(work))
+            if os.path.isfile(os.path.join(work, n, IDENTITY_FILE))
+        ]
+    paths = []
+    if clones or args.work:
+        for clone in clones:
+            ident = read_identity(clone)
+            if ident is not None:
+                paths.append((os.path.join(logs_dir(root, ident), RECORD_FILE), ident))
+    else:
+        folder = os.path.join(root, WORK_DIR, 'logs')
+        for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+            if ID_RE.match(name):
+                paths.append(
+                    (os.path.join(folder, name, RECORD_FILE), {'id': name, **dict.fromkeys(IDENTITY_KEYS, '')})
+                )
+    found, seen = [], set()
+    for path, ident in paths:
+        if path not in seen and os.path.exists(path):
+            seen.add(path)
+            found.append(load_record(path, ident))
+    return found, bool(clones or args.work)
+
+
+def in_scope(at, session, scope):
+    """True when a run or a subagent started at that time (epoch, None unknown) in that session falls in the scope:
+    {'since', 'until', 'session'}, each None for no limit."""
+    if scope['since'] is not None and (at is None or at < scope['since']):
+        return False
+    if scope['until'] is not None and (at is None or at > scope['until']):
+        return False
+    return scope['session'] is None or session == scope['session']
+
+
+def footer_runs(records, scope):
+    """The runs of the records in the scope, in the order they started: dicts with record, n, level, result,
+    seconds, test, class and signature (the last two on a fail only)."""
+    runs = []
+    for record in records:
+        for step in record['steps']:
+            at = moment(step.get('start'))
+            if not in_scope(at, step.get('session'), scope):
+                continue
+            level = step.get('level')
+            run = {
+                'record': record.get('id', ''),
+                'n': step['n'],
+                'at': at,
+                'level': level if level in LEVELS else None,
+                'result': step.get('result'),
+                'seconds': step.get('duration'),
+                'test': test_name(step.get('command')),
+            }
+            if step.get('result') == FAIL:
+                run['class'] = step.get('class') if step.get('class') in CLASSES else UNCLASSIFIED
+                code = step.get('exit_code')
+                run['signature'] = step.get('signature') or f'{run["test"]}: exit {code}'
+            runs.append(run)
+    return sorted(runs, key=lambda r: (r['at'] if r['at'] is not None else 0.0, r['record'], r['n']))
+
+
+def attempts(runs):
+    """The attempts of each failure signature, in the order the runs started: the failed runs of that signature
+    until a run of the same test passed. Returns [{'signature', 'test', 'attempts', 'outcome'}], outcome passed or
+    still failing."""
+    found, open_by_test = [], {}
+    for run in runs:
+        if run['result'] == FAIL:
+            current = open_by_test.setdefault(run['test'], {})
+            if run['signature'] not in current:
+                current[run['signature']] = {'signature': run['signature'], 'test': run['test'], 'attempts': 0}
+                found.append(current[run['signature']])
+            current[run['signature']]['attempts'] += 1
+        elif run['result'] == PASS:
+            for item in open_by_test.pop(run['test'], {}).values():
+                item['outcome'] = 'passed'
+    for item in found:
+        item.setdefault('outcome', 'still failing')
+    return found
+
+
+def footer_agents(root, ids, scope):
+    """The subagents of <root>/.work/logs/agents.jsonl in the scope, of the records of ids when ids is not None, in
+    the order they were launched; a line that is no JSON object is skipped."""
+    path = os.path.join(root, WORK_DIR, 'logs', AGENTS_FILE)
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as error:
+        raise Failed(f'cannot read {path}: {error}') from error
+    found = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(entry, dict) or (ids is not None and entry.get('record') not in ids):
+            continue
+        if in_scope(moment(entry.get('at')), entry.get('session'), scope):
+            found.append({k: entry.get(k) for k in ('type', 'model', 'effort', 'request_step', 'record', 'at')})
+    return found
+
+
+def footer_data(records, agents_found, scope):
+    """The footer as one object: runs, levels (each with its runs, count and seconds), total, attempts, classes,
+    subagents."""
+    runs = footer_runs(records, scope)
+    levels = {}
+    for key in [str(level) for level in LEVELS] + ['none']:
+        items = [r for r in runs if str(r['level'] if r['level'] is not None else 'none') == key]
+        if items:
+            levels[key] = {'runs': len(items), 'seconds': round(sum(r['seconds'] or 0 for r in items), 3)}
+    classes = {}
+    for run in runs:
+        if run['result'] == FAIL:
+            classes[run['class']] = classes.get(run['class'], 0) + 1
+    return {
+        'records': [{'id': r.get('id', ''), 'branch': r.get('branch', '')} for r in records],
+        'runs': runs,
+        'levels': levels,
+        'total': {'runs': len(runs), 'seconds': round(sum(r['seconds'] or 0 for r in runs), 3)},
+        'attempts': attempts(runs),
+        'classes': dict(sorted(classes.items())),
+        'subagents': agents_found,
+    }
+
+
+def plural(count, word):
+    """The count and the word, with an s when it is not one."""
+    return f'{count} {word}{"" if count == 1 else "s"}'
+
+
+def footer_text(data):
+    """The footer as the skills show it, one block of plain lines."""
+    names = ', '.join(f'{r["branch"] or "-"} {r["id"]}' for r in data['records']) or 'no record'
+    lines = [f'EXECUTION RECORD: {names}', 'Runs by level:' + ('' if data['runs'] else ' none')]
+    for key, total in data['levels'].items():
+        title = f'level {key}' if key != 'none' else 'not a test'
+        lines.append(f'  {title}: {plural(total["runs"], "run")}, {total["seconds"]:.1f} s')
+        for run in (r for r in data['runs'] if str(r['level'] if r['level'] is not None else 'none') == key):
+            seconds = '-' if run['seconds'] is None else f'{run["seconds"]:.1f} s'
+            lines.append(f'    {run["result"]:<7} {seconds:>8}  {run["test"]}')
+    if data['runs']:
+        lines.append(f'  total: {plural(data["total"]["runs"], "run")}, {data["total"]["seconds"]:.1f} s')
+    lines.append('Attempts:' + ('' if data['attempts'] else ' none'))
+    for item in data['attempts']:
+        then = 'then passed' if item['outcome'] == 'passed' else 'still failing'
+        lines.append(f'  {plural(item["attempts"], "failed attempt")}, {then}: {item["signature"]}')
+    classes = ', '.join(f'{name} {count}' for name, count in data['classes'].items())
+    lines.append(f'Failures by class: {classes or "none"}')
+    lines.append('Subagents:' + ('' if data['subagents'] else ' none'))
+    for agent in data['subagents']:
+        step = f' ({agent["request_step"]})' if agent.get('request_step') else ''
+        lines.append(f'  {agent["type"]}  {agent["model"]}  {agent["effort"]}{step}')
+    return '\n'.join(lines) + '\n'
+
+
+def cmd_footer(args, _command):
+    """Prints the footer of a skill from the record: the runs per level, the attempts, the classes, the subagents."""
+    if not args.root or not os.path.isdir(args.root):
+        raise Refused(f'--root needs an existing folder, got {args.root!r}')
+    if not (args.clone or args.work or args.since or args.this_session):
+        raise Refused('footer needs --clone, --work, --since or --this-session')
+    root = os.path.abspath(args.root)
+    scope = {'since': None, 'until': None, 'session': None}
+    for key, text in (('since', args.since), ('until', args.until)):
+        if text is not None:
+            scope[key] = moment(text, end=key == 'until')
+            if scope[key] is None:
+                raise Refused(f'--{key} needs an ISO 8601 time or epoch seconds, got {text!r}')
+    if args.this_session:
+        scope['session'] = os.environ.get('CLAUDE_CODE_SESSION_ID') or None
+        if scope['session'] is None:
+            raise Refused('--this-session needs CLAUDE_CODE_SESSION_ID')
+    records, chosen = footer_records(args, root)
+    ids = {r.get('id') for r in records} if chosen else None
+    data = footer_data(records, footer_agents(root, ids, scope), scope)
+    if args.json:
+        print(json.dumps(data, indent=2, ensure_ascii=False))
+    else:
+        sys.stdout.write(footer_text(data))
+    return EXIT_OK
+
+
 def parse_args(argv):
     """The parsed command line."""
     parser = Parser(prog='run-record.py', add_help=False)
     commands = parser.add_subparsers(dest='command', required=True, parser_class=Parser)
-    for name in ('init', 'run', 'show', 'last'):
+    for name in ('init', 'run', 'show', 'last', 'classify'):
         sub = commands.add_parser(name, add_help=False)
         sub.add_argument('--root', required=True)
         sub.add_argument('--clone', required=True)
@@ -682,14 +1086,42 @@ def parse_args(argv):
         elif name == 'run':
             sub.add_argument('--script')
             sub.add_argument('--step')
+            sub.add_argument('--level', type=int, choices=LEVELS)
+            sub.add_argument('--class', dest='failure_class', choices=CLASSES)
         elif name == 'show':
             sub.add_argument('--json', action='store_true')
+        elif name == 'classify':
+            sub.add_argument('--class', dest='failure_class', choices=CLASSES, required=True)
+            sub.add_argument('--n', type=int)
         else:
             sub.add_argument('--step', required=True)
+    sub = commands.add_parser('agent', add_help=False)
+    sub.add_argument('--root', required=True)
+    sub.add_argument('--clone')
+    sub.add_argument('--type', required=True)
+    sub.add_argument('--model', required=True)
+    sub.add_argument('--effort', required=True)
+    sub.add_argument('--request-step')
+    sub = commands.add_parser('footer', add_help=False)
+    sub.add_argument('--root', required=True)
+    sub.add_argument('--clone', action='append')
+    sub.add_argument('--work')
+    sub.add_argument('--since')
+    sub.add_argument('--until')
+    sub.add_argument('--this-session', action='store_true')
+    sub.add_argument('--json', action='store_true')
     return parser.parse_args(argv)
 
 
-COMMANDS = {'init': cmd_init, 'run': cmd_run, 'show': cmd_show, 'last': cmd_last}
+COMMANDS = {
+    'init': cmd_init,
+    'run': cmd_run,
+    'classify': cmd_classify,
+    'agent': cmd_agent,
+    'footer': cmd_footer,
+    'show': cmd_show,
+    'last': cmd_last,
+}
 
 
 def main(argv=None):

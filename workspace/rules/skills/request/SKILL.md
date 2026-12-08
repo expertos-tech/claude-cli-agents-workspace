@@ -42,7 +42,7 @@ Then one question, two answers:
 
 Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name, and the hook applies it over a title the person set with `/rename`:
 
-- Exit 0: nothing to say. Right after the rename, before the board, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
+- Exit 0: nothing to say. Right after the rename, before the board, launch the rename trigger, a background subagent whose end fires the hook, which applies the name in a few seconds: with the usage log on, the subagent of the operation report ("The footer"), and no other; with it off, one with model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
 - Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the board, ask:
 
   ```text
@@ -94,3 +94,9 @@ At the end of each operation below, once its commit is pushed, run `python3 -I -
 - `start request:<name>`, once `open --request` moved it to `doing` (step 4): `--root custom`, the sha of the move's commit, the branch of `custom/` (`git -C custom branch --show-current`).
 - `put-back request:<name>`, after `close <work> --discard`: `--root custom`, the sha of the commit that put it back, the branch of `custom/` (`git -C custom branch --show-current`).
 - `drop request:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).
+
+## The footer
+
+The footer of the execution record closes each step: right before the warnings board or the closing board of the step, which stays the last thing of the reply (after the `FLOW PROBE` board where there is one), always, with the usage log on or off, run `python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work> --since <the time the step went to doing>` (the `history` of `bash scripts/aiwp-cmds.sh index show request:<name> --json`) and show what it prints, as printed, in one `text` code block: the runs per test level with each duration and the total, the attempts of each failing test until it passed, the failures by class and the subagents with model and effort (`--help`). The commands of a work run through that record: `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`. Record each subagent as it is launched: `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
+
+With the usage log on (the file `.work/usage-log/on` exists), the operation report too, `python3 -I -B scripts/operation-report.py` (`--help`): per step: `phase start --operation /request` as the step begins and `phase <n>` at each numbered step of "The wave" it runs; at the step's end, before the footer, `report --operation /request`, then one background subagent (model `claude-sonnet-5-5`, effort `medium`), given only the line `report` printed, that writes the line of diagnosis with `diagnose` and does nothing else. When the same reply records a session name ("The session name"), that subagent is the rename trigger, and no other trigger is launched.

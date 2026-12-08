@@ -26,6 +26,9 @@ else is dropped), never the text of a prompt, the input or output of a tool, a c
   refusal        (written by the guards' wrappers) guard, decision (deny, ask, block)
   flow-probe     (written by scripts/flow-probe.py) skill, name (the session name), operations: each one's operation,
                  item, sha, result and checks (ok, fail or skip), never the detail of a failure
+  phase          (written by scripts/operation-report.py) operation, name (the phase a skill starts)
+The operation entries of scripts/operation-report.py live in logs/usage/operations.jsonl, one per operation (its
+numbers and the diagnosis line); prune leaves that file to operation-report.py, which keeps it 30 days.
 A tool's duration is tool-end against tool-start of the same id (a start with no end: refused or interrupted); the
 hooks run by scripts/run-cached.py time themselves; the durations Claude Code writes into the transcript (the hooks of
 SessionStart) are read from there. The state of the "message" events, the point of the transcript the last turn

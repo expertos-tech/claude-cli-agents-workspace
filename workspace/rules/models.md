@@ -28,6 +28,8 @@
 | Terraform and cost estimates | `infra-engineer` | claude-opus-5-5 | high |
 | Reusable scripts in `scripts/` | `script-engineer` | claude-sonnet-5-5 | medium |
 | Running checks and returning only the result lines | `verifier` | claude-haiku-5-5 | low |
+| The line of diagnosis of an operation report, in the background (usage log on; `scripts/operation-report.py`); the rename trigger of a reply that records a session name | `general-purpose` | claude-sonnet-5-5 | medium |
+| The context lines of a `/bug-report` (`scripts/bug-report.py context`) | `general-purpose` | claude-sonnet-5-5 | medium |
 | The four analysts of `/normalize-projects` (read only) | `code-explorer` | claude-opus-5-5 (`model: opus` in the call) | high |
 
 ## Profiles

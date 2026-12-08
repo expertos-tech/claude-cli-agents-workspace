@@ -1900,6 +1900,13 @@
           "from": "doing",
           "to": "done",
           "step": "step8"
+        },
+        {
+          "at": "2026-12-08T22:49:53Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step6"
         }
       ],
       "criticality": "high",
@@ -1969,7 +1976,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing"
+          "status": "done"
         },
         {
           "id": "step7",

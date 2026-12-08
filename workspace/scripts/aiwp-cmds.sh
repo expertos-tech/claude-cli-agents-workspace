@@ -80,8 +80,16 @@ Commands:
         not pushed stops that push, nothing pushed, each named.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
-  run <work>/<clone> -- <command>...
-        Runs the command with the clone as the current folder. Refuses a path outside .work/clones/.
+  run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>...
+        Runs the command with the clone as the current folder, through the execution record of the work branch
+        (scripts/run-record.py run): its output and its exit code as they are, its output also in
+        .work/logs/<id>/<first word>/<nnn>-<step>.log and its step (the command, its test level, start, duration,
+        result, the commit it ran on and, on a fail, its failure signature and class) in
+        .work/logs/<id>/request-steps.json; a clone with no identity gets one first. --level (1, 2 or 3: the test
+        level of rules/quality.md "Tests"; none: no test) and --class (code, environment, infrastructure,
+        unstable-test: the class of the failure it runs again for) go to run-record.py as they are, which refuses a
+        value off its list with 2. python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>
+        prints the footer of the skills from it. Refuses a path outside .work/clones/.
   status [<work>]
         Per work that records a request: ".work/clones/<work>  request=custom/requests/doing/<name>" (with "(missing)"
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,
@@ -1184,13 +1192,36 @@ cmd_open() {
 }
 
 # run: the command in the clone.
+# run: the command in the clone through the execution record of its work branch (scripts/run-record.py run --help):
+# its output and exit code as they are, its output also in a log and its step (with --level and --class, passed
+# through as they are) in .work/logs/<id>/request-steps.json. With no run-record.py, the command as it is.
 cmd_run() {
-  [ $# -ge 3 ] && [ "$2" = "--" ] || die 2 "usage: run <work>/<clone> -- <command>..."
-  local clone
-  clone="$(clone_path "$1")"
-  shift 2
+  local usage="usage: run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>..." target clone base record
+  local options=()
+  [ $# -ge 1 ] || die 2 "$usage"
+  target="$1"
+  shift
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    case "$1" in
+      --level | --class)
+        [ $# -ge 2 ] || die 2 "$usage"
+        options+=("$1" "$2")
+        shift 2
+        ;;
+      *) die 2 "$usage" ;;
+    esac
+  done
+  [ $# -ge 2 ] || die 2 "$usage"
+  shift
+  clone="$(clone_path "$target")"
   cd "$clone"
-  exec "$@"
+  record="$root/scripts/run-record.py"
+  [ -f "$record" ] || exec "$@"
+  if [ ! -f "$clone/.work-branch-hash" ]; then
+    base="$(git -C "$clone" config --local --get aiwp.base 2>/dev/null || true)"
+    python3 -I -B "$record" init --root "$root" --clone "$clone" --base "$base" >/dev/null 2>&1 || true
+  fi
+  exec python3 -I -B "$record" run --root "$root" --clone "$clone" --script "$1" ${options[@]+"${options[@]}"} -- "$@"
 }
 
 # The session that owns a clone: the Claude Code session whose open made it or opened it again, kept in the clone's own

@@ -195,6 +195,7 @@ The rest follows Claude Code's permission mode: auto mode judges what is destruc
 | `/run-tools [--down [tool...]]` | Starts the local tools you tick (below, "Local tools"); `--down` stops |
 | `/normalize-projects [<project>... \| --from <url \| folder>]` | Lists the state of the projects, or brings one into the workspace or up to date (below, "Projects") |
 | `/import-workspace <folder>` | Brings the work of an older workspace, losing nothing and showing no secret: repositories copied whole, their worktrees and work clones, folders with no repository of their own, pending work and backlog (below, "Changing the workspace itself") |
+| `/bug-report <what happened> \| --gather <since> [<until>]` | Writes a report of a problem in `custom/bug-reports/`: your text with the time, the session, the operation running, the exact version, the last errors of the execution record (and of the usage log when it is on) and the operating system, with no secret and no company term, ready to send to the product; `--gather` puts the reports of a period in one document ordered by severity, ready to become a plan. With the usage log on or off |
 
 The work area's command: `bash scripts/aiwp-cmds.sh --help` (`open`, `run`, `status`, `push`, `close`, `up`, `down`, `deploy`, `rollback`, `gate`, `promote`, `bugfix`, `apply`, `developer`, `qa`, `checkpoint`, `bring`, `bring-branch`).
 
@@ -302,7 +303,9 @@ each refusal or question of a guard, each permission question, each subagent wit
 each of your messages with whether it got an answer, a message sent while the session works included. Only metadata:
 never the text of a prompt, a command, the input or output of a tool, or a file. Off, nothing is written and nothing
 runs for it. It never leaves the machine. On, the flow probe of the skills also writes there one line per run: the
-operation, the item and each check's result.
+operation, the item and each check's result; each skill that changes state marks its phases there, and its operation
+entry (the numbers of the operation and a line of diagnosis) goes to `logs/usage/operations.jsonl`
+(`scripts/operation-report.py --help`).
 
 Optionally, Claude Code's own OpenTelemetry can go to a receiver running on this machine (the maintainers' local
 receiver): `python3 -I -B scripts/usage-log.py on --otel [<endpoint>]` (default `http://127.0.0.1:14318`; only
@@ -312,6 +315,32 @@ the content of tool calls off (`OTEL_LOG_USER_PROMPTS=0`, `OTEL_LOG_TOOL_DETAILS
 keys stay as they are; `off`, or `on` without `--otel`, takes back exactly what it added, and `status` shows the
 endpoint or `telemetry: off`. A session already running keeps its environment: the change applies to the next session.
 The usage log itself needs no service: the hooks and the transcripts stay its sources.
+
+## The footer, the operation report and bug reports
+
+Every command a session runs for a work goes through the execution record of the work branch
+(`bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`): the command, its test
+level, its start, its duration, its result and the commit it ran on, and for a failure its signature (the test and its
+first error line, the same for the same failure) and its class (code, environment, infrastructure, unstable test).
+Every skill that changes state (`/request` at each step, `/merge`, `/promote`, `/bugfix`, `/new-request`,
+`/draft-prompt`, `/import-workspace`, `/normalize-projects`, `/archive`, `/commit`, `/push`, `/docker-deploy`,
+`/local-env`, `/rules`, `/run-tools`) ends with a footer built from that record by
+`python3 -I -B scripts/run-record.py footer`, with the usage log on or off: the runs per test level with the duration of
+each and the total, the attempts of each failing test until it passed, the failures by class, and the subagents with
+their model and effort.
+
+With the usage log on, the same skills also write an operation entry to `logs/usage/operations.jsonl`
+(`python3 -I -B scripts/operation-report.py --help`): the total time, the time per phase, the time waiting for you,
+the slowest tools, the repeated calls, the refusals and the tokens per subagent, computed by the script from the log and
+the transcripts, the same numbers every time it runs on the same events; a background subagent (`claude-sonnet-5-5`,
+effort `medium`) only adds one line of diagnosis.
+
+`/bug-report <what happened>` writes a report in `custom/bug-reports/`, yours until you delete it, with the usage log on
+or off: your text, the time, the session, the operation running, the exact version, the last errors of the execution
+record (and of the usage log when it is on), the operating system and a few lines of context. Secrets and the terms of
+`custom/core-terms.txt` are removed before it is written. You send it to the product yourself;
+`/bug-report --gather <since> [<until>]` puts the reports of a period in one document ordered by severity, ready to
+become a plan.
 
 ## Validating
 
