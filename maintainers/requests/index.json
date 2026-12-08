@@ -1290,8 +1290,8 @@
     {
       "kind": "request",
       "name": "my-docker",
-      "path": "maintainers/requests/to-do/my-docker.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/my-docker.md",
+      "status": "doing",
       "summary": "custom/my-docker/ for general containers, the /my-docker skill sharing the logic of /run-tools, the stacks of an older workspace in /import-workspace, and a clear message for a folder that is not empty at install",
       "keywords": [
         "my-docker",
@@ -1306,13 +1306,19 @@
         "installer"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-08",
       "history": [
         {
           "at": "2026-12-07T23:57:24Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-08T01:01:09Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "medium",
