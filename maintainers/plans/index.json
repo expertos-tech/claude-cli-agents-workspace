@@ -558,15 +558,15 @@
       "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado), log detalhado de uso com /bug-report, flow probe e o fluxo dos projetos para custom/, POCs e tools sem qa",
       "keywords": [
         "stop hook",
-        "dono do clone",
         "merge custom",
         "log de uso",
         "performance",
+        "lentidão",
+        "matriz e2e",
+        "mensagem sem resposta",
         "bug-report",
         "flow probe",
-        "fluxo custom",
-        "developer main sem qa",
-        "POCs e tools"
+        "fluxo custom sem qa"
       ],
       "created": "2026-12-08",
       "since": "2026-12-08",

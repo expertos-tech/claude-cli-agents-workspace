@@ -14,8 +14,9 @@
 - Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O workspace do uso real foi instalado a partir
   de `developer` (`install.sh --developer`), mas se apresenta como `0.1.0`, e nada diz de qual commit veio. O
   `/bug-report` e o log precisam dessa versão; a forma de informá-la está em `product-use-fixes`, item 4.
-- O dono também pediu um fix de performance. Ele não estava no relato. O log detalhado deste plano é a forma de medir
-  e mostrar onde o tempo vai.
+- O dono também pediu um fix de performance. Ele não estava no relato. O caso concreto de lentidão veio depois (item 6),
+  com uma mensagem da pessoa que ficou sem resposta (item 7). O log detalhado deste plano é a forma de medir e mostrar
+  onde o tempo vai.
 
 ## Instruções
 
@@ -183,6 +184,48 @@ primeiro request por decisão dele:
 - Liga com o request `my-docker`, em `doing`, e com o fix do `/merge` de `custom/` travado (item 2 deste plano): o
   commit imediato de cada evento de step passa a ser um commit de transição em `developer`.
 
+### 6. Lentidão: a matriz e2e inteira a cada passo de uma investigação
+
+- Caso real (2026-12-08, um request de e2e do frontend de um projeto, com uma correção de acessibilidade no kit de
+  componentes): a correção era de uma linha, o nome acessível de um botão do top bar. Do primeiro erro até o kit
+  corrigido levou cerca de 1 hora. Só de matriz e2e foram uns 30 minutos, mais uns 10 de rodadas menores. A matriz
+  tem 36 projetos (Chromium, Firefox e WebKit, em várias larguras e temas).
+
+  | Hora (UTC) | O que rodou | Resultado | Tempo |
+  | --- | --- | --- | --- |
+  | 05:29–05:38 | matriz completa | 72 falhas, todas a mesma violação do kit | 544 s |
+  | 05:42–05:48 | matriz, sondagem sem o top bar | 30 falhas (Firefox caindo no axe) | 363 s |
+  | 05:50–05:53 | rodadas parciais | 57 e 100 ok | 1,2 + 2,8 min |
+  | 06:19–06:24 | só acessibilidade, matriz toda | 156 ok, 24 pulados | 262 s |
+  | 06:29–06:45 | matriz completa final | 480 ok, 24 pulados | 522 s |
+
+- O que a regra já diz e não foi seguido: `workspace/rules/quality.md` "Tests" manda rodar, durante o trabalho, só os
+  testes do que mudou e, depois de uma falha, só aquele teste. A regra fala de suíte, mas não de matriz (navegadores,
+  larguras, temas, projetos), e a sessão tratou cada passo da investigação como se pedisse a matriz cheia.
+- O que se quer:
+  - **Investigação na menor fatia:** um navegador, uma largura, o teste que falhou; a matriz cheia uma vez só, na rodada
+    final.
+  - **Parar na falha repetida:** 72 de 72 falhas eram a mesma violação multiplicada pelos 36 projetos. A rodada para na
+    primeira falha igual repetida (por exemplo um limite de falhas do runner) e mostra a falha uma vez, com a contagem.
+  - **Limite de ambiente conhecido, registrado uma vez:** o Firefox headless cai no axe dentro do container, e o
+    Chromium headless cai em `SpeechRecognition.available()`. Foram duas rodadas cheias para descobrir o primeiro. Um
+    limite de ambiente achado vai para um registro do projeto (o que pula, por quê, quem testa à mão), e as próximas
+    rodadas e sessões partem dele, sem sondar de novo.
+- O log detalhado (item 3) é o que mostra esse caso sem precisar de uma investigação manual: tempo por comando,
+  repetições e a pergunta da pessoa.
+- Detalhe para o log: num disco que não diferencia maiúsculas (o padrão do macOS), dois workspaces cujo nome só difere na
+  caixa gravam os transcripts na mesma pasta de `~/.claude/projects/`. O que separa os dois é o `cwd` de cada registro:
+  a leitura do transcript filtra por ele.
+
+### 7. Mensagem mandada no meio do trabalho fica sem resposta
+
+- No mesmo caso, a pessoa perguntou, com a sessão trabalhando: "por que está demorando tanto essa alteração, a correção
+  me parecia algo bem simples". A pergunta chegou ao modelo junto com o resultado de um teste, mas não saiu nenhum texto
+  para a pessoa. A causa aparece só no raciocínio, e a sessão seguiu direto para o CHANGELOG e o commit.
+- O que se quer: uma mensagem da pessoa no meio do trabalho sempre recebe resposta em texto, curta, antes de a sessão
+  seguir. Uma pergunta é respondida; uma instrução é confirmada e aplicada.
+- O log (item 3) grava cada mensagem da pessoa e se houve resposta, para medir.
+
 ## Orientações finais
 
 1. Avalie esta proposta antes de agir.
@@ -193,7 +236,9 @@ primeiro request por decisão dele:
 5. Lacunas encontradas:
    - Item 1: o dono do clone fica num `index.json` em `.work/clones/` (com lock) ou na configuração de cada clone?
    - Item 2: commit imediato de cada evento de step, ou o gate tolera a sujeira de outros requests?
-   - Item 3: o fix de performance pedido é este log, ou existe uma lentidão específica a corrigir já?
+   - Item 6: o limite de ambiente conhecido fica no projeto (versionado, para todos) ou no `custom/` (só desta máquina)?
+   - Item 6: a regra da menor fatia vale só para e2e com matriz, ou para toda suíte parametrizada?
+   - Item 7: a regra da resposta no meio do trabalho tem também uma checagem por hook, ou só a regra?
    - Item 3: o log fica em `logs/usage/` (regra do produto) com a flag em `.work/`, ou tudo em `.work/`?
    - Item 3: o subagente roda em toda operação, ou só nas que passam de um tempo mínimo?
    - Item 3: o Claude Code tem telemetria oficial (OpenTelemetry) que daria os tempos sem ler o transcript? Pesquisar
