@@ -1024,8 +1024,8 @@
     {
       "kind": "request",
       "name": "local-telemetry-collector",
-      "path": "maintainers/requests/to-do/local-telemetry-collector.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/local-telemetry-collector.md",
+      "status": "doing",
       "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
       "keywords": [
         "telemetry",
@@ -1047,6 +1047,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-08T21:10:31Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "medium",
