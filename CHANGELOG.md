@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
+  that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
+  not empty at install ([product changelog](workspace/CHANGELOG.md)).
 - `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
   its output as it came ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
@@ -412,6 +415,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
+  after `aiwp update`.
 - The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
   `maintainers/plans/promoted/product-urgent-fixes.md`): four test levels, the environment limit with its version, the
   subagent brief carrying the rules that apply, a footer of every skill built from the execution record, an
