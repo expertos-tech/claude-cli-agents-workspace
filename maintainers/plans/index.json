@@ -684,6 +684,37 @@
     },
     {
       "kind": "plan",
+      "name": "real-warnings-only",
+      "path": "maintainers/plans/planning/real-warnings-only.md",
+      "status": "planning",
+      "summary": "Warning só de verdade: sem loop de confirmações nem warnings óbvios em alterações simples",
+      "keywords": [
+        "warning",
+        "aviso",
+        "quadro de avisos",
+        "confirmação",
+        "pergunta repetida",
+        "hipotético",
+        "regra dura",
+        "fluxo",
+        "duplicidade de regra",
+        "revisão"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T22:48:47Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium"
+    },
+    {
+      "kind": "plan",
       "name": "request-in-progress",
       "path": "maintainers/plans/promoted/request-in-progress.md",
       "status": "promoted",
