@@ -101,6 +101,8 @@ Run on 2026-12-07 and 2026-12-08 (session `rq-status-view`), work `2026-12-07-ne
 - step2 (developer, claude-opus-5-5, medium): `4c82b18 feat(skills): /new-request --status shows the output of index
   status as it came` (the "Status" section of `workspace/rules/skills/new-request/SKILL.md`, the mapping of
   `.claude/skills/caw-new-request/SKILL.md`); `4f17d49` step2 done in the index.
+- Merge fix: `342b316 test(scripts): index status tags in --done, the --archive bounds and tie-break, zero counts,
+  works out of order` (W-1 to W-3 of the merge's qa; tests only, 95 tests; the seven surviving hand mutants killed).
 - Side items on the owner's order, in this branch: `3f251f0` the plan `status-doing-branch` (the stage's warnings
   board); `7e5a7cf` and `dbdf917` the request `maintenance-speed-part-1-1`; `15619c5` the changelogs.
 
@@ -125,33 +127,42 @@ Run on 2026-12-07 and 2026-12-08 (session `rq-status-view`), work `2026-12-07-ne
 ### Acceptance criteria
 
 - AC-1 proven: `test_index.py` class `Status`, each view run twice against `Status.EXPECTED` with `AIWP_INDEX_NOW`
-  fixed (in the suite `scripts/tests/index/test-index.sh` of the product gate below).
+  fixed, and since `342b316` the `--done` tag line, the `--archive` bounds and order, zero counts and works out of
+  order (in the suite `scripts/tests/index/test-index.sh` of the product gate below).
 - AC-2 proven: the same class, the JSON document with `version` and the items with group, order, reason and source.
 - AC-3 proven: the same class, the reasons of `eligible` and the run line with `/request` and `/caw-request`; and the
   scenario `test_index_status_passes_the_names_and_the_works` of each wrapper.
 - AC-4 proven: the same class, `in progress: no open work` with no run line.
 - AC-5 proven: the same class, the refusals on stderr with exit 2 and nothing on stdout.
 - AC-6 pending: the "Status" section of both skills reads one command, one code block, at most one line before it
-  (`4c82b18`); the observed run of `/new-request --status` and `/caw-new-request --status` in a session was not made.
-  The command itself was observed on the root index (`index status --doing`, 66 ms, one call).
+  (`4c82b18`); the observed run of `/new-request --status` and `/caw-new-request --status` in a session was not made:
+  the owner runs `/caw-new-request --status` after the merge (W-4). The command itself was observed on the root index
+  (`index status --doing`, 66 ms, one call).
 
 ### Checks
 
-- Recorded proofs on `4f17d49` (`python3 -I -B workspace/scripts/run-record.py show`, read by
-  `python3 -I -B tests/proofs.py check`): `bash tests/test-caw-work.sh` pass (86 tests, 496 s); `bash tests/check.sh
-  --part product --base origin/developer --i18n-pending` pass (106 s; its 9 selected suites cached from the passing run
-  of the same inputs: test-index, test-aiwp-cmds, test-aiwp-gate, test-git-flow, test-custom-repos, the three
-  workspace-import suites, test-playground).
+- Recorded proofs (`python3 -I -B workspace/scripts/run-record.py show`, read by `python3 -I -B tests/proofs.py
+  check`): `bash tests/test-caw-work.sh` pass on `4f17d49` (86 tests, 496 s; the work-clones area did not change
+  after it); `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `342b316` (124 s:
+  validate 94 s, test-index 26 s, the other 8 selected suites cached from the passing run of the same inputs on
+  `aec03fd`, 1732 s: test-aiwp-gate 623 s, test-aiwp-cmds 278 s, test-git-flow 260 s, the workspace-import suites,
+  test-custom-repos, test-playground).
+- Merge QA (`qa`, claude-opus-5-5, high): no BLOCKER, 4 WARNINGs, 27 hand mutations of `cmd_status` (7 survived,
+  killed by `342b316`). Review (`reviewer`, claude-opus-5-5, medium): APPROVED, no finding of its own.
 - Step1's own checks (by the subagent): `python3 -m unittest discover -s workspace/scripts/tests -p test_index.py`
   (92 tests), the two `--only` scenarios, `validate.sh --only shell,python`.
-- `/caw-merge` phase 1: see the last run before the push.
+- `/caw-merge` phase 1: `bash tests/check.sh --merge --base origin/developer --i18n-pending` pass on `ea47671` (96 s,
+  validate 95 s, no suite); run again after this block, before the push.
 
 ### Warnings
 
 - Stage board: W-1 (the branch in `--doing`) plan `maintainers/plans/planning/status-doing-branch.md`; W-2 (the
   subagent's open choices) plan, the same file, D-2.
+- Merge board (the qa's): W-1 (the `--done` tag line untested) fix in `342b316`; W-2 (the `--archive` day bound) fix
+  in `342b316`; W-3 (zero counts, the order of works and clones, the archive tie-break) fix in `342b316`; W-4 (AC-6's
+  observed run) the owner runs `/caw-new-request --status` after the merge.
 
 ### Left
 
-- AC-6's observed run of both skills.
+- AC-6's observed run of both skills, by the owner after the merge.
 - The plan `status-doing-branch`; the request `maintenance-speed-part-1-1`.
