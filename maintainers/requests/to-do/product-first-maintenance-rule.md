@@ -25,6 +25,16 @@ the maintenance much more stable than the product.
 - BR-2: The index of `maintainers/` (the product's index script) holds an optional field `target` on a plan and on a
   request, with the values `both`, `product` or `maintenance`, written by `add` and `set` and shown by `show`
   (`--json` too); any other value is refused.
+- BR-3: The duplicates between the maintenance's scripts and the product's (`workspace/scripts/`) are found: a pair that
+  does the same job, copied or written again. Each script of a pair is first read for what it does and which of the
+  two holds the more advanced rule.
+- BR-4: Each pair is shown to the owner in plain text, never with `AskUserQuestion` (an exception to item 2 of the rule,
+  for this step only, so no detail is lost): what each script does, examples of its behavior (the input and the result
+  of each one), which rule is more advanced, and the options `merge`, `use A` (the product's), `use B` (the
+  maintenance's), with a recommendation. The step waits for the owner's decision on each pair and goes on only with it.
+- BR-5: A pair decided goes to the product's script: what the decision keeps of the maintenance's enters the product
+  first, is tested there first, and the maintenance then calls the product's script, with the same output for the same
+  input but the difference the owner decided. No script is split into smaller parts and no other fix is made.
 
 ```markdown
 **MANDATORY, NON-NEGOTIABLE, MAINTENANCE ONLY: the product first, the maintenance by reference.** This repository
@@ -54,10 +64,16 @@ or improvement of the process:
   followed by the block, identical in all four, and the layer check of the validations passes on them.
 - AC-2: Given a request in the index, when `index set request:<name> target=both` runs, then `index show
   request:<name> --json` shows `target` `both`; and `target=other` is refused, writing nothing.
+- AC-3: Given the list of pairs found, when the step shows them, then each one has, in text, what each script does, an
+  example input with the result of each, the options and a recommendation, and the owner's decision on it is written
+  in the request's "Execution" block.
+- AC-4: Given a pair decided, when the maintenance runs the same input as before the change, then it calls the
+  product's script and gives the same result, but the difference the owner decided.
 
 ## 4. Out of scope
 
-- Refactoring the scripts that exist today into small parts or into `tests/caw-<name>.<ext>` (assumed decision).
+- Splitting the scripts that exist today into small parts, or any fix of a script beyond the decision of its pair.
+- Moving the maintenance's scripts out of `tests/` (the plan `maintenance-scripts-folder`).
 
 ## 11. Steps and effort
 
@@ -69,9 +85,14 @@ Why: maintenance text only, judged by the layer check of the validations, with n
 
 Why: product code, the index script and its schema. Covers: BR-2, AC-2. Proof: `bash tests/test-caw-work.sh`.
 
+### step3: the duplicate scripts, decided with the owner, the maintenance on the product's script
+
+Why: an analysis that needs the owner's decision per pair, then the change of each pair. Covers: BR-3, BR-4, BR-5,
+AC-3, AC-4. Proof: the proofs of each area a decided pair changes (`bash tests/check.sh --list`), the product's first.
+
 ## Assumed decisions
 
 - Open: which reviewer rules. Decided: `.claude/rules/review.md`, the maintenance's review rule. Reason: "the reviewer's rules, maintenance only".
 - Open: the target of `both` for item 3. Decided: the second question also follows `Both`. Reason: both include the maintenance.
-- Open: existing scripts. Decided: out of scope. Reason: the rule applies to what a request creates or changes.
-- Open: acceptance criteria. Decided: AC-1 and AC-2, derived from the BRs. Reason: the ideas bring only the rules.
+- Open: the effort of step3. Decided: `high`. Reason: a pair may be a hook or the guard, whose floor is `high`.
+- Open: acceptance criteria. Decided: AC-1 to AC-4, derived from the BRs. Reason: the ideas bring only the rules.

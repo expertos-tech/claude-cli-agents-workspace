@@ -1807,7 +1807,7 @@
       "name": "product-first-maintenance-rule",
       "path": "maintainers/requests/to-do/product-first-maintenance-rule.md",
       "status": "to-do",
-      "summary": "the maintenance rule of product first and maintenance by reference, right after the @ line of its planning skills and review rule, with a target field in the index",
+      "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
         "no copy",
@@ -1851,6 +1851,16 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "architect",
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
           "status": "pending"
         }
       ]
