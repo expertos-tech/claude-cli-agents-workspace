@@ -87,17 +87,33 @@ of running a whole test matrix at every step of an investigation, and answer eve
   service running.
 - BR-15: Tests run in four levels:
   - during the work: the build, the unit tests and simulated integration tests of what changed (with a browser driven
-    by Claude when the change has a screen); a failing test runs in the smallest slice that reproduces it (one browser,
-    one width, one project, one version, the test that failed), and an investigation stops at the first failure;
+    by Claude when the change has a screen, within the session's verification mode, `rules/quality.md` "Verification
+    mode"); a failing test runs in the smallest slice that reproduces it (one browser, one width, one project, one
+    version, the test that failed), and an investigation stops at the first failure;
   - at the end of the implementation or of a wave, when the session running it decides: the whole matrix of the tests
     of what changed, once; never the whole suite of the project;
-  - at the merge into `developer` and the promotion to `qa`: the complete test of the delta only (the branch against
-    `developer`, or `developer` against `qa`), with `claude-opus-5-5`, effort `medium`;
+  - at the merge into `developer`: the complete test of the delta (the branch against `developer`) with the merge's
+    review, `claude-opus-5-5`, effort `medium`;
+  - at the promotion to `qa`: each merge reviewed its own work, so this level proves that everything works together.
+    The promotion takes a fixed commit of `developer`, merges it into `qa` (conflicts resolved), publishes the
+    candidate, and then one review of the integration with the complete test of the delta from the previous `qa` to
+    that commit runs on it, `claude-opus-5-5`, effort `medium`. A defect it finds is fixed by `/bugfix qa` from that
+    candidate, whose flow runs to its end: a new candidate on `qa`, and its way down to `developer` with no new test;
   - at the promotion from `qa` to `main`, and only there: the whole unit suite of the project and the complete
     validation of the code, with `claude-opus-5-5`, effort `high`.
 
-  A run stops at an identical failure repeated across a matrix and shows it once with its count. Every failure is
-  classified (code, environment, infrastructure, unstable test) before anything runs again.
+  Deterministic tests first, and the result depends only on them: the delta, the review of the code, the quality and
+  the standards of that application, script, document or file, the build, and the unit tests where the stack has
+  them; a model runs only where it makes a difference. A test run during the work takes at most 15 minutes: one that
+  passes it is stopped, counts as a round of BR-20, and the slice is cut smaller. A run stops at an identical failure
+  repeated across a matrix and shows it once with its count. Every failure is classified (code, environment,
+  infrastructure, unstable test) before anything runs again.
+
+  This changes the product's rules that say otherwise, in the same step: the promotion to `qa` gains the review of the
+  integration (`rules/review.md` "When", today "`/promote qa` runs no review"), its proof runs on the published
+  candidate and its defects go to `/bugfix qa` (`rules/quality.md` "Tests", the line on promotions, and
+  `rules/skills/promote/SKILL.md`). The maintenance follows through its layers (`.claude/rules/process.md` step 5,
+  `.claude/rules/review.md`, `/caw-promote qa`).
 - BR-16: A message the person sends while the session works always gets a short answer in text before the session
   goes on: a question is answered, an instruction confirmed and applied.
 - BR-17: An environment limit found (a browser that crashes in a container, an API a headless browser lacks) is
@@ -107,9 +123,12 @@ of running a whole test matrix at every step of an investigation, and answer eve
 - BR-18: The brief of every subagent carries, as text, the rules of the workspace that apply to what that subagent
   does (its test level, the smallest slice, the stop at the first failure, the environment limits of the project, the
   classes of failure), the requirements it covers (BR, AC), what to test already in its slice, and what changed (the
-  files or the diff of that implementation). The subagent does not read the environment, the documents or the history
-  to find them, and decides how to work within them. Only the rules that apply to its task go in, never the whole set.
-  The maintenance gets the same through its layers.
+  files or the diff of that implementation). The session that calls the subagents is the one that reads: it reads
+  each file of the subagent's profile once (the agent's definition and the files it points at with `@`, BR-21) and
+  puts what applies in the brief, so four reviewers called together cost one reading, not four. The subagent reads no
+  file to find rules, requirements or what changed, and decides how to work within them; when it needs more, it ends
+  its run with what it needs and why, and the calling session answers by resuming it with that information. Only the
+  rules that apply to its task go in, never the whole set. The maintenance gets the same through its layers.
 - BR-19: Every command a session runs for a work goes through the work's execution record, as the maintenance does
   today: the command, its test level, its start, its duration, its result and the commit it ran on. Every skill that
   changes state (`/request` and each of its steps, `/merge`, `/promote`, `/bugfix`, `/new-request`, `/draft-prompt`
@@ -129,18 +148,25 @@ of running a whole test matrix at every step of an investigation, and answer eve
     decision format, with the scenario (what fails, where, the evidence, the rounds and the time spent), the impact
     (what is not delivered or not verified, and the risk of going on without it) and the suggestions (the hypotheses
     left and what each would cost). The person can ignore it (a documented skip and a warning, and the work goes on),
-    raise the effort (an investigation by a subagent at a higher effort, with a time limit), or say how to go on.
+    raise the effort (the session goes on at a higher effort, each round within the 15 minutes of BR-15), or say how to
+    go on. The question says how many times the fix came back and the size of the fix left, so the person can weigh
+    whether a higher effort is worth it.
 
   This takes the place of the automatic raise of the effort ladder (`rules/models.md` "Effort ladder"): a higher
   effort is the person's choice at the breaker. It holds in the product and, through its layers, in the maintenance.
 - BR-21: A rule or a script is never duplicated between the product and the maintenance: the maintenance imports the
   product's and writes only its difference. For rules, one convention in both: a line holding only `@<path>`, in any
   Markdown file of the instructions (`AGENTS.md`, `CLAUDE.md`, a rule, a skill, an agent, a rule of `custom/`), names a
-  file to read in full when the file holding it applies. The product states it in its `AGENTS.md` and a session-start
+  file to read in full when the file holding it applies; in an agent's definition, the session that calls the agent
+  reads it and puts it in the brief (BR-18). The product states it in its `AGENTS.md` and a session-start
   hook of the product announces it, with the session's rules index built from the "Reference" of `AGENTS.md` and the
   person's own rules. A product rule that needs the text of another one points at it with `@` instead of copying it.
   The maintenance's session index becomes a thin wrapper over that hook with its own layer, as its session names
   already are over the product's.
+- BR-22: No rule contradicts another. Each step that changes a behavior changes, in the same step, every place of the
+  product and of the maintenance's layers that says otherwise (a rule, a skill, an agent, a template, a document), so
+  no place says to do what another says not to, and none says mandatory what another says is no longer so; the step
+  names those places in its commit.
 
 ## 4. Acceptance criteria
 
@@ -177,8 +203,9 @@ of running a whole test matrix at every step of an investigation, and answer eve
   runs a tool, then the receiver records that tool's result with its duration and no prompt or tool content, and the
   receiver cannot be reached from another machine.
 - AC-15: Given the product's rules and the test step of `/request`, `/merge` and `/promote`, when they are read, then
-  they state the four levels of BR-15 with the model and effort of each, the smallest slice, and the stop at an
-  identical repeated failure shown once with its count; given the execution record of a work, then each test command
+  they state the four levels of BR-15 with the model and effort of each, the smallest slice, the 15 minutes, and the
+  stop at an identical repeated failure shown once with its count; given a promotion to `qa`, then the review of the
+  integration runs on the published candidate, and a defect it finds goes to `/bugfix qa`; given the execution record of a work, then each test command
   is recorded with its level and duration, so a whole-matrix run before the end of the implementation shows in the
   footer.
 - AC-16: Given a stack in `custom/my-docker/<stack>/` with a filled `.env` and a data folder, when it starts from the
@@ -192,7 +219,9 @@ of running a whole test matrix at every step of an investigation, and answer eve
   answer came before the next action, and the operation report names any message left unanswered.
 - AC-19: Given the product's rule on subagent briefs, when it is read, then it requires the four contents of BR-18 as
   text and only the rules that apply to the task; given a test subagent called by `/request`, then its brief holds
-  them and names no file for it to read the rules from.
+  them and names no file for it to read the rules from; given four reviewers called together, then the profile's
+  files are read once, by the calling session; given a subagent that ends asking for more, then the calling session
+  resumes it with what it asked.
 - AC-20: Given a `/request` step that ran three test commands, one of them failing twice before it passed, when the
   step ends, then its footer shows the runs per level with each duration and the total, two attempts for that test,
   the failures by class and the subagents with model and effort, built from the execution record, with the usage log
@@ -209,8 +238,10 @@ of running a whole test matrix at every step of an investigation, and answer eve
   before the skill's task; given an `@` inside a sentence or a code block, then it is no pointer.
 - AC-24: Given the product's session index hook and the maintenance's wrapper, when the maintenance session starts,
   then its index holds the same product rows with the maintenance's layer applied, and the wrapper holds no logic of
-  building the index; given the product's rules after this request, then no rule copies a paragraph another rule
-  holds where an `@` pointer would do.
+  building the index; given the rules this request changes, then none copies a paragraph another rule holds, and
+  each duplicate found in a rule it does not change is a `ready` request in `to-do`.
+- AC-25: Given each step of this request, when the merge's review reads the places its commit names and the rules of
+  the behavior it changed, then no two of them contradict each other.
 
 ## 5. Non-functional requirements (optional)
 
@@ -269,8 +300,9 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 ### step6: the operation report and /bug-report
 
-Why: what turns the events into a report of real use, and the footer of every skill. Covers: BR-11, BR-12, BR-19,
-AC-11, AC-12, AC-20.
+Why: what turns the events into a report of real use, the footer of every skill, and the record of the level of each
+test and of each round of a failing test (per failure signature) that step9's rules rely on. Covers: BR-11, BR-12,
+BR-19, AC-11, AC-12, AC-20.
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`;
 `python3 tests/test-caw-session-name.py` when the rename trigger changes.
 
@@ -288,8 +320,8 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 ### step9: test levels, environment limits, subagent brief, circuit breaker, mid-work answers
 
-Why: rules and skills only, measured by the log and the footer. Covers: BR-15, BR-16, BR-17, BR-18, BR-20, AC-15,
-AC-17, AC-18, AC-19, AC-21, AC-22.
+Why: rules and skills only, over the record of step6, measured by the log and the footer. Covers: BR-15, BR-16,
+BR-17, BR-18, BR-20, BR-22, AC-15, AC-17, AC-18, AC-19, AC-21, AC-22, AC-25.
 Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` changes.
 
 ### step10: one convention of `@` pointers and a session index in the product
@@ -324,15 +356,17 @@ Proofs: `bash tests/test-caw-session-index.sh`; `bash tests/test-install.sh`;
 - Open: what the footer reads. Decided: the execution record of the work, the one the maintenance already uses, built
   by a script. Reason: the owner asked for the maintenance's pattern; no agent has to report a number.
 - Open: how the circuit breaker meets the effort ladder. Decided: the breaker replaces the ladder's automatic raise
-  to `high`; a higher effort, `xhigh` included, is the person's choice at the breaker, with a time limit. Reason: two
-  rules for the same failure would contradict each other.
+  to `high`; a higher effort, `xhigh` included, is the person's choice at the breaker, each round within 15 minutes.
+  Reason: two rules for the same failure would contradict each other.
+- Open: whether the maintenance's `/caw-promote qa` gains the review of the integration of BR-15. Decided: yes,
+  through its layers, since the maintenance imports the product's rules and writes only its difference (BR-21).
 - Open: how the product makes `@` a pointer outside `CLAUDE.md`, where Claude Code imports it natively. Decided: the
   convention in `AGENTS.md` and a session-start hook of the product that announces it with the rules index, as the
   maintenance does. Reason: a skill, a rule or an agent is not imported by Claude Code.
 - Open: the duplicates that exist today. Decided: this request turns the session index into a wrapper and replaces the
   copies it finds in the rules it touches; any other duplicate found becomes a `ready` request, one per duplicate.
   Reason: a full sweep of every rule and script would double this request.
-- Open: the acceptance criteria. Decided: AC-1 to AC-24, derived from the BRs. Reason: the plan brings the rules.
+- Open: the acceptance criteria. Decided: AC-1 to AC-25, derived from the BRs. Reason: the plan brings the rules.
 
 ## At the end
 

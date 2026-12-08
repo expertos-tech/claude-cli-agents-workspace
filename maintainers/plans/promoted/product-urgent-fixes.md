@@ -324,4 +324,16 @@ primeiro request por decisão dele:
   Para regras, o `@` como referência em qualquer Markdown de instruções, definido no `AGENTS.md` do produto e anunciado
   por um hook de início de sessão do produto, com o índice de regras; o índice da manutenção vira um wrapper fino
   sobre ele. Decisão do dono. Assumidas: as duplicatas fora do que este request toca viram um request `ready` cada.
+- D-22, decisões dos avisos do review do merge (2026-12-08):
+  - W-1: o orquestrador lê uma vez os arquivos do perfil do agente (a definição e os `@` dela) e passa no brief; quatro
+    revisores não leem quatro vezes o mesmo conteúdo. Requisitos, o que mudou e o que fazer estão com o executor; o
+    agente que precisar de mais pede ao executor.
+  - W-3: o `/promote qa` ganha uma revisão da integração, opus effort médio: cada merge revisou o seu código; a
+    promoção garante que tudo junto funciona. Fixa o commit de `developer`, faz o merge, resolve conflitos e testa em
+    `qa` o delta entre `qa` (atrás) e `developer` (novo); qualquer correção segue pelo `/bugfix qa` até o fim, atualiza
+    `qa` e desce para `developer` sem novo teste.
+  - W-5: só aumentar o effort, sem subagente imposto; limite de 15 minutos: nada deveria levar mais que isso para
+    testar nos agentes de desenvolvimento. Testes do delta, revisão do código, qualidade e padrões, build, unitários
+    quando a stack tiver; maximizar os determinísticos, e a llm só onde fizer diferença.
+  - W-2, W-4, W-6, W-7: corrigidos. O mais importante do processo: nenhuma contradição entre regras (BR-22).
 - Request: `product-urgent-fixes`.
