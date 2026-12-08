@@ -70,3 +70,9 @@ A finding of a promotion (a failing build, test or suite, a finding of the final
 ## The session name
 
 The hook names the session `ai-workspace-release-<project>` (the first project typed; none: `ai-workspace-release-qa` or `ai-workspace-release-main`). Its end: `python3 -I -B scripts/session-rename.py closed`, run in the same reply right before the summary; it records `ai-workspace-closed-release-<project>`. Exit 0: right after it, launch a background subagent (model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else); its end fires the hook, which applies the name in a few seconds. Answer its report with at most one line. Exit 3 (the name held by another session still open): ask the person, as `/merge` does ("The session name" of `rules/skills/merge/SKILL.md`), then the same command with `--suffix` when the person chooses the suffix. Exit 1: no rename, nothing to say.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /promote --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `promote-qa request:<name>` (`/promote qa`) or `promote-main request:<name>` (`/promote main`), one `--op` per request the promotion moved, once their move is committed in `custom/`: `--root custom`, the sha of that commit, the branch of `custom/` (`git -C custom branch --show-current`).

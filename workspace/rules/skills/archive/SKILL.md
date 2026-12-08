@@ -22,3 +22,9 @@ Arguments: `$ARGUMENTS`. `--plans` or `--requests` (not both): only those; none:
 5. Never list or read `custom/archive/` here: what was archived is seen with `/new-request --status --archive <days>`, when the person asks.
 
 Reply in the person's language (the Claude Code setting `language`, else the language of the conversation); the paths and the command's lines as they are.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /archive --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `archive <kind>:<name>`, one `--op` per item it archived: `--root custom`, the sha of the archive commit, the branch of `custom/` (`git -C custom branch --show-current`).

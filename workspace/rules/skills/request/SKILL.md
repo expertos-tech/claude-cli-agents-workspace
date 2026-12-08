@@ -86,3 +86,11 @@ bash scripts/aiwp-cmds.sh drop request:<name> [--reason "<reason>"] [--by <subst
 - It moves the file and the entry to `custom/archive/dropped/` in a commit of the move alone, then records the reason and the substitute and moves every `after` and `notWith` reference to the dropped request over to the substitute in a second commit, and pushes `custom/` (`rules/git.md` "Requests"). Show its lines: where the file went, who referenced it (with `--by`, now the substitute; without it, the references stay, and a request with a `required` on the dropped one leaves `next` until the person changes it).
 - Refused, with the reason it prints, and nothing changed: a request whose clone is open (its work must be closed first, `bash scripts/aiwp-cmds.sh close <work> --discard`, the person's decision), one in `doing`, `dev`, `qa` or `main`. Show the refusal; never work around it.
 - It never runs the request, opens a clone or names the session.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /request --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `start request:<name>`, once `open --request` moved it to `doing` (step 4): `--root custom`, the sha of the move's commit, the branch of `custom/` (`git -C custom branch --show-current`).
+- `put-back request:<name>`, after `close <work> --discard`: `--root custom`, the sha of the commit that put it back, the branch of `custom/` (`git -C custom branch --show-current`).
+- `drop request:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).

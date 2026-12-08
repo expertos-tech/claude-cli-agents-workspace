@@ -43,3 +43,9 @@ Each step carries the published fix one branch down (`main` -> `qa`, then `qa` -
 3. Summary: `fix done`, per repository its tag and commit, the tests and gates run, the reviews and the decision of each warning, each step of the way down with its conflicts and how they were adapted, the request whose Execution block was written. A `/bugfix qa` of what stopped a `/promote main` (`rules/skills/promote/SKILL.md` "What a promotion finds"): offer `/promote main` again, on the new candidate.
 
 Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a fix and its way down only by `bash scripts/aiwp-cmds.sh bugfix` and the gate under `/bugfix`, a work branch only by `/merge`, a promotion only by `/promote`.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /bugfix --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `bugfix request:<name>` (the request the fix ran; none: `bugfix work:<work>`), per repository, after the publication: `--root custom`, `--remote-at <the repository>`, the sha of its version commit, `--branch qa|main`, `--tag <its tag>`.

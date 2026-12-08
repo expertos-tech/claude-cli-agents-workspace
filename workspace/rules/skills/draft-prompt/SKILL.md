@@ -64,3 +64,10 @@ bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitu
 
 - It moves the plan's file and entry to `custom/archive/dropped/` in a commit of the move alone, then records the reason and the substitute in a second commit, and pushes `custom/` (`rules/git.md` "Requests"). Show its lines: where the file went and who referenced it.
 - A plan `promoted` is refused, with the reason it prints: it goes to the archive by `/archive`. Show the refusal; never work around it.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /draft-prompt --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `plan-add plan:<name>`, at the first save (step 5): `--root <clone>`, the sha of that commit, the clone's branch.
+- `drop plan:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).

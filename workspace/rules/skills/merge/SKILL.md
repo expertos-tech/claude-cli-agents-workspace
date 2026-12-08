@@ -66,3 +66,9 @@ Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa
 
   At the person's answer: (1) run the same command again; still exit 3: ask once more, and at the next (1) add `--suffix`. (2): the same command with `--suffix` (`-02`, or `-03`... when that one is held too).
 - Exit 1 (no request for this session, a name it cannot give): no rename, nothing to say.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /merge --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `merge-dev request:<name>`, after `merged` (step 8): `--root custom`, the sha of its commit, the branch of `custom/` (`git -C custom branch --show-current`).

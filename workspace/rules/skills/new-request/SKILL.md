@@ -40,3 +40,10 @@ Show its standard output as it came, in one `text` code block, with at most one 
 - A request in `doing` is never offered to run: the command shows it as `<name> in progress: <work>` (no work records it: `<name> in progress: no open work`), with no `/request` command.
 - The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
 - Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.
+
+## The flow probe
+
+At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /new-request --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+
+- `request-add request:<name>`, at the first save: `--root <clone>`, the sha of that save's commit, the clone's branch.
+- `plan-promote plan:<plan> --request <name>`, at the first save from a plan: the same `--op` run, the same sha and branch (one commit holds both).
