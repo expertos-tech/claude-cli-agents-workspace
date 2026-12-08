@@ -114,6 +114,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The plan `local-telemetry-collector` (`maintainers/plans/promoted/local-telemetry-collector.md`) and its request
+  `local-telemetry-collector` (`maintainers/requests/to-do/local-telemetry-collector.md`): a new product tool,
+  `telemetry-relay`, a local service with no Docker that fans out OTLP telemetry to several destinations, with a
+  queue and a dead letter per destination, a screen and a menu launcher.
 - The request `product-urgent-fixes` and three plans from the real use of an installed workspace
   (`maintainers/requests/to-do/product-urgent-fixes.md`, `maintainers/plans/promoted/product-urgent-fixes.md`,
   `maintainers/plans/planning/product-use-fixes.md`, `maintainers/plans/planning/product-import-improvements.md`): the

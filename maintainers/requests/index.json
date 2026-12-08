@@ -1023,6 +1023,69 @@
     },
     {
       "kind": "request",
+      "name": "local-telemetry-collector",
+      "path": "maintainers/requests/to-do/local-telemetry-collector.md",
+      "status": "to-do",
+      "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
+      "keywords": [
+        "telemetry",
+        "collector",
+        "OTLP",
+        "fan-out",
+        "multiple destinations",
+        "dead letter",
+        "queue",
+        "systemd service",
+        "relay",
+        "OpenTelemetry"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T18:01:45Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "plan": "local-telemetry-collector",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-1",
       "path": "maintainers/requests/dev/maintenance-speed-part-1.md",
       "status": "dev",

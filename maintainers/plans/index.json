@@ -301,6 +301,44 @@
     },
     {
       "kind": "plan",
+      "name": "local-telemetry-collector",
+      "path": "maintainers/plans/promoted/local-telemetry-collector.md",
+      "status": "promoted",
+      "summary": "Nova tool do produto: collector local que distribui a telemetria para vários destinos, com fila e dead letter por destino e uma tela das filas",
+      "keywords": [
+        "collector",
+        "telemetria",
+        "OpenTelemetry",
+        "OTLP",
+        "vários destinos",
+        "fila",
+        "dead letter",
+        "observabilidade",
+        "roteamento",
+        "tela das filas"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T14:22:39Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-08T18:01:46Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "request": "local-telemetry-collector"
+    },
+    {
+      "kind": "plan",
       "name": "maintenance-speed",
       "path": "maintainers/plans/promoted/maintenance-speed.md",
       "status": "promoted",
