@@ -40,19 +40,7 @@ Then one question, two answers:
 
 ## The session name
 
-Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`; the board stays the last thing of the reply. In the same reply, right before the board: `python3 -I -B scripts/session-rename.py done`. It records the name, and the hook applies it over a title the person set with `/rename`:
-
-- Exit 0: nothing to say. Right after the rename, before the board, launch the rename trigger, a background subagent whose end fires the hook, which applies the name in a few seconds: with the usage log on, the subagent of the operation report ("The footer"), and no other; with it off, one with model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
-- Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the board, ask:
-
-  ```text
-  The session rq-done-<words>, already finished, is still open.
-    (1) I closed the session   ← recommended
-    (2) Use the suffix 02 in this session
-  ```
-
-  At the person's answer: (1) run `done` again; still exit 3: ask once more, and at the next (1) run `done --suffix`. (2): `done --suffix` (it takes `-02`, or `-03`... when that one is held too; the next names of the session keep it: `rq-closed-<words>-02`).
-- Exit 1 (this session ran no request the hook named, for example one opened before the hook existed): no rename, nothing to say.
+Every closing board of this request renames the session `rq-done-<words>`, the words of its `rq-<words>`, as `rules/operation-end.md` "The session name" says, right before the board: `python3 -I -B scripts/session-rename.py done` (exit 3 and a suffix: `done --suffix`; the next names of the session keep it: `rq-closed-<words>-02`). Exit 1: this session ran no request the hook named, for example one opened before the hook existed.
 
 ## Status
 
@@ -87,16 +75,14 @@ bash scripts/aiwp-cmds.sh drop request:<name> [--reason "<reason>"] [--by <subst
 - Refused, with the reason it prints, and nothing changed: a request whose clone is open (its work must be closed first, `bash scripts/aiwp-cmds.sh close <work> --discard`, the person's decision), one in `doing`, `dev`, `qa` or `main`. Show the refusal; never work around it.
 - It never runs the request, opens a clone or names the session.
 
-## The flow probe
+## The end of the operation
 
-At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /request --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
 
 - `start request:<name>`, once `open --request` moved it to `doing` (step 4): `--root custom`, the sha of the move's commit, the branch of `custom/` (`git -C custom branch --show-current`).
 - `put-back request:<name>`, after `close <work> --discard`: `--root custom`, the sha of the commit that put it back, the branch of `custom/` (`git -C custom branch --show-current`).
 - `drop request:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).
 
-## The footer
-
-The footer of the execution record closes each step: right before the warnings board or the closing board of the step, which stays the last thing of the reply (after the `FLOW PROBE` board where there is one), always, with the usage log on or off, run `python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work> --since <the time the step went to doing>` (the `history` of `bash scripts/aiwp-cmds.sh index show request:<name> --json`) and show what it prints, as printed, in one `text` code block: the runs per test level with each duration and the total, the attempts of each failing test until it passed, the failures by class and the subagents with model and effort (`--help`). The commands of a work run through that record: `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`. Record each subagent as it is launched: `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
-
-With the usage log on (the file `.work/usage-log/on` exists), the operation report too, `python3 -I -B scripts/operation-report.py` (`--help`): per step: `phase start --operation /request` as the step begins and `phase <n>` at each numbered step of "The wave" it runs; at the step's end, before the footer, `report --operation /request`, then one background subagent (model `claude-sonnet-5-5`, effort `medium`), given only the line `report` printed, that writes the line of diagnosis with `diagnose` and does nothing else. When the same reply records a session name ("The session name"), that subagent is the rename trigger, and no other trigger is launched.
+Each step of this request is an operation: the footer closes each step, before its warnings board or closing board, with `--work .work/clones/<work> --since <the time the step went to doing>` (the `history` of `bash scripts/aiwp-cmds.sh index show request:<name> --json`); the operation report runs per step: `phase start --operation /request` as the step begins, `phase <n>` at each numbered step of "The wave" it runs, `report --operation /request` at the step's end.

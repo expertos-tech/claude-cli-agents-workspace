@@ -49,32 +49,20 @@ Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa
 
 ## The session name
 
-`/merge` keeps the name the session has. Its end renames it with `scripts/session-rename.py`, run in the same reply right before the summary, which stays the last thing of the reply; the hook applies the name:
+`/merge` keeps the name the session has. Its end renames it, as `rules/operation-end.md` "The session name" says, right before the summary:
 
 | When | Command | Name |
 | --- | --- | --- |
 | step 10 | `python3 -I -B scripts/session-rename.py closed --request <the request's name>` (found through the index, now in `dev`) | `rq-closed-<words>`, the words its `/request` used (also from a session that did not run it), else the first suggestion of its `**Session:**` line, else its file name; no request file: `closed` alone, the request of this session |
 
-- Exit 0: right after it, launch the rename trigger, a background subagent whose end fires the hook, which applies the name in a few seconds: with the usage log on, the subagent of the operation report ("The footer"), and no other; with it off, one with model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else. Answer its report with at most one line. Exit 1, 2 or 3: no trigger.
-- Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded. Right before the summary, ask:
+Exit 1: no request for this session, a name it cannot give.
 
-  ```text
-  The session rq-closed-login-sso, already finished, is still open.
-    (1) I closed the session   ← recommended
-    (2) Use the suffix 02 in this session
-  ```
+## The end of the operation
 
-  At the person's answer: (1) run the same command again; still exit 3: ask once more, and at the next (1) add `--suffix`. (2): the same command with `--suffix` (`-02`, or `-03`... when that one is held too).
-- Exit 1 (no request for this session, a name it cannot give): no rename, nothing to say.
+@rules/operation-end.md
 
-## The flow probe
-
-At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /merge --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+The flow probe, at the end of each operation below:
 
 - `merge-dev request:<name>`, after `merged` (step 8): `--root custom`, the sha of its commit, the branch of `custom/` (`git -C custom branch --show-current`).
 
-## The footer
-
-The footer of the execution record closes it: right before its warnings board, closing board, summary or last reply, which stays the last thing of the reply (after the `FLOW PROBE` board where there is one), always, with the usage log on or off, run `python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>` (the work of the clone it merges) and show what it prints, as printed, in one `text` code block: the runs per test level with each duration and the total, the attempts of each failing test until it passed, the failures by class and the subagents with model and effort (`--help`). The commands of a work run through that record: `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`. Record each subagent as it is launched: `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
-
-With the usage log on (the file `.work/usage-log/on` exists), the operation report too, `python3 -I -B scripts/operation-report.py` (`--help`): `phase start --operation /merge` as the skill begins and `phase <n>` at each numbered step it runs; at its end, before the footer, `report --operation /merge`, then one background subagent (model `claude-sonnet-5-5`, effort `medium`), given only the line `report` printed, that writes the line of diagnosis with `diagnose` and does nothing else. When the same reply records a session name ("The session name"), that subagent is the rename trigger, and no other trigger is launched.
+The footer: `--work .work/clones/<work>`, the work of the clone it merges.

@@ -328,7 +328,7 @@ SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECAS
 HEADING_RE = re.compile(r'^(#{1,6})\s')
 STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
 DEFAULT_DAYS = 7
-# The units of effort of a step, for the progress of a request, in the order of the effort ladder (an effort it raises
+# The units of effort of a step, for the progress of a request, in the order of the effort levels (an effort it raises
 # weighs more, never less); an effort the index does not know weighs as medium.
 EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3, 'xhigh': 4, 'max': 5}
 # The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).

@@ -1131,7 +1131,7 @@ print(s["n"], s.get("level"), s.get("class"))' "$logs/request-steps.json" 2>&1)"
   rc_is 2
   run run "$W" --bogus -- bash step.sh
   rc_is 2
-  has "usage: run <work>[/<clone>] [--level 1|2|3] [--class <class>] -- <command>..."
+  has "usage: run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..."
   eq "nothing more recorded" "7" "$(python3 -I -c 'import json, sys
 print(len(json.load(open(sys.argv[1], encoding="utf-8"))["steps"]))' "$logs/request-steps.json" 2>&1)"
   [ -z "$session_was" ] || export CLAUDE_CODE_SESSION_ID="$session_id"

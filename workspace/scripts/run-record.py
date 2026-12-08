@@ -3,7 +3,8 @@ result and the commit it ran on, so a result is read from the record and never p
 
 Usage: python3 -I -B scripts/run-record.py init --root <root> --clone <clone> [--base <branch>]
        python3 -I -B scripts/run-record.py run --root <root> --clone <clone> [--script <name>] [--step <name>]
-                                               [--level 1|2|3] [--class <class>] -- <command>...
+                                               [--level 1|2|3|4|production] [--class <class>]
+                                               -- <command>...
        python3 -I -B scripts/run-record.py classify --root <root> --clone <clone> --class <class> [--n <n>]
        python3 -I -B scripts/run-record.py agent --root <root> [--clone <clone>] --type <type> --model <model>
                                                  --effort <effort> [--request-step <name>]
@@ -54,8 +55,8 @@ init --root <root> --clone <clone> [--base <branch>]
         <root>/.work/logs/<id>/ and, when <root> is a git work tree that does not ignore .work/, adds /.work/ to its
         .git/info/exclude. A clone that has an identity keeps it: the same id, whatever was committed since. Prints
         id: <id>.
-run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2|3] [--class <class>]
-    -- <command>...
+run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2|3|4|production]
+    [--class <class>] -- <command>...
         Runs the command with the clone as its working folder and no shell, its standard input untouched, and copies
         its output as it comes to the terminal (stdout to stdout, stderr to stderr) and to
         <root>/.work/logs/<id>/<script>/<nnn>-<step>.log, then records the step. The command writes to pipes, never
@@ -67,7 +68,8 @@ run --root <root> --clone <clone> [--script <name>] [--step <name>] [--level 1|2
         else the first word. In both names, a character that is not a letter, a digit, a dot, a dash or an
         underscore becomes a dash. Output still held by a process the command left in the background is copied for
         2 seconds after the command ends. --level records the test level of the command (rules/quality.md
-        "Tests"); none: the command is no test. --class records the class of its failure when it fails (a run that
+        "Test levels": 1 the work, 2 the matrix, 3 the merge, 4 the integration, production the production); none:
+        the command is no test. --class records the class of its failure when it fails (a run that
         passes keeps none): the session that already classified the failure it runs again for.
 classify --root <root> --clone <clone> --class <class> [--n <n>]
         Gives a failed step its class: step n, else the last failed step of the record. Exit 1: no such failed step.
@@ -146,7 +148,16 @@ GRACE_SECONDS = 2
 CHUNK = 65536
 GIT_ENV_DROPPED = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX')
 COLUMNS = ('n', 'script', 'step', 'result', 'exit', 'seconds', 'commit', 'start')
-LEVELS = (1, 2, 3)
+LEVELS = (1, 2, 3, 4, 'production')
+# The footer's name of each level, those of rules/quality.md "Test levels".
+LEVEL_NAMES = {
+    1: 'level 1, the work',
+    2: 'level 2, the matrix',
+    3: 'level 3, the merge',
+    4: 'level 4, the integration',
+    'production': 'the production',
+    'none': 'not a test',
+}
 CLASSES = ('code', 'environment', 'infrastructure', 'unstable-test')
 UNCLASSIFIED = 'unclassified'
 AGENTS_FILE = 'agents.jsonl'
@@ -921,6 +932,11 @@ def in_scope(at, session, scope):
     return scope['session'] is None or session == scope['session']
 
 
+def level_value(text):
+    """The value of --level: a digit as a number (the levels 1 to 4), else the text itself (production)."""
+    return int(text) if text.isdigit() else text
+
+
 def footer_runs(records, scope):
     """The runs of the records in the scope, in the order they started: dicts with record, n, level, result,
     seconds, test, class and signature (the last two on a fail only)."""
@@ -1026,7 +1042,7 @@ def footer_text(data):
     names = ', '.join(f'{r["branch"] or "-"} {r["id"]}' for r in data['records']) or 'no record'
     lines = [f'EXECUTION RECORD: {names}', 'Runs by level:' + ('' if data['runs'] else ' none')]
     for key, total in data['levels'].items():
-        title = f'level {key}' if key != 'none' else 'not a test'
+        title = LEVEL_NAMES.get(int(key) if key.isdigit() else key, key)
         lines.append(f'  {title}: {plural(total["runs"], "run")}, {total["seconds"]:.1f} s')
         for run in (r for r in data['runs'] if str(r['level'] if r['level'] is not None else 'none') == key):
             seconds = '-' if run['seconds'] is None else f'{run["seconds"]:.1f} s'
@@ -1086,7 +1102,7 @@ def parse_args(argv):
         elif name == 'run':
             sub.add_argument('--script')
             sub.add_argument('--step')
-            sub.add_argument('--level', type=int, choices=LEVELS)
+            sub.add_argument('--level', type=level_value, choices=LEVELS)
             sub.add_argument('--class', dest='failure_class', choices=CLASSES)
         elif name == 'show':
             sub.add_argument('--json', action='store_true')

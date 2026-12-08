@@ -736,8 +736,8 @@ class LevelsAndFooter(Base):
         self.assertEqual((third['class'], third['signature']), ('code', 'sh -c exit 1: exit 1'))
 
     def test_a_level_or_class_off_the_list_is_refused(self):
-        """product-urgent-fixes BR-19: --level 4 or an unknown class: 2, nothing runs."""
-        for options in (('--level', '4'), ('--level', 'x'), ('--class', 'bad-luck')):
+        """product-urgent-fixes BR-19: --level 5 or an unknown class: 2, nothing runs."""
+        for options in (('--level', '5'), ('--level', 'x'), ('--class', 'bad-luck')):
             code, _out, err = self.step('true', options=options)
             self.assertEqual(code, 2, options)
             self.assertIn('error:', err)
@@ -804,14 +804,28 @@ class LevelsAndFooter(Base):
                          [('developer', 'claude-opus-5-5', 'high', 'step2')])  # fmt: skip
         code, out, _err = self.footer()
         self.assertEqual(code, 0)
-        self.assertIn('  level 1: 4 runs, ', out)
-        self.assertIn('  level 2: 1 run, ', out)
+        self.assertIn('  level 1, the work: 4 runs, ', out)
+        self.assertIn('  level 2, the matrix: 1 run, ', out)
         self.assertIn('  not a test: 1 run, ', out)
         self.assertIn('  total: 6 runs, ', out)
         self.assertIn('2 failed attempts, then passed: sh -c', out)
         self.assertIn('Failures by class: code 2', out)
         self.assertIn('  developer  claude-opus-5-5  high (step2)', out)
         self.assertEqual(sum(1 for line in out.splitlines() if line.startswith('    ') and ' s  ' in line), 6)
+
+    def test_br15_the_integration_and_the_production(self):
+        """product-urgent-fixes BR-15 / AC-15: a run of level 4 and one of the production are recorded with their
+        level, and the footer names each by the table of rules/quality.md "Test levels"."""
+        self.step('sh', '-c', 'echo integration ok', options=('--level', '4'))
+        self.step('sh', '-c', 'echo suites ok', options=('--level', 'production'))
+        self.assertEqual([s['level'] for s in self.record()['steps']], [4, 'production'])
+        data = json.loads(self.footer('--json')[1])
+        self.assertEqual({k: v['runs'] for k, v in data['levels'].items()}, {'4': 1, 'production': 1})
+        code, out, _err = self.footer()
+        self.assertEqual(code, 0)
+        self.assertIn('  level 4, the integration: 1 run, ', out)
+        self.assertIn('  the production: 1 run, ', out)
+        self.assertLess(out.index('level 4, the integration'), out.index('the production: '))
 
     def test_a_failure_still_failing_and_the_scopes(self):
         """product-urgent-fixes BR-19: a signature with no pass after it is still failing; --since, --this-session

@@ -65,15 +65,13 @@ bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitu
 - It moves the plan's file and entry to `custom/archive/dropped/` in a commit of the move alone, then records the reason and the substitute in a second commit, and pushes `custom/` (`rules/git.md` "Requests"). Show its lines: where the file went and who referenced it.
 - A plan `promoted` is refused, with the reason it prints: it goes to the archive by `/archive`. Show the refusal; never work around it.
 
-## The flow probe
+## The end of the operation
 
-At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /draft-prompt --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
 
 - `plan-add plan:<name>`, at the first save (step 5): `--root <clone>`, the sha of that commit, the clone's branch.
 - `drop plan:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).
 
-## The footer
-
-The footer of the execution record closes it: right before its warnings board, closing board, summary or last reply, which stays the last thing of the reply (after the `FLOW PROBE` board where there is one), always, with the usage log on or off, run `python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>` (the work of its clone of `custom/`; with none, `screen` or a drop: `--this-session`) and show what it prints, as printed, in one `text` code block: the runs per test level with each duration and the total, the attempts of each failing test until it passed, the failures by class and the subagents with model and effort (`--help`). The commands of a work run through that record: `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`. Record each subagent as it is launched: `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
-
-With the usage log on (the file `.work/usage-log/on` exists), the operation report too, `python3 -I -B scripts/operation-report.py` (`--help`): `phase start --operation /draft-prompt` as the skill begins and `phase <n>` at each numbered step it runs; at its end, before the footer, `report --operation /draft-prompt`, then one background subagent (model `claude-sonnet-5-5`, effort `medium`), given only the line `report` printed, that writes the line of diagnosis with `diagnose` and does nothing else.
+The footer: `--work .work/clones/<work>`, the work of its clone of `custom/`; with none, `screen` or a drop: `--this-session`.

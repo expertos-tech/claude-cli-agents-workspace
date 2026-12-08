@@ -80,13 +80,13 @@ Commands:
         not pushed stops that push, nothing pushed, each named.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
-  run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>...
+  run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>...
         Runs the command with the clone as the current folder, through the execution record of the work branch
         (scripts/run-record.py run): its output and its exit code as they are, its output also in
         .work/logs/<id>/<first word>/<nnn>-<step>.log and its step (the command, its test level, start, duration,
         result, the commit it ran on and, on a fail, its failure signature and class) in
-        .work/logs/<id>/request-steps.json; a clone with no identity gets one first. --level (1, 2 or 3: the test
-        level of rules/quality.md "Tests"; none: no test) and --class (code, environment, infrastructure,
+        .work/logs/<id>/request-steps.json; a clone with no identity gets one first. --level (1, 2, 3, 4 or production:
+        the test level of rules/quality.md "Test levels"; none: no test) and --class (code, environment, infrastructure,
         unstable-test: the class of the failure it runs again for) go to run-record.py as they are, which refuses a
         value off its list with 2. python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>
         prints the footer of the skills from it. Refuses a path outside .work/clones/.
@@ -1196,7 +1196,7 @@ cmd_open() {
 # its output and exit code as they are, its output also in a log and its step (with --level and --class, passed
 # through as they are) in .work/logs/<id>/request-steps.json. With no run-record.py, the command as it is.
 cmd_run() {
-  local usage="usage: run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>..." target clone base record
+  local usage="usage: run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>..." target clone base record
   local options=()
   [ $# -ge 1 ] || die 2 "$usage"
   target="$1"

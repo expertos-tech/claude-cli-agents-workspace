@@ -88,7 +88,7 @@ Commands:
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
         there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
         attention: line.
-  run <work>[/<clone>] [--level 1|2|3] [--class <class>] -- <command>...
+  run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>...
         Runs the command (no shell) with the clone as the current folder, only when it is on run's list; anything else
         is refused, running nothing, with "not on run's list: run it as a plain command (the permission mode
         decides)". The list:
@@ -1451,7 +1451,7 @@ record_opts=()
 
 # run: the command in the clone, with no shell, after the argument checks.
 cmd_run() {
-  local usage="usage: run <work>[/<clone>] [--level 1|2|3] [--class <class>] -- <command>..." target clone bad list
+  local usage="usage: run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..." target clone bad list
   [ $# -ge 1 ] || die 2 "$usage"
   target="$1"
   shift

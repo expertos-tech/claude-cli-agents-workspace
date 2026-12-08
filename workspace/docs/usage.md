@@ -319,9 +319,10 @@ The usage log itself needs no service: the hooks and the transcripts stay its so
 ## The footer, the operation report and bug reports
 
 Every command a session runs for a work goes through the execution record of the work branch
-(`bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`): the command, its test
-level, its start, its duration, its result and the commit it ran on, and for a failure its signature (the test and its
-first error line, the same for the same failure) and its class (code, environment, infrastructure, unstable test).
+(`bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>`): the
+command, its test level, its start, its duration, its result and the commit it ran on, and for a failure its
+signature (the test and its first error line, the same for the same failure) and its class (code, environment,
+infrastructure, unstable test).
 Every skill that changes state (`/request` at each step, `/merge`, `/promote`, `/bugfix`, `/new-request`,
 `/draft-prompt`, `/import-workspace`, `/normalize-projects`, `/archive`, `/commit`, `/push`, `/docker-deploy`,
 `/local-env`, `/rules`, `/run-tools`) ends with a footer built from that record by

@@ -41,15 +41,13 @@ Show its standard output as it came, in one `text` code block, with at most one 
 - The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
 - Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.
 
-## The flow probe
+## The end of the operation
 
-At the end of each operation below, once its commit is pushed, run `python3 -I -B scripts/flow-probe.py --root <data root> --skill /new-request --op <operation> <kind>:<name> --sha <sha> --branch <branch>` (`--help`: the options, the place, the seven checks and the board; several operations of one reply: one run, one `--op` each) and show its `FLOW PROBE` board as printed, in one `text` code block, right before the warnings board, the closing board or the summary, which stay the last thing of the reply; always. It only reads (and fetches): a check that fails never stops this skill nor changes what it does next, and never becomes a warning: it stays in the board, for `/bug-report`.
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
 
 - `request-add request:<name>`, at the first save: `--root <clone>`, the sha of that save's commit, the clone's branch.
 - `plan-promote plan:<plan> --request <name>`, at the first save from a plan: the same `--op` run, the same sha and branch (one commit holds both).
 
-## The footer
-
-The footer of the execution record closes it: right before its warnings board, closing board, summary or last reply, which stays the last thing of the reply (after the `FLOW PROBE` board where there is one), always, with the usage log on or off, run `python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>` (the work of its clone of `custom/`; with none, `--status` or a drop: `--this-session`) and show what it prints, as printed, in one `text` code block: the runs per test level with each duration and the total, the attempts of each failing test until it passed, the failures by class and the subagents with model and effort (`--help`). The commands of a work run through that record: `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] [--class <class>] -- <command>`. Record each subagent as it is launched: `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
-
-With the usage log on (the file `.work/usage-log/on` exists), the operation report too, `python3 -I -B scripts/operation-report.py` (`--help`): `phase start --operation /new-request` as the skill begins and `phase <n>` at each numbered step it runs; at its end, before the footer, `report --operation /new-request`, then one background subagent (model `claude-sonnet-5-5`, effort `medium`), given only the line `report` printed, that writes the line of diagnosis with `diagnose` and does nothing else.
+The footer: `--work .work/clones/<work>`, the work of its clone of `custom/`; with none, `--status` or a drop: `--this-session`.
