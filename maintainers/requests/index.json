@@ -1024,8 +1024,8 @@
     {
       "kind": "request",
       "name": "local-telemetry-collector",
-      "path": "maintainers/requests/to-do/local-telemetry-collector.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/local-telemetry-collector.md",
+      "status": "doing",
       "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
       "keywords": [
         "telemetry",
@@ -1047,6 +1047,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-08T21:10:31Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "medium",
@@ -1863,8 +1869,8 @@
     {
       "kind": "request",
       "name": "product-urgent-fixes",
-      "path": "maintainers/requests/to-do/product-urgent-fixes.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/product-urgent-fixes.md",
+      "status": "doing",
       "summary": "Urgent product fixes from real use: Stop hook, custom/ merge, flow without qa for custom/, version from developer, usage log, flow probe, test levels, environment limits, subagent brief, footer, investigation circuit breaker, @ pointer convention, no contradicting rules",
       "keywords": [
         "stop hook",
@@ -1886,6 +1892,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-08T20:43:05Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "high",
@@ -2571,6 +2583,48 @@
         "projects-pre-push",
         "guard-merge-driver-config",
         "request-speed"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "status-panel-layout",
+      "path": "maintainers/requests/to-do/status-panel-layout.md",
+      "status": "to-do",
+      "summary": "the pending panel: a new layout for index status and the skills that show it, Markdown tables with a traffic light per group",
+      "keywords": [
+        "status",
+        "panel",
+        "layout",
+        "traffic light",
+        "new-request"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T20:54:52Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "fix",
+      "notWith": [
+        "new-request-split-parts"
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
       ]
     },
     {
