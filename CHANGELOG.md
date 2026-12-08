@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
+  its output as it came ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
   own merge driver), with every move of the lifecycle made by the script: `/request --status`, `--drop`, `/archive`,
   `/new-request --status` ([product changelog](workspace/CHANGELOG.md)).
@@ -112,6 +114,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- `caw-work.sh index status` passes `/caw-request`, `[caw-work.sh status]` and the open works of this root to the
+  product's `index status`, and `/caw-new-request --status` maps to it.
+- The request `maintenance-speed-part-1-1` (`maintainers/requests/to-do/maintenance-speed-part-1-1.md`): the product
+  gate's suites and the `test-caw-work.sh` scenarios in parallel, a proof the clone changed under said at once,
+  `request-time.py` windows, and a throwaway sample project to time the validations on agent-written code.
+- The plan `status-doing-branch` (`maintainers/plans/planning/status-doing-branch.md`): the branch missing from
+  `index status --doing`.
 - The request `my-docker` and its plan (`maintainers/requests/to-do/my-docker.md`,
   `maintainers/plans/promoted/my-docker.md`): `custom/my-docker/` as the home of the person's general containers, the
   `/my-docker` skill on logic shared with `/run-tools`, the stacks of an older workspace in `/import-workspace`, and a
