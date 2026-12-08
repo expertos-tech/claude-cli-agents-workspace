@@ -191,6 +191,7 @@ The rest follows Claude Code's permission mode: auto mode judges what is destruc
 | `/pilot [assisted\|auto\|manual]` | Shows or changes the mode: who runs the manual tests, and whether Claude explains the flow in boxes (below, "Tests a human would run by hand") |
 | `/local-env [folder]` | Creates or completes a filled `.env` without showing values (`custom/env/<name>.env` for `docker/`, `docker/sonar/` and a tool) |
 | `/run-tools [--down [tool...]]` | Starts the local tools you tick (below, "Local tools"); `--down` stops |
+| `/my-docker [--down [stack...]]` | Starts the general containers of `custom/my-docker/` you tick (below, "General containers"); `--down` stops |
 | `/normalize-projects [<project>... \| --from <url \| folder>]` | Lists the state of the projects, or brings one into the workspace or up to date (below, "Projects") |
 | `/import-workspace <folder>` | Brings the work of an older workspace, losing nothing and showing no secret: repositories copied whole, their worktrees and work clones, folders with no repository of their own, pending work and backlog (below, "Changing the workspace itself") |
 
@@ -268,7 +269,7 @@ Docker creates a network for every compose project and takes its addresses from 
 - **Install:** the installer installs Docker (it can go on without) and sets its address pools to a range outside the usual home and office ones: `10.213.0.0/16` or the next free `10.x`, and `192.168.255.0/24`, a range home routers rarely use, only when a VPN takes every `10.x` (`docker/README.md`). A pool in `192.168.0.0/16` counts as a conflict, except one inside `192.168.255.0/24`; any pool that overlaps a network of the machine does.
 - **Session start:** a hook checks Docker's pools and networks against the networks of the machine (its interfaces, its router, its DNS servers). On a conflict, before any reply, a box shows what collides, the risk and what the fix does, and asks `1. Fix` or `2. Go on without fixing`. No Docker engine answering, or no conflict: nothing shows.
 - **Fix:** `aiwp network` shows the same check in a terminal (exit 1 on a conflict); `aiwp network --fix` removes the conflicting networks of a task's copy (containers and networks; volumes and images stay), names the one of another project with the command to remove it, and moves the pools to a safe range, asking before it restarts Docker, since running containers stop (`aiwp network --fix --yes` skips that question, for when you already agreed or there is no terminal to ask in). A fix that needs the administrator password does not run inside Claude Code: it prints the command (message D) to run in a terminal outside it, and then you run `aiwp network` again.
-- **Publication:** `up`, `deploy`, `rollback`, `/run-tools` and the Sonar `up` run the check first. While it fails, nothing is published and a box (C) offers `1. Fix` or `2.`: for `up` and `deploy`, run the project without Docker in a playground (`aiwp-cmds.sh playground <work>/<clone>`, the app directly on this machine, on a free port of `127.0.0.1`, in `.work/playgrounds/`, with runtimes checked against their checksums and signatures, which needs `gpg`; it loses Docker's isolation, and `close` deletes it); for the others, do not publish now. A publication that leaves a colliding network is taken down at once.
+- **Publication:** `up`, `deploy`, `rollback`, `/run-tools`, `/my-docker` and the Sonar `up` run the check first. While it fails, nothing is published and a box (C) offers `1. Fix` or `2.`: for `up` and `deploy`, run the project without Docker in a playground (`aiwp-cmds.sh playground <work>/<clone>`, the app directly on this machine, on a free port of `127.0.0.1`, in `.work/playgrounds/`, with runtimes checked against their checksums and signatures, which needs `gpg`; it loses Docker's isolation, and `close` deletes it); for the others, do not publish now. A publication that leaves a colliding network is taken down at once.
 
 Two hard rules protect the machine: Claude publishes nothing to Docker and creates no Docker network while the check reports a conflict, and it never changes the machine's network (interfaces, routes, firewall, DNS, the network service, Docker's network configuration files outside the fix). Starting, stopping or restarting Docker itself (its service, Colima, `dockerd`) is not such a change, and `docker rm` keeps its own rules. Any other change of that kind is yours, in a terminal.
 
@@ -281,6 +282,15 @@ Two hard rules protect the machine: Claude publishes nothing to Docker and creat
 - A tool's configuration lives in `custom/`: `custom/env/<tool>.env` (`/local-env tools/<tool>`) and `custom/config/<tool>/`. Without it the tool is listed as "configuration missing" and does not start; a busy port is shown the same way.
 - Each start tags the images it replaces as `<name>:rollback-latest`.
 - A tool installed before the group, still running in its own compose project, moves into the group at its first start. A named volume (Azurite's) is copied to the group's name first; the old one stays until you confirm its deletion. When a project's stack still uses one of the tool's networks, `/run-tools` says which, changes nothing, and you stop that stack first.
+
+## General containers
+
+Your general containers, services shared by several projects and third-party images (Postgres, Redis, Kafka...), live in `custom/my-docker/<stack>/`, one folder per stack, by the rules of `custom/my-docker/README.md`. `/my-docker` shows checkboxes with the stacks, each with its URL and state, and starts the ones you tick; `/my-docker --down` stops them.
+
+- Each stack is its own compose project, `my-docker-<stack>`, so it starts and stops on its own and the container console shows one group per stack. Its filled `.env` lives in the stack folder (`/local-env custom/my-docker/<stack>`).
+- A stack whose bind mount is written as an absolute path, or resolves outside its folder, is refused with the reason; so is one with a busy port or a missing file or variable. The other stacks ticked still start.
+- Each start tags the images it replaces as `<name>:rollback-latest`; `--down` only stops: containers, volumes and images stay.
+- No stack yet: ask Claude to write one by the rules of the folder's README; there is no command that generates it.
 
 ## Several sessions at once
 

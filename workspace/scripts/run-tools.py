@@ -8,22 +8,24 @@ workspace core: builds go to the outputs each tool's git ignores. Starting a con
 the network check of docker-network.py (next to this file) runs first, and while it fails nothing starts (exit 3).
 """
 
+import importlib.util
 import json
 import os
 import re
-import shutil
-import socket
-import subprocess
 import sys
 import time
 
+# The logic /my-docker shares, in docker_stacks.py next to this file: reading a compose file and its x-run-tools block,
+# the missing configuration and busy port checks, the network guard, the rollback tags and the stop.
+_SPEC = importlib.util.spec_from_file_location(
+    'docker_stacks', os.path.join(os.path.dirname(os.path.realpath(__file__)), 'docker_stacks.py')
+)
+DS = importlib.util.module_from_spec(_SPEC)
+_SPEC.loader.exec_module(DS)
+Refused, run, run_live, first_line, say = DS.Refused, DS.run, DS.run_live, DS.first_line, DS.say
+
 GROUP_FILE = 'tools/compose.yaml'
-PROJECT_LABEL = 'com.docker.compose.project'
-SERVICE_LABEL = 'com.docker.compose.service'
-VOLUME_LABEL = 'com.docker.compose.volume'
-WAIT_SECONDS = 300
 MACHINE_WAIT_SECONDS = 15
-KEEP_ROLLBACK_TAGS = 3
 DOCKER_CE_UNIT = 'container-console-docker-ce.service'
 COLIMA_LABEL = 'io.github.expertos-tech.claude-cli-agents-workspace.container-console-colima'
 MACHINE_TOOLS = [
@@ -44,50 +46,9 @@ MACHINE_TOOLS = [
         'os': 'Darwin',
     },
 ]
-CUSTOM_DIR_VAR = 'AIWP_CUSTOM_DIR'
 OVERRIDE_FILE = 'tmp/run-tools/custom-dir.compose.yaml'
-NETWORK_CHECK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docker-network.py')
-BLOCKED = 3
 INCLUDE_LINE = re.compile(r"""^\s*-\s*(?:path:\s*)?["']?([a-z0-9][a-z0-9-]*)/compose\.ya?ml["']?\s*$""")
 NAME_LINE = re.compile(r"""^name:\s*["']?([a-z0-9][a-z0-9_-]*)["']?\s*$""")
-
-
-class Refused(Exception):
-    """A tool that cannot start or stop now, with the message for the person."""
-
-
-def run(args, root, check=False, timeout=None):
-    """Runs a command in the workspace root and returns (exit code, stdout, stderr); 127 when it is not on PATH."""
-    try:
-        done = subprocess.run(args, cwd=root, capture_output=True, text=True, timeout=timeout, check=False)
-    except FileNotFoundError:
-        return 127, '', f'{args[0]} not found'
-    except subprocess.TimeoutExpired:
-        return 124, '', f'{args[0]} timed out'
-    if check and done.returncode != 0:
-        raise Refused(f'{" ".join(args[:3])} failed: {first_line(done.stderr or done.stdout)}')
-    return done.returncode, done.stdout, done.stderr
-
-
-def run_live(args, root):
-    """Runs a command in the workspace root with its output on this terminal; returns its exit code."""
-    try:
-        return subprocess.run(args, cwd=root, check=False).returncode
-    except FileNotFoundError:
-        return 127
-
-
-def first_line(text):
-    """Returns the first non-empty line of a text, or an empty string."""
-    for line in (text or '').splitlines():
-        if line.strip():
-            return line.strip()
-    return ''
-
-
-def say(text):
-    """Prints a line of progress at once."""
-    print(text, flush=True)
 
 
 def group_layout(root):
@@ -111,41 +72,9 @@ def group_layout(root):
     return name, ids
 
 
-def read_env_file(path):
-    """Reads KEY=VALUE lines of an env file, without comments; never prints a value."""
-    values = {}
-    try:
-        with open(path, encoding='utf-8') as handle:
-            lines = handle.read().splitlines()
-    except OSError:
-        return values
-    for line in lines:
-        line = line.strip()
-        if not line or line.startswith('#') or '=' not in line:
-            continue
-        key, value = line.split('=', 1)
-        key = key.strip().removeprefix('export ').strip()
-        value = value.strip()
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in '"\'':
-            value = value[1:-1]
-        values[key] = value
-    return values
-
-
-def custom_dir(root):
-    """Returns the folder the tools' configuration comes from: AIWP_CUSTOM_DIR (the custom/ of another workspace, for
-    the maintenance of the product, which has none) when set, else custom/ of the root."""
-    value = os.environ.get(CUSTOM_DIR_VAR, '')
-    if not value:
-        return os.path.join(root, 'custom')
-    if not os.path.isdir(value):
-        raise Refused(f'{CUSTOM_DIR_VAR} is not a folder: {value}')
-    return os.path.realpath(value)
-
-
 def shown_custom(root, *parts):
     """Returns a path of the configuration as the person reads it: custom/... of the root, else absolute."""
-    path = os.path.join(custom_dir(root), *parts)
+    path = os.path.join(DS.custom_dir(root), *parts)
     return os.path.relpath(path, root) if path.startswith(root + os.sep) else path
 
 
@@ -154,7 +83,7 @@ def moved_source(root, source):
     own = os.path.join(root, 'custom')
     source = os.path.normpath(source)
     if source == own or source.startswith(own + os.sep):
-        return os.path.normpath(os.path.join(custom_dir(root), os.path.relpath(source, own)))
+        return os.path.normpath(os.path.join(DS.custom_dir(root), os.path.relpath(source, own)))
     return source
 
 
@@ -162,72 +91,10 @@ def env_args(root, ids):
     """Returns the --env-file arguments of every included tool that has an env file in the configuration folder."""
     args = []
     for tool_id in ids:
-        path = os.path.join(custom_dir(root), 'env', f'{tool_id}.env')
+        path = os.path.join(DS.custom_dir(root), 'env', f'{tool_id}.env')
         if os.path.isfile(path):
             args += ['--env-file', path]
     return args
-
-
-def unquote(value):
-    """Returns the text of a scalar of the YAML that docker compose config prints."""
-    value = value.strip()
-    if value.startswith('"'):
-        try:
-            return json.loads(value)
-        except ValueError:
-            return value.strip('"')
-    if value.startswith("'") and value.endswith("'") and len(value) >= 2:
-        return value[1:-1].replace("''", "'")
-    return value
-
-
-def extensions(yaml_text):
-    """Returns {service: x-run-tools block} from the normalized YAML of docker compose config.
-
-    Its JSON output drops the extensions of a service, so the block is read from the YAML, whose layout is fixed:
-    services at two spaces, their keys at four, the keys of the block at six and list items at eight.
-    """
-    blocks, service, block, key, in_services = {}, None, None, None, False
-    for line in yaml_text.splitlines():
-        if not line.strip():
-            continue
-        indent = len(line) - len(line.lstrip(' '))
-        if indent == 0:
-            in_services = line.rstrip() == 'services:'
-            service = block = None
-            continue
-        if not in_services:
-            continue
-        if indent == 2:
-            service, block = line.strip().rstrip(':'), None
-        elif indent == 4:
-            block = {} if line.strip() == 'x-run-tools:' else None
-            if block is not None:
-                blocks[service] = block
-        elif block is not None and indent == 6:
-            name, _, value = line.strip().partition(':')
-            key = name.strip()
-            block[key] = unquote(value) if value.strip() else []
-        elif block is not None and indent >= 8 and line.strip().startswith('- ') and isinstance(block.get(key), list):
-            block[key].append(unquote(line.strip()[2:]))
-    return blocks
-
-
-def grace_seconds(value):
-    """Converts a compose duration such as 45s or 1m30s to whole seconds; 10 when it has none."""
-    if not value:
-        return 10
-    total = 0.0
-    for amount, unit in re.findall(r'([0-9.]+)(ms|h|m|s)', str(value)):
-        total += float(amount) * {'h': 3600, 'm': 60, 's': 1, 'ms': 0.001}[unit]
-    return max(1, int(total))
-
-
-def image_name(ref):
-    """Returns the repository part of an image reference: no digest and no tag (a registry port is kept)."""
-    ref = ref.split('@', 1)[0]
-    slash, colon = ref.rfind('/'), ref.rfind(':')
-    return ref[:colon] if colon > slash else ref
 
 
 def compose_tool(root, group, ids, tool_id):
@@ -247,50 +114,14 @@ def compose_tool(root, group, ids, tool_id):
         'missing': [],
     }
     base = ['docker', 'compose', *env_args(root, ids), '-f', rel, 'config']
-    code, out, err = run([*base, '--format', 'json'], root)
-    if code != 0:
-        tool['missing'].append(f'compose error: {first_line(err or out)}')
+    config, blocks, error = DS.load_compose(root, base)
+    if config is None:
+        tool['missing'].append(f'compose error: {error}')
         return tool
-    config = json.loads(out)
-    code, yaml_text, err = run(base, root)
-    blocks = extensions(yaml_text) if code == 0 else {}
-    main = next((name for name in config.get('services', {}) if name in blocks), None)
-    if main:
-        info = blocks[main]
-        for key in ('title', 'description', 'url'):
-            if isinstance(info.get(key), str) and info[key]:
-                tool[key] = info[key]
-        tool['requires'] = [item for item in info.get('requires') or [] if isinstance(item, str)]
+    DS.describe(tool, config, blocks)
     tool['old_project'] = config.get('name', '')
     for name, service in config.get('services', {}).items():
-        ports = []
-        for port in service.get('ports') or []:
-            if port.get('published'):
-                ports.append({'host_ip': port.get('host_ip') or '', 'port': int(str(port['published']).split('-')[0])})
-        needed, named, moved = [], [], []
-        for mount in service.get('volumes') or []:
-            source = mount.get('source', '')
-            if mount.get('type') == 'bind' and source and moved_source(root, source) != os.path.normpath(source):
-                source = moved_source(root, source)
-                moved.append(
-                    {'source': source, 'target': mount.get('target', ''), 'read_only': bool(mount.get('read_only'))}
-                )
-            if mount.get('type') == 'bind' and not (mount.get('bind') or {}).get('create_host_path'):
-                needed.append(source)
-            elif mount.get('type') == 'volume' and mount.get('source'):
-                named.append(mount['source'])
-        tool['services'].append(
-            {
-                'name': name,
-                'image': service.get('image') or f'{group}-{name}',
-                'build': 'build' in service,
-                'ports': ports,
-                'needed_files': needed,
-                'named_volumes': named,
-                'moved_binds': moved,
-                'grace': grace_seconds(service.get('stop_grace_period')),
-            }
-        )
+        tool['services'].append(DS.service_model(name, service, group, lambda source: moved_source(root, source)))
     old = tool['old_project']
     for key, network in (config.get('networks') or {}).items():
         if network.get('external'):
@@ -309,66 +140,17 @@ def compose_tool(root, group, ids, tool_id):
 
 def check_configuration(root, ids, tool):
     """Adds to the tool's missing list each file and required variable its configuration lacks."""
-    for service in tool['services']:
-        for source in service['needed_files']:
-            if source and not os.path.exists(source):
-                shown = os.path.relpath(source, root) if source.startswith(root + os.sep) else source
-                tool['missing'].append(f'configuration missing: {shown} (README of tools/{tool["id"]})')
+    tool['missing'] += DS.missing_files(root, tool['services'], f'README of tools/{tool["id"]}')
     if tool['requires']:
         values = {}
         for tool_id in ids:
-            values.update(read_env_file(os.path.join(custom_dir(root), 'env', f'{tool_id}.env')))
+            values.update(DS.read_env_file(os.path.join(DS.custom_dir(root), 'env', f'{tool_id}.env')))
         values.update(os.environ)
-        env_rel = shown_custom(root, 'env', f'{tool["id"]}.env')
-        for name in tool['requires']:
-            if not values.get(name):
-                hint = (
-                    ''
-                    if os.path.isfile(os.path.join(custom_dir(root), 'env', f'{tool["id"]}.env'))
-                    else f'; create it with /local-env tools/{tool["id"]}'
-                )
-                tool['missing'].append(f'configuration missing: {name} in {env_rel}{hint}')
-
-
-def containers(root):
-    """Returns the inspect data of every container that carries a compose project label."""
-    code, out, _ = run(['docker', 'ps', '-aq', '--filter', f'label={PROJECT_LABEL}'], root)
-    ids = out.split() if code == 0 else []
-    if not ids:
-        return []
-    code, out, _ = run(['docker', 'inspect', *ids], root)
-    if code != 0:
-        return []
-    found = []
-    for item in json.loads(out):
-        labels = (item.get('Config') or {}).get('Labels') or {}
-        ports = set()
-        for bindings in ((item.get('NetworkSettings') or {}).get('Ports') or {}).values():
-            for binding in bindings or []:
-                if str(binding.get('HostPort', '')).isdigit():
-                    ports.add(int(binding['HostPort']))
-        found.append(
-            {
-                'id': item.get('Id', ''),
-                'name': (item.get('Name') or '').lstrip('/'),
-                'project': labels.get(PROJECT_LABEL, ''),
-                'service': labels.get(SERVICE_LABEL, ''),
-                'running': bool((item.get('State') or {}).get('Running')),
-                'image_id': item.get('Image', ''),
-                'ports': ports,
-            }
+        env_file = os.path.join(DS.custom_dir(root), 'env', f'{tool["id"]}.env')
+        hint = '' if os.path.isfile(env_file) else f'; create it with /local-env tools/{tool["id"]}'
+        tool['missing'] += DS.missing_variables(
+            tool['requires'], values, shown_custom(root, 'env', f'{tool["id"]}.env'), hint
         )
-    return found
-
-
-def port_open(port, host=''):
-    """Tells whether something accepts connections on a local port."""
-    target = host if host not in ('', '0.0.0.0', '::') else '127.0.0.1'
-    try:
-        with socket.create_connection((target, port), timeout=0.5):
-            return True
-    except OSError:
-        return False
 
 
 def add_runtime(tool, group, running):
@@ -386,16 +168,7 @@ def add_runtime(tool, group, running):
     else:
         tool['project'] = group
     owned = {port for item in mine if item['running'] for port in item['ports']}
-    for service in tool['services']:
-        for port in service['ports']:
-            number = port['port']
-            if number in owned:
-                continue
-            other = next((item for item in running if item['running'] and number in item['ports']), None)
-            if other:
-                tool['missing'].append(f'port {number} busy: container {other["name"]}')
-            elif port_open(number, port['host_ip']):
-                tool['missing'].append(f'port {number} busy: another process')
+    tool['missing'] += DS.busy_ports(tool['services'], owned, running)
 
 
 def uname(root):
@@ -416,11 +189,6 @@ def docker_ce(root):
     return code == 0
 
 
-def has_command(name):
-    """Tells whether a command is on PATH."""
-    return shutil.which(name) is not None
-
-
 def machine_tools(root):
     """Returns the console of this machine: docker-ce on Linux and WSL with Docker Engine, Colima on macOS."""
     system = uname(root)
@@ -430,7 +198,7 @@ def machine_tools(root):
             continue
         if spec['id'] == 'container-console-docker-ce' and not docker_ce(root):
             continue
-        if spec['id'] == 'container-console-colima' and not has_command('colima'):
+        if spec['id'] == 'container-console-colima' and not DS.has_command('colima'):
             continue
         tool = {key: spec[key] for key in ('id', 'title', 'description', 'url', 'port')}
         tool.update({'kind': 'machine', 'missing': [], 'project': ''})
@@ -440,7 +208,7 @@ def machine_tools(root):
             tool['state'] = 'stopped'
         else:
             tool['state'] = 'not installed'
-            needs = [name for name in ('make', 'go', 'npm') if not has_command(name)]
+            needs = [name for name in ('make', 'go', 'npm') if not DS.has_command(name)]
             if needs:
                 tool['missing'].append(f'to install it: {", ".join(needs)} on PATH (README of tools/{spec["id"]})')
         shown.append(tool)
@@ -469,8 +237,8 @@ def model(root):
     """Returns (group, include ids, tools of this machine) with their state and what is missing."""
     group, ids = group_layout(root)
     tools = []
-    docker_ok = has_command('docker')
-    running = containers(root) if docker_ok else []
+    docker_ok = DS.has_command('docker')
+    running = DS.containers(root) if docker_ok else []
     for tool_id in ids:
         if not docker_ok:
             tools.append(
@@ -567,37 +335,6 @@ def pick(tools, ids):
     return [by_id[tool_id] for tool_id in dict.fromkeys(ids)]
 
 
-def tag_rollback(root, tool, group, stamp):
-    """Tags the current image of each service of a tool as <name>:rollback-latest and rollback-<stamp>."""
-    for service in tool['services']:
-        name = image_name(service['image'])
-        image_id = next(
-            (c['image_id'] for c in tool['containers'] if c['service'] == service['name'] and c['project'] == group),
-            '',
-        ) or next((c['image_id'] for c in tool['containers'] if c['service'] == service['name']), '')
-        if not image_id:
-            code, out, _ = run(['docker', 'image', 'inspect', '--format', '{{.Id}}', service['image']], root)
-            image_id = out.strip() if code == 0 else ''
-        if not image_id:
-            say(f'first build of {service["image"]}: no checkpoint yet')
-            continue
-        run(['docker', 'tag', image_id, f'{name}:rollback-latest'], root, check=True)
-        run(['docker', 'tag', image_id, f'{name}:rollback-{stamp}'], root, check=True)
-        say(f'rollback: {name}:rollback-latest ({image_id[:19]})')
-        prune_rollback(root, name)
-
-
-def prune_rollback(root, name):
-    """Keeps the newest rollback-<stamp> tags of an image name; removes only the tag, never an image in use."""
-    code, out, _ = run(['docker', 'image', 'ls', '--format', '{{.Tag}}', name], root)
-    if code != 0:
-        return
-    stamped = sorted((t for t in out.split() if re.fullmatch(r'rollback-[0-9]{8}-[0-9]{6}', t)), reverse=True)
-    for tag in stamped[KEEP_ROLLBACK_TAGS:]:
-        code, _, _ = run(['docker', 'image', 'rm', f'{name}:{tag}'], root)
-        say(f'untagged: {name}:{tag}' if code == 0 else f'attention: kept {name}:{tag} (in use)')
-
-
 def network_users(root, network):
     """Returns (exists, compose project label, {container id: name}) of a Docker network."""
     code, out, _ = run(['docker', 'network', 'inspect', network], root)
@@ -606,7 +343,7 @@ def network_users(root, network):
     data = json.loads(out)
     item = data[0] if isinstance(data, list) and data else {}
     users = {cid: (info or {}).get('Name', cid[:12]) for cid, info in (item.get('Containers') or {}).items()}
-    return True, (item.get('Labels') or {}).get(PROJECT_LABEL, ''), users
+    return True, (item.get('Labels') or {}).get(DS.PROJECT_LABEL, ''), users
 
 
 def check_move(root, tool, group):
@@ -682,9 +419,9 @@ def move_tool(root, tool, group):
                     'volume',
                     'create',
                     '--label',
-                    f'{PROJECT_LABEL}={group}',
+                    f'{DS.PROJECT_LABEL}={group}',
                     '--label',
-                    f'{VOLUME_LABEL}={volume["key"]}',
+                    f'{DS.VOLUME_LABEL}={volume["key"]}',
                     volume['new'],
                 ],
                 root,
@@ -792,21 +529,9 @@ def custom_override(root, tools):
     path = os.path.join(root, OVERRIDE_FILE)
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, 'w', encoding='utf-8') as handle:
-        handle.write(f'# Written by run-tools.py: the configuration binds read from {CUSTOM_DIR_VAR}.\nservices:\n')
+        handle.write(f'# Written by run-tools.py: the configuration binds read from {DS.CUSTOM_DIR_VAR}.\nservices:\n')
         handle.write('\n'.join(lines) + '\n')
     return ['-f', OVERRIDE_FILE]
-
-
-def network_guard(root):
-    """Runs the Docker network check of a publication (docker-network.py guard --point tools); returns (its exit code,
-    what it printed): 0 go on, 3 blocked with box C, anything else the check could not run."""
-    env = {**os.environ, 'CLAUDE_PROJECT_DIR': root}
-    args = [sys.executable, '-I', NETWORK_CHECK, 'guard', '--point', 'tools']
-    try:
-        done = subprocess.run(args, cwd=root, env=env, capture_output=True, text=True, check=False)
-    except OSError as error:
-        return 127, str(error)
-    return done.returncode, (done.stdout + done.stderr).rstrip()
 
 
 def cmd_up(root, ids):
@@ -816,12 +541,12 @@ def cmd_up(root, ids):
     group, include, tools = model(root)
     chosen = pick(tools, ids)
     if any(tool['kind'] == 'compose' for tool in chosen):
-        code, text = network_guard(root)
+        code, text = DS.network_guard(root, 'tools')
         if text:
             say(text)
-        if code == BLOCKED:
+        if code == DS.BLOCKED:
             say('blocked: no tool started (the Docker network check fails)')
-            return BLOCKED
+            return DS.BLOCKED
         if code != 0:
             say(f'error: the Docker network check could not run (exit {code}): no tool started')
             return 1
@@ -846,7 +571,7 @@ def cmd_up(root, ids):
         ready = []
         for tool in compose:
             try:
-                tag_rollback(root, tool, group, stamp)
+                DS.tag_rollback(root, tool, group, stamp)
                 kept += move_tool(root, tool, group)
                 ready.append(tool)
             except Refused as error:
@@ -866,7 +591,7 @@ def cmd_up(root, ids):
                 '--build',
                 '--wait',
                 '--wait-timeout',
-                str(WAIT_SECONDS),
+                str(DS.WAIT_SECONDS),
                 *services,
             ]
             say(f'starting: {", ".join(tool["id"] for tool in ready)} in {group}')
@@ -916,8 +641,7 @@ def cmd_down(root, ids):
         services += [s['name'] for s in tool.get('services', [])]
         say(f'stopping: {tool["id"]}')
     if services:
-        args = ['docker', 'compose', *env_args(root, include), '-f', GROUP_FILE, 'stop', *services]
-        if run_live(args, root) != 0:
+        if DS.compose_stop(root, ['docker', 'compose', *env_args(root, include), '-f', GROUP_FILE], services) != 0:
             failed = True
     return 1 if failed else 0
 

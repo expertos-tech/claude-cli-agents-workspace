@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Lists, starts and stops the general containers of custom/my-docker/: the work behind /my-docker. The logic is in
+# my-docker.py and docker_stacks.py (shared with run-tools.py), next to this file; this script validates the command
+# line and runs it from the workspace root.
+set -euo pipefail
+
+# Prints the command reference.
+usage() {
+  cat <<'USAGE'
+Usage: bash scripts/my-docker.sh list [--json] | status | up <stack>... | down <stack>... | --help
+
+A stack is a folder of custom/my-docker/ holding a compose.yaml (custom/my-docker/README.md states its rules). Each
+stack runs as its own compose project, my-docker-<stack>, with the .env of its folder passed with --env-file when it
+exists; title, description and URL come from the x-run-tools block of its main service, else the folder name.
+AIWP_CUSTOM_DIR names another custom/ folder to read the stacks from instead (as in run-tools.sh).
+
+  list [--json]  The stacks: id, title, description, URL, compose project, state (up, stopped), ports, and what keeps
+                 each from starting (a bind mount against the rules, configuration missing, a busy port). JSON also
+                 names the folder of the stacks. Without --json, the same as status.
+  status         The same list as a Markdown table.
+  up <stack>...  Starts the stacks named. A publication to Docker: the network check runs first (scripts/
+                 docker-network.py guard --point tools); while a Docker network or address pool collides with a network
+                 of this machine, no stack starts, box C is printed and the exit code is 3. Then each stack is checked:
+                 a bind mount written as an absolute path, or whose source resolves outside the stack's folder (.., ~,
+                 ${VAR}, a link), a missing file or variable, or a host port another container or process holds
+                 refuses that stack with the reason, and the others still start. Before the build, the current image
+                 of each service gets the tags <name>:rollback-latest and <name>:rollback-<yyyymmdd-hhmmss> (the
+                 newest 3 kept). Then docker compose -p my-docker-<stack> up -d --build --wait for each. Ends with the
+                 table of the stacks named.
+  down <stack>.. Stops the stacks named (docker compose -p my-docker-<stack> stop). Never removes a container, a volume
+                 or an image.
+
+Exit: 0 done; 1 a stack refused or failed (the others still ran); 2 usage error or a stack custom/my-docker/ does not
+hold; 3 up blocked by the Docker network check (box C printed, nothing started).
+
+Examples:
+  bash scripts/my-docker.sh list --json
+  bash scripts/my-docker.sh up postgres redis
+  bash scripts/my-docker.sh down redis
+USAGE
+}
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+root="$(cd "$here/.." && pwd -P)"
+
+[ $# -ge 1 ] || {
+  usage >&2
+  exit 2
+}
+case "$1" in
+  -h | --help)
+    usage
+    exit 0
+    ;;
+  list)
+    [ $# -eq 1 ] || { [ $# -eq 2 ] && [ "$2" = --json ]; } || {
+      echo "error: usage: list [--json]" >&2
+      exit 2
+    }
+    ;;
+  status)
+    [ $# -eq 1 ] || {
+      echo "error: status takes no argument" >&2
+      exit 2
+    }
+    ;;
+  up | down)
+    [ $# -ge 2 ] || {
+      echo "error: usage: $1 <stack>... (the ids of list --json)" >&2
+      exit 2
+    }
+    for id in "${@:2}"; do
+      [[ "$id" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]] || {
+        echo "error: not a stack id: $id" >&2
+        exit 2
+      }
+    done
+    ;;
+  *)
+    echo "error: unknown command: $1 (see --help)" >&2
+    exit 2
+    ;;
+esac
+command -v python3 >/dev/null 2>&1 || {
+  echo "error: python3 not found" >&2
+  exit 1
+}
+exec python3 -I -B "$here/my-docker.py" "$root" "$@"
