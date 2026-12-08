@@ -37,7 +37,9 @@ is unique per kind across the three collections.
 
 Transitions (anything else is refused, naming the allowed ones):
   request  (new) -> to-do; to-do -> doing | dev | dropped; doing -> to-do | dev; dev -> qa; qa -> main;
-           main -> archived
+           main -> archived; and dev -> main for a request of custom/ alone: one whose repos are all of the kind
+           custom of the git flow (scripts/git-flow.json "kinds": custom, custom/pocs/<x>, custom/tools/<x>), which
+           has no qa (none of them when git-flow.json is not beside this script)
   plan     (new) -> planning; planning -> promoted | dropped; promoted -> archived
 
 Commands:
@@ -51,7 +53,8 @@ Commands:
         A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
         yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
         "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
-        repositories that do not hold it yet (reached). --json adds "repos": [{name, sha, tag, state}].
+        repositories that do not hold it yet (reached; a request of custom/ alone in dev: main). --json adds
+        "repos": [{name, sha, tag, state}].
   find <word>... [--archive]
         The items whose name, summary and keywords hold every word (case aside), in the line format of list. No hit:
         says so in one line, then searches the content of the indexed files and prints each item whose file holds
@@ -105,7 +108,9 @@ Commands:
         and date of the commit that first held the entry in an index of the data root (read only); outside a git
         work tree it says so.
   reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
-        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main), sorted by
+        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main; and for
+        main, dev for a request of custom/ alone, whose repositories have no qa: it goes from dev straight to main,
+        and reached qa says "request:<name>  stays: no qa, its repositories of custom/ go to main"), sorted by
         name, whether its code is in the branch: "request:<name>  reached <branch>" when the sha of every entry of
         its repos is an ancestor of <branch> of that repository (origin/<branch> or the local one; --at: of the
         revision given for that repository instead, the candidate a production takes), else "request:<name>  stays:
@@ -113,10 +118,12 @@ Commands:
         recorded"). A repository of repos is the one holding the data root when its name is --self-repo's, else
         projects/<name> under the workspace (default: the folder above the data root), else <name> itself (custom,
         custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa is outside the git flow and neither holds a
-        request back nor moves it, so a request needs at least one repository of the flow. /promote qa and /promote main
-        move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository, here and in
-        show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits
-        after it): never stored in the index.
+        request back nor moves it, so a request needs at least one repository of the flow (for a request of custom/
+        alone: developer and main, its flow having no qa; a repository of custom/ in a request with a project is
+        outside, as before: the projects move it). /promote qa and /promote main (of projects, and of a target of
+        custom/) move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository,
+        here and in show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one
+        fewest commits after it): never stored in the index.
   status [--doing | --open | --done | --archive <days>] [--json] [--works <json>]
         Read only: one view of /new-request --status, whole, in fixed-width lines with labels in English, each datum
         with its source in brackets, sorted stably, so the same index and the same open works print the same bytes
@@ -163,7 +170,8 @@ Commands:
         it changes is an index.json of the data root or a file of a named item; every other entry of every index,
         and each index's fields besides items, is equal. Each named item:
           a move (its status changed): only status, path, since and history differ, the status change an allowed
-          transition (to --to when given), each path the folder of its status, since a date, history the parent's
+          transition (to --to when given; dev -> main only for a request of custom/ alone, Transitions), each path
+          the folder of its status, since a date, history the parent's
           plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
           file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
           same blob);
@@ -325,6 +333,14 @@ DEFAULT_DAYS = 7
 EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3, 'xhigh': 4, 'max': 5}
 # The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).
 PROMOTION = {'qa': 'dev', 'main': 'qa'}
+# A request of custom/ alone (direct_request) has no qa: its transitions beyond TRANSITIONS, and its promotion.
+DIRECT_TRANSITIONS = {'dev': ('main',)}
+DIRECT_PROMOTION = {'main': 'dev'}
+# The kind of repository of the git flow promoted from developer straight to main (scripts/git-flow.json "kinds"),
+# and that table, beside this script.
+DIRECT_KIND = 'custom'
+FLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'git-flow.json')
+FLOW_KIND_PATTERNS = {}
 # The states of a repository that hold a request back from a promotion.
 HELD = ('missing', 'not found')
 # A version tag of any series: <prefix>X.Y.Z, or a candidate <prefix>X.Y.Z-rc.N.
@@ -685,6 +701,54 @@ def reference_failures(listed, names):
     return fails
 
 
+def flow_kind_pattern(path=FLOW_FILE):
+    """The pattern of the names of the repositories of the kind custom of the git flow, read once from git-flow.json;
+    None when the table is not there or has no such kind (then no request is of custom/ alone)."""
+    if path not in FLOW_KIND_PATTERNS:
+        try:
+            with open(path, encoding='utf-8') as handle:
+                spec = json.load(handle)['kinds'][DIRECT_KIND]
+            FLOW_KIND_PATTERNS[path] = re.compile(spec['pattern'])
+        except (OSError, ValueError, KeyError, TypeError, re.error):
+            FLOW_KIND_PATTERNS[path] = None
+    return FLOW_KIND_PATTERNS[path]
+
+
+def direct_request(item):
+    """True for a request of custom/ alone: at least one entry in repos, each a repository of the kind custom of the
+    git flow (custom, custom/pocs/<x>, custom/tools/<x>), whose flow has no qa: it goes from dev straight to main."""
+    if not isinstance(item, dict) or item.get('kind') != 'request' or not isinstance(item.get('repos'), list):
+        return False
+    pattern = flow_kind_pattern()
+    names = [r.get('name') for r in item['repos'] if isinstance(r, dict)]
+    return pattern is not None and bool(names) and all(isinstance(n, str) and pattern.fullmatch(n) for n in names)
+
+
+def allowed_transitions(kind, item, source):
+    """The statuses an item may go to from source: TRANSITIONS', and dev -> main for a request of custom/ alone."""
+    allowed = TRANSITIONS.get(kind, {}).get(source, ())
+    if direct_request(item):
+        allowed = allowed + DIRECT_TRANSITIONS.get(source, ())
+    return allowed
+
+
+def promotion_source(item, target):
+    """The status a request moves from when its code reaches the branch target: PROMOTION's, and for a request of
+    custom/ alone dev for main (None for qa: it has none)."""
+    if direct_request(item):
+        return DIRECT_PROMOTION.get(target)
+    return PROMOTION.get(target)
+
+
+def promotion_branch(item):
+    """The branch a request in dev or qa waits for (qa, main), None in another status."""
+    status = item.get('status')
+    for target in ('qa', 'main'):
+        if promotion_source(item, target) == status:
+            return target
+    return None
+
+
 def transition_failures(listed):
     """The entries whose last status event is not an allowed transition to their status, as (id, detail)."""
     fails = []
@@ -696,7 +760,7 @@ def transition_failures(listed):
             continue
         last = events[-1]
         source, target = last.get('from'), last.get('to')
-        allowed = TRANSITIONS[item['kind']].get(source, ()) if isinstance(source, (str, type(None))) else ()
+        allowed = allowed_transitions(item['kind'], item, source) if isinstance(source, (str, type(None))) else ()
         if target not in allowed:
             fails.append(('transition', f'{label(item)}: {source or "null"} -> {target} is not an allowed transition'))
         elif target != item['status']:
@@ -1054,7 +1118,7 @@ def cmd_show(ctx, opts, args):
     item = hits[0][1]
     path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
     text = read_text(ctx.absolute(path)) if path else None
-    branch = {source: target for target, source in PROMOTION.items()}.get(item.get('status'))
+    branch = promotion_branch(item) if item.get('kind') == 'request' else None
     states = repo_states(ctx.parent, item, branch, own=ctx.own_repo()) if item.get('kind') == 'request' else []
     if '--json' in opts:
         print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
@@ -1456,9 +1520,10 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
     """Per entry of an item's repos: {name, sha, tag, state}. tag: the oldest version tag holding its sha (None: no
     tag yet). state, with a branch: in (the sha is an ancestor of that branch of its repository, origin/<branch> or
     the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
-    no developer or no qa: outside the git flow, never promoted) or not found (no such repository, or no such
-    commit in it); None with no branch. own: (name, folder) of the repository holding the data root (--self-repo)."""
-    states = []
+    no developer or no qa: outside the git flow, never promoted; for a request of custom/ alone, no developer or no
+    main, its flow having no qa) or not found (no such repository, or no such commit in it); None with no branch.
+    own: (name, folder) of the repository holding the data root (--self-repo)."""
+    states, other = [], 'main' if direct_request(item) else 'qa'
     for repo in item.get('repos') or []:
         if not isinstance(repo, dict):
             continue
@@ -1469,7 +1534,7 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
         if branch is not None:
             if not known:
                 state = 'not found'
-            elif not (branch_tips(path, 'developer') and branch_tips(path, 'qa')):
+            elif not (branch_tips(path, 'developer') and branch_tips(path, other)):
                 state = 'outside'
             else:
                 tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
@@ -1491,8 +1556,9 @@ def state_text(state, branch):
 
 
 def cmd_reached(ctx, opts, args):
-    """Prints, per request in the status before a promotion (dev for qa, qa for main), whether every repository of
-    its repos holds its sha in the branch of the promotion."""
+    """Prints, per request in the status before a promotion (dev for qa, qa for main; dev for main for a request of
+    custom/ alone, which reached qa names as having no qa), whether every repository of its repos holds its sha in the
+    branch of the promotion."""
     target = args[0]
     if target not in PROMOTION:
         raise Usage(f'reached qa or reached main, not {target!r}')
@@ -1507,9 +1573,15 @@ def cmd_reached(ctx, opts, args):
             raise Usage(f'--at needs <repo>=<revision>[,...], got {pair!r}')
         at[repo] = rev
     state = load_state(ctx)
-    rows = []
+    rows, direct = [], set()
     for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
-        if item.get('kind') != 'request' or item.get('status') != source:
+        if item.get('kind') != 'request':
+            continue
+        if item.get('status') == source and promotion_source(item, target) is None:
+            direct.add(item.get('name'))
+            rows.append({'name': item.get('name'), 'reached': False, 'repos': repo_states(workspace, item, own=own)})
+            continue
+        if item.get('status') != promotion_source(item, target):
             continue
         states = repo_states(workspace, item, target, at, own)
         rows.append({'name': item.get('name'), 'reached': reach_of(states), 'repos': states})
@@ -1521,6 +1593,8 @@ def cmd_reached(ctx, opts, args):
         held = [f'{s["name"]} ({state_text(s["state"], target)})' for s in row['repos'] if s['state'] in HELD]
         if row['reached']:
             print(f'{label_}  reached {target}')
+        elif row['name'] in direct:
+            print(f'{label_}  stays: no {target}, its repositories of custom/ go to main')
         elif not row['repos']:
             print(f'{label_}  stays: no repos recorded')
         elif held:
@@ -1712,11 +1786,10 @@ def view_done(ctx, requests):
     """--done: dev, qa and main, one block each, by name, with the tag of each repository of repos (read from git)
     and the repositories a request in dev or qa still waits for."""
     own, items = ctx.own_repo(), []
-    branches = {source: target for target, source in PROMOTION.items()}
     for status in ('dev', 'qa', 'main'):
         done = sorted((i for i in requests if i.get('status') == status), key=lambda i: str(i.get('name')))
         for pos, item in enumerate(done, 1):
-            branch = branches.get(status)
+            branch = promotion_branch(item)
             states = repo_states(ctx.parent, item, branch, own=own)
             row = status_item(ctx, item, status, pos, ['index list', 'git'])
             missing = [f'{s["name"]} ({state_text(s["state"], branch)})' for s in states if s['state'] in HELD]
@@ -2065,7 +2138,7 @@ def cmd_move(ctx, opts, args):
         commit(ctx, state, files, {}, [(source, target_path)])
         print(f'completed: {kind}:{name} file moved to {target_path}')
         return EXIT_OK
-    allowed = TRANSITIONS[kind].get(current, ())
+    allowed = allowed_transitions(kind, item, current)
     if target not in allowed:
         raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
     new = moved_entry(ctx, item, target)
@@ -2408,7 +2481,7 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         if change is not None and ('--edited' not in opts or change[0] != ITEM_MODE or change[1] != ITEM_MODE):
             fails.append(f'{who}: its file {old_path} changed (content or mode), not part of this operation')
         return fails, {old_path} if old_path else set()
-    allowed = TRANSITIONS.get(key[0], {}).get(source, ())
+    allowed = allowed_transitions(key[0], before, source)
     if target not in allowed:
         fails.append(f'{who}: {source} -> {target} is not an allowed transition')
     if '--to' in opts and target != opts['--to']:

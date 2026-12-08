@@ -3,10 +3,12 @@
 # POC custom/pocs/<name> or a tool custom/tools/<name> of its own): /promote main <target>, from the tip of developer
 # straight to main, with no qa, no candidate and no suite of a project. Sourced by scripts/aiwp-flow.sh, whose helpers
 # and state it uses ($root, SCRATCH, LOCKS, LOG_NAME, REPORT, die, flow_py, fetch_repo, cleanup, require_promote_order,
-# record_promoted, tree_with, push_refs; logged_sha of scripts/lib/flow-production.sh); the decisions come from
+# record_promoted, tree_with, push_refs, promote_requests; logged_sha of scripts/lib/flow-production.sh); the decisions
+# come from
 # scripts/flow-direct.py, the tags from scripts/lib/flow-tag.sh, the lock and log from scripts/lib/flow-lock.sh, the
 # closing check from scripts/lib/flow-close.sh. Its log is .work/merges/<repo>/promote-main.log, like a production's.
-# A promotion of custom/ makes the read-only copy of its main again (scripts/custom-repos.sh main-copy).
+# A promotion of custom/ makes the read-only copy of its main again (scripts/custom-repos.sh main-copy). After the
+# publication the requests of custom/ alone whose code reached main move dev -> main (promote_requests main).
 #
 # A version commit made and not pushed yet is logged ("version done tag=<tag> base=<developer> main=<main> sha=<it>")
 # and taken again by a run that resumes, so no version is made twice.
@@ -171,8 +173,11 @@ cmd_direct() {
     bash "$root/scripts/custom-repos.sh" _main-copy "$sha" ||
       echo "attention: the copy of main of custom/ the stacks start from still holds the old main: bash scripts/aiwp-cmds.sh custom-main --refresh"
   done
-  # 4. The closing check of each target: the commit on main and developer of the remote and of the repository, the
-  # tag on the remote on it, the checkout clean.
+  # 4. The requests of the index of custom/ whose code is now in main move to main (product-urgent-fixes BR-3): a request
+  # of custom/ alone from dev, its repositories having no qa (index.py reached main); one left in qa by a production
+  # too. Then the closing check of each target: the commit on main and developer of the remote and of the repository,
+  # the tag on the remote on it, the checkout clean.
+  promote_requests main
   for entry in ${built[@]+"${built[@]}"}; do
     IFS='|' read -r path tag sha <<<"$entry"
     src="$(repo_src "$path")"

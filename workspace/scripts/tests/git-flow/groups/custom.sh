@@ -192,6 +192,59 @@ test_custom_promote_main_a_poc_resumes_after_a_refused_push() {
   has "- feat: miss.txt"
 }
 
+# The index of the requests of custom/ (data root custom): each request "<name> <repo>=<sha>[,<repo>=<sha>...]" written
+# in to-do/, added, moved to dev and given its repos, as /merge leaves it; committed on developer of custom/ and pushed.
+custom_requests() { # request specs...
+  local spec name pairs repos pair
+  mkdir -p "$R/custom/requests/to-do"
+  for spec in "$@"; do
+    name="${spec%% *}"
+    pairs="${spec#* }"
+    repos=""
+    for pair in ${pairs//,/ }; do repos+="${repos:+,}{\"name\":\"${pair%%=*}\",\"sha\":\"${pair#*=}\"}"; done
+    printf '# %s\n\nRequested.\n' "$name" >"$R/custom/requests/to-do/$name.md"
+    pix add request "$name" "summary=the $name request" >/dev/null
+    pix move "$name" dev >/dev/null
+    pix set "$name" "repos=[$repos]" >/dev/null
+  done
+  git -C "$R/custom" add requests
+  git -C "$R/custom" commit -q -m "requests"
+  git -C "$R/custom" push -q origin developer
+}
+
+# product-urgent-fixes BR-3 (step3 defect): a request whose one repository is a POC of its own, merged (in dev), goes
+# from dev straight to main once /promote main <poc> brings its sha to main: one commit of custom/ "promote 1 requests
+# to main", pushed; a request with the POC and a project stays in dev (the path of the project, dev -> qa -> main);
+# the same promotion again moves nothing twice.
+test_custom_promote_main_a_poc_moves_its_requests_to_main() {
+  custom_fixture
+  local hit api
+  hit="$(custom_push custom/pocs/cache-test hit.txt "- Cache hits.")"
+  api="$(git -C "$R/projects/billing-api" rev-parse developer)"
+  custom_requests "hit custom/pocs/cache-test=$hit" "mixed custom/pocs/cache-test=$hit,billing-api=$api"
+  promote_order main
+  promote main custom/pocs/cache-test
+  rc_is 0
+  has "in production: custom/pocs/cache-test: main and developer at"
+  has "requests to main: committed in custom/"
+  has "  request:hit"
+  hasnt "  request:mixed"
+  has "closing check: passed"
+  eq "the POC's request in main" main "$(pstatus hit)"
+  eq "the mixed request stays in dev" dev "$(pstatus mixed)"
+  eq "one commit of the move" "chore(requests): promote 1 requests to main" "$(git -C "$R/custom" log -1 --format=%s)"
+  eq "the commit: the move of hit alone" "$(printf 'M\trequests/index.json\nR100\trequests/dev/hit.md\trequests/main/hit.md')" \
+    "$(git -C "$R/custom" show -M --format= --name-status HEAD | sort)"
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(csha custom developer)"
+  OUT="$(pix check)"
+  eq "check" OK "$OUT"
+  promote_order main
+  promote main custom/pocs/cache-test
+  rc_is 0
+  has "requests to main: none reached"
+  eq "the request moved once" 1 "$(promotes)"
+}
+
 # product-urgent-fixes BR-4: the refusals of /promote for the kind custom: a target with no developer (the adoption
 # first), a project and a target in one call, promote qa of a target, an option of a project; promote main --plan with
 # no target lists the targets after the projects.

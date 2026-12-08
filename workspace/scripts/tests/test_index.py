@@ -1519,6 +1519,30 @@ class Shape(Base):
         self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
         self.refused('r', expect='to-do -> main is not an allowed transition')
 
+    def test_dev_to_main_for_a_request_of_custom_alone(self):
+        """product-urgent-fixes BR-3 (step3 defect): a request whose repos are all of the kind custom of the git flow
+        (a POC, a tool) has no qa: move, shape --to main and check take it from dev straight to main; a request with a
+        project in its repos is refused that move, by move and by shape."""
+        self.ok('move', 'r', 'dev')
+        self.ok('move', 'o', 'dev')
+        poc = '{"name": "custom/pocs/cache-test", "sha": "3f9c2e1"}'
+        self.ok('set', 'r', f'repos=[{poc}, {{"name": "custom", "sha": "4a1b2c3"}}]')
+        self.ok('set', 'o', f'repos=[{poc}, {{"name": "billing-api", "sha": "5d2e7f0"}}]')
+        self.commit('merged r and o')
+        self.assertEqual(ix.promotion_branch(self.item('requests', 'r')), 'main')
+        self.assertEqual(ix.promotion_branch(self.item('requests', 'o')), 'qa')
+        self.assertIn('moved: request:r dev -> main', self.ok('move', 'r', 'main'))
+        self.commit('promote r')
+        code, out = self.shape('request:r', '--to', 'main')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ok('check'), 'OK\n')
+        code, out, _err = self.ix('move', 'o', 'main')
+        self.assertEqual(code, 1, out)
+        with mock.patch.object(ix, 'direct_request', return_value=True):
+            self.ok('move', 'o', 'main')
+        self.commit('promote o by hand')
+        self.refused('request:o', '--to', 'main', expect='request:o: dev -> main is not an allowed transition')
+
     def test_set_fields_and_no_status_change(self):
         """--set lets the fields named change, with the move or alone; a status field changed with no move: named."""
         self.ok('move', 'r', 'dev')
@@ -1669,6 +1693,37 @@ class Promotions(Base):
         self.assertTrue(ix.reach_of([{'state': 'outside'}, {'state': 'in'}]))
         for argv in (('reached', 'prod'), ('reached', 'qa', '--at', 'x'), ('reached', 'qa', '--workspace', '/no/such')):
             self.assertEqual(self.ix(*argv)[0], 2, argv)
+
+    def test_reached_main_from_dev_for_a_request_of_custom_alone(self):
+        """product-urgent-fixes BR-3 (step3 defect): a POC of its own (developer and main, no qa) holds a request of
+        custom/ alone in dev until its sha is in main, then reached main names it; reached qa names it as having no qa;
+        a request with the POC and a project waits for qa, the POC outside, as before."""
+        poc = self.base / 'custom' / 'pocs' / 'cache-test'
+        poc.mkdir(parents=True)
+
+        def run(*args):
+            """Runs git in the POC; returns its stdout."""
+            done = subprocess.run([self.git_bin, '-C', str(poc), *args], check=True, capture_output=True, text=True,
+                                  env=self.env)  # fmt: skip
+            return done.stdout.strip()
+
+        run('init', '-q', '-b', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'first')
+        run('switch', '-q', '-c', 'developer')
+        run('commit', '-q', '--allow-empty', '-m', 'feat: cache hit')
+        hit = run('rev-parse', 'HEAD')
+        self.put(entry('request', 'hit', 'dev', repos=[{'name': 'custom/pocs/cache-test', 'sha': hit}]),
+                 entry('request', 'mixed', 'dev', repos=[{'name': 'custom/pocs/cache-test', 'sha': hit},
+                                                         {'name': 'acme/api', 'sha': self.sha}]))  # fmt: skip
+        self.assertEqual(self.ok('reached', 'qa'), 'request:hit  stays: no qa, its repositories of custom/ go to main\n'
+                                                   'request:mixed  stays: acme/api (not in qa yet)\n')  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  stays: custom/pocs/cache-test (not in main yet)\n')
+        self.assertIn('missing: custom/pocs/cache-test (not in main yet): it stays in dev until every one is in main\n',
+                      self.ok('show', 'hit'))  # fmt: skip
+        run('update-ref', 'refs/heads/main', hit)
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  reached main\n')
+        self.git('update-ref', 'refs/heads/qa', self.sha)
+        self.assertIn('request:mixed  reached qa\n', self.ok('reached', 'qa'))
 
 
 class MiniGit:

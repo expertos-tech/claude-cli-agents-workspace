@@ -150,9 +150,13 @@ promote main [--plan] <target>... [--major <target>]...
          developer and tag follow. No remote: the local refs only. For custom/, the read-only copy of its main the
          container stacks start from, .work/custom-main/, is then made again from that commit
          (scripts/custom-repos.sh main-copy); a failure there is an attention: line, the promotion stands.
-      4. The closing check of each target (main, developer and the tag on the remote and in the repository, the
-         checkout clean); then "promotion done" and per target its tag and commit. No request moves: those of the
-         index of custom/ follow the projects of their repos.
+      4. The requests of the index of custom/ in dev whose repos are all repositories of custom/ (none of
+         projects/: they have no qa) and whose sha is now in main of each move to main (custom/requests/main/), in one
+         commit "chore(requests): promote <n> requests to main" made, checked (index.py shape, dev -> main only for
+         such a request), pushed and resumed as in step 4 of promote qa; a request with a project in its repos keeps
+         the path of the projects (dev -> qa -> main), and one in qa whose code reached main moves with them. Then the
+         closing check of each target (main, developer and the tag on the remote and in the repository, the checkout
+         clean); then "promotion done" and per target its tag and commit.
       A project of projects/ and a target of custom/ in one call: refused (exit 2), each kind by its own call and
       /promote main. --rc, --test, --untested and --lock are a project's: refused for a target. promote qa with a
       target: refused, it has no qa. Every step reads the state first and goes on from where one stopped: a version
@@ -317,8 +321,9 @@ publish_repo() {
 }
 
 # Moves to <qa|main> the requests of the index of custom/ whose code the promotion brought there (index-json part 3,
-# BR-3): every request in dev (qa: in qa, for main) whose sha, in every repository of the git flow of its repos, is in
-# that branch of its repository, in one commit of custom/ "chore(requests): promote <n> requests to <qa|main>" made
+# BR-3): every request in dev (qa: in qa, for main; main: also in dev, a request of custom/ alone, whose repositories
+# have no qa, product-urgent-fixes BR-3) whose sha, in every repository of the git flow of its repos, is in that branch
+# of its repository, in one commit of custom/ "chore(requests): promote <n> requests to <qa|main>" made
 # from HEAD of custom/ by compare and swap, never from its working tree (index_promote_commit,
 # scripts/lib/index-driver.sh; checked by index.py shape), then pushed (index_push). Right after the publication: a
 # promotion that stopped before it moves nothing, and one that stopped after it moves them when it runs again (its
@@ -338,7 +343,7 @@ promote_requests() {
   case "$rc" in
     0) ;;
     3)
-      echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo qa; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
+      echo "requests to $to: none reached (each one in $(if [ "$to" = qa ]; then echo dev; else echo "qa, or in dev for a request of custom/ alone,"; fi) waits for a repository: bash scripts/aiwp-cmds.sh index reached $to)"
       [ "$later" = later ] || index_push "$custom" "$root/scripts/index.py" "$custom" custom/ || true
       return 0
       ;;

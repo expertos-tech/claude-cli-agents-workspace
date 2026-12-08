@@ -191,7 +191,8 @@ index_restore() {
 # index_promote_commit <repo> <index.py> <data root> <qa|main> <workspace> <trailer> [<repo>=<revision>[,...]]
 # The commit of a promotion on the index of a data root (index-json part 3, BR-3, BR-4): every request that
 # index.py reached <qa|main> names as reached (its sha in every repository of the git flow of its repos is in that
-# branch; the last argument: the revisions of reached --at) moves to <qa|main> in one commit, "chore(requests):
+# branch; the last argument: the revisions of reached --at) moves to <qa|main> from the status it is in (dev for qa,
+# qa for main, and dev for main for a request of custom/ alone, whose repositories have no qa) in one commit, "chore(requests):
 # promote <n> requests to <qa|main>", each request a line of its body and <trailer>, when not empty, its last line.
 # Made from HEAD's own state, never from the working tree: the collections HEAD holds are copied to a temporary
 # folder, reached and the moves run there, and the commit is built from those files on a temporary git index
@@ -202,7 +203,7 @@ index_restore() {
 # the commit, then "request:<name>" per request moved. Returns 0; 3 when no request is reached (HEAD already holds
 # every move: run again after a stop, it moves nothing twice); 1 failed or refused, HEAD as it was (said on stderr).
 index_promote_commit() {
-  local repo="$1" script="$2" data="$3" to="$4" ws="$5" trailer="$6" at="${7:-}" source datarel tmp \
+  local repo="$1" script="$2" data="$3" to="$4" ws="$5" trailer="$6" at="${7:-}" source from datarel tmp \
     mirror mdata head commit attempt name out msg shape colls names=() paths=() moves=() rc
   case "$to" in
     qa) source=dev ;;
@@ -213,7 +214,8 @@ index_promote_commit() {
   for attempt in 1 2; do
     head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-promote.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
-    mirror="$tmp/r/repo"
+    # The copy keeps the folder name of the repository: the paths of the entries start with the data root's name.
+    mirror="$tmp/r/$(basename "$(git -C "$repo" rev-parse --show-toplevel)")"
     mdata="$mirror${datarel:+/$datarel}"
     if ! colls="$(index_mirror "$repo" "$head" "$datarel" "$mdata")"; then
       rm -rf "$tmp"
@@ -248,8 +250,11 @@ index_promote_commit() {
         printf 'index move %s %s refused on %s: %s\n' "$name" "$to" "$head" "$out" >&2
         return 1
       }
-      paths+=("${datarel:+$datarel/}requests/$source/$name.md" "${datarel:+$datarel/}requests/$to/$name.md")
-      moves+=("${datarel:+$datarel/}requests/$source/$name.md:${datarel:+$datarel/}requests/$to/$name.md")
+      # The status it left, from the line of move ("moved: request:<name> <from> -> <to> <path>").
+      from="$(printf '%s\n' "$out" | awk '$1 == "moved:" && $4 == "->" { print $3; exit }')"
+      [ -n "$from" ] || from="$source"
+      paths+=("${datarel:+$datarel/}requests/$from/$name.md" "${datarel:+$datarel/}requests/$to/$name.md")
+      moves+=("${datarel:+$datarel/}requests/$from/$name.md:${datarel:+$datarel/}requests/$to/$name.md")
       msg+="- request:$name"$'\n'
       shape+="request:$name "
     done
@@ -325,7 +330,8 @@ index_head_set() {
   for attempt in 1 2; do
     head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-set.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
-    mirror="$tmp/r/repo"
+    # The copy keeps the folder name of the repository: the paths of the entries start with the data root's name.
+    mirror="$tmp/r/$(basename "$(git -C "$repo" rev-parse --show-toplevel)")"
     mdata="$mirror${datarel:+/$datarel}"
     if ! index_mirror "$repo" "$head" "$datarel" "$mdata" >/dev/null || [ ! -f "$mdata/requests/index.json" ]; then
       rm -rf "$tmp"
