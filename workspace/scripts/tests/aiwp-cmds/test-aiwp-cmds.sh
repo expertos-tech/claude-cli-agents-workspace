@@ -2125,6 +2125,65 @@ test_merged_from_to_do_and_refusals() {
 }
 
 # index passes custom/ to scripts/index.py and adds nothing: the same output and exit code as the script (AC-7).
+# product-urgent-fixes BR-3: index set --step, a step record of /request, is committed at once in custom/ from HEAD
+# (its entry only, checked by index shape --step) and pushed; another session's change not committed in
+# requests/index.json stays on disk, out of the commit; the same record again commits nothing; a refusal commits
+# nothing.
+test_a_step_record_is_committed_at_once() {
+  fixture
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  custom_remote
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# r\n\n## 11. Steps and effort\n\n### step1: it\n' >"$R/custom/requests/to-do/r.md"
+  ixc add request r summary="the r request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}]' >/dev/null
+  git -C "$R/custom" add -- requests/index.json requests/to-do/r.md
+  git -C "$R/custom" commit -q -m "add r" -- requests/index.json requests/to-do/r.md
+  todo_request o
+  git -C "$R/custom" push -q origin main
+  ixc set o summary="changed by another session" >/dev/null
+  local before
+  before="$(custom_commits)"
+  export CLAUDECODE=1
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index set r --step step1 status=doing effort=xhigh
+  unset CLAUDECODE
+  rc_is 0
+  has "set: request:r step1 status, step1 effort"
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): step step1 of r"
+  has "pushed: custom/ main"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its entry only" "$(printf 'M\trequests/index.json')" "$(custom_paths)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- '- status=doing'; check "the body names the change" $?
+  git -C "$R/custom" log -1 --format=%B | grep -qx '\[#automatic-agent-commit\]'; check "agent trailer" $?
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  eq "the step on disk" '"doing"' "$(ixc show request:r --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][0]["status"]))')"
+  eq "the other session's change stays on disk" '"changed by another session"' "$(entry_field o summary)"
+  ! git -C "$R/custom" show HEAD:requests/index.json | grep -q 'changed by another session'; check "and out of the commit" $?
+  eq "only that change is left" " M requests/index.json" "$(git -C "$R/custom" status --porcelain)"
+  AIWP_INDEX_NOW=2026-12-06T12:00:00Z run index set r --step step1 status=doing
+  rc_is 0
+  eq "the same record commits nothing" "$((before + 1))" "$(custom_commits)"
+  # A record left unpushed (the remote unreachable) is a transition of the index: the next operation pushes it.
+  mv "$BASE/custom.$CURRENT.git" "$BASE/custom.$CURRENT.away"
+  AIWP_INDEX_NOW=2026-12-06T12:30:00Z run index set r --step step1 effort=high
+  rc_is 0
+  has "attention: the remote of custom/ could not be read"
+  mv "$BASE/custom.$CURRENT.away" "$BASE/custom.$CURRENT.git"
+  AIWP_INDEX_NOW=2026-12-06T13:00:00Z run index set r --step step1 status=done
+  rc_is 0
+  has "with a commit an earlier run left unpushed: $(git -C "$R/custom" rev-parse --short HEAD~1) chore(requests): step step1 of r"
+  eq "both pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  local now
+  now="$(custom_commits)"
+  run index set r --step step9 status=done
+  rc_is 2
+  has "has no step step9"
+  eq "a refusal commits nothing" "$now" "$(custom_commits)"
+  run index set r --step
+  rc_is 2
+}
+
 test_index_is_the_script_on_custom() {
   fixture
   cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"

@@ -60,7 +60,8 @@ The developer's effort for an item that does not get fixed. An item is one faili
 - Each attempt changes its approach; never the same strategy again.
 - A raise of the ladder inside a step of a request in the index (the `developer` subagent at `high`, the `xhigh` the
   human grants) is recorded as the step's effort:
-  `bash scripts/aiwp-cmds.sh index set <request> --step <id> effort=<e>`, which appends the raise to `history`; never
+  `bash scripts/aiwp-cmds.sh index set <request> --step <id> effort=<e>`, which appends the raise to `history` and
+  commits it at once in `custom/`; never
   a lower effort.
 - The counter belongs to the item, whatever the session, context or subagent: `.work/clones/<work>/attempts.json`, kept
   only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in

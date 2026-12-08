@@ -353,6 +353,56 @@ test_gate_docs_only_takes_only_the_collection_indexes_of_custom() {
   has "changes more than documentation"
 }
 
+# product-urgent-fixes BR-3, AC-4: a step of a request another session runs is committed at once in custom/ (index
+# set --step), so the checkout of custom/ stays clean: the /merge of a clone of custom/ passes both phases, and that
+# step record reaches the remote unchanged.
+test_gate_of_custom_passes_while_another_request_records_a_step() {
+  fixture
+  cp "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  printf '/requests/index.json merge=aiwp-index\n' >"$R/custom/.gitattributes"
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# other\n\n## 11. Steps and effort\n\n### step1: it\n' >"$R/custom/requests/to-do/other.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$R/custom" add request other \
+    summary="another session's request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}]' >/dev/null
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$R/custom" move other doing >/dev/null
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch docs/sample-plan 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom" sha
+  mkdir -p "$k/requests/to-do"
+  printf '# a request\n' >"$k/requests/to-do/billing-api.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z python3 -I -B "$R/scripts/index.py" --root "$k" add request billing-api \
+    summary="the billing API" >/dev/null
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "the request" >/dev/null 2>&1
+  # Another session, at the root, records the start of its step: committed and pushed at once.
+  OUT="$(cd "$R" && AIWP_INDEX_NOW=2026-12-06T11:00:00Z bash scripts/aiwp-cmds.sh index set other --step step1 status=doing 2>&1)"
+  eq "the step record" 0 "$?"
+  has "committed in custom/"
+  has "chore(requests): step step1 of other"
+  has "pushed: custom/ main"
+  eq "custom/ clean" "" "$(git -C "$R/custom" status --porcelain)"
+  gate gate "$W/custom" --docs-only
+  rc_is 0
+  has "gate: checks passed for"
+  sha="$(git -C "$k" rev-parse HEAD)"
+  gate gate --merge "$W/custom" "$sha"
+  rc_is 0
+  eq "the remote holds the merge" "$sha" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  OUT="$(git -C "$BASE/custom.$CURRENT.git" show main:requests/index.json | python3 -I -c 'import json, sys
+items = {i["name"]: i for i in json.load(sys.stdin)["items"]}
+print(items["other"]["steps"][0]["status"], items["other"]["history"][-1]["at"], "billing-api" in items)')"
+  eq "the step record reached the remote unchanged" "doing 2026-12-06T11:00:00Z True" "$OUT"
+}
+
 test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {
   fixture
   commit_in feature.txt one

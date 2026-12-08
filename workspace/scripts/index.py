@@ -156,6 +156,7 @@ Commands:
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
   shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
   shape <commit> <name>... --add
+  shape <commit> <name> --step <id>
         Read only: whether a commit of the git repository holding the data root, against its one parent, is the
         operation on those items and nothing else, compared field by field (a commit of an operation is checked
         before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
@@ -175,7 +176,12 @@ Commands:
           --readme: the archive's README.md (archive/README.md of the data root) may be added, a regular file (a
           drop's record or an archive that wrote it);
           --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
-          history, its file added at its path (open's commit of a request written by hand).
+          history, its file added at its path (open's commit of a request written by hand);
+          --step <id>: a step record of a request (set --step, committed at once by bash scripts/aiwp-cmds.sh index
+          set <name> --step <id>): only status and effort of that step differ, every other step and field as it
+          was, its entry in the same collection, history the parent's plus the entries of those changes at its end,
+          each {"at", "event": "step"|"effort", "from", "to", "step": <id>}, the last of each event giving the
+          step's new value; its file unchanged. Goes alone, with one name.
         Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
         "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
 
@@ -2376,6 +2382,8 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         return [f'{who}: no entry in the parent: an addition is shape --add'], set()
     if new is None:
         return [f'{who}: its entry left the indexes'], set()
+    if '--step' in opts:
+        return shape_step(ctx, prefix, who, old, new, changes, opts['--step'])
     (old_coll, before), (new_coll, after) = old, new
     fails = []
     extra = set(opts.get('--set', '').split(',')) - {''}
@@ -2427,6 +2435,70 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
     return fails, {old_path, new_path}
 
 
+def shape_step(ctx, prefix, who, old, new, changes, step_id):
+    """The failures of a step record of one request (set --step): only that step's status and effort changed, and
+    history gained the entries of those changes alone; nothing else of the entry, and not its file."""
+    (old_coll, before), (new_coll, after) = old, new
+    fails = []
+    if old_coll != new_coll:
+        fails.append(f'{who}: its entry went from {old_coll} to {new_coll}: not a step record')
+    for field in sorted(set(before) | set(after)):
+        if field in ('steps', 'history'):
+            continue
+        if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+            was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
+            fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of a step record')
+    olds, news = before.get('steps'), after.get('steps')
+    changed = {}
+    if not isinstance(olds, list) or not isinstance(news, list) or len(olds) != len(news):
+        fails.append(f'{who}: its steps changed in number: not a step record')
+    else:
+        found = False
+        for one, two in zip(olds, news):
+            if not isinstance(one, dict) or not isinstance(two, dict) or one.get('id') != two.get('id'):
+                fails.append(f'{who}: its steps changed their ids or order: not a step record')
+                break
+            if one.get('id') != step_id:
+                if not same_json(one, two):
+                    fails.append(f'{who}: step {one.get("id")} changed, not step {step_id}')
+                continue
+            found = True
+            for field in sorted(set(one) | set(two)):
+                if same_json(one.get(field, MISSING), two.get(field, MISSING)):
+                    continue
+                if field in STEP_SETTABLE:
+                    changed[STEP_SETTABLE[field]] = two.get(field, MISSING)
+                else:
+                    fails.append(f'{who}: field {field} of step {step_id} changed, not a step record')
+        if not found:
+            fails.append(f'{who}: has no step {step_id}')
+    was, now = before.get('history'), after.get('history')
+    was = was if isinstance(was, list) else []
+    if not isinstance(now, list) or len(now) <= len(was) or not same_json(now[: len(was)], was):
+        fails.append(f'{who}: history must keep its entries and gain those of the step record at its end')
+    else:
+        last = {}
+        for event in now[len(was) :]:
+            if (
+                not isinstance(event, dict)
+                or set(event) != {'at', 'event', 'from', 'to', 'step'}
+                or event.get('step') != step_id
+                or event.get('event') not in STEP_SETTABLE.values()
+            ):
+                fails.append(f'{who}: history gained {shown_value(event)}, not an entry of step {step_id}')
+                continue
+            last[event['event']] = event.get('to')
+        for event, value in sorted(changed.items()):
+            if event not in last or not same_json(last[event], value):
+                fails.append(f'{who}: the change of {event} of step {step_id} has no history entry ending in it')
+        for event in sorted(set(last) - set(changed)):
+            fails.append(f'{who}: history records a change of {event} of step {step_id} the step does not hold')
+    path = item_file(ctx, prefix, before.get('path'))
+    if path is not None and path in changes:
+        fails.append(f'{who}: its file {path} changed, not part of a step record')
+    return fails, set()
+
+
 def dropped_by(keys, old, new, opts):
     """[(name, by)] of the named requests a commit of shape --set with by records as dropped with a by: the after and
     notWith references to each may move onto its by (set's rewrite)."""
@@ -2448,6 +2520,9 @@ def cmd_shape(ctx, opts, args):
     else."""
     if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
         raise Usage('shape: --add goes alone (an addition is in its first status)')
+    others = ('--add', '--to', '--set', '--edited', '--readme')
+    if '--step' in opts and (len(args) != 2 or any(option in opts for option in others)):
+        raise Usage('shape: --step goes alone, with one name (a step record of one request)')
     for field in opts.get('--set', '').split(','):
         settable = SETTABLE['request'] + SETTABLE['plan'] + ARCHIVE_SETTABLE
         if field and (field in MOVED or field in FIXED or field not in settable):
@@ -2786,7 +2861,11 @@ COMMANDS = {
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
-    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False}, 2, None),
+    'shape': (
+        {'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False, '--step': True},
+        2,
+        None,
+    ),
     'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
     'status': (
         {'--doing': False, '--open': False, '--done': False, '--archive': True, '--json': False, '--works': True},

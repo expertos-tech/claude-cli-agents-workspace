@@ -1941,6 +1941,64 @@ class WithoutGit(Base):
         self.mini.refs['refs/heads/developer'] = 'f' * 40
         self.assertEqual(self.shape('r')[0], 2)
 
+    def test_shape_step(self):
+        """product-urgent-fixes BR-3: a step record alone (set --step) is ok; another field, another step, a field of
+        the step that is not status or effort, a history entry that is not the step's, a change with no entry, its
+        file changed and no change at all: each named; --step with another option or a second name: usage."""
+        self.write('maintainers/requests/to-do/r.md', '## 11. Steps and effort\n### step1: a\n### step2: b\n')
+        self.ok('add', 'request', 'r', 'summary=r', 'ready=true',
+                'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", '
+                '"status": "pending"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", '
+                '"status": "pending"}]')  # fmt: skip
+        base = self.snap()
+        self.ok('set', 'r', '--step', 'step1', 'status=doing', 'effort=xhigh')
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--step', 'step1')
+        self.assertEqual(code, 0, out)
+        self.assertIn('shape: ok', out)
+        self.assertIn('step step1 changed, not step step2', self.shape('r', '--step', 'step2')[1])
+        index = 'maintainers/requests/index.json'
+
+        def changed(edit):
+            """The recorded tree with the entry of r edited."""
+            data = json.loads(recorded[index][1])
+            edit(next(item for item in data['items'] if item['name'] == 'r'))
+            return {**recorded, index: ('100644', json.dumps(data).encode())}
+
+        cases = [
+            (changed(lambda item: item.update(summary='x')), 'field summary changed'),
+            (changed(lambda item: item['steps'][1].update(status='done')), 'step step2 changed, not step step1'),
+            (changed(lambda item: item['steps'][0].update(model='other')), 'field model of step step1 changed'),
+            (
+                changed(lambda item: item['history'].append({'at': NOW, 'event': 'status', 'from': 'a', 'to': 'b'})),
+                'not an entry of step step1',
+            ),
+            (changed(lambda item: item['history'].pop()), 'the change of effort of step step1 has no history entry'),
+            (
+                changed(lambda item: item['steps'][0].update(effort='high')),
+                'history records a change of effort of step step1 the step does not hold',
+            ),
+            (
+                {**recorded, 'maintainers/requests/to-do/r.md': ('100644', b'# edited\n')},
+                'its file maintainers/requests/to-do/r.md changed',
+            ),
+        ]
+        for tree, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit(tree, base)
+                code, out = self.shape('r', '--step', 'step1')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        self.mini.commit({**self.mini.commits[base]['tree'], 'maintainers/x.md': ('100644', b'x\n')}, base)
+        code, out = self.shape('r', '--step', 'step1')
+        self.assertEqual(code, 1, out)
+        self.assertIn('history must keep its entries and gain those of the step record', out)
+        self.assertIn('maintainers/x.md: changed by the commit', out)
+        for argv in (('r', '--step', 'step1', '--to', 'doing'), ('r', 'x', '--step', 'step1')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
+
 
 class Status(Base):
     """status: the five views of /new-request --status, byte for byte, --json, and the refusals

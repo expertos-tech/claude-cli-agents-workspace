@@ -101,7 +101,8 @@ index_check_changed() {
 # index from HEAD, so the index file and the working tree of the repository, which another session may use, are never
 # touched but for the paths of the operation; checked by index.py shape before HEAD moves; HEAD moved only from the
 # commit read (compare and swap), once more on the new HEAD when another commit came meanwhile (the shape check then
-# refuses a path that commit changed). Sourced by scripts/aiwp-cmds.sh (open --request, close --discard, merged).
+# refuses a path that commit changed). Sourced by scripts/aiwp-cmds.sh (open --request, close --discard, merged, and
+# the step records of index set --step, index_head_set).
 
 # index_commit_object <repo> <index.py> <data root> <message> <shape arguments> <head> <path>...
 # Prints a commit of the paths given (relative to the repository; a path missing on disk is removed) on <head>,
@@ -201,38 +202,29 @@ index_restore() {
 # the commit, then "request:<name>" per request moved. Returns 0; 3 when no request is reached (HEAD already holds
 # every move: run again after a stop, it moves nothing twice); 1 failed or refused, HEAD as it was (said on stderr).
 index_promote_commit() {
-  local repo="$1" script="$2" data="$3" to="$4" ws="$5" trailer="$6" at="${7:-}" source top datarel tree tmp \
-    mirror mdata head commit attempt name out msg shape colls=() names=() paths=() moves=() rc
+  local repo="$1" script="$2" data="$3" to="$4" ws="$5" trailer="$6" at="${7:-}" source datarel tmp \
+    mirror mdata head commit attempt name out msg shape colls names=() paths=() moves=() rc
   case "$to" in
     qa) source=dev ;;
     main) source=qa ;;
     *) echo "index_promote_commit: qa or main, not $to" >&2; return 1 ;;
   esac
-  top="$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" || { echo "not a git repository: $repo" >&2; return 1; }
-  top="$(cd "$top" && pwd -P)"
-  data="$(cd "$data" 2>/dev/null && pwd -P)" || { echo "the data root is not found: $3" >&2; return 1; }
-  case "$data" in
-    "$top") datarel="" ;;
-    "$top"/*) datarel="${data#"$top"/}" ;;
-    *) echo "the data root $data is outside the repository $top" >&2; return 1 ;;
-  esac
+  datarel="$(index_data_rel "$repo" "$data")" || return 1
   for attempt in 1 2; do
     head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
-    tree="$head${datarel:+:$datarel}"
-    colls=()
-    while IFS= read -r name; do
-      case "$name" in requests | plans | archive) colls+=("$name") ;; esac
-    done < <(git -C "$repo" ls-tree --name-only "$tree" 2>/dev/null)
-    case " ${colls[*]-} " in *" requests "*) ;; *) return 3 ;; esac
     tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-promote.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
-    mirror="$tmp/r/$(basename "$top")"
+    mirror="$tmp/r/repo"
     mdata="$mirror${datarel:+/$datarel}"
-    mkdir -p "$mdata"
-    if ! git -C "$repo" archive --format=tar "$tree" -- "${colls[@]}" | tar -x -C "$mdata"; then
+    if ! colls="$(index_mirror "$repo" "$head" "$datarel" "$mdata")"; then
       rm -rf "$tmp"
-      echo "the collections of $head could not be read in $repo; nothing committed" >&2
+      echo "nothing committed" >&2
       return 1
     fi
+    case "$(printf '%s\n' "$colls")" in *requests*) ;; *)
+      rm -rf "$tmp"
+      return 3
+      ;;
+    esac
     out="$(python3 -I -B "$script" --root "$mdata" reached "$to" --workspace "$ws" ${at:+--at "$at"} 2>&1)" || {
       rm -rf "$tmp"
       printf 'index reached %s failed on %s: %s\n' "$to" "$head" "$out" >&2
@@ -272,6 +264,94 @@ index_promote_commit() {
       index_follow "$repo" "$script" "$head" "$commit" "${paths[0]}" "${moves[@]}"
       printf '%s\n' "$commit"
       printf 'request:%s\n' "${names[@]}"
+      return 0
+    fi
+    [ "$attempt" -eq 2 ] || echo "HEAD of $repo moved while the commit was made: made again from the new HEAD" >&2
+  done
+  echo "HEAD of $repo moved twice while the commit was made: nothing committed" >&2
+  return 1
+}
+
+# index_mirror <repo> <head> <data root relative to the repository, or empty> <folder>
+# Writes into <folder> the collections (requests/, plans/, archive/) <head> holds under the data root, as they are in
+# that commit, never as the working tree holds them. Prints their names, one per line. Returns 1 when they cannot be
+# read (said on stderr).
+index_mirror() {
+  local repo="$1" head="$2" datarel="$3" folder="$4" tree name colls=()
+  tree="$head${datarel:+:$datarel}"
+  while IFS= read -r name; do
+    case "$name" in requests | plans | archive) colls+=("$name") ;; esac
+  done < <(git -C "$repo" ls-tree --name-only "$tree" 2>/dev/null)
+  [ "${#colls[@]}" -gt 0 ] || return 0
+  mkdir -p "$folder"
+  if ! git -C "$repo" archive --format=tar "$tree" -- "${colls[@]}" | tar -x -C "$folder"; then
+    echo "the collections of $head could not be read in $repo" >&2
+    return 1
+  fi
+  printf '%s\n' "${colls[@]}"
+}
+
+# index_data_rel <repo> <data root>
+# Prints the data root relative to the top of the repository holding it (empty when it is the top). Returns 1 when
+# it is not found or lies outside that repository (said on stderr).
+index_data_rel() {
+  local top data
+  top="$(git -C "$1" rev-parse --show-toplevel 2>/dev/null)" || { echo "not a git repository: $1" >&2; return 1; }
+  top="$(cd "$top" && pwd -P)"
+  data="$(cd "$2" 2>/dev/null && pwd -P)" || { echo "the data root is not found: $2" >&2; return 1; }
+  case "$data" in
+    "$top") printf '\n' ;;
+    "$top"/*) printf '%s\n' "${data#"$top"/}" ;;
+    *) echo "the data root $data is outside the repository $top" >&2; return 1 ;;
+  esac
+}
+
+# index_head_set <repo> <index.py> <data root> <message> <shape arguments> -- <index.py arguments>...
+# An operation of index.py committed at once from HEAD's own state, never from the working tree (product-urgent-fixes
+# BR-3: a step record of /request): HEAD's collections copied to a temporary folder, the index.py command run there
+# (its output printed), the commit built from requests/index.json of that copy (index_commit_object, checked by
+# index.py shape <commit> <shape arguments>), HEAD moved only from the commit read (compare and swap; HEAD moved
+# meanwhile: all of it made once more from the new HEAD, so another session's commit is kept). Then the working tree
+# and the repository's own index follow for that path only (index_follow): another session's change not committed
+# there stays, on top. Prints the command's output, then "commit: <sha>". Returns 0; 3 when the command changed
+# nothing; 2 when index.py refused the command as a usage error; 1 failed or refused, HEAD as it was (said).
+index_head_set() {
+  local repo="$1" script="$2" data="$3" msg="$4" shape="$5" datarel head tmp mirror mdata out rc attempt commit index
+  shift 5
+  [ "${1:-}" = -- ] || { echo "index_head_set: -- before the arguments of index.py" >&2; return 1; }
+  shift
+  datarel="$(index_data_rel "$repo" "$data")" || return 1
+  index="${datarel:+$datarel/}requests/index.json"
+  for attempt in 1 2; do
+    head="$(git -C "$repo" rev-parse -q --verify HEAD)" || { echo "$repo has no commit" >&2; return 1; }
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-index-set.XXXXXX")" || { echo "no temporary folder for the commit" >&2; return 1; }
+    mirror="$tmp/r/repo"
+    mdata="$mirror${datarel:+/$datarel}"
+    if ! index_mirror "$repo" "$head" "$datarel" "$mdata" >/dev/null || [ ! -f "$mdata/requests/index.json" ]; then
+      rm -rf "$tmp"
+      echo "$index is not in $head of $repo: nothing committed" >&2
+      return 1
+    fi
+    rc=0
+    out="$(python3 -I -B "$script" --root "$mdata" "$@" 2>&1)" || rc=$?
+    if [ "$rc" -ne 0 ]; then
+      rm -rf "$tmp"
+      printf '%s\n' "$out" >&2
+      [ "$rc" -eq 2 ] && return 2
+      return 1
+    fi
+    rc=0
+    commit="$(INDEX_COMMIT_FROM="$mirror" index_commit_object "$repo" "$script" "$data" "$msg" "$shape" "$head" "$index")" || rc=$?
+    rm -rf "$tmp"
+    if [ "$rc" -eq 3 ]; then
+      printf '%s\n' "$out"
+      return 3
+    fi
+    [ "$rc" -eq 0 ] || return "$rc"
+    if git -C "$repo" update-ref -m "aiwp: ${msg%%$'\n'*}" HEAD "$commit" "$head" 2>/dev/null; then
+      index_follow "$repo" "$script" "$head" "$commit" "$index"
+      printf '%s\n' "$out"
+      printf 'commit: %s\n' "$commit"
       return 0
     fi
     [ "$attempt" -eq 2 ] || echo "HEAD of $repo moved while the commit was made: made again from the new HEAD" >&2
@@ -337,7 +417,8 @@ index_follow() {
 # Returns 0 when the commit is one of the transition commits of the index the scripts make, read from its message
 # and checked by index.py shape against its one parent as the operation checked it before HEAD moved: "promote <n>
 # requests to <qa|main>" (its "- request:<name>" lines, <n> of them; --to), "start <name>" (--to doing), "put back
-# <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "add <name>" (--add, or
+# <name>" (--to to-do), "merged <name> into <base>" (--to dev --set repos --edited), "step <id> of <name>" (--step
+# <id>: a step record of /request, index_head_set), "add <name>" (--add, or
 # --edited for a file already committed), each "chore(requests): ..."; a drop's two commits, "chore(requests|plans):
 # drop <name>" (--to dropped) and "chore(requests|plans): record the drop of <name>" (--to dropped --set reason,by),
 # and "chore(archive): archive <n> requests and <m> plans" (its "- <kind>:<name> -> ..." lines, <n> requests and <m>
@@ -365,6 +446,8 @@ index_transition_check() {
     alts=("request:${BASH_REMATCH[1]} --to to-do")
   elif [[ "$subject" =~ ^chore\(requests\):\ merged\ ($re_name)\ into\ [^\ ]+$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --to dev --set repos --edited")
+  elif [[ "$subject" =~ ^chore\(requests\):\ step\ ($re_name)\ of\ ($re_name)$ ]]; then
+    alts=("request:${BASH_REMATCH[2]} --step ${BASH_REMATCH[1]}")
   elif [[ "$subject" =~ ^chore\(requests\):\ add\ ($re_name)$ ]]; then
     alts=("request:${BASH_REMATCH[1]} --add" "request:${BASH_REMATCH[1]} --edited")
   elif [[ "$subject" =~ ^chore\((requests|plans)\):\ drop\ ($re_name)$ ]]; then

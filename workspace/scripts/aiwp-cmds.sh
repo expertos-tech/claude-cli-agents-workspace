@@ -211,9 +211,14 @@ Commands:
         set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help),
         but to status, the views of /new-request --status: --run-command /request, --works-source 'aiwp-cmds.sh
         status' and --works, the works of .work/clones/ that record a request, with their clones, as status reads
-        them.
-        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
-        push custom/.
+        them; and to set <name> --step <id> <field>=<value>..., a step record of /request (status, effort), which
+        is committed at once in custom/ and pushed ("chore(requests): step <id> of <name>"): made from HEAD of
+        custom/, never from its working tree, checked by index.py shape --step (only that step's fields and their
+        history entries), so no step record is left uncommitted to hold up a /merge of another session, and another
+        session's change not committed in requests/index.json stays as it is; prints "committed in custom/: <sha>
+        <title>". custom/ with no commit: written on disk only, as before.
+        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop, archive and the
+        step records commit and push custom/.
   drop <name> [--reason <text>] [--by <name>]
         Drops a request in to-do or a plan in planning (/request --drop, /draft-prompt --drop), asking nothing: index
         drop moves its file and entry to custom/archive/dropped/, committed alone by path in custom/ ("chore(requests):
@@ -900,6 +905,53 @@ resolve_request() {
       die 1 "custom/requests/doing/$name.md is in progress in .work/clones/$other: resume it there, or start over (bash scripts/aiwp-cmds.sh close $other --discard --start-over); $after"
   done < <(works_recording "custom/requests/doing/$name.md")
   if [ "$status" = to-do ]; then echo "pending $name $scan"; else echo "doing $name -"; fi
+}
+
+# index set <name> --step <id> <field>=<value>...: a step record of /request committed at once in custom/ and pushed
+# (product-urgent-fixes BR-3), from HEAD's own state (index_head_set, checked by index.py shape --step), so the
+# working tree of custom/ never holds a step record that a /merge of another session would find; that session's own
+# change not committed stays as it is. Exit codes: index.py's for its refusals; 1 when the commit was refused.
+cmd_step_record() {
+  local args=("$@") name="" step="" i a msg out rc=0 line commit=""
+  for ((i = 1; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    case "$a" in
+      --step)
+        step="${args[i + 1]:-}"
+        i=$((i + 1))
+        ;;
+      --step=*) step="${a#--step=}" ;;
+      -* | *=*) ;;
+      *) [ -n "$name" ] || name="${a#request:}" ;;
+    esac
+  done
+  [[ "$name" =~ $request_re ]] && [[ "$step" =~ $request_re ]] ||
+    die 2 "usage: index set <name> --step <id> <field>=<value>... (status=, effort=)"
+  # custom/ with no commit yet (a layer not under git): the record stays on disk, as before.
+  git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1 ||
+    exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+  require_custom_index
+  msg="chore(requests): step $step of $name"$'\n'
+  for a in "${args[@]:1}"; do
+    case "$a" in *=*) msg+=$'\n'"- $a" ;; esac
+  done
+  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+  out="$(index_head_set "$custom_root" "$root/scripts/index.py" "$custom_root" "$msg" "request:$name --step $step" -- "$@")" || rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "commit: "*) commit="${line#commit: }" ;;
+      *) [ -z "$line" ] || printf '%s\n' "$line" ;;
+    esac
+  done <<<"$out"
+  case "$rc" in
+    0) ;;
+    3) return 0 ;;
+    2) exit 2 ;;
+    *) die 1 "the step record of request:$name was not committed (above): nothing changed in custom/" ;;
+  esac
+  CUSTOM_OWN+=("$commit")
+  echo "committed in custom/: $(git -C "$custom_root" rev-parse --short "$commit") ${msg%%$'\n'*}"
+  push_custom
 }
 
 # Moves a request of to-do to doing once every clone is open: a request written by hand first committed as it is on
@@ -2060,6 +2112,15 @@ case "$command" in
       shift
       exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" --run-command /request \
         --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" "$@"
+    fi
+    if [ "${1:-}" = set ]; then
+      for arg in "$@"; do
+        case "$arg" in --step | --step=*)
+          cmd_step_record "$@"
+          exit 0
+          ;;
+        esac
+      done
     fi
     exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
     ;;
