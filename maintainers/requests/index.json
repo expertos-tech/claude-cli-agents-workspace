@@ -1111,7 +1111,7 @@
       "repos": [
         {
           "name": "claude-cli-agents-workspace",
-          "sha": "9be19e6b145f70d72c95c6cac80e975000eda558"
+          "sha": "0f2bd0381f01051b0f4f8a02e560021c40fbfd3d"
         }
       ],
       "steps": [

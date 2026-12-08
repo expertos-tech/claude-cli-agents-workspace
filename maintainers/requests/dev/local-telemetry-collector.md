@@ -145,6 +145,12 @@ Done, by step (branch `feat/telemetry-relay`):
   on), the guard (exact Host, exact Origin on every POST, a JSON body, CSP), the menu launcher and its open script;
   `d3edafa` records the step.
 - `9be19e6` `docs(changelog): unreleased entries`: `workspace/CHANGELOG.md` and the root `CHANGELOG.md`.
+- `0f2bd03` `test(telemetry-relay): cover the status dead letter, the stop exit, the installer and the restart
+  proofs`, after the merge review: the screen tests assert the dead letter size of the status; `cmd/telemetry-relay`
+  `TestStopFromTheScreenEndsServeWithNoError` proves a stop from the screen makes `serve` return nil;
+  `linux/test-install.sh` runs the installer and the uninstaller with stubs and temporary folders (placeholders
+  filled, marker and path refusals, enable and restart, the uninstall keeping a file without the marker); the
+  restart and replay tests of the relay keep the destination port bound and never skip.
 
 Decisions taken while running:
 
@@ -159,16 +165,17 @@ Deviations: none from the business rules.
 
 Acceptance criteria:
 
-- AC-1: pending, a manual check: after `make install`, a restart of the machine and a login, the service runs with no
-  container. Not run in this work (no real install).
+- AC-1: the install is proven by `linux/test-install.sh` (with stubs); the start after a real restart and login, with
+  no container, is a manual check, not run (no real install).
 - AC-2: proven by `TestEveryDestinationReceivesEveryItemAsSent` (relay; gRPC, http/protobuf and http/json sources).
 - AC-3: proven by `TestRefusingDestinationDoesNotBlockTheOthers` and `TestRefusedItemsEnterTheDeadLetterAfterTheTime`.
-- AC-4: proven by `TestQueueSurvivesRestart` (relay), `TestQueueSurvivesReopen` and `TestDeadLetterSurvivesReopen`
-  (store).
+- AC-4: proven by `TestQueueSurvivesRestart` (relay, never skipped), `TestQueueSurvivesReopen` and
+  `TestDeadLetterSurvivesReopen` (store).
 - AC-5: proven by `TestReplayDeliversTheDeadLetter`, `TestDiscardSendsNothing` (relay) and `TestDeadLetterActions`
   (screen).
 - AC-6: proven by `TestStatusShowsARefusingDestination` (screen) and `TestStatusReportsHealth` (relay).
-- AC-7: proven by `TestStopAndStartAtLogin` (screen, with a fake `systemctl`) and `TestSetEnabled` (autostart); the
+- AC-7: proven by `TestStopAndStartAtLogin` (screen, with a fake `systemctl`), `TestSetEnabled` (autostart) and
+  `TestStopFromTheScreenEndsServeWithNoError` (the stop exits with no error, so the unit does not restart it); the
   real disable at the next login is a manual check, not run.
 - AC-8: proven by `linux/test-launcher.sh` (stubs of `systemctl`, `xdg-open`, `notify-send` and `gdbus`); the real
   menu and notification are a manual check, not run.
@@ -178,14 +185,23 @@ Acceptance criteria:
 Checks seen in this work:
 
 - `make check` in `workspace/tools/telemetry-relay` (gofmt, vet, build, the Go tests, `bash -n` of `linux/*.sh`, the
-  launcher test): pass on `3afd7e7`.
+  launcher test): pass on `3afd7e7`; with the installer test too, pass on `0f2bd03`. `go test -race -count=3 ./...`:
+  pass on the code of `0f2bd03`. Plain runs: the execution record does not take `make`.
 - The proof of the area `product-scripts`, `bash tests/check.sh --part product --base origin/developer
   --i18n-pending`, through the execution record: pass on `3afd7e7`.
-- Not run: shellcheck and shfmt on `linux/*.sh` (not installed on this machine); a real `make install` and
-  `make uninstall`.
+- Shell lint of `linux/test-install.sh` by `bash scripts/validate.sh --only shell,markdown` (in `workspace/`): pass.
+- Not run: shellcheck and shfmt on the other `linux/*.sh` by hand (not installed on this machine); a real
+  `make install` and `make uninstall`.
 - Phase 1 of the merge, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, runs after this block,
   on the commit that holds it; its result is in the summary of the merge.
 
-Warnings: none from the steps.
+The merge review: the qa (effort high) found no BLOCKER; the reviewer (effort medium) APPROVED. Its seven warnings were
+reprocessed by the owner's rule (a warning is only what cannot be solved, breaks a hard rule, or a request that breaks
+a flow; owner, 2026-12-08): none is one. The test gaps were fixed in `0f2bd03`; dropped: http/json items reaching a
+gRPC destination lose the JSON fields OTLP does not define (receivers ignore them by the OTLP specification; the
+README says so), "failed" counting refused attempts (the count AC-6 asks to grow; the screen labels it), and the
+untested gzip, timeout and gRPC metrics and logs paths (rare).
+
+Warnings: none.
 
 Left: the manual checks of AC-1, AC-7 and AC-8 on a desktop.
