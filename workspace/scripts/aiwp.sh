@@ -1426,9 +1426,11 @@ It is a git repository of its own. Put here:
   with its own (`/rules`).
 - `core-terms.txt`: terms that must never reach a public repository (company and customer names).
 - `projects.md`: the list of your projects.
-- `pocs/<name>/` and `tools/<name>/`: your POCs and your own tools, each a git repository of its own on `main`, which
-  this repository ignores (a line `/pocs/<name>/` or `/tools/<name>/` in `.gitignore`; `scripts/custom-repos.sh`).
-  Each published version of one has its tag (`scripts/custom-repos.sh tag`); none gets `developer` or `qa`.
+- `pocs/<name>/` and `tools/<name>/`: your POCs and your own tools, each a git repository of its own, which this
+  repository ignores (a line `/pocs/<name>/` or `/tools/<name>/` in `.gitignore`; `scripts/custom-repos.sh`). Like
+  this repository, each follows the git flow without `qa` once it has `developer`: a work branch, `/merge` into
+  `developer`, and `/promote main <target>` with a final tag; before that its branch is `main`, and each published
+  version gets its tag (`scripts/custom-repos.sh tag`).
 - `requests/`: your requests, one folder per status, each move made by the index script (`requests/index.json`):
   `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
   homologation (`/promote qa`), `main/` once in production (`/promote main`).

@@ -38,13 +38,17 @@ Commands:
         (scripts/custom-repos.sh check), an attention: line each; the work goes on either way.
         --branch <branch>: its type, base and start come from the git flow (python3 -I scripts/git-flow.py table),
         never from the caller: <type>/<kebab-slug> (feat/, fix/, docs/...) starts from the tip of developer of the
-        remote (no developer, before the repo adopts the flow: main, with an attention: line); fix-qa/<slug> from the
+        remote (no developer, before the repo adopts the flow: main, with an attention: line for a repo of
+        projects/; custom/, a POC or a tool with no developer yet starts from main with none); fix-qa/<slug> from the
         last version of qa, fix-main/<slug> from the last version of main (the newest tag reachable, else the tip),
         read from the remote only (a repo with no remote: its local branch): a repo whose remote lacks that branch, or
         cannot be read, is refused before any clone, and nothing is created for any repo of the call. The clone
         records the base (aiwp.base). A name the flow does not know, a slug or type that is a permanent branch
         (developer, qa, main, master), and the way-down names fix-qa-<sha>/ and fix-main-<sha>/ (created only by
-        the way down of /bugfix, bugfix down) are refused. A fix-qa/ or fix-main/ clone holds only its branch
+        the way down of /bugfix, bugfix down) are refused, and so is a type the kind of the repo lacks
+        (python3 -I scripts/git-flow.py kind <repo>: custom/, a POC and a tool have developer and main only, so a
+        fix-qa/ or fix-main/ branch of one is refused; its fix is an ordinary branch into developer, then /promote
+        main), before any clone. A fix-qa/ or fix-main/ clone holds only its branch
         locally; it reaches qa or main only through bugfix publish, never through the gate's merge.
         --request <name>: the request the work runs (/request), asked of the index of custom/ (scripts/index.py,
         bash scripts/aiwp-cmds.sh index): a name (with or without .md, or request:<name>), or its path
@@ -251,6 +255,10 @@ Commands:
         the final version and the dependencies made final, the full suites (proportional, consolidated), main by a
         fast-forward (a protected main: a pull request) and the final tag, then the cycle close of qa and developer:
         scripts/aiwp-flow.sh --help.
+  promote main [--plan] <target>... [--major <target>]...
+        <target>: custom, custom/pocs/<name>, custom/tools/<name> (the kind custom of the flow, no qa): from the tip
+        of developer straight to main, the version commit with the final version of its CHANGELOG.md, main and
+        developer moved and the final tag in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
   bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
         The fix of qa or main (/bugfix qa|main) of the fix-qa/ or fix-main/ clones of a work, after their gate's
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
@@ -1028,6 +1036,11 @@ cmd_open() {
   out="$(flow check-create --by "$OPEN_BY" "$branch" 2>&1)" || die 2 "--branch: ${out#refused: }"
   base="$(flow base "$branch")" || die 1 "the git flow gave no base for $branch"
   case "$flow_kind" in fix-qa | fix-main) versioned=1 ;; esac
+  # The kind of each repo (python3 -I scripts/git-flow.py kind) gives the branch types it has: custom/, a POC or a
+  # tool has no qa, so a fix-qa/ or fix-main/ branch of one is refused before any clone.
+  for repo in "${repos[@]}"; do
+    out="$(flow check-create --by "$OPEN_BY" --kind "$(flow kind "$repo")" "$branch" 2>&1)" || die 1 "$repo: ${out#refused: }; nothing was created"
+  done
   if [ "$OPEN_BY" = flow ]; then
     case "$flow_kind" in
       fix-qa-down) upper=qa ;;
@@ -1104,14 +1117,15 @@ cmd_open() {
     else
       echo "attention: $repo has no remote; the branch is pushed to projects/$repo itself, not off the machine"
     fi
-    if ! out="$(flow start --repo "$start_repo" --remote "$start_remote" "$branch" 2>&1)"; then
+    if ! out="$(flow start --repo "$start_repo" --remote "$start_remote" --kind "$(flow kind "$repo")" "$branch" 2>&1)"; then
       drop_clone "$clone"
       die 1 "$repo: ${out#refused: }; nothing was created for $repo"
     fi
     read -r base start from <<<"$out"
     git -C "$clone" config aiwp.base "$base"
     case "$from" in
-      # custom/, its POCs and its tools never adopt the flow (they start from main): no attention for them.
+      # custom/, a POC or a tool with no developer yet (aiwp update adopts the flow there, creating it): its branch
+      # starts from main, as before the flow, with no attention.
       pre-adoption) [ "${repo%%/*}" = custom ] || echo "attention: $repo has no developer (the git flow is not adopted there yet): $branch starts from main, its base until then" ;;
       tag=*) echo "start: $branch starts from the last version of $base, ${from#tag=} ($(git -C "$clone" rev-parse --short "$start"))" ;;
       *) [ "$versioned" = 0 ] || echo "start: $branch starts from the tip of $base, which has no version tag yet ($(git -C "$clone" rev-parse --short "$start"))" ;;

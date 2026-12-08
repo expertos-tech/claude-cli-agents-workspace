@@ -18,8 +18,10 @@ Usage: scripts/custom-repos.sh plan [<item>...]
 
 Each POC of custom/pocs/<name>/ and each tool of custom/tools/<name>/ is a git repository of its own (rules/rules.md
 "Custom layer"), ignored by custom/: a line /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, under the line
-"# POCs and tools that are repositories of their own (scripts/custom-repos.sh)". It never gets the three branches of
-the git flow (scripts/git-flow.json "scope"): its branch is main, and each published version has its tag.
+"# POCs and tools that are repositories of their own (scripts/custom-repos.sh)". Like custom/, it follows the git flow
+without qa once it has developer (the kind custom of scripts/git-flow.json): a work branch, /merge into developer, and
+/promote main <target> from developer straight to main with its final tag. Before that (aiwp update adopts the flow
+there) its branch is main, and each published version has its tag, made by tag below.
 <item>: custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>. No <item>: every folder of custom/pocs/
 and custom/tools/ (no link, no hidden folder). A folder another rule of custom/ ignores (custom/pocs/.gitignore keeps
 excluded POCs out) is outside the workspace: skipped. custom/ must be a git repository of its own, on a branch.
@@ -59,7 +61,8 @@ undo     The reverse for one item, a repository of its own: one commit in custom
          the item's repository back into custom/ at its folder and removes its ignore line; the .git of the item
          moves to .work/undone-repos/<yyyymmdd-hhmmss>-<pocs|tools>-<name>.git (kept, with every commit made
          there since). Changes not committed in the item stay on disk, now changes of custom/.
-tag      The tag of a published version of a POC or tool: an annotated tag on HEAD of its repository, v<version> or
+tag      The tag of a published version of a POC or tool with no developer yet (one with developer gets it from
+         /promote main <target>): an annotated tag on HEAD of its repository, v<version> or
          --name <tag> (its own format, which must hold the version). Refused: the item is not a repository of its
          own; tracked files with changes not committed; CHANGELOG.md at HEAD has no section "## [<version>]"; the tag
          exists on another commit (a published tag is never moved). The same tag on HEAD: nothing changes. Never

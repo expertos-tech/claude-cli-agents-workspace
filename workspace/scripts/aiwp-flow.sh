@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # The promotions of the git flow developer -> qa -> main (/promote) and the fixes of qa and main (/bugfix): the only
-# ways qa and main move. It acts on the source repos of projects/ (never in a clone of .work/clones/, but the way-down
-# merge of a fix), from the state of their remote, with the decisions of scripts/flow-promote.py (the plan, the
+# ways qa and main move, and the promotion of custom/, a POC or a tool from developer straight to main
+# (scripts/lib/flow-direct.sh with scripts/flow-direct.py). It acts on the source repos of projects/ and of custom/
+# (never in a clone of .work/clones/, but the way-down merge of a fix), from the state of their remote, with the
+# decisions of scripts/flow-promote.py (the plan, the
 # changelog), scripts/flow-version.py (the versions) and scripts/git-flow.py (the flow), scripts/flow-production.py (the
 # production), scripts/flow-bugfix.py (the fixes) and the libraries of scripts/lib/ (the lock and log, the closing
 # check, the tags, the commits, the orders, the production and its cycle close, the fix and its way down, the
@@ -17,6 +19,7 @@ Usage: scripts/aiwp-cmds.sh promote qa|main --plan [<project>...]
                                                     [--major <repo>]...
        scripts/aiwp-cmds.sh promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]...
                                                       [--untested <repo>]... [--lock <repo>=<command>]...
+       scripts/aiwp-cmds.sh promote main <target>... [--major <target>]...
        scripts/aiwp-cmds.sh bugfix plan|publish|down <work> ...   (bugfix --help)
        scripts/aiwp-cmds.sh qa <repo> [--at <revision>] [--create]   (qa --help: the adoption of qa)
        (this file: scripts/aiwp-flow.sh)
@@ -125,18 +128,47 @@ promote main <project>... [--rc <repo>=<tag>]... [--test <repo>=<command>]... [-
       taken again from the log (.work/merges/<repo>/promote-main.log), a suite passed on that tree is not run
       again, a tag on its commit is kept, a closed branch is left. It deletes no branch or tag and never deploys.
       --lock <repo>=<command>  the command that regenerates the lockfiles of a repo (npm install --package-lock-only).
+promote main [--plan] <target>... [--major <target>]...
+      <target>: custom, custom/pocs/<name> or custom/tools/<name>, a repository of the kind custom of the flow
+      (python3 -I scripts/git-flow.py table, "Kinds of repository"): developer and main only, no qa. --plan: read only,
+      after the fetch, the plan of scripts/flow-direct.py; with no target at all, promote main --plan lists them after
+      the projects (one with no developer left out, named). The promotion, under the person's /promote main (the
+      order, lock, log .work/merges/<repo>/promote-main.log and resumption of a production), from the tip of
+      developer straight to main, with no candidate, no qa and no suite of a project (the tests of what changed ran
+      at its /merge):
+      1. The lock and fetch of each target, and the plan; what it stops on stops everything before anything changes
+         (a target with no developer: it has not adopted the flow, aiwp update adopts it first; pending work on
+         developer; main not in developer; a tag on another commit).
+      2. Per target to promote, made without touching the checkout: the version commit "chore(release): <tag>" on
+         the tip of developer, its CHANGELOG.md with Unreleased released as the final [X.Y.Z] - <date> (an empty
+         Unreleased gets an entry per commit subject, a patch; none: one is made); the version from the changelog and
+         the last tag (scripts/flow-version.py), a major only with --major <target>; the tag in the repository's own
+         format, else vX.Y.Z.
+      3. Per target: the tag checked (one of that name on another commit: refused, nothing moved), then one atomic
+         push of main and developer (fast-forwards) to the version commit and of the annotated tag, all or none (a
+         remote that refuses any of them, or has no atomic push: nothing moved, nothing tagged); then the local main,
+         developer and tag follow. No remote: the local refs only.
+      4. The closing check of each target (main, developer and the tag on the remote and in the repository, the
+         checkout clean); then "promotion done" and per target its tag and commit. No request moves: those of the
+         index of custom/ follow the projects of their repos.
+      A project of projects/ and a target of custom/ in one call: refused (exit 2), each kind by its own call and
+      /promote main. --rc, --test, --untested and --lock are a project's: refused for a target. promote qa with a
+      target: refused, it has no qa. Every step reads the state first and goes on from where one stopped: a version
+      commit made and not pushed is taken again from the log, a tag on its commit kept, a target already promoted
+      only followed locally.
 
 Exit: 0 done; 1 refused, stopped or a closing check that failed (each reason printed); 2 usage error.
 Example:
   bash scripts/aiwp-cmds.sh promote qa --plan
   bash scripts/aiwp-cmds.sh promote qa acme --test "acme/billing-api=npm ci && npm run build && npm test"
   bash scripts/aiwp-cmds.sh promote main acme --rc acme/billing-api=v1.1.0-rc.2 --test "acme/billing-api=npm ci && npm test"
+  bash scripts/aiwp-cmds.sh promote main custom/tools/log-viewer
 USAGE
 }
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 for lib in projects.sh flow-merge.sh flow-lock.sh flow-close.sh flow-tag.sh flow-commit.sh flow-pr.sh flow-production.sh flow-cycle.sh \
-  flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh index-driver.sh; do
+  flow-direct.sh flow-order.sh flow-bugfix.sh flow-down.sh flow-adopt.sh index-driver.sh; do
   [ -r "$root/scripts/lib/$lib" ] || {
     echo "error: scripts/lib/$lib not found" >&2
     exit 2
@@ -318,15 +350,23 @@ promote_requests() {
   index_push "$custom" "$root/scripts/index.py" "$custom" custom/ "$commit" || true
 }
 
-# promote <qa|main> --plan [<project>...]: read only, after a fetch.
+# promote <qa|main> --plan [<project>...]: read only, after a fetch. The repositories of custom/ (the kind custom of
+# the flow) have no qa: promote main --plan <target> plans them (scripts/lib/flow-direct.sh), and with no target their
+# listing follows the projects'.
 cmd_plan() {
-  local to="$1" repos path
+  local to="$1" repos path rc=0
   shift 2
   if [ $# -eq 0 ]; then
     while IFS= read -r path; do
       [ -n "$path" ] && fetch_repo "$root/$path"
     done < <(projects_repos "$root")
-    flow_py flow-projects.py --to "$to"
+    flow_py flow-projects.py --to "$to" || rc=$?
+    [ "$to" = qa ] || [ "$rc" != 0 ] || direct_plan || true
+    return "$rc"
+  fi
+  if direct_targets "$@"; then
+    [ "$to" = main ] || die 2 "a repository of custom/ has no qa: it goes from developer straight to main, promote main --plan $*"
+    direct_plan "$@"
     return
   fi
   repos="$(flow_py flow-promote.py repos "$@")" || exit 1
@@ -495,7 +535,14 @@ case "$command" in
       qa | main)
         if [ "${2:-}" = --plan ]; then cmd_plan "$@"; else
           LOG_NAME="promote-$1"
-          if [ "$1" = qa ]; then shift && cmd_promote "$@"; else shift && cmd_main "$@"; fi
+          if [ "$1" = qa ]; then
+            shift
+            ! direct_targets "$@" || die 2 "a repository of custom/ has no qa: it goes from developer straight to main by /promote main (promote main <target>)"
+            cmd_promote "$@"
+          else
+            shift
+            if direct_targets "$@"; then cmd_direct "$@"; else cmd_main "$@"; fi
+          fi
         fi
         ;;
       --help | -h) usage ;;

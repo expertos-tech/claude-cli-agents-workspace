@@ -5,10 +5,11 @@ from a Claude Code session. Rules and skills cite `table`; scripts and hooks ask
 table.
 
 Usage: python3 -I scripts/git-flow.py type <branch>
-       python3 -I scripts/git-flow.py base [--repo <path> [--remote <name>]] <branch>
-       python3 -I scripts/git-flow.py start --repo <path> [--remote <name>] <branch>
-       python3 -I scripts/git-flow.py check-create [--repo <path> [--remote <name>]] [--by open|flow] <branch>
-                                                   [<start-sha>]
+       python3 -I scripts/git-flow.py kind <repo>
+       python3 -I scripts/git-flow.py base [--repo <path> [--remote <name>]] [--kind <kind>] <branch>
+       python3 -I scripts/git-flow.py start --repo <path> [--remote <name>] [--kind <kind>] <branch>
+       python3 -I scripts/git-flow.py check-create [--repo <path> [--remote <name>]] [--by open|flow] [--kind <kind>]
+                                                   <branch> [<start-sha>]
        python3 -I scripts/git-flow.py check-commit --repo <path> [--remote <name>] <branch> <recorded-base>
        python3 -I scripts/git-flow.py check-merge --repo <path> [--remote <name>] <branch> <destination>
        python3 -I scripts/git-flow.py check-ref <ref> <old-sha> <new-sha>
@@ -29,7 +30,18 @@ its tip. A permanent branch is read from the remote-tracking ref refs/remotes/<r
 default origin; --remote '' reads only local branches), else from the local branch. Before a repository adopts the
 flow (it has no developer), an ordinary branch has the base main.
 
+The kind of a repository says which permanent branches and branch types it has: project (every repository of
+projects/ and the maintenance repository: developer, qa and main, every type) and custom (custom/ itself, and each POC
+custom/pocs/<name> and tool custom/tools/<name> that is a repository of its own: developer and main, ordinary branches
+only, promoted from developer straight to main by /promote main <target>, a final tag, no candidate). The kinds and
+the paths of each are the table's ("kinds"). --kind (default project) on base, start and check-create refuses a branch
+type the kind lacks (a fix-qa/ or fix-main/ branch of custom/: it has no qa, and a fix goes into developer, then
+/promote main).
+
 type <branch>        Prints the type: ordinary, fix-qa, fix-main, fix-qa-down, fix-main-down, or permanent.
+kind <repo>          Prints the kind of a repository given as open takes it, relative to the workspace root or to
+                     projects/ (custom, custom/pocs/<name>, custom/tools/<name>, billing/billing-api): the first kind
+                     whose pattern matches it, else the one with none (project). It reads no repository.
 base <branch>        Prints the permanent branch the branch starts from and is judged against; with --repo, the
                      pre-adoption base main when the repository has no developer.
 start <branch>       Prints "<base> <sha> <from>": the commit the branch must start from, computed here, never chosen
@@ -102,6 +114,8 @@ CREATORS = ('open', 'flow')
 SHA_RE = re.compile(r'[0-9a-f]{4,64}')
 GIT_TIMEOUT = 120
 TYPE_KEYS = ('name', 'pattern', 'base', 'start', 'destination', 'created_by', 'creator')
+KIND_KEYS = ('repositories', 'pattern', 'permanents', 'types', 'promotion')
+DEFAULT_KIND = 'project'
 STARTS = ('tip', 'last-version')
 # The session test: how far up the process tree it looks, and how Claude Code shows in it.
 MAX_ANCESTORS = 64
@@ -163,9 +177,42 @@ class Flow:
                 if missing or spec['start'] not in STARTS:
                     raise ValueError(f'type {key}: {", ".join(missing) or "start"} missing or wrong')
                 self.patterns[key] = re.compile(spec['pattern'])
+            self.kinds = dict(data['kinds'])
+            self.kind_patterns = {}
+            for key, spec in self.kinds.items():
+                missing = [k for k in KIND_KEYS if k not in spec]
+                unknown = [t for t in spec.get('types', []) if t not in self.types]
+                unknown += [p for p in spec.get('permanents', []) if p not in self.permanents]
+                if missing or unknown:
+                    raise ValueError(f'kind {key}: {", ".join(missing + unknown)} missing or wrong')
+                if spec['pattern'] is not None:
+                    self.kind_patterns[key] = re.compile(spec['pattern'])
+            defaults = [key for key, spec in self.kinds.items() if spec['pattern'] is None]
+            if defaults != [DEFAULT_KIND]:
+                raise ValueError(f'kinds: {DEFAULT_KIND} must be the one kind with no pattern')
         except (KeyError, TypeError, ValueError, re.error) as error:
             raise Refused(f'scripts/git-flow.json is not the table of the flow: {error}') from error
         self.reserved = self.permanents + self.protected
+
+    def kind_of(self, repo):
+        """The kind of a repository given relative to the workspace root (or to projects/): the first kind whose
+        pattern matches it, else the default one."""
+        name = repo.strip().rstrip('/')
+        for key, pattern in self.kind_patterns.items():
+            if pattern.fullmatch(name):
+                return key
+        return DEFAULT_KIND
+
+    def require_kind(self, kind_name, kind, branch):
+        """Raises Usage for a kind the table lacks, and Refused for a branch type the kind has not."""
+        spec = self.kinds.get(kind_name)
+        if spec is None:
+            raise Usage(f'--kind is one of {", ".join(self.kinds)}, not {kind_name}')
+        if kind.key == PERMANENT or kind.key in spec['types']:
+            return
+        names = ', '.join(spec['permanents'])
+        raise Refused(f'{branch}: a {kind.spec["name"]} branch is not of the flow of {spec["repositories"]} (its '
+                      f'permanent branches: {names}): {spec["promotion"]}')  # fmt: skip
 
     def classify(self, branch):
         """Returns the Kind of a branch name; raises Refused when the name matches no type."""
@@ -351,9 +398,16 @@ def cmd_type(flow, args):
     return EXIT_OK
 
 
+def cmd_kind(flow, args):
+    """Prints the kind of the repository."""
+    print(flow.kind_of(args.repo))
+    return EXIT_OK
+
+
 def cmd_base(flow, args):
     """Prints the base of the branch, the pre-adoption base with --repo."""
     kind = work_branch(flow, args.branch, 'it has no base; only /promote and /bugfix move it')
+    flow.require_kind(args.kind, kind, args.branch)
     if args.repo is None:
         print(kind.spec['base'])
     else:
@@ -364,6 +418,7 @@ def cmd_base(flow, args):
 def cmd_start(flow, args):
     """Prints the base, the sha and where the start comes from."""
     kind = work_branch(flow, args.branch, 'only the adoption of the flow creates it')
+    flow.require_kind(args.kind, kind, args.branch)
     print(' '.join(compute_start(flow, Git(args.repo), args.remote, args.branch, kind)))
     return EXIT_OK
 
@@ -375,6 +430,7 @@ def cmd_check_create(flow, args):
     if (args.repo is None) != (args.start_sha is None):
         raise Usage('check-create takes --repo and <start-sha> together, or neither')
     kind = work_branch(flow, args.branch, 'only the adoption of the flow creates it')
+    flow.require_kind(args.kind, kind, args.branch)
     if args.by not in kind.spec['created_by']:
         raise Refused(f'{args.branch}: a {kind.spec["name"]} branch is created only by {kind.spec["creator"]}, '
                       f'never by {args.by}')  # fmt: skip
@@ -606,7 +662,14 @@ def cmd_table(flow, args):
         + ', '.join(f'`{p}`' for p in flow.not_versions)
         + '.',
         f'Scope: {flow.scope}',
+        '',
+        'Kinds of repository:',
     ]
+    for key, spec in flow.kinds.items():
+        permanents = ', '.join(f'`{p}`' for p in spec['permanents'])
+        types = ', '.join(f'`{flow.types[t]["name"]}`' for t in spec['types'])
+        lines.append(f'- {key}: {spec["repositories"]}. Permanent branches {permanents}; branch types {types}. '
+                     f'{spec["promotion"]}.')  # fmt: skip
     print('\n'.join(lines))
     return EXIT_OK
 
@@ -715,6 +778,7 @@ def parse_args(argv):
     parser = Parser(prog='git-flow.py', add_help=False)
     commands = parser.add_subparsers(dest='command', required=True, parser_class=Parser)
     commands.add_parser('type', add_help=False).add_argument('branch')
+    commands.add_parser('kind', add_help=False).add_argument('repo')
     commands.add_parser('table', add_help=False)
     with_repo = {
         'base': (False, ['branch']),
@@ -731,6 +795,8 @@ def parse_args(argv):
             sub.add_argument(positional, nargs='?' if positional == 'start_sha' else None)
         if name == 'check-create':
             sub.add_argument('--by', default='open')
+        if name in ('base', 'start', 'check-create'):
+            sub.add_argument('--kind', default=DEFAULT_KIND)
     ref = commands.add_parser('check-ref', add_help=False)
     for positional in ('ref', 'old_sha', 'new_sha'):
         ref.add_argument(positional)
@@ -739,6 +805,7 @@ def parse_args(argv):
 
 COMMANDS = {
     'type': cmd_type,
+    'kind': cmd_kind,
     'base': cmd_base,
     'start': cmd_start,
     'check-create': cmd_check_create,

@@ -649,7 +649,69 @@ class TestTable(Base):
         self.assertIn('| `fix-main-<sha>/<slug>` | fix-main-down | the tip of `qa` | `qa` |', out)
         self.assertIn('`vX.Y.Z-rc.N`', out)
         self.assertIn('never `ai-workspace-migration/*`', out)
-        self.assertIn('never custom/', out)
+        self.assertIn('Scope: Every repository of projects/', out)
+
+    def test_the_table_lists_the_kinds(self):
+        """product-urgent-fixes BR-4: each kind with its permanent branches, its types and its promotion."""
+        out = self.answer('table')
+        self.assertIn('Kinds of repository:', out)
+        self.assertIn('- project: every repository of projects/', out)
+        self.assertIn('- custom: custom/ itself, and each POC custom/pocs/<name> and tool custom/tools/<name>', out)
+        self.assertIn('Permanent branches `developer`, `main`; branch types `<type>/<slug>`.', out)
+        self.assertIn('developer -> main by /promote main <target> (a final tag, no candidate, no qa)', out)
+
+
+class TestKind(Base):
+    """product-urgent-fixes BR-4: the kind of a repository, and the branch types it takes."""
+
+    def test_the_kind_of_a_repository(self):
+        """custom/, a POC and a tool of its own are custom, any other path a project; nothing is read."""
+        for repo in ('custom', 'custom/', 'custom/pocs/cache-test', 'custom/tools/log-viewer/'):
+            self.assertEqual(self.answer('kind', repo), 'custom', repo)
+        for repo in ('billing-api', 'acme/billing-api', 'custom/x', 'custom/pocs', 'custom/pocs/a/b', 'customs'):
+            self.assertEqual(self.answer('kind', repo), 'project', repo)
+
+    def test_custom_takes_only_ordinary_branches(self):
+        """A fix-qa/ or fix-main/ branch of the kind custom is refused, naming its flow; an ordinary one starts from
+        developer when it has one, from main before the adoption."""
+        for branch in ('fix-qa/cache-miss', 'fix-main/cache-miss'):
+            self.assert_refused(['check-create', '--kind', 'custom', branch], 'is not of the flow of custom/',
+                                'developer, main', '/promote main <target>')  # fmt: skip
+            self.assert_refused(['start', '--repo', 'r', '--kind', 'custom', branch], 'is not of the flow')
+            self.assert_refused(['base', '--kind', 'custom', branch], 'is not of the flow')
+        self.assertEqual(self.answer('check-create', '--kind', 'custom', 'feat/x'), 'ok: feat/x may be created by open')
+        self.assertEqual(self.answer('start', '--repo', 'r', '--kind', 'custom', 'feat/x'), f'developer {self.dev} tip')
+        self.drop('developer')
+        self.assertEqual(self.answer('start', '--repo', 'r', '--kind', 'custom', 'feat/x'),
+                         f'main {self.root} pre-adoption')  # fmt: skip
+        self.assertEqual(self.answer('base', '--kind', 'project', 'fix-qa/x'), 'qa')
+
+    def test_an_unknown_kind_is_a_usage_error(self):
+        """--kind names a kind of the table."""
+        code, _, err = self.run_main('base', '--kind', 'poc', 'feat/x')
+        self.assertEqual(code, gf.EXIT_USAGE)
+        self.assertIn('--kind is one of project, custom, not poc', err)
+
+    def test_a_table_of_kinds_of_the_wrong_shape_refuses(self):
+        """No kinds, a kind without its fields or with a type the table lacks, no default kind."""
+        table = json.loads(Path(gf.FLOW_FILE).read_text())
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        path = os.path.join(folder.name, 'git-flow.json')
+        cases = [
+            (lambda d: d.pop('kinds'), 'kinds'),
+            (lambda d: d['kinds']['custom'].pop('types'), 'kind custom: types missing or wrong'),
+            (lambda d: d['kinds']['custom']['types'].append('hotfix'), 'kind custom: hotfix missing or wrong'),
+            (lambda d: d['kinds']['custom']['permanents'].append('release'), 'kind custom: release missing'),
+            (lambda d: d['kinds']['project'].update(pattern='^x$'), 'project must be the one kind with no pattern'),
+        ]
+        for change, part in cases:
+            data = json.loads(json.dumps(table))
+            change(data)
+            Path(path).write_text(json.dumps(data))
+            code, _, err = self.run_main('kind', 'custom', flow_file=path)
+            self.assertEqual(code, gf.EXIT_REFUSED, part)
+            self.assertIn(part, err)
 
 
 @unittest.skipUnless(shutil.which('git'), 'needs git')

@@ -52,7 +52,7 @@ promote_tools() {
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/index.py" \
     "$SCRIPTS/index.schema.json" "$R/scripts/"
-  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs; do
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
@@ -81,7 +81,7 @@ if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
 echo "PASS markdown"
 STUB
   for f in projects flow-hooks flow-merge flow-lock flow-close flow-tag flow-pr flow-production flow-cycle flow-commit flow-order flow-bugfix \
-    flow-down flow-adopt index-driver; do
+    flow-down flow-adopt flow-direct index-driver; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
   done
 }

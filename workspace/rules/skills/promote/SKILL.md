@@ -11,6 +11,7 @@ Reply in the language of the conversation. Promoting is the person's decision on
 
 - `/promote qa [<project>...]`: the last version of `developer` to `qa`. The projects typed are the person's choice; none typed: step 2 asks.
 - `/promote main [<project>...]`: the homologated candidate of `qa` to `main` ("The production", below).
+- `/promote main <target>...`, each target `custom`, `custom/pocs/<name>` or `custom/tools/<name>`: `developer` straight to `main` ("custom/, a POC or a tool", below).
 - Any other argument: say the two forms and stop.
 
 ## The promotion
@@ -49,6 +50,15 @@ Reply in the language of the conversation. Promoting is the person's decision on
 7. Right before the summary, the session name (below). Summary: `promotion done` with each repo's tag and commit (as printed), the first productions joined, the references made final and the lockfiles regenerated, the plan of the proof (step 5) and the suites per repo against it, passed, reused (with its run) and failed apart, the `--untested` ones as not run (never as passed or approved), the document proof per repo with its pre-existing debt, the final reviews and their warnings, the conflicts and the person's answers, the requests moved to `main` with each criterion's status. Then step 9 of "The promotion". A production that stopped on a finding (a suite, a document, a BLOCKER of the review): its summary says that nothing moved on `main` and no tag was made, gives the plan of the proof and what failed against it, names each finding with its route (`/bugfix qa`, a new candidate of `qa`) and the rerun (`/promote main` again, on that candidate), and ends there.
 
 Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a promotion or a production only by `bash scripts/aiwp-cmds.sh promote`, a work branch only by `/merge`, a fix of `qa` or `main` only by `/bugfix`.
+
+## custom/, a POC or a tool
+
+`/promote main <target>...`, each target `custom`, `custom/pocs/<name>` or `custom/tools/<name>`: the kind `custom` of the flow (`python3 -I scripts/git-flow.py table`, "Kinds of repository"), with `developer` and `main` only. It goes from `developer` straight to `main` with a final tag `vX.Y.Z`: no `qa`, no candidate, no final review and no suite of a project; the tests of what changed ran at each `/merge` (`rules/git.md` "The flow").
+
+1. The plan: `bash scripts/aiwp-cmds.sh promote main --plan <target>...` (no target at all: `promote main --plan` lists them after the projects, one with no `developer` left out and named). Per target: `promote <tag>` from `developer` (the final version of its `CHANGELOG.md`: `Unreleased` bumped by its categories; an empty one gets the commit subjects and is a patch; no file: one is made), `push`, `tag` or `done` (a promotion that stopped), left out (nothing to promote), or STOP (no `developer`: it has not adopted the flow yet, `aiwp update` adopts it first; pending work on `developer`; `main` not in `developer`; a tag on another commit). Show it; a STOP: stop, naming it. A major only when the person asked for it explicitly: `--major <target>`.
+2. The promotion: `bash scripts/aiwp-cmds.sh promote main <target>... [--major <target>]...`, under the same `/promote main` order, lock and log as a production. It makes per target the version commit `chore(release): <tag>` on the tip of `developer` (its `CHANGELOG.md` with `Unreleased` made the final `[X.Y.Z] - <date>`), pushes `main` and `developer` to it with the annotated tag in one atomic push, the local refs following, and ends with the closing check and `promotion done`. A refused push (a protected `main`, a remote with no atomic push): nothing moved and nothing tagged; once settled, the same command again goes on from where it stopped, the version commit taken from its log. No request moves.
+3. A project of `projects/` and a target in one call are refused: each kind by its own call and `/promote main`. `/promote qa` of a target is refused: it has no `qa`. `--rc`, `--test`, `--untested` and `--lock` are a project's.
+4. Right before the summary, the session name (below). Summary: `promotion done`, each target's tag and commit (as printed), the ones left out with why.
 
 ## What a promotion finds
 
