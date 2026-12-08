@@ -420,6 +420,38 @@
     },
     {
       "kind": "request",
+      "name": "deliver-ready-software",
+      "path": "maintainers/requests/to-do/deliver-ready-software.md",
+      "status": "to-do",
+      "summary": "the skills that plan and run a request state at their top that a request delivers ready software",
+      "keywords": [
+        "ready software",
+        "mandatory rule",
+        "development tests",
+        "delivery",
+        "request skill",
+        "draft-prompt",
+        "new-request",
+        "tests at execution",
+        "no repeated suites"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T21:35:01Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "docker-network-guard",
       "path": "maintainers/requests/dev/docker-network-guard.md",
       "status": "dev",
