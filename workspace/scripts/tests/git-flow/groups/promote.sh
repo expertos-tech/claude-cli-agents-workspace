@@ -51,7 +51,7 @@ promote_tools() {
   local f
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/index.py" \
-    "$SCRIPTS/index.schema.json" "$R/scripts/"
+    "$SCRIPTS/index.schema.json" "$SCRIPTS/custom-repos.sh" "$R/scripts/"
   for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done

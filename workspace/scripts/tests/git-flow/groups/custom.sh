@@ -122,8 +122,9 @@ test_custom_no_fix_branches_and_the_pre_adoption_base() {
 }
 
 # product-urgent-fixes BR-4, AC-6: developer of custom/ ahead of main: /promote main custom gives main the version
-# commit with the final tag v1.1.0, developer too, in one push; no rc tag, no qa; the checkout of custom/ follows; a
-# second run has nothing to promote.
+# commit with the final tag v1.1.0, developer too, in one push; no rc tag, no qa; the checkout of custom/ follows; the
+# read-only copy of main the stacks start from (.work/custom-main/) holds the new main (AC-6, BR-6); a second run has
+# nothing to promote and leaves the copy as it is.
 test_custom_promote_main_custom_gives_a_final_tag_and_no_rc() {
   custom_fixture
   local v
@@ -140,6 +141,7 @@ test_custom_promote_main_custom_gives_a_final_tag_and_no_rc() {
   has "in production: custom: main and developer at"
   has "closing check: passed"
   has "promotion done"
+  has "copy of main: custom/ at "
   v="$(csha custom v1.1.0)"
   eq "main at the final tag" "$v" "$(csha custom main)"
   eq "developer at the version commit" "$v" "$(csha custom developer)"
@@ -149,11 +151,16 @@ test_custom_promote_main_custom_gives_a_final_tag_and_no_rc() {
   has "## [1.1.0] - "
   has "- Team notes."
   eq "the checkout of custom/ followed" "$v" "$(git -C "$R/custom" rev-parse developer)"
+  eq "the copy holds the new main" "$v" "$(cat "$R/.work/custom-main/.aiwp-commit")"
+  OUT="$(cat "$R/.work/custom-main/CHANGELOG.md")"
+  has "## [1.1.0] - "
+  [ -e "$R/.work/custom-main/notes.txt" ]; check "the promoted file is in the copy" $?
   eq "the order is spent" 1 "$(grep -c '^promoted' "$R/.history/merge-orders/promote/$PSESSION")"
   promote_order main
   promote main custom
   rc_is 0
   has "already in production: custom: main and developer at ${v:0:12}, tagged v1.1.0; nothing pushed"
+  hasnt "copy of main:"
   eq "still one final tag" "v1.0.0 v1.1.0" "$(ctags custom)"
 }
 

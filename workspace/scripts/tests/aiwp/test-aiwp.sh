@@ -542,8 +542,11 @@ PY
   # The custom skeleton, with no terminal.
   [ -d "$WS/custom/.git" ]; check "custom is a git repo" $?
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "custom skeleton committed" $?
-  # On main, not git's default branch (master with no init.defaultBranch, as here): the flow opens docs/<slug> from it.
-  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/main ]; check "custom starts on main" $?
+  # On main, not git's default branch (master with no init.defaultBranch, as here), with developer on the same commit
+  # and the checkout on developer: born with the git flow without qa (product-urgent-fixes BR-6, BR-7).
+  [ "$(git -C "$WS/custom" rev-parse -q --verify main)" = "$(git -C "$WS/custom" rev-parse HEAD)" ]
+  check "custom has main at its first commit" $?
+  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/developer ]; check "custom starts on developer" $?
   grep -qx 'env/' "$WS/custom/.gitignore"; check "custom ignores env/" $?
   ! grep -qv '^#' "$WS/custom/core-terms.txt"; check "core-terms.txt has comment lines only" $?
   present "$WS/custom/README.md"
@@ -597,6 +600,12 @@ test_new_custom_from_url() {
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "an empty remote gets one skeleton commit" $?
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "an empty remote's skeleton holds custom/requests/" $?
+  # product-urgent-fixes BR-7: the skeleton is born on main and developer, both named to push; aiwp new pushes nothing.
+  has "Push them: git -C custom push -u origin main developer"
+  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/developer ]; check "the skeleton's checkout on developer" $?
+  [ "$(git -C "$WS/custom" rev-parse -q --verify main)" = "$(git -C "$WS/custom" rev-parse HEAD)" ]
+  check "main on the skeleton commit" $?
+  [ -z "$(git -C "$T/custom-empty.git" for-each-ref refs/heads)" ]; check "nothing pushed by aiwp new" $?
   # A repository with content is cloned as it is.
   git clone -q "$T/custom-empty.git" "$T/c2" 2>/dev/null
   echo "my rules" >"$T/c2/notes.md"

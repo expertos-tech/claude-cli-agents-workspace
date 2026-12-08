@@ -80,7 +80,9 @@ folder above with .aiwp/manifest.json).
                 scripts/setup-claude.sh.
                 custom/: --custom <url> clones that repository (an empty one gets a skeleton and a first commit);
                 without it a terminal asks for the URL (empty: a new local repository); with no terminal a local
-                skeleton is created.
+                skeleton is created. A skeleton is committed on main, with developer on the same commit and the
+                checkout on developer (the git flow without qa, rules/rules.md "Custom layer"); a cloned repository
+                gets the adoption of update below with no push (bash scripts/custom-repos.sh adopt --no-push).
                 Language: a terminal then asks, once, the preferred language of communication with Claude, its
                 English name (portuguese, spanish: English letters, spaces, hyphens and parentheses, at most 40;
                 anything else is asked again), and writes it as "language", the native Claude Code setting, in
@@ -119,6 +121,15 @@ folder above with .aiwp/manifest.json).
                 named in an attention: line: redeploy it (/docker-deploy), or stop and start the playground again.
                 A path already in .work/ is never overwritten: it is reported and left in tmp/. It runs at every update, moves nothing when nothing is left, and a failure there is
                 a warning, never a failed update; aiwp rollback does not reverse it.
+                Then the custom layer adopts the git flow without qa (scripts/custom-repos.sh adopt, the new core's):
+                in custom/ and in each POC and tool that is a repository of its own, developer is created when
+                missing (from developer of its remote when there is one, else from main) and pushed to its remote
+                when the remote has main and no developer; the checkout of custom/ moves from main to developer when
+                it has no tracked change; the read-only copy of main of custom/ the container stacks start from,
+                .work/custom-main/, is made again when stale. Never a force, a deletion, main or a tag moved. It
+                runs at every update and prints nothing once adopted; what it cannot do (a failed push, changes not
+                committed in custom/, another branch checked out) is a warning with the command to run, retried by
+                the next update, never a failed update; aiwp rollback does not reverse it.
                 <folder>: update only that workspace, without asking which. --all: every registered workspace,
                 without asking; pinned ones are left as they are, and one where claude is running is skipped unless
                 --force. With no terminal, give --all or a folder. Updating a workspace clears its pin.
@@ -1484,17 +1495,41 @@ setup_custom() {
     elif [ -n "$(git -C "$ws/custom" for-each-ref refs/remotes)" ]; then
       echo "attention: custom/: the remote's default branch does not exist; check out one: git -C custom switch <branch>"
     else
+      git -C "$ws/custom" symbolic-ref HEAD refs/heads/main
       custom_skeleton "$ws/custom"
-      echo "custom/: the repository was empty; a skeleton was committed. Push it: git -C custom push -u origin HEAD"
+      custom_developer "$ws/custom"
+      echo "custom/: the repository was empty; a skeleton was committed on main and developer. Push them: git -C custom push -u origin main developer"
     fi
   else
     mkdir -p "$ws/custom"
     git init -q "$ws/custom"
-    # On main whatever git's default branch: the flow opens a branch of a repository with no developer from main.
+    # On main whatever git's default branch, then developer from it: the git flow without qa from the start.
     git -C "$ws/custom" symbolic-ref HEAD refs/heads/main
     custom_skeleton "$ws/custom"
-    echo "custom/: a new local repository with a skeleton; give it a remote later (git -C custom remote add origin <url>)"
+    custom_developer "$ws/custom"
+    echo "custom/: a new local repository with a skeleton, on developer; give it a remote later (git -C custom remote add origin <url>)"
   fi
+}
+
+# A new custom layer $1 is born with the git flow without qa (the kind custom of scripts/git-flow.json): developer on
+# the commit of main, and the checkout on developer, where the registry and the work enter (rules/rules.md "Custom
+# layer").
+custom_developer() {
+  git -C "$1" branch -q developer main
+  git -C "$1" symbolic-ref HEAD refs/heads/developer
+}
+
+# The adoption of the git flow without qa by the custom layer of $WS (scripts/custom-repos.sh adopt of the core just
+# installed; $1: --no-push for aiwp new): developer created from main in custom/ and in each POC and tool of its own,
+# pushed where there is a remote, the checkout of custom/ moved to developer, the read-only copy of main of custom/ in
+# .work/custom-main/ made again when stale. Run on every update: with nothing left to adopt it prints nothing. A core
+# with no such command runs nothing. A failure is a warning, never a failed update; the next update tries again; a
+# rollback does not reverse it.
+adopt_custom() {
+  local script="$WS/scripts/custom-repos.sh"
+  [ -d "$WS/custom" ] && [ -f "$script" ] && grep -q '^cmd_adopt()' "$script" 2>/dev/null || return 0
+  (cd "$WS" && bash "$script" adopt "$@" 8>&- 9>&-) ||
+    echo "warning: the git flow without qa is not fully adopted in custom/ (above); the next aiwp update tries again: bash scripts/custom-repos.sh adopt" >&2
 }
 
 # Prints why $1 is not a language name (English letters, spaces, hyphens and parentheses, at most 40 characters);
@@ -1581,6 +1616,7 @@ cmd_new() {
   mkdir -p "$WS/.aiwp"
   write_manifest "$version" "$tag" "$commit" "$WORK/new.tsv"
   setup_custom "$WS" "$url"
+  adopt_custom --no-push
   ask_language "$WS"
   apply_modes "$WORK/new.tsv"
   verify_core "$WORK/new.tsv" || die "the new workspace does not match its manifest"
@@ -1862,6 +1898,7 @@ sync_in_subshell() {
   sync_core "$(dgit rev-parse HEAD)"
   clear_python_cache
   move_work_folder
+  adopt_custom
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
   remove_single_claude_link || true

@@ -240,6 +240,14 @@ Commands:
         archive <n> requests and <m> plans"), pushed. Nothing old enough: "nothing to archive: nothing committed"
         (an archive an earlier run committed and did not push is pushed then).
         Refused, nothing changed: changes not committed in the indexes, requests/main/, plans/promoted/ or archive/.
+  custom-main [--refresh]
+        The read-only copy of main of custom/ the person's container stacks start from, so a stack never runs what
+        was not promoted (the checkout of custom/ stays on developer): .work/custom-main/, made again when missing or
+        at another commit than main of custom/, always with --refresh; /promote main custom and aiwp update make it
+        again. Prints "path: .work/custom-main" and "main: <sha>". A stack runs its compose files from
+        .work/custom-main/my-docker/<stack>/, with its filled .env and its data folder from the checkout,
+        custom/my-docker/<stack>/.env and custom/my-docker/<stack>/data/: bash scripts/custom-repos.sh main-copy
+        --help.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
         into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
@@ -2141,6 +2149,7 @@ case "$command" in
   merged) cmd_merged "$@" ;;
   drop) cmd_drop "$@" ;;
   archive) cmd_archive "$@" ;;
+  custom-main) exec bash "$root/scripts/custom-repos.sh" main-copy "$@" ;;
   _destroy-copies)
     # The copy groups and the playgrounds of a work (every clone) or of one clone: close and the gate's merge.
     [ $# -eq 1 ] || die 2 "usage: _destroy-copies <work>[/<clone>]"

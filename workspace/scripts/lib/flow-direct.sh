@@ -6,6 +6,7 @@
 # record_promoted, tree_with, push_refs; logged_sha of scripts/lib/flow-production.sh); the decisions come from
 # scripts/flow-direct.py, the tags from scripts/lib/flow-tag.sh, the lock and log from scripts/lib/flow-lock.sh, the
 # closing check from scripts/lib/flow-close.sh. Its log is .work/merges/<repo>/promote-main.log, like a production's.
+# A promotion of custom/ makes the read-only copy of its main again (scripts/custom-repos.sh main-copy).
 #
 # A version commit made and not pushed yet is logged ("version done tag=<tag> base=<developer> main=<main> sha=<it>")
 # and taken again by a run that resumes, so no version is made twice.
@@ -161,6 +162,15 @@ cmd_direct() {
       skip) REPORT+=("  $path: left out ($why)") ;;
     esac
   done 3<<<"$rows"
+  # The read-only copy of main of custom/ the container stacks start from (.work/custom-main/, scripts/custom-repos.sh
+  # main-copy) takes the commit main of custom/ now holds (product-urgent-fixes BR-6, AC-6); a failure leaves the old
+  # copy, named, and the promotion stands.
+  for entry in ${built[@]+"${built[@]}"}; do
+    IFS='|' read -r path tag sha <<<"$entry"
+    [ "$path" = custom ] || continue
+    bash "$root/scripts/custom-repos.sh" _main-copy "$sha" ||
+      echo "attention: the copy of main of custom/ the stacks start from still holds the old main: bash scripts/aiwp-cmds.sh custom-main --refresh"
+  done
   # 4. The closing check of each target: the commit on main and developer of the remote and of the repository, the
   # tag on the remote on it, the checkout clean.
   for entry in ${built[@]+"${built[@]}"}; do

@@ -15,13 +15,16 @@ Usage: scripts/custom-repos.sh plan [<item>...]
        scripts/custom-repos.sh undo <item>
        scripts/custom-repos.sh tag <item> <version> [--name <tag>]
        scripts/custom-repos.sh check [<item>...]
+       scripts/custom-repos.sh adopt [--no-push]
+       scripts/custom-repos.sh main-copy [--refresh]
 
 Each POC of custom/pocs/<name>/ and each tool of custom/tools/<name>/ is a git repository of its own (rules/rules.md
 "Custom layer"), ignored by custom/: a line /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, under the line
 "# POCs and tools that are repositories of their own (scripts/custom-repos.sh)". Like custom/, it follows the git flow
 without qa once it has developer (the kind custom of scripts/git-flow.json): a work branch, /merge into developer, and
-/promote main <target> from developer straight to main with its final tag. Before that (aiwp update adopts the flow
-there) its branch is main, and each published version has its tag, made by tag below.
+/promote main <target> from developer straight to main with its final tag. A repository apply makes is born with
+developer; an older one gets it from adopt below (aiwp update runs it). Before that its branch is main, and each
+published version has its tag, made by tag below.
 <item>: custom/pocs/<name>, custom/tools/<name>, pocs/<name> or tools/<name>. No <item>: every folder of custom/pocs/
 and custom/tools/ (no link, no hidden folder). A folder another rule of custom/ ignores (custom/pocs/.gitignore keeps
 excluded POCs out) is outside the workspace: skipped. custom/ must be a git repository of its own, on a branch.
@@ -38,7 +41,8 @@ apply    Per item, nothing changed before every check passed, and the original r
             commit of custom/ that changed the folder (git rev-list --parents -- <folder>, the parents rewritten to
             the nearest commit that changed it) becomes a commit whose tree is the folder's, with its author,
             committer, dates and message; a commit that deleted the folder has the empty tree.
-         2. The new repository is built in that folder of tmp/, on branch main: the extracted history fetched from
+         2. The new repository is built in that folder of tmp/, on branch main, with developer on the same commit
+            and checked out (born with the git flow without qa): the extracted history fetched from
             the copy; when custom/ has no committed content of the folder, one commit of what is on disk now (not
             ignored), on top of the history or as the first commit. Its .git/info/exclude carries the rules of
             custom/ that applied inside the folder (those with no inner slash, those naming paths under it) and the
@@ -71,13 +75,39 @@ check    Each item that is a repository of its own: every version section "## [<
          has a tag reachable from HEAD named <version> or ending in it after a character that is no digit or dot
          (v1.2.0, release-1.2.0). One "missing tag:" line per version without one, one "not a repository of its own
          yet:" line per item still tracked by custom/. Read only.
+adopt    The adoption of the git flow without qa (aiwp update runs it at every update, aiwp new with --no-push), in
+         custom/ and in each POC and tool that is a repository of its own (one outside the workspace left out):
+         - developer created when missing: from developer of the remote when the remote has it, else from main
+           ("developer: <repo>, created from main <sha>"); no main: an attention: line, nothing created.
+         - developer pushed (git push -u origin developer) when the repository has a remote with main and no
+           developer; a failed push, a remote with no main, a remote that cannot be read, or --no-push: an
+           attention: line with the command to run, and the next run tries again.
+         - the checkout switched from main to developer, where the gate merges and the commits of custom/ land
+           (untracked files stay; git switch refuses what would overwrite them). A repository on main with a tracked
+           change: nothing done there yet (developer created only with the switch, so the two never part). main
+           with commits developer lacks, another branch or a detached HEAD: an attention: line, nothing forced.
+         - the read-only copy of main of custom/ (main-copy below) made again when it is missing or at another commit.
+         Never a force, a deletion, a move of main or a tag. One line per change; a second run prints nothing.
+main-copy
+         The read-only copy of main of custom/ the person's container stacks start from: .work/custom-main/, the tree
+         of the commit of main (git archive: what custom/ tracks, so no filled .env and no data folder), every file and
+         folder read-only, and .aiwp-commit with its sha. Made again when it is missing or at another commit than
+         main of custom/, or always with --refresh: built beside (.work/.custom-main.new.*), then swapped in place of
+         the old one, which is deleted. /promote main custom makes it again from the commit it published. Prints
+         "path: .work/custom-main" and "main: <sha>". A stack runs its compose files (and its build contexts) from
+         .work/custom-main/my-docker/<stack>/, reads its filled .env from the checkout,
+         custom/my-docker/<stack>/.env (--env-file), and mounts its data folder from the checkout,
+         custom/my-docker/<stack>/data/, never a path of the copy, which is read-only and replaced at each
+         promotion. Refused: custom/ with no main (exit 1).
 
-Exit: 0 ok; 1 refused, failed, or (check) a tag missing; 2 usage error.
+Exit: 0 ok; 1 refused, failed, (check) a tag missing, or (adopt) an attention: line; 2 usage error.
 
 Examples:
   bash scripts/custom-repos.sh plan
   bash scripts/custom-repos.sh apply custom/pocs/cache-test
   bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.2.0
+  bash scripts/custom-repos.sh adopt
+  bash scripts/custom-repos.sh main-copy --refresh
 USAGE
 }
 
@@ -90,6 +120,8 @@ custom="$root/custom"
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 EMPTY_TREE=4b825dc642cb6eb9a060e54bf8d69288fbee4904
 HEADER='# POCs and tools that are repositories of their own (scripts/custom-repos.sh)'
+# The read-only copy of main of custom/ the container stacks start from (main-copy; product-urgent-fixes BR-6).
+copy_dir="$root/.work/custom-main"
 work=""
 
 # Prints an error and exits with the given code.
@@ -324,7 +356,7 @@ commit_parent() {
   fi
   newtree="$(GIT_INDEX_FILE="$idx" git -C "$custom" write-tree)"
   if [ "$how" = remove ]; then
-    msg="chore(custom): $item becomes a repository of its own"$'\n\n'"Its history is in $item/.git, branch main; custom/ ignores the folder and keeps its earlier history."$'\n'"Undo: bash scripts/custom-repos.sh undo $item"
+    msg="chore(custom): $item becomes a repository of its own"$'\n\n'"Its history is in $item/.git, branches main and developer; custom/ ignores the folder and keeps its earlier history."$'\n'"Undo: bash scripts/custom-repos.sh undo $item"
   else
     msg="chore(custom): $item back into the custom layer"$'\n\n'"Its tree comes from HEAD of its repository; that .git is kept in .work/undone-repos/."
   fi
@@ -411,6 +443,9 @@ build_item() {
     [ -z "$new_set" ] && [ "$files" = "$parent_set" ] ||
       { echo "the first commit does not hold exactly the folder's files" >&2; return 1; }
   fi
+  # Born with the git flow without qa: developer on the commit of main, checked out (product-urgent-fixes BR-7).
+  git --git-dir="$gd" update-ref refs/heads/developer "$(git --git-dir="$gd" rev-parse refs/heads/main)"
+  git --git-dir="$gd" symbolic-ref HEAD refs/heads/developer
   [ -z "$(git --git-dir="$gd" fsck --connectivity-only --no-dangling 2>&1)" ] ||
     { echo "the new repository is missing objects" >&2; return 1; }
   rm -rf "$copy"
@@ -445,7 +480,7 @@ convert_item() {
     [ ! -e "$dir/.git" ] && mv "$work/new/.git" "$dir/.git" 2>/dev/null &&
     is_repo "$dir" && [ "$(changed_set item "$item" "$dir/.git")" = "$item_set" ] &&
     [ -z "$(git -C "$custom" ls-files -- "$item")" ] && git -C "$custom" check-ignore -q -- "$item/"; then
-    echo "converted: custom/$item, a repository of its own on main with $(cat "$work/count") commit(s); custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
+    echo "converted: custom/$item, a repository of its own on main with $(cat "$work/count") commit(s), developer on the same commit and checked out; custom/ $(git -C "$custom" rev-parse --short HEAD) ignores it"
     rm -rf "$work"
     return 0
   fi
@@ -515,7 +550,7 @@ cmd_plan_apply() {
         ;;
     esac
   done <<<"$list"
-  [ "$mode" = plan ] || [ "$rc" -ne 0 ] || echo "attention: nothing was pushed. Give each new repository a remote (git -C custom/<item> remote add origin <url>, then git -C custom/<item> push -u origin main --tags) and push custom/ when the person agrees"
+  [ "$mode" = plan ] || [ "$rc" -ne 0 ] || echo "attention: nothing was pushed. Give each new repository a remote (git -C custom/<item> remote add origin <url>, then git -C custom/<item> push -u origin main developer --tags) and push custom/ when the person agrees"
   return "$rc"
 }
 
@@ -637,6 +672,230 @@ cmd_check() {
   return "$rc"
 }
 
+# Prints the commit the copy of main holds (.aiwp-commit), or nothing when there is no copy.
+copy_commit() {
+  [ -f "$copy_dir/.aiwp-commit" ] && [ ! -L "$copy_dir" ] || return 0
+  head -n 1 "$copy_dir/.aiwp-commit" 2>/dev/null || true
+}
+
+# Deletes a folder of a copy (read-only inside): its write permission back, then the folder.
+remove_copy() {
+  [ -n "$1" ] && [ -e "$1" ] || return 0
+  chmod -R u+w "$1" 2>/dev/null || true
+  rm -rf "$1"
+}
+
+# Makes the read-only copy of commit $1 of custom/ in .work/custom-main/: the tree of that commit (git archive) and
+# .aiwp-commit with its sha, built beside in .work/.custom-main.new.*, made read-only, then swapped in place of the old
+# copy, which is deleted. Its top folder stays writable during the swap (a folder renamed on macOS must be). Prints one
+# line; returns 1 with an attention: line on a failure, the old copy kept.
+build_copy() {
+  local sha="$1" tmp old
+  if [ -L "$root/.work" ] || [ -L "$copy_dir" ]; then
+    echo "attention: .work/ or .work/custom-main is a link: the copy of main of custom/ is never written through it"
+    return 1
+  fi
+  if ! mkdir -p "$root/.work" || ! tmp="$(mktemp -d "$root/.work/.custom-main.new.XXXXXX")"; then
+    echo "attention: the copy of main of custom/ could not be made in .work/"
+    return 1
+  fi
+  if ! git -C "$custom" archive --format=tar "$sha" | tar -xf - -C "$tmp" || ! printf '%s\n' "$sha" >"$tmp/.aiwp-commit"; then
+    remove_copy "$tmp"
+    echo "attention: the copy of main of custom/ could not be written; the old one stays: bash scripts/custom-repos.sh main-copy --refresh"
+    return 1
+  fi
+  if ! chmod 755 "$tmp" || ! chmod -R a-w "$tmp" || ! chmod u+w "$tmp"; then
+    remove_copy "$tmp"
+    echo "attention: the copy of main of custom/ could not be made read-only; the old one stays"
+    return 1
+  fi
+  if [ -e "$copy_dir" ]; then
+    old="$tmp.old"
+    chmod u+w "$copy_dir" 2>/dev/null || true
+    if ! mv "$copy_dir" "$old"; then
+      chmod a-w "$copy_dir" 2>/dev/null || true
+      remove_copy "$tmp"
+      echo "attention: the old copy of main of custom/ could not be moved away; it stays"
+      return 1
+    fi
+  fi
+  if ! mv "$tmp" "$copy_dir"; then
+    [ -z "${old:-}" ] || mv "$old" "$copy_dir" || true
+    remove_copy "$tmp"
+    echo "attention: the copy of main of custom/ could not be put in place"
+    return 1
+  fi
+  chmod a-w "$copy_dir" || true
+  remove_copy "${old:-}"
+  echo "copy of main: custom/ at $(git -C "$custom" rev-parse --short "$sha") in .work/custom-main/, read-only"
+}
+
+# main-copy [--refresh]: the read-only copy of main of custom/, made again when missing, at another commit, or asked.
+cmd_main_copy() {
+  local refresh=0 sha
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --refresh) refresh=1 ;;
+      *) die 2 "unknown option for main-copy: $1" ;;
+    esac
+    shift
+  done
+  [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" = "$(cd "$custom" 2>/dev/null && pwd -P)" ] ||
+    die 1 "custom/ is not a git repository of its own"
+  sha="$(git -C "$custom" rev-parse -q --verify 'refs/heads/main^{commit}')" ||
+    die 1 "custom/ has no main: the copy the stacks start from is made of main"
+  if [ "$refresh" -eq 1 ] || [ "$(copy_commit)" != "$sha" ]; then build_copy "$sha" || exit 1; fi
+  echo "path: .work/custom-main"
+  echo "main: $sha"
+}
+
+# _main-copy <sha>: the copy of that commit of custom/ (what /promote main custom published), when it holds another.
+cmd_main_copy_at() {
+  local sha
+  sha="$(git -C "$custom" rev-parse -q --verify "${1:-}^{commit}")" || die 1 "not a commit of custom/: ${1:-}"
+  [ "$(copy_commit)" = "$sha" ] || build_copy "$sha"
+}
+
+# Prints the heads of the remote of repository $1, "<sha> <ref>" per line; fails when the remote cannot be read.
+remote_heads() {
+  timeout 120 git -C "$1" ls-remote --heads origin 2>/dev/null
+}
+
+# The adoption of one repository $1 (shown as $2): developer created when missing and pushed when its remote lacks it
+# (unless $3 is 0). Prints one line per change and an attention: line for what is left; returns 1 when one was printed.
+adopt_repo() {
+  local dir="$1" label="$2" push="$3" remote=0 heads="" read=1 r_main="" r_dev="" main rc=0
+  git -C "$dir" rev-parse -q --verify 'HEAD^{commit}' >/dev/null ||
+    { echo "attention: $label has no commit yet: developer is created by the next aiwp update once it has one"; return 1; }
+  git -C "$dir" remote get-url origin >/dev/null 2>&1 && remote=1
+  # The remote is read only when its developer is not known yet (no remote-tracking ref): offline, a repository
+  # already adopted asks nothing.
+  if [ "$remote" -eq 1 ] && ! git -C "$dir" rev-parse -q --verify refs/remotes/origin/developer >/dev/null; then
+    if heads="$(remote_heads "$dir")"; then
+      r_main="$(awk '$2 == "refs/heads/main" { print $1 }' <<<"$heads")"
+      r_dev="$(awk '$2 == "refs/heads/developer" { print $1 }' <<<"$heads")"
+    else
+      read=0
+    fi
+    if [ -n "$r_dev" ] && ! timeout 120 git -C "$dir" fetch -q origin "+refs/heads/developer:refs/remotes/origin/developer" 2>/dev/null; then
+      read=0
+      r_dev=""
+    fi
+  fi
+  if ! git -C "$dir" rev-parse -q --verify refs/heads/developer >/dev/null; then
+    if [ "$remote" -eq 1 ] && [ "$read" -eq 0 ]; then
+      echo "attention: the remote of $label could not be read: developer not created; the next aiwp update tries again (bash scripts/custom-repos.sh adopt)"
+      return 1
+    fi
+    if [ -n "$r_dev" ]; then
+      git -C "$dir" branch -q --track developer refs/remotes/origin/developer ||
+        { echo "attention: developer of $label could not be created from its remote: git -C $label branch --track developer origin/developer"; return 1; }
+      echo "developer: $label, from developer of its remote $(git -C "$dir" rev-parse --short developer)"
+      return 0
+    fi
+    main="$(git -C "$dir" rev-parse -q --verify 'refs/heads/main^{commit}')" ||
+      { echo "attention: $label has no main: developer not created (the git flow without qa starts from main)"; return 1; }
+    git -C "$dir" branch -q developer "$main" ||
+      { echo "attention: developer of $label could not be created: git -C $label branch developer main"; return 1; }
+    echo "developer: $label, created from main $(git -C "$dir" rev-parse --short "$main")"
+  fi
+  [ "$remote" -eq 1 ] || return 0
+  git -C "$dir" rev-parse -q --verify refs/remotes/origin/developer >/dev/null && return 0
+  [ -z "$r_dev" ] || return 0
+  if [ "$read" -eq 0 ]; then
+    echo "attention: the remote of $label could not be read: developer not pushed; the next aiwp update tries again (git -C $label push -u origin developer)"
+    rc=1
+  elif [ "$push" -eq 0 ]; then
+    echo "attention: developer of $label is not on its remote yet: git -C $label push -u origin developer (or the next aiwp update)"
+    rc=1
+  elif [ -z "$r_main" ]; then
+    echo "attention: the remote of $label has no main: developer not pushed; push both: git -C $label push -u origin main developer"
+    rc=1
+  elif timeout 120 git -C "$dir" push -q -u origin refs/heads/developer:refs/heads/developer 2>/dev/null; then
+    echo "pushed: $label developer"
+  else
+    echo "attention: the push of developer of $label failed; the next aiwp update tries again: git -C $label push -u origin developer"
+    rc=1
+  fi
+  return "$rc"
+}
+
+# The checkout of repository $1 (shown as $2) moved from main to developer; else an attention: line, returning 1. The
+# gate merges into the branch checked out (developer), and the scripts' commits of custom/ land on it.
+adopt_checkout() {
+  local dir="$1" label="$2" current
+  current="$(git -C "$dir" symbolic-ref -q --short HEAD)" || current=""
+  case "$current" in
+    developer) return 0 ;;
+    main) ;;
+    '')
+      echo "attention: $label/ is not on a branch: switch it to developer once settled: git -C $label switch developer"
+      return 1
+      ;;
+    *)
+      echo "attention: $label/ is on $current, not developer: switch it once settled: git -C $label switch developer"
+      return 1
+      ;;
+  esac
+  git -C "$dir" rev-parse -q --verify refs/heads/developer >/dev/null || return 1
+  if ! git -C "$dir" merge-base --is-ancestor main developer; then
+    echo "attention: main of $label/ has commits developer lacks: it stays on main; bring them to developer, then switch: git -C $label switch developer && git -C $label merge --ff-only main"
+    return 1
+  fi
+  if ! git -C "$dir" switch -q developer 2>/dev/null; then
+    echo "attention: $label/ could not switch to developer (an untracked file in the way?): it stays on main: git -C $label switch developer"
+    return 1
+  fi
+  echo "$label/: the checkout is on developer now (it was on main)"
+}
+
+# The adoption of one repository $1 (shown as $2; push unless $3 is 0): on main with a tracked change, nothing is done
+# there yet, so main and developer never part while the checkout stays on main (the next run adopts it once the change
+# is committed); else developer (adopt_repo) and the checkout on it (adopt_checkout). Returns 1 after an attention: line.
+adopt_one() {
+  local dir="$1" label="$2" push="$3" rc=0
+  if [ "$(git -C "$dir" symbolic-ref -q --short HEAD)" = main ] &&
+    [ -n "$(git -C "$dir" status --porcelain --untracked-files=no)" ]; then
+    echo "attention: $label/ has changes not committed on main: the git flow without qa is adopted there once they are committed (the next aiwp update, or bash scripts/custom-repos.sh adopt)"
+    return 1
+  fi
+  adopt_repo "$dir" "$label" "$push" || rc=1
+  if git -C "$dir" rev-parse -q --verify refs/heads/developer >/dev/null; then
+    adopt_checkout "$dir" "$label" || rc=1
+  fi
+  return "$rc"
+}
+
+# adopt [--no-push]: the git flow without qa in custom/, its POCs and its tools (aiwp update; product-urgent-fixes
+# BR-7, AC-7).
+cmd_adopt() {
+  local push=1 rc=0 item sha list
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --no-push) push=0 ;;
+      *) die 2 "unknown option for adopt: $1" ;;
+    esac
+    shift
+  done
+  [ -d "$custom" ] || return 0
+  if [ "$(git -C "$custom" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$custom" && pwd -P)" ]; then
+    echo "attention: custom/ is not a git repository of its own: the git flow without qa is not adopted there"
+    return 1
+  fi
+  adopt_one "$custom" custom "$push" || rc=1
+  if sha="$(git -C "$custom" rev-parse -q --verify 'refs/heads/main^{commit}')" && [ "$(copy_commit)" != "$sha" ]; then
+    build_copy "$sha" || rc=1
+  fi
+  list="$(items)"
+  while IFS= read -r item; do
+    if [ -z "$item" ] || ! is_repo "$custom/$item" || custom_item_outside "$root" "${item%%/*}" "${item#*/}"; then
+      continue
+    fi
+    adopt_one "$custom/$item" "custom/$item" "$push" || rc=1
+  done <<<"$list"
+  return "$rc"
+}
+
 [ $# -gt 0 ] || { usage >&2; exit 2; }
 case "$1" in
   -h | --help) usage; exit 0 ;;
@@ -653,6 +912,9 @@ case "$cmd" in
   undo) cmd_undo "$@" ;;
   tag) cmd_tag "$@" ;;
   check) cmd_check "$@" ;;
+  adopt) cmd_adopt "$@" ;;
+  main-copy) cmd_main_copy "$@" ;;
+  _main-copy) cmd_main_copy_at "$@" ;;
   _ready) require_custom; require_clean_gitignore "${1:-the item}" || exit 1 ;;
   _build) work="$3"; build_item "$1" "$2" ;;
   _commit) work="$5"; commit_parent "$1" "$2" "$3" "$4" ;;

@@ -147,7 +147,9 @@ promote main [--plan] <target>... [--major <target>]...
       3. Per target: the tag checked (one of that name on another commit: refused, nothing moved), then one atomic
          push of main and developer (fast-forwards) to the version commit and of the annotated tag, all or none (a
          remote that refuses any of them, or has no atomic push: nothing moved, nothing tagged); then the local main,
-         developer and tag follow. No remote: the local refs only.
+         developer and tag follow. No remote: the local refs only. For custom/, the read-only copy of its main the
+         container stacks start from, .work/custom-main/, is then made again from that commit
+         (scripts/custom-repos.sh main-copy); a failure there is an attention: line, the promotion stands.
       4. The closing check of each target (main, developer and the tag on the remote and in the repository, the
          checkout clean); then "promotion done" and per target its tag and commit. No request moves: those of the
          index of custom/ follow the projects of their repos.

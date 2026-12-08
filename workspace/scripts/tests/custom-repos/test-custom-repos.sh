@@ -165,7 +165,15 @@ test_apply_makes_each_a_repository() {
   eq "nothing lost or changed on disk" "$digest" "$(files_digest)"
   for p in pocs/cache-test tools/log-viewer pocs/fresh-idea tools/own-repo; do
     eq "$p is a repository" "$C/$p" "$(git -C "$C/$p" rev-parse --show-toplevel)"
-    eq "$p on main" main "$(git -C "$C/$p" symbolic-ref --short HEAD)"
+    # product-urgent-fixes BR-7: a repository apply makes is born with developer on main, checked out; one that was
+    # already a repository is left to adopt.
+    if [ "$p" = tools/own-repo ]; then
+      eq "$p on main" main "$(git -C "$C/$p" symbolic-ref --short HEAD)"
+      eq "$p left as it was" "" "$(git -C "$C/$p" branch --list developer)"
+    else
+      eq "$p on developer" developer "$(git -C "$C/$p" symbolic-ref --short HEAD)"
+      eq "$p born with developer on main" "$(git -C "$C/$p" rev-parse main)" "$(git -C "$C/$p" rev-parse -q --verify developer)"
+    fi
     git -C "$C" check-ignore -q -- "$p/"; check "custom/ ignores $p" $?
     grep -qxF "/$p/" "$C/.gitignore"; check "the line of $p" $?
     eq "custom/ no longer tracks $p" "" "$(git -C "$C" ls-files -- "$p")"
@@ -366,8 +374,9 @@ test_open_a_poc_of_its_own() {
   local c="$R/.work/clones/2026-12-05-cache-ttl/custom--pocs--cache-test"
   has "path: .work/clones/2026-12-05-cache-ttl/custom--pocs--cache-test"
   hasnt "has no developer"
-  eq "from main of the POC" "$(git -C "$C/pocs/cache-test" rev-parse main)" "$(git -C "$c" rev-parse HEAD)"
-  eq "base main" main "$(git -C "$c" config aiwp.base)"
+  # product-urgent-fixes BR-7: born with developer, its work branches start there.
+  eq "from developer of the POC" "$(git -C "$C/pocs/cache-test" rev-parse developer)" "$(git -C "$c" rev-parse HEAD)"
+  eq "base developer" developer "$(git -C "$c" config aiwp.base)"
   eq "the env file is copied" "TOKEN=local" "$(cat "$c/.env")"
   eq "the branch is in the POC's repository" "$(git -C "$c" rev-parse HEAD)" \
     "$(git -C "$C/pocs/cache-test" rev-parse refs/heads/feat/cache-ttl)"
@@ -381,11 +390,12 @@ test_open_a_poc_of_its_own() {
   has "is not a repository of its own yet"
 }
 
-# The gate takes the work of a tool of its own into its main, as it takes a POC into custom/ (no remote: its own
-# repository is where the branch goes); validate.sh and docker are stubs that pass.
+# The gate takes the work of a tool of its own into its developer (born with it: product-urgent-fixes BR-4, BR-7), as it
+# takes a POC into custom/ (no remote: its own repository is where the branch goes); its checkout, on developer,
+# follows, and main stays; validate.sh and docker are stubs that pass.
 test_gate_takes_a_tool_of_its_own_in() {
   fixture
-  local c sha
+  local c sha main0
   cp "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
   cp "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" \
     "$R/scripts/lib/"
@@ -394,6 +404,7 @@ test_gate_takes_a_tool_of_its_own_in() {
   printf '#!/usr/bin/env bash\nexit 0\n' >"$BASE/bin/docker"
   chmod +x "$BASE/bin/docker"
   cr apply
+  main0="$(git -C "$C/tools/log-viewer" rev-parse main)"
   OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" bash scripts/aiwp-cmds.sh open 2026-12-05-log-filter custom/tools/log-viewer 2>&1)"
   c="$R/.work/clones/2026-12-05-log-filter/custom--tools--log-viewer"
   printf 'echo filter\n' >"$c/filter.sh"
@@ -411,7 +422,8 @@ test_gate_takes_a_tool_of_its_own_in() {
   RC=$?
   rc_is 0
   has "attention: custom/tools/log-viewer 1.0.0 (bash scripts/custom-repos.sh tag custom/tools/log-viewer 1.0.0), a published version with no tag"
-  eq "main of the tool holds the work" "$sha" "$(git -C "$C/tools/log-viewer" rev-parse main)"
+  eq "developer of the tool holds the work" "$sha" "$(git -C "$C/tools/log-viewer" rev-parse developer)"
+  eq "main of the tool did not move" "$main0" "$(git -C "$C/tools/log-viewer" rev-parse main)"
   eq "the work tree of the tool follows" "echo filter" "$(cat "$C/tools/log-viewer/filter.sh")"
   eq "custom/ untouched by the merge" "" "$(git -C "$C" status --porcelain)"
 }
@@ -433,6 +445,197 @@ test_state_of_a_poc_of_its_own() {
   RC=$?
   rc_is 1
   has "outside this workspace"
+}
+
+# --- adopt and main-copy: the git flow without qa in custom/ (product-urgent-fixes BR-6, BR-7, AC-7)
+
+# The inode of a path (a folder made again gets a new one).
+inode_of() { python3 -I -c 'import os, sys; print(os.stat(sys.argv[1]).st_ino)' "$1"; }
+# The permission bits of a path, octal.
+mode_of() { python3 -I -c 'import os, sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "$1"; }
+# A bare remote of the test for repository $1 (custom/ or an item's folder), named $2, with main pushed.
+give_remote() { # repository, name
+  local remote="$BASE/remotes.$CURRENT/$2.git"
+  mkdir -p "$BASE/remotes.$CURRENT"
+  git init -q --bare -b main "$remote"
+  git -C "$1" remote add origin "$remote"
+  git -C "$1" push -q origin main
+}
+# The ref of the remote named $1, or none.
+remote_ref() { git -C "$BASE/remotes.$CURRENT/$1.git" rev-parse -q --verify "$2" 2>/dev/null || echo none; }
+
+# AC-7: a workspace from before the adoption: custom/ on main only (with a remote), a POC of its own with no developer
+# and no remote, a tool of its own with a remote. adopt creates developer from main in each, pushes it where there is
+# a remote, moves each checkout to developer, and makes the read-only copy of main; main and the tags never move; a
+# POC already born with developer is left as it is; a second run prints nothing and changes nothing.
+test_adopt_gives_developer_from_main_everywhere() {
+  fixture
+  local main_c main_own tags state
+  cr apply
+  git -C "$C/pocs/fresh-idea" switch -q main
+  git -C "$C/pocs/fresh-idea" branch -q -D developer
+  give_remote "$C" custom
+  give_remote "$C/tools/own-repo" own-repo
+  git -C "$C/tools/own-repo" tag -a -m v1 v1.0.0
+  main_c="$(git -C "$C" rev-parse main)"
+  main_own="$(git -C "$C/tools/own-repo" rev-parse main)"
+  tags="$(git -C "$C/tools/own-repo" tag)"
+  cr adopt
+  rc_is 0
+  has "developer: custom, created from main $(git -C "$C" rev-parse --short main)"
+  has "pushed: custom developer"
+  has "custom/: the checkout is on developer now (it was on main)"
+  has "copy of main: custom/ at $(git -C "$C" rev-parse --short main) in .work/custom-main/, read-only"
+  has "developer: custom/pocs/fresh-idea, created from main"
+  has "custom/pocs/fresh-idea/: the checkout is on developer now"
+  has "custom/tools/own-repo/: the checkout is on developer now"
+  hasnt "custom/pocs/cache-test"
+  has "developer: custom/tools/own-repo, created from main"
+  has "pushed: custom/tools/own-repo developer"
+  hasnt "attention:"
+  hasnt "custom/pocs/legacy"
+  eq "custom/ on developer" developer "$(git -C "$C" symbolic-ref --short HEAD)"
+  eq "developer of custom/ is main" "$main_c" "$(git -C "$C" rev-parse developer)"
+  eq "main of custom/ did not move" "$main_c" "$(git -C "$C" rev-parse main)"
+  eq "developer on the remote of custom/" "$main_c" "$(remote_ref custom refs/heads/developer)"
+  eq "main of the remote did not move" "$main_c" "$(remote_ref custom refs/heads/main)"
+  eq "the upstream of developer" origin "$(git -C "$C" config branch.developer.remote)"
+  eq "developer of the POC" "$(git -C "$C/pocs/fresh-idea" rev-parse main)" "$(git -C "$C/pocs/fresh-idea" rev-parse developer)"
+  eq "the POC's checkout on developer" developer "$(git -C "$C/pocs/fresh-idea" symbolic-ref --short HEAD)"
+  eq "developer of the tool on its remote" "$main_own" "$(remote_ref own-repo refs/heads/developer)"
+  eq "the tool's tags as they were" "$tags" "$(git -C "$C/tools/own-repo" tag)"
+  [ ! -e "$C/pocs/legacy/.git" ]; check "the excluded POC untouched" $?
+  eq "the copy holds main" "$main_c" "$(cat "$R/.work/custom-main/.aiwp-commit")"
+  # A second run: nothing to adopt, nothing printed, nothing changed (offline too: the remotes are not read again).
+  state="$(git -C "$C" for-each-ref) $(git -C "$C/tools/own-repo" for-each-ref) $(inode_of "$R/.work/custom-main")"
+  mv "$BASE/remotes.$CURRENT" "$BASE/remotes.$CURRENT.away"
+  cr adopt
+  mv "$BASE/remotes.$CURRENT.away" "$BASE/remotes.$CURRENT"
+  rc_is 0
+  eq "a second run prints nothing" "" "$OUT"
+  eq "a second run changes nothing" "$state" \
+    "$(git -C "$C" for-each-ref) $(git -C "$C/tools/own-repo" for-each-ref) $(inode_of "$R/.work/custom-main")"
+}
+
+# product-urgent-fixes BR-7: what adopt cannot do is an attention: line, never forced, and the next run does it:
+# custom/ on main with a tracked change (nothing created there, so main and developer never part), a remote that cannot
+# be read (nothing created there), --no-push (the command to push is named); a remote that already has developer gives
+# it to the local branch.
+test_adopt_leaves_what_it_cannot_and_the_next_run_does_it() {
+  fixture
+  local url other="$BASE/other.$CURRENT"
+  cr apply
+  give_remote "$C" custom
+  give_remote "$C/tools/own-repo" own-repo
+  give_remote "$C/pocs/fresh-idea" fresh-idea
+  url="$(git -C "$C/tools/own-repo" remote get-url origin)"
+  git -C "$C/tools/own-repo" remote set-url origin "$BASE/no-such-remote.git"
+  printf 'edited\n' >>"$C/README.md"
+  cr adopt --no-push
+  rc_is 1
+  has "attention: custom/ has changes not committed on main"
+  has "attention: developer of custom/pocs/fresh-idea is not on its remote yet: git -C custom/pocs/fresh-idea push -u origin developer"
+  has "attention: the remote of custom/tools/own-repo could not be read: developer not created"
+  eq "custom/ stays on main" main "$(git -C "$C" symbolic-ref --short HEAD)"
+  eq "no developer in custom/ yet" "" "$(git -C "$C" branch --list developer)"
+  eq "its change kept" " M README.md" "$(git -C "$C" status --porcelain --untracked-files=no)"
+  eq "nothing pushed" none "$(remote_ref fresh-idea refs/heads/developer)"
+  eq "no developer for the unreadable remote" "" "$(git -C "$C/tools/own-repo" branch --list developer)"
+  # The remote of the tool gets developer from elsewhere meanwhile; the change of custom/ is committed on main.
+  git -C "$C/tools/own-repo" remote set-url origin "$url"
+  git clone -q "$url" "$other"
+  printf 'dev\n' >"$other/dev.txt"
+  git -C "$other" add dev.txt
+  git -C "$other" commit -q -m "feat: dev"
+  git -C "$other" push -q origin HEAD:refs/heads/developer
+  git -C "$C" commit -q -am "docs: edited"
+  cr adopt
+  rc_is 0
+  has "developer: custom, created from main"
+  has "pushed: custom developer"
+  has "custom/: the checkout is on developer now"
+  has "developer: custom/tools/own-repo, from developer of its remote"
+  has "pushed: custom/pocs/fresh-idea developer"
+  hasnt "attention:"
+  eq "developer of the tool is the remote's" "$(git -C "$other" rev-parse HEAD)" "$(git -C "$C/tools/own-repo" rev-parse developer)"
+  eq "developer of custom/ holds the commit made on main" "$(git -C "$C" rev-parse main)" "$(git -C "$C" rev-parse developer)"
+  # main of custom/ with commits developer lacks (made on main by hand): it stays on main, named.
+  git -C "$C" switch -q main
+  printf 'more\n' >>"$C/README.md"
+  git -C "$C" commit -q -am "docs: more"
+  cr adopt
+  rc_is 1
+  has "attention: main of custom/ has commits developer lacks: it stays on main"
+  eq "still on main" main "$(git -C "$C" symbolic-ref --short HEAD)"
+}
+
+# BR-6, AC-6 (the copy): main-copy keeps .work/custom-main/, a read-only copy of main of custom/ (what it tracks only:
+# no filled .env, no data folder of a stack), made again when main moves or on --refresh, never through a link; with
+# no main it is refused; aiwp-cmds.sh custom-main is the same command.
+test_main_copy_is_a_read_only_copy_of_main() {
+  fixture
+  local first second
+  cr apply
+  mkdir -p "$C/my-docker/notes"
+  printf 'services: {}\n' >"$C/my-docker/notes/compose.yaml"
+  printf 'data/\n' >"$C/my-docker/notes/.gitignore"
+  git -C "$C" add my-docker
+  git -C "$C" commit -q -m "feat: the notes stack"
+  printf 'TOKEN=local\n' >"$C/my-docker/notes/.env"
+  mkdir -p "$C/my-docker/notes/data"
+  printf 'row\n' >"$C/my-docker/notes/data/db"
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh custom-main 2>&1)"
+  RC=$?
+  rc_is 0
+  has "copy of main: custom/ at"
+  has "path: .work/custom-main"
+  has "main: $(git -C "$C" rev-parse main)"
+  eq "the compose files are in the copy" "services: {}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  [ ! -e "$R/.work/custom-main/my-docker/notes/.env" ] && [ ! -e "$R/.work/custom-main/my-docker/notes/data" ]
+  check "the filled .env and the data folder stay in the checkout only" $?
+  [ ! -e "$R/.work/custom-main/pocs/cache-test" ]; check "the POCs of their own are not in the copy" $?
+  eq "a file is read-only" 444 "$(mode_of "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  eq "a folder is read-only" 555 "$(mode_of "$R/.work/custom-main/my-docker")"
+  eq "the copy's folder is read-only" 555 "$(mode_of "$R/.work/custom-main")"
+  first="$(inode_of "$R/.work/custom-main")"
+  cr main-copy
+  rc_is 0
+  hasnt "copy of main:"
+  eq "current: not made again" "$first" "$(inode_of "$R/.work/custom-main")"
+  # main moves (a promotion): the next call makes it again, swapped in place, the old one gone.
+  printf 'services: {app: {}}\n' >"$C/my-docker/notes/compose.yaml"
+  git -C "$C" commit -q -am "feat: notes app"
+  cr main-copy
+  rc_is 0
+  has "copy of main: custom/ at $(git -C "$C" rev-parse --short main)"
+  eq "the new main in the copy" "services: {app: {}}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  second="$(inode_of "$R/.work/custom-main")"
+  cr main-copy --refresh
+  rc_is 0
+  has "copy of main:"
+  [ "$second" != "$(inode_of "$R/.work/custom-main")" ]; check "--refresh makes it again" $?
+  eq "no folder left beside it" ".work/custom-main" "$(cd "$R" && find .work -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+  eq "the checkout keeps its .env" "TOKEN=local" "$(cat "$C/my-docker/notes/.env")"
+  # The commit a promotion published, given by its sha.
+  OUT="$(cd "$R" && bash scripts/custom-repos.sh _main-copy "$(git -C "$C" rev-parse main~1)" 2>&1)"
+  RC=$?
+  rc_is 0
+  eq "the copy of that commit" "services: {}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  # Refusals: a link in its place, custom/ with no main.
+  chmod -R u+w "$R/.work/custom-main" && rm -rf "$R/.work/custom-main"
+  mkdir -p "$BASE/elsewhere.$CURRENT"
+  ln -s "$BASE/elsewhere.$CURRENT" "$R/.work/custom-main"
+  cr main-copy
+  rc_is 1
+  has "is a link"
+  eq "nothing written through the link" "" "$(ls -A "$BASE/elsewhere.$CURRENT")"
+  rm "$R/.work/custom-main"
+  git -C "$C" branch -q -m main trunk
+  cr main-copy
+  rc_is 1
+  has "custom/ has no main"
+  cr main-copy --bogus
+  rc_is 2
 }
 
 only=""

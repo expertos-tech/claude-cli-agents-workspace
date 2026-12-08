@@ -19,7 +19,8 @@ Usage: scripts/init-repo.sh --type <project|poc|tool> --name <kebab-name> [--par
   tool     custom/tools/<name>/, a tool of your own, with README and CHANGELOG, and its row in custom/tools/README.md.
            tools/ of the root holds the product's tools: read-only in an installed workspace, never written here.
   poc and tool are git repos of their own (rules/rules.md "Custom layer"): created through scripts/custom-repos.sh
-           apply, on branch main with a first commit of the base files, and ignored by custom/ (its line
+           apply, on branch main with a first commit of the base files and developer on it (the git flow
+           without qa from the start), and ignored by custom/ (its line
            /pocs/<name>/ or /tools/<name>/ in custom/.gitignore, committed by path in custom/). custom/ must be a repo
            of its own with a commit, on a branch, its .gitignore with no change uncommitted: else exit 1, nothing
            created. Nothing is pushed: the new repo has no remote.
@@ -270,7 +271,8 @@ RM
 fi
 index_row "$repo/README.md" "$name" "| $name | $type | |"
 [ "$own" -eq 0 ] || exit 0
-# The item becomes a git repo of its own (scripts/custom-repos.sh apply): main with one commit of its files, ignored by
+# The item becomes a git repo of its own (scripts/custom-repos.sh apply): main with one commit of its files and
+# developer on it, ignored by
 # custom/ through its line, committed by path; on a failure custom/ is put back and the files stay, untracked.
 bash "$root/scripts/custom-repos.sh" apply "$item" ||
   { echo "error: custom/$item could not become a repo of its own (above); its files stay, untracked in custom/" >&2; exit 1; }
