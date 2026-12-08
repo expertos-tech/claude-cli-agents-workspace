@@ -3496,6 +3496,36 @@ test_index_is_the_product_script_on_maintainers() {
   rc_is 2
 }
 
+# new-request-status-script BR-5, BR-7, AC-3, AC-4: index status gets the maintenance's run command and source and the
+# works of .work/clones/ that record a request, with their clones; a request in doing is never offered to run.
+test_index_status_passes_the_names_and_the_works() {
+  fixture
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
+  mkdir -p "$R/maintainers/requests/to-do"
+  printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
+  printf '# busy\n' >"$R/maintainers/requests/to-do/busy.md"
+  printf '# idle\n' >"$R/maintainers/requests/to-do/idle.md"
+  ix_at "$R" add request sample-change summary="A sample" ready=true
+  ix_at "$R" add request busy summary="Busy" ready=true
+  ix_at "$R" add request idle summary="Idle" ready=true
+  ix_at "$R" move busy doing
+  ix_at "$R" move idle doing
+  mkdir -p "$C/.git"
+  printf 'maintainers/requests/doing/busy.md\n' >"$R/.work/clones/$W/.request"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  rc_is 0
+  has "➜ Run: /caw-request sample-change"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --doing
+  rc_is 0
+  has "  busy in progress: $W  [caw-work.sh status]"
+  has "clones   [caw-work.sh status]  claude-cli-agents-workspace"
+  has "  idle in progress: no open work  [caw-work.sh status]"
+  hasnt "/caw-request"
+  run index status --works '[]'
+  rc_is 2
+  has "--works given twice"
+}
+
 # index-json BR-10, AC-5: open configures the merge driver of the index in the clone (new or reused); a merge run in the
 # clone where an index changed and the driver is not configured is refused before merging, naming the configuration
 # and open; configured, both changes merge; a merge whose indexes then fail check exits 1, naming the failure.

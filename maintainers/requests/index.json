@@ -1023,6 +1023,69 @@
     },
     {
       "kind": "request",
+      "name": "local-telemetry-collector",
+      "path": "maintainers/requests/to-do/local-telemetry-collector.md",
+      "status": "to-do",
+      "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
+      "keywords": [
+        "telemetry",
+        "collector",
+        "OTLP",
+        "fan-out",
+        "multiple destinations",
+        "dead letter",
+        "queue",
+        "systemd service",
+        "relay",
+        "OpenTelemetry"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T18:01:45Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "plan": "local-telemetry-collector",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-1",
       "path": "maintainers/requests/dev/maintenance-speed-part-1.md",
       "status": "dev",
@@ -1054,6 +1117,102 @@
     },
     {
       "kind": "request",
+      "name": "maintenance-speed-part-1-1",
+      "path": "maintainers/requests/to-do/maintenance-speed-part-1-1.md",
+      "status": "to-do",
+      "summary": "maintenance-speed, part 1.1: the first run of a proof cheaper (suites in parallel), a proof never wasted, one request measured alone",
+      "keywords": [
+        "proofs",
+        "parallel",
+        "suites",
+        "check-workspace",
+        "test-caw-work",
+        "run-record",
+        "request-time",
+        "speed",
+        "sample-project",
+        "validations"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:34:29Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "perf",
+      "after": [
+        {
+          "name": "maintenance-speed-part-1",
+          "order": "required"
+        }
+      ],
+      "plan": "maintenance-speed",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-2",
       "path": "maintainers/requests/to-do/maintenance-speed-part-2.md",
       "status": "to-do",
@@ -1075,6 +1234,10 @@
         {
           "name": "maintenance-speed-part-1",
           "order": "required"
+        },
+        {
+          "name": "product-urgent-fixes",
+          "order": "suggested"
         }
       ],
       "plan": "maintenance-speed"
@@ -1325,8 +1488,8 @@
     {
       "kind": "request",
       "name": "new-request-status-script",
-      "path": "maintainers/requests/doing/new-request-status-script.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/new-request-status-script.md",
+      "status": "dev",
       "summary": "a deterministic --status for /new-request: one index command builds each view, text and JSON",
       "keywords": [
         "status",
@@ -1340,7 +1503,7 @@
         "doing"
       ],
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-08",
       "history": [
         {
           "at": "2026-12-07T21:34:33Z",
@@ -1353,6 +1516,40 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-07T22:43:54Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-07T23:21:53Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-07T23:21:53Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-07T23:21:57Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T00:43:30Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1363,6 +1560,12 @@
         "new-request-split-parts"
       ],
       "plan": "new-request-status-script",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "b96d39ac8f646677a090f1b6678e78821e89936d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -1371,7 +1574,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -1380,7 +1583,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },
@@ -1585,6 +1788,141 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "product-urgent-fixes",
+      "path": "maintainers/requests/to-do/product-urgent-fixes.md",
+      "status": "to-do",
+      "summary": "Urgent product fixes from real use: Stop hook, custom/ merge, flow without qa for custom/, version from developer, usage log, flow probe, test levels, environment limits, subagent brief, footer, investigation circuit breaker, @ pointer convention, no contradicting rules",
+      "keywords": [
+        "stop hook",
+        "custom flow",
+        "version",
+        "slowness",
+        "usage log",
+        "bug-report",
+        "flow probe",
+        "test levels",
+        "circuit breaker",
+        "pointer"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T14:21:08Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "my-docker",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "index-json-revalidate"
+      ],
+      "plan": "product-urgent-fixes",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step6",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step7",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step8",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step9",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step10",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
         }
       ]
     },

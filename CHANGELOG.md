@@ -16,6 +16,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
+  its output as it came ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
   own merge driver), with every move of the lifecycle made by the script: `/request --status`, `--drop`, `/archive`,
   `/new-request --status` ([product changelog](workspace/CHANGELOG.md)).
@@ -112,6 +114,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The plan `local-telemetry-collector` (`maintainers/plans/promoted/local-telemetry-collector.md`) and its request
+  `local-telemetry-collector` (`maintainers/requests/to-do/local-telemetry-collector.md`): a new product tool,
+  `telemetry-relay`, a local service with no Docker that fans out OTLP telemetry to several destinations, with a
+  queue and a dead letter per destination, a screen and a menu launcher.
+- The request `product-urgent-fixes` and three plans from the real use of an installed workspace
+  (`maintainers/requests/to-do/product-urgent-fixes.md`, `maintainers/plans/promoted/product-urgent-fixes.md`,
+  `maintainers/plans/planning/product-use-fixes.md`, `maintainers/plans/planning/product-import-improvements.md`): the
+  Stop hook that asks only the session owning a clone, the merge of `custom/` no longer blocked by a running request,
+  the project flow without `qa` for `custom/`, POCs and tools, a detailed usage log with `/bug-report`, a local
+  telemetry receiver, the flow probe in the product, the version of an installation from `developer`, and tests in the
+  smallest slice; then the daily-use fixes with the user experience on par with the maintenance, and the import
+  improvements last.
+- `caw-work.sh index status` passes `/caw-request`, `[caw-work.sh status]` and the open works of this root to the
+  product's `index status`, and `/caw-new-request --status` maps to it.
+- The request `maintenance-speed-part-1-1` (`maintainers/requests/to-do/maintenance-speed-part-1-1.md`): the product
+  gate's suites and the `test-caw-work.sh` scenarios in parallel, a proof the clone changed under said at once,
+  `request-time.py` windows, and a throwaway sample project to time the validations on agent-written code.
+- The plan `status-doing-branch` (`maintainers/plans/planning/status-doing-branch.md`): the branch missing from
+  `index status --doing`.
 - The request `my-docker` and its plan (`maintainers/requests/to-do/my-docker.md`,
   `maintainers/plans/promoted/my-docker.md`): `custom/my-docker/` as the home of the person's general containers, the
   `/my-docker` skill on logic shared with `/run-tools`, the stacks of an older workspace in `/import-workspace`, and a
@@ -391,6 +412,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
+  `maintainers/plans/promoted/product-urgent-fixes.md`): four test levels, the environment limit with its version, the
+  subagent brief carrying the rules that apply, a footer of every skill built from the execution record, an
+  investigation circuit breaker, a review of the integration at the promotion to `qa`, one `@` pointer convention with
+  a session index in the product and the maintenance's as its wrapper, and no rule left contradicting another.
 - The maintenance moves its requests through the index: `bash tests/caw-work.sh start`, `close --discard`, the merge
   (`doing` to `dev` in the work branch) and `/caw-promote` (`dev` to `qa`, `qa` to `main` in the version commit);
   `bash tests/caw-work.sh index ...` wraps the product's script; `tests/check.sh` runs the index check and the

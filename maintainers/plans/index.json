@@ -301,6 +301,44 @@
     },
     {
       "kind": "plan",
+      "name": "local-telemetry-collector",
+      "path": "maintainers/plans/promoted/local-telemetry-collector.md",
+      "status": "promoted",
+      "summary": "Nova tool do produto: collector local que distribui a telemetria para vários destinos, com fila e dead letter por destino e uma tela das filas",
+      "keywords": [
+        "collector",
+        "telemetria",
+        "OpenTelemetry",
+        "OTLP",
+        "vários destinos",
+        "fila",
+        "dead letter",
+        "observabilidade",
+        "roteamento",
+        "tela das filas"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T14:22:39Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-08T18:01:46Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "request": "local-telemetry-collector"
+    },
+    {
+      "kind": "plan",
       "name": "maintenance-speed",
       "path": "maintainers/plans/promoted/maintenance-speed.md",
       "status": "promoted",
@@ -521,6 +559,106 @@
     },
     {
       "kind": "plan",
+      "name": "product-import-improvements",
+      "path": "maintainers/plans/planning/product-import-improvements.md",
+      "status": "planning",
+      "summary": "importação de workspace e inclusão de projetos: modelo de POCs e tools, migração adaptativa, normalização mais automática",
+      "keywords": [
+        "importação",
+        "import-workspace",
+        "normalize-projects",
+        "migração",
+        "POCs",
+        "tools",
+        "índice de projetos",
+        "history.txt",
+        "normalize-backlog",
+        "resíduos"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low"
+    },
+    {
+      "kind": "plan",
+      "name": "product-urgent-fixes",
+      "path": "maintainers/plans/promoted/product-urgent-fixes.md",
+      "status": "promoted",
+      "summary": "correções urgentes do produto (Stop hook sem dono do clone, /merge de custom/ travado), log detalhado de uso com /bug-report, flow probe e o fluxo dos projetos para custom/, POCs e tools sem qa",
+      "keywords": [
+        "stop hook",
+        "merge custom",
+        "log de uso",
+        "performance",
+        "lentidão",
+        "matriz e2e",
+        "mensagem sem resposta",
+        "bug-report",
+        "flow probe",
+        "fluxo custom sem qa"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:33Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-08T14:21:09Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "request": "product-urgent-fixes"
+    },
+    {
+      "kind": "plan",
+      "name": "product-use-fixes",
+      "path": "maintainers/plans/planning/product-use-fixes.md",
+      "status": "planning",
+      "summary": "fixes de uso do produto (nome da sessão, AskUserQuestion por tipo e multi-choice, guard-bash) e experiência do usuário igual à da manutenção",
+      "keywords": [
+        "nome da sessão",
+        "numeração",
+        "AskUserQuestion",
+        "multi-choice",
+        "guard-bash",
+        "versão developer",
+        "rc",
+        "quadro de fechamento",
+        "próximo passo",
+        "experiência do usuário"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T13:35:34Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high"
+    },
+    {
+      "kind": "plan",
       "name": "profiles",
       "path": "maintainers/plans/promoted/profiles.md",
       "status": "promoted",
@@ -682,6 +820,32 @@
         }
       ],
       "request": "session-names"
+    },
+    {
+      "kind": "plan",
+      "name": "status-doing-branch",
+      "path": "maintainers/plans/planning/status-doing-branch.md",
+      "status": "planning",
+      "summary": "index status --doing shows no branch: the open works or the start should carry it",
+      "keywords": [
+        "status",
+        "doing",
+        "branch",
+        "works",
+        "index.py"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:07:26Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "low",
+      "priority": "medium"
     },
     {
       "kind": "plan",

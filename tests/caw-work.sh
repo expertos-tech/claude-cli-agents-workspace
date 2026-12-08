@@ -302,7 +302,9 @@ one atomic push.
         product's script of this checkout, python3 -I -B workspace/scripts/index.py --root maintainers --group-alias
         all=prod --self-repo claude-cli-agents-workspace <command> [args] (show and reached find this repository,
         whatever its folder is named), adding nothing (list, show, find, next, add, set, move, drop, archive, history,
-        check: its --help). The focus all counts as the group prod. Exit codes are its own.
+        check: its --help), but to status, the views of /caw-new-request --status: --run-command /caw-request,
+        --works-source 'caw-work.sh status' and --works, the works of .work/clones/ that record a request, with
+        their clones, as status reads them. The focus all counts as the group prod. Exit codes are its own.
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
@@ -609,6 +611,27 @@ record_init() {
 # .work/clones/<work>/claude-cli-agents-workspace, with --workspace .work/clones/<work>).
 data_dir=maintainers
 maintenance_repo="$clone_dir"
+
+# The open works as index status --works takes them, in JSON: per work of .work/clones/ that records a request (as
+# status reads it), its work, that request and its clones (python3 -I -B workspace/scripts/index.py --help, status).
+works_json() {
+  local work rel clone record records=()
+  for work in "$work_root"/*/; do
+    work="${work%/}"
+    rel="$(work_request "${work##*/}")"
+    [ -n "$rel" ] || continue
+    record="${work##*/}"$'\n'"$rel"
+    for clone in "$work"/*/; do
+      [ -e "${clone}.git" ] || continue
+      clone="${clone%/}"
+      record+=$'\n'"${clone##*/}"
+    done
+    records+=("$record")
+  done
+  python3 -I -c 'import json, sys
+print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clones": r.split("\n")[2:]} for r in sys.argv[1:]]))' \
+    ${records[@]+"${records[@]}"}
+}
 
 # Runs the product's index script of this checkout on a data root: ix <data root> <command> [args].
 ix() {
@@ -2205,7 +2228,15 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
-  index) exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
-    --self-repo "$maintenance_repo" "$@" ;;
+  index)
+    if [ "${1:-}" = status ]; then
+      shift
+      exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
+        --self-repo "$maintenance_repo" --run-command /caw-request --works-source 'caw-work.sh status' \
+        status --works "$(works_json)" "$@"
+    fi
+    exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
+      --self-repo "$maintenance_repo" "$@"
+    ;;
   *) echo "error: unknown command: $command" >&2; usage >&2; exit 2 ;;
 esac
