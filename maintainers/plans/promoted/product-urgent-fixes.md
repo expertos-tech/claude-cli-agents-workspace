@@ -305,4 +305,13 @@ primeiro request por decisão dele:
 - D-15: a resposta no meio do trabalho é regra, medida pelo log. Assumida, aceita.
 - Esforço: opus `high` nos steps 1 a 7, opus `medium` nos steps 8 e 9. Decisão do dono.
 - Melhorias: todas (I-1 a I-6), mais o receptor local de telemetria. Decisão do dono.
+- D-16: quatro níveis de teste (durante o trabalho; fim da implementação ou da onda, quando o executor decidir; merge
+  em `developer` e promoção a `qa` só do delta, opus medium; de `qa` para `main` a suíte inteira, opus high). Decisão do
+  dono, trazida da regra temporária que ele aprovou numa sessão do produto.
+- D-17: o limite de ambiente guarda a versão do ambiente onde falhou e só é testado de novo quando ela muda. Decisão do
+  dono.
+- D-18: o brief de cada subagent leva, como texto, só as regras que valem para a tarefa, os requisitos, o que testar
+  na fatia e o que mudou; o subagent não lê o ambiente. No produto e na manutenção. Decisão do dono.
+- D-19: o rodapé de toda skill que muda estado sai do registro de execução, como a manutenção já faz, montado por
+  script, com o log de uso ligado ou não. Decisão do dono: "seguir o mesmo padrão" da manutenção.
 - Request: `product-urgent-fixes`.

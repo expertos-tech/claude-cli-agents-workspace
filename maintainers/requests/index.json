@@ -1709,14 +1709,14 @@
       "keywords": [
         "stop hook",
         "clone owner",
-        "custom merge",
         "custom flow",
         "usage log",
         "bug-report",
         "telemetry",
         "flow probe",
-        "version",
-        "slowness"
+        "test levels",
+        "subagent brief",
+        "footer"
       ],
       "created": "2026-12-08",
       "since": "2026-12-08",

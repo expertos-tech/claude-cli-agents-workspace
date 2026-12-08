@@ -85,13 +85,38 @@ of running a whole test matrix at every step of an investigation, and answer eve
   calls stay off; the data land in the maintenance's git-ignored logs and never leave the machine. The OpenTelemetry
   data are an optional source of the usage log; the default sources stay the hooks and the transcript, with no
   service running.
-- BR-15: While a change is investigated, a test runs in the smallest slice that reproduces it (one browser, one width,
-  one project, one version, the test that failed); the whole matrix of a parameterized suite runs once, at the final
-  run. A run stops at an identical failure repeated across the matrix and shows it once with its count. An environment
-  limit found (a browser that crashes in a container, an API a headless browser lacks) is recorded once in the
-  project, with what is skipped, why and who tests it by hand, and later runs and sessions start from it.
+- BR-15: Tests run in four levels:
+  - during the work: the build, the unit tests and simulated integration tests of what changed (with a browser driven
+    by Claude when the change has a screen); a failing test runs in the smallest slice that reproduces it (one browser,
+    one width, one project, one version, the test that failed), and an investigation stops at the first failure;
+  - at the end of the implementation or of a wave, when the session running it decides: the whole matrix of the tests
+    of what changed, once; never the whole suite of the project;
+  - at the merge into `developer` and the promotion to `qa`: the complete test of the delta only (the branch against
+    `developer`, or `developer` against `qa`), with `claude-opus-5-5`, effort `medium`;
+  - at the promotion from `qa` to `main`, and only there: the whole unit suite of the project and the complete
+    validation of the code, with `claude-opus-5-5`, effort `high`.
+
+  A run stops at an identical failure repeated across a matrix and shows it once with its count. Every failure is
+  classified (code, environment, infrastructure, unstable test) before anything runs again.
 - BR-16: A message the person sends while the session works always gets a short answer in text before the session
   goes on: a question is answered, an instruction confirmed and applied.
+- BR-17: An environment limit found (a browser that crashes in a container, an API a headless browser lacks) is
+  recorded once in the project, with what is skipped, why, who tests it by hand, and the version of the environment it
+  failed on (image, browser, runtime). Later runs and sessions skip it with that reason and test it again only when
+  that version changed.
+- BR-18: The brief of every subagent carries, as text, the rules of the workspace that apply to what that subagent
+  does (its test level, the smallest slice, the stop at the first failure, the environment limits of the project, the
+  classes of failure), the requirements it covers (BR, AC), what to test already in its slice, and what changed (the
+  files or the diff of that implementation). The subagent does not read the environment, the documents or the history
+  to find them, and decides how to work within them. Only the rules that apply to its task go in, never the whole set.
+  The maintenance gets the same through its layers.
+- BR-19: Every command a session runs for a work goes through the work's execution record, as the maintenance does
+  today: the command, its test level, its start, its duration, its result and the commit it ran on. Every skill that
+  changes state (`/request` and each of its steps, `/merge`, `/promote`, `/bugfix`, `/new-request`, `/draft-prompt`
+  and the others) ends with a footer built by a script from that record, as the maintenance's closing board does:
+  the runs per test level with the duration of each and the total, the attempts of each failing test until it passed,
+  the failures by class, and the subagents with their model and effort. It is shown whether the usage log is on or
+  off.
 
 ## 4. Acceptance criteria
 
@@ -127,18 +152,27 @@ of running a whole test matrix at every step of an investigation, and answer eve
 - AC-14: Given the maintenance's receiver running and an installed workspace with the flag on, when a session there
   runs a tool, then the receiver records that tool's result with its duration and no prompt or tool content, and the
   receiver cannot be reached from another machine.
-- AC-15: Given the product's rules and the test step of `/request`, when they are read, then they state the smallest
-  slice of BR-15 for every parameterized suite, with the whole matrix once at the final run, and the stop at an
-  identical repeated failure shown once with its count; given the usage log of a run, then each test command is
-  recorded with its duration, so a whole-matrix run before the final one shows in the operation report.
+- AC-15: Given the product's rules and the test step of `/request`, `/merge` and `/promote`, when they are read, then
+  they state the four levels of BR-15 with the model and effort of each, the smallest slice, and the stop at an
+  identical repeated failure shown once with its count; given the execution record of a work, then each test command
+  is recorded with its level and duration, so a whole-matrix run before the end of the implementation shows in the
+  footer.
 - AC-16: Given a stack in `custom/my-docker/<stack>/` with a filled `.env` and a data folder, when it starts from the
   read-only copy of `main`, then it reads that `.env` and writes its data in the checkout of `custom/`, and the copy
   stays unchanged.
-- AC-17: Given an environment limit recorded in a project, when a later session runs the suite, then the limited cases
-  are skipped with the recorded reason and no probing run happens.
+- AC-17: Given an environment limit recorded in a project with the version it failed on, when a later session runs
+  the suite on the same version, then the limited cases are skipped with the recorded reason and no probing run
+  happens; on another version, they run again.
 - AC-18: Given the product's rules, when they are read, then they state BR-16; given the usage log with the flag on,
   when the person sends a message while the session works, then the log records the message and whether a text
   answer came before the next action, and the operation report names any message left unanswered.
+- AC-19: Given the product's rule on subagent briefs, when it is read, then it requires the four contents of BR-18 as
+  text and only the rules that apply to the task; given a test subagent called by `/request`, then its brief holds
+  them and names no file for it to read the rules from.
+- AC-20: Given a `/request` step that ran three test commands, one of them failing twice before it passed, when the
+  step ends, then its footer shows the runs per level with each duration and the total, two attempts for that test,
+  the failures by class and the subagents with model and effort, built from the execution record, with the usage log
+  off.
 
 ## 5. Non-functional requirements (optional)
 
@@ -197,7 +231,8 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 
 ### step6: the operation report and /bug-report
 
-Why: what turns the events into a report of real use. Covers: BR-11, BR-12, AC-11, AC-12.
+Why: what turns the events into a report of real use, and the footer of every skill. Covers: BR-11, BR-12, BR-19,
+AC-11, AC-12, AC-20.
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`;
 `python3 tests/test-caw-session-name.py` when the rename trigger changes.
 
@@ -213,9 +248,10 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 Why: a read-only script and a board in the skills, with the maintenance's probe as its layer. Covers: BR-13, AC-13.
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`.
 
-### step9: tests in the smallest slice, and an answer to every mid-work message
+### step9: the test levels, the environment limits, the subagent brief, and an answer to every mid-work message
 
-Why: rules and skills only, measured by the log. Covers: BR-15, BR-16, AC-15, AC-17, AC-18.
+Why: rules and skills only, measured by the log and the footer. Covers: BR-15, BR-16, BR-17, BR-18, AC-15, AC-17,
+AC-18, AC-19.
 Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` changes.
 
 ## Assumed decisions
@@ -241,7 +277,9 @@ Proofs: `bash tests/test-caw-session-index.sh` when `workspace/AGENTS.md` change
 - Open: how a mid-work message is enforced. Decided: a rule, measured by the log; a hook only if the log shows the rule
   is not enough. Reason: no hook before evidence.
 - Open: the version format of an installation from a branch. Decided: BR-8. Reason: exact, with no new state.
-- Open: the acceptance criteria. Decided: AC-1 to AC-18, derived from the BRs. Reason: the plan brings the rules.
+- Open: what the footer reads. Decided: the execution record of the work, the one the maintenance already uses, built
+  by a script. Reason: the owner asked for the maintenance's pattern; no agent has to report a number.
+- Open: the acceptance criteria. Decided: AC-1 to AC-20, derived from the BRs. Reason: the plan brings the rules.
 
 ## At the end
 
