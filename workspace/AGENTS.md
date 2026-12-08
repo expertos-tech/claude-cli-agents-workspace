@@ -65,9 +65,13 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 - A change to `AGENTS.md`, `rules/`, the hooks or a tool: never made here. The workspace's own rules change through `/rules`, on the human's request. Otherwise write the proposal, with what it adds or removes for every later session, as a dated line in `custom/docs/lessons.md`, and tell the human.
 - A lesson (a failure, rework or correction caused by how the work was done): add one dated line to `custom/docs/lessons.md`. That file is not loaded in sessions; the human reviews it and decides what becomes a hook or a rule.
 
+## Pointers
+
+A line that holds only `@<path>`, in `AGENTS.md`, `CLAUDE.md`, a rule, a skill or an agent (of the core or of `custom/my-rules/`), points at a file to read in full, its path relative to the workspace root, when the file holding the line applies: a rule before the task "Reference" names for it, a skill before its task; the file holding the line wins where they differ. In an agent's definition, the session that calls the agent reads the file and puts it in the brief. An `@` inside a sentence or a code block is not a pointer, nor a package (`@types/node`), a handle or a decorator. A rule that needs the text of another one points at it this way, never copies it.
+
 ## Reference
 
-Read one of these only when the task needs it.
+Read one of these only when the task needs it. The session start and each compaction give this list again, with this section "Pointers" and your own rules of `custom/my-rules/` (`scripts/session-index.py`).
 
 | File | Read before |
 | --- | --- |

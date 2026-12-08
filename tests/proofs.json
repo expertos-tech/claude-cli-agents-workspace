@@ -98,10 +98,11 @@
     },
     {
       "name": "hook-session-index",
-      "about": "The SessionStart hook that builds the session index from the product's index and its layer, the files it reads (workspace/AGENTS.md \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
+      "about": "The SessionStart hook that builds the session index: the maintenance's wrapper over the product's hook workspace/scripts/session-index.py, the files it reads (workspace/AGENTS.md \"Pointers\" and \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
       "paths": [
         "tests/caw-session-index.py",
         "tests/test-caw-session-index.sh",
+        "workspace/scripts/session-index.py",
         "workspace/AGENTS.md",
         ".claude/session-index.md",
         ".claude/rules/*.md",
@@ -111,7 +112,7 @@
         {
           "name": "caw-session-index",
           "command": ["bash", "tests/test-caw-session-index.sh"],
-          "about": "The scenarios of tests/caw-session-index.py on this tree, read only, and on throwaway copies."
+          "about": "The scenarios of tests/caw-session-index.py, through the product's hook, on this tree, read only, and on throwaway copies."
         }
       ]
     },
@@ -203,6 +204,7 @@
         "workspace/scripts/prompt-log.py",
         "workspace/scripts/docker-network.py",
         "workspace/scripts/session-title.py",
+        "workspace/scripts/session-index.py",
         "workspace/scripts/run-cached.py"
       ],
       "proofs": [

@@ -63,10 +63,12 @@ of the body is `@workspace/rules/<name>.md`, read in full with the layer wheneve
 `---` and "Ignore from the product rule", "Mapping" and "CAW rules". The agents of the four profiles (`developer`,
 `architect`, `qa`, `reviewer` of `.claude/agents/`) are layers too: the first line of the body is
 `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read each one is the session index: the
-hook `tests/caw-session-index.py`, at the session start and after a compaction, builds it from the
-product's index (`workspace/AGENTS.md` "Reference") with the layer `.claude/session-index.md` over it. The same hook
-defines the pointer: a line holding only `@<path>`, in this file or a rule, skill or agent of `.claude/`, names a file to read in
-full from the root when the file holding it applies; an `@` anywhere else, a file of `workspace/` included, is not
+product's hook `workspace/scripts/session-index.py`, which `tests/caw-session-index.py` calls with this repository's
+paths at the session start and after a compaction, builds it from the product's index (`workspace/AGENTS.md`
+"Reference") with the layer `.claude/session-index.md` over it. The pointer is the product's (`workspace/AGENTS.md`
+"Pointers"), with the difference of that layer's "Pointers": here a pointer is a line in this file or in a rule,
+skill or agent of `.claude/`, its path relative to the root; in a product file this session follows through a layer, a
+pointer of the product's convention, its path relative to `workspace/`; an `@` in any other file of `workspace/` is not
 one. The layers of
 skills, of rules, of agents, of the index and of the boxes (`.claude/assisted.md`, "Pilot mode") are the only cases where this
 session follows a product file as instructions; nothing else of `workspace/` is read as instructions, and

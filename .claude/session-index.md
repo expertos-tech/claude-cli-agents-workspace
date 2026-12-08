@@ -1,9 +1,11 @@
 @workspace/AGENTS.md
 
 The session index of this repository is built from the product's, the section "Reference" of `workspace/AGENTS.md`,
-with the sections below applied. `tests/caw-session-index.py`, the SessionStart hook of `.claude/settings.json`,
-builds it at the start of a session and after a compaction; this file is never loaded by itself. Its `@` line only
-names the source: of `workspace/AGENTS.md`, only the section "Reference" is read, never the rest as instructions.
+with the sections below applied, by the product's hook `workspace/scripts/session-index.py`, which
+`tests/caw-session-index.py`, the SessionStart hook of `.claude/settings.json`, calls with this repository's paths at
+the start of a session and after a compaction; this file is never loaded by itself. Its `@` line only names the
+source: of `workspace/AGENTS.md`, only the sections "Pointers" and "Reference" are read, never the rest as
+instructions.
 
 ---
 
@@ -45,3 +47,11 @@ already names adds its trigger to that file.
 | --- | --- |
 | `workspace/rules/docs.md` | `i18n/`, `maintainers/`, a translation |
 | `workspace/rules/scripts.md` | `tests/`, `install.sh`, a hook |
+
+## Pointers
+
+This repository's difference over the convention above (`workspace/AGENTS.md` "Pointers"), which it wins over: the
+places of a pointer are the root `CLAUDE.md` and a rule, a skill or an agent of `.claude/`, and its path is relative to
+the root where this session started. A product file this session follows through a layer (a rule, a skill, an agent,
+the index) keeps the product's pointers, their paths relative to `workspace/`: read the file each names when that
+product file applies. Any `@` in another file of `workspace/`, read as code, is not a pointer.

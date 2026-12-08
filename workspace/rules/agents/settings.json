@@ -145,6 +145,16 @@
         ]
       },
       {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/scripts/session-index.py\"",
+            "timeout": 10
+          }
+        ]
+      },
+      {
         "matcher": "startup|resume|fork|clear|compact",
         "hooks": [
           {
