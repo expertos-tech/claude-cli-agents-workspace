@@ -45,13 +45,14 @@ promote qa <project>...
          no step stops the whole promotion before anything changes, naming the project and what is pending.
       2. Per repo to promote: the version commit "chore(release): <tag>" on the tip of the remote's developer, made
          without touching the checkout: its CHANGELOG.md with Unreleased released as the candidate (the open cycle
-         renamed in place; a project root repo also gets its "Components" table). Then the proof of the difference
-         from qa to developer, once: the build and the unit tests of what is new, what changed and what calls it
-         (--test <repo>=<command>, run with bash -c in a temporary worktree of that exact commit, .work/release-tests/<repo>/,
-         outside .work/clones/; the tracked files must stay unchanged), or --untested <repo> when the repo has neither,
-         said in the report. Every repo is tested before any of them is pushed. A failing test: nothing moved on qa
-         and nothing is tagged; the fix goes by a fix/<slug> clone opened from developer and /merge, then the same
-         promotion again.
+         renamed in place; a project root repo also gets its "Components" table). Then the build of that commit,
+         once (--test <repo>=<its build command>, run with bash -c in a temporary worktree of that exact commit,
+         .work/release-tests/<repo>/, outside .work/clones/; the tracked files must stay unchanged), or --untested
+         <repo> when the repo has no build, said in the report. Every repo is built before any of them is pushed. A
+         failing build: nothing moved on qa and nothing is tagged; the fix goes by a fix/<slug> clone opened from
+         developer and /merge, then the same promotion again. The test of the difference from the previous qa and the
+         review of the integration run on the published candidate, after the push (rules/quality.md "Test levels",
+         level 4); a defect they find goes to /bugfix qa from that candidate.
       3. Per repo, in order: the tag is checked first (a tag of that name on another commit, here or on the remote:
          refused, nothing moved); then one atomic push of developer and qa to the version commit (fast-forwards) and
          of the annotated tag on it: a remote that refuses any of them (a protected qa) moves none, and nothing is
@@ -166,7 +167,7 @@ promote main [--plan] <target>... [--major <target>]...
 Exit: 0 done; 1 refused, stopped or a closing check that failed (each reason printed); 2 usage error.
 Example:
   bash scripts/aiwp-cmds.sh promote qa --plan
-  bash scripts/aiwp-cmds.sh promote qa acme --test "acme/billing-api=npm ci && npm run build && npm test"
+  bash scripts/aiwp-cmds.sh promote qa acme --test "acme/billing-api=npm ci && npm run build"
   bash scripts/aiwp-cmds.sh promote main acme --rc acme/billing-api=v1.1.0-rc.2 --test "acme/billing-api=npm ci && npm test"
   bash scripts/aiwp-cmds.sh promote main custom/tools/log-viewer
 USAGE
@@ -263,7 +264,7 @@ run_tests() {
   local src="$1" path="$2" sha="$3" command="$4" rc=0
   echo "tests: $path at ${sha:0:12}: $command"
   worktree_run "$src" "$path" "$sha" "$command" || rc=$?
-  [ "$rc" = 0 ] || die 1 "the build and unit tests of $path failed on ${sha:0:12} (exit $rc); nothing moved on qa and nothing is tagged: $AGAIN"
+  [ "$rc" = 0 ] || die 1 "the build of $path failed on ${sha:0:12} (exit $rc); nothing moved on qa and nothing is tagged: $AGAIN"
   echo "tests passed: $path at ${sha:0:12}"
 }
 
@@ -465,7 +466,7 @@ cmd_promote() {
     [ "$action" = promote ] || ! flow_logged tested "sha=$sha" || continue
     test_of "$path" >/dev/null || [[ "$untested" == *" $path "* ]] || missing+=("$path")
   done 3<<<"$rows"
-  [ "${#missing[@]}" -eq 0 ] || die 2 "the build and unit tests of each repo to promote: --test <repo>=<command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
+  [ "${#missing[@]}" -eq 0 ] || die 2 "the build of each repo to promote: --test <repo>=<its build command> (or --untested <repo> when it has none) for: ${missing[*]}; nothing changed"
   COMMITS=()
   i=0
   while IFS=$'\t' read -r path project _ action tag label sha components why <&3; do

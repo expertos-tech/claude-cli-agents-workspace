@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -308,6 +309,7 @@ class HookTests(Root):
         ul.note_hook(self.root, 'guard-bash.py', [], 3, 0)
         self.assertFalse(os.path.exists(os.path.join(self.root, 'logs', 'usage')))
 
+    @unittest.skipUnless(shutil.which('bash'), 'needs bash')
     def test_on_records_the_events_with_no_content(self):
         """AC-9, BR-10: with the flag on, each event of the hooks is one JSON line of metadata, never a prompt, a
         command, a tool's input or result, or a message."""
@@ -730,6 +732,7 @@ class EndToEndTests(Root):
         self.assertEqual(len(found), 1, event)
         return found[0]
 
+    @unittest.skipUnless(shutil.which('bash'), 'needs bash')
     def test_settings_registers_every_event(self):
         """BR-10: one usage-log hook per event, every tool matched, the flag tested before Python starts; with the flag
         off nothing is written, with it on the event is."""
@@ -793,6 +796,7 @@ class EndToEndTests(Root):
             check=False,
         )
 
+    @unittest.skipUnless(shutil.which('bash'), 'needs bash')
     def test_guards_record_their_refusals(self):
         """BR-10: a refusal of each guard is recorded with the guard and the decision, never what it refused; a
         silent guard records nothing."""

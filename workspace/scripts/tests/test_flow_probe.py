@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -29,6 +30,7 @@ ENV = {
 }
 
 
+@unittest.skipUnless(shutil.which('git'), 'needs git')
 class Base(unittest.TestCase):
     """custom/ cloned from a bare origin, on the branch docs/invoice-export."""
 

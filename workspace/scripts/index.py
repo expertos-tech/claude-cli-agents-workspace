@@ -94,10 +94,10 @@ Commands:
         A request's steps from the index and its history: one line per step "<id>  <status>  <effort>  <model>
         <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
         done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
-        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort the ladder raises
-        weighs more) and the percent, the time running (the steps done plus the current one), and the forecast: the
-        time per unit of the steps done with their start and end in history, times the units left; none such:
-        "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
+        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort raised at the
+        circuit breaker weighs more) and the percent, the time running (the steps done plus the current one), and the
+        forecast: the time per unit of the steps done with their start and end in history, times the units left; none
+        such: "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
   eligible <name>
         Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
         request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not

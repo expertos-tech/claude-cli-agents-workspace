@@ -3686,7 +3686,7 @@ test_usage() {
   rc_is 0
   has "Usage: bash tests/caw-work.sh"
   has "open <type>/<slug>"
-  has "run <work>[/<clone>] -- <command>..."
+  has "run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..."
   has "push <work>[/<clone>] [--accept-terms]"
   has "start <name> [--branch <type>/<slug>]"
   has "open <type>/<slug> [--request <name>] [--resume]"
