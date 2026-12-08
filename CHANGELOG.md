@@ -114,6 +114,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `product-urgent-fixes` and three plans from the real use of an installed workspace
+  (`maintainers/requests/to-do/product-urgent-fixes.md`, `maintainers/plans/promoted/product-urgent-fixes.md`,
+  `maintainers/plans/planning/product-use-fixes.md`, `maintainers/plans/planning/product-import-improvements.md`): the
+  Stop hook that asks only the session owning a clone, the merge of `custom/` no longer blocked by a running request,
+  the project flow without `qa` for `custom/`, POCs and tools, a detailed usage log with `/bug-report`, a local
+  telemetry receiver, the flow probe in the product, the version of an installation from `developer`, and tests in the
+  smallest slice; then the daily-use fixes with the user experience on par with the maintenance, and the import
+  improvements last.
 - `caw-work.sh index status` passes `/caw-request`, `[caw-work.sh status]` and the open works of this root to the
   product's `index status`, and `/caw-new-request --status` maps to it.
 - The request `maintenance-speed-part-1-1` (`maintainers/requests/to-do/maintenance-speed-part-1-1.md`): the product
