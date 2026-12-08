@@ -129,3 +129,7 @@ Stopped on 2026-12-08, branch `feat/my-docker`, after `4a6d48c`.
 - step4: not started. It waits for the plan `migration-references` (still `planning`, with no request): the rule of
   references and the `@` pointer it uses do not exist yet. Next: that plan decided and its request merged, set as a
   `required` predecessor of this request, then `/caw-request my-docker` resumes here.
+- Warnings board of this stage, all `fix`, in `8366b19` and `daebd4e` (product gate green on `daebd4e`): W-1
+  `docker-network.py` and the start box of `assisted.md` name `/my-docker`; W-2 a stack whose `name:` is not
+  `my-docker-<stack>` is refused; W-3 written and resolved bind mounts are paired by target, not by order. The
+  `test-install.sh` run above also covers `ask-question-format.py` and `docker-network.py`, hooks changed by step2.
