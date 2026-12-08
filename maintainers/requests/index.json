@@ -1414,6 +1414,20 @@
           "from": "doing",
           "to": "done",
           "step": "step2"
+        },
+        {
+          "at": "2026-12-08T20:41:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T20:41:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
         }
       ],
       "criticality": "medium",
@@ -1429,7 +1443,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -1447,7 +1461,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing"
+          "status": "done"
         },
         {
           "id": "step4",
