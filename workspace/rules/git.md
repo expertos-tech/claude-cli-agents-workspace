@@ -43,7 +43,7 @@ Every repo of `projects/` follows the git flow `developer` → `qa` → `main`: 
 
 A permanent branch receives a work branch only through the gate: `/merge`, with no parameter (`rules/skills/merge/SKILL.md`), into the one destination the branch's type gives. Before phase 1, `/merge` merges the destination into the branch and writes the CHANGELOG entries of what enters (`rules/docs.md` "CHANGELOG.md").
 
-1. Phase 1, `bash scripts/aiwp-cmds.sh gate <work>/<clone> --test "<full test command>"` (`--docs-only` when only documentation changed): the destination updated from the remote and merged into the branch, the merge lock, the full tests, `validate.sh` with every check, env files and secrets in the commits, and the audit of what leaves the destination.
+1. Phase 1, `bash scripts/aiwp-cmds.sh gate <work>/<clone> --test "<command>"` (the complete test of the difference, level 3 of `rules/quality.md` "Test levels") (`--docs-only` when only documentation changed): the destination updated from the remote and merged into the branch, the merge lock, the full tests, `validate.sh` with every check, env files and secrets in the commits, and the audit of what leaves the destination.
 2. The review against the request (`rules/review.md`), then the human's answers when the gate found something the request does not explain.
 3. Phase 2, `bash scripts/aiwp-cmds.sh gate --merge <work>/<clone> <sha>`: under the lock of the repo, only the sha phase 1 checked, only if the destination did not move; fast-forward, push of the destination, the shas recorded in the log of the merge, the work branch deleted from the remote, then the closing check (every commit on the remote, nothing pending).
 
@@ -96,7 +96,7 @@ The closing board:
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 WAVE CLOSED: <step>
 Done:       <what changed; repo, branch and sha pushed>
-Verified:   <check and result>
+Verified:   <check and result; a failure the circuit breaker isolated: not verified>
 Copy:       <group agent_<MMDD>-<slug>: each address with its port | none: no compose stack | not published: Docker network check (playground: each address | waits for the fix)>
 Test:       <one item per acceptance criterion: what to do on the copy and what to see>
 Left:       <next steps, with effort | nothing: the plan is over>

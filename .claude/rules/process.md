@@ -75,8 +75,8 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   `developer`; a request that changes nothing of the merge runs none of them by running the merge.
 - The proofs of a stage: each stage of a request names the proofs it calls, those of the areas it changes
   (`tests/proofs.json`, `bash tests/check.sh --list`; `/caw-new-request` writes them). The stage runs them, and no
-  other suite, through the execution record: `bash tests/caw-work.sh run <work> -- <proof>`, which keeps the command,
-  the commit and the result (`workspace/scripts/run-record.py`). A stage does not close with a proof of an area it
+  other suite, through the execution record: `bash tests/caw-work.sh run <work> --level <n> -- <proof>` (the levels of
+  step 5), which keeps the command, its level, the commit and the result (`workspace/scripts/run-record.py`). A stage does not close with a proof of an area it
   changed failing or missing.
 - Hooks, the installer, security and risky actions: effort high. The agent is the developer of the stage: it
   implements, tests what it did, fixes and tests again; the stage closes with its own tests of its difference and the
@@ -89,6 +89,15 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
 
 ## 5. Prove
 
+- The levels of `workspace/rules/quality.md` "Test levels" hold here, with their slice, their 15 minutes, their
+  stop at an identical repeated failure and the classes of failure, and map so: 1, the tests of a stage's difference;
+  2, the proofs of the areas the stage changed, once at its end; 3, `/caw-merge`: the validations of the difference
+  and the check of the recorded proofs, with the review (`claude-opus-5-5`, effort `medium`); 4, `/caw-promote qa`:
+  the validations of the difference from `qa`, recorded on the version commit that becomes the candidate, then the
+  review of the integration on the published candidate (`claude-opus-5-5`, effort `medium`, `review.md`), a defect
+  going to `/caw-bugfix qa`. The production, `/caw-promote main`: its whole unit suite here is the proofs each area's
+  request recorded, so it runs no suite: the strict validations, the document proof and the final review
+  (`claude-opus-5-5`, effort `high`). The full run (`bash tests/check.sh --all`) stays the owner's tool.
 - A stage: the tests of its difference and the recorded proofs of the areas it changed (step 4).
 - Every merge into `developer`: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, run by
   `/caw-merge` with the review. It runs the deterministic validations of the difference (lint and format of the
@@ -99,8 +108,8 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   and is named. Never a suite because it exists.
 - `/caw-promote qa`, `/caw-promote main`, `/caw-bugfix` and each way down: no suite and no test installation. The
   plan of the proof is the validations of what it promotes
-  (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`) and, at the production, the document proof and
-  the final review. A fix is proven in its own clone by the proofs of the areas it touches; a way down whose conflict
+  (`bash tests/check.sh --validations --base <ref> [--i18n-pending]`), with, at `/caw-promote qa`, the review of the
+  integration on the published candidate and, at the production, the document proof and the final review. A fix is proven in its own clone by the proofs of the areas it touches; a way down whose conflict
   was adapted, by the proofs of the areas the adaptation touches. A publication still refuses a commit with no
   recorded pass of its plan. A failing check is fixed, never skipped.
 - Tools, run when the owner asks or as the proof of their own area: the full run (`bash tests/check.sh --all`,

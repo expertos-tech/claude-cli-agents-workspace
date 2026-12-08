@@ -1,6 +1,6 @@
 ---
 name: developer
-description: "The developer profile of this repository: implement a stage of a request of maintainers/requests/ (the product in workspace/, tests/, the maintenance), with its tests; the ladder's subagent at high. Never commits."
+description: "The developer profile of this repository: implement a stage of a request of maintainers/requests/ (the product in workspace/, tests/, the maintenance), with its tests. Never commits."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: claude-opus-5-5
 effort: high

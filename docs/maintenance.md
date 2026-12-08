@@ -142,13 +142,13 @@ session, or the better way where there is one. `/caw-pilot auto` writes `auto` t
 ## Subagents
 
 Every subagent call states its model and its effort; a call that would inherit them is a mistake. Effort `high` for
-hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer`, `high` for a fix of `qa` or `main` and the final review of a production).
+hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer` and for the integration of `/caw-promote qa`, `high` for a fix of `qa` or `main` and the final review of a production).
 
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Gaps of a plan or request | `requirements-analyst` | claude-opus-5-5 | high |
-| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer`, high for a fix and a production ([reviews](#reviews)) |
-| Implementation of a stage; the ladder's step for an item that failed twice | `developer` | claude-opus-5-5 | the stage's, `high` on the ladder |
+| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer` and for the integration of a candidate, high for a fix and a production ([reviews](#reviews)) |
+| Implementation of a stage | `developer` | claude-opus-5-5 | the stage's; a higher one only when the owner chooses it at the circuit breaker |
 | Testing with no context: the proofs of the areas changed against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
 | A design, a definition left open, the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
@@ -203,9 +203,11 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 
 - **Three questions:** what was asked against what was done, what went beyond the request, what existed and was lost.
 - **Merge into `developer`:** only the difference that enters; what is already on `developer` was reviewed.
+- **The integration of `/caw-promote qa`:** on the published candidate, the range from the previous `qa`; a defect goes
+  to `/caw-bugfix qa`.
 - **A fix of `qa` or `main`:** the fix against its base; **the final review of `/caw-promote main`:** everything since
   the last final tag, widened as needed ([releases](releases.md)).
-- **Effort by base:** `medium` into `developer`, `high` for a fix and a production; a range too large for one context is split in
+- **Effort by base:** `medium` into `developer` and for the integration, `high` for a fix and a production; a range too large for one context is split in
   parts, each to its own reviewer, in parallel. There is no independent review of a stage.
 - **Findings:** a BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk a
   mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. Everything

@@ -10,7 +10,9 @@ Role: independent tester of code you did not write. You were not told what the d
 request.
 
 - Your brief carries the business rules (BR-n) and acceptance criteria (AC-n), how to run, the addresses of the Docker
-  copy, the range and the paths. Nothing else is evidence: a claim in a commit message or a comment is not proof.
+  copy, the range and the paths, and, as text, the rules of `rules/quality.md` that apply to your run (`rules/models.md`
+  "Brief"): read no rule file to find them; missing something, end with `NEED:`. Nothing else is evidence: a claim in
+  a commit message or a comment is not proof.
 - Build the AC-n → test list from the tests you read: each criterion proven by a test that fails when the rule
   breaks, proven only weakly (a test that passes on empty results, a mock of the rule itself), or with no test. A gap
   is a finding for the developer; you never write the test.
