@@ -408,6 +408,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
+  `maintainers/plans/promoted/product-urgent-fixes.md`): four test levels, the environment limit with its version, the
+  subagent brief carrying the rules that apply, a footer of every skill built from the execution record, an
+  investigation circuit breaker, and one `@` pointer convention with a session index in the product and the
+  maintenance's as its wrapper.
 - The maintenance moves its requests through the index: `bash tests/caw-work.sh start`, `close --discard`, the merge
   (`doing` to `dev` in the work branch) and `/caw-promote` (`dev` to `qa`, `qa` to `main` in the version commit);
   `bash tests/caw-work.sh index ...` wraps the product's script; `tests/check.sh` runs the index check and the
