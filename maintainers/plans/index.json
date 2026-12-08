@@ -593,11 +593,11 @@
         "AskUserQuestion",
         "multi-choice",
         "guard-bash",
-        "falso positivo",
+        "versão developer",
+        "rc",
         "quadro de fechamento",
         "próximo passo",
-        "experiência do usuário",
-        "custom"
+        "experiência do usuário"
       ],
       "created": "2026-12-08",
       "since": "2026-12-08",

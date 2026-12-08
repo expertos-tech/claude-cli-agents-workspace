@@ -16,8 +16,9 @@
   - `warnings-board` e o quadro de fechamento já estão nas regras do produto (`workspace/rules/git.md` "Waves") e nas
     skills `request`, `merge`, `promote`, `bugfix`, `new-request` e `draft-prompt`.
 
-  Falta saber qual versão o workspace instalado roda. Ele tem `VERSION` `0.1.0`, mas também tem a `migrations/0.2.0.md`
-  e skills recentes, o que indica uma instalação a partir de `developer`.
+  O dono confirmou que o workspace foi instalado a partir de `developer` (`install.sh --developer`). Mesmo assim, ele se
+  apresenta como `0.1.0`: o `VERSION` só muda numa promoção, e `developer` está 797 commits à frente da `v0.1.0`
+  (`git describe`: `v0.1.0-797-g9cca36d`). Ninguém consegue dizer, pela versão, o que está instalado (item 4).
 
 ## Instruções
 
@@ -73,8 +74,30 @@ Comandos só de leitura são recusados ou viram pergunta de permissão. Cada cas
 - **`timeout` do GNU no macOS:** os scripts chamam `timeout`, que o macOS não tem. O estágio 2 do gate de todos os
   repositórios parou até um `brew install coreutils`. A instalação confere e diz como corrigir, ou os scripts usam
   `gtimeout`.
-- **Versão:** `VERSION` diz `0.1.0` e existe `migrations/0.2.0.md`, que foi aplicada. Ou a versão é `0.2.0`, ou a
-  migração `0.2.0` não roda num workspace `0.1.0`.
+- **Versão de uma instalação a partir de `developer`:**
+  - O dono quer que, a partir de `developer`, o produto informe a versão `rc` que estiver lá, e não a última final.
+  - Hoje:
+    - `install.sh --developer` lê `workspace/VERSION` (`0.1.0`) e avisa que `developer` não é uma publicação;
+    - o workspace instalado se apresenta como `0.1.0` e não grava de qual commit veio;
+    - a `migrations/0.2.0.md`, já em `developer`, é aplicada num workspace que diz ser `0.1.0`. Esse é o item 2.8 do
+      relato, e ele se explica pela instalação a partir de `developer`.
+  - O que se quer: uma versão que diga o que está instalado, mostrada em todo lugar que mostra versão:
+    - na instalação;
+    - no `aiwp` (lista e `update`);
+    - no início da sessão;
+    - no `/bug-report` e no log detalhado (`product-urgent-fixes`).
+  - Caminhos possíveis:
+    - **Pela última tag mais os commits:** `git describe` na instalação, por exemplo `0.2.0-rc.1+12.9cca36d`: a
+      última tag alcançável (`rc` ou final), quantos commits depois e o commit. Exato e sem estado novo.
+    - **Pela próxima versão:** a versão que a próxima promoção a `qa` daria (`flow-version.py`, a partir do
+      `Unreleased` do `workspace/CHANGELOG.md`), por exemplo `0.2.0-dev+9cca36d`. Diz para onde o código vai, mas
+      depende do changelog.
+    - **Gravada por `/caw-merge`:** cada merge em `developer` grava uma versão `-dev.N` num arquivo do produto. Isso
+      acrescenta um commit ou um campo por merge.
+  - Junto: o manifesto da instalação grava a ref e o commit de onde veio, e o `aiwp update` de uma instalação de
+    `developer` diz claramente a que versão ela está presa.
+  - Observação: o produto não é publicado desde 2026-11-17. Uma promoção a `qa` agora (`/caw-promote qa`) já dá a
+    `developer` uma `rc` real, e o `git describe` passa a mostrá-la.
 
 ### 5. A experiência do usuário, logo depois dos fixes
 
@@ -132,12 +155,16 @@ Prioridade menor dentro deste plano:
    uma URL interna numa busca.
 4. Não fique preso a este texto: evolua a ideia e proponha melhorias.
 5. Lacunas encontradas:
-   - Qual versão do produto o workspace instalado roda: a `v0.1.0` ou um commit de `developer`?
-   - Item 1: o rename imediato falhou no produto por falta de publicação ou por um defeito?
+   - Item 1: o workspace foi instalado de `developer`, mas de qual commit? O rename imediato (`session-rename-now`) já
+     estava nele, ou falhou por um defeito?
    - Item 1: de onde vem o nome `ai-workspace-4b` no registro do Claude Code?
    - Item 2: que tipos de pergunta e que títulos cada modelo tem? O dono quer aprovar a lista.
    - Item 2: os modelos mexem no `ask-question-format` (em `dev`): o request novo parte dele?
-   - Item 4: qual é a regra certa de versão: `VERSION` `0.2.0` ou a migração `0.2.0` fora de um workspace `0.1.0`?
+   - Item 4: qual forma de versão para `developer`: a última tag mais os commits, a próxima versão, ou uma gravada a
+     cada merge?
+   - Item 4: uma migração (`migrations/<versão>.md`) roda num workspace de `developer` antes da versão dela ser
+     publicada? Hoje roda.
+   - Item 4: este item vai para o primeiro request, já que o `/bug-report` e o log precisam saber a versão?
    - Item 5: a sessão do produto precisa de um índice de regras no início, como a manutenção tem?
    - Item 5: o quadro de fechamento vira um script que monta o quadro a partir do estado (índice, works, avisos), em vez
      de texto escrito pelo modelo?

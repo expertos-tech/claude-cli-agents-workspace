@@ -10,9 +10,9 @@
   1. este: os fixes urgentes e o log detalhado de uso, num request urgente e imediato;
   2. `product-use-fixes`: os fixes de uso do dia a dia e, logo depois, a experiência do usuário igual à da manutenção;
   3. `product-import-improvements`: importação e inclusão de projetos, por último, porque o fluxo já foi feito.
-- Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O instalador lê só tags `vX.Y.Z`, então um fix
-  só chega a um workspace instalado depois de uma publicação (`/caw-promote qa` e `main`). Vários problemas relatados
-  podem já estar corrigidos em `developer` sem ter sido publicados (veja `product-use-fixes`).
+- Achado da análise: o produto só tem a tag `v0.1.0`, de 2026-11-17. O workspace do uso real foi instalado a partir
+  de `developer` (`install.sh --developer`), mas se apresenta como `0.1.0`, e nada diz de qual commit veio. O
+  `/bug-report` e o log precisam dessa versão; a forma de informá-la está em `product-use-fixes`, item 4.
 - O dono também pediu um fix de performance. Ele não estava no relato. O log detalhado deste plano é a forma de medir
   e mostrar onde o tempo vai.
 
@@ -182,5 +182,5 @@ reclamou, sem precisar montar à mão um arquivo como o que originou estes plano
    - Item 4: com a flag desligada, o quadro `FLOW PROBE` ainda aparece no produto?
    - Item 4: o probe da manutenção (temporário) deixa de existir quando o do produto chegar, ou o `index-json-revalidate`
      o remove antes?
-   - Este request termina com uma publicação (`/caw-promote qa` e `main`), já que sem ela o fix não chega ao
-     workspace instalado?
+   - Este request termina com uma promoção a `qa` (`/caw-promote qa`), para o workspace instalado de `developer`
+     ganhar uma `rc` real e o fix chegar a quem instala por tag?
