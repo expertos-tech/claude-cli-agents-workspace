@@ -23,7 +23,8 @@ the maintenance much more stable than the product.
   `.claude/skills/caw-request/SKILL.md` and `.claude/rules/review.md`, which stays the first line of each body, as the
   layer rule requires. The product's skills and rules do not get it. The block replaces the temporary line of
   `.claude/rules/scripts.md` that says the maintenance calls a product script "through a wrapper with no logic of its
-  own" (the same rule, written once): that line becomes a reference to the block.
+  own" (the same rule, written once): that line becomes a reference to the block. The root `CLAUDE.md` "Layout" says
+  that in these four layers the block comes after the `@` line and before `---`.
 - BR-2: The index of `maintainers/` (the product's index script) holds an optional field `target` on a plan and on a
   request, with the values `both`, `product` or `maintenance`, written by `add` and `set` and shown by `show`
   (`--json` too); any other value is refused.
@@ -83,7 +84,7 @@ maintenance's, the maintenance much more stable; the maintenance must run the pr
 
 ## 11. Steps and effort
 
-### step1: the rule in the four maintenance files
+### step1: the rule in the four maintenance files, the reference in `.claude/rules/scripts.md` and "Layout"
 
 Why: maintenance text only. Covers: BR-1, AC-1. Proofs (the areas of `.claude/rules/review.md`):
 `bash tests/test-caw-session-index.sh`, `bash tests/test-review-fixtures.sh`.

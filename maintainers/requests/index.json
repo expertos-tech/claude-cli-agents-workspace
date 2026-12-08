@@ -1834,6 +1834,7 @@
       "priority": "high",
       "ready": true,
       "type": "fix",
+      "plan": "scripts-no-copy",
       "steps": [
         {
           "id": "step1",

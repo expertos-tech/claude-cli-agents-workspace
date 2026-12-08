@@ -811,20 +811,27 @@
     {
       "kind": "plan",
       "name": "scripts-no-copy",
-      "path": "maintainers/plans/planning/scripts-no-copy.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/scripts-no-copy.md",
+      "status": "promoted",
       "summary": "Scripts sem cópia entre o produto e a manutenção",
       "created": "2026-12-05",
-      "since": "2026-12-05",
+      "since": "2026-12-08",
       "history": [
         {
           "at": "2026-12-05T19:27:05Z",
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-08T22:50:32Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
-      "criticality": "low"
+      "criticality": "low",
+      "request": "product-first-maintenance-rule"
     },
     {
       "kind": "plan",
