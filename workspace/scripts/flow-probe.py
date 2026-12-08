@@ -3,11 +3,13 @@
 promoted, start, conversion, put back, drop, merge, promotion, bugfix, archive), checks the index, the item's status,
 its file, its history, the remote, that the commit holds only the items' files, and the request format, then prints
 the FLOW PROBE board, and with --json the one log line of the run. Read only, but the `git fetch -q origin` of its
-remote check; --log appends that line to a file. A failed check never stops the skill: the exit code is 0 whatever
-the checks find, 2 only for a usage error."""
+remote check; --log appends that line to a file, and with the usage log of the workspace holding --root on, one
+flow-probe event goes to that log (scripts/usage-log.py). A failed check never stops the skill: the exit code is 0
+whatever the checks find, 2 only for a usage error."""
 
 import argparse
 import datetime
+import importlib.util
 import json
 import os
 import re
@@ -18,6 +20,7 @@ from pathlib import Path
 SCRIPTS = Path(__file__).resolve().parent
 INDEX = SCRIPTS / 'index.py'
 REQUEST_FORMAT = SCRIPTS / 'request-format.py'
+USAGE_LOG = SCRIPTS / 'usage-log.py'
 
 USAGE_EPILOG = """\
 Usage:
@@ -71,6 +74,11 @@ Output: the board, always:
 --json: the log line instead, {"at", "skill", "session", "operations": [{"operation", "item", "sha", "checks",
 "result", "detail"}]}. --log <file>: also appends that line to the file, in one write (O_APPEND), the folder created
 when missing; a failed append is named on stderr and in the board.
+The usage log (product-urgent-fixes BR-13): when the workspace holding the data root (the nearest folder at or above
+it with scripts/usage-log.py) has its usage log on (.work/usage-log/on), the probe also appends one "flow-probe"
+event to its logs/usage/<yyyy-mm-dd>.jsonl, through usage-log.py's own append: the skill, the session name, and for
+each operation its operation, item, sha, result and each check's ok, fail or skip, never the detail of a failure.
+Off, nothing; any error of that log is dropped silently: it never stops the probe and never warns.
 
 Exit codes: 0 the probe ran, whatever the checks found; 2 usage error.
 Examples:
@@ -519,6 +527,52 @@ def append_line(path, line):
     return None
 
 
+def workspace_of(root):
+    """The nearest folder at or above a data root holding scripts/usage-log.py (only a marker: the code loaded is the
+    usage-log.py next to this script), or None."""
+    path = Path(root).resolve()
+    for folder in (path, *path.parents):
+        if (folder / 'scripts' / 'usage-log.py').is_file():
+            return folder
+    return None
+
+
+def note_usage(head, ops, results):
+    """With the usage log of the workspace holding the data root on, appends one flow-probe event, metadata only,
+    through usage-log.py's append; any error is dropped: the log never stops the probe nor warns."""
+    try:
+        workspace = workspace_of(head.root or ops[0]['root'])
+        if workspace is None:
+            return
+        spec = importlib.util.spec_from_file_location('usage_log_of_flow_probe', USAGE_LOG)
+        log = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(log)
+        root = str(workspace)
+        if not log.is_on(root):
+            return
+        operations = [
+            {
+                'operation': r['operation'],
+                'item': log.label(r['item']),
+                'sha': log.label(r['sha']),
+                'result': r['result'],
+                'checks': {name: value.split(':')[0] for name, value in r['checks'].items()},
+            }
+            for r in results
+        ]
+        event = {
+            'event': 'flow-probe',
+            'session': log.session_of({}),
+            'cwd': log.where(os.getcwd(), root),
+            'skill': log.label(str(head.skill).lstrip('/')),
+            'name': log.label(head.session),
+            'operations': operations,
+        }
+        log.append(root, [event])
+    except Exception:  # noqa: BLE001, S110 - the usage log never stops the probe and never becomes a warning
+        pass
+
+
 def main(argv=None):
     """Runs the probe; prints the board (or the log line with --json); returns 0, or 2 for a usage error."""
     argv = sys.argv[1:] if argv is None else list(argv)
@@ -543,6 +597,7 @@ def main(argv=None):
             log_note = f'not written ({error})'
         else:
             log_note = head.log
+    note_usage(head, ops, results)
     print(line if head.json else board(head.skill, results, log_note))
     return 0
 

@@ -301,7 +301,17 @@ version of the installation, each skill or command called, each tool call with i
 each refusal or question of a guard, each permission question, each subagent with its model, effort and tokens, and
 each of your messages with whether it got an answer, a message sent while the session works included. Only metadata:
 never the text of a prompt, a command, the input or output of a tool, or a file. Off, nothing is written and nothing
-runs for it. It never leaves the machine.
+runs for it. It never leaves the machine. On, the flow probe of the skills also writes there one line per run: the
+operation, the item and each check's result.
+
+Optionally, Claude Code's own OpenTelemetry can go to a receiver running on this machine (the maintainers' local
+receiver): `python3 -I -B scripts/usage-log.py on --otel [<endpoint>]` (default `http://127.0.0.1:14318`; only
+`http://127.0.0.1:<port>` or `http://localhost:<port>` is taken, anything else is refused) adds to the `env` of your
+`.claude/settings.local.json` the variables that turn telemetry on, send it to that endpoint and keep the prompts and
+the content of tool calls off (`OTEL_LOG_USER_PROMPTS=0`, `OTEL_LOG_TOOL_DETAILS=0`). Your other settings and `env`
+keys stay as they are; `off`, or `on` without `--otel`, takes back exactly what it added, and `status` shows the
+endpoint or `telemetry: off`. A session already running keeps its environment: the change applies to the next session.
+The usage log itself needs no service: the hooks and the transcripts stay its sources.
 
 ## Validating
 

@@ -140,6 +140,163 @@ class SwitchTests(Root):
             self.assertEqual(self.quiet(ul.main, argv)[0], 2, argv)
 
 
+class OtelTests(Root):
+    """product-urgent-fixes BR-14 / AC-14: `on --otel` points the workspace's next sessions at a local OpenTelemetry
+    receiver through the env of .claude/settings.local.json; `off` takes back only what it set."""
+
+    OTEL_KEYS = (
+        'CLAUDE_CODE_ENABLE_TELEMETRY',
+        'OTEL_LOGS_EXPORTER',
+        'OTEL_METRICS_EXPORTER',
+        'OTEL_EXPORTER_OTLP_PROTOCOL',
+        'OTEL_EXPORTER_OTLP_ENDPOINT',
+        'OTEL_LOG_USER_PROMPTS',
+        'OTEL_LOG_TOOL_DETAILS',
+    )
+
+    def settings_path(self):
+        """The workspace's .claude/settings.local.json."""
+        return os.path.join(self.root, '.claude', 'settings.local.json')
+
+    def write_settings(self, data, mode=0o640):
+        """Writes the person's settings file with a mode of its own."""
+        os.makedirs(os.path.dirname(self.settings_path()), exist_ok=True)
+        Path(self.settings_path()).write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+        os.chmod(self.settings_path(), mode)
+
+    def settings(self):
+        """The settings file as JSON."""
+        return json.loads(Path(self.settings_path()).read_text(encoding='utf-8'))
+
+    def run_main(self, *argv):
+        """Runs main with --root; returns (exit code, stdout, stderr)."""
+        return self.quiet(ul.main, [*argv, '--root', self.root])
+
+    def test_merge_with_an_existing_settings_file(self):
+        """product-urgent-fixes BR-14 / AC-14: the seven lines merged into the env, the other keys, the other env keys
+        and the file's mode kept, no temporary file left; status shows the endpoint and the next-session note."""
+        person = {'language': 'pt-BR', 'permissions': {'allow': ['Bash(ls)']}, 'env': {'ACME_FLAG': '1'}}
+        self.write_settings(person)
+        result, out, err = self.run_main('on', '--otel')
+        self.assertEqual((result, err), (0, ''))
+        data = self.settings()
+        self.assertEqual(data['language'], 'pt-BR')
+        self.assertEqual(data['permissions'], person['permissions'])
+        self.assertEqual(
+            data['env'],
+            {
+                'ACME_FLAG': '1',
+                'CLAUDE_CODE_ENABLE_TELEMETRY': '1',
+                'OTEL_LOGS_EXPORTER': 'otlp',
+                'OTEL_METRICS_EXPORTER': 'otlp',
+                'OTEL_EXPORTER_OTLP_PROTOCOL': 'http/json',
+                'OTEL_EXPORTER_OTLP_ENDPOINT': 'http://127.0.0.1:14318',
+                'OTEL_LOG_USER_PROMPTS': '0',
+                'OTEL_LOG_TOOL_DETAILS': '0',
+            },
+        )
+        self.assertEqual(stat.S_IMODE(os.stat(self.settings_path()).st_mode), 0o640)
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.settings_path()))), ['settings.local.json'])
+        self.assertTrue(ul.is_on(self.root))
+        self.assertIn('telemetry: http://127.0.0.1:14318', out)
+        self.assertIn('the next session', out)
+        _r, out, _e = self.run_main('status')
+        self.assertIn('telemetry: http://127.0.0.1:14318', out)
+        self.assertIn('a session already running keeps its environment', out)
+        result, out, _e = self.run_main('off')
+        self.assertEqual(result, 0)
+        self.assertEqual(self.settings(), person)
+        self.assertIn('telemetry: off', out)
+        self.assertFalse(os.path.exists(os.path.join(self.root, '.work', 'usage-log', 'otel.json')))
+
+    def test_refuses_an_endpoint_off_the_machine(self):
+        """product-urgent-fixes BR-14 / AC-14: an endpoint that is not http://127.0.0.1:<port> or
+        http://localhost:<port> is refused, exit 2, nothing written."""
+        self.quiet(ul.cmd_switch, self.root, 'off')
+        for endpoint in (
+            'http://10.0.0.5:14318',
+            'http://collector.example.com:4318',
+            'https://127.0.0.1:14318',
+            'http://127.0.0.1',
+            'http://127.0.0.1:14318/v1',
+            'http://127.0.0.1.example.com:14318',
+            'http://user@127.0.0.1:14318',
+            'http://localhost:0',
+            'http://localhost:70000',
+            'http://0.0.0.0:14318',
+        ):
+            with self.subTest(endpoint=endpoint):
+                result, out, err = self.run_main('on', '--otel', endpoint)
+                self.assertEqual((result, out), (2, ''))
+                self.assertIn('nothing leaves the machine', err)
+                self.assertFalse(os.path.exists(self.settings_path()))
+                self.assertFalse(ul.is_on(self.root))
+        self.assertEqual(self.quiet(ul.main, ['off', '--otel', '--root', self.root])[0], 2)
+
+    def test_off_removes_only_its_keys(self):
+        """product-urgent-fixes BR-14 / AC-14: `on` without --otel and `off` remove exactly the keys it set: a value of
+        the person it replaced comes back, a key the person changed since stays, the person's keys stay."""
+        person_env = {'OTEL_EXPORTER_OTLP_ENDPOINT': 'http://localhost:4317', 'OTEL_LOG_TOOL_DETAILS': '1', 'X': 'y'}
+        self.write_settings({'env': dict(person_env)})
+        self.assertEqual(self.run_main('on', '--otel', 'http://localhost:15000')[0], 0)
+        self.assertEqual(self.settings()['env']['OTEL_EXPORTER_OTLP_ENDPOINT'], 'http://localhost:15000')
+        self.assertEqual(self.settings()['env']['OTEL_LOG_TOOL_DETAILS'], '0')
+        self.assertEqual(self.run_main('on', '--otel', 'http://127.0.0.1:15001')[0], 0)
+        result, out, _e = self.run_main('on')
+        self.assertEqual(result, 0)
+        self.assertEqual(self.settings()['env'], person_env)
+        self.assertIn('usage log: on', out)
+        self.assertIn('telemetry: off', out)
+        self.assertEqual(self.run_main('on', '--otel')[0], 0)
+        data = self.settings()
+        data['env']['OTEL_METRICS_EXPORTER'] = 'none'
+        self.write_settings(data)
+        _r, out, _e = self.run_main('status')
+        self.assertIn('telemetry: changed by hand', out)
+        self.assertEqual(self.run_main('off')[0], 0)
+        self.assertEqual(self.settings()['env'], {**person_env, 'OTEL_METRICS_EXPORTER': 'none'})
+
+    def test_a_workspace_with_no_settings_file(self):
+        """product-urgent-fixes BR-14 / AC-14: no settings file: `on --otel` creates it with the env only; `off` takes
+        the env back out; `on` and `off` with no telemetry set never create it."""
+        self.run_main('off')
+        self.run_main('on')
+        self.assertFalse(os.path.exists(self.settings_path()))
+        self.assertEqual(self.run_main('on', '--otel', 'http://localhost:14318')[0], 0)
+        self.assertEqual(sorted(self.settings()['env']), sorted(self.OTEL_KEYS))
+        self.assertEqual(self.run_main('off')[0], 0)
+        self.assertEqual(self.settings(), {})
+
+    def test_a_settings_file_it_cannot_use(self):
+        """product-urgent-fixes BR-14 / AC-14, error paths: a file that is no JSON object, an env that is no object or
+        a link is left as it is, exit 1, the flag unchanged."""
+        self.run_main('off')
+        os.makedirs(os.path.dirname(self.settings_path()))
+        for content in ('{"language": ', '[1, 2]', '{"env": "x"}'):
+            with self.subTest(content=content):
+                Path(self.settings_path()).write_text(content, encoding='utf-8')
+                result, _out, err = self.run_main('on', '--otel')
+                self.assertEqual(result, 1)
+                self.assertIn('settings.local.json', err)
+                self.assertEqual(Path(self.settings_path()).read_text(encoding='utf-8'), content)
+                self.assertFalse(ul.is_on(self.root))
+        os.unlink(self.settings_path())
+        target = os.path.join(self.root, 'elsewhere.json')
+        Path(target).write_text('{}', encoding='utf-8')
+        os.symlink(target, self.settings_path())
+        self.assertEqual(self.run_main('on', '--otel')[0], 1)
+        self.assertEqual(Path(target).read_text(encoding='utf-8'), '{}')
+        _r, out, _e = self.run_main('status')
+        self.assertIn('telemetry: off', out)
+
+    def test_help_names_the_next_session(self):
+        """product-urgent-fixes BR-14: --help names --otel, the loopback endpoints and the next session."""
+        _r, out, _e = self.quiet(ul.main, ['--help'])
+        self.assertIn('--otel', out)
+        self.assertIn('http://127.0.0.1:14318', out)
+        self.assertIn('a session already running keeps its environment', out)
+
+
 class HookTests(Root):
     def test_off_writes_nothing(self):
         """AC-9: with the flag off, a hook writes nothing under logs/usage/."""

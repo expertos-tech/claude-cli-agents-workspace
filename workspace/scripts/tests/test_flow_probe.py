@@ -184,6 +184,76 @@ class Failures(Base):
         self.assertIn('was not appended', err)
 
 
+class UsageLog(Base):
+    """product-urgent-fixes BR-13 / AC-13: with the usage log of the workspace holding --root on, the probe writes its
+    one flow-probe event there; off, nothing; a log that cannot be written never stops it nor warns."""
+
+    SESSION = '0f4c2a9e-1b2c-4d5e-8f90-aa11bb22cc33'
+
+    def setUp(self):
+        """Makes the temporary folder above custom/ a workspace: the marker scripts/usage-log.py and .work/."""
+        super().setUp()
+        self.workspace = Path(self.tmp.name)
+        (self.workspace / 'scripts').mkdir()
+        (self.workspace / 'scripts' / 'usage-log.py').write_text('', encoding='utf-8')
+        (self.workspace / '.work').mkdir()
+        os.environ['CLAUDE_CODE_SESSION_ID'] = self.SESSION
+        self.addCleanup(os.environ.pop, 'CLAUDE_CODE_SESSION_ID', None)
+
+    def flag(self):
+        """Turns the workspace's usage log on."""
+        (self.workspace / '.work' / 'usage-log').mkdir(parents=True)
+        (self.workspace / '.work' / 'usage-log' / 'on').write_text('on\n', encoding='utf-8')
+
+    def events(self):
+        """The events of the workspace's usage log."""
+        folder = self.workspace / 'logs' / 'usage'
+        lines = [line for f in sorted(folder.glob('*.jsonl')) for line in f.read_text(encoding='ascii').splitlines()]
+        return [json.loads(line) for line in lines]
+
+    def test_flag_on_writes_one_event(self):
+        """product-urgent-fixes BR-13 / AC-13: flag on, one flow-probe event: the operation, the item, each check's
+        result, metadata only (no detail text, no path)."""
+        self.flag()
+        sha = self.add_plan()
+        code, out, err = self.probe('--session', 'rq-a-b', '--op', 'plan-add', 'plan:invoice-export', '--sha', sha,
+                                    '--branch', 'docs/invoice-export', '--op', 'plan-promote',
+                                    'plan:invoice-export')  # fmt: skip
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('━━━ FLOW PROBE: /draft-prompt', out)
+        events = self.events()
+        self.assertEqual(len(events), 1)
+        event = events[0]
+        self.assertEqual(event['event'], 'flow-probe')
+        self.assertEqual((event['skill'], event['name'], event['session']), ('draft-prompt', 'rq-a-b', self.SESSION))
+        first, second = event['operations']
+        self.assertEqual((first['operation'], first['item'], first['sha'], first['result']),
+                         ('plan-add', 'plan:invoice-export', sha, 'ok'))  # fmt: skip
+        self.assertEqual(first['checks']['format'], 'skip')
+        self.assertEqual(first['checks']['remote'], 'ok')
+        self.assertEqual((second['result'], second['checks']['status']), ('fail', 'fail'))
+        text = json.dumps(event)
+        self.assertNotIn('expected', text)
+        self.assertNotIn(self.tmp.name, text)
+
+    def test_flag_off_writes_nothing(self):
+        """product-urgent-fixes BR-13 / AC-13: flag off, no usage log written."""
+        self.add_plan()
+        code, _out, _err = self.probe('--op', 'plan-add', 'plan:invoice-export')
+        self.assertEqual(code, 0)
+        self.assertFalse((self.workspace / 'logs').exists())
+
+    def test_a_usage_log_that_cannot_be_written(self):
+        """product-urgent-fixes BR-13 / AC-13: a usage log that cannot be written: the board still shown, exit 0,
+        nothing on stderr (never a warning)."""
+        self.flag()
+        self.add_plan()
+        (self.workspace / 'logs').write_text('a file where the folder goes\n', encoding='utf-8')
+        code, out, err = self.probe('--op', 'plan-add', 'plan:invoice-export')
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('Result:  OK   log: not written', out)
+
+
 class Skips(Base):
     """product-urgent-fixes BR-13: each check's skip."""
 

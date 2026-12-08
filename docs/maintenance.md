@@ -243,9 +243,17 @@ python3 -I -B tests/caw-telemetry.py stop
   day.
 - **Sending:** `env` prints the variables of a sending session: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the `otlp` logs and
   metrics exporters, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, the endpoint on `127.0.0.1` and its port, and
-  `OTEL_LOG_USER_PROMPTS=0` and `OTEL_LOG_TOOL_DETAILS=0`. The product's usage-log flag sets them in the installed
-  workspace; the product's observability stack (`workspace/tools/observability/`) is a separate destination, with its
-  own settings.
+  `OTEL_LOG_USER_PROMPTS=0` and `OTEL_LOG_TOOL_DETAILS=0`. The product's usage-log flag sets the same seven lines in
+  the installed workspace, which holds the contract itself (an installation has no `tests/`). The product's
+  observability stack (`workspace/tools/observability/`) is a separate destination, with its own settings in
+  `~/.claude/settings.json`; while `--otel` is on, the workspace's own `.claude/settings.local.json` wins for its
+  sessions.
+- **A test installation:** with the receiver running, in the installed workspace (a test installation of
+  `/caw-test-install`, under `tmp/`) run `python3 -I -B scripts/usage-log.py on --otel` (or
+  `on --otel http://127.0.0.1:<port>` for another port of `env`), then open a new Claude Code session there: a session
+  already running keeps its environment. `status` there shows the endpoint; `off`, or `on` without `--otel`, takes
+  back only the keys it added to `.claude/settings.local.json`. An endpoint that is not `127.0.0.1` or `localhost` is
+  refused.
 - **Proof:** `python3 tests/test-caw-telemetry.py` (the area `telemetry-receiver` of `bash tests/check.sh --list`).
 
 ## Public repository

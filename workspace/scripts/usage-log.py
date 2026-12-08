@@ -24,10 +24,27 @@ else is dropped), never the text of a prompt, the input or output of a tool, a c
   compact        trigger
   hook           (written by scripts/run-cached.py) hook (the script), step (its first word), ms, exit
   refusal        (written by the guards' wrappers) guard, decision (deny, ask, block)
+  flow-probe     (written by scripts/flow-probe.py) skill, name (the session name), operations: each one's operation,
+                 item, sha, result and checks (ok, fail or skip), never the detail of a failure
 A tool's duration is tool-end against tool-start of the same id (a start with no end: refused or interrupted); the
 hooks run by scripts/run-cached.py time themselves; the durations Claude Code writes into the transcript (the hooks of
 SessionStart) are read from there. The state of the "message" events, the point of the transcript the last turn
 ended at, lives in .work/usage-log/sessions/<session>.json.
+
+Telemetry (product-urgent-fixes BR-14): `on --otel [<endpoint>]` also points the next sessions of the workspace at a
+local OpenTelemetry receiver (the maintenance's tests/caw-telemetry.py; default http://127.0.0.1:14318; only
+http://127.0.0.1:<port> or http://localhost:<port>, anything else refused, exit 2: nothing leaves the machine). It
+writes into "env" of .claude/settings.local.json (the person's file, which setup-claude.sh never touches), merged with
+what is there, atomically, the file's other keys and mode kept:
+  CLAUDE_CODE_ENABLE_TELEMETRY=1  OTEL_LOGS_EXPORTER=otlp  OTEL_METRICS_EXPORTER=otlp
+  OTEL_EXPORTER_OTLP_PROTOCOL=http/json  OTEL_EXPORTER_OTLP_ENDPOINT=<endpoint>
+  OTEL_LOG_USER_PROMPTS=0  OTEL_LOG_TOOL_DETAILS=0   (the prompts and the content of tool calls stay off)
+and records in .work/usage-log/otel.json which keys it set, their values and the values they replaced. `off`, and
+`on` without --otel, take back exactly those keys: a value of the person they replaced comes back, a key changed by
+hand since stays as it is. `status` shows the endpoint or "telemetry: off". Note that
+a session already running keeps its environment: a change of telemetry applies to the next session.
+The telemetry is an optional source; the default sources of the log stay the hooks and the transcripts, with no
+service running.
 
 Reading (read, or window() for the operation report): the events of a time window from the daily files, and the
 records of the transcripts of that window kept only when their "cwd" is the root or a folder under it, compared
@@ -36,7 +53,8 @@ never mix. From them: the tool calls with their durations, the messages of the p
 (a queued message: a text of the assistant before its next tool call; a typed one: any text before the next typed
 one), the subagents with model, effort and tokens, and the hooks with their durations.
 
-Usage: python3 -I -B scripts/usage-log.py on|off|status [--root <dir>]
+Usage: python3 -I -B scripts/usage-log.py on [--otel [<endpoint>]] [--root <dir>]
+       python3 -I -B scripts/usage-log.py off|status [--root <dir>]
        python3 -I -B scripts/usage-log.py read --since <time> [--until <time>] [--root <dir>] [--transcripts <dir>]
        python3 -I -B scripts/usage-log.py hook <root>                  (the hooks: the hook JSON on stdin)
        python3 -I -B scripts/usage-log.py guard <root> <guard> <deny|ask|block>   (the guards' wrappers)
@@ -45,15 +63,19 @@ Usage: python3 -I -B scripts/usage-log.py on|off|status [--root <dir>]
 default the one Claude Code keeps for the root (CLAUDE_CONFIG_DIR, else ~/.claude, then projects/<root with every
 character but letters and digits made ->).
 read prints one JSON object: events, tools, refusals, messages, subagents, hooks; metadata only.
-Exit: 0 done (hook and guard always 0, nothing printed: the log never fails a session); 1 a log that cannot be read
-or a flag that cannot be written; 2 a usage error.
-Example: python3 -I -B scripts/usage-log.py on
+Exit: 0 done (hook and guard always 0, nothing printed: the log never fails a session); 1 a log that cannot be read,
+a flag that cannot be written, or a settings file that cannot be read or written (left as it is); 2 a usage error (an
+endpoint off the machine included).
+Examples: python3 -I -B scripts/usage-log.py on
+          python3 -I -B scripts/usage-log.py on --otel http://127.0.0.1:14318
+          python3 -I -B scripts/usage-log.py status
 """
 
 import datetime
 import json
 import os
 import re
+import stat
 import subprocess
 import sys
 
@@ -62,6 +84,11 @@ ROOT = os.path.dirname(HERE)
 FLAG = os.path.join('.work', 'usage-log', 'on')
 STATE = os.path.join('.work', 'usage-log', 'sessions')
 LOG_DIR = os.path.join('logs', 'usage')
+SETTINGS = os.path.join('.claude', 'settings.local.json')
+OTEL_RECORD = os.path.join('.work', 'usage-log', 'otel.json')
+OTEL_DEFAULT = 'http://127.0.0.1:14318'
+OTEL_ENDPOINT = re.compile(r'http://(?:127\.0\.0\.1|localhost):([1-9][0-9]{0,4})')
+NEXT_SESSION = 'a session already running keeps its environment: a change of telemetry applies to the next session'
 KEEP_DAYS = 30
 STATE_DAYS = 2
 EXIT_OK, EXIT_FAIL, EXIT_USAGE = 0, 1, 2
@@ -522,26 +549,194 @@ def note_hook(root, script, arguments, milliseconds, code):
         pass
 
 
-def cmd_switch(root, state):
-    """on, off or status of the flag; prints the state, the folder of the log and the days it keeps."""
+class SettingsError(Exception):
+    """A settings file or a telemetry record that cannot be read or written; its text names the problem."""
+
+
+def loopback_endpoint(value):
+    """Returns value when it is http://127.0.0.1:<port> or http://localhost:<port> (port 1-65535), else None: the
+    telemetry never leaves the machine (BR-14)."""
+    found = OTEL_ENDPOINT.fullmatch(value) if isinstance(value, str) else None
+    return value if found and int(found.group(1)) <= 65535 else None
+
+
+def otel_env(endpoint):
+    """The environment a session needs to send its telemetry to the receiver at endpoint, prompts and tool details
+    off (the contract of the maintenance's tests/caw-telemetry.py env, held here: an installation has no tests/)."""
+    return {
+        'CLAUDE_CODE_ENABLE_TELEMETRY': '1',
+        'OTEL_LOGS_EXPORTER': 'otlp',
+        'OTEL_METRICS_EXPORTER': 'otlp',
+        'OTEL_EXPORTER_OTLP_PROTOCOL': 'http/json',
+        'OTEL_EXPORTER_OTLP_ENDPOINT': endpoint,
+        'OTEL_LOG_USER_PROMPTS': '0',
+        'OTEL_LOG_TOOL_DETAILS': '0',
+    }
+
+
+def read_json_file(path, name):
+    """Returns (the JSON object of a regular file, its mode), or ({}, None) when it does not exist; raises
+    SettingsError for a link, a file that does not parse or is no JSON object."""
+    if not os.path.lexists(path):
+        return {}, None
+    try:
+        info = os.lstat(path)
+        if not stat.S_ISREG(info.st_mode):
+            raise SettingsError(f'{name} is not a regular file; it was left as it is')
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as problem:
+        raise SettingsError(f'{name} cannot be read ({type(problem).__name__}); it was left as it is') from None
+    if not isinstance(data, dict):
+        raise SettingsError(f'{name} is not a JSON object; it was left as it is')
+    return data, stat.S_IMODE(info.st_mode)
+
+
+def write_json_file(path, data, mode, name):
+    """Writes data to path atomically (a temporary file in the same folder, then renamed), 2-space indent, with mode
+    (None: a new file, 666 under the umask); raises SettingsError."""
+    temporary = f'{path}.tmp.{os.getpid()}'
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666 if mode is None else mode)
+        with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+            json.dump(data, handle, indent=2)
+            handle.write('\n')
+            handle.flush()
+            os.fsync(handle.fileno())
+        if mode is not None:
+            os.chmod(temporary, mode)
+        os.replace(temporary, path)
+    except OSError as problem:
+        if os.path.lexists(temporary):
+            os.unlink(temporary)
+        raise SettingsError(f'cannot write {name} ({problem.strerror or type(problem).__name__})') from None
+
+
+def read_settings(root):
+    """Returns (the settings object of root, its mode, its env as a new dict); raises SettingsError, an env that is no
+    JSON object included."""
+    data, mode = read_json_file(os.path.join(root, SETTINGS), SETTINGS)
+    env = data.get('env', {})
+    if not isinstance(env, dict):
+        raise SettingsError(f'"env" of {SETTINGS} is not a JSON object; it was left as it is')
+    return data, mode, dict(env)
+
+
+def read_record(root):
+    """Returns the telemetry record of root ({'endpoint', 'set', 'before', 'created'}), or None when there is none or
+    it is not a valid one."""
+    try:
+        record, _mode = read_json_file(os.path.join(root, OTEL_RECORD), OTEL_RECORD)
+    except SettingsError:
+        return None
+    pairs = (record.get('set'), record.get('before'))
+    if not all(isinstance(m, dict) and all(isinstance(v, str) for v in m.values()) for m in pairs):
+        return None
+    return record if isinstance(record.get('endpoint'), str) and record['set'] else None
+
+
+def without_otel(env, record):
+    """Returns env with the keys of record taken back: each key still holding the value it set gets the value it
+    replaced, or is removed; a key changed by hand since stays as it is."""
+    env = dict(env)
+    for key, value in record['set'].items():
+        if env.get(key) != value:
+            continue
+        if key in record['before']:
+            env[key] = record['before'][key]
+        else:
+            env.pop(key)
+    return env
+
+
+def set_otel(root, endpoint):
+    """Points the next sessions of root at the receiver at endpoint (None: takes back what an earlier call set, and
+    nothing else). The record is written before the settings and put back when they cannot be written; raises
+    SettingsError."""
+    record = read_record(root)
+    if endpoint is None and record is None:
+        return
+    data, mode, env = read_settings(root)
+    created = record['created'] if record else 'env' not in data
+    if record:
+        env = without_otel(env, record)
+    record_path = os.path.join(root, OTEL_RECORD)
+    if endpoint is None:
+        if env or not created:
+            data['env'] = env
+        else:
+            data.pop('env', None)
+        write_json_file(os.path.join(root, SETTINGS), data, mode, SETTINGS)
+        try:
+            os.unlink(record_path)
+        except OSError:
+            pass  # values compared at the next take-back: a stale record changes nothing
+        return
+    wanted = otel_env(endpoint)
+    fresh = {'endpoint': endpoint, 'set': wanted, 'before': {k: env[k] for k in wanted if k in env}, 'created': created}
+    write_json_file(record_path, fresh, 0o600, OTEL_RECORD)
+    data['env'] = {**env, **wanted}
+    try:
+        write_json_file(os.path.join(root, SETTINGS), data, mode, SETTINGS)
+    except SettingsError:
+        if record:
+            write_json_file(record_path, record, 0o600, OTEL_RECORD)
+        else:
+            os.unlink(record_path)
+        raise
+
+
+def telemetry_state(root):
+    """The telemetry line of status: the endpoint, off, or a record whose keys were changed by hand."""
+    record = read_record(root)
+    if record is None:
+        return 'off'
+    try:
+        _data, _mode, env = read_settings(root)
+    except SettingsError as problem:
+        return f'unknown ({problem})'
+    if all(env.get(key) == value for key, value in record['set'].items()):
+        return record['endpoint']
+    return f'changed by hand in {SETTINGS} (set for {record["endpoint"]}; off takes back what still holds its values)'
+
+
+def cmd_switch(root, state, otel=None):
+    """on, off or status of the flag, and of the telemetry of the next sessions (otel: the endpoint of `on --otel`;
+    `on` without it and `off` take back what an earlier --otel set); prints the state, the folder of the log, the
+    days it keeps and the telemetry."""
     flag = os.path.join(root, FLAG)
     try:
+        if otel is not None:
+            set_otel(root, otel)
         if state == 'on' and not os.path.isfile(flag):
             os.makedirs(os.path.dirname(flag), exist_ok=True)
             with open(flag, 'w', encoding='utf-8') as handle:
                 handle.write('on\n')
         elif state == 'off' and os.path.lexists(flag):
             os.unlink(flag)
+    except SettingsError as problem:
+        print(f'error: telemetry not changed: {problem}', file=sys.stderr)
+        return EXIT_FAIL
     except OSError as problem:
         print(f'error: cannot change {FLAG}: {problem.strerror or type(problem).__name__}', file=sys.stderr)
         return EXIT_FAIL
+    code = EXIT_OK
+    if otel is None and state in ('on', 'off'):
+        try:
+            set_otel(root, None)
+        except SettingsError as problem:
+            print(f'error: telemetry not taken back: {problem}', file=sys.stderr)
+            code = EXIT_FAIL
     folder = os.path.join(root, LOG_DIR)
     files = sorted(n for n in os.listdir(folder) if DAY_FILE.match(n)) if os.path.isdir(folder) else []
     print(f'usage log: {"on" if is_on(root) else "off"}')
     print(f'flag: {FLAG}')
     print(f'folder: {LOG_DIR}/ ({len(files)} daily files{", last " + files[-1] if files else ""})')
     print(f'kept: {KEEP_DAYS} days')
-    return EXIT_OK
+    print(f'telemetry: {telemetry_state(root)}')
+    print(f'note: {NEXT_SESSION}')
+    return code
 
 
 def transcripts_folder(root):
@@ -702,6 +897,27 @@ def option_values(arguments, names):
     return found
 
 
+def switch_options(command, arguments):
+    """Returns {name: value} of the options of on, off and status (--root <dir>; for on, --otel [<endpoint>], the
+    endpoint checked), or a string naming the problem."""
+    found, rest = {}, list(arguments)
+    while rest:
+        word = rest.pop(0)
+        if word == '--root' and rest and '--root' not in found:
+            found['--root'] = rest.pop(0)
+        elif word == '--otel' and command == 'on' and '--otel' not in found:
+            given = rest.pop(0) if rest and not rest[0].startswith('--') else OTEL_DEFAULT
+            if loopback_endpoint(given) is None:
+                return (
+                    f'--otel takes only http://127.0.0.1:<port> or http://localhost:<port>, not {given!r}: '
+                    'nothing leaves the machine'
+                )
+            found['--otel'] = given
+        else:
+            return f'unknown or incomplete option: {word}'
+    return found
+
+
 def main(argv=None):
     """Entry point; returns the exit code."""
     argv = sys.argv[1:] if argv is None else argv
@@ -714,10 +930,10 @@ def main(argv=None):
     if command == 'guard':
         return cmd_guard(*rest) if len(rest) == 3 else usage_error('guard needs the root, the guard and the decision')
     if command in ('on', 'off', 'status'):
-        options = option_values(rest, ('--root',))
+        options = switch_options(command, rest)
         if isinstance(options, str):
             return usage_error(options)
-        return cmd_switch(options.get('--root', ROOT), command)
+        return cmd_switch(options.get('--root', ROOT), command, options.get('--otel'))
     if command == 'read':
         options = option_values(rest, ('--root', '--since', '--until', '--transcripts'))
         if isinstance(options, str):
