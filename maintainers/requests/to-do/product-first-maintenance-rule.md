@@ -18,12 +18,11 @@ the maintenance much more stable than the product.
 
 ## 2. Business rules
 
-- BR-1: The block below, verbatim and identical, is the first thing of the body of `.claude/skills/caw-draft-prompt/SKILL.md`,
-  `.claude/skills/caw-new-request/SKILL.md`, `.claude/skills/caw-request/SKILL.md` and `.claude/rules/review.md`,
-  before their `@workspace/...` line. The product's skills and rules do not get it.
-- BR-2: The layer check and the root `CLAUDE.md` "Layout" accept that block before the `@` line of a layer, so no rule
-  says the `@` line must be the very first one.
-- BR-3: The index of `maintainers/` (the product's index script) holds an optional field `target` on a plan and on a
+- BR-1: The block below, verbatim and identical, comes right after the `@workspace/...` line of
+  `.claude/skills/caw-draft-prompt/SKILL.md`, `.claude/skills/caw-new-request/SKILL.md`,
+  `.claude/skills/caw-request/SKILL.md` and `.claude/rules/review.md`, which stays the first line of each body, as the
+  layer rule requires. The product's skills and rules do not get it.
+- BR-2: The index of `maintainers/` (the product's index script) holds an optional field `target` on a plan and on a
   request, with the values `both`, `product` or `maintenance`, written by `add` and `set` and shown by `show`
   (`--json` too); any other value is refused.
 
@@ -51,11 +50,9 @@ or improvement of the process:
 
 ## 3. Acceptance criteria
 
-- AC-1: Given the four files of BR-1, when their bodies are read, then each starts with the block, identical in all
-  four, followed by its `@workspace/...` line, and the layer check passes on them.
-- AC-2: Given a layer whose body has text before its `@` line but no `@` line at all, when the layer check runs, then
-  it fails as it does today.
-- AC-3: Given a request in the index, when `index set request:<name> target=both` runs, then `index show
+- AC-1: Given the four files of BR-1, when their bodies are read, then each starts with its `@workspace/...` line
+  followed by the block, identical in all four, and the layer check of the validations passes on them.
+- AC-2: Given a request in the index, when `index set request:<name> target=both` runs, then `index show
   request:<name> --json` shows `target` `both`; and `target=other` is refused, writing nothing.
 
 ## 4. Out of scope
@@ -64,17 +61,17 @@ or improvement of the process:
 
 ## 11. Steps and effort
 
-### step1: the rule in the four maintenance files, accepted by the layer check and "Layout"
+### step1: the rule in the four maintenance files
 
-Why: maintenance text and its check. Covers: BR-1, BR-2, AC-1, AC-2. Proof: `bash tests/test-caw-layers.sh`.
+Why: maintenance text only, judged by the layer check of the validations, with no proof of its own. Covers: BR-1, AC-1.
 
 ### step2: the field `target` in the index
 
-Why: product code, the index script and its schema. Covers: BR-3, AC-3. Proof: `bash tests/test-caw-work.sh`.
+Why: product code, the index script and its schema. Covers: BR-2, AC-2. Proof: `bash tests/test-caw-work.sh`.
 
 ## Assumed decisions
 
 - Open: which reviewer rules. Decided: `.claude/rules/review.md`, the maintenance's review rule. Reason: "the reviewer's rules, maintenance only".
 - Open: the target of `both` for item 3. Decided: the second question also follows `Both`. Reason: both include the maintenance.
 - Open: existing scripts. Decided: out of scope. Reason: the rule applies to what a request creates or changes.
-- Open: acceptance criteria. Decided: AC-1 to AC-3, derived from the BRs. Reason: the ideas bring only the rules.
+- Open: acceptance criteria. Decided: AC-1 and AC-2, derived from the BRs. Reason: the ideas bring only the rules.
