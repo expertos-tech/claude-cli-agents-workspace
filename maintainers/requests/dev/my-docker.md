@@ -133,3 +133,54 @@ Stopped on 2026-12-08, branch `feat/my-docker`, after `4a6d48c`.
   `docker-network.py` and the start box of `assisted.md` name `/my-docker`; W-2 a stack whose `name:` is not
   `my-docker-<stack>` is refused; W-3 written and resolved bind mounts are paired by target, not by order. The
   `test-install.sh` run above also covers `ask-question-format.py` and `docker-network.py`, hooks changed by step2.
+
+## Execution
+
+Branch `feat/my-docker`, work `2026-12-07-my-docker`, into `developer` by the owner's `/caw-merge`.
+
+- step1 (`c1ed388`), the folder and its rules: `ensure_my_docker` of `workspace/scripts/aiwp.sh`, called by `aiwp new`
+  and at every sync of `aiwp update` (an up-to-date one too): `custom/my-docker/README.md` when missing, never over
+  one that exists, uncommitted; `my-docker/*/data/` in `custom/.gitignore` only when missing, in the first commit of
+  a new skeleton. `rules/rules.md` "Workspace layout", "Host ports" and "Custom layer"; the product README, overview
+  and usage.
+- step2 (`4a6d48c`, `8366b19`, `daebd4e`), `/my-docker`: `scripts/my-docker.sh` over `my-docker.py`; the logic shared
+  with `/run-tools` moved to `scripts/docker_stacks.py` (run-tools' behaviour and tests unchanged, but the moved
+  names); `Stacks` among the checkbox headers of `ask-question-format.py`; the network guard reuses the point `tools`.
+- step3 (`2244fdb`), the installer: a framed, highlighted message for a folder that is not empty, in `install.sh` (the
+  argument, `AIWP_WORKSPACE` and both terminal questions) and `aiwp new`. The text lives in both, since `install.sh`
+  runs alone from curl.
+- step4: not run here. Taken out by the owner's decision at this merge into the request `my-docker-import`
+  (`87158a4`, `ready` false), which waits for the request of the plan `migration-references`. Its heading stays in
+  this file and its entry `pending` in the index, which keep the two the same.
+
+Decisions taken while running: the README text is written by `aiwp.sh` (the re-executed new release runs it), not a
+template file; the message of step3 adds two hints (an older workspace's work: `/import-workspace`; folders brought
+back by a Docker restart: stop the old containers); a stack's compose `name:` other than `my-docker-<stack>` is
+refused (W-2 below).
+
+Acceptance criteria:
+
+- AC-1 proven: `test_new_layout_and_modes`, `test_new_custom_from_url`,
+  `test_update_gives_custom_my_docker_and_keeps_an_own_readme`, and `tests/test-install.sh` (both my-docker checks).
+- AC-2 proven with a fake docker and the real `docker compose config` probe of the developer: `BindRuleTests` and
+  the scenarios "absolute bind" and "../ bind" of `tests/my-docker/test-my-docker.sh`.
+- AC-3 proven: `PortTests` and the scenario "busy port" with a real listener.
+- AC-4 proven with a fake docker: `DownTests.test_down_stops_only` and the scenario "down" (only `stop`, never `down`,
+  `rm`, `-v` or an image removal). Not run against a real Docker engine.
+- AC-5 proven: `test_new_refuses_non_empty_folder` and the installer cases of
+  `test_install_no_tty_takes_the_folder_from_the_environment_or_the_argument`, `test_install_empty_folder_another_path`,
+  `test_install_non_empty_folder_asks_only_the_path`.
+- AC-6, AC-7 pending: moved to `my-docker-import`.
+
+Checks, from the execution record of the clone: `bash tests/check.sh --part product --base origin/developer
+--i18n-pending` pass on `daebd4e`; `bash tests/test-install.sh` pass on `87158a4`, run by the owner in a terminal (in
+a session the git facade refuses the tag of its throwaway repository under the clone's `tmp/`: `in_clone` of
+`workspace/scripts/guard_flow.py`); the unit and scenario suites of `aiwp`, `aiwp-update`, `run-tools`, `my-docker`,
+`docker_stacks`, `docker_network` and `ask_question_format` pass. Phase 1 of this merge
+(`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this block.
+
+Warnings of the stage, all `fix`: W-1 in `8366b19` (`docker-network.py` and the start box of `assisted.md` name
+`/my-docker`), W-2 in `8366b19` (a `name:` other than `my-docker-<stack>` refuses the stack), W-3 in `8366b19` (written
+and resolved bind mounts paired by target).
+
+Left: `my-docker-import`; the translations of the changed READMEs and docs, at `/caw-promote qa`.

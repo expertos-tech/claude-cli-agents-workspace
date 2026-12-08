@@ -1357,8 +1357,8 @@
     {
       "kind": "request",
       "name": "my-docker",
-      "path": "maintainers/requests/doing/my-docker.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/my-docker.md",
+      "status": "dev",
       "summary": "custom/my-docker/ for general containers, the /my-docker skill sharing the logic of /run-tools, the stacks of an older workspace in /import-workspace, and a clear message for a folder that is not empty at install",
       "keywords": [
         "my-docker",
@@ -1428,6 +1428,12 @@
           "from": "doing",
           "to": "done",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-08T20:42:10Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1435,6 +1441,12 @@
       "ready": true,
       "type": "feat",
       "plan": "my-docker",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "fb8c3ae69e8e59c1e148c4df749d50ba14d8e98c"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
