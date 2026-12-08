@@ -218,6 +218,36 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 
 It never merges with a failing check or an open BLOCKER, and never rewrites `developer`, `qa` or `main`.
 
+## Local telemetry receiver
+
+An optional source of real use: `tests/caw-telemetry.py` receives the Claude Code OpenTelemetry of the sessions of an
+installed workspace on the same machine. The default sources of the usage log stay the hooks and the transcripts, with
+no service running; the receiver runs only when you start it.
+
+```bash
+python3 -I -B tests/caw-telemetry.py start --background   # listens on 127.0.0.1:14318 (--port, 0 for a free one)
+python3 -I -B tests/caw-telemetry.py status
+python3 -I -B tests/caw-telemetry.py env                  # the variables a sending session needs
+python3 -I -B tests/caw-telemetry.py stop
+```
+
+- **Local only:** it listens on `127.0.0.1` and refuses any other bind address, so another machine cannot reach it;
+  it also refuses a request from a web page (an `Origin` header or another `Host`). It sends nothing anywhere.
+- **Protocol:** OTLP over HTTP with JSON, `POST /v1/logs` and `POST /v1/metrics`; a body over `--max-body` (1 MiB by
+  default), also once inflated from gzip, is refused.
+- **Metadata only:** an allow-list of attribute keys: the event or metric name, the time, the session id, the tool
+  name, success, the duration, the model, the token counts, the cost and the token type. The prompt, the tool input,
+  parameters and output, file content, commands, error texts and the account are never written.
+- **Where:** one JSON line per record in `logs/telemetry/<yyyy-mm-dd>.jsonl` of the main root (git-ignored; from a
+  work clone too), files mode 600; the days older than 30 are removed at the start and at the first record of each new
+  day.
+- **Sending:** `env` prints the variables of a sending session: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the `otlp` logs and
+  metrics exporters, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, the endpoint on `127.0.0.1` and its port, and
+  `OTEL_LOG_USER_PROMPTS=0` and `OTEL_LOG_TOOL_DETAILS=0`. The product's usage-log flag sets them in the installed
+  workspace; the product's observability stack (`workspace/tools/observability/`) is a separate destination, with its
+  own settings.
+- **Proof:** `python3 tests/test-caw-telemetry.py` (the area `telemetry-receiver` of `bash tests/check.sh --list`).
+
 ## Public repository
 
 This repository is public: everything committed, including `maintainers/`, can be read by anyone
