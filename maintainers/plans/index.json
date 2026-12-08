@@ -326,6 +326,36 @@
     },
     {
       "kind": "plan",
+      "name": "migration-references",
+      "path": "maintainers/plans/planning/migration-references.md",
+      "status": "planning",
+      "summary": "Referências corrigidas na migração: uma regra só do /normalize-projects, importada pelo /import-workspace com @, e o gate aceitando a substituição pura do mapa aprovado",
+      "keywords": [
+        "migração",
+        "referências",
+        "caminhos",
+        "portas",
+        "normalize-projects",
+        "import-workspace",
+        "gate",
+        "ponteiro @",
+        "my-docker"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T00:30:29Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium"
+    },
+    {
+      "kind": "plan",
       "name": "multi-workspace-install",
       "path": "maintainers/plans/planning/multi-workspace-install.md",
       "status": "planning",
