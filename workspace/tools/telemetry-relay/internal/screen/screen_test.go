@@ -263,7 +263,8 @@ func TestStatusShowsARefusingDestination(t *testing.T) {
 	first := h.waitStatus(t, func(d map[string]any) bool { return number(d["failed"]) >= 1 })
 	later := h.waitStatus(t, func(d map[string]any) bool { return number(d["failed"]) > number(first["failed"]) })
 	if later["state"] != "refusing" || !strings.Contains(later["lastError"].(string), "connection refused") ||
-		later["lastErrorAt"] == nil || number(later["queue"]) != 1 || number(later["sent"]) != 0 {
+		later["lastErrorAt"] == nil || number(later["queue"]) != 1 || number(later["deadLetter"]) != 0 ||
+		number(later["sent"]) != 0 {
 		t.Fatalf("refusing destination: %v", later)
 	}
 	if later["endpoint"] != "otlp.example.com:4318" || later["protocol"] != "http" {
@@ -292,6 +293,10 @@ func TestStatusShowsARefusingDestination(t *testing.T) {
 func TestDeadLetterActions(t *testing.T) {
 	h := start(t, fastRetry)
 	h.deadLetter(t, 2)
+	// The status reads the dead letter of the store, apart from the queue.
+	if d := h.status(t).Destinations[0]; number(d["deadLetter"]) != 2 || number(d["queue"]) != 0 {
+		t.Fatalf("status with 2 items in the dead letter: %v", d)
+	}
 
 	for _, path := range []string{"/api/destinations/dest/discard", "/api/destinations/dest/clear-queue"} {
 		for _, body := range []string{"", "{}", `{"confirm": false}`} {
@@ -311,6 +316,9 @@ func TestDeadLetterActions(t *testing.T) {
 	h.waitStatus(t, func(d map[string]any) bool { return number(d["sent"]) == 2 && number(d["queue"]) == 0 })
 	if _, d := h.sizes(t); d != 0 || h.exporter.accepted.Load() != 2 {
 		t.Fatalf("after the replay: dead letter %d, delivered %d", d, h.exporter.accepted.Load())
+	}
+	if d := h.status(t).Destinations[0]; number(d["deadLetter"]) != 0 {
+		t.Fatalf("status after the replay: %v", d)
 	}
 
 	h.deadLetter(t, 1)

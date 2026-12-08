@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,6 +124,31 @@ func closedEndpoint(t *testing.T) *url.URL {
 	addr := l.Addr().String()
 	_ = l.Close()
 	return &url.URL{Scheme: "http", Host: addr}
+}
+
+// gate is a destination's address held for the whole test, so no other process can take it: while down, every
+// connection is accepted and closed at once, a refusal for the exporter; once up, Accept hands connections to the
+// server that serves it.
+type gate struct {
+	net.Listener
+	up atomic.Bool
+}
+
+// downGate holds a free loopback port, down.
+func downGate(t *testing.T) *gate {
+	t.Helper()
+	return &gate{Listener: listen(t)}
+}
+
+// Accept closes every connection while the gate is down and returns the first one once it is up.
+func (g *gate) Accept() (net.Conn, error) {
+	for {
+		c, err := g.Listener.Accept()
+		if err != nil || g.up.Load() {
+			return c, err
+		}
+		_ = c.Close()
+	}
 }
 
 // harness is a running relay with its receivers.
@@ -335,10 +361,8 @@ func waitDrained(t *testing.T, st *store.Store, name string) {
 // delivered once the destination is back.
 func TestQueueSurvivesRestart(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "relay.db")
-	backListener := listen(t)
-	backAddr := backListener.Addr().String()
-	_ = backListener.Close() // down for now
-	endpoint := &url.URL{Scheme: "http", Host: backAddr}
+	back := downGate(t) // down for now
+	endpoint := &url.URL{Scheme: "http", Host: back.Addr().String()}
 	h := startRelay(t, dbPath, []config.Destination{destination("later", config.ProtocolGRPC, endpoint)})
 	_, raw := traceRequest(t)
 	post(t, h.httpURL+"/v1/traces", "application/x-protobuf", raw)
@@ -346,11 +370,8 @@ func TestQueueSurvivesRestart(t *testing.T) {
 	h.stop()
 
 	// The destination comes back on the same address, then the service starts again.
-	again, err := net.Listen("tcp4", backAddr)
-	if err != nil {
-		t.Skipf("the port was taken meanwhile: %v", err)
-	}
-	_, got := startGRPCDestination(t, again)
+	_, got := startGRPCDestination(t, back)
+	back.up.Store(true)
 	restarted := startRelay(t, dbPath, []config.Destination{destination("later", config.ProtocolGRPC, endpoint)})
 	for i := 0; i < 2; i++ {
 		if r := expect(t, got, "after restart"); !bytes.Equal(r.body, raw) {
@@ -497,10 +518,17 @@ func TestDeadLetterTimeCountsFromTheFirstRefusal(t *testing.T) {
 // while the destination still refuses sends the items again for the whole dead letter time before they return.
 func TestReplayDeliversTheDeadLetter(t *testing.T) {
 	const after = 300 * time.Millisecond
-	backListener := listen(t)
-	backAddr := backListener.Addr().String()
-	_ = backListener.Close() // down for now
-	endpoint := &url.URL{Scheme: "http", Host: backAddr}
+	back := downGate(t) // down for now
+	got := make(chan received, 4)
+	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		got <- received{signal: filepath.Base(r.URL.Path), body: body}
+	}))
+	_ = srv.Listener.Close()
+	srv.Listener = back
+	srv.Start()
+	t.Cleanup(srv.Close)
+	endpoint := &url.URL{Scheme: "http", Host: back.Addr().String()}
 	h := startRelayWith(t, filepath.Join(t.TempDir(), "relay.db"),
 		[]config.Destination{destination("back", config.ProtocolHTTP, endpoint)}, deadLetterRetry(after))
 	_, raw := traceRequest(t)
@@ -523,19 +551,7 @@ func TestReplayDeliversTheDeadLetter(t *testing.T) {
 	}
 
 	// Back online: the replay delivers both.
-	again, err := net.Listen("tcp4", backAddr)
-	if err != nil {
-		t.Skipf("the port was taken meanwhile: %v", err)
-	}
-	got := make(chan received, 4)
-	srv := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		body, _ := io.ReadAll(r.Body)
-		got <- received{signal: filepath.Base(r.URL.Path), body: body}
-	}))
-	_ = srv.Listener.Close()
-	srv.Listener = again
-	srv.Start()
-	t.Cleanup(srv.Close)
+	back.up.Store(true)
 	n, err := h.relay.ReplayDeadLetter(context.Background(), "back")
 	if err != nil || n != 2 {
 		t.Fatalf("replayed %d %v, want 2", n, err)

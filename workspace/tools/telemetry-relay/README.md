@@ -119,7 +119,7 @@ make check
 ```
 
 It runs `gofmt`, `go vet`, the build and the tests, parses the scripts of `linux/` and runs
-`linux/test-launcher.sh`. The tests start the receivers and fake destinations on free loopback ports: every
+`linux/test-launcher.sh` and `linux/test-install.sh`. The tests start the receivers and fake destinations on free loopback ports: every
 destination receives every item with the same fields (gRPC, http/protobuf and http/json sources), a destination
 that refuses the connection keeps its items and does not delay the others, the refused items enter its dead letter
 only after the dead letter time, a replay delivers them once the destination is back and a discard sends nothing,
@@ -131,7 +131,12 @@ without the confirmation refused with nothing changed; stop ends the service and
 calls the control (a fake, never the real systemd); and every refusal of the guard (another origin, no origin,
 another host name, another content type, a `GET` on an action) answers 403 and changes nothing. The launcher's test
 runs the open script with stub `systemctl`, `xdg-open`, `notify-send` and `gdbus` and a temporary env file: running,
-it opens the screen's address; stopped, it shows the notification with the command and opens nothing.
+it opens the screen's address; stopped, it shows the notification with the command and opens nothing. The installer's test runs `install-relay.sh` and
+`uninstall-relay.sh` with a temporary home, XDG folders and workspace, a fake binary and stub `systemctl` and
+`update-desktop-database`: the unit, the open script and the launcher get every placeholder filled with the paths of
+that workspace and the unit is enabled and restarted; a file it did not write is refused and kept, and so is a
+workspace path with a forbidden character or no destinations file, before anything is written; the uninstall removes
+what it wrote and keeps the rest.
 
 By hand, after `make install`: `systemctl --user status telemetry-relay` shows it running, with no container
 (`docker ps` lists nothing for it); after a restart of the machine and a login, it is running again. The launcher

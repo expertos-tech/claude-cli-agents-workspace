@@ -13,7 +13,7 @@ build:
 test:
 	$(GO) test -count=1 ./...
 
-## check: format, vet, compile and test, then parse the scripts and test the launcher
+## check: format, vet, compile and test, then parse the scripts and test the launcher and the installer
 check:
 	@unformatted="$$(gofmt -l cmd internal)"; \
 	if [ -n "$$unformatted" ]; then echo "gofmt: $$unformatted"; exit 1; fi
@@ -22,6 +22,7 @@ check:
 	$(GO) test -count=1 ./...
 	for script in linux/*.sh; do bash -n "$$script" || exit 1; done
 	bash linux/test-launcher.sh
+	bash linux/test-install.sh
 
 ## install: build and install the binary, the systemd --user unit and the launcher, then start the service
 install: build
