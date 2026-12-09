@@ -10,7 +10,9 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   `developer`, and `/promote main <target>` (`custom`, `custom/pocs/<name>`, `custom/tools/<name>`) from `developer`
   straight to `main` with a final tag `vX.Y.Z`, no candidate and no `fix-qa/` or `fix-main/` branch
   (`python3 -I scripts/git-flow.py table`, kind `custom`). The checkout of `custom/` stays on `developer`; the requests
-  of `custom/` alone reach `main` with that promotion.
+  of `custom/` alone reach `main` with that promotion. The gate of a clone of `custom/` tests what changed by its kind:
+  the index, the rules configuration, and a stack of `my-docker/` (`scripts/my-docker.py check`: its variables against
+  its `.env.example`, `docker compose config`, its host paths and its `name:`), whose failure refuses the merge.
 - `.work/custom-main/`, a read-only copy of `main` of `custom/` (`bash scripts/aiwp-cmds.sh custom-main`), made again by
   every `/promote main custom` and by `aiwp update`. `/my-docker` starts each stack from it, with the filled `.env` and
   the data folder of the stack read and written in the checkout (`custom/my-docker/<stack>/.env`, `data/`), so a stack
