@@ -1,0 +1,16 @@
+{
+  "destinations": [
+    {
+      "name": "observability",
+      "protocol": "grpc",
+      "endpoint": "http://127.0.0.1:4317"
+    },
+    {
+      "name": "backup",
+      "protocol": "http",
+      "endpoint": "https://otlp.example.com",
+      "headers": { "Authorization": "Bearer ${BACKUP_OTLP_TOKEN}" },
+      "timeout": "10s"
+    }
+  ]
+}
