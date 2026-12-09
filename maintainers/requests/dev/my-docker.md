@@ -175,7 +175,7 @@ Acceptance criteria:
 - AC-6, AC-7 pending: moved to `my-docker-import`.
 
 Checks, from the execution record of the clone: `bash tests/check.sh --part product --base origin/developer
---i18n-pending` pass on `daebd4e`; `bash tests/test-install.sh` pass on `87158a4`, run by the owner in a terminal (in
+--i18n-pending` pass on `daebd4e`; `bash tests/test-install.sh` pass on `87158a4` and again on `230b4ba` after the merge review's fixes, run by the owner in a terminal (in
 a session the git facade refuses the tag of its throwaway repository under the clone's `tmp/`: `in_clone` of
 `workspace/scripts/guard_flow.py`); the unit and scenario suites of `aiwp`, `aiwp-update`, `run-tools`, `my-docker`,
 `docker_stacks`, `docker_network` and `ask_question_format` pass. Phase 1 of this merge
