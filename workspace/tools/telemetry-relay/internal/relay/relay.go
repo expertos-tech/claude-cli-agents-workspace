@@ -189,6 +189,9 @@ func (r *Relay) ClearQueue(ctx context.Context, name string) (int, error) {
 func (r *Relay) Status(ctx context.Context) ([]DestinationStatus, error) {
 	statuses := make([]DestinationStatus, 0, len(r.senders))
 	for _, s := range r.senders {
+		// The counts first, then the queue: a delivery is counted after its entry leaves the queue, so a status that
+		// shows it never shows that entry still queued.
+		sent, failed := s.health.sent.Load(), s.health.failed.Load()
 		queue, err := r.store.QueueSize(ctx, s.name)
 		if err != nil {
 			return nil, err
@@ -199,7 +202,7 @@ func (r *Relay) Status(ctx context.Context) ([]DestinationStatus, error) {
 		}
 		status := DestinationStatus{
 			Name: s.name, Protocol: s.protocol, Endpoint: s.endpoint, Queue: queue, DeadLetter: deadLetter,
-			State: StateOK, Sent: s.health.sent.Load(), Failed: s.health.failed.Load(),
+			State: StateOK, Sent: sent, Failed: failed,
 		}
 		s.health.mu.Lock()
 		if s.health.refusing {
@@ -286,13 +289,14 @@ func (s *sender) run(ctx context.Context) {
 			wait = min(wait*2, s.retry.Max)
 			continue
 		}
-		s.health.delivered()
 		refusingSince = time.Time{}
 		s.replayed.Store(false)
 		wait = s.retry.Initial
 		if err := s.store.Delete(ctx, entry.ID); err != nil && ctx.Err() == nil {
 			s.logger.Error("delete delivered entry", "error", err)
 		}
+		// Counted after the delete, so a status that shows the delivery no longer shows the item queued.
+		s.health.delivered()
 	}
 }
 

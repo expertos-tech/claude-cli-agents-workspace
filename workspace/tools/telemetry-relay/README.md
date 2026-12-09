@@ -15,9 +15,10 @@ of a service. Each destination has its own queue and its own dead letter, kept i
 that is slow or down never delays the others, and what was received and not delivered yet survives a restart of the
 service or of the machine.
 
-It is a Go service with no Docker. It listens only on the loopback host, on its own ports: OTLP/gRPC on
-`127.0.0.1:24317` and OTLP/HTTP (protobuf or JSON) on `127.0.0.1:24318`. The `observability` tool keeps `4317` and
-`4318`, and it can be one of the destinations. A source uses the relay only when you point it there. It starts by
+It is a Go service with no Docker. By default it listens only on the loopback host, on its own ports: OTLP/gRPC on
+`127.0.0.1:24317` and OTLP/HTTP (protobuf or JSON) on `127.0.0.1:24318`; with `RELAY_ALLOWED_NETWORKS` set, these
+two also receive from the machines of the networks you list ("How to run", step 5). The `observability` tool keeps
+`4317` and `4318`, and it can be one of the destinations. A source uses the relay only when you point it there. It starts by
 itself at every login to the graphical session (`systemd --user`). A local screen in the browser, on
 `127.0.0.1:24319`, shows the queues and the health of each destination and runs the actions on them and on the
 service; the launcher "Telemetry Relay" of the applications menu opens it.
@@ -69,10 +70,23 @@ only the build uses.
    env file, `systemctl --user restart telemetry-relay` applies them.
 4. Point a source at the relay. For Claude Code, in its settings: `OTEL_EXPORTER_OTLP_PROTOCOL` `grpc` and
    `OTEL_EXPORTER_OTLP_ENDPOINT` `http://127.0.0.1:24317` (or `http/protobuf` and `http://127.0.0.1:24318`).
+5. Optional, to receive from other machines of the local network: in the env file, `RELAY_ALLOWED_NETWORKS` lists
+   the networks allowed to send, as comma-separated CIDR networks, IPv4 or IPv6 (`192.168.0.0/24` or
+   `192.168.0.0/24,10.20.0.0/16`). Empty, the default, only this machine sends, and `RELAY_GRPC_LISTEN` and
+   `RELAY_HTTP_LISTEN` must be on `127.0.0.1`; an entry that is not a CIDR network stops the start. Set, those two
+   may listen on `0.0.0.0` (`RELAY_GRPC_LISTEN=0.0.0.0:24317`, `RELAY_HTTP_LISTEN=0.0.0.0:24318`), and each
+   connection is checked on entry: one from this machine or from a listed network is served, any other is closed
+   before anything of it is read, and the journal names the receiver and the refused address. The screen stays on
+   `127.0.0.1`, list or not. The receivers are plain OTLP, with no TLS and no authentication, so list only networks
+   you trust. After `systemctl --user restart telemetry-relay`, the other machines point at this machine's address
+   on the local network (`ip -4 addr` shows it, e.g. `192.168.0.10`): `OTEL_EXPORTER_OTLP_ENDPOINT`
+   `http://192.168.0.10:24317` for `grpc`, or `http://192.168.0.10:24318` for `http/protobuf`; this machine keeps
+   `127.0.0.1`. A firewall of the machine must let `24317` and `24318` in from those networks.
 
 The queues and the dead letters live in `~/.local/state/telemetry-relay/relay.db` (`RELAY_STATE_DIR`), readable
 only by you. The log goes to the journal: `journalctl --user -u telemetry-relay`; it names each refusal and its
-error, each move to a dead letter, replay and discard, never the telemetry. A destination removed from the file keeps
+error, each move to a dead letter, replay and discard, and each connection refused by `RELAY_ALLOWED_NETWORKS`,
+never the telemetry. A destination removed from the file keeps
 its queued and dead letter items, named in the log at each start, until it comes back.
 
 ## The screen
@@ -123,7 +137,10 @@ It runs `gofmt`, `go vet`, the build and the tests, parses the scripts of `linux
 destination receives every item with the same fields (gRPC, http/protobuf and http/json sources), a destination
 that refuses the connection keeps its items and does not delay the others, the refused items enter its dead letter
 only after the dead letter time, a replay delivers them once the destination is back and a discard sends nothing,
-and the queue and the dead letter survive a restart of the service.
+and the queue and the dead letter survive a restart of the service. The tests of the networks load
+`RELAY_ALLOWED_NETWORKS` (empty, a list, an invalid entry, `0.0.0.0` with and without it, the screen refused on
+`0.0.0.0` in both cases) and give each receiver connections from given addresses: one from `127.0.0.1` or a listed
+network is served, one from outside is closed with nothing read and nothing queued, and the log names it.
 
 The tests of the screen serve it on a free port over a running relay: a refusing destination shows as refusing with
 its last error and its failed count growing; replay, discard and clear from the screen, and a discard or a clear

@@ -1,32 +1,74 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
 
+	collectortrace "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
 	"telemetry-relay/internal/config"
 	"telemetry-relay/internal/exporter"
+	"telemetry-relay/internal/otlp"
 	"telemetry-relay/internal/store"
 )
 
 const waitFor = 10 * time.Second
 
-// fakeExporter is a destination that accepts everything and sends nothing anywhere.
-type fakeExporter struct{}
+// fakeExporter is a destination that accepts everything, sends nothing anywhere and hands each item to the test.
+type fakeExporter struct{ items chan store.Item }
 
-func (fakeExporter) Send(context.Context, store.Item) error { return nil }
-func (fakeExporter) Close() error                           { return nil }
+func (e fakeExporter) Send(_ context.Context, item store.Item) error {
+	select {
+	case e.items <- item:
+	default:
+	}
+	return nil
+}
+
+func (fakeExporter) Close() error { return nil }
+
+// syncBuffer is the captured log of serve.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (b *syncBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *syncBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
+// running is a serve started by startServe: its ports, the items its destination got, its log and its result.
+type running struct {
+	grpcPort, httpPort, uiPort int
+	items                      chan store.Item
+	log                        *syncBuffer
+	result                     chan error
+}
 
 // freePort returns a loopback port nothing listens on now.
 func freePort(t *testing.T) int {
@@ -40,13 +82,12 @@ func freePort(t *testing.T) int {
 	return port
 }
 
-// startServe runs serve on free loopback ports, a temporary state dir and a fake destination, and returns the
-// screen's port and the channel serve's result arrives on. A screen port taken between its choice and the listen
-// is chosen again; the OTLP ports are taken by the kernel.
-func startServe(t *testing.T) (int, chan error) {
+// startServe runs serve on free loopback ports, a temporary state dir and a fake destination, with the allowed
+// networks given. Ports taken between their choice and the listen are chosen again.
+func startServe(t *testing.T, allowed ...netip.Prefix) running {
 	t.Helper()
 	for attempt := 0; attempt < 5; attempt++ {
-		port := freePort(t)
+		grpcPort, httpPort, port := freePort(t), freePort(t), freePort(t)
 		stateDir := t.TempDir()
 		st, err := store.Open(filepath.Join(stateDir, "relay.db"))
 		if err != nil {
@@ -54,8 +95,9 @@ func startServe(t *testing.T) (int, chan error) {
 		}
 		t.Cleanup(func() { _ = st.Close() })
 		cfg := config.Config{
-			GRPCListen:      "127.0.0.1:0",
-			HTTPListen:      "127.0.0.1:0",
+			GRPCListen:      "127.0.0.1:" + strconv.Itoa(grpcPort),
+			HTTPListen:      "127.0.0.1:" + strconv.Itoa(httpPort),
+			AllowedNetworks: allowed,
 			UIListen:        "127.0.0.1:" + strconv.Itoa(port),
 			StateDir:        stateDir,
 			MaxBodyBytes:    1 << 20,
@@ -67,12 +109,15 @@ func startServe(t *testing.T) (int, chan error) {
 		ctx, cancel := context.WithCancel(context.Background())
 		t.Cleanup(cancel)
 		result := make(chan error, 1)
+		items := make(chan store.Item, 16)
+		log := &syncBuffer{}
 		go func() {
-			result <- serve(ctx, cfg, st, map[string]exporter.Exporter{"dest": fakeExporter{}},
-				slog.New(slog.NewTextHandler(io.Discard, nil)))
+			result <- serve(ctx, cfg, st, map[string]exporter.Exporter{"dest": fakeExporter{items: items}},
+				slog.New(slog.NewTextHandler(log, nil)))
 		}()
 		if waitListening(port, result) {
-			return port, result
+			return running{grpcPort: grpcPort, httpPort: httpPort, uiPort: port, items: items, log: log,
+				result: result}
 		}
 		select {
 		case err := <-result:
@@ -83,8 +128,8 @@ func startServe(t *testing.T) (int, chan error) {
 			t.Fatal("serve neither listened nor returned")
 		}
 	}
-	t.Fatal("no free screen port after 5 attempts")
-	return 0, nil
+	t.Fatal("no free ports after 5 attempts")
+	return running{}
 }
 
 // waitListening waits until the screen answers on the port, or serve returns first.
@@ -110,8 +155,8 @@ func waitListening(port int, result chan error) bool {
 // AC-7: the stop of the screen ends serve with a nil error, so the process exits 0 and the unit's
 // Restart=on-failure does not start the service again.
 func TestStopFromTheScreenEndsServeWithNoError(t *testing.T) {
-	port, result := startServe(t)
-	origin := "http://127.0.0.1:" + strconv.Itoa(port)
+	r := startServe(t)
+	origin := "http://127.0.0.1:" + strconv.Itoa(r.uiPort)
 	req, err := http.NewRequest(http.MethodPost, origin+"/api/service/stop", strings.NewReader(`{"confirm": true}`))
 	if err != nil {
 		t.Fatal(err)
@@ -128,11 +173,251 @@ func TestStopFromTheScreenEndsServeWithNoError(t *testing.T) {
 		t.Fatalf("stop: %d, want 202", resp.StatusCode)
 	}
 	select {
-	case err := <-result:
+	case err := <-r.result:
 		if err != nil {
 			t.Fatalf("serve returned %v after the stop, want nil", err)
 		}
 	case <-time.After(waitFor):
 		t.Fatal("serve did not return after the stop")
 	}
+}
+
+// expectItem waits for the item of the signal at the destination.
+func expectItem(t *testing.T, items chan store.Item, signal otlp.Signal) {
+	t.Helper()
+	select {
+	case item := <-items:
+		if item.Signal != signal {
+			t.Fatalf("item %s, want %s", item.Signal, signal)
+		}
+	case <-time.After(waitFor):
+		t.Fatalf("%s: nothing reached the destination", signal)
+	}
+}
+
+// exportGRPC sends a trace to the gRPC receiver over a real socket and waits for it at the destination.
+func exportGRPC(t *testing.T, r running) {
+	t.Helper()
+	conn, err := grpc.NewClient("127.0.0.1:"+strconv.Itoa(r.grpcPort),
+		grpc.WithTransportCredentials(insecure.NewCredentials()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = conn.Close() }()
+	ctx, cancel := context.WithTimeout(context.Background(), waitFor)
+	defer cancel()
+	if _, err := collectortrace.NewTraceServiceClient(conn).Export(ctx,
+		&collectortrace.ExportTraceServiceRequest{}); err != nil {
+		t.Fatalf("gRPC export: %v", err)
+	}
+	expectItem(t, r.items, otlp.Traces)
+}
+
+// exportHTTP sends logs to the HTTP receiver over a real socket and waits for them at the destination.
+func exportHTTP(t *testing.T, r running) {
+	t.Helper()
+	resp, err := http.Post("http://127.0.0.1:"+strconv.Itoa(r.httpPort)+"/v1/logs", "application/json",
+		strings.NewReader(`{"resourceLogs": []}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("HTTP export: %d", resp.StatusCode)
+	}
+	expectItem(t, r.items, otlp.Logs)
+}
+
+// AC-4 (BR-2): with a list of networks, serve puts the check on both receivers and a connection it allows (this
+// machine's, and one from 192.168.0.42, inside the list) is served end to end: the export answers and its item
+// reaches the destination.
+func TestServeWithAllowedNetworksServesAllowedConnections(t *testing.T) {
+	listenerOf := spoofListens(t)
+	r := startServe(t, netip.MustParsePrefix("192.168.0.0/24"))
+	exportGRPC(t, r)
+	exportHTTP(t, r)
+	receivers := []struct {
+		name   string
+		port   int
+		export func(*testing.T, running)
+	}{
+		{"grpc", r.grpcPort, exportGRPC},
+		{"http", r.httpPort, exportHTTP},
+	}
+	for _, rc := range receivers {
+		listener := listenerOf("127.0.0.1:" + strconv.Itoa(rc.port))
+		listener.spoofNext("192.168.0.42:40000")
+		// A new connection for the export, so it is the one that comes from 192.168.0.42.
+		http.DefaultClient.CloseIdleConnections()
+		rc.export(t, r)
+		select {
+		case served := <-listener.spoofed:
+			if served.reads.Load() == 0 {
+				t.Fatalf("%s: the connection from 192.168.0.42 was not read", rc.name)
+			}
+		default:
+			t.Fatalf("%s: the export did not come through the connection from 192.168.0.42", rc.name)
+		}
+	}
+	log := r.log.String()
+	if !strings.Contains(log, "allowed_networks=[192.168.0.0/24]") || strings.Contains(log, "connection refused") {
+		t.Fatalf("log:\n%s", log)
+	}
+}
+
+// spoofedConn is an accepted connection that reports another remote address and records its reads and its close.
+type spoofedConn struct {
+	net.Conn
+	remote net.Addr
+	reads  atomic.Int32
+	closed chan struct{}
+	once   sync.Once
+}
+
+func (c *spoofedConn) Read(p []byte) (int, error) {
+	c.reads.Add(1)
+	return c.Conn.Read(p)
+}
+
+func (c *spoofedConn) Close() error {
+	c.once.Do(func() { close(c.closed) })
+	return c.Conn.Close()
+}
+
+func (c *spoofedConn) RemoteAddr() net.Addr { return c.remote }
+
+// spoofListener is a real listener whose next accepted connection can be made to come from another address, as if
+// another machine had connected; it hands that connection to the test.
+type spoofListener struct {
+	net.Listener
+	mu      sync.Mutex
+	next    net.Addr
+	spoofed chan *spoofedConn
+}
+
+// spoofNext makes the next accepted connection report remote.
+func (l *spoofListener) spoofNext(remote string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.next = net.TCPAddrFromAddrPort(netip.MustParseAddrPort(remote))
+}
+
+func (l *spoofListener) Accept() (net.Conn, error) {
+	conn, err := l.Listener.Accept()
+	if err != nil {
+		return nil, err
+	}
+	l.mu.Lock()
+	remote := l.next
+	l.next = nil
+	l.mu.Unlock()
+	if remote == nil {
+		return conn, nil
+	}
+	spoofed := &spoofedConn{Conn: conn, remote: remote, closed: make(chan struct{})}
+	l.spoofed <- spoofed
+	return spoofed, nil
+}
+
+// spoofListens puts serve's listens on real loopback sockets that can spoof the remote address of a connection,
+// and returns the listener of an address.
+func spoofListens(t *testing.T) func(address string) *spoofListener {
+	t.Helper()
+	var mu sync.Mutex
+	listeners := map[string]*spoofListener{}
+	original := listen
+	listen = func(address string) (net.Listener, error) {
+		l, err := original(address)
+		if err != nil {
+			return nil, err
+		}
+		spoof := &spoofListener{Listener: l, spoofed: make(chan *spoofedConn, 1)}
+		mu.Lock()
+		listeners[address] = spoof
+		mu.Unlock()
+		return spoof, nil
+	}
+	t.Cleanup(func() { listen = original })
+	return func(address string) *spoofListener {
+		mu.Lock()
+		defer mu.Unlock()
+		if listeners[address] == nil {
+			t.Fatalf("serve did not listen on %s", address)
+		}
+		return listeners[address]
+	}
+}
+
+// AC-5 (BR-2): serve puts the check on both receivers: a connection from 10.0.0.5, outside the list, is closed
+// with nothing read, nothing reaches the destination and the log names it; an allowed one is served after it.
+func TestServeRefusesConnectionsOutsideAllowedNetworks(t *testing.T) {
+	listenerOf := spoofListens(t)
+	r := startServe(t, netip.MustParsePrefix("192.168.0.0/24"))
+	receivers := []struct {
+		name    string
+		port    int
+		request string
+		export  func(*testing.T, running)
+	}{
+		{"grpc", r.grpcPort, "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n", exportGRPC},
+		{"http", r.httpPort, "POST /v1/logs HTTP/1.1\r\nHost: relay\r\nContent-Type: application/json\r\n" +
+			"Content-Length: 2\r\n\r\n{}", exportHTTP},
+	}
+	for _, rc := range receivers {
+		address := "127.0.0.1:" + strconv.Itoa(rc.port)
+		listener := listenerOf(address)
+		listener.spoofNext("10.0.0.5:40000")
+		client, err := net.DialTimeout("tcp4", address, waitFor)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = client.Write([]byte(rc.request))
+		var refused *spoofedConn
+		select {
+		case refused = <-listener.spoofed:
+		case <-time.After(waitFor):
+			t.Fatalf("%s: the connection was not accepted", rc.name)
+		}
+		if !closedUnread(refused) {
+			t.Fatalf("%s: a connection from 10.0.0.5 was not closed before a read (%d reads)", rc.name,
+				refused.reads.Load())
+		}
+		_ = client.Close()
+		if !waitLog(r.log, "level=WARN msg=\"connection refused: address not in RELAY_ALLOWED_NETWORKS\" receiver="+
+			rc.name+" remote=10.0.0.5:40000") {
+			t.Fatalf("%s: the log does not name the refusal:\n%s", rc.name, r.log)
+		}
+		rc.export(t, r)
+		select {
+		case item := <-r.items:
+			t.Fatalf("%s: an item of the refused connection reached the destination: %s", rc.name, item.Signal)
+		default:
+		}
+	}
+}
+
+// closedUnread waits until the server closes the connection, and fails at once on a read.
+func closedUnread(conn *spoofedConn) bool {
+	for deadline := time.Now().Add(waitFor); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
+		if conn.reads.Load() != 0 {
+			return false
+		}
+		select {
+		case <-conn.closed:
+			return conn.reads.Load() == 0
+		default:
+		}
+	}
+	return false
+}
+
+// waitLog waits until the log holds text.
+func waitLog(log *syncBuffer, text string) bool {
+	for deadline := time.Now().Add(waitFor); time.Now().Before(deadline); time.Sleep(5 * time.Millisecond) {
+		if strings.Contains(log.String(), text) {
+			return true
+		}
+	}
+	return false
 }

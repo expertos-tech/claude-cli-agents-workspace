@@ -2501,6 +2501,60 @@
     },
     {
       "kind": "request",
+      "name": "relay-network-sources",
+      "path": "maintainers/requests/dev/relay-network-sources.md",
+      "status": "dev",
+      "summary": "telemetry-relay receives from the local networks listed in RELAY_ALLOWED_NETWORKS; the screen stays on loopback",
+      "keywords": [
+        "telemetry",
+        "relay",
+        "OTLP",
+        "local network",
+        "CIDR",
+        "allowed networks",
+        "listen address",
+        "LAN"
+      ],
+      "created": "2026-12-09",
+      "since": "2026-12-09",
+      "history": [
+        {
+          "at": "2026-12-09T15:42:58Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-09T15:43:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "50fbdbeabada46cae834397fbeb667ed3547dcd5"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "release-developer-moved",
       "path": "maintainers/requests/dev/release-developer-moved.md",
       "status": "dev",
@@ -2919,8 +2973,8 @@
     {
       "kind": "request",
       "name": "status-panel-layout",
-      "path": "maintainers/requests/doing/status-panel-layout.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/status-panel-layout.md",
+      "status": "dev",
       "summary": "the pending panel: a new layout for index status and the skills that show it, Markdown tables with a traffic light per group",
       "keywords": [
         "status",
@@ -2930,7 +2984,7 @@
         "new-request"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-09",
       "history": [
         {
           "at": "2026-12-08T20:54:52Z",
@@ -2943,6 +2997,26 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T22:38:25Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T23:22:50Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-09T13:36:27Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "high",
@@ -2952,6 +3026,12 @@
       "notWith": [
         "new-request-split-parts"
       ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "5f3c6019aca88c3628abe1c25dcf6a9a90e069ec"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -2960,7 +3040,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },
