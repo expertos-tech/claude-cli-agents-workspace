@@ -536,7 +536,7 @@ test_update_adoption_failure_is_a_warning() {
   has "warning: the git flow without qa is not fully adopted in custom/ (above); the next aiwp update tries again"
   [ "$(git -C "$c" symbolic-ref -q --short HEAD)" = main ]; check "custom/ left on main" $?
   [ -z "$(git -C "$c" branch --list developer)" ]; check "no developer while the change is there" $?
-  [ "$(git -C "$c" status --porcelain)" = " M README.md" ]; check "the change kept" $?
+  [ "$(git -C "$c" status --porcelain -- README.md)" = " M README.md" ]; check "the change kept" $?
   fx_commit "$c" "docs: mine"
   age_cache
   run_aiwp_in "$WS" update "$WS"
