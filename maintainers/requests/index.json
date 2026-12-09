@@ -2588,8 +2588,8 @@
     {
       "kind": "request",
       "name": "status-panel-layout",
-      "path": "maintainers/requests/to-do/status-panel-layout.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/status-panel-layout.md",
+      "status": "doing",
       "summary": "the pending panel: a new layout for index status and the skills that show it, Markdown tables with a traffic light per group",
       "keywords": [
         "status",
@@ -2606,6 +2606,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-08T22:37:48Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "high",
