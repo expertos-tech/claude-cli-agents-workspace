@@ -286,13 +286,14 @@ func (s *sender) run(ctx context.Context) {
 			wait = min(wait*2, s.retry.Max)
 			continue
 		}
-		s.health.delivered()
 		refusingSince = time.Time{}
 		s.replayed.Store(false)
 		wait = s.retry.Initial
 		if err := s.store.Delete(ctx, entry.ID); err != nil && ctx.Err() == nil {
 			s.logger.Error("delete delivered entry", "error", err)
 		}
+		// Counted after the delete, so a status that shows the delivery no longer shows the item queued.
+		s.health.delivered()
 	}
 }
 
