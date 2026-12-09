@@ -74,3 +74,71 @@ Proofs: `bash tests/test-caw-work.sh` (work-clones) and
   work in the output.
 - Open: the table names "Prompts" and "Blocks and pending without a prompt". Decided: **Requests** and **Blocked and
   pending without a request**. Reason: the product's terms.
+
+## Execution
+
+Run on 2026-12-08 and 2026-12-09 (session `rq-status-panel`, renamed `rq-done-status-panel` at the end of step1),
+work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
+
+### Done by step
+
+- step1 (developer, claude-opus-5-5, medium; done by this session, no subagent): `e3d5e7c fix(scripts): index status
+  prints the pending panel, Markdown tables with a traffic light`. In `workspace/scripts/index.py`: the text of
+  `status` rewritten (the index line, the panel of `--status` and `--open`, one table per status for `--doing`,
+  `--done` and `--archive`, the counts line last, the labels of `LABELS` in English, Portuguese and Spanish), the
+  option `--language` of `status` and the global `--plan-command`, its `--help`; `tests/caw-work.sh` and
+  `workspace/scripts/aiwp-cmds.sh` pass `--plan-command` and `--language` (the `language` of their root's
+  `.claude/settings.local.json`); the class `Status` of `workspace/scripts/tests/test_index.py` rewritten, and the
+  scenario `test_index_status_passes_the_names_and_the_works` of each wrapper; the "Status" section of
+  `workspace/rules/skills/new-request/SKILL.md` and the mapping of `.claude/skills/caw-new-request/SKILL.md`;
+  `workspace/scripts/README.md` and `workspace/docs/usage.md`. `8d51205 style(scripts): index status, the lines of
+  its help and tests within the width ruff allows` (the format and the line width ruff measures, emoji counted 2
+  wide). `c45b9cd` step1 done in the index.
+- Merge: `7825d19` merge of `origin/developer` (no conflict); `d9dbd77 docs(changelog): unreleased entries` (the
+  entries of `index status` in both changelogs adjusted in place, the same `Unreleased`).
+
+### Decisions taken while running
+
+- The groups' titles carry the group: `**Requests (group <g>)**`, `**Blocked and pending without a request (group
+  <g>)**`, a blank line between a title and its table so every renderer draws it.
+- The index line: the branch's upstream, else `origin/<branch>`, with `--short=7`; `remote none` with neither;
+  outside git `Index: not in a git repository`; a detached HEAD reads `detached`.
+- A step id `stepN` is shown as it is (`, step2`), any other as `step <id>`; every step done reads `every step done`.
+- Kept in English inside the cells, as the index and the queries give them: `in progress:` (the board convention of
+  `.claude/rules/process.md` step 6), the reasons of `eligible` and the text of the Detail column (what each view
+  showed before); "Requests" stays the technical term in Portuguese and Spanish.
+- Plans with no criticality sort last; a cell's line breaks become spaces and its pipes are escaped.
+- The language is read from `.claude/settings.local.json` of the wrapper's root only, as `docker-network.py` reads
+  it; not from the user settings, so a test root never takes the machine's language.
+
+### Deviations
+
+- None from the request. The first run of the product gate on `e3d5e7c` failed in `validate` (ruff format and line
+  width); fixed in `8d51205`, and both proofs ran again on it.
+
+### Acceptance criteria
+
+- AC-1 proven: `test_index.py` class `Status`, `test_each_view_twice_byte_for_byte` (`--status` and `--open` against
+  `PANEL`, the other views against `EXPECTED`, twice each, the clock fixed), with
+  `test_the_index_line_reads_git_with_no_fetch`, `test_left_out_reasons_and_the_commands_of_each_root`,
+  `test_steps_of_a_request_in_doing` and `test_a_cell_never_breaks_its_table`.
+- AC-2 proven: `test_labels_in_the_language_given` (Portuguese and Spanish labels and titles, no English label left,
+  summaries unchanged), and each wrapper's scenario with `language` in `.claude/settings.local.json`.
+- AC-3 proven: `test_json_holds_every_item_and_ignores_the_language`; and, once in step1, the `--json` of the five
+  views on the clone's real index compared with the `index.py` of `origin/developer`: the same bytes (sha256).
+
+### Checks
+
+- Recorded proofs (`python3 -I -B workspace/scripts/run-record.py show`): `bash tests/test-caw-work.sh` pass on
+  `8d51205` (86 tests); `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `8d51205`
+  (validate and the suites; 64 translations pending).
+- The validations of `/caw-merge` (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) run on the
+  commit of this block; their result and the review's are in the merge's summary.
+
+### Warnings
+
+- Of step1: none. Of the merge: recorded after its warnings board, when there is one.
+
+### Left
+
+- Nothing of this request.
