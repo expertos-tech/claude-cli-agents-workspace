@@ -19,8 +19,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
   that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
   not empty at install ([product changelog](workspace/CHANGELOG.md)).
-- `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
-  its output as it came ([product changelog](workspace/CHANGELOG.md)).
+- `index status`: one command builds each view of `/new-request --status`, Markdown and JSON, deterministic: the
+  pending panel per project with a traffic light per row and the next request and plan to run, one table per status
+  for the other views, labels in the person's language; the skill shows its output as it came, outside a code block
+  ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
   own merge driver), with every move of the lifecycle made by the script: `/request --status`, `--drop`, `/archive`,
   `/new-request --status` ([product changelog](workspace/CHANGELOG.md)).
@@ -148,8 +150,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   telemetry receiver, the flow probe in the product, the version of an installation from `developer`, and tests in the
   smallest slice; then the daily-use fixes with the user experience on par with the maintenance, and the import
   improvements last.
-- `caw-work.sh index status` passes `/caw-request`, `[caw-work.sh status]` and the open works of this root to the
-  product's `index status`, and `/caw-new-request --status` maps to it.
+- `caw-work.sh index status` passes `/caw-request`, `/caw-new-request`, `caw-work.sh status`, the open works of this
+  root and the `language` of the root's `.claude/settings.local.json` to the product's `index status`, and
+  `/caw-new-request --status` maps to it.
 - The request `maintenance-speed-part-1-1` (`maintainers/requests/to-do/maintenance-speed-part-1-1.md`): the product
   gate's suites and the `test-caw-work.sh` scenarios in parallel, a proof the clone changed under said at once,
   `request-time.py` windows, and a throwaway sample project to time the validations on agent-written code.
