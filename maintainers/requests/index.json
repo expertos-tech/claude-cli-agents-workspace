@@ -2322,8 +2322,8 @@
     {
       "kind": "request",
       "name": "relay-network-sources",
-      "path": "maintainers/requests/to-do/relay-network-sources.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/relay-network-sources.md",
+      "status": "dev",
       "summary": "telemetry-relay receives from the local networks listed in RELAY_ALLOWED_NETWORKS; the screen stays on loopback",
       "keywords": [
         "telemetry",
@@ -2343,12 +2343,24 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-09T15:43:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
       "priority": "medium",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d08c0e4998af9c04e934b396786f1cda497592f5"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
