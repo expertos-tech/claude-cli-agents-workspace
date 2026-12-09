@@ -1,0 +1,11 @@
+# Installed by telemetry-relay (linux/install-relay.sh); a reinstall overwrites this file.
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Telemetry Relay
+Comment=Screen of the local telemetry relay: queues, dead letters and the service
+Exec="@OPEN_SCRIPT@"
+Icon=@ICON_PATH@
+Terminal=false
+Categories=Development;
+StartupNotify=false

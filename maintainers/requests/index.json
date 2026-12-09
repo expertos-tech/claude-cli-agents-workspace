@@ -1057,8 +1057,8 @@
     {
       "kind": "request",
       "name": "local-telemetry-collector",
-      "path": "maintainers/requests/doing/local-telemetry-collector.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/local-telemetry-collector.md",
+      "status": "dev",
       "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
       "keywords": [
         "telemetry",
@@ -1086,6 +1086,54 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T21:12:07Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:23:18Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:48:18Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T21:54:16Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T22:18:44Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:32:14Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:34:10Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1093,6 +1141,12 @@
       "ready": true,
       "type": "feat",
       "plan": "local-telemetry-collector",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0f2bd0381f01051b0f4f8a02e560021c40fbfd3d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -1101,7 +1155,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -1110,7 +1164,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step3",
@@ -1119,7 +1173,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },

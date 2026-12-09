@@ -1,0 +1,200 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// env builds a getenv over a map.
+func env(values map[string]string) func(string) string {
+	return func(key string) string { return values[key] }
+}
+
+// writeFile writes content to a file of a temporary folder and returns its path.
+func writeFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "destinations.json")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+const twoDestinations = `{"destinations": [
+  {"name": "observability", "protocol": "grpc", "endpoint": "http://127.0.0.1:4317"},
+  {"name": "backup", "protocol": "http", "endpoint": "https://otlp.example.com/otlp/",
+   "headers": {"Authorization": "Bearer ${BACKUP_TOKEN}"}, "timeout": "3s"}
+]}`
+
+// BR-2, BR-3: the defaults listen on the loopback host, on the tool's own ports, and every destination is read.
+func TestLoadDefaultsAndDestinations(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	cfg, err := Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": path,
+		"BACKUP_TOKEN":            "secret-value",
+	}), "/home/someone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.GRPCListen != "127.0.0.1:24317" || cfg.HTTPListen != "127.0.0.1:24318" {
+		t.Fatalf("listen: %s %s", cfg.GRPCListen, cfg.HTTPListen)
+	}
+	if cfg.DatabasePath() != "/home/someone/.local/state/telemetry-relay/relay.db" {
+		t.Fatalf("database: %s", cfg.DatabasePath())
+	}
+	if got := strings.Join(cfg.Names(), ","); got != "observability,backup" {
+		t.Fatalf("names: %s", got)
+	}
+	backup := cfg.Destinations[1]
+	if backup.Headers["authorization"] != "Bearer secret-value" {
+		t.Fatalf("header not expanded: %v", backup.Headers)
+	}
+	if backup.Endpoint.Path != "/otlp" || backup.Timeout != 3*time.Second {
+		t.Fatalf("endpoint %s timeout %s", backup.Endpoint, backup.Timeout)
+	}
+	if cfg.Destinations[0].Timeout != 10*time.Second {
+		t.Fatalf("default timeout: %s", cfg.Destinations[0].Timeout)
+	}
+	// BR-5: a refused item is sent again for 5 minutes before it goes to the dead letter.
+	if cfg.Retry.DeadLetterAfter != 5*time.Minute {
+		t.Fatalf("dead letter after: %s", cfg.Retry.DeadLetterAfter)
+	}
+}
+
+// BR-5: the time before the dead letter can be set, and a value that is not a positive duration stops the start.
+func TestLoadDeadLetterAfter(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	cfg, err := Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x", "RELAY_DEAD_LETTER_AFTER": "90s",
+	}), "/home/someone")
+	if err != nil || cfg.Retry.DeadLetterAfter != 90*time.Second {
+		t.Fatalf("dead letter after: %s %v", cfg.Retry.DeadLetterAfter, err)
+	}
+	for _, bad := range []string{"0s", "-1m", "soon"} {
+		_, err := Load(env(map[string]string{
+			"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x", "RELAY_DEAD_LETTER_AFTER": bad,
+		}), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_DEAD_LETTER_AFTER") {
+			t.Fatalf("%s: got %v", bad, err)
+		}
+	}
+}
+
+// BR-2: a listen address off the loopback host, or the same one twice, stops the start.
+func TestLoadRefusesNonLoopbackListen(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	_, err := Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": path,
+		"BACKUP_TOKEN":            "x",
+		"RELAY_GRPC_LISTEN":       "0.0.0.0:24317",
+		"RELAY_HTTP_LISTEN":       "localhost:24318",
+	}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), "RELAY_GRPC_LISTEN") ||
+		!strings.Contains(err.Error(), "RELAY_HTTP_LISTEN") {
+		t.Fatalf("want both listen errors, got %v", err)
+	}
+	_, err = Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x",
+		"RELAY_GRPC_LISTEN": "127.0.0.1:24400", "RELAY_HTTP_LISTEN": "127.0.0.1:24400",
+	}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), "must differ") {
+		t.Fatalf("want must differ, got %v", err)
+	}
+}
+
+// BR-6, BR-9: the screen listens on the loopback host, on its own port by default; another loopback port is
+// taken, and a host off the loopback or a port of the OTLP listeners stops the start.
+func TestLoadUIListen(t *testing.T) {
+	path := writeFile(t, twoDestinations)
+	base := map[string]string{"RELAY_DESTINATIONS_FILE": path, "BACKUP_TOKEN": "x"}
+	with := func(key, value string) map[string]string {
+		values := map[string]string{key: value}
+		for k, v := range base {
+			values[k] = v
+		}
+		return values
+	}
+	cfg, err := Load(env(base), "/home/someone")
+	if err != nil || cfg.UIListen != "127.0.0.1:24319" {
+		t.Fatalf("default: %q %v", cfg.UIListen, err)
+	}
+	cfg, err = Load(env(with("RELAY_UI_LISTEN", "127.0.0.1:25000")), "/home/someone")
+	if err != nil || cfg.UIListen != "127.0.0.1:25000" {
+		t.Fatalf("set: %q %v", cfg.UIListen, err)
+	}
+	for _, bad := range []string{"0.0.0.0:24319", "localhost:24319", "127.0.0.1", "127.0.0.1:70000"} {
+		_, err := Load(env(with("RELAY_UI_LISTEN", bad)), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN") {
+			t.Fatalf("%s: got %v", bad, err)
+		}
+	}
+	for _, taken := range []string{"127.0.0.1:24317", "127.0.0.1:24318"} {
+		_, err := Load(env(with("RELAY_UI_LISTEN", taken)), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN must differ") {
+			t.Fatalf("%s: got %v", taken, err)
+		}
+	}
+}
+
+// The destinations file is required, and a bad setting is reported with the others at once.
+func TestLoadRequiresDestinationsFile(t *testing.T) {
+	_, err := Load(env(map[string]string{"RELAY_RETRY_INITIAL": "nope"}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), "RELAY_DESTINATIONS_FILE") ||
+		!strings.Contains(err.Error(), "RELAY_RETRY_INITIAL") {
+		t.Fatalf("got %v", err)
+	}
+	_, err = Load(env(map[string]string{"RELAY_DESTINATIONS_FILE": "/nowhere/destinations.json"}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), "destinations file") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// BR-3: a file that is not a valid list of destinations stops the start, naming each problem.
+func TestLoadDestinationsRefusals(t *testing.T) {
+	cases := map[string]struct {
+		content string
+		want    string
+	}{
+		"unknown field":   {`{"destinations": [{"name": "a", "protocol": "grpc", "endpoint": "http://127.0.0.1:1", "x": 1}]}`, "unknown field"},
+		"empty":           {`{"destinations": []}`, "no destination"},
+		"two documents":   {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1"}]} {}`, "more than one"},
+		"bad name":        {`{"destinations": [{"name": "A B", "protocol": "http", "endpoint": "http://127.0.0.1:1"}]}`, "name:"},
+		"repeated name":   {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1"}, {"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:2"}]}`, "repeated"},
+		"bad protocol":    {`{"destinations": [{"name": "a", "protocol": "kafka", "endpoint": "http://127.0.0.1:1"}]}`, "protocol"},
+		"plain http away": {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://otlp.example.com"}]}`, "only for a loopback host"},
+		"user in url":     {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "https://u:p@otlp.example.com"}]}`, "credentials go in headers"},
+		"grpc no port":    {`{"destinations": [{"name": "a", "protocol": "grpc", "endpoint": "https://otlp.example.com"}]}`, "needs its port"},
+		"grpc path":       {`{"destinations": [{"name": "a", "protocol": "grpc", "endpoint": "https://otlp.example.com:4317/x"}]}`, "no path"},
+		"unset variable":  {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1", "headers": {"x-key": "${MISSING}"}}]}`, "MISSING is not set"},
+		"bad header name": {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1", "headers": {"bad name": "v"}}]}`, "invalid name"},
+		"bad timeout":     {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1", "timeout": "-1s"}]}`, "timeout"},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			_, err := LoadDestinations(writeFile(t, tc.content), env(nil))
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("want %q, got %v", tc.want, err)
+			}
+		})
+	}
+}
+
+// A header value with a line break after expansion is refused: it could inject another header.
+func TestExpandHeadersRefusesLineBreak(t *testing.T) {
+	_, err := expandHeaders(map[string]string{"x-key": "${V}"}, env(map[string]string{"V": "a\r\nX-Other: b"}))
+	if err == nil || !strings.Contains(err.Error(), "line break") {
+		t.Fatalf("got %v", err)
+	}
+}
+
+// localhost and the IPv6 loopback are loopback hosts for plain http.
+func TestIsLoopback(t *testing.T) {
+	for host, want := range map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true, "10.0.0.1": false, "example.com": false} {
+		if isLoopback(host) != want {
+			t.Fatalf("%s: want %v", host, want)
+		}
+	}
+}
