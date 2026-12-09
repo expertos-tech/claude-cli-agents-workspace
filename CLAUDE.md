@@ -11,19 +11,19 @@ You own and maintain this project. A session opened at this root changes the pro
 - `claudeMdExcludes` patterns match absolute paths. The committed patterns assume the clone folder is named
   `claude-cli-agents-workspace`. In a clone with another name, add the same patterns with your clone's absolute path
   (for example `/abs/path/to/clone/workspace/**`) to `.claude/settings.local.json`, which git ignores.
-- No product hook runs here but the question format and the session names; the hooks of the root are the session
-  index ("Layout"), the session names `tests/caw-session-name.py` (the product's naming with this repository's profile:
-  `caw-NN`, `rq-<words>` of `/caw-request`, `caw-release-<environment>` of `/caw-promote`, `fix-<words>` of
-  `/caw-bugfix`; one store at the main root for the root and its clones), the
-  language question ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
+- No product hook runs here but the question format, the session names and the session index; the hooks of the root are
+  the session index ("Layout"), the session names `tests/caw-session-name.py` (the product's naming with this
+  repository's profile: `caw-NN`, `rq-<words>` of `/caw-request`, `caw-release-<environment>` of `/caw-promote`,
+  `fix-<words>` of `/caw-bugfix`; one store at the main root for the root and its clones), the language question
+  ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
   `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine (`global`), and at
   the root runs it, and the root guard of the git flow: `tests/caw-guard.sh` before each Bash call and each write (it
-  refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder,
-  and what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on
-  the session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read
-  the product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`) with this
-  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
-  test installation (`/caw-test-install`).
+  refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder, and
+  what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on the
+  session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read the
+  product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`, `session-index.py`) with this
+  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test
+  installation (`/caw-test-install`).
 
 ## Language
 

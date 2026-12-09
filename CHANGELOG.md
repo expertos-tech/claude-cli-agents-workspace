@@ -20,8 +20,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `/my-docker` starts the stacks from; the exact version of an installation; the usage log with its local telemetry
   option; the footer, the operation report and `/bug-report`; the flow probe in the product; test levels, environment
   limits, the circuit breaker and subagent briefs; the `@` pointer convention with a session index hook; one rule for
-  the end of an operation; fixes of the `Stop` hook, of the merge of `custom/`, of the requests a promotion moves and
-  of the installer on a minimal `PATH` ([product changelog](workspace/CHANGELOG.md)).
+  the end of an operation; fixes of the `Stop` hook, of the merge of `custom/` and of the requests a promotion moves
+  ([product changelog](workspace/CHANGELOG.md)).
 
 - `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
   that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
