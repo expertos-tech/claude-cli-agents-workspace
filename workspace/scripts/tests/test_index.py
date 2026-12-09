@@ -1985,8 +1985,9 @@ class Status(Base):
 
     def fixture(self):
         """Requests in every status, eligible and not, two groups, a doing with an open work and one with none, every
-        criticality and none, plans per status (two in planning), and an archive with a recent drop, a recent
-        archive and an old one."""
+        criticality and none, an eligible one whose order of next is not the order of the names (archive-csv, low
+        priority, after ledger-csv), plans per status (three in planning, one with no criticality whose name sorts
+        first), and an archive with a recent drop, a recent archive and an old one."""
         steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'medium',
                   'status': 'done'},
                  {'id': 'step2', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'high',
@@ -1995,6 +1996,7 @@ class Status(Base):
             entry('request', 'invoice-export', 'to-do', ready=True, focus='billing', priority='high', round=1,
                   criticality='high'),
             entry('request', 'ledger-csv', 'to-do', ready=True, focus='billing', criticality='low'),
+            entry('request', 'archive-csv', 'to-do', ready=True, focus='billing', priority='low'),
             entry('request', 'login-audit', 'to-do', ready=True),
             entry('request', 'audit-trail', 'to-do'),
             entry('request', 'refund-flow', 'to-do', focus='billing', criticality='medium',
@@ -2008,6 +2010,7 @@ class Status(Base):
             entry('request', 'pay-db', 'main'),
             entry('plan', 'plan-a', 'planning', criticality='low'),
             entry('plan', 'plan-c', 'planning', focus='billing', criticality='high'),
+            entry('plan', 'plan-0', 'planning', focus='billing'),
             entry('plan', 'plan-b', 'promoted', request='pay-api'),
             entry('request', 'old-x', 'archived', since='2026-11-01'),
             entry('request', 'new-y', 'archived', since='2026-12-04'),
@@ -2049,6 +2052,7 @@ class Status(Base):
 | 🔵 | 1 | high | billing-sync in progress: 2026-12-05-billing-sync, step2 | the billing-sync request |
 | 🔴 | 2 | high | maintainers/requests/to-do/invoice-export.md | the invoice-export request |
 | 🟢 | 3 | low | maintainers/requests/to-do/ledger-csv.md | the ledger-csv request |
+| ⚪ | 4 | — | maintainers/requests/to-do/archive-csv.md | the archive-csv request |
 
 **Blocked and pending without a request (group billing)**
 
@@ -2057,6 +2061,7 @@ class Status(Base):
 {REFUND_ROW}
 {TAX_REPORT_ROW}
 | 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — no request |
+| ⚪ | 4 | — | maintainers/plans/planning/plan-0.md | the plan-0 plan — no request |
 
 **Next to run**
 
@@ -2080,7 +2085,7 @@ Other statuses: requests dev 1, qa 1, main 1; plans promoted 1
 {BILLING_SYNC_ROW}
 {LOGIN_SSO_ROW}
 
-Other statuses: requests to-do 6, dev 1, qa 1, main 1; plans planning 2, promoted 1
+Other statuses: requests to-do 7, dev 1, qa 1, main 1; plans planning 3, promoted 1
 """,
         ('--done',): f"""\
 {NO_GIT}
@@ -2103,7 +2108,7 @@ Other statuses: requests to-do 6, dev 1, qa 1, main 1; plans planning 2, promote
 | --- | --- | --- | --- | --- |
 | ⚪ | pay-db | maintainers/requests/main/pay-db.md | the pay-db request | no sha recorded |
 
-Other statuses: requests to-do 6, doing 2; plans planning 2, promoted 1
+Other statuses: requests to-do 7, doing 2; plans planning 3, promoted 1
 """,
         ('--archive', '7'): f"""\
 {NO_GIT}
@@ -2122,7 +2127,7 @@ The last 7 days (since 2026-11-29 or later)
 | --- | --- | --- | --- | --- |
 {GONE_Z_ROW}
 
-Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2, promoted 1
+Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3, promoted 1
 """,
     }  # fmt: skip
 
@@ -2177,7 +2182,7 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         self.assertEqual(self.status('--language', 'Português (Brasil)')[1], out)
         spanish = self.status('--doing', '--language', 'español')[1]
         self.assertIn('**En curso**\n\n| | Nombre | Ruta | Resumen | Detalle |\n', spanish)
-        self.assertTrue(spanish.endswith('Otros status: requests to-do 6, dev 1, qa 1, main 1; planes planning 2, '
+        self.assertTrue(spanish.endswith('Otros status: requests to-do 7, dev 1, qa 1, main 1; planes planning 3, '
                                          'promoted 1\n'))  # fmt: skip
         for other in ('english', 'japanese', '', 'esperanto'):
             self.assertEqual(self.status('--language', other)[1], self.PANEL, other)
@@ -2192,7 +2197,7 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         the view, with its group, order, reason and source; the run of the first of next; --language changes none
         of it."""
         self.fixture()
-        counts = {(): 6, ('--doing',): 2, ('--open',): 8, ('--done',): 3, ('--archive', '7'): 2}
+        counts = {(): 7, ('--doing',): 2, ('--open',): 9, ('--done',): 3, ('--archive', '7'): 2}
         for argv, expected in self.EXPECTED.items():
             with self.subTest(view=argv):
                 code, out, err = self.status(*argv, '--json')
@@ -2209,14 +2214,15 @@ Other statuses: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 2
         self.assertEqual(
             [(i['section'], i['group'], i['order'], i['name']) for i in document['items']],
             [('next', '-', 1, 'login-audit'), ('next', 'billing', 1, 'invoice-export'),
-             ('next', 'billing', 2, 'ledger-csv'), ('left out', '-', 1, 'audit-trail'),
+             ('next', 'billing', 2, 'ledger-csv'), ('next', 'billing', 3, 'archive-csv'),
+             ('left out', '-', 1, 'audit-trail'),
              ('left out', 'billing', 1, 'refund-flow'), ('left out', 'billing', 2, 'tax-report')],
         )  # fmt: skip
         refund = next(i for i in document['items'] if i['name'] == 'refund-flow')
         self.assertEqual(refund['reason'], ['ready is not true', 'required audit-trail is to-do'])
         self.assertEqual(refund['source'], ['index list', 'index eligible'])
         self.assertEqual(document['counts'], {'request': {'doing': 2, 'dev': 1, 'qa': 1, 'main': 1},
-                                              'plan': {'planning': 2, 'promoted': 1}})  # fmt: skip
+                                              'plan': {'planning': 3, 'promoted': 1}})  # fmt: skip
         self.assertEqual(
             set(document['items'][0]),
             {'section', 'group', 'order', 'kind', 'name', 'status', 'summary', 'reason', 'source', 'next', 'priority',

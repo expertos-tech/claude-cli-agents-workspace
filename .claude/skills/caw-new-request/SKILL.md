@@ -30,7 +30,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh index <command>` that writes (`add`, `set`, `move`) or checks (`check`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
 | `bash scripts/aiwp-cmds.sh index status [...]` of "Status", its output shown as it came | `bash tests/caw-work.sh index status [...]` at the root, once per call: the same command on `maintainers/`, with `/caw-request`, `/caw-new-request`, the open works of this root and the `language` of this root's `.claude/settings.local.json` passed by the wrapper |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`next`, `list`, `find`, `show`, `eligible`, `progress`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`--help` of `python3 -I -B workspace/scripts/index.py`) |
-| `bash scripts/aiwp-cmds.sh status`, `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`, `[caw-work.sh status]` |
+| `bash scripts/aiwp-cmds.sh status` | `bash tests/caw-work.sh status` |
 | `requests/index.json`, `plans/index.json` of `custom/` | `maintainers/requests/index.json`, `maintainers/plans/index.json` of the clone |
 | `rules/index.md` | `workspace/rules/index.md`, with `maintainers/` for `custom/` |
 | `rules/request-writing.md` | its procedure, plus `.claude/rules/process.md` steps 2 and 3 |
