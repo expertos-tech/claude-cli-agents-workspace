@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -195,6 +196,103 @@ func TestIsLoopback(t *testing.T) {
 	for host, want := range map[string]bool{"localhost": true, "127.0.0.1": true, "::1": true, "10.0.0.1": false, "example.com": false} {
 		if isLoopback(host) != want {
 			t.Fatalf("%s: want %v", host, want)
+		}
+	}
+}
+
+// loadWith loads the configuration with the destinations file and the given settings.
+func loadWith(t *testing.T, settings map[string]string) (Config, error) {
+	t.Helper()
+	values := map[string]string{"RELAY_DESTINATIONS_FILE": writeFile(t, twoDestinations), "BACKUP_TOKEN": "x"}
+	for k, v := range settings {
+		values[k] = v
+	}
+	return Load(env(values), "/home/someone")
+}
+
+// AC-1 (BR-1): with no list of networks, unset or blank, the receivers keep their loopback defaults, and 0.0.0.0
+// for either one stops the start naming that setting.
+func TestLoadWithoutAllowedNetworksKeepsLoopback(t *testing.T) {
+	for _, list := range []string{"", "  "} {
+		cfg, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": list})
+		if err != nil {
+			t.Fatalf("list %q: %v", list, err)
+		}
+		if cfg.GRPCListen != "127.0.0.1:24317" || cfg.HTTPListen != "127.0.0.1:24318" ||
+			cfg.UIListen != "127.0.0.1:24319" || len(cfg.AllowedNetworks) != 0 {
+			t.Fatalf("list %q: %s %s %s %v", list, cfg.GRPCListen, cfg.HTTPListen, cfg.UIListen, cfg.AllowedNetworks)
+		}
+		for key, value := range map[string]string{
+			"RELAY_GRPC_LISTEN": "0.0.0.0:24317",
+			"RELAY_HTTP_LISTEN": "0.0.0.0:24318",
+		} {
+			_, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": list, key: value})
+			if err == nil || !strings.Contains(err.Error(), key+": host 0.0.0.0 needs RELAY_ALLOWED_NETWORKS") {
+				t.Fatalf("list %q, %s=%s: got %v", list, key, value, err)
+			}
+		}
+	}
+}
+
+// AC-2 (BR-1): the list holds every network, IPv4 and IPv6, with spaces around the entries; an entry that is not a
+// CIDR network stops the start naming the setting.
+func TestLoadAllowedNetworks(t *testing.T) {
+	cfg, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": "192.168.0.0/24,10.20.0.0/16"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(cfg.AllowedNetworks) != "[192.168.0.0/24 10.20.0.0/16]" {
+		t.Fatalf("networks: %v", cfg.AllowedNetworks)
+	}
+	cfg, err = loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": " 192.168.0.42/24 , fd00::/8 "})
+	if err != nil || fmt.Sprint(cfg.AllowedNetworks) != "[192.168.0.0/24 fd00::/8]" {
+		t.Fatalf("spaces, host bits and IPv6: %v %v", cfg.AllowedNetworks, err)
+	}
+	for _, bad := range []string{"192.168.0.300/24", "lan", "192.168.0.0", "192.168.0.0/33", "192.168.0.0/24,",
+		"10.0.0.0/8,,192.168.0.0/24"} {
+		_, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": bad})
+		if err == nil || !strings.Contains(err.Error(), "RELAY_ALLOWED_NETWORKS") {
+			t.Fatalf("%q: got %v", bad, err)
+		}
+	}
+}
+
+// AC-3 (BR-2): with a list of networks, both receivers may listen on 0.0.0.0, or stay on 127.0.0.1; no other host.
+func TestLoadReceiversOnAnyHostWithAllowedNetworks(t *testing.T) {
+	cfg, err := loadWith(t, map[string]string{
+		"RELAY_ALLOWED_NETWORKS": "192.168.0.0/24",
+		"RELAY_GRPC_LISTEN":      "0.0.0.0:24317",
+		"RELAY_HTTP_LISTEN":      "0.0.0.0:24318",
+	})
+	if err != nil || cfg.GRPCListen != "0.0.0.0:24317" || cfg.HTTPListen != "0.0.0.0:24318" {
+		t.Fatalf("0.0.0.0: %s %s %v", cfg.GRPCListen, cfg.HTTPListen, err)
+	}
+	if _, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": "192.168.0.0/24"}); err != nil {
+		t.Fatalf("loopback defaults with a list: %v", err)
+	}
+	for _, bad := range []string{"192.168.0.10:24317", "localhost:24317", "[::]:24317"} {
+		_, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": "192.168.0.0/24", "RELAY_GRPC_LISTEN": bad})
+		if err == nil || !strings.Contains(err.Error(), "RELAY_GRPC_LISTEN: host must be 127.0.0.1 or 0.0.0.0") {
+			t.Fatalf("%s: got %v", bad, err)
+		}
+	}
+	// 0.0.0.0 also holds the port on 127.0.0.1, so another listen on that port stops the start.
+	_, err = loadWith(t, map[string]string{
+		"RELAY_ALLOWED_NETWORKS": "192.168.0.0/24",
+		"RELAY_GRPC_LISTEN":      "0.0.0.0:24317",
+		"RELAY_UI_LISTEN":        "127.0.0.1:24317",
+	})
+	if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN must differ") {
+		t.Fatalf("same port: got %v", err)
+	}
+}
+
+// AC-6 (BR-3): the screen stays on 127.0.0.1 with or without a list of networks.
+func TestLoadUIListenStaysLoopbackWithAllowedNetworks(t *testing.T) {
+	for _, list := range []string{"", "192.168.0.0/24"} {
+		_, err := loadWith(t, map[string]string{"RELAY_ALLOWED_NETWORKS": list, "RELAY_UI_LISTEN": "0.0.0.0:24319"})
+		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN: host must be 127.0.0.1") {
+			t.Fatalf("list %q: got %v", list, err)
 		}
 	}
 }

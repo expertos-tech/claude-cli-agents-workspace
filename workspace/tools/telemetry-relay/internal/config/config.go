@@ -7,10 +7,12 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +20,7 @@ import (
 
 const (
 	loopbackHost       = "127.0.0.1"
+	anyHost            = "0.0.0.0"
 	defaultGRPCListen  = loopbackHost + ":24317"
 	defaultHTTPListen  = loopbackHost + ":24318"
 	defaultUIListen    = loopbackHost + ":24319"
@@ -59,8 +62,12 @@ type Retry struct {
 
 // Config is the validated relay configuration.
 type Config struct {
+	// GRPCListen and HTTPListen are the OTLP receivers: on 127.0.0.1, or on 0.0.0.0 when AllowedNetworks is set.
 	GRPCListen string
 	HTTPListen string
+	// AllowedNetworks are the networks, besides this machine's loopback, whose connections the OTLP receivers
+	// accept; empty, only this machine sends. It never applies to the screen.
+	AllowedNetworks []netip.Prefix
 	// UIListen is the address of the screen, the local page that shows the queues and runs the actions.
 	UIListen         string
 	StateDir         string
@@ -92,7 +99,10 @@ func Load(getenv func(string) string, home string) (Config, error) {
 		return Config{}, errors.New("home folder must be an absolute path")
 	}
 	r := &envReader{getenv: getenv}
+	networks, err := parseNetworks(getenv("RELAY_ALLOWED_NETWORKS"))
+	r.check(err)
 	cfg := Config{
+		AllowedNetworks:  networks,
 		GRPCListen:       r.text("RELAY_GRPC_LISTEN", defaultGRPCListen),
 		HTTPListen:       r.text("RELAY_HTTP_LISTEN", defaultHTTPListen),
 		UIListen:         r.text("RELAY_UI_LISTEN", defaultUIListen),
@@ -106,13 +116,14 @@ func Load(getenv func(string) string, home string) (Config, error) {
 			DeadLetterAfter: r.duration("RELAY_DEAD_LETTER_AFTER", 5*time.Minute),
 		},
 	}
-	r.check(checkLoopback("RELAY_GRPC_LISTEN", cfg.GRPCListen))
-	r.check(checkLoopback("RELAY_HTTP_LISTEN", cfg.HTTPListen))
-	r.check(checkLoopback("RELAY_UI_LISTEN", cfg.UIListen))
-	if cfg.GRPCListen == cfg.HTTPListen {
+	// Only the receivers may leave the loopback host, and only with a list of networks; the screen never does.
+	r.check(checkReceiverListen("RELAY_GRPC_LISTEN", cfg.GRPCListen, networks))
+	r.check(checkReceiverListen("RELAY_HTTP_LISTEN", cfg.HTTPListen, networks))
+	r.check(checkListen("RELAY_UI_LISTEN", cfg.UIListen, loopbackHost))
+	if sameListen(cfg.GRPCListen, cfg.HTTPListen) {
 		r.check(errors.New("RELAY_GRPC_LISTEN and RELAY_HTTP_LISTEN must differ"))
 	}
-	if cfg.UIListen == cfg.GRPCListen || cfg.UIListen == cfg.HTTPListen {
+	if sameListen(cfg.UIListen, cfg.GRPCListen) || sameListen(cfg.UIListen, cfg.HTTPListen) {
 		r.check(errors.New("RELAY_UI_LISTEN must differ from RELAY_GRPC_LISTEN and RELAY_HTTP_LISTEN"))
 	}
 	if !filepath.IsAbs(cfg.StateDir) {
@@ -296,21 +307,73 @@ func readSmallFile(path string) ([]byte, error) {
 	return os.ReadFile(path)
 }
 
-// checkLoopback accepts only the IPv4 loopback literal with an explicit port: a name such as localhost could
+// checkReceiverListen checks the address of an OTLP receiver: 127.0.0.1, or 0.0.0.0 once a list of allowed
+// networks is set, so each connection is checked against it.
+func checkReceiverListen(key, listen string, networks []netip.Prefix) error {
+	if len(networks) > 0 {
+		return checkListen(key, listen, loopbackHost, anyHost)
+	}
+	if host, _, err := net.SplitHostPort(listen); err == nil && host == anyHost {
+		return fmt.Errorf("%s: host %s needs RELAY_ALLOWED_NETWORKS; without it the host must be %s", key, anyHost,
+			loopbackHost)
+	}
+	return checkListen(key, listen, loopbackHost)
+}
+
+// checkListen accepts only one of the given IPv4 literals with an explicit port: a name such as localhost could
 // resolve to another address.
-func checkLoopback(key, listen string) error {
+func checkListen(key, listen string, hosts ...string) error {
 	host, portText, err := net.SplitHostPort(listen)
 	if err != nil {
 		return fmt.Errorf("%s: %w", key, err)
 	}
-	if host != loopbackHost {
-		return fmt.Errorf("%s: host must be %s", key, loopbackHost)
+	if !slices.Contains(hosts, host) {
+		return fmt.Errorf("%s: host must be %s", key, strings.Join(hosts, " or "))
 	}
 	port, err := strconv.Atoi(portText)
 	if err != nil || port < 0 || port > 65535 {
 		return fmt.Errorf("%s: port must be between 0 and 65535", key)
 	}
 	return nil
+}
+
+// sameListen reports whether two listen addresses would take the same port: the same address, or the same
+// fixed port with one of them on 0.0.0.0, which also holds it on 127.0.0.1.
+func sameListen(a, b string) bool {
+	if a == b {
+		return true
+	}
+	hostA, portA, errA := net.SplitHostPort(a)
+	hostB, portB, errB := net.SplitHostPort(b)
+	if errA != nil || errB != nil || portA != portB || portA == "0" {
+		return false
+	}
+	return hostA == anyHost || hostB == anyHost
+}
+
+// parseNetworks reads RELAY_ALLOWED_NETWORKS: comma-separated CIDR networks (IPv4 or IPv6), spaces around each
+// one allowed. Blank is the empty list; an entry that is not a CIDR network, an empty one included, is an error.
+// An address with host bits, such as 192.168.0.42/24, stands for its network.
+func parseNetworks(raw string) ([]netip.Prefix, error) {
+	if strings.TrimSpace(raw) == "" {
+		return nil, nil
+	}
+	var networks []netip.Prefix
+	var bad []string
+	for _, entry := range strings.Split(raw, ",") {
+		entry = strings.TrimSpace(entry)
+		prefix, err := netip.ParsePrefix(entry)
+		if err != nil {
+			bad = append(bad, strconv.Quote(entry))
+			continue
+		}
+		networks = append(networks, prefix.Masked())
+	}
+	if len(bad) > 0 {
+		return nil, fmt.Errorf("RELAY_ALLOWED_NETWORKS: not a CIDR network such as 192.168.0.0/24: %s",
+			strings.Join(bad, ", "))
+	}
+	return networks, nil
 }
 
 // defaultStateDir follows the XDG base directory rule: a relative XDG_STATE_HOME counts as unset.

@@ -1,5 +1,6 @@
-// Command telemetry-relay receives OTLP telemetry on the loopback host and sends every item, as received, to
-// every configured destination, each through a queue and a dead letter of its own that survive a restart.
+// Command telemetry-relay receives OTLP telemetry from this machine, or also from the allowed networks, and sends
+// every item, as received, to every configured destination, each through a queue and a dead letter of its own that
+// survive a restart.
 package main
 
 import (
@@ -72,7 +73,10 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	if err != nil {
 		return err
 	}
-	grpcListener, httpListener, uiListener := listeners[0], listeners[1], listeners[2]
+	// Each connection to a receiver is checked on entry; the screen is on 127.0.0.1 only and has its own guard.
+	grpcListener := receiver.Restrict(listeners[0], "grpc", cfg.AllowedNetworks, logger)
+	httpListener := receiver.Restrict(listeners[1], "http", cfg.AllowedNetworks, logger)
+	uiListener := listeners[2]
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -95,7 +99,7 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	go func() { defer wg.Done(); errs <- ignoreClosed(httpServer.Serve(httpListener)) }()
 	go func() { defer wg.Done(); errs <- ignoreClosed(uiServer.Serve(uiListener)) }()
 	logger.Info("service started", "grpc", cfg.GRPCListen, "http", cfg.HTTPListen, "screen", cfg.UIListen,
-		"destinations", cfg.Names())
+		"allowed_networks", cfg.AllowedNetworks, "destinations", cfg.Names())
 
 	var serveErr error
 	select {
@@ -109,11 +113,14 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	return serveErr
 }
 
+// listen opens the TCP listener of one address; the tests put their own in its place.
+var listen = func(address string) (net.Listener, error) { return net.Listen("tcp4", address) }
+
 // listenAll opens a TCP listener on each address, or none of them.
 func listenAll(addresses ...string) ([]net.Listener, error) {
 	listeners := make([]net.Listener, 0, len(addresses))
 	for _, address := range addresses {
-		l, err := net.Listen("tcp4", address)
+		l, err := listen(address)
 		if err != nil {
 			for _, opened := range listeners {
 				_ = opened.Close()
