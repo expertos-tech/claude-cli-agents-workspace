@@ -1,0 +1,564 @@
+"""Unit tests of scripts/my-docker.py (the work behind /my-docker), in-process so the coverage gate measures them.
+
+Every command goes through subprocess.run, replaced here by FakeDocker: no docker is reached. The stacks are
+fictitious (acme-*), in a temp custom/my-docker/; tests/my-docker/test-my-docker.sh covers the same behavior end to
+end through my-docker.sh.
+"""
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import re
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+MODULE_PATH = Path(__file__).resolve().parent.parent / 'my-docker.py'
+SPEC = importlib.util.spec_from_file_location('my_docker', MODULE_PATH)
+md = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(md)
+# The shared logic my-docker.py loaded (docker_stacks.py): patched and called on this instance.
+ds = md.DS
+
+CACHE_PORT, STORE_PORT = 26379, 25432
+
+
+def bind(source, target, create=True, written=None):
+    """Returns (resolved, written) long-syntax bind mounts, as docker compose config prints them."""
+    resolved = {'type': 'bind', 'source': source, 'target': target}
+    if create:
+        resolved['bind'] = {'create_host_path': True}
+    return resolved, {**resolved, 'source': written if written is not None else source}
+
+
+class FakeDocker:
+    """Stands in for subprocess.run: answers docker compose config per project (-p), ps, inspect, image and tag from
+    the state the test sets, and records every call. A regex of `fail` matched on the joined argv returns its (code,
+    stderr) first."""
+
+    def __init__(self):
+        self.calls = []
+        self.fail = {}
+        self.stacks = {}
+        self.containers = []
+        self.images = {}
+
+    def add(self, stack, services, yaml_text='', raw=None, top=None, raw_top=None):
+        """Declares the config of a stack: {service: resolved model}, its YAML and the config as written; top and
+        raw_top add top-level sections (volumes, secrets, configs) to the resolved and the written config."""
+        written = raw if raw is not None else services
+        top = top or {}
+        self.stacks[f'my-docker-{stack}'] = {
+            'json': {'name': f'my-docker-{stack}', 'services': services, **top},
+            'raw': {'name': f'my-docker-{stack}', 'services': written, **(top if raw_top is None else raw_top)},
+            'yaml': yaml_text or f'name: my-docker-{stack}\nservices:\n',
+        }
+
+    def joined(self):
+        """Returns every recorded call as one line of text each."""
+        return [' '.join(call) for call in self.calls]
+
+    def called(self, pattern):
+        """Tells whether a recorded call matches the regex."""
+        return any(re.search(pattern, line) for line in self.joined())
+
+    def compose(self, args):
+        """Answers docker compose config (resolved JSON, written JSON or YAML) and up/stop."""
+        project = args[args.index('-p') + 1]
+        stack = self.stacks.get(project)
+        if 'config' in args:
+            if stack is None:
+                return 1, '', 'no such file\n'
+            if '--no-path-resolution' in args:
+                return 0, json.dumps(stack['raw']), ''
+            if '--format' in args:
+                return 0, json.dumps(stack['json']), ''
+            return 0, stack['yaml'], ''
+        return 0, '', ''
+
+    def answer(self, args):
+        """Returns (code, stdout, stderr) of a command."""
+        line = ' '.join(args)
+        for pattern, (code, err) in self.fail.items():
+            if re.search(pattern, line):
+                return code, '', err
+        if args[0] != 'docker':
+            raise FileNotFoundError(args[0])
+        sub = args[1]
+        if sub == 'compose':
+            return self.compose(args)
+        if sub == 'ps':
+            return 0, '\n'.join(item['Id'] for item in self.containers), ''
+        if sub == 'inspect':
+            return 0, json.dumps(self.containers), ''
+        if sub == 'image' and args[2] == 'inspect':
+            ref = args[-1]
+            return (0, self.images[ref] + '\n', '') if ref in self.images else (1, '', 'no such image')
+        return 0, '', ''
+
+    def __call__(self, args, **kwargs):
+        self.calls.append(list(args))
+        code, out, err = self.answer(args)
+        return subprocess.CompletedProcess(args, code, out, err)
+
+
+def container(cid, project, service, running=True, port=None, image='sha256:img'):
+    """Returns the docker inspect data of one compose container."""
+    ports = {'80/tcp': [{'HostIp': '127.0.0.1', 'HostPort': str(port)}]} if port else {}
+    return {
+        'Id': cid,
+        'Name': f'/{project}-{service}-1',
+        'Image': image,
+        'State': {'Running': running},
+        'Config': {'Labels': {ds.PROJECT_LABEL: project, ds.SERVICE_LABEL: service}},
+        'NetworkSettings': {'Ports': ports},
+    }
+
+
+class MyDockerTestCase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = os.path.realpath(self.tmp.name)
+        self.stacks = os.path.join(self.root, 'custom', 'my-docker')
+        os.makedirs(self.stacks)
+        env = mock.patch.dict(os.environ, {})
+        env.start()
+        self.addCleanup(env.stop)
+        for name in (ds.CUSTOM_DIR_VAR, 'CACHE_KEY'):
+            os.environ.pop(name, None)
+        self.fake = FakeDocker()
+        self.guard = (0, '')
+        self.points = []
+        self.busy = set()
+        self.docker = True
+        for target, attr, value in (
+            (ds.subprocess, 'run', self.fake),
+            (ds, 'network_guard', lambda root, point: self.points.append(point) or self.guard),
+            (ds, 'has_command', lambda name: self.docker),
+            (ds, 'port_open', lambda port, host='': port in self.busy),
+        ):
+            patcher = mock.patch.object(target, attr, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.cache_stack()
+
+    def folder(self, stack):
+        """Returns the folder of a stack, created with its compose.yaml."""
+        path = os.path.join(self.stacks, stack)
+        os.makedirs(path, exist_ok=True)
+        Path(path, 'compose.yaml').write_text(f'name: my-docker-{stack}\n', encoding='utf-8')
+        return path
+
+    def cache_stack(self):
+        """A valid stack, acme-cache: a named volume, a config file bound relative, a port, an x-run-tools block."""
+        folder = self.folder('acme-cache')
+        os.makedirs(os.path.join(folder, 'config'))
+        Path(folder, 'config', 'cache.conf').write_text('x\n', encoding='utf-8')
+        conf, conf_written = bind(f'{folder}/config/cache.conf', '/c', create=False, written='./config/cache.conf')
+        resolved = {
+            'cache': {
+                'image': 'acme/cache:7',
+                'ports': [{'host_ip': '127.0.0.1', 'target': 6379, 'published': str(CACHE_PORT)}],
+                'volumes': [{'type': 'volume', 'source': 'data', 'target': '/data'}, conf],
+            }
+        }
+        raw = {'cache': {**resolved['cache'], 'volumes': [resolved['cache']['volumes'][0], conf_written]}}
+        yaml_text = (
+            'name: my-docker-acme-cache\nservices:\n  cache:\n    image: acme/cache:7\n    x-run-tools:\n'
+            '      title: Acme cache\n      url: http://localhost:26379\n'
+        )
+        self.fake.add('acme-cache', resolved, yaml_text, raw)
+
+    def store_stack(self, source, written, **service):
+        """A stack, acme-store, with one bind mount: its resolved and its written source."""
+        folder = self.folder('acme-store')
+        mount, mount_written = bind(source, '/var/lib/data', written=written)
+        resolved = {'store': {'image': 'acme/store:16', 'volumes': [mount], **service}}
+        raw = {'store': {'image': 'acme/store:16', 'volumes': [mount_written], **service}}
+        self.fake.add('acme-store', resolved, '', raw)
+        return folder
+
+    def quiet(self, func, *args):
+        """Calls func with stdout and stderr captured; returns (result, stdout, stderr)."""
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            result = func(*args)
+        return result, out.getvalue(), err.getvalue()
+
+    def stacks_by_id(self):
+        """Returns {id: stack} of the model of the temp workspace."""
+        return {stack['id']: stack for stack in md.model(self.root)}
+
+
+class ListTests(MyDockerTestCase):
+    def test_list_with_and_without_x_run_tools(self):
+        self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        code, out, _ = self.quiet(md.cmd_list, self.root, True)
+        self.assertEqual(code, 0)
+        listed = json.loads(out)
+        self.assertEqual(listed['folder'], 'custom/my-docker')
+        by_id = {item['id']: item for item in listed['stacks']}
+        self.assertEqual(list(by_id), ['acme-cache', 'acme-store'])
+        cache = by_id['acme-cache']
+        self.assertEqual((cache['title'], cache['url']), ('Acme cache', 'http://localhost:26379'))
+        self.assertEqual(
+            (cache['project'], cache['state'], cache['ports']), ('my-docker-acme-cache', 'stopped', [26379])
+        )
+        self.assertEqual(cache['missing'], [])
+        self.assertEqual((by_id['acme-store']['title'], by_id['acme-store']['url']), ('acme-store', ''))
+        self.assertEqual(by_id['acme-store']['missing'], [])
+
+    def test_the_table_and_a_folder_without_compose(self):
+        os.makedirs(os.path.join(self.stacks, 'notes'))
+        Path(self.stacks, 'README.md').write_text('# My Docker\n', encoding='utf-8')
+        code, out, _ = self.quiet(md.cmd_list, self.root, False)
+        self.assertEqual(code, 0)
+        self.assertIn('| Stack | State | URL | Notes |', out)
+        self.assertIn('| acme-cache | stopped | http://localhost:26379 |  |', out)
+        self.assertNotIn('notes', out)
+
+    def test_no_folder_lists_nothing(self):
+        os.rename(self.stacks, self.stacks + '.off')
+        code, out, _ = self.quiet(md.cmd_list, self.root, True)
+        self.assertEqual((code, json.loads(out)['stacks']), (0, []))
+
+    def test_a_folder_name_that_is_no_stack_id(self):
+        self.folder('Acme_Bad')
+        stack = self.stacks_by_id()['Acme_Bad']
+        self.assertIn('not a stack name', stack['missing'][0])
+        self.assertFalse(self.fake.called('my-docker-Acme_Bad'))
+
+    def test_a_compose_error(self):
+        self.folder('acme-broken')
+        self.assertEqual(self.stacks_by_id()['acme-broken']['missing'], ['compose error: no such file'])
+
+    def test_without_docker(self):
+        self.docker = False
+        stack = self.stacks_by_id()['acme-cache']
+        self.assertEqual((stack['missing'], stack['state']), (['docker not found'], 'stopped'))
+
+    def test_the_other_custom_layer(self):
+        other = os.path.join(self.root, 'elsewhere')
+        os.rename(os.path.join(self.root, 'custom'), other)
+        os.environ[ds.CUSTOM_DIR_VAR] = other
+        code, out, _ = self.quiet(md.cmd_list, self.root, True)
+        listed = json.loads(out)
+        self.assertEqual((code, listed['folder']), (0, 'elsewhere/my-docker'))
+        self.assertEqual([item['id'] for item in listed['stacks']], ['acme-cache'])
+        self.assertTrue(self.fake.called(f'-f {other}/my-docker/acme-cache/compose.yaml config'))
+
+    def test_state_up_needs_every_service_running(self):
+        services = {name: {'image': f'acme/{name}:1'} for name in ('api', 'worker')}
+        self.folder('acme-pair')
+        self.fake.add('acme-pair', services)
+        self.fake.containers = [
+            container('p1', 'my-docker-acme-pair', 'api'),
+            container('p2', 'my-docker-acme-pair', 'worker', running=False),
+        ]
+        self.assertEqual(self.stacks_by_id()['acme-pair']['state'], 'stopped')
+        self.fake.containers[1] = container('p2', 'my-docker-acme-pair', 'worker')
+        self.assertEqual(self.stacks_by_id()['acme-pair']['state'], 'up')
+
+    def test_state_up_and_its_own_port(self):
+        self.fake.containers = [container('c1', 'my-docker-acme-cache', 'cache', port=CACHE_PORT)]
+        self.busy = {CACHE_PORT}
+        stack = self.stacks_by_id()['acme-cache']
+        self.assertEqual((stack['state'], stack['missing']), ('up', []))
+
+
+class BindRuleTests(MyDockerTestCase):
+    """AC-2: a bind mount written absolute, or resolving outside the stack folder, refuses the stack."""
+
+    def refusals(self):
+        """Returns the missing list of acme-store."""
+        return self.stacks_by_id()['acme-store']['missing']
+
+    def test_relative_inside_is_accepted(self):
+        self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.assertEqual(self.refusals(), [])
+
+    def test_the_stack_folder_itself_is_accepted(self):
+        self.store_stack(f'{self.stacks}/acme-store', '.')
+        self.assertEqual(self.refusals(), [])
+
+    def test_an_absolute_path_is_refused_even_inside_the_folder(self):
+        self.store_stack('/srv/acme/data', '/srv/acme/data')
+        self.assertEqual(len(self.refusals()), 1)
+        self.assertIn('service store mounts /srv/acme/data at /var/lib/data, an absolute path', self.refusals()[0])
+        inside = f'{self.stacks}/acme-store/data'
+        self.store_stack(inside, inside)
+        self.assertIn(f'mounts {inside} at /var/lib/data, an absolute path', self.refusals()[0])
+
+    def test_a_relative_path_outside_is_refused(self):
+        self.store_stack(f'{self.stacks}/shared', '../shared')
+        self.assertIn(
+            'service store mounts ../shared at /var/lib/data, outside custom/my-docker/acme-store', self.refusals()[0]
+        )
+
+    def test_home_and_variables_count_by_where_they_resolve(self):
+        self.store_stack(f'{self.root}/home/data', '~/data')
+        self.assertIn('mounts ~/data at /var/lib/data, outside', self.refusals()[0])
+        self.store_stack(f'{self.stacks}/acme-store/data', '${STORE_DIR}/data')
+        self.assertEqual(self.refusals(), [])
+        self.store_stack(f'{self.root}/other', '${STORE_DIR}')
+        self.assertIn('mounts ${STORE_DIR} at', self.refusals()[0])
+
+    def test_a_link_that_leaves_the_folder_is_refused(self):
+        folder = self.folder('acme-store')
+        os.makedirs(os.path.join(self.root, 'outside'))
+        os.symlink(os.path.join(self.root, 'outside'), os.path.join(folder, 'data'))
+        self.store_stack(f'{folder}/data', './data')
+        self.assertIn('mounts ./data at /var/lib/data, outside', self.refusals()[0])
+
+    def test_written_and_resolved_mounts_pair_by_target_whatever_their_order(self):
+        folder = self.folder('acme-store')
+        os.makedirs(os.path.join(folder, 'data'))
+        inside, inside_written = bind(f'{folder}/data', '/b', create=False, written='./data')
+        absolute, absolute_written = bind('/srv/acme', '/a', written='/srv/acme')
+        resolved = {'store': {'image': 'acme/store:16', 'volumes': [inside, absolute]}}
+        raw = {'store': {'image': 'acme/store:16', 'volumes': [absolute_written, inside_written]}}
+        self.fake.add('acme-store', resolved, '', raw)
+        self.assertEqual(len(self.refusals()), 1)
+        self.assertIn('service store mounts /srv/acme at /a, an absolute path', self.refusals()[0])
+
+    def test_without_the_written_config_only_the_resolved_path_counts(self):
+        self.store_stack('/srv/acme/data', '/srv/acme/data')
+        self.fake.fail[r'--no-path-resolution'] = (1, 'unknown flag')
+        self.assertIn('mounts /srv/acme/data at /var/lib/data, outside', self.refusals()[0])
+
+    def test_up_refuses_that_stack_and_starts_the_other(self):
+        self.store_stack('/srv/acme/data', '/srv/acme/data')
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-store', 'acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('refused: acme-store: bind mount refused: service store mounts /srv/acme/data', out)
+        self.assertTrue(self.fake.called(r'-p my-docker-acme-cache .*up -d --build --wait --wait-timeout 300$'))
+        self.assertFalse(self.fake.called(r'-p my-docker-acme-store .* up '))
+        self.assertIn('| acme-cache |', out)
+
+
+class TopLevelPathTests(MyDockerTestCase):
+    """The bind mount rule also holds for a named volume bound to a device and a secret or config read from a file."""
+
+    def refusals(self, top, raw_top=None):
+        """Declares acme-store with these top-level sections and returns its missing list."""
+        self.folder('acme-store')
+        self.fake.add('acme-store', {'store': {'image': 'acme/store:16'}}, '', None, top, raw_top)
+        return self.stacks_by_id()['acme-store']['missing']
+
+    @staticmethod
+    def device(path, **opts):
+        """Returns a named volume of the local driver bound to a host path."""
+        return {'driver_opts': {'type': 'none', 'o': 'bind', 'device': path, **opts}}
+
+    def test_a_volume_bound_to_an_absolute_device_is_refused(self):
+        missing = self.refusals({'volumes': {'data': self.device('/srv/acme')}})
+        self.assertEqual(len(missing), 1)
+        self.assertIn('volume refused: data binds /srv/acme, an absolute path', missing[0])
+        bound = {'data': {'driver_opts': {'o': 'rbind,ro', 'device': '/srv/acme'}}}
+        self.assertIn('volume refused: data binds /srv/acme', self.refusals({'volumes': bound})[0])
+
+    def test_a_volume_bound_to_a_relative_device_inside_is_accepted(self):
+        self.assertEqual(self.refusals({'volumes': {'data': self.device('./data')}}), [])
+        self.assertEqual(self.refusals({'volumes': {'data': {'driver_opts': {'type': 'nfs', 'device': ':/x'}}}}), [])
+
+    def test_a_volume_bound_outside_is_refused(self):
+        missing = self.refusals({'volumes': {'data': self.device('../shared')}})
+        self.assertIn('volume refused: data binds ../shared, outside custom/my-docker/acme-store', missing[0])
+
+    def test_a_secret_file_absolute_is_refused(self):
+        missing = self.refusals({'secrets': {'key': {'file': '/etc/acme/key'}}})
+        self.assertEqual(missing[0].split(';')[0], 'secret refused: key reads /etc/acme/key, an absolute path')
+
+    def test_a_secret_and_config_file_inside_are_accepted(self):
+        folder = f'{self.stacks}/acme-store'
+        top = {'secrets': {'key': {'file': f'{folder}/key'}}, 'configs': {'conf': {'file': f'{folder}/app.conf'}}}
+        raw_top = {'secrets': {'key': {'file': './key'}}, 'configs': {'conf': {'file': './app.conf'}}}
+        self.assertEqual(self.refusals(top, raw_top), [])
+
+    def test_a_config_file_resolving_outside_is_refused(self):
+        top = {'configs': {'conf': {'file': f'{self.stacks}/app.conf'}}}
+        missing = self.refusals(top, {'configs': {'conf': {'file': '../app.conf'}}})
+        self.assertIn('config refused: conf reads ../app.conf, outside custom/my-docker/acme-store', missing[0])
+
+    def test_an_entry_no_service_uses_is_read_as_written(self):
+        missing = self.refusals({}, {'secrets': {'old': {'file': '/etc/acme/old'}, 'env': {'environment': 'HOME'}}})
+        self.assertEqual(len(missing), 1)
+        self.assertIn('secret refused: old reads /etc/acme/old, an absolute path', missing[0])
+
+
+class NameTests(MyDockerTestCase):
+    """The top name: of a stack's compose file is its project, my-docker-<stack>; another name refuses it."""
+
+    def test_another_name_refuses_the_stack(self):
+        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        Path(folder, 'compose.yaml').write_text('name: acme-store\nservices: {}\n', encoding='utf-8')
+        missing = self.stacks_by_id()['acme-store']['missing']
+        self.assertEqual(len(missing), 1)
+        self.assertIn('name: acme-store in compose.yaml, expected name: my-docker-acme-store', missing[0])
+        result, out, _ = self.quiet(md.cmd_up, self.root, ['acme-store', 'acme-cache'])
+        self.assertEqual(result, 1)
+        self.assertIn('refused: acme-store: name: acme-store', out)
+        started = [call for call in self.fake.joined() if ' up -d ' in call]
+        self.assertEqual(len(started), 1)
+        self.assertIn('-p my-docker-acme-cache ', started[0])
+
+    def test_the_right_name_or_none_is_accepted(self):
+        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
+        Path(folder, 'compose.yaml').write_text('services: {}\n', encoding='utf-8')
+        self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
+
+
+class ConfigurationTests(MyDockerTestCase):
+    def test_a_missing_file_and_variable(self):
+        os.remove(os.path.join(self.stacks, 'acme-cache', 'config', 'cache.conf'))
+        self.fake.stacks['my-docker-acme-cache']['yaml'] += '      requires:\n        - CACHE_KEY\n'
+        missing = self.stacks_by_id()['acme-cache']['missing']
+        self.assertIn(
+            'configuration missing: custom/my-docker/acme-cache/config/cache.conf (README of custom/my-docker)', missing
+        )
+        self.assertIn(
+            'configuration missing: CACHE_KEY in custom/my-docker/acme-cache/.env; create it with /local-env '
+            'custom/my-docker/acme-cache',
+            missing,
+        )
+
+    def test_the_env_file_of_the_stack(self):
+        self.fake.stacks['my-docker-acme-cache']['yaml'] += '      requires:\n        - CACHE_KEY\n'
+        env = os.path.join(self.stacks, 'acme-cache', '.env')
+        self.assertFalse(self.fake.called('--env-file'))
+        Path(env).write_text('CACHE_KEY=\n', encoding='utf-8')
+        self.assertEqual(
+            self.stacks_by_id()['acme-cache']['missing'],
+            ['configuration missing: CACHE_KEY in custom/my-docker/acme-cache/.env'],
+        )
+        self.assertTrue(self.fake.called(f'-p my-docker-acme-cache --env-file {env} -f '))
+        Path(env).write_text('CACHE_KEY=s3cr3t\n', encoding='utf-8')
+        self.assertEqual(self.stacks_by_id()['acme-cache']['missing'], [])
+        os.remove(env)
+        os.environ['CACHE_KEY'] = 'from-env'
+        self.assertEqual(self.stacks_by_id()['acme-cache']['missing'], [])
+
+
+class PortTests(MyDockerTestCase):
+    """AC-3: a busy host port refuses the stack naming the port."""
+
+    def test_a_port_another_process_holds(self):
+        self.busy = {CACHE_PORT}
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn(f'refused: acme-cache: port {CACHE_PORT} busy: another process', out)
+        self.assertFalse(self.fake.called(' up '))
+
+    def test_a_port_another_container_holds(self):
+        self.fake.containers = [container('x1', 'billing-api', 'db', port=CACHE_PORT)]
+        missing = self.stacks_by_id()['acme-cache']['missing']
+        self.assertEqual(missing, [f'port {CACHE_PORT} busy: container billing-api-db-1'])
+
+
+class UpTests(MyDockerTestCase):
+    def test_up_tags_the_rollback_before_the_build(self):
+        self.fake.containers = [container('c1', 'my-docker-acme-cache', 'cache', running=False, image='sha256:old')]
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 0)
+        self.assertIn('starting: acme-cache in my-docker-acme-cache', out)
+        calls = self.fake.joined()
+        tag = next(i for i, line in enumerate(calls) if line == 'docker tag sha256:old acme/cache:rollback-latest')
+        up = next(i for i, line in enumerate(calls) if ' up -d ' in line)
+        self.assertLess(tag, up)
+        self.assertEqual(self.points, ['tools'])
+
+    def test_a_first_build_and_a_failed_tag(self):
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 0)
+        self.assertIn('first build of acme/cache:7: no checkpoint yet', out)
+        self.fake.images['acme/cache:7'] = 'sha256:local'
+        self.fake.fail[r'^docker tag '] = (1, 'no space')
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('refused: acme-cache: docker tag sha256:local failed: no space', out)
+
+    def test_compose_up_failing(self):
+        self.fake.fail[r' up -d '] = (1, 'boom')
+        with mock.patch.object(ds, 'run_live', return_value=1):
+            code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('error: acme-cache: docker compose up failed', out)
+
+    def test_an_unknown_stack(self):
+        code, _, err = self.quiet(md.cmd_up, self.root, ['acme-nothing', 'acme-cache'])
+        self.assertEqual(code, 2)
+        self.assertIn('not a stack of custom/my-docker/: acme-nothing (stacks: acme-cache)', err)
+        self.assertEqual(self.points, [])
+
+
+class NetworkGuardTests(MyDockerTestCase):
+    def test_a_blocked_check_starts_nothing(self):
+        self.guard = (3, '╭─ ⛔ DOCKER PUBLISHING BLOCKED')
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 3)
+        self.assertIn('DOCKER PUBLISHING BLOCKED', out)
+        self.assertIn('blocked: no stack started', out)
+        self.assertFalse(self.fake.called(r' up |^docker tag'))
+
+    def test_a_check_that_cannot_run(self):
+        self.guard = (2, '')
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('the Docker network check could not run (exit 2): no stack started', out)
+        self.assertFalse(self.fake.called(' up '))
+
+
+class DownTests(MyDockerTestCase):
+    """AC-4: down stops the containers; volumes and images stay."""
+
+    def test_down_stops_only(self):
+        self.fake.containers = [container('c1', 'my-docker-acme-cache', 'cache', port=CACHE_PORT)]
+        with mock.patch.object(ds, 'run_live', side_effect=lambda args, root: self.fake(args).returncode):
+            code, out, _ = self.quiet(md.cmd_down, self.root, ['acme-cache'])
+        self.assertEqual(code, 0)
+        self.assertIn('stopping: acme-cache', out)
+        compose = f'{self.stacks}/acme-cache/compose.yaml'
+        self.assertTrue(self.fake.called(f'^docker compose -p my-docker-acme-cache -f {compose} stop$'))
+        self.assertFalse(self.fake.called(r' down|\brm\b|-v\b|volume|image rm'))
+
+    def test_down_failing_and_unknown(self):
+        with mock.patch.object(ds, 'run_live', return_value=1):
+            code, out, _ = self.quiet(md.cmd_down, self.root, ['acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('error: acme-cache: docker compose stop failed', out)
+        self.assertEqual(self.quiet(md.cmd_down, self.root, ['acme-nothing'])[0], 2)
+
+
+class MainTests(MyDockerTestCase):
+    def test_usage_and_unknown_command(self):
+        code, _, err = self.quiet(md.main, [self.root])
+        self.assertEqual(code, 2)
+        self.assertIn('usage: my-docker.py', err)
+        code, _, err = self.quiet(md.main, [self.root, 'start'])
+        self.assertEqual(code, 2)
+        self.assertIn('error: unknown command start', err)
+
+    def test_commands(self):
+        code, out, _ = self.quiet(md.main, [self.root, 'list', '--json'])
+        self.assertEqual((code, json.loads(out)['folder']), (0, 'custom/my-docker'))
+        self.assertIn('| Stack |', self.quiet(md.main, [self.root, 'list'])[1])
+        self.assertEqual(self.quiet(md.main, [self.root, 'status'])[0], 0)
+        with mock.patch.object(ds, 'run_live', return_value=0):
+            self.assertEqual(self.quiet(md.main, [self.root, 'up', 'acme-cache'])[0], 0)
+            self.assertEqual(self.quiet(md.main, [self.root, 'down', 'acme-cache'])[0], 0)
+
+    def test_a_refusal_exits_1(self):
+        os.environ[ds.CUSTOM_DIR_VAR] = os.path.join(self.root, 'missing')
+        code, _, err = self.quiet(md.main, [self.root, 'status'])
+        self.assertEqual(code, 1)
+        self.assertIn('is not a folder', err)
+
+
+if __name__ == '__main__':
+    unittest.main()

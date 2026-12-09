@@ -22,8 +22,10 @@ MODULE_PATH = Path(__file__).resolve().parent.parent / 'run-tools.py'
 SPEC = importlib.util.spec_from_file_location('run_tools', MODULE_PATH)
 rt = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(rt)
+# The shared logic run-tools.py loaded (docker_stacks.py): the moved names are patched and called on this instance.
+ds = rt.DS
 # The real network check call, before setUp replaces it.
-REAL_GUARD = rt.network_guard
+REAL_GUARD = ds.network_guard
 
 GROUP = 'acme-tools'
 WEB_PORT, STORE_PORT, METRICS_PORT = 18081, 18082, 18083
@@ -80,7 +82,7 @@ def container(cid, project, service, running=True, port=None, image='sha256:img'
         'Name': f'/{project}-{service}-1',
         'Image': image,
         'State': {'Running': running},
-        'Config': {'Labels': {rt.PROJECT_LABEL: project, rt.SERVICE_LABEL: service}},
+        'Config': {'Labels': {ds.PROJECT_LABEL: project, ds.SERVICE_LABEL: service}},
         'NetworkSettings': {'Ports': ports},
     }
 
@@ -260,16 +262,17 @@ class RunToolsTestCase(unittest.TestCase):
         env.start()
         self.addCleanup(env.stop)
         os.environ.pop('STORE_KEY', None)
-        os.environ.pop(rt.CUSTOM_DIR_VAR, None)
+        os.environ.pop(ds.CUSTOM_DIR_VAR, None)
         self.fake = FakeCommands(self.root)
         self.commands = {'docker', 'make', 'go', 'npm'}
         # The Docker network check passes unless a test says otherwise (NetworkGuardTests).
         self.guard = (0, '')
+        self.points = []
         for target, attr, value in (
-            (rt.subprocess, 'run', self.fake),
-            (rt, 'network_guard', lambda root: self.guard),
-            (rt.shutil, 'which', lambda name: f'/usr/bin/{name}' if name in self.commands else None),
-            (rt, 'port_open', lambda port, host='': False),
+            (ds.subprocess, 'run', self.fake),
+            (ds, 'network_guard', lambda root, point: self.points.append(point) or self.guard),
+            (ds.shutil, 'which', lambda name: f'/usr/bin/{name}' if name in self.commands else None),
+            (ds, 'port_open', lambda port, host='': False),
             (rt.time, 'sleep', lambda seconds: None),
         ):
             patcher = mock.patch.object(target, attr, value)
@@ -311,40 +314,40 @@ class RunToolsTestCase(unittest.TestCase):
 class RunTests(unittest.TestCase):
     def test_run_returns_the_code_and_output(self):
         done = subprocess.CompletedProcess(['x'], 0, 'out', 'err')
-        with mock.patch.object(rt.subprocess, 'run', return_value=done) as call:
-            self.assertEqual(rt.run(['x'], '/w', timeout=3), (0, 'out', 'err'))
+        with mock.patch.object(ds.subprocess, 'run', return_value=done) as call:
+            self.assertEqual(ds.run(['x'], '/w', timeout=3), (0, 'out', 'err'))
         self.assertEqual(call.call_args.kwargs['cwd'], '/w')
         self.assertEqual(call.call_args.kwargs['timeout'], 3)
 
     def test_run_maps_a_missing_command_and_a_timeout(self):
-        with mock.patch.object(rt.subprocess, 'run', side_effect=FileNotFoundError):
-            self.assertEqual(rt.run(['acme'], '/w'), (127, '', 'acme not found'))
-        with mock.patch.object(rt.subprocess, 'run', side_effect=subprocess.TimeoutExpired('acme', 1)):
-            self.assertEqual(rt.run(['acme'], '/w'), (124, '', 'acme timed out'))
+        with mock.patch.object(ds.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertEqual(ds.run(['acme'], '/w'), (127, '', 'acme not found'))
+        with mock.patch.object(ds.subprocess, 'run', side_effect=subprocess.TimeoutExpired('acme', 1)):
+            self.assertEqual(ds.run(['acme'], '/w'), (124, '', 'acme timed out'))
 
     def test_run_with_check_raises_on_failure(self):
         failed = subprocess.CompletedProcess(['docker'], 1, 'from stdout\n', '\n  first error\nsecond\n')
-        with mock.patch.object(rt.subprocess, 'run', return_value=failed):
-            with self.assertRaisesRegex(rt.Refused, r'^docker tag a failed: first error$'):
-                rt.run(['docker', 'tag', 'a', 'b'], '/w', check=True)
+        with mock.patch.object(ds.subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(ds.Refused, r'^docker tag a failed: first error$'):
+                ds.run(['docker', 'tag', 'a', 'b'], '/w', check=True)
         failed = subprocess.CompletedProcess(['docker'], 1, 'from stdout\n', '')
-        with mock.patch.object(rt.subprocess, 'run', return_value=failed):
-            with self.assertRaisesRegex(rt.Refused, 'failed: from stdout'):
-                rt.run(['docker'], '/w', check=True)
-            self.assertEqual(rt.run(['docker'], '/w')[0], 1)
+        with mock.patch.object(ds.subprocess, 'run', return_value=failed):
+            with self.assertRaisesRegex(ds.Refused, 'failed: from stdout'):
+                ds.run(['docker'], '/w', check=True)
+            self.assertEqual(ds.run(['docker'], '/w')[0], 1)
 
     def test_run_live_returns_the_exit_code(self):
-        with mock.patch.object(rt.subprocess, 'run', return_value=subprocess.CompletedProcess(['x'], 3)):
-            self.assertEqual(rt.run_live(['x'], '/w'), 3)
-        with mock.patch.object(rt.subprocess, 'run', side_effect=FileNotFoundError):
-            self.assertEqual(rt.run_live(['x'], '/w'), 127)
+        with mock.patch.object(ds.subprocess, 'run', return_value=subprocess.CompletedProcess(['x'], 3)):
+            self.assertEqual(ds.run_live(['x'], '/w'), 3)
+        with mock.patch.object(ds.subprocess, 'run', side_effect=FileNotFoundError):
+            self.assertEqual(ds.run_live(['x'], '/w'), 127)
 
     def test_first_line_and_say(self):
-        self.assertEqual(rt.first_line(None), '')
-        self.assertEqual(rt.first_line('\n \n  a  \nb'), 'a')
+        self.assertEqual(ds.first_line(None), '')
+        self.assertEqual(ds.first_line('\n \n  a  \nb'), 'a')
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rt.say('hello')
+            ds.say('hello')
         self.assertEqual(out.getvalue(), 'hello\n')
 
     def test_port_open_on_a_real_local_socket(self):
@@ -352,13 +355,13 @@ class RunTests(unittest.TestCase):
             server.bind(('127.0.0.1', 0))
             server.listen()
             port = server.getsockname()[1]
-            self.assertTrue(rt.port_open(port))
-            self.assertTrue(rt.port_open(port, '0.0.0.0'))
-            self.assertTrue(rt.port_open(port, '127.0.0.1'))
+            self.assertTrue(ds.port_open(port))
+            self.assertTrue(ds.port_open(port, '0.0.0.0'))
+            self.assertTrue(ds.port_open(port, '127.0.0.1'))
         with socket.socket() as probe:
             probe.bind(('127.0.0.1', 0))
             closed = probe.getsockname()[1]
-        self.assertFalse(rt.port_open(closed, '::'))
+        self.assertFalse(ds.port_open(closed, '::'))
 
 
 class ParsingTests(RunToolsTestCase):
@@ -368,10 +371,10 @@ class ParsingTests(RunToolsTestCase):
 
     def test_group_layout_refuses_a_missing_file_or_name(self):
         os.remove(os.path.join(self.root, 'tools/compose.yaml'))
-        with self.assertRaisesRegex(rt.Refused, 'cannot read tools/compose.yaml'):
+        with self.assertRaisesRegex(ds.Refused, 'cannot read tools/compose.yaml'):
             rt.group_layout(self.root)
         self.write('tools/compose.yaml', 'include:\n  - acme-web/compose.yaml\n')
-        with self.assertRaisesRegex(rt.Refused, 'has no name: line'):
+        with self.assertRaisesRegex(ds.Refused, 'has no name: line'):
             rt.group_layout(self.root)
 
     def test_read_env_file(self):
@@ -379,19 +382,19 @@ class ParsingTests(RunToolsTestCase):
             'custom/env/acme.env',
             '# comment\n\nexport A=1\nB = "two words"\nC=\'single\'\nD="\nE=x=y\nnot a pair\n',
         )
-        self.assertEqual(rt.read_env_file(path), {'A': '1', 'B': 'two words', 'C': 'single', 'D': '"', 'E': 'x=y'})
-        self.assertEqual(rt.read_env_file(os.path.join(self.root, 'missing.env')), {})
+        self.assertEqual(ds.read_env_file(path), {'A': '1', 'B': 'two words', 'C': 'single', 'D': '"', 'E': 'x=y'})
+        self.assertEqual(ds.read_env_file(os.path.join(self.root, 'missing.env')), {})
 
     def test_env_args_only_for_existing_files(self):
         path = self.write('custom/env/acme-store.env', 'STORE_KEY=k\n')
         self.assertEqual(rt.env_args(self.root, ['acme-web', 'acme-store']), ['--env-file', path])
 
     def test_unquote(self):
-        self.assertEqual(rt.unquote(' "Acme \\"web\\"" '), 'Acme "web"')
-        self.assertEqual(rt.unquote('"broken'), 'broken')
-        self.assertEqual(rt.unquote("'it''s'"), "it's")
-        self.assertEqual(rt.unquote("'"), "'")
-        self.assertEqual(rt.unquote('plain'), 'plain')
+        self.assertEqual(ds.unquote(' "Acme \\"web\\"" '), 'Acme "web"')
+        self.assertEqual(ds.unquote('"broken'), 'broken')
+        self.assertEqual(ds.unquote("'it''s'"), "it's")
+        self.assertEqual(ds.unquote("'"), "'")
+        self.assertEqual(ds.unquote('plain'), 'plain')
 
     def test_extensions_reads_only_the_blocks_of_services(self):
         text = (
@@ -399,20 +402,20 @@ class ParsingTests(RunToolsTestCase):
             '    x-run-tools:\n      title: One\n      requires:\n        - A\n        - "B"\n      url: u\n'
             '        - stray\n    ports:\n      - 1\n        - 2\n  two:\n    image: j\nvolumes:\n  data: {}\n'
         )
-        self.assertEqual(rt.extensions(text), {'one': {'title': 'One', 'requires': ['A', 'B'], 'url': 'u'}})
+        self.assertEqual(ds.extensions(text), {'one': {'title': 'One', 'requires': ['A', 'B'], 'url': 'u'}})
 
     def test_grace_seconds(self):
-        self.assertEqual(rt.grace_seconds(None), 10)
-        self.assertEqual(rt.grace_seconds('45s'), 45)
-        self.assertEqual(rt.grace_seconds('1m30s'), 90)
-        self.assertEqual(rt.grace_seconds('1h'), 3600)
-        self.assertEqual(rt.grace_seconds('500ms'), 1)
+        self.assertEqual(ds.grace_seconds(None), 10)
+        self.assertEqual(ds.grace_seconds('45s'), 45)
+        self.assertEqual(ds.grace_seconds('1m30s'), 90)
+        self.assertEqual(ds.grace_seconds('1h'), 3600)
+        self.assertEqual(ds.grace_seconds('500ms'), 1)
 
     def test_image_name(self):
-        self.assertEqual(rt.image_name('acme/store:2.0@sha256:abc'), 'acme/store')
-        self.assertEqual(rt.image_name('registry.example.com:5000/acme/web'), 'registry.example.com:5000/acme/web')
-        self.assertEqual(rt.image_name('registry.example.com:5000/acme/web:1.0'), 'registry.example.com:5000/acme/web')
-        self.assertEqual(rt.image_name('acme-tools-app'), 'acme-tools-app')
+        self.assertEqual(ds.image_name('acme/store:2.0@sha256:abc'), 'acme/store')
+        self.assertEqual(ds.image_name('registry.example.com:5000/acme/web'), 'registry.example.com:5000/acme/web')
+        self.assertEqual(ds.image_name('registry.example.com:5000/acme/web:1.0'), 'registry.example.com:5000/acme/web')
+        self.assertEqual(ds.image_name('acme-tools-app'), 'acme-tools-app')
 
 
 class ComposeToolTests(RunToolsTestCase):
@@ -490,22 +493,22 @@ class ComposeToolTests(RunToolsTestCase):
 
 class RuntimeTests(RunToolsTestCase):
     def test_containers(self):
-        self.assertEqual(rt.containers(self.root), [])
+        self.assertEqual(ds.containers(self.root), [])
         self.fake.fail['docker ps'] = (1, 'no daemon')
-        self.assertEqual(rt.containers(self.root), [])
+        self.assertEqual(ds.containers(self.root), [])
         del self.fake.fail['docker ps']
         item = container('c1', GROUP, 'web', port=WEB_PORT)
         item['NetworkSettings']['Ports']['81/tcp'] = None
         item['NetworkSettings']['Ports']['82/tcp'] = [{'HostPort': ''}]
         self.fake.containers = [item, {'Id': 'c2'}]
-        found = rt.containers(self.root)
+        found = ds.containers(self.root)
         self.assertEqual(found[0]['ports'], {WEB_PORT})
         self.assertEqual(
             (found[0]['name'], found[0]['project'], found[0]['running']), ('acme-tools-web-1', GROUP, True)
         )
         self.assertEqual((found[1]['name'], found[1]['ports'], found[1]['running']), ('', set(), False))
         self.fake.fail['docker inspect'] = (1, 'gone')
-        self.assertEqual(rt.containers(self.root), [])
+        self.assertEqual(ds.containers(self.root), [])
 
     def test_states_and_busy_ports(self):
         self.write('custom/env/acme-store.env', 'STORE_KEY=k\n')
@@ -518,7 +521,7 @@ class RuntimeTests(RunToolsTestCase):
         self.assertEqual((tools['acme-web']['state'], tools['acme-web']['missing']), ('up', []))
         self.assertEqual(tools['acme-metrics']['missing'], [f'port {METRICS_PORT} busy: container billing-api-api-1'])
         self.assertEqual((tools['acme-store']['state'], tools['acme-store']['project']), ('stopped', 'acme-store'))
-        with mock.patch.object(rt, 'port_open', return_value=True):
+        with mock.patch.object(ds, 'port_open', return_value=True):
             tools = self.tools()
         self.assertEqual(tools['acme-store']['missing'], [f'port {STORE_PORT} busy: another process'])
         self.assertEqual(tools['acme-web']['missing'], [])
@@ -605,7 +608,7 @@ class MachineTests(RunToolsTestCase):
     def test_start_machine(self):
         rt.start_machine(self.root, self.machine('container-console-docker-ce', 'up'))
         self.assertEqual(self.fake.calls, [])
-        with self.assertRaisesRegex(rt.Refused, 'to install it: make'):
+        with self.assertRaisesRegex(ds.Refused, 'to install it: make'):
             rt.start_machine(
                 self.root, self.machine('container-console-docker-ce', 'not installed', ['to install it: make'])
             )
@@ -622,14 +625,14 @@ class MachineTests(RunToolsTestCase):
 
     def test_start_machine_failures(self):
         self.fake.fail['^make'] = (2, 'no go')
-        with self.assertRaisesRegex(rt.Refused, r'make -C tools/container-console-docker-ce install failed'):
+        with self.assertRaisesRegex(ds.Refused, r'make -C tools/container-console-docker-ce install failed'):
             self.quiet(rt.start_machine, self.root, self.machine('container-console-docker-ce', 'not installed'))
         self.fake.activate_on_start = False
         with mock.patch.object(rt, 'machine_active', side_effect=[False, True]) as active:
             rt.start_machine(self.root, self.machine('container-console-docker-ce', 'stopped'))
         self.assertEqual(active.call_count, 2)
         with mock.patch.object(rt.time, 'monotonic', side_effect=[0, 0, 100]):
-            with self.assertRaisesRegex(rt.Refused, 'did not start within 15 s'):
+            with self.assertRaisesRegex(ds.Refused, 'did not start within 15 s'):
                 rt.start_machine(self.root, self.machine('container-console-docker-ce', 'stopped'))
 
     def test_stop_machine(self):
@@ -710,7 +713,7 @@ class RollbackTests(RunToolsTestCase):
         old = {'service': 'web', 'project': 'acme-web', 'image_id': 'sha256:old'}
         mine = {'service': 'web', 'project': GROUP, 'image_id': 'sha256:new'}
         self.fake.images['acme-tools-app'] = 'sha256:app-local'
-        _, out, _ = self.quiet(rt.tag_rollback, self.root, self.tool([old, mine]), GROUP, '20260101-000000')
+        _, out, _ = self.quiet(ds.tag_rollback, self.root, self.tool([old, mine]), GROUP, '20260101-000000')
         self.assertTrue(self.fake.called('^docker tag sha256:new acme/web:rollback-latest$'))
         self.assertTrue(self.fake.called('^docker tag sha256:new acme/web:rollback-20260101-000000$'))
         self.assertTrue(self.fake.called('^docker tag sha256:app-local acme-tools-app:rollback-latest$'))
@@ -718,7 +721,7 @@ class RollbackTests(RunToolsTestCase):
 
     def test_tag_rollback_from_an_old_container_or_a_first_build(self):
         old = {'service': 'web', 'project': 'acme-web', 'image_id': 'sha256:old'}
-        _, out, _ = self.quiet(rt.tag_rollback, self.root, self.tool([old]), GROUP, '20260101-000000')
+        _, out, _ = self.quiet(ds.tag_rollback, self.root, self.tool([old]), GROUP, '20260101-000000')
         self.assertTrue(self.fake.called('^docker tag sha256:old acme/web:rollback-latest$'))
         self.assertIn('first build of acme-tools-app: no checkpoint yet', out)
         self.assertFalse(self.fake.called('acme-tools-app:rollback'))
@@ -726,21 +729,21 @@ class RollbackTests(RunToolsTestCase):
     def test_tag_failure_raises(self):
         self.fake.fail['^docker tag'] = (1, 'no such image')
         old = {'service': 'web', 'project': GROUP, 'image_id': 'sha256:old'}
-        with self.assertRaisesRegex(rt.Refused, 'docker tag sha256:old failed: no such image'):
-            rt.tag_rollback(self.root, self.tool([old]), GROUP, '20260101-000000')
+        with self.assertRaisesRegex(ds.Refused, 'docker tag sha256:old failed: no such image'):
+            ds.tag_rollback(self.root, self.tool([old]), GROUP, '20260101-000000')
 
     def test_prune_rollback(self):
         self.fake.image_ls = '\n'.join(
             [f'rollback-2026010{n}-000000' for n in range(1, 6)] + ['rollback-latest', '1.0', 'rollback-x']
         )
         self.fake.fail['image rm acme/web:rollback-20260102'] = (1, 'in use')
-        _, out, _ = self.quiet(rt.prune_rollback, self.root, 'acme/web')
+        _, out, _ = self.quiet(ds.prune_rollback, self.root, 'acme/web')
         self.assertIn('untagged: acme/web:rollback-20260101-000000', out)
         self.assertIn('attention: kept acme/web:rollback-20260102-000000 (in use)', out)
         self.assertFalse(self.fake.called('rm acme/web:rollback-2026010[345]'))
         self.fake.fail['image ls'] = (1, 'down')
         self.fake.calls.clear()
-        rt.prune_rollback(self.root, 'acme/web')
+        ds.prune_rollback(self.root, 'acme/web')
         self.assertFalse(self.fake.called('image rm'))
 
 
@@ -762,7 +765,7 @@ class MoveTests(RunToolsTestCase):
         """Declares a Docker network with its compose project label and the (id, name) pairs attached to it."""
         self.fake.networks[name] = {
             'Name': name,
-            'Labels': {rt.PROJECT_LABEL: project} if project else {},
+            'Labels': {ds.PROJECT_LABEL: project} if project else {},
             'Containers': {cid: {'Name': user} for cid, user in users},
         }
 
@@ -770,7 +773,7 @@ class MoveTests(RunToolsTestCase):
         self.fake.containers = [container('o1', 'acme-store', 'store', port=STORE_PORT)]
         self.fake.volumes = {'acme-store_data', 'acme-tools_data'}
         store = self.tools()['acme-store']
-        with self.assertRaisesRegex(rt.Refused, 'both acme-store_data .* and acme-tools_data'):
+        with self.assertRaisesRegex(ds.Refused, 'both acme-store_data .* and acme-tools_data'):
             rt.check_move(self.root, store, GROUP)
         self.fake.volumes = {'acme-store_data'}
         rt.check_move(self.root, store, GROUP)
@@ -784,13 +787,13 @@ class MoveTests(RunToolsTestCase):
         self.network('acme-metrics', 'acme-metrics', ('o3', 'acme-metrics-metrics-1'))
         rt.check_move(self.root, metrics, GROUP)
         self.network('acme-metrics', 'acme-metrics', ('o3', 'm'), ('x9', 'billing-api-api-1'))
-        with self.assertRaisesRegex(rt.Refused, 'network acme-metrics is also used by billing-api-api-1'):
+        with self.assertRaisesRegex(ds.Refused, 'network acme-metrics is also used by billing-api-api-1'):
             rt.check_move(self.root, metrics, GROUP)
         self.network('acme-metrics', 'billing-api')
-        with self.assertRaisesRegex(rt.Refused, 'belongs to project billing-api, not to acme-tools'):
+        with self.assertRaisesRegex(ds.Refused, 'belongs to project billing-api, not to acme-tools'):
             rt.check_move(self.root, metrics, GROUP)
         self.network('acme-metrics', '')
-        with self.assertRaisesRegex(rt.Refused, 'belongs to project none'):
+        with self.assertRaisesRegex(ds.Refused, 'belongs to project none'):
             rt.check_move(self.root, metrics, GROUP)
         web = self.tools()['acme-web']
         self.fake.calls.clear()
@@ -806,7 +809,7 @@ class MoveTests(RunToolsTestCase):
         old = [{'service': 'store', 'image_id': ''}, {'service': 'store', 'image_id': 'sha256:old'}]
         self.assertEqual(rt.copy_image(tool, volume, old), 'sha256:old')
         self.assertEqual(rt.copy_image(tool, volume, []), 'acme/store:2.0')
-        with self.assertRaisesRegex(rt.Refused, 'no service of acme-store mounts the volume logs'):
+        with self.assertRaisesRegex(ds.Refused, 'no service of acme-store mounts the volume logs'):
             rt.copy_image(tool, {'key': 'logs'}, old)
 
     def test_move_tool_in_the_group_does_nothing(self):
@@ -855,7 +858,7 @@ class MoveTests(RunToolsTestCase):
         self.fake.volumes = {'acme-store_data'}
         self.fake.fail['^docker run'] = (1, 'cp: not found')
         store = self.tools()['acme-store']
-        with self.assertRaisesRegex(rt.Refused, 'copying acme-store_data failed, so acme-store stays in acme-store'):
+        with self.assertRaisesRegex(ds.Refused, 'copying acme-store_data failed, so acme-store stays in acme-store'):
             self.quiet(rt.move_tool, self.root, store, GROUP)
         self.assertTrue(self.fake.called('^docker volume rm acme-tools_data$'))
         self.assertTrue(self.fake.called('^docker start o1$'))
@@ -866,7 +869,7 @@ class MoveTests(RunToolsTestCase):
         self.fake.volumes = {'acme-store_data'}
         self.fake.fail['^docker volume create'] = (1, 'disk full')
         store = self.tools()['acme-store']
-        with self.assertRaisesRegex(rt.Refused, 'disk full'):
+        with self.assertRaisesRegex(ds.Refused, 'disk full'):
             self.quiet(rt.move_tool, self.root, store, GROUP)
         self.assertFalse(self.fake.called('^docker (volume rm|start)'))
 
@@ -896,11 +899,11 @@ class CustomDirTests(RunToolsTestCase):
             os.makedirs(os.path.dirname(os.path.join(other, relative)), exist_ok=True)
             Path(other, relative).write_text(text, encoding='utf-8')
         os.remove(os.path.join(self.root, 'custom/config/acme-web/users.json'))
-        os.environ[rt.CUSTOM_DIR_VAR] = other
+        os.environ[ds.CUSTOM_DIR_VAR] = other
         return other
 
     def test_without_the_variable_the_root_custom(self):
-        self.assertEqual(rt.custom_dir(self.root), os.path.join(self.root, 'custom'))
+        self.assertEqual(ds.custom_dir(self.root), os.path.join(self.root, 'custom'))
         self.assertEqual(rt.moved_source(self.root, f'{self.root}/custom/x'), f'{self.root}/custom/x')
         self.assertEqual(self.tools()['acme-web']['services'][0]['moved_binds'], [])
 
@@ -929,9 +932,9 @@ class CustomDirTests(RunToolsTestCase):
         self.assertIn(f'STORE_KEY in {other}/env/acme-store.env; create it', tools['acme-store']['missing'][0])
 
     def test_a_variable_that_names_no_folder_is_refused(self):
-        os.environ[rt.CUSTOM_DIR_VAR] = os.path.join(self.root, 'nowhere')
-        with self.assertRaises(rt.Refused):
-            rt.custom_dir(self.root)
+        os.environ[ds.CUSTOM_DIR_VAR] = os.path.join(self.root, 'nowhere')
+        with self.assertRaises(ds.Refused):
+            ds.custom_dir(self.root)
         code, _, err = self.quiet(rt.main, [self.root, 'list'])
         self.assertEqual(code, 1)
         self.assertIn('AIWP_CUSTOM_DIR is not a folder', err)
@@ -951,7 +954,7 @@ class CustomDirTests(RunToolsTestCase):
         self.assertIn(f'source: "{other}/config/acme-web/users.json"', text)
         self.assertIn('target: "/c"', text)
         self.assertIn('read_only: true', text)
-        os.environ.pop(rt.CUSTOM_DIR_VAR)
+        os.environ.pop(ds.CUSTOM_DIR_VAR)
         self.write('custom/config/acme-web/users.json', '{}\n')
         self.fake.calls.clear()
         self.quiet(rt.cmd_up, self.root, ['acme-web'])
@@ -1056,15 +1059,15 @@ class UpDownTests(RunToolsTestCase):
 class NetworkGuardTests(RunToolsTestCase):
     def test_network_guard_runs_the_check_of_the_tools_point(self):
         done = subprocess.CompletedProcess(['x'], 3, 'box C\n', 'note\n')
-        with mock.patch.object(rt, 'network_guard', REAL_GUARD):
-            with mock.patch.object(rt.subprocess, 'run', return_value=done) as call:
-                self.assertEqual(rt.network_guard(self.root), (3, 'box C\nnote'))
+        with mock.patch.object(ds, 'network_guard', REAL_GUARD):
+            with mock.patch.object(ds.subprocess, 'run', return_value=done) as call:
+                self.assertEqual(ds.network_guard(self.root, 'tools'), (3, 'box C\nnote'))
             args = call.call_args.args[0]
-            self.assertEqual(args[1:], ['-I', rt.NETWORK_CHECK, 'guard', '--point', 'tools'])
-            self.assertTrue(rt.NETWORK_CHECK.endswith('/docker-network.py'))
+            self.assertEqual(args[1:], ['-I', ds.NETWORK_CHECK, 'guard', '--point', 'tools'])
+            self.assertTrue(ds.NETWORK_CHECK.endswith('/docker-network.py'))
             self.assertEqual(call.call_args.kwargs['env']['CLAUDE_PROJECT_DIR'], self.root)
-            with mock.patch.object(rt.subprocess, 'run', side_effect=OSError('no python')):
-                self.assertEqual(rt.network_guard(self.root), (127, 'no python'))
+            with mock.patch.object(ds.subprocess, 'run', side_effect=OSError('no python')):
+                self.assertEqual(ds.network_guard(self.root, 'tools'), (127, 'no python'))
 
     def test_up_blocked_by_the_check_starts_nothing(self):
         self.docker_ce_machine()
@@ -1072,6 +1075,7 @@ class NetworkGuardTests(RunToolsTestCase):
         code, out, _ = self.quiet(rt.cmd_up, self.root, ['acme-metrics', 'container-console-docker-ce'])
         self.assertEqual(code, 3)
         self.assertIn('DOCKER PUBLISHING BLOCKED', out)
+        self.assertEqual(self.points, ['tools'])
         self.assertIn('blocked: no tool started', out)
         self.assertFalse(self.fake.called(r' up |^make|^systemctl --user start|^docker tag'))
         self.guard = (2, 'error: usage')

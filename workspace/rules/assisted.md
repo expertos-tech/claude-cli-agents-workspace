@@ -56,7 +56,7 @@ The group is what "Don't show this again" mutes.
 
 | # | Group | When | The box says | Extra option |
 | --- | --- | --- | --- | --- |
-| 1 | Start | The first reply of a session | What the workspace is (a work environment where Claude works in clones and the person merges); the commands `/new-request`, `/request`, `/merge`, `/run-tools`, `/pilot`; `/pilot auto` to leave the mode | — |
+| 1 | Start | The first reply of a session | What the workspace is (a work environment where Claude works in clones and the person merges); the commands `/new-request`, `/request`, `/merge`, `/run-tools`, `/my-docker`, `/pilot`; `/pilot auto` to leave the mode | — |
 | 2 | Context | A new task in a session that already closed one (a closing board shown, or a different subject) | A large context makes the agent mix tasks and invent; `/clear`, then start from the request (`/request <file>`) | Clear and start from the request |
 | 3 | Branches | A commit, push or merge asked on `developer`, `qa`, `main` or `master` | Work goes in a clone; it enters `developer` only by `/merge`; `qa` and `main` move only by `/promote` and `/bugfix`, which you type (`rules/git.md` "The flow") | Do it in a clone |
 | 4 | Branches | A change asked straight in `projects/` | Changes happen in a clone under `.work/clones/` (`/request` opens it), so the project is never half changed | Do it in a clone |

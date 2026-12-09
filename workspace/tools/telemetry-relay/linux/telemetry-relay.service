@@ -1,0 +1,17 @@
+# Installed by telemetry-relay (linux/install-relay.sh); a reinstall overwrites this file.
+[Unit]
+Description=Telemetry relay: local OTLP receiver that sends every item to several destinations
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=exec
+ExecStart=%h/.local/bin/telemetry-relay
+# The destinations of the custom layer, and its env file with the credentials and the optional RELAY_* settings.
+Environment="RELAY_DESTINATIONS_FILE=@DESTINATIONS_FILE@"
+EnvironmentFile=-@ENV_FILE@
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

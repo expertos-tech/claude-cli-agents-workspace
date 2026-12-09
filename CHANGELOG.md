@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
+  that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
+  not empty at install ([product changelog](workspace/CHANGELOG.md)).
 - `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
   its output as it came ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
@@ -111,9 +114,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `aiwp update`; `scripts/run-record.py`, the execution record of a work branch, and
   `scripts/performance/request-time.py`, where the time of a request goes
   ([product changelog](workspace/CHANGELOG.md)).
+- `tools/telemetry-relay`: a local OTLP relay with no Docker that fans out the telemetry to several destinations,
+  each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
+  and a menu launcher ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
+- The request `my-docker-import` (`maintainers/requests/to-do/my-docker-import.md`): the step4 of `my-docker`, the
+  stacks of an older workspace in `/import-workspace`, taken out at its merge; `ready` false until the request of the
+  plan `migration-references` exists.
+- The requests `deliver-ready-software` and `product-first-maintenance-rule`
+  (`maintainers/requests/to-do/deliver-ready-software.md`, `maintainers/requests/to-do/product-first-maintenance-rule.md`)
+  and the draft plan `maintenance-scripts-folder` (`maintainers/plans/planning/maintenance-scripts-folder.md`): the
+  skills that plan and run a request open with the rule that a request delivers ready software, whose tests are never
+  part of running it; the maintenance's skills and review rule open with the rule of the product first and the
+  maintenance by reference, with a `target` field in the index and the duplicate scripts decided with the owner; and
+  a proposal to move the maintenance's scripts out of `tests/` into a `scripts/` folder.
 - The request `status-panel-layout` (`maintainers/requests/to-do/status-panel-layout.md`): a new layout for the
   status views of `index status`, a header line and, per group, two Markdown tables with a traffic light, then the
   next one to run, labels in the owner's language.
@@ -418,6 +434,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
+  after `aiwp update`.
 - The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
   `maintainers/plans/promoted/product-urgent-fixes.md`): four test levels, the environment limit with its version, the
   subagent brief carrying the rules that apply, a footer of every skill built from the execution record, an
