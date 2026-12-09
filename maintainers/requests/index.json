@@ -420,6 +420,39 @@
     },
     {
       "kind": "request",
+      "name": "deliver-ready-software",
+      "path": "maintainers/requests/to-do/deliver-ready-software.md",
+      "status": "to-do",
+      "summary": "the skills that plan and run a request state at their top that a request delivers ready software, its tests never part of running it, and each changed script says so in its header",
+      "keywords": [
+        "ready software",
+        "mandatory rule",
+        "development tests",
+        "delivery",
+        "request skill",
+        "draft-prompt",
+        "new-request",
+        "tests at execution",
+        "script header",
+        "no repeated suites"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T21:35:01Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "docker-network-guard",
       "path": "maintainers/requests/dev/docker-network-guard.md",
       "status": "dev",
@@ -1917,6 +1950,70 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "product-first-maintenance-rule",
+      "path": "maintainers/requests/to-do/product-first-maintenance-rule.md",
+      "status": "to-do",
+      "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
+      "keywords": [
+        "product first",
+        "no copy",
+        "maintenance rule",
+        "layer",
+        "target field",
+        "index",
+        "AskUserQuestion",
+        "review rule",
+        "caw scripts",
+        "by reference"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T22:18:48Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "fix",
+      "plan": "scripts-no-copy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "architect",
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
         }
       ]
     },
