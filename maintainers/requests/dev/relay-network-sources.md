@@ -88,6 +88,12 @@ Done, by step (branch `feat/relay-network-sources`):
   count and the delete showed the item delivered and still queued, which made `TestStatusShowsARefusingDestination`
   flaky; the delivery is now counted after the delete.
 - `fabbfb2` `docs(changelog): unreleased entries`: `workspace/CHANGELOG.md` and the root `CHANGELOG.md`.
+- After the qa of the merge: `a9f3ec9` `test(telemetry-relay): serve a connection from a listed network through
+  serve`: `TestServeWithAllowedNetworksServesAllowedConnections` also sends one connection from `192.168.0.42` to
+  each receiver through `serve` and expects its export served, so `serve` dropping the list fails it (the qa's
+  mutant, checked); `50fbdbe` `fix(telemetry-relay): read the counts of a status before its queue`: `Status` read
+  the queue before the delivered count, so a delivery between the two reads still showed the item queued;
+  `TestStatusShowsARefusingDestination` then passed 100 runs in a row.
 - BR-5, outside the repository: the git-ignored `custom/env/telemetry-relay.env` of this machine's workspace holds
   the three values, mode 600, and the service was reinstalled.
 
@@ -106,7 +112,8 @@ Acceptance criteria:
 - AC-2: proven by `TestLoadAllowedNetworks` (config).
 - AC-3: proven by `TestLoadReceiversOnAnyHostWithAllowedNetworks` (config).
 - AC-4: proven by `TestAllowedConnectionsAreServed`, `TestRestrictAddresses` (receiver) and
-  `TestServeWithAllowedNetworksServesAllowedConnections` (gRPC and HTTP, through `serve`).
+  `TestServeWithAllowedNetworksServesAllowedConnections` (gRPC and HTTP, from loopback and from `192.168.0.42`,
+  through `serve`).
 - AC-5: proven by `TestRefusedConnectionsAreClosedUnread` (receiver: no byte read, the log line) and
   `TestServeRefusesConnectionsOutsideAllowedNetworks` (gRPC and HTTP, nothing queued).
 - AC-6: proven by `TestLoadUIListenStaysLoopbackWithAllowedNetworks` (config, both cases).
@@ -121,12 +128,16 @@ Acceptance criteria:
 Checks seen in this work:
 
 - `make check` in `workspace/tools/telemetry-relay` (gofmt, vet, build, the Go tests, `bash -n` of `linux/*.sh`, the
-  launcher and installer tests): pass on `7af7973`; `go test -race -count=3 ./...`: pass on `7af7973`. Plain runs:
+  launcher and installer tests): pass on `50fbdbe`; `go test -race -count=3 ./...`: pass on `50fbdbe`;
+  `go test -count=100 -run TestStatusShowsARefusingDestination ./internal/screen`: pass on `50fbdbe`. Plain runs:
   the execution record does not take `make`.
 - The proof of the area `product-scripts`, `bash tests/check.sh --part product --base origin/developer
-  --i18n-pending`, through the execution record: pass on `7af7973`.
+  --i18n-pending`, through the execution record: pass on `50fbdbe`.
 - Phase 1 of the merge, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, runs after this block,
   on the commit that holds it; its result is in the summary of the merge.
+
+The merge review: the qa (effort high) found one BLOCKER, a missing test of a listed network through `serve`, and one
+WARNING, the order of the reads of `Status`; both fixed above.
 
 Warnings: none.
 
