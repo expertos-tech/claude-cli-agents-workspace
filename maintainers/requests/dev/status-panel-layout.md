@@ -101,7 +101,14 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
   last` (W-1, W-2 and W-4 of the merge's qa: the fixture gains `archive-csv`, eligible after `ledger-csv` by
   priority, and `plan-0`, a plan with no criticality; the two hand mutants that survived, the eligible rows sorted
   by name and plans with no criticality first, now fail 4 and 5 tests; the mapping of `/caw-new-request` without the
-  source brackets).
+  source brackets); `4f7ea49` the request's `repos` at `babc773`.
+- Merge fix after the review: `5f3c601 fix(scripts): index status says every text in the person's language, an
+  explicit --language wins` (W-1 of the warnings board, the owner's `fix`, partial: the texts of `LABELS[lang]
+  ['texts']` and `say`, which translates the reasons of `eligible`, the work and step of a request in `doing`, the
+  Detail cells and the line of a data root with no index; the statuses and `in progress:` stay in English; the test of
+  the language covers the four views and the line with no index), and the review's warning on `--language`: the
+  wrappers pass the language of the settings only when the call gives no `--language` of its own (it was refused as
+  given twice), with a step in each wrapper's scenario.
 
 ### Decisions taken while running
 
@@ -110,20 +117,29 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
 - The index line: the branch's upstream, else `origin/<branch>`, with `--short=7`; `remote none` with neither;
   outside git `Index: not in a git repository`; a detached HEAD reads `detached`.
 - A step id `stepN` is shown as it is (`, step2`), any other as `step <id>`; every step done reads `every step done`.
-- Kept in English inside the cells, as the index and the queries give them: `in progress:` (the board convention of
-  `.claude/rules/process.md` step 6), the reasons of `eligible` and the text of the Detail column (what each view
-  showed before); "Requests" stays the technical term in Portuguese and Spanish.
+- In step1 the reasons of `eligible` and the Detail texts stayed in English; on the merge's warnings board the owner
+  answered W-1 `fix`, partial: "the statuses may stay in English, translate all the rest". So since `5f3c601` only the
+  statuses (`to-do`, `doing`, `dev`, `qa`, `main`, `planning`, `promoted`), `in progress:` (the status of `doing`, the
+  board convention of `.claude/rules/process.md` step 6), the technical terms (`branch`, `clones`, `repo`, `tag`,
+  `ready`, `required`, `notWith`, `step`) and what the index and git hold (summaries, names, paths, shas, tags, a
+  drop's reason) stay as they are; "Requests" stays the technical term in Portuguese and Spanish.
 - Plans with no criticality sort last; a cell's line breaks become spaces and its pipes are escaped.
 - The language is read from `.claude/settings.local.json` of the wrapper's root only, as `docker-network.py` reads
   it; not from the user settings, so a test root never takes the machine's language.
 - The merge's qa (claude-opus-5-5, high, no context of the work): no BLOCKER; W-1, W-2 and W-4 fixed in `babc773`;
-  W-3 (the Detail cells and `in progress:` stay in English under `--language portuguese`) is the choice above, which
-  BR-6 ("what the view shows today") and BR-3 (`in progress:` written in English) allow: kept.
+  W-3 (the Detail cells and `in progress:` in English under `--language portuguese`) went to the warnings board.
+- The merge's review (claude-opus-5-5, medium): APPROVE, three LOW warnings. The same language point (the board's
+  W-1, fixed as above); `--language` refused when the settings hold one (fixed in `5f3c601`); the titles' `(group
+  <g>)` listed as a decision while the Deviations said none (moved to Deviations below).
+- An explicit `--language` of the call wins over the settings in both wrappers.
 
 ### Deviations
 
-- None from the request. The first run of the product gate on `e3d5e7c` failed in `validate` (ruff format and line
-  width); fixed in `8d51205`, and both proofs ran again on it.
+- The table titles carry their group, `**Requests (group <g>)**` and `**Blocked and pending without a request (group
+  <g>)**` (`grupo` in Portuguese and Spanish), where BR-2 names only **Requests** and **Blocked and pending without a
+  request**: with one pair of tables per group, the title says which group it is.
+- The first run of the product gate on `e3d5e7c` failed in `validate` (ruff format and line width); fixed in
+  `8d51205`, and both proofs ran again on it.
 
 ### Acceptance criteria
 
@@ -132,8 +148,10 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
   that is not the order of names and a plan with no criticality), with
   `test_the_index_line_reads_git_with_no_fetch`, `test_left_out_reasons_and_the_commands_of_each_root`,
   `test_steps_of_a_request_in_doing` and `test_a_cell_never_breaks_its_table`.
-- AC-2 proven: `test_labels_in_the_language_given` (Portuguese and Spanish labels and titles, no English label left,
-  summaries unchanged), and each wrapper's scenario with `language` in `.claude/settings.local.json`.
+- AC-2 proven: `test_labels_in_the_language_given` (Portuguese and Spanish labels and titles, and since `5f3c601` the
+  texts of the four views in Portuguese, no English label or text left but the statuses and `in progress:`,
+  summaries unchanged), `test_no_index_and_no_items` (the line with no index in Portuguese), and each wrapper's
+  scenario with `language` in `.claude/settings.local.json` and an explicit `--language english` over it.
 - AC-3 proven: `test_json_holds_every_item_and_ignores_the_language`; and, once in step1, the `--json` of the five
   views on the clone's real index compared with the `index.py` of `origin/developer`: the same bytes (sha256).
 
@@ -143,13 +161,15 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
   record kept them as run on uncommitted changes (the step's `index.json` not committed yet), so the first phase 1
   of the merge (`bash tests/check.sh --merge --base origin/developer --i18n-pending`, on `525cd28`) ran them again:
   `bash tests/test-caw-work.sh` pass, `bash tests/check.sh --part product --base origin/developer --i18n-pending`
-  pass (suites 449 s), the validations PASS (66 translations pending). After `babc773` (a test of `product-scripts`
-  only), phase 1 runs again on the commit of this block: its result and the review's are in the merge's summary.
+  pass (suites 449 s), the validations PASS (66 translations pending). On `4f7ea49` (after `babc773`, a test of
+  `product-scripts` only) phase 1 passed again, `product-gate` run again and `caw-work` read from the record. After
+  `5f3c601` (both areas), phase 1 runs again on the commit of this block: its result is in the merge's summary.
 
 ### Warnings
 
-- Of step1: none. Of the merge's qa: W-1, W-2, W-4 fixed in `babc773`; W-3 kept (a choice the request allows). Of
-  the review and its warnings board: in the merge's summary.
+- Of step1: none. Of the merge's qa: W-1, W-2, W-4 fixed in `babc773`; W-3 to the warnings board. The merge's
+  warnings board: W-1 (the texts of the views under `--language`) fix, partial (statuses in English), in `5f3c601`.
+  The review's two other warnings, fixed without the board: `--language` in `5f3c601`, the Deviations above.
 
 ### Left
 
