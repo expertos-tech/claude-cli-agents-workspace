@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Telemetry relay · Claude CLI Agents Workspace</title>
+  <link rel="icon" type="image/png" href="/static/icon.png">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="/static/icon.png" alt="" width="40" height="40">
+    <div>
+      <p class="brand">Claude CLI Agents Workspace</p>
+      <h1>Telemetry relay</h1>
+    </div>
+  </header>
+
+  <main>
+    <section aria-labelledby="service-title">
+      <h2 id="service-title">Service</h2>
+      <dl class="service">
+        <dt>State</dt>
+        <dd><span id="service-state" class="badge">checking…</span></dd>
+        <dt>Starts at login</dt>
+        <dd><span id="service-autostart" class="badge">checking…</span></dd>
+        <dt>Updated</dt>
+        <dd id="updated">never</dd>
+      </dl>
+    </section>
+
+    <section aria-labelledby="destinations-title">
+      <h2 id="destinations-title">Destinations</h2>
+      <p class="hint">Sent: items the destination accepted. Failed: refused attempts. Both count since the service
+        started. Refusing: from a refusal until the next item it accepts.</p>
+      <div class="table">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Destination</th>
+              <th scope="col">Health</th>
+              <th scope="col" class="number">Queue</th>
+              <th scope="col" class="number">Dead letter</th>
+              <th scope="col" class="number">Sent</th>
+              <th scope="col" class="number">Failed</th>
+              <th scope="col">Last error</th>
+            </tr>
+          </thead>
+          <tbody id="destinations"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="settings-title">
+      <h2 id="settings-title">Settings</h2>
+      <p id="result" class="result" role="status" aria-live="polite"></p>
+      <h3>Destinations</h3>
+      <div id="destination-actions" class="actions-list"></div>
+      <h3>Service</h3>
+      <div class="actions">
+        <button type="button" id="toggle-autostart" disabled>Start at login</button>
+        <button type="button" id="stop-service" class="danger" disabled>Stop the service</button>
+      </div>
+      <p class="hint">Stopped, it starts again at the next login when the start at login is on, or now with
+        <code>systemctl --user start telemetry-relay</code>.</p>
+    </section>
+  </main>
+
+  <dialog id="confirm" aria-labelledby="confirm-title">
+    <h2 id="confirm-title">Confirm</h2>
+    <p id="confirm-text"></p>
+    <div class="actions">
+      <button type="button" id="confirm-cancel" autofocus>Cancel</button>
+      <button type="button" id="confirm-button" class="danger">Confirm</button>
+    </div>
+  </dialog>
+</body>
+</html>

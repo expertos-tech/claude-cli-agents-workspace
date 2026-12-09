@@ -31,6 +31,37 @@ folder_problem() {
   case "$1" in *$'\t'* | *$'\n'* | *$'\r'*) echo "a folder name with a tab or a line break is not supported" ;; esac
 }
 
+# Prints the message of folder $1 that is not empty: a framed block naming the folder, the entries found in it (at most
+# 10, a folder with a trailing /, then how many more) and what to do; $2 is what was not done ("nothing was
+# installed"). In bold red when stdout is a terminal, so it stands out of the lines around it.
+not_empty_message() {
+  local dir="$1" done_line="$2" on="" off="" name found="" count=0 line
+  if [ -t 1 ]; then on=$'\033[1;31m'; off=$'\033[0m'; fi
+  while IFS= read -r name; do
+    count=$((count + 1))
+    [ "$count" -le 10 ] || continue
+    if [ -d "$dir/$name" ] && [ ! -L "$dir/$name" ]; then name="$name/"; fi
+    found="${found:+$found  }$name"
+  done < <(LC_ALL=C ls -A "$dir" 2>/dev/null)
+  [ "$count" -le 10 ] || found="$found  (and $((count - 10)) more)"
+  line='━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━'
+  printf '%s━━━ THE FOLDER IS NOT EMPTY ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━%s\n' "$on" "$off"
+  printf 'Folder:      %s\n' "$dir"
+  printf 'Found:       %s\n' "$found"
+  printf 'Why:         a new workspace goes only into a new or an empty folder; %s.\n' "$done_line"
+  printf 'What to do:  empty this folder (move what is in it somewhere else), or choose another folder.\n'
+  printf '             Work of an older workspace there: install into another folder, then bring it with\n'
+  printf '             /import-workspace <this folder> in a session of the new one.\n'
+  printf '             Folders that came back after a Docker restart: containers of an older installation\n'
+  printf '             mount them; stop those containers, then empty the folder.\n'
+  printf '%s%s%s\n' "$on" "$line" "$off"
+}
+
+# Succeeds when $1 is a folder (not a link to one) with something in it: the case of not_empty_message.
+not_empty_folder() {
+  [ -d "$1" ] && [ ! -L "$1" ] && [ -n "$(ls -A "$1" 2>/dev/null)" ]
+}
+
 # Asks on the terminal (/dev/tty) for a new or empty folder until the answer is one; sets WORKSPACE_DIR. $1 = 1 when
 # an installation exists: an empty answer then only updates it (WORKSPACE_DIR stays empty). Fails when the terminal
 # closes (Ctrl-D).
@@ -50,7 +81,11 @@ ask_folder() {
       WORKSPACE_DIR="$path"
       return 0
     fi
-    echo "$problem: give a new or an empty folder." >/dev/tty
+    if not_empty_folder "$path"; then
+      not_empty_message "$path" "give another path below" >/dev/tty
+    else
+      echo "$problem: give a new or an empty folder." >/dev/tty
+    fi
   done
 }
 
@@ -61,7 +96,7 @@ ask_workspace() {
   local installed="$1" here answer last=2
   here="$(pwd -P)"
   if [ -n "$(folder_problem "$here")" ]; then
-    echo "This folder is not empty ($here): the workspace goes into a new or an empty folder." >/dev/tty
+    not_empty_message "$here" "give another path below" >/dev/tty
     ask_folder "$installed"
     return
   fi
@@ -295,7 +330,8 @@ Installs or updates Claude CLI Agents Workspace for the current user, then creat
      and the preferred language of communication with Claude) and adds it to the registry of workspaces. The
      folder: the argument, else AIWP_WORKSPACE, else a question on the terminal (/dev/tty, which works under
      curl | bash): in an empty current folder, 1) install here or 2) give another path; in a folder with content,
-     only the path. The folder must be new or empty; a bad answer is asked again.
+     only the path. The folder must be new or empty; a bad answer is asked again. A folder with content shows a
+     highlighted message: the folder, what is in it and what to do.
      When the data folder is installed already, the question also offers to only update it (3, or an empty path).
      With no terminal and no folder given, only the data folder is installed, and it says how to create one.
 Running it again updates the data folder; it never updates a workspace (aiwp update does, in a terminal). Native
@@ -369,7 +405,10 @@ HELP
   if [ -n "$folder" ] || [ -n "${AIWP_WORKSPACE:-}" ]; then
     WORKSPACE_DIR="$(abs_path "${folder:-$AIWP_WORKSPACE}")"
     problem="$(folder_problem "$WORKSPACE_DIR")"
-    if [ -n "$problem" ]; then
+    if [ -n "$problem" ] && not_empty_folder "$WORKSPACE_DIR"; then
+      not_empty_message "$WORKSPACE_DIR" "nothing was installed" >&2
+      return 1
+    elif [ -n "$problem" ]; then
       echo "error: $problem: the workspace goes into a new or an empty folder; nothing was installed" >&2
       return 1
     fi

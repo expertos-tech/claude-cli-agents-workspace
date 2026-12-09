@@ -19,10 +19,10 @@ in English, Portuguese and Spanish, case and accents ignored. The options: the f
 label holds "(Recommended)" (any case), and the Recommendation starts with that label without "(Recommended)" (case
 and accents ignored).
 
-Not checked: the checkbox selections of /run-tools and of the rounds of /import-workspace (multiSelect, with the
-header `Tools` or `Round` their skills give), the link question of /import-workspace (header `Link`, a single choice
-of bring, keep or remove) and a selection that shows an ASSISTED box in its options' preview (rules/assisted.md):
-their form is defined by their own procedure. Any other multiSelect question is checked.
+Not checked: the checkbox selections of /run-tools, /my-docker and the rounds of /import-workspace (multiSelect, with
+the header `Tools`, `Stacks` or `Round` their skills give), the link question of /import-workspace (header `Link`, a
+single choice of bring, keep or remove) and a selection that shows an ASSISTED box in its options' preview
+(rules/assisted.md): their form is defined by their own procedure. Any other multiSelect question is checked.
 
 Once per session across scopes: installed both in the user settings and in a workspace (or this repository's root),
 each moment acts once. The copy that speaks first claims the event in a marker under the system temp folder
@@ -58,8 +58,9 @@ RESULT = r'(?:result|resultado)'
 QUESTION_MARKS = ('?', '？', '؟')  # ASCII, full-width, Arabic
 MARKERS = r'[\s#*_`<>/b]*'  # markdown or <b> around a title
 ASSISTED_BOX = '╭─ ASSISTED'  # the first line of a box of rules/assisted.md
-# The headers of the checkbox selections a product procedure defines: /run-tools and the rounds of /import-workspace.
-SELECTION_HEADERS = ('Tools', 'Round')
+# The headers of the checkbox selections a product procedure defines: /run-tools, /my-docker and the rounds of
+# /import-workspace.
+SELECTION_HEADERS = ('Tools', 'Stacks', 'Round')
 # The headers of the single-choice questions a product procedure defines: the L-n question of /import-workspace.
 CHOICE_HEADERS = ('Link',)
 RECOMMENDED = re.compile(r'\s*\(recommended\)\s*', re.IGNORECASE)
@@ -100,8 +101,8 @@ RULES = """Rules:
 - The example is about the real case (data, file, command, value), never about the question itself.
 - The recommended option comes first, its label "<Name> (Recommended)", and the Recommendation starts with that name.
 - Write the question and the options in the person's preferred language.
-- Not checked: the checkbox selections of /run-tools and /import-workspace, the link question of /import-workspace
-  (header Link) and the ASSISTED boxes."""
+- Not checked: the checkbox selections of /run-tools, /my-docker and /import-workspace, the link question of
+  /import-workspace (header Link) and the ASSISTED boxes."""
 
 REMINDER = (
     "Reminder: AskUserQuestion needs the decision format in its question field, in the person's preferred language. "
@@ -184,9 +185,9 @@ def option_problems(question, options):
 
 
 def exempt(question):
-    """True for a question whose form a product procedure defines: the multiSelect selection of /run-tools or of a
-    round of /import-workspace (header Tools or Round), the link question of /import-workspace (header Link), or an
-    ASSISTED box."""
+    """True for a question whose form a product procedure defines: the multiSelect selection of /run-tools, of
+    /my-docker or of a round of /import-workspace (header Tools, Stacks or Round), the link question of
+    /import-workspace (header Link), or an ASSISTED box."""
     if question.get('multiSelect') is True and question.get('header') in SELECTION_HEADERS:
         return True
     if question.get('header') in CHOICE_HEADERS:

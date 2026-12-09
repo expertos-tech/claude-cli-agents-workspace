@@ -3,7 +3,7 @@ script, which moves each file to the folder of its status in the same operation,
 invariants.
 
 Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... [--self-repo <name>]
-           [--run-command </command>] [--works-source <label>] <command> [args]
+           [--run-command </command>] [--plan-command </command>] [--works-source <label>] <command> [args]
        python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
        python3 -I -B scripts/index.py --help
 
@@ -15,10 +15,12 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
                      tracks files of the data root), whatever its folder is named, before any folder of the
                      workspace; a data root outside git, or untracked there, falls back to the workspace. The
                      maintenance passes claude-cli-agents-workspace (tests/caw-work.sh, tests/lib/flow.sh). Given once.
---run-command </cmd> the command that runs a request, in the run line of status (default /request; the maintenance
-                     passes /caw-request). Given once.
---works-source <l>   the source of the open works, named in brackets by status (default aiwp-cmds.sh status; the
-                     maintenance passes caw-work.sh status). Given once.
+--run-command </cmd> the command that runs a request, in Next to run of status and its run (default /request; the
+                     maintenance passes /caw-request). Given once.
+--plan-command </cmd> the command that turns a plan into a request, in Next to run of status (default /new-request;
+                     the maintenance passes /caw-new-request). Given once.
+--works-source <l>   the source of the open works, in the source fields of status --json (default aiwp-cmds.sh
+                     status; the maintenance passes caw-work.sh status). Given once.
 
 Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
 by the first write that needs it (a missing index is an empty collection):
@@ -117,31 +119,50 @@ Commands:
         move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository, here and in
         show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits
         after it): never stored in the index.
-  status [--doing | --open | --done | --archive <days>] [--json] [--works <json>]
-        Read only: one view of /new-request --status, whole, in fixed-width lines with labels in English, each datum
-        with its source in brackets, sorted stably, so the same index and the same open works print the same bytes
-        (the clock only by --archive). Every view ends with one "Other statuses [index list --json]: ..." line, the
-        count of every active status of requests and plans the view does not show (the archive left out).
-          (no view)   the requests in to-do by group (focus; none: -) in the order of next, the first of each group
-                      marked next; then the ones next leaves out, by group and name, each with every reason of
-                      eligible; last, "➜ Run: <run command> <name>" of the first of next (none eligible: "➜ Run:
-                      none ...").
-          --doing     the requests in doing, by name: "<name> in progress: <work>" ("no open work" when no work of
-                      --works records it; never a run command), summary, branch, the clones of its works, the
-                      current step and the effort done (as progress).
-          --open      to-do and doing by group, then status, then name; a request in doing as in --doing.
-          --done      dev, qa and main, one block each, by name, with one "repo: <repo> <sha> tag <tag>|no tag yet"
-                      line per entry of repos (as show; none: "no sha recorded") and, in dev or qa, the "missing:"
-                      line of show.
-          --archive <days>  only the archive: what was archived or dropped in the last <days> days (since), the
-                      newest first, with reason and by of a drop. The days are required, a whole number.
+  status [--doing | --open | --done | --archive <days>] [--json] [--works <json>] [--language <setting>]
+        Read only: one view of /new-request --status, whole, as Markdown (blocks separated by a blank line, the
+        tables meant to be shown outside a code block so they render), sorted stably, so the same index, the same
+        git refs and the same open works print the same bytes (the clock only by --archive). Every view starts with
+        one line: "Index: <branch> <short sha> · remote <its upstream, else origin/<branch>> <short sha>" as git holds
+        them, with no fetch ("remote none" with neither; outside git "Index: not in a git repository"), then the
+        legend of the traffic light: 🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality. Every view ends
+        with one "Other statuses: ..." line, the count of every active status of requests and plans the view does
+        not show (the archive left out). The labels, titles and texts are in the language of --language (the Claude
+        Code setting language the wrapper reads: portuguese, português, pt-...: Portuguese; spanish, español, es-...:
+        Spanish; anything else, or none: English): the reasons of eligible, the work and step of a request in doing,
+        the Detail cells and the line of a data root with no index too; the statuses, "in progress:", summaries,
+        names, paths, shas and tags stay as the index and git give them.
+          (no view), --open  the pending panel: per group (focus; none: -), the bold title and Markdown table
+                      "Requests (group <g>)", then "Blocked and pending without a request (group <g>)", each with the
+                      columns "| | Order | Criticality | Path | Summary |", an empty table left out. The first cell is
+                      the traffic light (🔵 for doing, else by criticality); Order counts each table from 1;
+                      Criticality is the index's, — with none. Requests: the ones in doing by name, their Path
+                      "<name> in progress: <work>, <current step>" ("step <id>" for an id that is not stepN; ", every
+                      step done"; no steps: nothing after the work; never a run command), then the eligible ones
+                      in the order of next. The other table: the requests next leaves out, by name, their Summary
+                      ending " — <every reason of eligible>"; then the plans in planning by criticality (high
+                      first, none last) and name, their Summary ending " — no request". Then "Next to run": the
+                      ones in doing named first, the first of next ("<run command> <name>", in a new session; none
+                      eligible: said) and the plan in planning of the highest criticality ("<plan command> <plan>";
+                      none: said). Nothing at all: one line.
+          --doing     one table of the requests in doing, by name, with the columns "| | Name | Path | Summary |
+                      Detail |"; Detail: "<work>; branch <branch>|-; clones <clones>|none; <current step>, <done> of
+                      <total> effort units, <percent>%" ("every step done"; no steps: "no steps in the index"; the
+                      work "no open work" when no work of --works records it).
+          --done      one table each of dev, qa and main (an empty one left out), by name, the same columns; Detail:
+                      "repo <repo> <sha> tag <tag>|no tag yet" per entry of repos (as show; none: "no sha
+                      recorded") and, in dev or qa, the "missing:" of show, joined by "; ".
+          --archive <days>  only the archive: a line with the window, then one table of archived and one of
+                      dropped, what was archived or dropped in the last <days> days (since), the newest first; Detail:
+                      "since <date>", and "reason <reason>" and "by <name>" of a drop. The days are required, a whole
+                      number.
         --works: the open works, a JSON list of {"work": <work>, "request": <its request, a name or its path>,
         "clones": [<clone>...]}, filled by the wrapper from its own status; with none, a request in doing reads
         "in progress: unknown (no --works given)". --json: one document {"version": 1, "view", "days", "noIndex",
         "items": [{"section", "group", "order", "kind", "name", "status", "summary", "reason", "source", ...the
-        fields of the view}], "counts": {<kind>: {<status>: <n>}}, "run"}. Refused, one line on stderr and nothing on
-        stdout, exit 2: two views at once, --archive with no days or days that are not a whole number, an unknown
-        option.
+        fields of the view}], "counts": {<kind>: {<status>: <n>}}, "run"}, whatever --language says. Refused, one
+        line on stderr and nothing on stdout, exit 2: two views at once, --archive with no days or days that are not
+        a whole number, an unknown option.
   check
         The invariants, one "FAIL <id>: <detail>" line per failure, else OK:
           entry-file     every entry has its file
@@ -325,8 +346,8 @@ HELD = ('missing', 'not found')
 VERSION_TAG_RE = re.compile(r'[A-Za-z]*(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-rc\.[0-9]+)?')
 # The version of the document of status --json, the contract the skills and the tests read.
 STATUS_VERSION = 1
-# The names a root uses in the status views (--run-command, --works-source): the product's by default.
-RUN_COMMAND, WORKS_SOURCE = '/request', 'aiwp-cmds.sh status'
+# The names a root uses in the status views (--run-command, --plan-command, --works-source): the product's by default.
+RUN_COMMAND, PLAN_COMMAND, WORKS_SOURCE = '/request', '/new-request', 'aiwp-cmds.sh status'
 RUN_COMMAND_RE = re.compile(r'/[a-z0-9][a-z0-9-]*')
 WORKS_SOURCE_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._/-]{0,79}')
 
@@ -345,10 +366,11 @@ class Context:
     def __init__(self, root, aliases, now, schema, self_repo=None, names=None):
         """Keeps the absolute data root, its folder name and parent, the aliases, now and today, the schema, the
         name repos records for the repository holding the data root (--self-repo), and the names of the status views
-        (names: {'run': --run-command, 'works': --works-source})."""
+        (names: {'run': --run-command, 'plan': --plan-command, 'works': --works-source})."""
         self.root = os.path.abspath(root)
         self.self_repo = self_repo
         self.run_command = (names or {}).get('run') or RUN_COMMAND
+        self.plan_command = (names or {}).get('plan') or PLAN_COMMAND
         self.works_source = (names or {}).get('works') or WORKS_SOURCE
         self.works = None
         self.top = os.path.basename(self.root)
@@ -1530,21 +1552,6 @@ def cmd_reached(ctx, opts, args):
 # The status views (/new-request --status): each view whole, from the queries above, in this one process
 
 
-def table(rows, indent='  '):
-    """Fixed-width lines of rows of cells: every column but the last padded to its widest cell, no trailing space."""
-    if not rows:
-        return []
-    count = max(len(row) for row in rows)
-    rows = [list(row) + [''] * (count - len(row)) for row in rows]
-    widths = [max(len(row[col]) for row in rows) for col in range(count)]
-    return [
-        (
-            indent + '  '.join(cell if col == count - 1 else cell.ljust(widths[col]) for col, cell in enumerate(row))
-        ).rstrip()
-        for row in rows
-    ]
-
-
 def parse_works(text):
     """{request name: [{work, clones}, ...]} of --works, a JSON list of {"work": <work>, "request": <its request, a
     name or a path of doing/>, "clones": [<clone>...]}; None with no --works. Anything else is a usage error."""
@@ -1619,21 +1626,6 @@ def view_next(ctx, state, requests):
     return items, run
 
 
-def text_next(ctx, items):
-    """The lines of --status."""
-    out = ['To-do, by group, in the order of next  [index next --all]']
-    rows = [
-        [i['group'], str(i['order']), 'next' if i['next'] else '', i['name'], i['priority'] or '-',
-         '-' if i['round'] is None else str(i['round']), i['summary']]
-        for i in items if i['section'] == 'next'
-    ]  # fmt: skip
-    out += table([['GROUP', '#', 'NEXT', 'NAME', 'PRIORITY', 'ROUND', 'SUMMARY'], *rows]) if rows else ['  none']
-    out.append('Left out by next, each with why  [index list --status to-do; index eligible]')
-    rows = [[i['group'], i['name'], '; '.join(i['reason'])] for i in items if i['section'] == 'left out']
-    out += table([['GROUP', 'NAME', 'WHY'], *rows]) if rows else ['  none']
-    return out
-
-
 def view_doing(ctx, requests):
     """--doing: the requests in doing, by name, with their work and clones, branch, current step and percent."""
     items = []
@@ -1656,28 +1648,6 @@ def view_doing(ctx, requests):
     return items
 
 
-def text_doing(ctx, items):
-    """The lines of --doing."""
-    out = ['In progress  [index list --status doing]']
-    for i in items:
-        if i['totalUnits']:
-            step = f'{i["step"] or "none (every step done)"}, {i["doneUnits"]} of {i["totalUnits"]} effort units, '
-            step += f'{i["percent"]}%'
-        else:
-            step = 'no steps in the index'
-        out.append(f'  {i["name"]} in progress: {i["work"]}  [{ctx.works_source}]')
-        out += table(
-            [
-                ['summary', '[index list]', i['summary']],
-                ['branch', '[index list]', i['branch'] or '-'],
-                ['clones', f'[{ctx.works_source}]', ', '.join(i['clones']) or 'none'],
-                ['step', '[index progress]', step],
-            ],
-            indent='    ',
-        )
-    return out if items else out + ['  none']
-
-
 def view_open(ctx, requests):
     """--open: the requests in to-do and doing, by group, then status, then name."""
     rank = {status: pos for pos, status in enumerate(STATUSES['request'])}
@@ -1690,16 +1660,6 @@ def view_open(ctx, requests):
         row['work'] = work_text(ctx, item.get('name')) if doing else None
         items.append(row)
     return items
-
-
-def text_open(ctx, items):
-    """The lines of --open."""
-    out = [f'Open, by group  [index list --status to-do,doing; {ctx.works_source}]']
-    rows = [
-        [i['group'], i['status'], f'{i["name"]} in progress: {i["work"]}' if i['work'] else i['name'], i['summary']]
-        for i in items
-    ]
-    return out + (table([['GROUP', 'STATUS', 'NAME', 'SUMMARY'], *rows]) if rows else ['  none'])
 
 
 def view_done(ctx, requests):
@@ -1722,27 +1682,6 @@ def view_done(ctx, requests):
     return items
 
 
-def text_done(_ctx, items):
-    """The lines of --done."""
-    out = []
-    for status in ('dev', 'qa', 'main'):
-        block = [i for i in items if i['section'] == status]
-        out.append(f'{status}  [index list --status {status}; git]')
-        if not block:
-            out.append('  none')
-        width = max((len(i['name']) for i in block), default=0)
-        for i in block:
-            out.append(f'  {i["name"].ljust(width)}  {i["summary"]}'.rstrip())
-            for repo in i['repos']:
-                tag = f'tag {repo["tag"]}' if repo['tag'] else 'no tag yet'
-                out.append(f'    repo: {repo["name"]} {str(repo["sha"])[:12]} {tag}')
-            if not i['repos']:
-                out.append('    no sha recorded')
-            if i['missing']:
-                out.append(f'    missing: {i["missing"]}')
-    return out
-
-
 def view_archive(ctx, state, days):
     """--archive <days>: what was archived or dropped in the last <days> days (its since), the newest first."""
     archive = [i for i in items_of(state['archive']) if i.get('status') in ARCHIVE_STATUSES]
@@ -1761,25 +1700,6 @@ def view_archive(ctx, state, days):
     return items
 
 
-def text_archive(ctx, items, days):
-    """The lines of --archive <days>."""
-    first = (datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days)).isoformat()
-    out = [f'Archived or dropped in the last {days} days (since {first} or later)  [index list --archive]']
-    if not items:
-        return out + ['  none']
-    rows = [['SINCE', 'STATUS', 'NAME', 'SUMMARY']]
-    rows += [[str(i['since']), i['status'], f'{i["kind"]}:{i["name"]}', i['summary']] for i in items]
-    lines = table(rows)
-    out.append(lines[0])
-    for i, row_line in zip(items, lines[1:]):
-        out.append(row_line)
-        if i['dropReason'] is not None:
-            out.append(f'    reason: {i["dropReason"]}')
-        if i['by'] is not None:
-            out.append(f'    by: {i["by"]}')
-    return out
-
-
 def other_counts(state, shown):
     """{kind: {status: count}} of the active statuses a view does not show, every one with its count (0 too)."""
     active = [(i.get('kind'), i.get('status')) for _c, i in entries(state, tuple(ACTIVE.values()))]
@@ -1791,15 +1711,362 @@ def other_counts(state, shown):
     return counts
 
 
-def counts_line(counts):
+# The labels and titles of the status views, by language (status --language). Summaries, names, paths and the
+# reasons of eligible stay as the index and the queries give them.
+LABELS = {
+    'en': {
+        'index': 'Index',
+        'remote': 'remote',
+        'no git': 'not in a git repository',
+        'none': 'none',
+        'detached': 'detached',
+        'legend': '🔵 in progress · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality',
+        'requests': 'Requests',
+        'blocked': 'Blocked and pending without a request',
+        'group': 'group',
+        'columns': ('', 'Order', 'Criticality', 'Path', 'Summary'),
+        'by status': ('', 'Name', 'Path', 'Summary', 'Detail'),
+        'no request': 'no request',
+        'next': 'Next to run',
+        'in progress': 'In progress',
+        'request': 'Request',
+        'plan': 'Plan',
+        'new session': 'in a new session',
+        'no eligible': 'none eligible',
+        'no plan': 'none in planning',
+        'nothing': 'Nothing to show.',
+        'other': 'Other statuses',
+        'kinds': {'request': 'requests', 'plan': 'plans'},
+        'titles': {'doing': 'In progress', 'archived': 'Archived', 'dropped': 'Dropped'},
+        'window': 'The last {days} days (since {first} or later)',
+        'texts': {
+            'no open work': 'no open work',
+            'unknown works': 'unknown (no --works given)',
+            'every step done': 'every step done',
+            'no steps': 'no steps in the index',
+            'units': '{done} of {total} effort units, {percent}%',
+            'no tag': 'no tag yet',
+            'no sha': 'no sha recorded',
+            'stays': 'missing: {repos}: it stays in {status} until every one is in {branch}',
+            'not in branch': 'not in {branch} yet',
+            'not found': 'no such repository or commit here',
+            'since': 'since {date}',
+            'reason': 'reason {text}',
+            'by': 'by {name}',
+            'ready': 'ready is not true',
+            'required missing': 'required {name} not found',
+            'required status': 'required {name} is {status}',
+            'not with': 'notWith {name}, which is doing',
+            'not to-do': 'status is {status}, not to-do',
+            'no index': 'no index at {top}/: none of requests/, plans/ or archive/ has its index.json yet (not '
+            'migrated, or nothing added: the first add writes one)',
+        },
+    },
+    'pt': {
+        'index': 'Índice',
+        'remote': 'remoto',
+        'no git': 'fora de um repositório git',
+        'none': 'nenhum',
+        'detached': 'detached',
+        'legend': '🔵 em andamento · 🔴 alta · 🟡 média · 🟢 baixa · ⚪ sem criticidade',
+        'requests': 'Requests',
+        'blocked': 'Bloqueados e pendentes sem request',
+        'group': 'grupo',
+        'columns': ('', 'Ordem', 'Criticidade', 'Caminho', 'Resumo'),
+        'by status': ('', 'Nome', 'Caminho', 'Resumo', 'Detalhe'),
+        'no request': 'sem request',
+        'next': 'Próximo a rodar',
+        'in progress': 'Em andamento',
+        'request': 'Request',
+        'plan': 'Plano',
+        'new session': 'numa sessão nova',
+        'no eligible': 'nenhuma elegível',
+        'no plan': 'nenhum em planning',
+        'nothing': 'Nada a mostrar.',
+        'other': 'Outros status',
+        'kinds': {'request': 'requests', 'plan': 'planos'},
+        'titles': {'doing': 'Em andamento', 'archived': 'Arquivados', 'dropped': 'Descartados'},
+        'window': 'Os últimos {days} dias (desde {first})',
+        'texts': {
+            'no open work': 'nenhum trabalho aberto',
+            'unknown works': 'desconhecido (sem --works)',
+            'every step done': 'todos os steps concluídos',
+            'no steps': 'sem steps no índice',
+            'units': '{done} de {total} unidades de esforço, {percent}%',
+            'no tag': 'sem tag ainda',
+            'no sha': 'nenhum sha registrado',
+            'stays': 'falta: {repos}: fica em {status} até todos estarem em {branch}',
+            'not in branch': 'ainda não está em {branch}',
+            'not found': 'repositório ou commit inexistente aqui',
+            'since': 'desde {date}',
+            'reason': 'motivo {text}',
+            'by': 'por {name}',
+            'ready': 'ready não é true',
+            'required missing': 'required {name} não encontrado',
+            'required status': 'required {name} está em {status}',
+            'not with': 'notWith {name}, que está em doing',
+            'not to-do': 'status é {status}, não to-do',
+            'no index': 'sem índice em {top}/: nenhum de requests/, plans/ ou archive/ tem seu index.json ainda (não '
+            'migrado, ou nada adicionado: o primeiro add cria um)',
+        },
+    },
+    'es': {
+        'index': 'Índice',
+        'remote': 'remoto',
+        'no git': 'fuera de un repositorio git',
+        'none': 'ninguno',
+        'detached': 'detached',
+        'legend': '🔵 en curso · 🔴 alta · 🟡 media · 🟢 baja · ⚪ sin criticidad',
+        'requests': 'Requests',
+        'blocked': 'Bloqueados y pendientes sin request',
+        'group': 'grupo',
+        'columns': ('', 'Orden', 'Criticidad', 'Ruta', 'Resumen'),
+        'by status': ('', 'Nombre', 'Ruta', 'Resumen', 'Detalle'),
+        'no request': 'sin request',
+        'next': 'Siguiente a ejecutar',
+        'in progress': 'En curso',
+        'request': 'Request',
+        'plan': 'Plan',
+        'new session': 'en una sesión nueva',
+        'no eligible': 'ninguna elegible',
+        'no plan': 'ninguno en planning',
+        'nothing': 'Nada que mostrar.',
+        'other': 'Otros status',
+        'kinds': {'request': 'requests', 'plan': 'planes'},
+        'titles': {'doing': 'En curso', 'archived': 'Archivados', 'dropped': 'Descartados'},
+        'window': 'Los últimos {days} días (desde {first})',
+        'texts': {
+            'no open work': 'ningún trabajo abierto',
+            'unknown works': 'desconocido (sin --works)',
+            'every step done': 'todos los steps terminados',
+            'no steps': 'sin steps en el índice',
+            'units': '{done} de {total} unidades de esfuerzo, {percent}%',
+            'no tag': 'sin tag todavía',
+            'no sha': 'ningún sha registrado',
+            'stays': 'falta: {repos}: sigue en {status} hasta que todos estén en {branch}',
+            'not in branch': 'todavía no está en {branch}',
+            'not found': 'repositorio o commit inexistente aquí',
+            'since': 'desde {date}',
+            'reason': 'motivo {text}',
+            'by': 'por {name}',
+            'ready': 'ready no es true',
+            'required missing': 'required {name} no encontrado',
+            'required status': 'required {name} está en {status}',
+            'not with': 'notWith {name}, que está en doing',
+            'not to-do': 'status es {status}, no to-do',
+            'no index': 'sin índice en {top}/: ninguno de requests/, plans/ o archive/ tiene su index.json todavía (no '
+            'migrado, o nada añadido: el primer add crea uno)',
+        },
+    },
+}
+# The English texts the queries give (the reasons of eligible, the missing of show, the works of --works), as a
+# pattern and the key of LABELS[lang]['texts'] that says them in a view.
+SAID = (
+    (re.compile(r'ready is not true'), 'ready'),
+    (re.compile(r'required (?P<name>\S+) not found'), 'required missing'),
+    (re.compile(r'required (?P<name>\S+) is (?P<status>\S+)'), 'required status'),
+    (re.compile(r'notWith (?P<name>\S+), which is doing'), 'not with'),
+    (re.compile(r'status is (?P<status>\S+), not to-do'), 'not to-do'),
+    (re.compile(r'not in (?P<branch>\S+) yet'), 'not in branch'),
+    (re.compile(r'no such repository or commit here'), 'not found'),
+    (re.compile(r'no open work'), 'no open work'),
+    (re.compile(r'unknown \(no --works given\)'), 'unknown works'),
+)
+# The traffic light of a row: a request in doing, else its criticality (none: no criticality).
+LIGHTS = {'doing': '🔵', 'high': '🔴', 'medium': '🟡', 'low': '🟢', None: '⚪'}
+
+
+def language_code(value):
+    """en, pt or es of the Claude Code setting language the wrapper passes (portuguese, português, pt-BR...:
+    pt; spanish, español, castellano, es...: es; anything else, or none: en)."""
+    value = str(value or '').strip().lower()
+    if 'portug' in value or re.match(r'pt([-_ ]|$)', value):
+        return 'pt'
+    if any(word in value for word in ('spanish', 'español', 'espanol', 'castellano')) or re.match(
+        r'es([-_ ]|$)', value
+    ):
+        return 'es'
+    return 'en'
+
+
+def say(lab, text):
+    """An English text of the queries (a reason of eligible, a state of a repository, the work of a request in doing)
+    in the language of the labels, when it is one of SAID whole; any other text as it is."""
+    for pattern, key in SAID:
+        found = pattern.fullmatch(text)
+        if found:
+            return lab['texts'][key].format(**found.groupdict())
+    return text
+
+
+def light(item):
+    """The traffic light of an item: 🔵 for a request in doing, else by its criticality."""
+    if item.get('status') == 'doing':
+        return LIGHTS['doing']
+    return LIGHTS.get(item.get('criticality'), LIGHTS[None])
+
+
+def md_cell(text):
+    """A text as one Markdown table cell: its line breaks as spaces, its pipes escaped."""
+    return re.sub(r'\s*\n\s*', ' ', str(text)).replace('|', '\\|')
+
+
+def md_row(cells):
+    """One Markdown table row; an empty cell is one space."""
+    return '|' + '|'.join(f' {md_cell(c)} ' if c != '' else ' ' for c in cells) + '|'
+
+
+def md_table(title, header, rows):
+    """A bold title and its Markdown table, a blank line between them; nothing for no rows."""
+    if not rows:
+        return []
+    lines = [md_row(header), '|' + '|'.join(' --- ' for _ in header) + '|'] + [md_row(r) for r in rows]
+    return [f'**{title}**', '\n'.join(lines)]
+
+
+def index_line(ctx, lab):
+    """The first line of every view: the branch of the index and its short sha, the short sha of its remote branch
+    as git holds it (no fetch), and the legend of the traffic light."""
+    if git(['rev-parse', '--show-toplevel'], ctx.root) is None:
+        return f'{lab["index"]}: {lab["no git"]} · {lab["legend"]}'
+    branch = (git(['symbolic-ref', '-q', '--short', 'HEAD'], ctx.root) or '').strip()
+    sha = (git(['rev-parse', '--short=7', 'HEAD'], ctx.root) or '').strip() or '-'
+    upstream = (git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], ctx.root) or '').strip()
+    if not upstream and branch and git(['rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}'], ctx.root):
+        upstream = f'origin/{branch}'
+    remote = lab['none']
+    if upstream:
+        remote = f'{upstream} {(git(["rev-parse", "--short=7", upstream], ctx.root) or "").strip() or "-"}'
+    return f'{lab["index"]}: {branch or lab["detached"]} {sha} · {lab["remote"]} {remote} · {lab["legend"]}'
+
+
+def step_label(step):
+    """A step id as the views name it: stepN as it is, any other id as "step <id>"."""
+    return step if re.fullmatch(r'step[0-9]+', step) else f'step {step}'
+
+
+def in_progress(ctx, item, lab):
+    """The Path cell of a request in doing: "<name> in progress: <work>, <current step>" (an id that is not stepN:
+    "step <id>"), never a command; in progress stays in English, as the statuses."""
+    text = f'{item.get("name")} in progress: {say(lab, work_text(ctx, item.get("name")))}'
+    progress = progress_of(ctx, item)
+    if progress['totalUnits']:
+        current = progress['current']
+        text += f', {step_label(current)}' if current else f', {lab["texts"]["every step done"]}'
+    return text
+
+
+def panel(ctx, state, requests, lab):
+    """The pending panel (status and --open): per group the tables Requests and Blocked and pending without a
+    request, then Next to run."""
+    named = [i for i in requests if isinstance(i.get('name'), str)]
+    todo = [i for i in named if i.get('status') == 'to-do']
+    doing = sorted((i for i in named if i.get('status') == 'doing'), key=lambda i: i['name'])
+    plans = [
+        i
+        for _c, i in entries(state, ('plans',))
+        if i.get('kind') == 'plan' and i.get('status') == 'planning' and isinstance(i.get('name'), str)
+    ]
+    plans.sort(key=lambda i: (PRIORITY_RANK.get(i.get('criticality'), len(PRIORITY_RANK)), i['name']))
+    blocks, run = [], None
+    for group in sorted({ctx.group(i) for i in todo + doing + plans}):
+        mine = [i for i in todo if ctx.group(i) == group]
+        eligible = order_group([i for i in mine if not eligibility(state, i)])
+        run = run or (eligible and eligible[0]['name'])
+        first = [(i, in_progress(ctx, i, lab), i.get('summary', '')) for i in doing if ctx.group(i) == group]
+        first += [(i, i.get('path') or '-', i.get('summary', '')) for i in eligible]
+        second = [
+            (i, i.get('path') or '-', ' — '.join(p for p in (str(i.get('summary', '')), '; '.join(why)) if p))
+            for i in sorted(mine, key=lambda i: i['name'])
+            for why in [[say(lab, reason) for reason in eligibility(state, i)]]
+            if why
+        ]
+        second += [
+            (i, i.get('path') or '-', ' — '.join(p for p in (str(i.get('summary', '')), lab['no request']) if p))
+            for i in plans
+            if ctx.group(i) == group
+        ]
+        for title, rows in ((lab['requests'], first), (lab['blocked'], second)):
+            cells = [[light(i), str(pos), i.get('criticality') or '—', path, summary]
+                     for pos, (i, path, summary) in enumerate(rows, 1)]  # fmt: skip
+            blocks += md_table(f'{title} ({lab["group"]} {group})', lab['columns'], cells)
+    if not blocks:
+        blocks.append(lab['nothing'])
+    bullets = []
+    if doing:
+        bullets.append(f'- {lab["in progress"]}: ' + '; '.join(f'`{in_progress(ctx, i, lab)}`' for i in doing))
+    bullets.append(
+        f'- {lab["request"]}: `{ctx.run_command} {run}`, {lab["new session"]}' if run
+        else f'- {lab["request"]}: {lab["no eligible"]}'
+    )  # fmt: skip
+    bullets.append(f'- {lab["plan"]}: `{ctx.plan_command} {plans[0]["name"]}`' if plans else
+                   f'- {lab["plan"]}: {lab["no plan"]}')  # fmt: skip
+    return blocks + [f'**{lab["next"]}**', '\n'.join(bullets)]
+
+
+def doing_detail(item, lab):
+    """The Detail cell of --doing: the work, the branch, the clones, the step and the percent."""
+    texts = lab['texts']
+    if item['totalUnits']:
+        step = step_label(item['step']) if item['step'] else texts['every step done']
+        units = texts['units'].format(done=item['doneUnits'], total=item['totalUnits'], percent=item['percent'])
+        step += f', {units}'
+    else:
+        step = texts['no steps']
+    clones = ', '.join(item['clones']) or lab['none']
+    return f'{say(lab, item["work"])}; branch {item["branch"] or "-"}; clones {clones}; {step}'
+
+
+def done_detail(item, lab):
+    """The Detail cell of --done: the tag of each repository of repos, and what a request in dev or qa waits for."""
+    texts = lab['texts']
+    parts = [f'repo {r["name"]} {str(r["sha"])[:12]} ' + (f'tag {r["tag"]}' if r['tag'] else texts['no tag'])
+             for r in item['repos']] or [texts['no sha']]  # fmt: skip
+    missing = item['missing'] and re.fullmatch(r'(.*): it stays in (\S+) until every one is in (\S+)', item['missing'])
+    if missing:
+        repos = re.sub(r'\(([^()]*)\)', lambda m: f'({say(lab, m.group(1))})', missing.group(1))
+        parts.append(texts['stays'].format(repos=repos, status=missing.group(2), branch=missing.group(3)))
+    elif item['missing']:
+        parts.append(f'missing: {item["missing"]}')
+    return '; '.join(parts)
+
+
+def archive_detail(item, lab):
+    """The Detail cell of --archive: since, and the reason and by of a drop."""
+    texts = lab['texts']
+    parts = [texts['since'].format(date=item['since'])]
+    if item['dropReason'] is not None:
+        parts.append(texts['reason'].format(text=item['dropReason']))
+    if item['by'] is not None:
+        parts.append(texts['by'].format(name=item['by']))
+    return '; '.join(parts)
+
+
+def by_status(items, statuses, lab):
+    """--doing, --done and --archive: one table per status, an empty one left out."""
+    blocks = []
+    for status in statuses:
+        rows = [i for i in items if i['status'] == status]
+        if status == 'doing':
+            detail = doing_detail
+        elif status in ARCHIVE_STATUSES:
+            detail = archive_detail
+        else:
+            detail = done_detail
+        cells = [[i['light'], i['name'], i['path'] or '-', i['summary'], detail(i, lab)] for i in rows]
+        blocks += md_table(lab['titles'].get(status, status), lab['by status'], cells)
+    return blocks or [lab['nothing']]
+
+
+def counts_line(counts, lab):
     """The last line of every view: the other statuses of requests and plans, counted."""
-    parts = [f'{kind}s ' + ', '.join(f'{s} {n}' for s, n in by.items()) for kind, by in counts.items()]
-    return f'Other statuses  [index list --json]: {"; ".join(parts)}'
+    parts = [f'{lab["kinds"][kind]} ' + ', '.join(f'{s} {n}' for s, n in by.items()) for kind, by in counts.items()]
+    return f'{lab["other"]}: {"; ".join(parts)}'
 
 
 def cmd_status(ctx, opts, _args):
-    """Prints a view of /new-request --status whole: --status (no view option), --doing, --open, --done or
-    --archive <days>; --json, the same items as one document."""
+    """Prints a view of /new-request --status whole, as Markdown: --status and --open the pending panel; --doing,
+    --done and --archive <days> one table per status; --json, the items of the view as one document."""
     views = [v for v in ('--doing', '--open', '--done', '--archive') if v in opts]
     if len(views) > 1:
         raise Usage(f'status: one view at a time, not {" and ".join(views)}: status [--doing | --open | --done | '
@@ -1817,30 +2084,39 @@ def cmd_status(ctx, opts, _args):
     run = None
     if view == 'status':
         items, run = view_next(ctx, state, requests)
-        shown, lines = ('to-do',), text_next(ctx, items)
+        shown = ('to-do',)
     elif view == 'doing':
-        items = view_doing(ctx, requests)
-        shown, lines = ('doing',), text_doing(ctx, items)
+        items, shown = view_doing(ctx, requests), ('doing',)
     elif view == 'open':
-        items = view_open(ctx, requests)
-        shown, lines = ('to-do', 'doing'), text_open(ctx, items)
+        items, shown = view_open(ctx, requests), ('to-do', 'doing')
     elif view == 'done':
-        items = view_done(ctx, requests)
-        shown, lines = ('dev', 'qa', 'main'), text_done(ctx, items)
+        items, shown = view_done(ctx, requests), ('dev', 'qa', 'main')
     else:
-        items = view_archive(ctx, state, days)
-        shown, lines = (), text_archive(ctx, items, days)
-    counts = other_counts(state, shown)
+        items, shown = view_archive(ctx, state, days), ()
     missing = no_index(ctx, state)
     if '--json' in opts:
         document = {'version': STATUS_VERSION, 'view': view, 'days': days, 'noIndex': missing, 'items': items,
-                    'counts': counts, 'run': run if view == 'status' else None}  # fmt: skip
+                    'counts': other_counts(state, shown), 'run': run if view == 'status' else None}  # fmt: skip
         print(json.dumps(document, indent=2, ensure_ascii=False))
         return EXIT_OK
-    lines = ([missing] if missing else []) + lines + [counts_line(counts)]
-    if view == 'status':
-        lines.append(f'➜ Run: {run}' if run else '➜ Run: none (no request in to-do is eligible)')
-    print('\n'.join(lines))
+    lab = LABELS[language_code(opts.get('--language'))]
+    blocks = [index_line(ctx, lab)] + ([lab['texts']['no index'].format(top=ctx.top)] if missing else [])
+    if view in ('status', 'open'):
+        blocks += panel(ctx, state, requests, lab)
+        shown = ('to-do', 'doing', 'planning')
+    else:
+        found = {i.get('kind') + ':' + str(i.get('name')): i for _c, i in entries(state)}
+        rows = [{**i, 'path': found.get(f'{i["kind"]}:{i["name"]}', {}).get('path'),
+                 'light': light(found.get(f'{i["kind"]}:{i["name"]}', i))} for i in items]  # fmt: skip
+        if view == 'archive':
+            first = datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days)
+            blocks.append(lab['window'].format(days=days, first=first.isoformat()))
+            statuses = ARCHIVE_STATUSES
+        else:
+            statuses = shown
+        blocks += by_status(rows, statuses, lab)
+    blocks.append(counts_line(other_counts(state, shown), lab))
+    print('\n\n'.join(blocks))
     return EXIT_OK
 
 
@@ -2789,7 +3065,15 @@ COMMANDS = {
     'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False}, 2, None),
     'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
     'status': (
-        {'--doing': False, '--open': False, '--done': False, '--archive': True, '--json': False, '--works': True},
+        {
+            '--doing': False,
+            '--open': False,
+            '--done': False,
+            '--archive': True,
+            '--json': False,
+            '--works': True,
+            '--language': True,
+        },
         0,
         0,
     ),
@@ -2798,6 +3082,7 @@ COMMANDS = {
 VALUE_OF = {
     ('status', '--archive'): 'the days, a whole number: the whole archive is never listed',
     ('status', '--works'): 'a JSON list of {"work", "request", "clones"}',
+    ('status', '--language'): 'the Claude Code setting language, as the wrapper reads it',
 }
 HANDLERS = {
     'list': cmd_list,
@@ -2867,7 +3152,7 @@ def parse_global(argv):
     """(root, aliases, self repo, names of the status views, rest) of the options before the command."""
     root, aliases, own, names = None, {}, None, {}
     pos = 0
-    options = ('--root', '--group-alias', '--self-repo', '--run-command', '--works-source')
+    options = ('--root', '--group-alias', '--self-repo', '--run-command', '--plan-command', '--works-source')
     while pos < len(argv) and argv[pos] in options:
         if pos + 1 >= len(argv):
             raise Usage(f'{argv[pos]} needs a value')
@@ -2886,12 +3171,16 @@ def parse_global(argv):
                 raise Usage(f'--self-repo needs the name repos records, got {value!r}')
             own = value
             continue
-        if option in ('--run-command', '--works-source'):
-            key, rule = ('run', RUN_COMMAND_RE) if option == '--run-command' else ('works', WORKS_SOURCE_RE)
+        if option in ('--run-command', '--plan-command', '--works-source'):
+            key, rule = {
+                '--run-command': ('run', RUN_COMMAND_RE),
+                '--plan-command': ('plan', RUN_COMMAND_RE),
+                '--works-source': ('works', WORKS_SOURCE_RE),
+            }[option]
             if key in names:
                 raise Usage(f'{option} given twice')
             if not rule.fullmatch(value):
-                raise Usage(f'{option}: {value!r} is not {"a /command" if key == "run" else "a short label"}')
+                raise Usage(f'{option}: {value!r} is not {"a short label" if key == "works" else "a /command"}')
             names[key] = value
             continue
         source, sep, target = value.partition('=')

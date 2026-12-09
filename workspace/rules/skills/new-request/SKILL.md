@@ -27,16 +27,17 @@ Run, once per call, from the workspace root, with the same view option the perso
 bash scripts/aiwp-cmds.sh index status [--doing | --open | --done | --archive <days>]
 ```
 
-Show its standard output as it came, in one `text` code block, with at most one line before it in the person's language; never rebuild, reorder, count, relabel, translate or complete it, and run no other index query for the view. The command builds each view below, every datum with its source in brackets, and ends it with the line counting the other statuses (requests and plans, the archive left out); `--status` ends with `➜ Run: /request <name>`, the first of `next`.
+Show its standard output as it came, as Markdown outside any code block, so its tables render, with nothing before it; never rebuild, reorder, count, relabel, translate or complete it, and run no other index query for the view. The labels, titles and texts come in the person's language: the wrapper passes the Claude Code setting `language` of the workspace's `.claude/settings.local.json` (Portuguese or Spanish; anything else English); the statuses, `in progress:`, summaries, names and paths stay as the index holds them.
+
+Every view starts with one line: the branch of the index and its short sha, the short sha of its remote branch as git holds it (no fetch), and the legend of the traffic light: 🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality. Every view ends with the line counting the other statuses (requests and plans, the archive left out).
 
 | Call | Shows |
 | --- | --- |
-| `--status` | The requests in `to-do`, by group (`focus`; none: `-`), in the order of `next`, the first of each group marked `next`; then the ones of the group `next` leaves out, each with why |
-| `--doing` | The requests in `doing`: `summary`, `branch`, the work and its clones, the current step and the percent |
-| `--open` | `to-do` and `doing`, by group |
-| `--done` | `dev`, `qa` and `main`, one block each (delivered, not archived yet), with the tag of each repository of its `repos` (`no tag yet`; no `repos`: `no sha recorded`), and the repositories a request in `dev` or `qa` still waits for (`missing:`) |
-| `--archive <days>` | Only the archive: what was archived or dropped in the last `<days>` days (its `since`), with `reason` and `by` of a drop |
+| `--status`, `--open` | The pending panel. Per group (`focus`; none: `-`), two Markdown tables under their bold titles, an empty one left out, both with the columns `\| \| Order \| Criticality \| Path \| Summary \|`: **Requests**, the ones in `doing` first, then the eligible ones in the order of `next`; **Blocked and pending without a request**, the requests `next` leaves out (their summary ending with why), then the plans in `planning` by criticality (their summary ending with `no request`). The first column is the traffic light (🔵 for `doing`, else by criticality); Order counts each table from 1; Criticality is the index's, `—` with none. Then **Next to run**: the ones in `doing` named, the first eligible request with `/request <name>` in a new session, and the plan in `planning` of the highest criticality with `/new-request <plan>` |
+| `--doing` | One table of the requests in `doing`, with the columns `\| \| Name \| Path \| Summary \| Detail \|`; Detail: the work, `branch`, the clones, the current step and the percent |
+| `--done` | One table each of `dev`, `qa` and `main` (delivered, not archived yet), the same columns; Detail: the tag of each repository of its `repos` (`no tag yet`; no `repos`: `no sha recorded`), and the repositories a request in `dev` or `qa` still waits for (`missing:`) |
+| `--archive <days>` | Only the archive: the window, then one table of archived and one of dropped items of the last `<days>` days (its `since`), the same columns; Detail: `since`, and `reason` and `by` of a drop |
 
-- A request in `doing` is never offered to run: the command shows it as `<name> in progress: <work>` (no work records it: `<name> in progress: no open work`), with no `/request` command.
+- A request in `doing` is never offered to run: the command shows it as `<name> in progress: <work>, <current step>` (no work records it: `<name> in progress: no open work`), with no `/request` command.
 - The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
 - Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.

@@ -149,7 +149,8 @@ fresh() {
   fx="$work/fx-$1"
   mkdir -p "$ws/scripts" "$ws/tools/acme-web" "$ws/tools/acme-store" "$ws/tools/acme-metrics" "$ws/custom/env" \
     "$ws/custom/config/acme-web" "$fx"
-  cp "$repo/scripts/run-tools.sh" "$repo/scripts/run-tools.py" "$repo/scripts/docker-network.py" "$ws/scripts/"
+  cp "$repo/scripts/run-tools.sh" "$repo/scripts/run-tools.py" "$repo/scripts/docker_stacks.py" "$repo/scripts/docker-network.py" \
+    "$ws/scripts/"
   : >"$fx/calls.log"
   export FAKE_FX="$fx" HOME="$work/home-$1" XDG_CONFIG_HOME="$work/home-$1/.config"
   unset FAKE_ENGINE FAKE_DPKG FAKE_UNAME FAKE_UP_RC FAKE_RUN_RC FAKE_STOP_RC STORE_KEY AIWP_NET_DOCKER AIWP_NET_HOST_JSON

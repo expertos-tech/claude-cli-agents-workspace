@@ -16,8 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
-- `index status`: one command builds each view of `/new-request --status`, text and JSON, deterministic; the skill shows
-  its output as it came ([product changelog](workspace/CHANGELOG.md)).
+- `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
+  that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
+  not empty at install ([product changelog](workspace/CHANGELOG.md)).
+- `index status`: one command builds each view of `/new-request --status`, Markdown and JSON, deterministic: the
+  pending panel per project with a traffic light per row and the next request and plan to run, one table per status
+  for the other views, labels in the person's language; the skill shows its output as it came, outside a code block
+  ([product changelog](workspace/CHANGELOG.md)).
 - Requests and plans of `custom/` on an index (`index.json` per collection, a folder per status, `scripts/index.py`, its
   own merge driver), with every move of the lifecycle made by the script: `/request --status`, `--drop`, `/archive`,
   `/new-request --status` ([product changelog](workspace/CHANGELOG.md)).
@@ -111,9 +116,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `aiwp update`; `scripts/run-record.py`, the execution record of a work branch, and
   `scripts/performance/request-time.py`, where the time of a request goes
   ([product changelog](workspace/CHANGELOG.md)).
+- `tools/telemetry-relay`: a local OTLP relay with no Docker that fans out the telemetry to several destinations,
+  each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
+  a menu launcher, and an opt-in list of local networks allowed to send to it (`RELAY_ALLOWED_NETWORKS`)
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
+- The request `my-docker-import` (`maintainers/requests/to-do/my-docker-import.md`): the step4 of `my-docker`, the
+  stacks of an older workspace in `/import-workspace`, taken out at its merge; `ready` false until the request of the
+  plan `migration-references` exists.
+- The requests `deliver-ready-software` and `product-first-maintenance-rule`
+  (`maintainers/requests/to-do/deliver-ready-software.md`, `maintainers/requests/to-do/product-first-maintenance-rule.md`)
+  and the draft plan `maintenance-scripts-folder` (`maintainers/plans/planning/maintenance-scripts-folder.md`): the
+  skills that plan and run a request open with the rule that a request delivers ready software, whose tests are never
+  part of running it; the maintenance's skills and review rule open with the rule of the product first and the
+  maintenance by reference, with a `target` field in the index and the duplicate scripts decided with the owner; and
+  a proposal to move the maintenance's scripts out of `tests/` into a `scripts/` folder.
 - The request `status-panel-layout` (`maintainers/requests/to-do/status-panel-layout.md`): a new layout for the
   status views of `index status`, a header line and, per group, two Markdown tables with a traffic light, then the
   next one to run, labels in the owner's language.
@@ -132,8 +151,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   telemetry receiver, the flow probe in the product, the version of an installation from `developer`, and tests in the
   smallest slice; then the daily-use fixes with the user experience on par with the maintenance, and the import
   improvements last.
-- `caw-work.sh index status` passes `/caw-request`, `[caw-work.sh status]` and the open works of this root to the
-  product's `index status`, and `/caw-new-request --status` maps to it.
+- `caw-work.sh index status` passes `/caw-request`, `/caw-new-request`, `caw-work.sh status`, the open works of this
+  root and the `language` of the root's `.claude/settings.local.json` to the product's `index status`, and
+  `/caw-new-request --status` maps to it.
 - The request `maintenance-speed-part-1-1` (`maintainers/requests/to-do/maintenance-speed-part-1-1.md`): the product
   gate's suites and the `test-caw-work.sh` scenarios in parallel, a proof the clone changed under said at once,
   `request-time.py` windows, and a throwaway sample project to time the validations on agent-written code.
@@ -418,6 +438,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
+  after `aiwp update`.
 - The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
   `maintainers/plans/promoted/product-urgent-fixes.md`): four test levels, the environment limit with its version, the
   subagent brief carrying the rules that apply, a footer of every skill built from the execution record, an

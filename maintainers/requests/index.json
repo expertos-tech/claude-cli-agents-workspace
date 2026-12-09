@@ -420,6 +420,39 @@
     },
     {
       "kind": "request",
+      "name": "deliver-ready-software",
+      "path": "maintainers/requests/to-do/deliver-ready-software.md",
+      "status": "to-do",
+      "summary": "the skills that plan and run a request state at their top that a request delivers ready software, its tests never part of running it, and each changed script says so in its header",
+      "keywords": [
+        "ready software",
+        "mandatory rule",
+        "development tests",
+        "delivery",
+        "request skill",
+        "draft-prompt",
+        "new-request",
+        "tests at execution",
+        "script header",
+        "no repeated suites"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T21:35:01Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "docker-network-guard",
       "path": "maintainers/requests/dev/docker-network-guard.md",
       "status": "dev",
@@ -1024,8 +1057,8 @@
     {
       "kind": "request",
       "name": "local-telemetry-collector",
-      "path": "maintainers/requests/doing/local-telemetry-collector.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/local-telemetry-collector.md",
+      "status": "dev",
       "summary": "New product tool telemetry-relay: a local service with no Docker that fans out OTLP telemetry to several destinations, with a queue and a dead letter per destination, a screen and a menu launcher",
       "keywords": [
         "telemetry",
@@ -1053,6 +1086,54 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T21:12:07Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:23:18Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:48:18Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T21:54:16Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T22:18:44Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:32:14Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:34:10Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1060,6 +1141,12 @@
       "ready": true,
       "type": "feat",
       "plan": "local-telemetry-collector",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0f2bd0381f01051b0f4f8a02e560021c40fbfd3d"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -1068,7 +1155,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -1077,7 +1164,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step3",
@@ -1086,7 +1173,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },
@@ -1363,8 +1450,8 @@
     {
       "kind": "request",
       "name": "my-docker",
-      "path": "maintainers/requests/doing/my-docker.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/my-docker.md",
+      "status": "dev",
       "summary": "custom/my-docker/ for general containers, the /my-docker skill sharing the logic of /run-tools, the stacks of an older workspace in /import-workspace, and a clear message for a folder that is not empty at install",
       "keywords": [
         "my-docker",
@@ -1392,6 +1479,54 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T01:01:45Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T01:11:42Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T01:11:42Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T01:33:29Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T20:41:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T20:41:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T20:42:10Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -1399,6 +1534,12 @@
       "ready": true,
       "type": "feat",
       "plan": "my-docker",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "81259a038ab688e5ba9815bec1f4355e5d34da84"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -1407,7 +1548,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -1416,7 +1557,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step3",
@@ -1425,10 +1566,53 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "my-docker-import",
+      "path": "maintainers/requests/to-do/my-docker-import.md",
+      "status": "to-do",
+      "summary": "The stacks of an older workspace in /import-workspace, into custom/my-docker/, with their paths and ports",
+      "keywords": [
+        "my-docker",
+        "import-workspace",
+        "docker",
+        "compose",
+        "stack",
+        "bind mount",
+        "ports",
+        "migration-references"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T20:34:14Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": false,
+      "type": "feat",
+      "plan": "my-docker",
+      "steps": [
+        {
+          "id": "step1",
           "profile": [
             "developer"
           ],
@@ -1771,6 +1955,70 @@
     },
     {
       "kind": "request",
+      "name": "product-first-maintenance-rule",
+      "path": "maintainers/requests/to-do/product-first-maintenance-rule.md",
+      "status": "to-do",
+      "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
+      "keywords": [
+        "product first",
+        "no copy",
+        "maintenance rule",
+        "layer",
+        "target field",
+        "index",
+        "AskUserQuestion",
+        "review rule",
+        "caw scripts",
+        "by reference"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-08",
+      "history": [
+        {
+          "at": "2026-12-08T22:18:48Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "ready": true,
+      "type": "fix",
+      "plan": "scripts-no-copy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "architect",
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "product-urgent-fixes",
       "path": "maintainers/requests/doing/product-urgent-fixes.md",
       "status": "doing",
@@ -2068,6 +2316,60 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "f9ba9cf214c81c61410d4104a3ce7b7cf9d1b763"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "relay-network-sources",
+      "path": "maintainers/requests/dev/relay-network-sources.md",
+      "status": "dev",
+      "summary": "telemetry-relay receives from the local networks listed in RELAY_ALLOWED_NETWORKS; the screen stays on loopback",
+      "keywords": [
+        "telemetry",
+        "relay",
+        "OTLP",
+        "local network",
+        "CIDR",
+        "allowed networks",
+        "listen address",
+        "LAN"
+      ],
+      "created": "2026-12-09",
+      "since": "2026-12-09",
+      "history": [
+        {
+          "at": "2026-12-09T15:42:58Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-09T15:43:29Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "50fbdbeabada46cae834397fbeb667ed3547dcd5"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
         }
       ]
     },
@@ -2491,8 +2793,8 @@
     {
       "kind": "request",
       "name": "status-panel-layout",
-      "path": "maintainers/requests/doing/status-panel-layout.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/status-panel-layout.md",
+      "status": "dev",
       "summary": "the pending panel: a new layout for index status and the skills that show it, Markdown tables with a traffic light per group",
       "keywords": [
         "status",
@@ -2502,7 +2804,7 @@
         "new-request"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-09",
       "history": [
         {
           "at": "2026-12-08T20:54:52Z",
@@ -2515,6 +2817,26 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T22:38:25Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T23:22:50Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-09T13:36:27Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "high",
@@ -2524,6 +2846,12 @@
       "notWith": [
         "new-request-split-parts"
       ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "5f3c6019aca88c3628abe1c25dcf6a9a90e069ec"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -2532,7 +2860,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },

@@ -303,8 +303,10 @@ one atomic push.
         all=prod --self-repo claude-cli-agents-workspace <command> [args] (show and reached find this repository,
         whatever its folder is named), adding nothing (list, show, find, next, add, set, move, drop, archive, history,
         check: its --help), but to status, the views of /caw-new-request --status: --run-command /caw-request,
-        --works-source 'caw-work.sh status' and --works, the works of .work/clones/ that record a request, with
-        their clones, as status reads them. The focus all counts as the group prod. Exit codes are its own.
+        --plan-command /caw-new-request, --works-source 'caw-work.sh status', --works, the works of .work/clones/
+        that record a request, with their clones, as status reads them, and --language, the "language" of this
+        root's .claude/settings.local.json (none: English labels; a --language of the call wins). The focus all counts as the group prod. Exit codes
+        are its own.
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
 part of any repository). They call this script by the absolute path it had when it ran open.
@@ -631,6 +633,24 @@ works_json() {
   python3 -I -c 'import json, sys
 print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clones": r.split("\n")[2:]} for r in sys.argv[1:]]))' \
     ${records[@]+"${records[@]}"}
+}
+
+# The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file
+# is not a JSON object: index status shows its labels in it (--language), unless the call gives its own --language.
+settings_language() {
+  python3 -I - "$root/.claude/settings.local.json" <<'LANG' 2>/dev/null || true
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        data = json.load(handle)
+except (OSError, ValueError):
+    sys.exit(0)
+value = data.get("language") if isinstance(data, dict) else None
+if isinstance(value, str) and value.strip():
+    print(value.strip())
+LANG
 }
 
 # Runs the product's index script of this checkout on a data root: ix <data root> <command> [args].
@@ -2231,9 +2251,14 @@ case "$command" in
   index)
     if [ "${1:-}" = status ]; then
       shift
+      language=""
+      case " $* " in
+        *" --language "* | *" --language="*) ;;
+        *) language="$(settings_language)" ;;
+      esac
       exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
-        --self-repo "$maintenance_repo" --run-command /caw-request --works-source 'caw-work.sh status' \
-        status --works "$(works_json)" "$@"
+        --self-repo "$maintenance_repo" --run-command /caw-request --plan-command /caw-new-request \
+        --works-source 'caw-work.sh status' status --works "$(works_json)" ${language:+--language "$language"} "$@"
     fi
     exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
       --self-repo "$maintenance_repo" "$@"

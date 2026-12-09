@@ -2086,31 +2086,50 @@ test_index_is_the_script_on_custom() {
   has "--root given twice"
 }
 
-# new-request-status-script BR-5, BR-7, AC-3, AC-4: index status gets the product's run command and source and the
-# works of .work/clones/ that record a request, with their clones; a request in doing is never offered to run.
+# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5: index status gets the product's
+# run and plan commands, the works of .work/clones/ that record a request, with their clones, and the language of the
+# workspace's .claude/settings.local.json (none: English); a request in doing is never offered to run.
 test_index_status_passes_the_names_and_the_works() {
   fixture
   cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
-  mkdir -p "$R/custom/requests/to-do"
+  mkdir -p "$R/custom/requests/to-do" "$R/custom/plans/planning"
   local name
   for name in invoice-export billing-sync ledger-csv; do
     printf '# %s\n' "$name" >"$R/custom/requests/to-do/$name.md"
     AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index add request "$name" summary="The $name" ready=true
     rc_is 0
   done
+  printf '# tax\n' >"$R/custom/plans/planning/tax-idea.md"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index add plan tax-idea summary="A tax idea"
+  rc_is 0
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index move billing-sync doing
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index move ledger-csv doing
   mkdir -p "$(clone)/.git"
   printf 'custom/requests/doing/billing-sync.md\n' >"$R/.work/clones/$W/.request"
+  rm -f "$R/.claude/settings.local.json"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
   rc_is 0
-  has "➜ Run: /request invoice-export"
+  has "| 🔵 | 1 | — | billing-sync in progress: $W | The billing-sync |"
+  has "| 🔵 | 2 | — | ledger-csv in progress: no open work | The ledger-csv |"
+  has "- Request: \`/request invoice-export\`, in a new session"
+  has "- Plan: \`/new-request tax-idea\`"
+  hasnt "/request billing-sync"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --doing
   rc_is 0
-  has "  billing-sync in progress: $W  [aiwp-cmds.sh status]"
-  has "clones   [aiwp-cmds.sh status]  app"
-  has "  ledger-csv in progress: no open work  [aiwp-cmds.sh status]"
-  hasnt "/request"
+  has "| 🔵 | billing-sync | custom/requests/doing/billing-sync.md | The billing-sync | $W; branch -; clones app; no steps"
+  has "| 🔵 | ledger-csv | custom/requests/doing/ledger-csv.md | The ledger-csv | no open work; branch -; clones none;"
+  hasnt "\`/request"
+  mkdir -p "$R/.claude"
+  printf '{\n  "language": "español"\n}\n' >"$R/.claude/settings.local.json"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  rc_is 0
+  has "**Siguiente a ejecutar**"
+  has "- Request: \`/request invoice-export\`, en una sesión nueva"
+  hasnt "Next to run"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --language=english
+  rc_is 0
+  has "**Next to run**"
+  hasnt "Siguiente a ejecutar"
   run index status --doing --done
   rc_is 2
   has "one view at a time"
