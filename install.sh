@@ -116,10 +116,9 @@ except OSError as error:
 # commit=, the file aiwp reads: aiwp.sh --help "Versions"); printable characters only. A failure only warns.
 record_source() {
   local file="$1/.git/aiwp/source" ref commit
-  ref="$(printf '%s' "$2" | tr -cd '[:graph:]')"
+  ref="${2//[^[:graph:]]/}"
   commit="$(git 9>&- -C "$1" rev-parse HEAD)" || commit=""
-  if ! { printf 'ref=%s\ncommit=%s\n' "$ref" "$commit" >"$file.tmp.$$" && mv -f "$file.tmp.$$" "$file"; } 2>/dev/null; then
-    rm -f "$file.tmp.$$" 2>/dev/null
+  if ! { printf 'ref=%s\ncommit=%s\n' "$ref" "$commit" >"$file"; } 2>/dev/null; then
     echo "warning: could not record the ref of the installation in $file"
   fi
 }
@@ -440,7 +439,7 @@ HELP
   record_source "$data" "$ref"
   # The exact version (0.2.0, 0.2.0-rc.1, 0.2.0-rc.1+12.9cca36d), computed by the aiwp.sh just checked out; a release
   # older than it says only its VERSION.
-  exact="$(bash "$data/workspace/scripts/aiwp.sh" _exact "$data" HEAD 9>&- 2>/dev/null </dev/null)" || exact=""
+  exact="$("$BASH" "$data/workspace/scripts/aiwp.sh" _exact "$data" HEAD 9>&- 2>/dev/null </dev/null)" || exact=""
   [ -n "$exact" ] || exact="$version"
   echo "checked out: $ref ($exact)"
   if [ "$developer" -eq 1 ]; then
