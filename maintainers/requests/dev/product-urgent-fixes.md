@@ -422,7 +422,8 @@ Acceptance criteria:
 - AC-4 proven: the step records of `tests/aiwp-cmds/test-aiwp-cmds.sh`, `tests/aiwp-gate/test-aiwp-gate.sh` and
   `test_index.py`.
 - AC-5, AC-6 proven: `tests/git-flow/groups/custom.sh`, `test_flow_direct.py`, `test_git_flow.py`, and the flow
-  rehearsal.
+  rehearsal; the test of a changed stack of `my-docker/` at the gate of `custom/` (BR-5): `CheckTests` of
+  `test_my_docker.py` and `test_gate_of_custom_tests_a_changed_container_stack` of `tests/aiwp-gate/test-aiwp-gate.sh`.
 - AC-7 proven: `tests/aiwp-update/test-aiwp-update.sh`, `tests/custom-repos/test-custom-repos.sh`.
 - AC-8 proven: `tests/aiwp/test-aiwp.sh`, `test_bug_report.py`, and `tests/test-install.sh` (`checked out: v0.1.0
   (0.1.0)`).
@@ -448,9 +449,10 @@ Acceptance criteria:
 - AC-23 proven: `test_session_index.py` (`test_convention_line_present`,
   `test_at_in_a_sentence_or_code_block_is_no_pointer`).
 - AC-24 proven: `tests/test-caw-session-index.sh` and `test_session_index.py` (`test_layer_applied`); the duplicates
-  of the rules it changes moved to `rules/operation-end.md` (`2f4007e`). The search for duplicates in rules it does not
-  change was not run: none recorded.
-- AC-25: left to the review of this merge.
+  of the rules it changes moved to `rules/operation-end.md` (`2f4007e`). At this merge, a search of the product rules
+  for sentences of 100 characters or more held by two files found four, recorded as the `ready` request
+  `dedupe-rule-sentences` (`6a4d3e4`).
+- AC-25 proven by the review of this merge: the contradictions it found were fixed (`5f2c6d3`, `494fb68`).
 
 Checks, from the execution record of the clone: the flow rehearsal, the unit tests of the flow guard and the root
 guard pass on `a099fc5`; `bash tests/test-caw-work.sh` pass on `a099fc5`; the session index, the receiver, the review
@@ -458,9 +460,19 @@ fixtures and the gate's own proofs pass on `ebf97a3`; `bash tests/test-install.s
 in a terminal; the suites of `my-docker` and `custom-repos` pass on the AC-16 change; after the merge of
 `origin/developer`, `bash tests/check.sh --part product --base origin/developer --i18n-pending` failed once on
 `219779f` (the adoption warning test expected only its own change in `custom/`, where `aiwp update` now also writes
-`custom/my-docker/`), fixed in `8ed5db9`, then passed on `8ed5db9`. Phase 1 of this merge
+`custom/my-docker/`), fixed in `8ed5db9`, then passed on `8ed5db9`, and again after the fixes of the merge's findings,
+on the clean tree that holds this block, with `tests/test-review-fixtures.sh` after `rules/security.md` changed. Phase 1
+of this merge
 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this block, with
 the test installation run again by the owner after the merge.
+
+Findings of the merge: the qa found AC-18 unmet in the operation report (BLOCKER, fixed in `b41254c`); the review
+found BR-5 unmet for a container stack at the gate of `custom/` (BLOCKER, fixed in `d3a8cd8`, `940b9e8`) and six
+warnings, all fixed: the Execution block's AC-24, `CLAUDE.md`'s list of the root's product hooks, the section
+`rules/security.md` cites, two changelog entries, and the route of a request of `custom/` alone in `docs/usage.md`
+(`5f2c6d3`, `494fb68`, `6a4d3e4`). The return review approved both parts: the focused one found both BLOCKERs
+fixed, each proven by a test that fails on the code before the fix; the light one found no regression of the fixes.
+Its one note, `/merge` naming the stack check of the gate of `custom/`, was applied in `efc91a4`.
 
 Warnings of the stage: W-1 fix in `3fe9b95` (the requests of `custom/` alone stayed in `dev`); W-3 accept (AC-16 not
 verified while `my-docker` was not on `developer`), then delivered at this merge in `219779f`.
