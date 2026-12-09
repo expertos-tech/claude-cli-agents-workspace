@@ -92,6 +92,8 @@ class Workspace(unittest.TestCase):
             (5, {'type': 'assistant', 'message': {'content': [{'type': 'text', 'text': 'Which branch?'}]}}),
             (8, {'type': 'user', 'origin': {'kind': 'human'}, 'message': {'content': 'developer'}}),
             (12, {'type': 'assistant', 'message': {'content': [bash]}}),
+            (13, {'type': 'attachment', 'attachment': {'type': 'queued_command', 'origin': {'kind': 'human'},
+                                                       'prompt': 'stop after the review'}}),
             (16, {'type': 'assistant', 'message': {'content': [{**bash, 'id': 'b2'}]}}),
             (21, {'type': 'assistant', 'isSidechain': True, 'agentId': 'a1', 'effort': 'medium',
                   'message': {'id': 'm1', 'model': 'claude-opus-5-5', 'usage': {'input_tokens': 100,
@@ -135,11 +137,16 @@ class Report(Workspace):
         self.assertEqual({k: agent[k] for k in ('agent_id', 'type', 'model', 'effort', 'tokens_in', 'tokens_out')},
                          {'agent_id': 'a1', 'type': 'reviewer', 'model': 'claude-opus-5-5', 'effort': 'medium',
                           'tokens_in': 150, 'tokens_out': 10})  # fmt: skip
+        # AC-18: each message left with no text answer is named, never its text: the typed one at 8, followed only by
+        # tool calls, and the one sent mid-work at 13, followed by a tool call with no text.
+        self.assertEqual(entry['unanswered'], [{'at': iso(self.t0 + 8), 'queued': False, 'chars': 9},
+                                               {'at': iso(self.t0 + 13), 'queued': True, 'chars': 21}])  # fmt: skip
         self.assertEqual(entry['diagnosis'], '')
         path = Path(self.root, 'logs', 'usage', 'operations.jsonl')
         self.assertEqual(path.stat().st_mode & 0o777, 0o600)
         self.assertEqual([json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()], [entry])
         self.assertNotIn('make test', path.read_text(encoding='utf-8'))
+        self.assertNotIn('stop after the review', path.read_text(encoding='utf-8'))
         # The same events again, with the since and until the entry records: the same numbers, one entry.
         code, again, _err = self.main('report', '--operation', 'merge', '--since', entry['since'], '--until', until,
                                       '--transcripts', self.transcripts)  # fmt: skip

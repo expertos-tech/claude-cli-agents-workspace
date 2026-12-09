@@ -36,6 +36,8 @@ report --operation </skill> [--since <time>] [--until <time>] [--session <id>]
                         8 hex digits of the SHA-256 of the input, never the input itself
           refusals      [{guard, decision, count}] of the refusal events
           subagents     [{agent_id, type, model, effort, tokens_in, tokens_out, s}]
+          unanswered    each message of the person left with no text answer [{at, queued, chars}] (queued: sent
+                        while the session worked, answered only by a text before its next tool call), never its text
           diagnosis     "" until diagnose writes it
         Run again with the same --since, --until and --session on the same events, it gives the same numbers.
 diagnose --id <id> --line <text>
@@ -240,6 +242,15 @@ def subagents(found, tools):
     return items
 
 
+def unanswered(messages, session):
+    """Returns the messages of the person in the window that got no text answer, in order: [{at, queued, chars}]."""
+    return [
+        {'at': log.stamp(m['at']), 'queued': m['queued'], 'chars': m['chars']}
+        for m in messages
+        if mine(m, session) and not m['answered'] and m.get('at') is not None
+    ]
+
+
 def entry_id(operation, session, since):
     """Returns the id of an entry: the same operation, session and start give the same id."""
     return hashlib.sha256(f'{operation}\n{session or ""}\n{log.stamp(since)}'.encode()).hexdigest()[:12]
@@ -265,6 +276,7 @@ def numbers(root, operation, session, since, until, transcripts=None):
         'repeats': repeats(found['records'], session),
         'refusals': refusals([e for e in found['refusals'] if mine(e, session)]),
         'subagents': subagents([a for a in found['subagents'] if mine(a, session)], tools),
+        'unanswered': unanswered(found['messages'], session),
         'diagnosis': '',
     }
 

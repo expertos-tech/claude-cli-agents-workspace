@@ -343,7 +343,8 @@ their model and effort.
 
 With the usage log on, the same skills also write an operation entry to `logs/usage/operations.jsonl`
 (`python3 -I -B scripts/operation-report.py --help`): the total time, the time per phase, the time waiting for you,
-the slowest tools, the repeated calls, the refusals and the tokens per subagent, computed by the script from the log and
+the slowest tools, the repeated calls, the refusals, the tokens per subagent and each message of yours left with no
+answer (its time and length, never its text), computed by the script from the log and
 the transcripts, the same numbers every time it runs on the same events; a background subagent (`claude-sonnet-5-5`,
 effort `medium`) only adds one line of diagnosis.
 
