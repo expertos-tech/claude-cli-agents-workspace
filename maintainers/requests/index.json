@@ -2020,8 +2020,8 @@
     {
       "kind": "request",
       "name": "product-urgent-fixes",
-      "path": "maintainers/requests/doing/product-urgent-fixes.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/product-urgent-fixes.md",
+      "status": "dev",
       "summary": "Urgent product fixes from real use: Stop hook, custom/ merge, flow without qa for custom/, version from developer, usage log, flow probe, test levels, environment limits, subagent brief, footer, investigation circuit breaker, @ pointer convention, no contradicting rules",
       "keywords": [
         "stop hook",
@@ -2036,7 +2036,7 @@
         "pointer"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-09",
       "history": [
         {
           "at": "2026-12-08T14:21:08Z",
@@ -2189,6 +2189,12 @@
           "from": "doing",
           "to": "done",
           "step": "step10"
+        },
+        {
+          "at": "2026-12-09T14:59:28Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "high",
@@ -2205,6 +2211,12 @@
         "index-json-revalidate"
       ],
       "plan": "product-urgent-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "8ed5db9aa4c007dd2595d5ded0443d36d2884598"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

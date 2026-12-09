@@ -371,3 +371,96 @@ Proofs: `bash tests/test-caw-session-index.sh`; `bash tests/test-install.sh`;
 ## At the end
 
 Commit each step in the work clone. The promotion of the product stays the owner's decision after the merge.
+
+---
+
+## Execution
+
+Branch `fix/product-urgent-fixes`, work `2026-12-08-product-urgent-fixes`, into `developer` by the owner's
+`/caw-merge`.
+
+- step1 (`18a9dab`), the `Stop` hook asks only the session that owns the clone; an unowned clone is a warning that
+  never blocks; a resumed work records its new owner.
+- step2 (`eb723a9`), `/request` commits each step record at once in `custom/`, so a merge of `custom/` is never
+  blocked by a request running in another session.
+- step3 (`b11e2c6`, `e350a63`, `3fe9b95`, `219779f`), the flow without `qa` for `custom/`, its POCs and its tools
+  (kind `custom` of `git-flow.json`, `/promote main <target>`, `lib/flow-direct.sh`), the adoption of `developer` by
+  `aiwp update` (`custom-repos.sh adopt`), the read-only copy `.work/custom-main/` (`custom-repos.sh main-copy`); the
+  requests of `custom/` alone reach `main` with the direct promotion (`3fe9b95`); `/my-docker` starts each stack from
+  the copy, with its `.env` and its data in the checkout (`219779f`, at this merge, once `my-docker` was on
+  `developer`).
+- step4 (`280b6b5`, `32de9cb`), the exact version of an installation (`aiwp.sh` `version --exact`, the manifest's
+  `exact` and `ref`, `install.sh` `record_source`, the release notice).
+- step5 (`2e8b0a2`, `6c2ac9b`), the usage log (`scripts/usage-log.py`, hooks on nine events, `run-cached.py` timing,
+  the guards' notes, the deny rule of `logs/usage/`), `on --otel`.
+- step6 (`be9843d`), `run-record.py` `--level`, `--class`, the signature and the footer; `operation-report.py`,
+  `bug-report.py` and `/bug-report`; the footer in the skills.
+- step7 (`51297ca`), `tests/caw-telemetry.py`, the maintenance's local receiver.
+- step8 (`e915203`, `be19eab`, `7be1eff`), `scripts/flow-probe.py` in the product skills; `.claude/flow-probe.md` keeps
+  the maintenance's difference.
+- step9 (`f45b4a3`), test levels, environment limits, the subagent brief, the circuit breaker in place of the effort
+  ladder, mid-work answers, the integration review of `/promote qa` (`a099fc5` aligns its help and messages).
+- step10 (`5c5c37d`), the `@` pointer convention and `scripts/session-index.py`; `tests/caw-session-index.py` a
+  wrapper.
+- `2f4007e`, one rule for the end of an operation (`rules/operation-end.md`), out of about fifteen skills.
+- `9df862f`, tests that run with no git and no bash, as the coverage image of the gate runs them.
+
+Decisions taken while running: the session ran under the owner's rule of using what it implements (its levels, its
+breaker, its briefs, its answers first); only real warnings reach the owner (a thing the session cannot solve, a hard
+rule, a request that breaks a flow), so the warnings of the stage that were hypothetical or exactly what the request
+asks (W-2, W-4, W-5 of the first board) were dropped. At this merge, `origin/developer` brought `/my-docker`, whose
+start from the checkout contradicted the rule of the copy: AC-16 was implemented here (a `data` link in the copy to the
+checkout's data folder; compose from the copy, `--env-file` from the checkout; a stack not on `main` yet refused until
+promoted). The conflicts of `rules/rules.md` and `aiwp.sh` kept both sides (`17cd667`).
+
+Deviations: `test-install` runs only in a terminal outside Claude Code: in a session the git facade refuses the tag of
+its throwaway repository under the clone (`in_clone` of `guard_flow.py`).
+
+Acceptance criteria:
+
+- AC-1, AC-2, AC-3 proven: the `Stop` scenarios of `tests/aiwp-cmds/test-aiwp-cmds.sh`.
+- AC-4 proven: the step records of `tests/aiwp-cmds/test-aiwp-cmds.sh`, `tests/aiwp-gate/test-aiwp-gate.sh` and
+  `test_index.py`.
+- AC-5, AC-6 proven: `tests/git-flow/groups/custom.sh`, `test_flow_direct.py`, `test_git_flow.py`, and the flow
+  rehearsal.
+- AC-7 proven: `tests/aiwp-update/test-aiwp-update.sh`, `tests/custom-repos/test-custom-repos.sh`.
+- AC-8 proven: `tests/aiwp/test-aiwp.sh`, `test_bug_report.py`, and `tests/test-install.sh` (`checked out: v0.1.0
+  (0.1.0)`).
+- AC-9, AC-10 proven: `test_usage_log.py` (`test_off_writes_nothing`, `test_on_records_the_events_with_no_content`,
+  `test_window_keeps_only_this_workspace`).
+- AC-11 proven: `test_operation_report.py` (`test_ac11_the_entry_of_a_merge_and_the_same_numbers_again`).
+- AC-12 proven: `test_bug_report.py` (`test_ac12_flag_off_text_version_operation_and_errors_with_no_secret_or_term`).
+- AC-13 proven: `test_flow_probe.py` (`test_plan_added_board_ok`, `test_wrong_status_fails_exit_zero`).
+- AC-14 proven: `tests/test-caw-telemetry.py` (`test_tool_result_kept_with_duration_and_no_content`,
+  `test_server_binds_loopback`, `test_not_reachable_on_the_machine_address`).
+- AC-15, AC-19, AC-21 proven by the rules (`rules/quality.md` "Test levels", `rules/models.md` "Brief" and "Circuit
+  breaker", `rules/review.md`) and `test_run_record.py` (level, signature, footer).
+- AC-16 proven with a fake docker: `test_my_docker.py` and `tests/my-docker/test-my-docker.sh` (the AC-16 cases),
+  `tests/custom-repos/test-custom-repos.sh` (the `data` link). Not run against a real Docker engine.
+- AC-17 pending: the rule and its record (`rules/quality.md` "Environment limits") are written; the skip on a recorded
+  limit is a session's behaviour, with no script and no test.
+- AC-18 proven: the rule (`rules/rules.md`) and `test_usage_log.py` (`test_queued_messages_answered_or_not`).
+- AC-20 proven: `test_run_record.py` (the footer).
+- AC-22 pending: the rule states it (`rules/models.md` "Circuit breaker"); no session stopped by a blocking failure
+  here.
+- AC-23 proven: `test_session_index.py` (`test_convention_line_present`,
+  `test_at_in_a_sentence_or_code_block_is_no_pointer`).
+- AC-24 proven: `tests/test-caw-session-index.sh` and `test_session_index.py` (`test_layer_applied`); the duplicates
+  of the rules it changes moved to `rules/operation-end.md` (`2f4007e`). The search for duplicates in rules it does not
+  change was not run: none recorded.
+- AC-25: left to the review of this merge.
+
+Checks, from the execution record of the clone: the flow rehearsal, the unit tests of the flow guard and the root
+guard pass on `a099fc5`; `bash tests/test-caw-work.sh` pass on `a099fc5`; the session index, the receiver, the review
+fixtures and the gate's own proofs pass on `ebf97a3`; `bash tests/test-install.sh` pass on `32de9cb`, run by the owner
+in a terminal; the suites of `my-docker` and `custom-repos` pass on the AC-16 change; after the merge of
+`origin/developer`, `bash tests/check.sh --part product --base origin/developer --i18n-pending` failed once on
+`219779f` (the adoption warning test expected only its own change in `custom/`, where `aiwp update` now also writes
+`custom/my-docker/`), fixed in `8ed5db9`, then passed on `8ed5db9`. Phase 1 of this merge
+(`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this block, with
+the test installation run again by the owner after the merge.
+
+Warnings of the stage: W-1 fix in `3fe9b95` (the requests of `custom/` alone stayed in `dev`); W-3 accept (AC-16 not
+verified while `my-docker` was not on `developer`), then delivered at this merge in `219779f`.
+
+Left: AC-17 and AC-22 have no test; the translations of the changed READMEs and docs, at `/caw-promote qa`.
