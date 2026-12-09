@@ -13,6 +13,15 @@ tags, a stop that removes nothing) is docker_stacks.py, next to this file. Befor
 volume bound to a device, or secret or config file is written absolute or resolves outside its folder of the copy
 (its data folder of the checkout aside) is refused, and the other stacks still start. Everything goes through the
 docker command on PATH, so the tests replace it with a fake.
+
+check <custom-folder> <stack>... judges the stack folders of a custom layer as they are, a clone of custom/ too (the
+gate of a clone of custom/, scripts/aiwp-gate.sh, runs it on the stacks a branch changes): each variable its
+compose.yaml reads with no default, and each one its x-run-tools block requires, listed in its .env.example (a stack
+that reads variables with no .env.example fails, naming them); docker compose -p my-docker-<stack> --env-file
+<stack>/.env.example -f <stack>/compose.yaml config (the .env.example only when present); then the refusals of up,
+judged against that folder: a host path written absolute or resolving outside it, a name: other than
+my-docker-<stack>. One line per stack, ok: <stack>, or failed: <stack>: <reason> per reason; exit 0 every stack holds,
+1 one fails, 2 a usage error. With no docker on PATH it prints skip: docker not found and exits 0, judging nothing.
 """
 
 import importlib.util
@@ -33,7 +42,13 @@ PROJECT_PREFIX = 'my-docker-'
 COMPOSE_FILE = 'compose.yaml'
 ENV_FILE = '.env'
 DATA = 'data'
+EXAMPLE_FILE = '.env.example'
 STACK_ID = re.compile(r'^[a-z0-9]+(-[a-z0-9]+)*$')
+NOT_A_STACK = 'not a stack name: lowercase letters, digits and hyphens only'
+# A variable compose interpolates: $$ (an escaped $), ${NAME<modifier>} or $NAME.
+VARIABLE = re.compile(r'\$(?:\$|\{([A-Za-z_][A-Za-z0-9_]*)([^}]*)\}|([A-Za-z_][A-Za-z0-9_]*))')
+# A YAML comment: a whole line, or what follows a # after a space.
+COMMENT = re.compile(r'(^|\s)#.*$')
 # The read-only copy of main of custom/, beside the custom layer (scripts/custom-repos.sh main-copy).
 COPY = os.path.join('.work', 'custom-main')
 NOT_ON_MAIN = 'not on main of custom/ yet: commit it and /promote main custom'
@@ -212,6 +227,20 @@ def name_refusal(path, project):
     return None
 
 
+def rule_refusals(root, folder, base, config, data=None):
+    """Returns why a stack's compose file, read by base (docker compose ... config) into config, breaks its rule: a
+    name: other than its project, then each host path refused by bind_refusals and top_level_refusals, judged against
+    folder, the folder of its compose file, and data (None: no data folder elsewhere)."""
+    project = base[base.index('-p') + 1]
+    wrong_name = name_refusal(os.path.join(folder, COMPOSE_FILE), project)
+    refusals = [wrong_name] if wrong_name else []
+    code, out, _ = DS.run([*base, '--format', 'json', '--no-path-resolution', '--no-interpolate'], root)
+    raw = json.loads(out) if code == 0 else None
+    refusals += bind_refusals(root, folder, config, raw, data)
+    refusals += top_level_refusals(root, folder, config, raw, data)
+    return refusals
+
+
 def read_stack(root, stack_id):
     """Reads one stack's compose file in the copy of main and returns its model, with what keeps it from starting;
     its host paths are judged against its folder of the copy and its data folder of the checkout, its variables
@@ -233,7 +262,7 @@ def read_stack(root, stack_id):
         'missing': [],
     }
     if not STACK_ID.match(stack_id):
-        stack['missing'].append('not a stack name: lowercase letters, digits and hyphens only')
+        stack['missing'].append(NOT_A_STACK)
         return stack
     base = [*compose_args(root, stack_id), 'config']
     config, blocks, error = DS.load_compose(root, base)
@@ -241,16 +270,9 @@ def read_stack(root, stack_id):
         stack['missing'].append(f'compose error: {error}')
         return stack
     DS.describe(stack, config, blocks)
-    wrong_name = name_refusal(os.path.join(folder, COMPOSE_FILE), project)
-    if wrong_name:
-        stack['missing'].append(wrong_name)
     for name, service in (config.get('services') or {}).items():
         stack['services'].append(DS.service_model(name, service, project))
-    code, out, _ = DS.run([*base, '--format', 'json', '--no-path-resolution', '--no-interpolate'], root)
-    raw = json.loads(out) if code == 0 else None
-    data = data_dir(root, stack_id)
-    stack['missing'] += bind_refusals(root, folder, config, raw, data)
-    stack['missing'] += top_level_refusals(root, folder, config, raw, data)
+    stack['missing'] += rule_refusals(root, folder, base, config, data_dir(root, stack_id))
     stack['missing'] += DS.missing_files(root, stack['services'], f'README of {shown(root, stacks_dir(root))}')
     env = os.path.join(local, ENV_FILE)
     values = {**DS.read_env_file(env), **os.environ}
@@ -439,8 +461,90 @@ def cmd_down(root, ids):
     return 1 if failed else 0
 
 
+def needed_variables(path):
+    """Returns the variables a compose file reads with no default, sorted: ${NAME}, $NAME, ${NAME?...} and
+    ${NAME:?...}; one with a default or an alternative (${NAME:-...}, ${NAME-...}, ${NAME:+...}, ${NAME+...}) is not
+    needed, $$ is an escaped $, and a comment is not read."""
+    with open(path, encoding='utf-8') as handle:
+        lines = handle.read().splitlines()
+    names = set()
+    for line in lines:
+        for found in VARIABLE.finditer(COMMENT.sub('', line)):
+            braced, modifier, bare = found.groups()
+            if bare or (braced and modifier.lstrip(':')[:1] in ('', '?')):
+                names.add(bare or braced)
+    return sorted(names)
+
+
+def variable_refusals(root, folder, requires):
+    """Returns why the variables of a stack break its rule: each one its compose.yaml reads with no default, and each
+    one its x-run-tools block requires, is listed in its .env.example; a stack that reads some with no .env.example
+    fails, naming them."""
+    names = sorted(set(needed_variables(os.path.join(folder, COMPOSE_FILE))) | set(requires))
+    example = os.path.join(folder, EXAMPLE_FILE)
+    if not names:
+        return []
+    if not os.path.isfile(example):
+        return [
+            f'no {EXAMPLE_FILE}, and {COMPOSE_FILE} reads {", ".join(names)}: list them in {shown(root, example)}, '
+            'with no real value'
+        ]
+    absent = [name for name in names if name not in DS.read_env_file(example)]
+    if not absent:
+        return []
+    return [
+        f'not in {shown(root, example)}: {", ".join(absent)}, read by {COMPOSE_FILE} with no default or required by '
+        'its x-run-tools block; list each one there, with no real value'
+    ]
+
+
+def check_stack(root, custom, stack_id):
+    """Returns why a stack folder of the custom layer custom (a clone of custom/ too) breaks its rule, [] when it
+    holds: its variables against its .env.example, docker compose config with that file, and the refusals of
+    rule_refusals judged against that folder as it is, with no copy of main and no data folder elsewhere."""
+    if not STACK_ID.match(stack_id):
+        return [NOT_A_STACK]
+    folder = os.path.join(custom, STACKS, stack_id)
+    compose = os.path.join(folder, COMPOSE_FILE)
+    if not os.path.isfile(compose):
+        return [f'no {COMPOSE_FILE} in {shown(root, folder)}']
+    example = os.path.join(folder, EXAMPLE_FILE)
+    env_args = ['--env-file', example] if os.path.isfile(example) else []
+    base = ['docker', 'compose', '-p', f'{PROJECT_PREFIX}{stack_id}', *env_args, '-f', compose, 'config']
+    config, blocks, error = DS.load_compose(root, base)
+    stack = {'requires': []}
+    if config is not None:
+        DS.describe(stack, config, blocks)
+    refusals = variable_refusals(root, folder, stack['requires'])
+    if config is None:
+        return [*refusals, f'compose error: {error}']
+    return refusals + rule_refusals(root, folder, base, config)
+
+
+def cmd_check(root, rest):
+    """Checks the stacks named of a custom layer's folder, rest = [<custom-folder>, <stack>...]: prints ok: <stack>,
+    or failed: <stack>: <reason> per reason; with no docker on PATH, skip: docker not found, judging nothing."""
+    if len(rest) < 2 or not os.path.isdir(rest[0]):
+        print('error: usage: check <custom-folder> <stack>... (a folder holding my-docker/<stack>/)', file=sys.stderr)
+        return 2
+    if not DS.has_command('docker'):
+        print('skip: docker not found')
+        return 0
+    custom = os.path.realpath(rest[0])
+    failed = False
+    for stack_id in dict.fromkeys(rest[1:]):
+        refusals = check_stack(root, custom, stack_id)
+        for reason in refusals:
+            print(f'failed: {stack_id}: {reason}')
+        if not refusals:
+            print(f'ok: {stack_id}')
+        failed = failed or bool(refusals)
+    return 1 if failed else 0
+
+
 def main(argv):
-    """Entry point: my-docker.py <root> list [--json] | status | up <stack>... | down <stack>..."""
+    """Entry point: my-docker.py <root> list [--json] | status | up <stack>... | down <stack>... |
+    check <custom-folder> <stack>..."""
     if len(argv) < 2:
         print('usage: my-docker.py <root> <command> [args]', file=sys.stderr)
         return 2
@@ -454,6 +558,8 @@ def main(argv):
             return cmd_up(root, rest)
         if command == 'down':
             return cmd_down(root, rest)
+        if command == 'check':
+            return cmd_check(root, rest)
     except DS.Refused as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

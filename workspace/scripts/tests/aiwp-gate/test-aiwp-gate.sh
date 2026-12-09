@@ -20,7 +20,8 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 unset CLAUDECODE CLAUDE_CODE_SESSION_ID
 # A fake docker first on PATH for every test: the merge destroys the clone's copy groups, and no test reaches the real
 # Docker. It records each call in DOCKER_LOG and answers from $DSTUB: containers/<project> (the compose folder; the
-# container is c-<project>) and res/<kind>.<project> (the lines of docker <kind> ls for that label).
+# container is c-<project>), res/<kind>.<project> (the lines of docker <kind> ls for that label) and
+# compose/<project>.json (docker compose -p <project> ... config --format json, also as written; none: a compose error).
 mkdir -p "$BASE/bin"
 export DOCKER_LOG="$BASE/docker.log" DSTUB="$BASE/dstub"
 cat >"$BASE/bin/docker" <<'STUB'
@@ -29,6 +30,10 @@ echo "docker $*" >>"$DOCKER_LOG"
 label="com.docker.compose.project"
 case "$*" in
   "version "*) [ -z "${DOCKER_DOWN:-}" ] || exit 1; echo 28.0 ;;
+  "compose -p "*" config"*)
+    [ -f "$DSTUB/compose/$3.json" ] || { echo "no such file" >&2; exit 1; }
+    case "$*" in *" --format json"*) cat "$DSTUB/compose/$3.json" ;; *) printf 'name: %s\nservices:\n' "$3" ;; esac
+    ;;
   "ps -aq --filter label=$label="*) p="${4##*=}"; [ ! -f "$DSTUB/containers/$p" ] || echo "c-$p" ;;
   "ps -aq --filter label=$label") for f in "$DSTUB"/containers/*; do [ -f "$f" ] && echo "c-${f##*/}"; done ;;
   "inspect "*)
@@ -401,6 +406,63 @@ test_gate_of_custom_passes_while_another_request_records_a_step() {
 items = {i["name"]: i for i in json.load(sys.stdin)["items"]}
 print(items["other"]["steps"][0]["status"], items["other"]["history"][-1]["at"], "billing-api" in items)')"
   eq "the step record reached the remote unchanged" "doing 2026-12-06T11:00:00Z True" "$OUT"
+}
+
+# BR-5 of product-urgent-fixes: a clone of custom/ that changes only a container stack, my-docker/<stack>/compose.yaml,
+# is tested by scripts/my-docker.py check (its .env.example, docker compose config, the rule of a stack), with the
+# fake docker: a stack that holds passes phase 1 with its tests line; one with an absolute bind mount refuses phase 1;
+# a stack the branch deletes is not checked; with no docker, a WARNING says the stack was not tested.
+test_gate_of_custom_tests_a_changed_container_stack() {
+  fixture
+  cp "$SCRIPTS/my-docker.py" "$SCRIPTS/docker_stacks.py" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  mkdir -p "$R/custom/my-docker/acme-old"
+  printf 'name: my-docker-acme-old\nservices: {}\n' >"$R/custom/my-docker/acme-old/compose.yaml"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch feat/acme-cache 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom"
+  mkdir -p "$k/my-docker/acme-cache" "$DSTUB/compose"
+  printf 'name: my-docker-acme-cache\nservices:\n  cache:\n    image: acme/cache:7\n' >"$k/my-docker/acme-cache/compose.yaml"
+  printf '{"name":"my-docker-acme-cache","services":{"cache":{"image":"acme/cache:7"}}}\n' \
+    >"$DSTUB/compose/my-docker-acme-cache.json"
+  git -C "$k" rm -q -r my-docker/acme-old
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "the acme-cache stack" >/dev/null 2>&1
+  gate gate "$W/custom"
+  rc_is 0
+  has "ok: acme-cache"
+  has "tests: the stacks of my-docker/ (scripts/my-docker.py check: acme-cache): passed"
+  has "gate: checks passed for"
+  hasnt_out "SKIP tests"
+  grep -q -- "-p my-docker-acme-cache -f $k/my-docker/acme-cache/compose.yaml config --format json" "$DOCKER_LOG"
+  check "the clone's own compose file is checked" $?
+  ! grep -q acme-old "$DOCKER_LOG"
+  check "the deleted stack is not checked" $?
+  # The same stack with an absolute bind mount: phase 1 refuses, naming it.
+  printf '  volumes:\n    - /srv/acme:/data\n' >>"$k/my-docker/acme-cache/compose.yaml"
+  printf '{"name":"my-docker-acme-cache","services":{"cache":{"image":"acme/cache:7","volumes":[%s]}}}\n' \
+    '{"type":"bind","source":"/srv/acme","target":"/data"}' >"$DSTUB/compose/my-docker-acme-cache.json"
+  git -C "$k" commit -q -am "an absolute bind mount" >/dev/null 2>&1
+  rm -f "$R/.work/clones/$W/.gate-custom"
+  gate gate "$W/custom"
+  rc_is 1
+  has "failed: acme-cache: bind mount refused: service cache mounts /srv/acme at /data, an absolute path"
+  has "error: the container stack check failed (above)"
+  [ ! -f "$R/.work/clones/$W/.gate-custom" ]; check "no record" $?
+  # No docker on the machine (a check that says so stands in for it): not tested, a WARNING, never a refusal.
+  printf 'print("skip: docker not found")\n' >"$R/scripts/my-docker.py"
+  gate gate "$W/custom"
+  rc_is 0
+  has "WARNING: the container stacks acme-cache of my-docker/ — not tested: docker is not on this machine"
+  has "tests: the stacks of my-docker/ (scripts/my-docker.py check): not tested, listed below"
+  has "with 1 warning(s)"
 }
 
 test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {

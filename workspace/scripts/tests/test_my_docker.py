@@ -683,6 +683,136 @@ class CopyOfMainTests(MyDockerTestCase):
         self.assertFalse(self.fake.called('^docker compose'))
 
 
+class CheckTests(MyDockerTestCase):
+    """BR-5 of product-urgent-fixes: check judges the stack folders of a clone of custom/ as they are, for the gate:
+    the variables against the .env.example, docker compose config with it, and the refusals of up."""
+
+    def setUp(self):
+        super().setUp()
+        self.clone = os.path.join(self.root, '.work', 'clones', 'w', 'custom')
+
+    def stack(self, stack, compose=None, example=None):
+        """Writes a stack folder of the clone (its compose.yaml, and its .env.example when given); returns it."""
+        folder = os.path.join(self.clone, 'my-docker', stack)
+        os.makedirs(folder, exist_ok=True)
+        text = compose if compose is not None else f'name: my-docker-{stack}\nservices:\n  db:\n    image: acme/db:1\n'
+        Path(folder, 'compose.yaml').write_text(text, encoding='utf-8')
+        if example is not None:
+            Path(folder, '.env.example').write_text(example, encoding='utf-8')
+        return folder
+
+    def bound(self, stack, source, written):
+        """Writes a stack whose one service binds source (written as given) and declares it to the fake docker."""
+        folder = self.stack(stack)
+        mount, mount_written = bind(source.format(folder=folder), '/var/lib/db', written=written)
+        self.fake.add(
+            stack, {'db': {'image': 'acme/db:1', 'volumes': [mount]}}, '', {'db': {'volumes': [mount_written]}}
+        )
+        return folder
+
+    def check(self, *stacks):
+        """Runs check on the clone; returns (exit code, stdout, stderr)."""
+        return self.quiet(md.main, [self.root, 'check', self.clone, *stacks])
+
+    def test_a_stack_that_holds(self):
+        folder = self.bound('acme-db', '{folder}/config/db.conf', './config/db.conf')
+        code, out, err = self.check('acme-db')
+        self.assertEqual((code, out, err), (0, 'ok: acme-db\n', ''))
+        compose = f'{folder}/compose.yaml'
+        self.assertTrue(self.fake.called(f'^docker compose -p my-docker-acme-db -f {compose} config --format json$'))
+        self.assertFalse(self.fake.called('--env-file'))
+        self.assertFalse(self.fake.called('custom-main'))
+
+    def test_the_env_example_is_read_and_holds_every_variable(self):
+        compose = (
+            'name: my-docker-acme-db\nservices:\n  db:\n    image: acme/db:${DB_TAG:-16}\n'
+            '    environment:\n      PASSWORD: ${DB_PASSWORD:?set it}\n      USER: $DB_USER\n      COST: $$5\n'
+            '      PLUS: ${DB_PLUS:+on}  # ${IN_A_COMMENT}\n# $ALSO_A_COMMENT\n'
+        )
+        folder = self.stack('acme-db', compose, '# the variables\nDB_PASSWORD=\nDB_USER=\n')
+        self.fake.add('acme-db', {'db': {'image': 'acme/db:16'}})
+        code, out, _ = self.check('acme-db')
+        self.assertEqual((code, out), (0, 'ok: acme-db\n'))
+        self.assertTrue(self.fake.called(f'-p my-docker-acme-db --env-file {folder}/.env.example -f {folder}/'))
+        self.assertEqual(md.needed_variables(f'{folder}/compose.yaml'), ['DB_PASSWORD', 'DB_USER'])
+
+    def test_variables_with_no_env_example_fail_naming_them(self):
+        self.stack('acme-db', 'name: my-docker-acme-db\nservices:\n  db:\n    image: acme/db:${DB_TAG}\n')
+        self.fake.add(
+            'acme-db',
+            {'db': {'image': 'acme/db:'}},
+            'services:\n  db:\n    x-run-tools:\n      requires:\n        - DB_KEY\n',
+        )
+        code, out, _ = self.check('acme-db')
+        self.assertEqual(code, 1)
+        self.assertEqual(
+            out,
+            'failed: acme-db: no .env.example, and compose.yaml reads DB_KEY, DB_TAG: list them in '
+            '.work/clones/w/custom/my-docker/acme-db/.env.example, with no real value\n',
+        )
+
+    def test_a_variable_missing_from_the_env_example(self):
+        self.stack('acme-db', 'name: my-docker-acme-db\nservices:\n  db:\n    image: acme/db:${DB_TAG}\n', 'X=1\n')
+        self.fake.add('acme-db', {'db': {'image': 'acme/db:'}})
+        code, out, _ = self.check('acme-db')
+        self.assertEqual(code, 1)
+        self.assertIn('failed: acme-db: not in .work/clones/w/custom/my-docker/acme-db/.env.example: DB_TAG, read', out)
+
+    def test_an_absolute_bind_fails_and_the_other_stack_holds(self):
+        self.bound('acme-db', '/srv/acme', '/srv/acme')
+        self.bound('acme-mq', '{folder}', '.')
+        code, out, _ = self.check('acme-db', 'acme-mq', 'acme-db')
+        self.assertEqual(code, 1)
+        lines = out.splitlines()
+        self.assertEqual(len(lines), 2)
+        self.assertTrue(
+            lines[0].startswith(
+                'failed: acme-db: bind mount refused: service db mounts /srv/acme at /var/lib/db, an absolute path'
+            ),
+            lines[0],
+        )
+        self.assertEqual(lines[1], 'ok: acme-mq')
+
+    def test_a_path_outside_the_stack_folder_fails(self):
+        self.bound('acme-db', '{folder}/../shared', '../shared')
+        code, out, _ = self.check('acme-db')
+        self.assertEqual(code, 1)
+        self.assertIn('mounts ../shared at /var/lib/db, outside .work/clones/w/custom/my-docker/acme-db', out)
+
+    def test_another_name_fails(self):
+        self.stack('acme-db', 'name: acme-db\nservices: {}\n')
+        self.fake.add('acme-db', {})
+        code, out, _ = self.check('acme-db')
+        self.assertEqual(code, 1)
+        self.assertIn('failed: acme-db: name: acme-db in compose.yaml, expected name: my-docker-acme-db', out)
+
+    def test_a_compose_error_a_folder_with_no_compose_and_no_stack_name(self):
+        self.stack('acme-db', 'name: my-docker-acme-db\nservices:\n  db:\n    image: acme/db:${DB_TAG}\n')
+        os.makedirs(os.path.join(self.clone, 'my-docker', 'acme-empty'))
+        code, out, _ = self.check('acme-db', 'acme-empty', 'Acme_Bad')
+        self.assertEqual(code, 1)
+        lines = out.splitlines()
+        self.assertTrue(lines[0].startswith('failed: acme-db: no .env.example, and compose.yaml reads DB_TAG'))
+        self.assertEqual(lines[1], 'failed: acme-db: compose error: no such file')
+        self.assertEqual(lines[2], 'failed: acme-empty: no compose.yaml in .work/clones/w/custom/my-docker/acme-empty')
+        self.assertEqual(lines[3], f'failed: Acme_Bad: {md.NOT_A_STACK}')
+        self.assertFalse(self.fake.called('Acme_Bad'))
+
+    def test_without_docker_it_judges_nothing(self):
+        self.docker = False
+        self.bound('acme-db', '/srv/acme', '/srv/acme')
+        self.assertEqual(self.check('acme-db'), (0, 'skip: docker not found\n', ''))
+        self.assertEqual(self.fake.calls, [])
+
+    def test_usage(self):
+        for args in ([], [self.clone], [os.path.join(self.root, 'missing'), 'acme-db']):
+            os.makedirs(self.clone, exist_ok=True)
+            code, out, err = self.quiet(md.main, [self.root, 'check', *args])
+            self.assertEqual((code, out), (2, ''))
+            self.assertIn('error: usage: check <custom-folder> <stack>...', err)
+        self.assertEqual(self.fake.calls, [])
+
+
 class MainTests(MyDockerTestCase):
     def test_usage_and_unknown_command(self):
         code, _, err = self.quiet(md.main, [self.root])

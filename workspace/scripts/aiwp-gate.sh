@@ -34,6 +34,10 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
       one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
       scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
+      a container stack (a file of my-docker/<stack>/, its folder still holding a compose.yaml),
+      scripts/my-docker.py check on the clone: its variables against its .env.example, docker compose config with it,
+      and the rule of a stack (host paths inside its folder, written relative; name: my-docker-<stack>), a failure
+      refuses like a failing test, no docker on the machine a WARNING that it was not tested;
       a path of no such kind, none; run
       scripts/validate.sh --path <clone>: first its secrets check alone (gitleaks and trivy's secret scanner; a
       failure refuses: a secret, or a tracked .env or local.settings.json, is a hard rule, rules/security.md), then
@@ -458,10 +462,14 @@ validate_warn() {
 # product-urgent-fixes), by the kind of each changed path: an index of requests, plans or the archive, its index.py check
 # (done in step 2 on every index the branch brings in: index_check_changed); the rules configuration
 # (rules-config.json, my-rules/, or rules/, its former name), the build of scripts/rules-config.py on the clone, whose
-# warnings (an invalid configuration never fails it, by design) are WARNING lines, never a refusal. A path of no such
-# kind needs no check here; a container stack of custom/ has no check of its own yet.
+# warnings (an invalid configuration never fails it, by design) are WARNING lines, never a refusal; a container stack
+# (any file of my-docker/<stack>/ whose folder still holds a compose.yaml; a deleted stack is skipped),
+# scripts/my-docker.py check on the clone: its compose configuration against its .env.example, its validation and the
+# contract of its rule (custom/my-docker/README.md), whose failure refuses like a failing test; with no docker on this
+# machine, a WARNING that the stack was not tested. A path of no such kind needs no check here.
 custom_checks() {
-  local clone="$1" range="$2" paths ws out line n=0
+  local clone="$1" range="$2" paths ws out line rc s n=0
+  local -a stacks=()
   paths="$(git -C "$clone" diff --name-only "$range")"
   if printf '%s\n' "$paths" | grep -qE '(^|/)index\.json$'; then
     echo "tests: the index of what changed: index.py check passed in step 2"
@@ -485,7 +493,32 @@ custom_checks() {
     echo "tests: the rules configuration (scripts/rules-config.py build): $(if [ -n "$out" ]; then echo "warnings, listed below"; else echo passed; fi)"
     n=$((n + 1))
   fi
-  [ "$n" -gt 0 ] || echo "SKIP tests: custom/ has no test command, and no index or rules configuration changed"
+  while IFS= read -r s; do
+    if [ -n "$s" ] && [ -f "$clone/my-docker/$s/compose.yaml" ]; then stacks+=("$s"); fi
+  done < <(printf '%s\n' "$paths" | sed -n 's#^my-docker/\([^/][^/]*\)/.*#\1#p' | sort -u)
+  if [ "${#stacks[@]}" -gt 0 ]; then
+    rc=0
+    out="$(python3 -I -B "$root/scripts/my-docker.py" "$root" check "$clone" "${stacks[@]}" 2>&1)" || rc=$?
+    [ -z "$out" ] || printf '%s\n' "$out"
+    case "$rc:$out" in
+      "0:skip: docker not found"*)
+        line="WARNING: the container stacks ${stacks[*]} of my-docker/ — not tested: docker is not on this machine"
+        WARNINGS="$WARNINGS$line — run the gate again where docker is, or accept it at /merge"$'\n'
+        echo "tests: the stacks of my-docker/ (scripts/my-docker.py check): not tested, listed below"
+        ;;
+      0:*) echo "tests: the stacks of my-docker/ (scripts/my-docker.py check: ${stacks[*]}): passed" ;;
+      1:*)
+        die 1 "the container stack check failed (above): fix the stack in the clone (the rules:" \
+          "custom/my-docker/README.md), commit, and run the gate again"
+        ;;
+      *)
+        die 1 "the check of the container stacks could not run (python3 -I -B scripts/my-docker.py check," \
+          "exit $rc): ${out%%$'\n'*}"
+        ;;
+    esac
+    n=$((n + 1))
+  fi
+  [ "$n" -gt 0 ] || echo "SKIP tests: custom/ has no test command, and no index, rules configuration or container stack changed"
 }
 
 # Prints the <repo> argument of aiwp-cmds.sh open for a source repo: its path relative to projects/, or custom,
