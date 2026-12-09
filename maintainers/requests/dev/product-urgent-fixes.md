@@ -439,7 +439,9 @@ Acceptance criteria:
   `tests/custom-repos/test-custom-repos.sh` (the `data` link). Not run against a real Docker engine.
 - AC-17 pending: the rule and its record (`rules/quality.md` "Environment limits") are written; the skip on a recorded
   limit is a session's behaviour, with no script and no test.
-- AC-18 proven: the rule (`rules/rules.md`) and `test_usage_log.py` (`test_queued_messages_answered_or_not`).
+- AC-18 proven: the rule (`rules/rules.md`), `test_usage_log.py` (`test_queued_messages_answered_or_not`) and
+  `test_operation_report.py` (`test_ac11_the_entry_of_a_merge_and_the_same_numbers_again`, its `unanswered`). The qa
+  of this merge found the operation report did not name a message left unanswered (a BLOCKER): fixed at this merge.
 - AC-20 proven: `test_run_record.py` (the footer).
 - AC-22 pending: the rule states it (`rules/models.md` "Circuit breaker"); no session stopped by a blocking failure
   here.
