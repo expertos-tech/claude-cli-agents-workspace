@@ -1942,122 +1942,198 @@ class WithoutGit(Base):
         self.assertEqual(self.shape('r')[0], 2)
 
 
+LEGEND = '🔵 in progress · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality'
+NO_GIT = f'Index: not in a git repository · {LEGEND}'
+TAX_REPORT_ROW = (
+    '| ⚪ | 2 | — | maintainers/requests/to-do/tax-report.md | the tax-report request — notWith billing-sync, '
+    'which is doing |'
+)
+REFUND_ROW = (
+    '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | '
+    'the refund-flow request — ready is not true; required audit-trail is to-do |'
+)
+BILLING_SYNC_ROW = (
+    '| 🔵 | billing-sync | maintainers/requests/doing/billing-sync.md | the billing-sync request | '
+    '2026-12-05-billing-sync; branch feat/billing-sync; clones billing-api, custom; '
+    'step2, 2 of 5 effort units, 40% |'
+)
+LOGIN_SSO_ROW = (
+    '| 🔵 | login-sso | maintainers/requests/doing/login-sso.md | the login-sso request | '
+    'no open work; branch -; clones none; no steps in the index |'
+)
+PAY_API_ROW = (
+    '| ⚪ | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | '
+    'repo acme/api abc1234 no tag yet; '
+    'missing: acme/api (no such repository or commit here): it stays in dev until every one is in qa |'
+)
+GONE_Z_ROW = (
+    '| ⚪ | gone-z | maintainers/archive/dropped/gone-z.md | the gone-z request | since 2026-12-05; '
+    'reason absorbed; by invoice-export |'
+)
+
+
 class Status(Base):
-    """status: the five views of /new-request --status, byte for byte, --json, and the refusals
-    (new-request-status-script, AC-1 to AC-5)."""
+    """status: the pending panel and the views by status of /new-request --status, byte for byte, in the person's
+    language, --json, and the refusals (new-request-status-script AC-1 to AC-5, status-panel-layout AC-1 to AC-3)."""
 
     WORKS = json.dumps([
         {'work': '2026-12-05-billing-sync', 'request': 'maintainers/requests/doing/billing-sync.md',
          'clones': ['billing-api', 'custom']},
         {'work': '2026-12-06-stale', 'request': 'maintainers/requests/doing/gone-work.md', 'clones': []},
     ])  # fmt: skip
+    NAMES = ('/caw-request', 'caw-work.sh status', '/caw-new-request')
 
     def fixture(self):
-        """Requests in every status, eligible and not, two groups, a doing with an open work and one with none, a
-        plan per status, and an archive with a recent drop, a recent archive and an old one."""
+        """Requests in every status, eligible and not, two groups, a doing with an open work and one with none, every
+        criticality and none, an eligible one whose order of next is not the order of the names (archive-csv, low
+        priority, after ledger-csv), plans per status (three in planning, one with no criticality whose name sorts
+        first), and an archive with a recent drop, a recent archive and an old one."""
         steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'medium',
                   'status': 'done'},
                  {'id': 'step2', 'profile': ['developer'], 'model': 'claude-opus-5-5', 'effort': 'high',
                   'status': 'doing'}]  # fmt: skip
         self.put(
-            entry('request', 'invoice-export', 'to-do', ready=True, focus='billing', priority='high', round=1),
-            entry('request', 'ledger-csv', 'to-do', ready=True, focus='billing'),
+            entry('request', 'invoice-export', 'to-do', ready=True, focus='billing', priority='high', round=1,
+                  criticality='high'),
+            entry('request', 'ledger-csv', 'to-do', ready=True, focus='billing', criticality='low'),
+            entry('request', 'archive-csv', 'to-do', ready=True, focus='billing', priority='low'),
             entry('request', 'login-audit', 'to-do', ready=True),
             entry('request', 'audit-trail', 'to-do'),
-            entry(
-                'request', 'refund-flow', 'to-do', focus='billing', after=[{'name': 'audit-trail', 'order': 'required'}]
-            ),
+            entry('request', 'refund-flow', 'to-do', focus='billing', criticality='medium',
+                  after=[{'name': 'audit-trail', 'order': 'required'}]),
             entry('request', 'tax-report', 'to-do', ready=True, focus='billing', notWith=['billing-sync']),
-            entry('request', 'billing-sync', 'doing', focus='billing', branch='feat/billing-sync', steps=steps),
+            entry('request', 'billing-sync', 'doing', focus='billing', branch='feat/billing-sync', steps=steps,
+                  criticality='high'),
             entry('request', 'login-sso', 'doing'),
             entry('request', 'pay-api', 'dev', repos=[{'name': 'acme/api', 'sha': 'abc1234'}]),
             entry('request', 'pay-ui', 'qa'),
             entry('request', 'pay-db', 'main'),
-            entry('plan', 'plan-a', 'planning'),
+            entry('plan', 'plan-a', 'planning', criticality='low'),
+            entry('plan', 'plan-c', 'planning', focus='billing', criticality='high'),
+            entry('plan', 'plan-0', 'planning', focus='billing'),
             entry('plan', 'plan-b', 'promoted', request='pay-api'),
             entry('request', 'old-x', 'archived', since='2026-11-01'),
             entry('request', 'new-y', 'archived', since='2026-12-04'),
             entry('request', 'gone-z', 'dropped', since='2026-12-05', reason='absorbed', by='invoice-export'),
-        )
+        )  # fmt: skip
 
-    def status(self, *argv, names=('/caw-request', 'caw-work.sh status'), works=WORKS):
+    def status(self, *argv, names=NAMES, works=WORKS):
         """Runs status with the names a wrapper passes and the open works; returns (exit code, stdout, stderr)."""
-        extra = ['--run-command', names[0], '--works-source', names[1]] if names else []
+        extra = []
+        if names:
+            extra = ['--run-command', names[0], '--works-source', names[1], '--plan-command', names[2]]
         out, err = io.StringIO(), io.StringIO()
         tail = ['--works', works] if works is not None else []
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = ix.main(['--root', str(self.root), *extra, 'status', *tail, *argv])
         return code, out.getvalue(), err.getvalue()
 
+    PANEL = f"""\
+{NO_GIT}
+
+**Requests (group -)**
+
+| | Order | Criticality | Path | Summary |
+| --- | --- | --- | --- | --- |
+| 🔵 | 1 | — | login-sso in progress: no open work | the login-sso request |
+| ⚪ | 2 | — | maintainers/requests/to-do/login-audit.md | the login-audit request |
+
+**Blocked and pending without a request (group -)**
+
+| | Order | Criticality | Path | Summary |
+| --- | --- | --- | --- | --- |
+| ⚪ | 1 | — | maintainers/requests/to-do/audit-trail.md | the audit-trail request — ready is not true |
+| 🟢 | 2 | low | maintainers/plans/planning/plan-a.md | the plan-a plan — no request |
+
+**Requests (group billing)**
+
+| | Order | Criticality | Path | Summary |
+| --- | --- | --- | --- | --- |
+| 🔵 | 1 | high | billing-sync in progress: 2026-12-05-billing-sync, step2 | the billing-sync request |
+| 🔴 | 2 | high | maintainers/requests/to-do/invoice-export.md | the invoice-export request |
+| 🟢 | 3 | low | maintainers/requests/to-do/ledger-csv.md | the ledger-csv request |
+| ⚪ | 4 | — | maintainers/requests/to-do/archive-csv.md | the archive-csv request |
+
+**Blocked and pending without a request (group billing)**
+
+| | Order | Criticality | Path | Summary |
+| --- | --- | --- | --- | --- |
+{REFUND_ROW}
+{TAX_REPORT_ROW}
+| 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — no request |
+| ⚪ | 4 | — | maintainers/plans/planning/plan-0.md | the plan-0 plan — no request |
+
+**Next to run**
+
+- In progress: `billing-sync in progress: 2026-12-05-billing-sync, step2`; `login-sso in progress: no open work`
+- Request: `/caw-request login-audit`, in a new session
+- Plan: `/caw-new-request plan-c`
+
+Other statuses: requests dev 1, qa 1, main 1; plans promoted 1
+"""
+
     EXPECTED = {
-        (): """\
-To-do, by group, in the order of next  [index next --all]
-  GROUP    #  NEXT  NAME            PRIORITY  ROUND  SUMMARY
-  -        1  next  login-audit     -         -      the login-audit request
-  billing  1  next  invoice-export  high      1      the invoice-export request
-  billing  2        ledger-csv      -         -      the ledger-csv request
-Left out by next, each with why  [index list --status to-do; index eligible]
-  GROUP    NAME         WHY
-  -        audit-trail  ready is not true
-  billing  refund-flow  ready is not true; required audit-trail is to-do
-  billing  tax-report   notWith billing-sync, which is doing
-Other statuses  [index list --json]: requests doing 2, dev 1, qa 1, main 1; plans planning 1, promoted 1
-➜ Run: /caw-request login-audit
+        (): PANEL,
+        ('--open',): PANEL,
+        ('--doing',): f"""\
+{NO_GIT}
+
+**In progress**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+{BILLING_SYNC_ROW}
+{LOGIN_SSO_ROW}
+
+Other statuses: requests to-do 7, dev 1, qa 1, main 1; plans planning 3, promoted 1
 """,
-        ('--doing',): """\
-In progress  [index list --status doing]
-  billing-sync in progress: 2026-12-05-billing-sync  [caw-work.sh status]
-    summary  [index list]          the billing-sync request
-    branch   [index list]          feat/billing-sync
-    clones   [caw-work.sh status]  billing-api, custom
-    step     [index progress]      step2, 2 of 5 effort units, 40%
-  login-sso in progress: no open work  [caw-work.sh status]
-    summary  [index list]          the login-sso request
-    branch   [index list]          -
-    clones   [caw-work.sh status]  none
-    step     [index progress]      no steps in the index
-Other statuses  [index list --json]: requests to-do 6, dev 1, qa 1, main 1; plans planning 1, promoted 1
+        ('--done',): f"""\
+{NO_GIT}
+
+**dev**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+{PAY_API_ROW}
+
+**qa**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | pay-ui | maintainers/requests/qa/pay-ui.md | the pay-ui request | no sha recorded |
+
+**main**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | pay-db | maintainers/requests/main/pay-db.md | the pay-db request | no sha recorded |
+
+Other statuses: requests to-do 7, doing 2; plans planning 3, promoted 1
 """,
-        ('--open',): """\
-Open, by group  [index list --status to-do,doing; caw-work.sh status]
-  GROUP    STATUS  NAME                                               SUMMARY
-  -        to-do   audit-trail                                        the audit-trail request
-  -        to-do   login-audit                                        the login-audit request
-  -        doing   login-sso in progress: no open work                the login-sso request
-  billing  to-do   invoice-export                                     the invoice-export request
-  billing  to-do   ledger-csv                                         the ledger-csv request
-  billing  to-do   refund-flow                                        the refund-flow request
-  billing  to-do   tax-report                                         the tax-report request
-  billing  doing   billing-sync in progress: 2026-12-05-billing-sync  the billing-sync request
-Other statuses  [index list --json]: requests dev 1, qa 1, main 1; plans planning 1, promoted 1
+        ('--archive', '7'): f"""\
+{NO_GIT}
+
+The last 7 days (since 2026-11-29 or later)
+
+**Archived**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | new-y | maintainers/archive/requests/new-y.md | the new-y request | since 2026-12-04 |
+
+**Dropped**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+{GONE_Z_ROW}
+
+Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3, promoted 1
 """,
-        ('--done',): """\
-dev  [index list --status dev; git]
-  pay-api  the pay-api request
-    repo: acme/api abc1234 no tag yet
-    missing: acme/api (no such repository or commit here): it stays in dev until every one is in qa
-qa  [index list --status qa; git]
-  pay-ui  the pay-ui request
-    no sha recorded
-main  [index list --status main; git]
-  pay-db  the pay-db request
-    no sha recorded
-Other statuses  [index list --json]: requests to-do 6, doing 2; plans planning 1, promoted 1
-""",
-        ('--archive', '7'): """\
-Archived or dropped in the last 7 days (since 2026-11-29 or later)  [index list --archive]
-  SINCE       STATUS    NAME            SUMMARY
-  2026-12-05  dropped   request:gone-z  the gone-z request
-    reason: absorbed
-    by: invoice-export
-  2026-12-04  archived  request:new-y   the new-y request
-Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, main 1; plans planning 1, promoted 1
-""",
-    }
+    }  # fmt: skip
 
     def test_each_view_twice_byte_for_byte(self):
-        """AC-1: each of the five views, run twice, prints the same bytes, the expected ones; the clock moves only
-        --archive."""
+        """status-panel-layout AC-1: each view, run twice, prints the same bytes, the expected ones; --open is the
+        panel of --status; the clock moves only --archive."""
         self.fixture()
         for argv, expected in self.EXPECTED.items():
             with self.subTest(view=argv):
@@ -2067,79 +2143,223 @@ Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, mai
         with mock.patch.dict(os.environ, {'AIWP_INDEX_NOW': '2026-12-20T10:00:00Z'}):
             for argv in ((), ('--doing',), ('--open',), ('--done',)):
                 self.assertEqual(self.status(*argv)[1], self.EXPECTED[argv], argv)
-            self.assertIn('  none\n', self.status('--archive', '7')[1])
+            self.assertIn('\n\nNothing to show.\n\n', self.status('--archive', '7')[1])
 
-    def test_json_holds_every_item_of_the_text(self):
-        """AC-2: one document with version and every item of the text view, with its group, order, reason and
-        source; the run of the first of next."""
+    def test_labels_in_the_language_given(self):
+        """status-panel-layout AC-2, BR-5: --language portuguese turns every label, title and text of the views into
+        Portuguese, and Spanish into Spanish (the reasons of eligible, the work, the step, the Detail cells, the
+        missing of --done, the line of a data root with no index); the statuses, `in progress:`, the summaries,
+        names, paths and shas stay as they are; any other language, or none, is English."""
         self.fixture()
-        counts = {(): 6, ('--doing',): 2, ('--open',): 8, ('--done',): 3, ('--archive', '7'): 2}
+        code, out, err = self.status('--language', 'portuguese')
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            out.splitlines()[:6],
+            [
+                'Índice: fora de um repositório git · 🔵 em andamento · 🔴 alta · 🟡 média · 🟢 baixa · ⚪ sem '
+                'criticidade',
+                '',
+                '**Requests (grupo -)**',
+                '',
+                '| | Ordem | Criticidade | Caminho | Resumo |',
+                '| --- | --- | --- | --- | --- |',
+            ],
+        )
+        for line in (
+            '**Bloqueados e pendentes sem request (grupo billing)**',
+            '| 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — sem request |',
+            '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready não é '
+            'true; required audit-trail está em to-do |',
+            '| ⚪ | 2 | — | maintainers/requests/to-do/tax-report.md | the tax-report request — notWith billing-sync, '
+            'que está em doing |',
+            '| 🔵 | 1 | — | login-sso in progress: nenhum trabalho aberto | the login-sso request |',
+            '**Próximo a rodar**',
+            '- Request: `/caw-request login-audit`, numa sessão nova',
+            '- Plano: `/caw-new-request plan-c`',
+            'Outros status: requests dev 1, qa 1, main 1; planos promoted 1',
+        ):
+            self.assertIn(f'\n{line}\n', out)
+        doing = self.status('--doing', '--language', 'portuguese')[1]
+        done = self.status('--done', '--language', 'portuguese')[1]
+        archive = self.status('--archive', '7', '--language', 'portuguese')[1]
+        cases = (
+            (doing, '| 🔵 | billing-sync | maintainers/requests/doing/billing-sync.md | the billing-sync request | '
+                    '2026-12-05-billing-sync; branch feat/billing-sync; clones billing-api, custom; step2, 2 de 5 '
+                    'unidades de esforço, 40% |'),
+            (doing, '| 🔵 | login-sso | maintainers/requests/doing/login-sso.md | the login-sso request | nenhum '
+                    'trabalho aberto; branch -; clones nenhum; sem steps no índice |'),
+            (done, '| ⚪ | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api abc1234 '
+                   'sem tag ainda; falta: acme/api (repositório ou commit inexistente aqui): fica em dev até todos '
+                   'estarem em qa |'),
+            (done, '| ⚪ | pay-ui | maintainers/requests/qa/pay-ui.md | the pay-ui request | nenhum sha registrado |'),
+            (archive, 'Os últimos 7 dias (desde 2026-11-29)'),
+            (archive, '| ⚪ | gone-z | maintainers/archive/dropped/gone-z.md | the gone-z request | desde 2026-12-05; '
+                      'motivo absorbed; por invoice-export |'),
+        )  # fmt: skip
+        for view, line in cases:
+            self.assertIn(f'\n{line}\n', view)
+        for english in ('Order', 'Criticality', 'Path', 'Summary', 'Blocked', 'Next to run', 'Other statuses',
+                        'in a new session', 'no request', 'no criticality', 'ready is not', 'which is doing',
+                        ' is to-do', 'no open work', 'effort units', 'no steps', 'no tag yet', 'no sha', 'missing:',
+                        'it stays in', 'since ', 'reason ', 'by invoice', 'The last'):  # fmt: skip
+            for view in (out, doing, done, archive):
+                self.assertNotIn(english, view)
+        self.assertEqual(self.status('--language', 'pt-BR')[1], out)
+        self.assertEqual(self.status('--language', 'Português (Brasil)')[1], out)
+        spanish = self.status('--doing', '--language', 'español')[1]
+        self.assertIn('**En curso**\n\n| | Nombre | Ruta | Resumen | Detalle |\n', spanish)
+        self.assertTrue(spanish.endswith('Otros status: requests to-do 7, dev 1, qa 1, main 1; planes planning 3, '
+                                         'promoted 1\n'))  # fmt: skip
+        for other in ('english', 'japanese', '', 'esperanto'):
+            self.assertEqual(self.status('--language', other)[1], self.PANEL, other)
+        self.assertEqual(
+            [ix.language_code(v) for v in ('Portuguese', 'pt', 'pt_br', 'Spanish', 'es-AR', 'castellano', 'Estonian',
+                                           'ptx', None)],
+            ['pt', 'pt', 'pt', 'es', 'es', 'es', 'en', 'en', 'en'],
+        )  # fmt: skip
+
+    def test_json_holds_every_item_and_ignores_the_language(self):
+        """new-request-status-script AC-2, status-panel-layout AC-3: one document with version and every item of
+        the view, with its group, order, reason and source; the run of the first of next; --language changes none
+        of it."""
+        self.fixture()
+        counts = {(): 7, ('--doing',): 2, ('--open',): 9, ('--done',): 3, ('--archive', '7'): 2}
         for argv, expected in self.EXPECTED.items():
             with self.subTest(view=argv):
                 code, out, err = self.status(*argv, '--json')
                 self.assertEqual((code, err), (0, ''))
+                self.assertEqual(self.status(*argv, '--json', '--language', 'portuguese')[1], out)
                 document = json.loads(out)
                 self.assertEqual((document['version'], len(document['items'])), (1, counts[argv]))
                 for item in document['items']:
                     self.assertTrue({'section', 'group', 'order', 'reason', 'source'} <= set(item), item)
-                    self.assertRegex(expected, rf'(?m)^  \S*.*\b{item["name"]}\b')
-                    for source in item['source']:
-                        self.assertIn(source, expected)
+                    self.assertIn(item['name'], expected)
         document = json.loads(self.status('--json')[1])
         self.assertEqual(document['view'], 'status')
         self.assertEqual(document['run'], '/caw-request login-audit')
         self.assertEqual(
             [(i['section'], i['group'], i['order'], i['name']) for i in document['items']],
             [('next', '-', 1, 'login-audit'), ('next', 'billing', 1, 'invoice-export'),
-             ('next', 'billing', 2, 'ledger-csv'), ('left out', '-', 1, 'audit-trail'),
+             ('next', 'billing', 2, 'ledger-csv'), ('next', 'billing', 3, 'archive-csv'),
+             ('left out', '-', 1, 'audit-trail'),
              ('left out', 'billing', 1, 'refund-flow'), ('left out', 'billing', 2, 'tax-report')],
         )  # fmt: skip
         refund = next(i for i in document['items'] if i['name'] == 'refund-flow')
         self.assertEqual(refund['reason'], ['ready is not true', 'required audit-trail is to-do'])
         self.assertEqual(refund['source'], ['index list', 'index eligible'])
-        self.assertEqual(document['counts']['request'], {'doing': 2, 'dev': 1, 'qa': 1, 'main': 1})
+        self.assertEqual(document['counts'], {'request': {'doing': 2, 'dev': 1, 'qa': 1, 'main': 1},
+                                              'plan': {'planning': 3, 'promoted': 1}})  # fmt: skip
+        self.assertEqual(
+            set(document['items'][0]),
+            {'section', 'group', 'order', 'kind', 'name', 'status', 'summary', 'reason', 'source', 'next', 'priority',
+             'round'},
+        )  # fmt: skip
         doing = json.loads(self.status('--doing', '--json')[1])['items']
-        self.assertEqual([(i['name'], i['work'], i['clones']) for i in doing],
-                         [('billing-sync', '2026-12-05-billing-sync', ['billing-api', 'custom']),
-                          ('login-sso', 'no open work', [])])  # fmt: skip
+        self.assertEqual([(i['name'], i['work'], i['clones'], i['source']) for i in doing],
+                         [('billing-sync', '2026-12-05-billing-sync', ['billing-api', 'custom'],
+                           ['index list', 'caw-work.sh status', 'index progress']),
+                          ('login-sso', 'no open work', [],
+                           ['index list', 'caw-work.sh status', 'index progress'])])  # fmt: skip
         self.assertIsNone(json.loads(self.status('--doing', '--json')[1])['run'])
+        opened = json.loads(self.status('--open', '--json')[1])
+        self.assertEqual((opened['view'], opened['counts']['request']), ('open', {'dev': 1, 'qa': 1, 'main': 1}))
         archive = json.loads(self.status('--archive', '7', '--json')[1])
         self.assertEqual((archive['days'], [i['name'] for i in archive['items']]), (7, ['gone-z', 'new-y']))
         self.assertEqual((archive['items'][0]['dropReason'], archive['items'][0]['by']), ('absorbed', 'invoice-export'))
 
-    def test_not_eligible_reasons_and_the_run_line_of_each_root(self):
-        """AC-3: the ones next leaves out follow the eligible ones with every reason of eligible; the run line names
-        the first of next with the command each root passes, the product's by default."""
+    def test_left_out_reasons_and_the_commands_of_each_root(self):
+        """new-request-status-script AC-3, status-panel-layout BR-3 and BR-4: the ones next leaves out end their
+        summary with every reason of eligible; Next to run names the first of next and the plan of the highest
+        criticality with the commands each root passes, the product's by default."""
         self.fixture()
         out = self.status()[1]
-        self.assertLess(out.index('ledger-csv'), out.index('Left out by next'))
         for name in ('audit-trail', 'refund-flow', 'tax-report'):
             code, said, _err = self.ix('eligible', name)
             self.assertEqual(code, 1)
             reason = said.split(': ', 2)[2].strip()
-            self.assertRegex(out, rf'(?m)^  \S+ +{name} +{re.escape(reason)}$')
-        self.assertTrue(out.endswith('➜ Run: /caw-request login-audit\n'))
-        product = self.status(names=('/request', 'aiwp-cmds.sh status'))[1]
-        self.assertTrue(product.endswith('➜ Run: /request login-audit\n'))
+            self.assertRegex(
+                out, rf'(?m)^\| (⚪|🟡) \| [0-9] \| .*/{name}\.md \| the {name} request — {re.escape(reason)} \|$'
+            )
+        product = self.status(names=('/request', 'aiwp-cmds.sh status', '/new-request'))[1]
+        self.assertIn('\n- Request: `/request login-audit`, in a new session\n- Plan: `/new-request plan-c`\n', product)
         self.assertEqual(self.status(names=())[1], product)
-        self.assertIn('[aiwp-cmds.sh status]', self.status('--doing', names=())[1])
         self.assertEqual(self.ok('next').splitlines()[0].split()[1], 'request:login-audit')
 
     def test_doing_is_never_offered_to_run(self):
-        """AC-4, BR-5: a request in doing no open work records reads "in progress: no open work", and no line offers
-        to run it; with no --works the view says the works were not given."""
+        """new-request-status-script AC-4, status-panel-layout BR-3: a request in doing is named "in progress" with
+        its work and step, and no line offers to run it; with no --works the view says the works were not given."""
         self.fixture()
         for argv in (('--doing',), ('--open',), ()):
             out = self.status(*argv)[1]
             self.assertNotIn('/caw-request login-sso', out)
             self.assertNotIn('/caw-request billing-sync', out)
-        self.assertIn('  login-sso in progress: no open work  [caw-work.sh status]\n', self.status('--doing')[1])
-        self.assertIn('login-sso in progress: unknown (no --works given)', self.status('--doing', works=None)[1])
-        self.assertIn('billing-sync in progress: no open work', self.status('--doing', works='[]')[1])
+        self.assertIn('| login-sso in progress: no open work |', self.status()[1])
+        self.assertIn('login-sso in progress: unknown (no --works given)', self.status(works=None)[1])
+        self.assertIn('| unknown (no --works given); branch -;', self.status('--doing', works=None)[1])
+        self.assertIn('billing-sync in progress: no open work, step2', self.status(works='[]')[1])
+
+    def test_steps_of_a_request_in_doing(self):
+        """The step of a request in doing: an id other than stepN reads "step <id>", every step done says so, and
+        no steps adds nothing after the work."""
+        done = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'low', 'status': 'done'}]
+        odd = [{'id': 'build', 'profile': ['developer'], 'model': 'm', 'effort': 'low', 'status': 'doing'}]
+        self.put(entry('request', 'a', 'doing', steps=done), entry('request', 'b', 'doing', steps=odd),
+                 entry('request', 'c', 'doing'))  # fmt: skip
+        out = self.status(works='[]')[1]
+        for cell in ('a in progress: no open work, every step done', 'b in progress: no open work, step build',
+                     'c in progress: no open work |'):  # fmt: skip
+            self.assertIn(f'| {cell}', out)
+        self.assertIn('; every step done, 1 of 1 effort units, 100% |', self.status('--doing', works='[]')[1])
+        self.assertIn('- Request: none eligible\n- Plan: none in planning\n', out)
+
+    def test_a_cell_never_breaks_its_table(self):
+        """A summary with a pipe or a line break stays one cell: the pipe escaped, the break a space."""
+        self.put(entry('request', 'x', 'to-do', ready=True, summary='a | b\n  c'))
+        self.assertIn('| maintainers/requests/to-do/x.md | a \\| b c |\n', self.status()[1])
+
+    def test_the_index_line_reads_git_with_no_fetch(self):
+        """status-panel-layout BR-1: the branch of the index and its short sha, its upstream (else origin/<branch>)
+        and that short sha as git holds them; no remote branch: remote none; a detached HEAD: detached."""
+        git_bin = shutil.which('git')
+        if git_bin is None:
+            self.skipTest('no git')
+        people = {f'GIT_{who}_{what}': value for who in ('AUTHOR', 'COMMITTER') for what, value in
+                  (('NAME', 't'), ('EMAIL', 't@example.com'))}  # fmt: skip
+        env = {**os.environ, 'GIT_CONFIG_GLOBAL': os.devnull, 'GIT_CONFIG_NOSYSTEM': '1', **people}
+        patcher = mock.patch.dict(os.environ, env)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        def run(*args):
+            done = subprocess.run([git_bin, '-C', str(self.base), *args], check=True, capture_output=True, text=True,
+                                  env=env)  # fmt: skip
+            return done.stdout.strip()
+
+        run('init', '-q', '-b', 'developer')
+        self.put(entry('request', 'x', 'to-do', ready=True))
+        run('add', '-A')
+        run('commit', '-q', '-m', 'first')
+        first = run('rev-parse', '--short=7', 'HEAD')
+        self.assertEqual(self.status()[1].splitlines()[0], f'Index: developer {first} · remote none · {LEGEND}')
+        run('update-ref', 'refs/remotes/origin/developer', 'HEAD')
+        run('commit', '-q', '--allow-empty', '-m', 'second')
+        second = run('rev-parse', '--short=7', 'HEAD')
+        self.assertEqual(self.status()[1].splitlines()[0],
+                         f'Index: developer {second} · remote origin/developer {first} · {LEGEND}')  # fmt: skip
+        run('update-ref', 'refs/remotes/up/main', 'HEAD')
+        run('config', 'remote.up.url', 'https://example.com/acme.git')
+        run('config', 'remote.up.fetch', '+refs/heads/*:refs/remotes/up/*')
+        run('config', 'branch.developer.remote', 'up')
+        run('config', 'branch.developer.merge', 'refs/heads/main')
+        self.assertEqual(self.status()[1].splitlines()[0],
+                         f'Index: developer {second} · remote up/main {second} · {LEGEND}')  # fmt: skip
+        run('switch', '-q', '--detach', 'HEAD')
+        self.assertTrue(self.status('--doing')[1].startswith(f'Index: detached {second} · remote none · '))
 
     def test_refusals(self):
-        """AC-5, BR-6: --archive with no days or days that are not a whole number, two views, an unknown option, a
-        --works that is not the list, and a bad name: one line on stderr, nothing on stdout, exit 2."""
+        """new-request-status-script AC-5, BR-6: --archive with no days or days that are not a whole number, two
+        views, an unknown option, a --works that is not the list, --language with no value, and a bad name: one
+        line on stderr, nothing on stdout, exit 2."""
         self.fixture()
         cases = [
             (('--archive',), {}, '--archive needs the days, a whole number'),
@@ -2149,11 +2369,13 @@ Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, mai
             (('--doing', '--done'), {}, 'one view at a time, not --doing and --done'),
             (('--bogus',), {}, 'status: unknown option --bogus'),
             (('extra',), {}, 'wrong number of arguments'),
+            (('--json', '--language'), {'works': None}, '--language needs the Claude Code setting language'),
             ((), {'works': '{}'}, '--works needs a JSON list'),
             ((), {'works': '[{"work": "w"}]'}, '--works item 0 is not'),
             ((), {'works': 'nope'}, '--works needs a JSON list'),
-            ((), {'names': ('caw-request', 'x')}, "--run-command: 'caw-request' is not a /command"),
-            ((), {'names': ('/caw-request', 'a]b')}, "--works-source: 'a]b' is not a short label"),
+            ((), {'names': ('caw-request', 'x', '/p')}, "--run-command: 'caw-request' is not a /command"),
+            ((), {'names': ('/caw-request', 'a]b', '/p')}, "--works-source: 'a]b' is not a short label"),
+            ((), {'names': ('/caw-request', 'x', 'p p')}, "--plan-command: 'p p' is not a /command"),
         ]
         for argv, kw, said in cases:
             with self.subTest(argv=argv, kw=kw):
@@ -2164,9 +2386,10 @@ Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, mai
                 self.assertEqual((code, out), (2, ''))
                 self.assertEqual(len(err.splitlines()), 1, err)
                 self.assertIn(said, err)
-        code, out, err = self.ix('--run-command', '/a', '--run-command', '/b', 'status')
-        self.assertEqual((code, out), (2, ''))
-        self.assertIn('--run-command given twice', err)
+        for option in ('--run-command', '--plan-command'):
+            code, out, err = self.ix(option, '/a', option, '/b', 'status')
+            self.assertEqual((code, out), (2, ''))
+            self.assertIn(f'{option} given twice', err)
 
     def tagged_repo(self):
         """projects/acme/api in the folder above the data root: main and qa at a commit tagged v1.0.0, developer one
@@ -2201,28 +2424,42 @@ Other statuses  [index list --json]: requests to-do 6, doing 2, dev 1, qa 1, mai
         yet" and, in dev, names what it waits for."""
         tagged, untagged = self.tagged_repo()
         self.put(
-            entry('request', 'pay-api', 'dev', repos=[{'name': 'acme/api', 'sha': untagged}]),
+            entry('request', 'pay-api', 'dev', repos=[{'name': 'acme/api', 'sha': untagged}], criticality='medium'),
             entry('request', 'pay-ui', 'qa', repos=[{'name': 'acme/api', 'sha': tagged}]),
             entry('request', 'pay-db', 'main', repos=[{'name': 'acme/api', 'sha': tagged}]),
         )
         code, out, err = self.status('--done')
         self.assertEqual((code, err), (0, ''))
+        pay_api = (
+            f'| 🟡 | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api '
+            f'{untagged[:12]} no tag yet; missing: acme/api (not in qa yet): it stays in dev until every one is in qa |'
+        )
         self.assertEqual(
             out,
             f"""\
-dev  [index list --status dev; git]
-  pay-api  the pay-api request
-    repo: acme/api {untagged[:12]} no tag yet
-    missing: acme/api (not in qa yet): it stays in dev until every one is in qa
-qa  [index list --status qa; git]
-  pay-ui  the pay-ui request
-    repo: acme/api {tagged[:12]} tag v1.0.0
-main  [index list --status main; git]
-  pay-db  the pay-db request
-    repo: acme/api {tagged[:12]} tag v1.0.0
-Other statuses  [index list --json]: requests to-do 0, doing 0; plans planning 0, promoted 0
+{NO_GIT}
+
+**dev**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+{pay_api}
+
+**qa**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | pay-ui | maintainers/requests/qa/pay-ui.md | the pay-ui request | repo acme/api {tagged[:12]} tag v1.0.0 |
+
+**main**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | pay-db | maintainers/requests/main/pay-db.md | the pay-db request | repo acme/api {tagged[:12]} tag v1.0.0 |
+
+Other statuses: requests to-do 0, doing 0; plans planning 0, promoted 0
 """,
-        )
+        )  # fmt: skip
         items = json.loads(self.status('--done', '--json')[1])['items']
         self.assertEqual(
             [(i['name'], i['repos']) for i in items],
@@ -2233,7 +2470,8 @@ Other statuses  [index list --json]: requests to-do 0, doing 0; plans planning 0
 
     def test_archive_bounds_and_order(self):
         """--archive <days>: an item exactly <days> days old is listed, one <days>+1 old and one dated after today
-        are not; items of the same since follow kind, then name, whatever the order of the index file."""
+        are not; items of the same since follow kind, then name, whatever the order of the index file; an empty
+        status table is left out."""
         items = [
             entry('request', 'zz-same', 'archived', since='2026-12-02'),
             entry('request', 'aa-same', 'dropped', since='2026-12-02', reason='absorbed'),
@@ -2251,15 +2489,26 @@ Other statuses  [index list --json]: requests to-do 0, doing 0; plans planning 0
         self.assertEqual((code, err), (0, ''))
         self.assertEqual(
             out,
-            """\
-Archived or dropped in the last 7 days (since 2026-11-29 or later)  [index list --archive]
-  SINCE       STATUS    NAME             SUMMARY
-  2026-12-02  archived  plan:mm-same     the mm-same plan
-  2026-12-02  dropped   request:aa-same  the aa-same request
-    reason: absorbed
-  2026-12-02  archived  request:zz-same  the zz-same request
-  2026-11-29  dropped   request:edge     the edge request
-Other statuses  [index list --json]: requests to-do 0, doing 0, dev 0, qa 0, main 0; plans planning 0, promoted 0
+            f"""\
+{NO_GIT}
+
+The last 7 days (since 2026-11-29 or later)
+
+**Archived**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | mm-same | maintainers/archive/plans/mm-same.md | the mm-same plan | since 2026-12-02 |
+| ⚪ | zz-same | maintainers/archive/requests/zz-same.md | the zz-same request | since 2026-12-02 |
+
+**Dropped**
+
+| | Name | Path | Summary | Detail |
+| --- | --- | --- | --- | --- |
+| ⚪ | aa-same | maintainers/archive/dropped/aa-same.md | the aa-same request | since 2026-12-02; reason absorbed |
+| ⚪ | edge | maintainers/archive/dropped/edge.md | the edge request | since 2026-11-29 |
+
+Other statuses: requests to-do 0, doing 0, dev 0, qa 0, main 0; plans planning 0, promoted 0
 """,
         )
         document = json.loads(self.status('--archive', '7', '--json')[1])
@@ -2268,6 +2517,7 @@ Other statuses  [index list --json]: requests to-do 0, doing 0, dev 0, qa 0, mai
             document['counts'],
             {'request': {'to-do': 0, 'doing': 0, 'dev': 0, 'qa': 0, 'main': 0}, 'plan': {'planning': 0, 'promoted': 0}},
         )
+        self.assertNotIn('**Dropped**', self.status('--archive', '3')[1])
 
     def test_works_out_of_order_print_the_same(self):
         """--works with works and clones out of order reads as in order: the same bytes, the same parse."""
@@ -2282,7 +2532,7 @@ Other statuses  [index list --json]: requests to-do 0, doing 0, dev 0, qa 0, mai
             with self.subTest(view=argv):
                 first = self.status(*argv, works=json.dumps(ordered))
                 self.assertEqual(self.status(*argv, works=json.dumps(shuffled)), first)
-        self.assertIn('billing-sync in progress: 2026-12-01-billing-sync, 2026-12-05-billing-sync', first[1])
+        self.assertIn('billing-sync in progress: 2026-12-01-billing-sync, 2026-12-05-billing-sync, step2', first[1])
         expected = {
             'billing-sync': [
                 {'work': '2026-12-01-billing-sync', 'clones': ['api', 'custom']},
@@ -2292,16 +2542,19 @@ Other statuses  [index list --json]: requests to-do 0, doing 0, dev 0, qa 0, mai
         self.assertEqual(ix.parse_works(json.dumps(shuffled)), expected)
 
     def test_no_index_and_no_items(self):
-        """A data root with no index says so above the view; each view with nothing to show says none."""
+        """A data root with no index says so below the index line; each view with nothing to show says so."""
         code, out, err = self.status()
         self.assertEqual((code, err), (0, ''))
-        self.assertTrue(out.startswith('no index at maintainers/'), out)
-        self.assertIn('  none\n', out)
-        self.assertIn('➜ Run: none (no request in to-do is eligible)', out)
-        for argv in (('--doing',), ('--open',), ('--archive', '0')):
-            self.assertIn('  none\n', self.status(*argv)[1])
-        self.assertEqual(self.status('--done')[1].count('  none\n'), 3)
+        self.assertTrue(out.startswith(f'{NO_GIT}\n\nno index at maintainers/'), out)
+        self.assertIn('\n\nNothing to show.\n\n**Next to run**\n\n- Request: none eligible\n- Plan: none in planning\n',
+                      out)  # fmt: skip
+        for argv in (('--doing',), ('--open',), ('--done',), ('--archive', '0')):
+            self.assertEqual(self.status(*argv)[1].count('\n\nNothing to show.\n\n'), 1, argv)
         self.assertEqual(json.loads(self.status('--json')[1])['items'], [])
+        portuguese = self.status('--language', 'portuguese')[1]
+        self.assertIn('\n\nsem índice em maintainers/: nenhum de requests/, plans/ ou archive/ tem seu index.json ',
+                      portuguese)  # fmt: skip
+        self.assertIn('\n\nNada a mostrar.\n\n', portuguese)
 
 
 if __name__ == '__main__':

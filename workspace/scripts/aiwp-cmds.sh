@@ -205,9 +205,10 @@ Commands:
         The index of the requests and plans of custom/ (requests/, plans/, archive/, one index.json each):
         python3 -I -B scripts/index.py --root custom <command> [args], adding nothing (list, show, find, next, add,
         set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help),
-        but to status, the views of /new-request --status: --run-command /request, --works-source 'aiwp-cmds.sh
-        status' and --works, the works of .work/clones/ that record a request, with their clones, as status reads
-        them.
+        but to status, the views of /new-request --status: --run-command /request, --plan-command /new-request,
+        --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
+        clones, as status reads them, and --language, the "language" of the workspace's .claude/settings.local.json
+        (none: English labels; a --language of the call wins).
         Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
         push custom/.
   drop <name> [--reason <text>] [--by <name>]
@@ -1587,6 +1588,24 @@ print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clone
     ${records[@]+"${records[@]}"}
 }
 
+# The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file
+# is not a JSON object: index status shows its labels in it (--language), unless the call gives its own --language.
+settings_language() {
+  python3 -I - "$root/.claude/settings.local.json" <<'LANG' 2>/dev/null || true
+import json
+import sys
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        data = json.load(handle)
+except (OSError, ValueError):
+    sys.exit(0)
+value = data.get("language") if isinstance(data, dict) else None
+if isinstance(value, str) and value.strip():
+    print(value.strip())
+LANG
+}
+
 # The index script on custom/ (bash scripts/aiwp-cmds.sh index).
 index_cmd() { python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"; }
 
@@ -2020,8 +2039,14 @@ case "$command" in
   index)
     if [ "${1:-}" = status ]; then
       shift
+      language=""
+      case " $* " in
+        *" --language "* | *" --language="*) ;;
+        *) language="$(settings_language)" ;;
+      esac
       exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" --run-command /request \
-        --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" "$@"
+        --plan-command /new-request --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" \
+        ${language:+--language "$language"} "$@"
     fi
     exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
     ;;
