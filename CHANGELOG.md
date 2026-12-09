@@ -116,7 +116,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   ([product changelog](workspace/CHANGELOG.md)).
 - `tools/telemetry-relay`: a local OTLP relay with no Docker that fans out the telemetry to several destinations,
   each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
-  and a menu launcher ([product changelog](workspace/CHANGELOG.md)).
+  a menu launcher, and an opt-in list of local networks allowed to send to it (`RELAY_ALLOWED_NETWORKS`)
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
