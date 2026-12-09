@@ -2321,6 +2321,48 @@
     },
     {
       "kind": "request",
+      "name": "relay-network-sources",
+      "path": "maintainers/requests/to-do/relay-network-sources.md",
+      "status": "to-do",
+      "summary": "telemetry-relay receives from the local networks listed in RELAY_ALLOWED_NETWORKS; the screen stays on loopback",
+      "keywords": [
+        "telemetry",
+        "relay",
+        "OTLP",
+        "local network",
+        "CIDR",
+        "allowed networks",
+        "listen address",
+        "LAN"
+      ],
+      "created": "2026-12-09",
+      "since": "2026-12-09",
+      "history": [
+        {
+          "at": "2026-12-09T15:42:58Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "release-developer-moved",
       "path": "maintainers/requests/dev/release-developer-moved.md",
       "status": "dev",
