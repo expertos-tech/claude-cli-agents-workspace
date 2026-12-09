@@ -420,6 +420,34 @@
     },
     {
       "kind": "request",
+      "name": "dedupe-rule-sentences",
+      "path": "maintainers/requests/to-do/dedupe-rule-sentences.md",
+      "status": "to-do",
+      "summary": "the product rules state each sentence once: the Docker network box, the commit of a move in custom/, the brief line of the agents",
+      "keywords": [
+        "duplicate rules",
+        "pointers",
+        "docker network box",
+        "agents brief",
+        "dedupe"
+      ],
+      "created": "2026-12-09",
+      "since": "2026-12-09",
+      "history": [
+        {
+          "at": "2026-12-09T15:12:48Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "deliver-ready-software",
       "path": "maintainers/requests/to-do/deliver-ready-software.md",
       "status": "to-do",
