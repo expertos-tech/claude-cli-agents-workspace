@@ -2146,9 +2146,10 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
             self.assertIn('\n\nNothing to show.\n\n', self.status('--archive', '7')[1])
 
     def test_labels_in_the_language_given(self):
-        """status-panel-layout AC-2, BR-5: --language portuguese turns every label and title into Portuguese, and
-        Spanish into Spanish; the summaries, names, paths and reasons stay as the index and eligible give them; any
-        other language, or none, is English."""
+        """status-panel-layout AC-2, BR-5: --language portuguese turns every label, title and text of the views into
+        Portuguese, and Spanish into Spanish (the reasons of eligible, the work, the step, the Detail cells, the
+        missing of --done, the line of a data root with no index); the statuses, `in progress:`, the summaries,
+        names, paths and shas stay as they are; any other language, or none, is English."""
         self.fixture()
         code, out, err = self.status('--language', 'portuguese')
         self.assertEqual((code, err), (0, ''))
@@ -2167,17 +2168,42 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
         for line in (
             '**Bloqueados e pendentes sem request (grupo billing)**',
             '| 🔴 | 3 | high | maintainers/plans/planning/plan-c.md | the plan-c plan — sem request |',
-            '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready is '
-            'not true; required audit-trail is to-do |',
+            '| 🟡 | 1 | medium | maintainers/requests/to-do/refund-flow.md | the refund-flow request — ready não é '
+            'true; required audit-trail está em to-do |',
+            '| ⚪ | 2 | — | maintainers/requests/to-do/tax-report.md | the tax-report request — notWith billing-sync, '
+            'que está em doing |',
+            '| 🔵 | 1 | — | login-sso in progress: nenhum trabalho aberto | the login-sso request |',
             '**Próximo a rodar**',
             '- Request: `/caw-request login-audit`, numa sessão nova',
             '- Plano: `/caw-new-request plan-c`',
             'Outros status: requests dev 1, qa 1, main 1; planos promoted 1',
         ):
             self.assertIn(f'\n{line}\n', out)
+        doing = self.status('--doing', '--language', 'portuguese')[1]
+        done = self.status('--done', '--language', 'portuguese')[1]
+        archive = self.status('--archive', '7', '--language', 'portuguese')[1]
+        cases = (
+            (doing, '| 🔵 | billing-sync | maintainers/requests/doing/billing-sync.md | the billing-sync request | '
+                    '2026-12-05-billing-sync; branch feat/billing-sync; clones billing-api, custom; step2, 2 de 5 '
+                    'unidades de esforço, 40% |'),
+            (doing, '| 🔵 | login-sso | maintainers/requests/doing/login-sso.md | the login-sso request | nenhum '
+                    'trabalho aberto; branch -; clones nenhum; sem steps no índice |'),
+            (done, '| ⚪ | pay-api | maintainers/requests/dev/pay-api.md | the pay-api request | repo acme/api abc1234 '
+                   'sem tag ainda; falta: acme/api (repositório ou commit inexistente aqui): fica em dev até todos '
+                   'estarem em qa |'),
+            (done, '| ⚪ | pay-ui | maintainers/requests/qa/pay-ui.md | the pay-ui request | nenhum sha registrado |'),
+            (archive, 'Os últimos 7 dias (desde 2026-11-29)'),
+            (archive, '| ⚪ | gone-z | maintainers/archive/dropped/gone-z.md | the gone-z request | desde 2026-12-05; '
+                      'motivo absorbed; por invoice-export |'),
+        )  # fmt: skip
+        for view, line in cases:
+            self.assertIn(f'\n{line}\n', view)
         for english in ('Order', 'Criticality', 'Path', 'Summary', 'Blocked', 'Next to run', 'Other statuses',
-                        'in a new session', 'no request', 'no criticality'):  # fmt: skip
-            self.assertNotIn(english, out)
+                        'in a new session', 'no request', 'no criticality', 'ready is not', 'which is doing',
+                        ' is to-do', 'no open work', 'effort units', 'no steps', 'no tag yet', 'no sha', 'missing:',
+                        'it stays in', 'since ', 'reason ', 'by invoice', 'The last'):  # fmt: skip
+            for view in (out, doing, done, archive):
+                self.assertNotIn(english, view)
         self.assertEqual(self.status('--language', 'pt-BR')[1], out)
         self.assertEqual(self.status('--language', 'Português (Brasil)')[1], out)
         spanish = self.status('--doing', '--language', 'español')[1]
@@ -2525,6 +2551,10 @@ Other statuses: requests to-do 0, doing 0, dev 0, qa 0, main 0; plans planning 0
         for argv in (('--doing',), ('--open',), ('--done',), ('--archive', '0')):
             self.assertEqual(self.status(*argv)[1].count('\n\nNothing to show.\n\n'), 1, argv)
         self.assertEqual(json.loads(self.status('--json')[1])['items'], [])
+        portuguese = self.status('--language', 'portuguese')[1]
+        self.assertIn('\n\nsem índice em maintainers/: nenhum de requests/, plans/ ou archive/ tem seu index.json ',
+                      portuguese)  # fmt: skip
+        self.assertIn('\n\nNada a mostrar.\n\n', portuguese)
 
 
 if __name__ == '__main__':

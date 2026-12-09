@@ -208,7 +208,7 @@ Commands:
         but to status, the views of /new-request --status: --run-command /request, --plan-command /new-request,
         --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
         clones, as status reads them, and --language, the "language" of the workspace's .claude/settings.local.json
-        (none: English labels).
+        (none: English labels; a --language of the call wins).
         Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
         push custom/.
   drop <name> [--reason <text>] [--by <name>]
@@ -1589,7 +1589,7 @@ print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clone
 }
 
 # The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file
-# is not a JSON object: index status shows its labels in it (--language).
+# is not a JSON object: index status shows its labels in it (--language), unless the call gives its own --language.
 settings_language() {
   python3 -I - "$root/.claude/settings.local.json" <<'LANG' 2>/dev/null || true
 import json
@@ -2039,7 +2039,11 @@ case "$command" in
   index)
     if [ "${1:-}" = status ]; then
       shift
-      language="$(settings_language)"
+      language=""
+      case " $* " in
+        *" --language "* | *" --language="*) ;;
+        *) language="$(settings_language)" ;;
+      esac
       exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" --run-command /request \
         --plan-command /new-request --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" \
         ${language:+--language "$language"} "$@"

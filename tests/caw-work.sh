@@ -305,7 +305,7 @@ one atomic push.
         check: its --help), but to status, the views of /caw-new-request --status: --run-command /caw-request,
         --plan-command /caw-new-request, --works-source 'caw-work.sh status', --works, the works of .work/clones/
         that record a request, with their clones, as status reads them, and --language, the "language" of this
-        root's .claude/settings.local.json (none: English labels). The focus all counts as the group prod. Exit codes
+        root's .claude/settings.local.json (none: English labels; a --language of the call wins). The focus all counts as the group prod. Exit codes
         are its own.
 
 Git hooks of a clone (written by open into the clone's .git/hooks, with the clone's core.hooksPath set to it; never
@@ -636,7 +636,7 @@ print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clone
 }
 
 # The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file
-# is not a JSON object: index status shows its labels in it (--language).
+# is not a JSON object: index status shows its labels in it (--language), unless the call gives its own --language.
 settings_language() {
   python3 -I - "$root/.claude/settings.local.json" <<'LANG' 2>/dev/null || true
 import json
@@ -2251,7 +2251,11 @@ case "$command" in
   index)
     if [ "${1:-}" = status ]; then
       shift
-      language="$(settings_language)"
+      language=""
+      case " $* " in
+        *" --language "* | *" --language="*) ;;
+        *) language="$(settings_language)" ;;
+      esac
       exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
         --self-repo "$maintenance_repo" --run-command /caw-request --plan-command /caw-new-request \
         --works-source 'caw-work.sh status' status --works "$(works_json)" ${language:+--language "$language"} "$@"

@@ -3543,9 +3543,11 @@ test_index_status_passes_the_names_and_the_works() {
   run index status --works '[]'
   rc_is 2
   has "--works given twice"
+  printf '{\n  "language": "portuguese"\n}\n' >"$R/.claude/settings.local.json"
   run index status --language english
   rc_is 0
   has "**Next to run**"
+  hasnt "Próximo a rodar"
 }
 
 # index-json BR-10, AC-5: open configures the merge driver of the index in the clone (new or reused); a merge run in the

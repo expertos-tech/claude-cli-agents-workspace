@@ -2126,6 +2126,10 @@ test_index_status_passes_the_names_and_the_works() {
   has "**Siguiente a ejecutar**"
   has "- Request: \`/request invoice-export\`, en una sesión nueva"
   hasnt "Next to run"
+  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --language=english
+  rc_is 0
+  has "**Next to run**"
+  hasnt "Siguiente a ejecutar"
   run index status --doing --done
   rc_is 2
   has "one view at a time"

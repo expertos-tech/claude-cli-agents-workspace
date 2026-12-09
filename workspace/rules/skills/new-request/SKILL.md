@@ -27,7 +27,7 @@ Run, once per call, from the workspace root, with the same view option the perso
 bash scripts/aiwp-cmds.sh index status [--doing | --open | --done | --archive <days>]
 ```
 
-Show its standard output as it came, as Markdown outside any code block, so its tables render, with nothing before it; never rebuild, reorder, count, relabel, translate or complete it, and run no other index query for the view. The labels and titles come in the person's language: the wrapper passes the Claude Code setting `language` of the workspace's `.claude/settings.local.json` (Portuguese or Spanish; anything else English); summaries, names and paths stay as the index holds them.
+Show its standard output as it came, as Markdown outside any code block, so its tables render, with nothing before it; never rebuild, reorder, count, relabel, translate or complete it, and run no other index query for the view. The labels, titles and texts come in the person's language: the wrapper passes the Claude Code setting `language` of the workspace's `.claude/settings.local.json` (Portuguese or Spanish; anything else English); the statuses, `in progress:`, summaries, names and paths stay as the index holds them.
 
 Every view starts with one line: the branch of the index and its short sha, the short sha of its remote branch as git holds it (no fetch), and the legend of the traffic light: 🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality. Every view ends with the line counting the other statuses (requests and plans, the archive left out).
 

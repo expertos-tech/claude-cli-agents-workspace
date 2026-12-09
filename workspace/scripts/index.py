@@ -127,10 +127,11 @@ Commands:
         them, with no fetch ("remote none" with neither; outside git "Index: not in a git repository"), then the
         legend of the traffic light: 🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality. Every view ends
         with one "Other statuses: ..." line, the count of every active status of requests and plans the view does
-        not show (the archive left out). The labels and titles are in the language of --language (the Claude Code
-        setting language the wrapper reads: portuguese, português, pt-...: Portuguese; spanish, español, es-...:
-        Spanish; anything else, or none: English); summaries, names, paths and the reasons of eligible as the index
-        and the queries give them.
+        not show (the archive left out). The labels, titles and texts are in the language of --language (the Claude
+        Code setting language the wrapper reads: portuguese, português, pt-...: Portuguese; spanish, español, es-...:
+        Spanish; anything else, or none: English): the reasons of eligible, the work and step of a request in doing,
+        the Detail cells and the line of a data root with no index too; the statuses, "in progress:", summaries,
+        names, paths, shas and tags stay as the index and git give them.
           (no view), --open  the pending panel: per group (focus; none: -), the bold title and Markdown table
                       "Requests (group <g>)", then "Blocked and pending without a request (group <g>)", each with the
                       columns "| | Order | Criticality | Path | Summary |", an empty table left out. The first cell is
@@ -1738,6 +1739,28 @@ LABELS = {
         'kinds': {'request': 'requests', 'plan': 'plans'},
         'titles': {'doing': 'In progress', 'archived': 'Archived', 'dropped': 'Dropped'},
         'window': 'The last {days} days (since {first} or later)',
+        'texts': {
+            'no open work': 'no open work',
+            'unknown works': 'unknown (no --works given)',
+            'every step done': 'every step done',
+            'no steps': 'no steps in the index',
+            'units': '{done} of {total} effort units, {percent}%',
+            'no tag': 'no tag yet',
+            'no sha': 'no sha recorded',
+            'stays': 'missing: {repos}: it stays in {status} until every one is in {branch}',
+            'not in branch': 'not in {branch} yet',
+            'not found': 'no such repository or commit here',
+            'since': 'since {date}',
+            'reason': 'reason {text}',
+            'by': 'by {name}',
+            'ready': 'ready is not true',
+            'required missing': 'required {name} not found',
+            'required status': 'required {name} is {status}',
+            'not with': 'notWith {name}, which is doing',
+            'not to-do': 'status is {status}, not to-do',
+            'no index': 'no index at {top}/: none of requests/, plans/ or archive/ has its index.json yet (not '
+            'migrated, or nothing added: the first add writes one)',
+        },
     },
     'pt': {
         'index': 'Índice',
@@ -1764,6 +1787,28 @@ LABELS = {
         'kinds': {'request': 'requests', 'plan': 'planos'},
         'titles': {'doing': 'Em andamento', 'archived': 'Arquivados', 'dropped': 'Descartados'},
         'window': 'Os últimos {days} dias (desde {first})',
+        'texts': {
+            'no open work': 'nenhum trabalho aberto',
+            'unknown works': 'desconhecido (sem --works)',
+            'every step done': 'todos os steps concluídos',
+            'no steps': 'sem steps no índice',
+            'units': '{done} de {total} unidades de esforço, {percent}%',
+            'no tag': 'sem tag ainda',
+            'no sha': 'nenhum sha registrado',
+            'stays': 'falta: {repos}: fica em {status} até todos estarem em {branch}',
+            'not in branch': 'ainda não está em {branch}',
+            'not found': 'repositório ou commit inexistente aqui',
+            'since': 'desde {date}',
+            'reason': 'motivo {text}',
+            'by': 'por {name}',
+            'ready': 'ready não é true',
+            'required missing': 'required {name} não encontrado',
+            'required status': 'required {name} está em {status}',
+            'not with': 'notWith {name}, que está em doing',
+            'not to-do': 'status é {status}, não to-do',
+            'no index': 'sem índice em {top}/: nenhum de requests/, plans/ ou archive/ tem seu index.json ainda (não '
+            'migrado, ou nada adicionado: o primeiro add cria um)',
+        },
     },
     'es': {
         'index': 'Índice',
@@ -1790,8 +1835,43 @@ LABELS = {
         'kinds': {'request': 'requests', 'plan': 'planes'},
         'titles': {'doing': 'En curso', 'archived': 'Archivados', 'dropped': 'Descartados'},
         'window': 'Los últimos {days} días (desde {first})',
+        'texts': {
+            'no open work': 'ningún trabajo abierto',
+            'unknown works': 'desconocido (sin --works)',
+            'every step done': 'todos los steps terminados',
+            'no steps': 'sin steps en el índice',
+            'units': '{done} de {total} unidades de esfuerzo, {percent}%',
+            'no tag': 'sin tag todavía',
+            'no sha': 'ningún sha registrado',
+            'stays': 'falta: {repos}: sigue en {status} hasta que todos estén en {branch}',
+            'not in branch': 'todavía no está en {branch}',
+            'not found': 'repositorio o commit inexistente aquí',
+            'since': 'desde {date}',
+            'reason': 'motivo {text}',
+            'by': 'por {name}',
+            'ready': 'ready no es true',
+            'required missing': 'required {name} no encontrado',
+            'required status': 'required {name} está en {status}',
+            'not with': 'notWith {name}, que está en doing',
+            'not to-do': 'status es {status}, no to-do',
+            'no index': 'sin índice en {top}/: ninguno de requests/, plans/ o archive/ tiene su index.json todavía (no '
+            'migrado, o nada añadido: el primer add crea uno)',
+        },
     },
 }
+# The English texts the queries give (the reasons of eligible, the missing of show, the works of --works), as a
+# pattern and the key of LABELS[lang]['texts'] that says them in a view.
+SAID = (
+    (re.compile(r'ready is not true'), 'ready'),
+    (re.compile(r'required (?P<name>\S+) not found'), 'required missing'),
+    (re.compile(r'required (?P<name>\S+) is (?P<status>\S+)'), 'required status'),
+    (re.compile(r'notWith (?P<name>\S+), which is doing'), 'not with'),
+    (re.compile(r'status is (?P<status>\S+), not to-do'), 'not to-do'),
+    (re.compile(r'not in (?P<branch>\S+) yet'), 'not in branch'),
+    (re.compile(r'no such repository or commit here'), 'not found'),
+    (re.compile(r'no open work'), 'no open work'),
+    (re.compile(r'unknown \(no --works given\)'), 'unknown works'),
+)
 # The traffic light of a row: a request in doing, else its criticality (none: no criticality).
 LIGHTS = {'doing': '🔵', 'high': '🔴', 'medium': '🟡', 'low': '🟢', None: '⚪'}
 
@@ -1807,6 +1887,16 @@ def language_code(value):
     ):
         return 'es'
     return 'en'
+
+
+def say(lab, text):
+    """An English text of the queries (a reason of eligible, a state of a repository, the work of a request in doing)
+    in the language of the labels, when it is one of SAID whole; any other text as it is."""
+    for pattern, key in SAID:
+        found = pattern.fullmatch(text)
+        if found:
+            return lab['texts'][key].format(**found.groupdict())
+    return text
 
 
 def light(item):
@@ -1855,13 +1945,14 @@ def step_label(step):
     return step if re.fullmatch(r'step[0-9]+', step) else f'step {step}'
 
 
-def in_progress(ctx, item):
+def in_progress(ctx, item, lab):
     """The Path cell of a request in doing: "<name> in progress: <work>, <current step>" (an id that is not stepN:
-    "step <id>"), never a command."""
-    text = f'{item.get("name")} in progress: {work_text(ctx, item.get("name"))}'
+    "step <id>"), never a command; in progress stays in English, as the statuses."""
+    text = f'{item.get("name")} in progress: {say(lab, work_text(ctx, item.get("name")))}'
     progress = progress_of(ctx, item)
     if progress['totalUnits']:
-        text += f', {step_label(progress["current"])}' if progress['current'] else ', every step done'
+        current = progress['current']
+        text += f', {step_label(current)}' if current else f', {lab["texts"]["every step done"]}'
     return text
 
 
@@ -1882,12 +1973,12 @@ def panel(ctx, state, requests, lab):
         mine = [i for i in todo if ctx.group(i) == group]
         eligible = order_group([i for i in mine if not eligibility(state, i)])
         run = run or (eligible and eligible[0]['name'])
-        first = [(i, in_progress(ctx, i), i.get('summary', '')) for i in doing if ctx.group(i) == group]
+        first = [(i, in_progress(ctx, i, lab), i.get('summary', '')) for i in doing if ctx.group(i) == group]
         first += [(i, i.get('path') or '-', i.get('summary', '')) for i in eligible]
         second = [
             (i, i.get('path') or '-', ' — '.join(p for p in (str(i.get('summary', '')), '; '.join(why)) if p))
             for i in sorted(mine, key=lambda i: i['name'])
-            for why in [eligibility(state, i)]
+            for why in [[say(lab, reason) for reason in eligibility(state, i)]]
             if why
         ]
         second += [
@@ -1903,7 +1994,7 @@ def panel(ctx, state, requests, lab):
         blocks.append(lab['nothing'])
     bullets = []
     if doing:
-        bullets.append(f'- {lab["in progress"]}: ' + '; '.join(f'`{in_progress(ctx, i)}`' for i in doing))
+        bullets.append(f'- {lab["in progress"]}: ' + '; '.join(f'`{in_progress(ctx, i, lab)}`' for i in doing))
     bullets.append(
         f'- {lab["request"]}: `{ctx.run_command} {run}`, {lab["new session"]}' if run
         else f'- {lab["request"]}: {lab["no eligible"]}'
@@ -1913,32 +2004,41 @@ def panel(ctx, state, requests, lab):
     return blocks + [f'**{lab["next"]}**', '\n'.join(bullets)]
 
 
-def doing_detail(item):
+def doing_detail(item, lab):
     """The Detail cell of --doing: the work, the branch, the clones, the step and the percent."""
+    texts = lab['texts']
     if item['totalUnits']:
-        step = step_label(item['step']) if item['step'] else 'every step done'
-        step += f', {item["doneUnits"]} of {item["totalUnits"]} effort units, {item["percent"]}%'
+        step = step_label(item['step']) if item['step'] else texts['every step done']
+        units = texts['units'].format(done=item['doneUnits'], total=item['totalUnits'], percent=item['percent'])
+        step += f', {units}'
     else:
-        step = 'no steps in the index'
-    clones = ', '.join(item['clones']) or 'none'
-    return f'{item["work"]}; branch {item["branch"] or "-"}; clones {clones}; {step}'
+        step = texts['no steps']
+    clones = ', '.join(item['clones']) or lab['none']
+    return f'{say(lab, item["work"])}; branch {item["branch"] or "-"}; clones {clones}; {step}'
 
 
-def done_detail(item):
+def done_detail(item, lab):
     """The Detail cell of --done: the tag of each repository of repos, and what a request in dev or qa waits for."""
-    parts = [f'repo {r["name"]} {str(r["sha"])[:12]} ' + (f'tag {r["tag"]}' if r['tag'] else 'no tag yet')
-             for r in item['repos']] or ['no sha recorded']  # fmt: skip
-    if item['missing']:
+    texts = lab['texts']
+    parts = [f'repo {r["name"]} {str(r["sha"])[:12]} ' + (f'tag {r["tag"]}' if r['tag'] else texts['no tag'])
+             for r in item['repos']] or [texts['no sha']]  # fmt: skip
+    missing = item['missing'] and re.fullmatch(r'(.*): it stays in (\S+) until every one is in (\S+)', item['missing'])
+    if missing:
+        repos = re.sub(r'\(([^()]*)\)', lambda m: f'({say(lab, m.group(1))})', missing.group(1))
+        parts.append(texts['stays'].format(repos=repos, status=missing.group(2), branch=missing.group(3)))
+    elif item['missing']:
         parts.append(f'missing: {item["missing"]}')
     return '; '.join(parts)
 
 
-def archive_detail(item):
+def archive_detail(item, lab):
     """The Detail cell of --archive: since, and the reason and by of a drop."""
-    parts = [f'since {item["since"]}']
-    parts += [
-        f'{key} {item[field]}' for key, field in (('reason', 'dropReason'), ('by', 'by')) if item[field] is not None
-    ]
+    texts = lab['texts']
+    parts = [texts['since'].format(date=item['since'])]
+    if item['dropReason'] is not None:
+        parts.append(texts['reason'].format(text=item['dropReason']))
+    if item['by'] is not None:
+        parts.append(texts['by'].format(name=item['by']))
     return '; '.join(parts)
 
 
@@ -1953,7 +2053,7 @@ def by_status(items, statuses, lab):
             detail = archive_detail
         else:
             detail = done_detail
-        cells = [[i['light'], i['name'], i['path'] or '-', i['summary'], detail(i)] for i in rows]
+        cells = [[i['light'], i['name'], i['path'] or '-', i['summary'], detail(i, lab)] for i in rows]
         blocks += md_table(lab['titles'].get(status, status), lab['by status'], cells)
     return blocks or [lab['nothing']]
 
@@ -2000,7 +2100,7 @@ def cmd_status(ctx, opts, _args):
         print(json.dumps(document, indent=2, ensure_ascii=False))
         return EXIT_OK
     lab = LABELS[language_code(opts.get('--language'))]
-    blocks = [index_line(ctx, lab)] + ([missing] if missing else [])
+    blocks = [index_line(ctx, lab)] + ([lab['texts']['no index'].format(top=ctx.top)] if missing else [])
     if view in ('status', 'open'):
         blocks += panel(ctx, state, requests, lab)
         shown = ('to-do', 'doing', 'planning')
