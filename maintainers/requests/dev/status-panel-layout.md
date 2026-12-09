@@ -95,7 +95,13 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
   its help and tests within the width ruff allows` (the format and the line width ruff measures, emoji counted 2
   wide). `c45b9cd` step1 done in the index.
 - Merge: `7825d19` merge of `origin/developer` (no conflict); `d9dbd77 docs(changelog): unreleased entries` (the
-  entries of `index status` in both changelogs adjusted in place, the same `Unreleased`).
+  entries of `index status` in both changelogs adjusted in place, the same `Unreleased`); `525cd28` this request to
+  `dev`.
+- Merge fix: `babc773 test(scripts): index status orders eligible requests by next and plans with no criticality
+  last` (W-1, W-2 and W-4 of the merge's qa: the fixture gains `archive-csv`, eligible after `ledger-csv` by
+  priority, and `plan-0`, a plan with no criticality; the two hand mutants that survived, the eligible rows sorted
+  by name and plans with no criticality first, now fail 4 and 5 tests; the mapping of `/caw-new-request` without the
+  source brackets).
 
 ### Decisions taken while running
 
@@ -110,6 +116,9 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
 - Plans with no criticality sort last; a cell's line breaks become spaces and its pipes are escaped.
 - The language is read from `.claude/settings.local.json` of the wrapper's root only, as `docker-network.py` reads
   it; not from the user settings, so a test root never takes the machine's language.
+- The merge's qa (claude-opus-5-5, high, no context of the work): no BLOCKER; W-1, W-2 and W-4 fixed in `babc773`;
+  W-3 (the Detail cells and `in progress:` stay in English under `--language portuguese`) is the choice above, which
+  BR-6 ("what the view shows today") and BR-3 (`in progress:` written in English) allow: kept.
 
 ### Deviations
 
@@ -119,7 +128,8 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
 ### Acceptance criteria
 
 - AC-1 proven: `test_index.py` class `Status`, `test_each_view_twice_byte_for_byte` (`--status` and `--open` against
-  `PANEL`, the other views against `EXPECTED`, twice each, the clock fixed), with
+  `PANEL`, the other views against `EXPECTED`, twice each, the clock fixed; since `babc773` with an order of next
+  that is not the order of names and a plan with no criticality), with
   `test_the_index_line_reads_git_with_no_fetch`, `test_left_out_reasons_and_the_commands_of_each_root`,
   `test_steps_of_a_request_in_doing` and `test_a_cell_never_breaks_its_table`.
 - AC-2 proven: `test_labels_in_the_language_given` (Portuguese and Spanish labels and titles, no English label left,
@@ -129,15 +139,17 @@ work `2026-12-08-status-panel-layout`, branch `fix/status-panel-layout`.
 
 ### Checks
 
-- Recorded proofs (`python3 -I -B workspace/scripts/run-record.py show`): `bash tests/test-caw-work.sh` pass on
-  `8d51205` (86 tests); `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `8d51205`
-  (validate and the suites; 64 translations pending).
-- The validations of `/caw-merge` (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) run on the
-  commit of this block; their result and the review's are in the merge's summary.
+- Recorded proofs (`python3 -I -B workspace/scripts/run-record.py show`): both passed on `8d51205` in step1, but the
+  record kept them as run on uncommitted changes (the step's `index.json` not committed yet), so the first phase 1
+  of the merge (`bash tests/check.sh --merge --base origin/developer --i18n-pending`, on `525cd28`) ran them again:
+  `bash tests/test-caw-work.sh` pass, `bash tests/check.sh --part product --base origin/developer --i18n-pending`
+  pass (suites 449 s), the validations PASS (66 translations pending). After `babc773` (a test of `product-scripts`
+  only), phase 1 runs again on the commit of this block: its result and the review's are in the merge's summary.
 
 ### Warnings
 
-- Of step1: none. Of the merge: recorded after its warnings board, when there is one.
+- Of step1: none. Of the merge's qa: W-1, W-2, W-4 fixed in `babc773`; W-3 kept (a choice the request allows). Of
+  the review and its warnings board: in the merge's summary.
 
 ### Left
 
