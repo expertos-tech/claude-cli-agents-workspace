@@ -230,11 +230,36 @@ func exportHTTP(t *testing.T, r running) {
 }
 
 // AC-4 (BR-2): with a list of networks, serve puts the check on both receivers and a connection it allows (this
-// machine's, over real sockets) is served end to end: the export answers and its item reaches the destination.
+// machine's, and one from 192.168.0.42, inside the list) is served end to end: the export answers and its item
+// reaches the destination.
 func TestServeWithAllowedNetworksServesAllowedConnections(t *testing.T) {
+	listenerOf := spoofListens(t)
 	r := startServe(t, netip.MustParsePrefix("192.168.0.0/24"))
 	exportGRPC(t, r)
 	exportHTTP(t, r)
+	receivers := []struct {
+		name   string
+		port   int
+		export func(*testing.T, running)
+	}{
+		{"grpc", r.grpcPort, exportGRPC},
+		{"http", r.httpPort, exportHTTP},
+	}
+	for _, rc := range receivers {
+		listener := listenerOf("127.0.0.1:" + strconv.Itoa(rc.port))
+		listener.spoofNext("192.168.0.42:40000")
+		// A new connection for the export, so it is the one that comes from 192.168.0.42.
+		http.DefaultClient.CloseIdleConnections()
+		rc.export(t, r)
+		select {
+		case served := <-listener.spoofed:
+			if served.reads.Load() == 0 {
+				t.Fatalf("%s: the connection from 192.168.0.42 was not read", rc.name)
+			}
+		default:
+			t.Fatalf("%s: the export did not come through the connection from 192.168.0.42", rc.name)
+		}
+	}
 	log := r.log.String()
 	if !strings.Contains(log, "allowed_networks=[192.168.0.0/24]") || strings.Contains(log, "connection refused") {
 		t.Fatalf("log:\n%s", log)
