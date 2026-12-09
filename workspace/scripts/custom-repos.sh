@@ -98,7 +98,9 @@ main-copy
          .work/custom-main/my-docker/<stack>/, reads its filled .env from the checkout,
          custom/my-docker/<stack>/.env (--env-file), and mounts its data folder from the checkout,
          custom/my-docker/<stack>/data/, never a path of the copy, which is read-only and replaced at each
-         promotion. Refused: custom/ with no main (exit 1).
+         promotion: each folder my-docker/<stack>/ of the copy with a compose.yaml and no data entry of its own gets
+         a relative link data -> ../../../../custom/my-docker/<stack>/data, so a bind mount ./data lands in the
+         checkout. Refused: custom/ with no main (exit 1).
 
 Exit: 0 ok; 1 refused, failed, (check) a tag missing, or (adopt) an attention: line; 2 usage error.
 
@@ -685,10 +687,27 @@ remove_copy() {
   rm -rf "$1"
 }
 
-# Makes the read-only copy of commit $1 of custom/ in .work/custom-main/: the tree of that commit (git archive) and
-# .aiwp-commit with its sha, built beside in .work/.custom-main.new.*, made read-only, then swapped in place of the old
-# copy, which is deleted. Its top folder stays writable during the swap (a folder renamed on macOS must be). Prints one
-# line; returns 1 with an attention: line on a failure, the old copy kept.
+# Gives each stack of the copy being built in $1 (a folder my-docker/<stack>/ with a compose.yaml, neither a link) the
+# relative link data -> ../../../../custom/my-docker/<stack>/data, the stack's data folder in the checkout, when the
+# copy has no data entry there; so compose, run from the copy, mounts ./data from the checkout. Fails when a link
+# cannot be made.
+copy_data_links() {
+  local stacks="$1/my-docker" dir name
+  [ -d "$stacks" ] && [ ! -L "$stacks" ] || return 0
+  for dir in "$stacks"/*/; do
+    dir="${dir%/}"
+    name="${dir##*/}"
+    [ ! -L "$dir" ] && [ -f "$dir/compose.yaml" ] || continue
+    [ ! -e "$dir/data" ] && [ ! -L "$dir/data" ] || continue
+    ln -s "../../../../custom/my-docker/$name/data" "$dir/data" || return 1
+  done
+}
+
+# Makes the read-only copy of commit $1 of custom/ in .work/custom-main/: the tree of that commit (git archive),
+# .aiwp-commit with its sha and the data links of its stacks (copy_data_links), built beside in
+# .work/.custom-main.new.*, made read-only, then swapped in place of the old copy, which is deleted. Its top folder
+# stays writable during the swap (a folder renamed on macOS must be). Prints one line; returns 1 with an attention:
+# line on a failure, the old copy kept.
 build_copy() {
   local sha="$1" tmp old
   if [ -L "$root/.work" ] || [ -L "$copy_dir" ]; then
@@ -699,7 +718,8 @@ build_copy() {
     echo "attention: the copy of main of custom/ could not be made in .work/"
     return 1
   fi
-  if ! git -C "$custom" archive --format=tar "$sha" | tar -xf - -C "$tmp" || ! printf '%s\n' "$sha" >"$tmp/.aiwp-commit"; then
+  if ! git -C "$custom" archive --format=tar "$sha" | tar -xf - -C "$tmp" ||
+    ! printf '%s\n' "$sha" >"$tmp/.aiwp-commit" || ! copy_data_links "$tmp"; then
     remove_copy "$tmp"
     echo "attention: the copy of main of custom/ could not be written; the old one stays: bash scripts/custom-repos.sh main-copy --refresh"
     return 1

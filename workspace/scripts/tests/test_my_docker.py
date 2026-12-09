@@ -1,8 +1,9 @@
 """Unit tests of scripts/my-docker.py (the work behind /my-docker), in-process so the coverage gate measures them.
 
 Every command goes through subprocess.run, replaced here by FakeDocker: no docker is reached. The stacks are
-fictitious (acme-*), in a temp custom/my-docker/; tests/my-docker/test-my-docker.sh covers the same behavior end to
-end through my-docker.sh.
+fictitious (acme-*), in a temp custom/my-docker/ and its copy of main, .work/custom-main/my-docker/, each with the
+link data the copy gives a stack (scripts/custom-repos.sh main-copy); tests/my-docker/test-my-docker.sh covers the
+same behavior end to end through my-docker.sh.
 """
 
 import contextlib
@@ -11,6 +12,7 @@ import io
 import json
 import os
 import re
+import stat
 import subprocess
 import tempfile
 import unittest
@@ -25,6 +27,8 @@ SPEC.loader.exec_module(md)
 ds = md.DS
 
 CACHE_PORT, STORE_PORT = 26379, 25432
+# The folder acme-store runs from, in the copy of main, as the refusals show it.
+COPY_STORE = '.work/custom-main/my-docker/acme-store'
 
 
 def bind(source, target, create=True, written=None):
@@ -125,7 +129,10 @@ class MyDockerTestCase(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.root = os.path.realpath(self.tmp.name)
         self.stacks = os.path.join(self.root, 'custom', 'my-docker')
+        self.copy = os.path.join(self.root, '.work', 'custom-main', 'my-docker')
         os.makedirs(self.stacks)
+        os.makedirs(self.copy)
+        self.addCleanup(self.writable)
         env = mock.patch.dict(os.environ, {})
         env.start()
         self.addCleanup(env.stop)
@@ -147,11 +154,31 @@ class MyDockerTestCase(unittest.TestCase):
             self.addCleanup(patcher.stop)
         self.cache_stack()
 
-    def folder(self, stack):
-        """Returns the folder of a stack, created with its compose.yaml."""
+    def writable(self):
+        """Gives the copy of main its write permission back, so the temp folder can be deleted."""
+        for top, _, files in os.walk(os.path.join(self.root, '.work')):
+            os.chmod(top, 0o755)
+            for name in files:
+                if not os.path.islink(os.path.join(top, name)):
+                    os.chmod(os.path.join(top, name), 0o644)
+
+    def checkout(self, stack, compose=True):
+        """Returns the folder of a stack in the checkout, created (with a compose.yaml when asked)."""
         path = os.path.join(self.stacks, stack)
         os.makedirs(path, exist_ok=True)
+        if compose:
+            Path(path, 'compose.yaml').write_text(f'name: my-docker-{stack}\n', encoding='utf-8')
+        return path
+
+    def folder(self, stack):
+        """Returns the folder a stack runs from, in the copy of main, created with its compose.yaml and the link data
+        to its data folder in the checkout, as main-copy makes it; the stack's folder of the checkout too."""
+        path = os.path.join(self.copy, stack)
+        os.makedirs(path, exist_ok=True)
         Path(path, 'compose.yaml').write_text(f'name: my-docker-{stack}\n', encoding='utf-8')
+        if not os.path.lexists(os.path.join(path, 'data')):
+            os.symlink(f'../../../../custom/my-docker/{stack}/data', os.path.join(path, 'data'))
+        self.checkout(stack)
         return path
 
     def cache_stack(self):
@@ -197,7 +224,7 @@ class MyDockerTestCase(unittest.TestCase):
 
 class ListTests(MyDockerTestCase):
     def test_list_with_and_without_x_run_tools(self):
-        self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.store_stack(f'{self.copy}/acme-store/data', './data')
         code, out, _ = self.quiet(md.cmd_list, self.root, True)
         self.assertEqual(code, 0)
         listed = json.loads(out)
@@ -224,6 +251,7 @@ class ListTests(MyDockerTestCase):
 
     def test_no_folder_lists_nothing(self):
         os.rename(self.stacks, self.stacks + '.off')
+        os.rename(self.copy, self.copy + '.off')
         code, out, _ = self.quiet(md.cmd_list, self.root, True)
         self.assertEqual((code, json.loads(out)['stacks']), (0, []))
 
@@ -243,14 +271,18 @@ class ListTests(MyDockerTestCase):
         self.assertEqual((stack['missing'], stack['state']), (['docker not found'], 'stopped'))
 
     def test_the_other_custom_layer(self):
-        other = os.path.join(self.root, 'elsewhere')
-        os.rename(os.path.join(self.root, 'custom'), other)
-        os.environ[ds.CUSTOM_DIR_VAR] = other
+        """AIWP_CUSTOM_DIR=<ws>/custom: the stacks run from <ws>/.work/custom-main/, the copy beside that layer."""
+        other = os.path.join(self.root, 'other-ws')
+        os.makedirs(other)
+        os.rename(os.path.join(self.root, 'custom'), os.path.join(other, 'custom'))
+        os.rename(os.path.join(self.root, '.work'), os.path.join(other, '.work'))
+        os.environ[ds.CUSTOM_DIR_VAR] = os.path.join(other, 'custom')
         code, out, _ = self.quiet(md.cmd_list, self.root, True)
         listed = json.loads(out)
-        self.assertEqual((code, listed['folder']), (0, 'elsewhere/my-docker'))
+        self.assertEqual((code, listed['folder']), (0, 'other-ws/custom/my-docker'))
+        self.assertEqual(listed['copy'], 'other-ws/.work/custom-main/my-docker')
         self.assertEqual([item['id'] for item in listed['stacks']], ['acme-cache'])
-        self.assertTrue(self.fake.called(f'-f {other}/my-docker/acme-cache/compose.yaml config'))
+        self.assertTrue(self.fake.called(f'-f {other}/.work/custom-main/my-docker/acme-cache/compose.yaml config'))
 
     def test_state_up_needs_every_service_running(self):
         services = {name: {'image': f'acme/{name}:1'} for name in ('api', 'worker')}
@@ -279,31 +311,29 @@ class BindRuleTests(MyDockerTestCase):
         return self.stacks_by_id()['acme-store']['missing']
 
     def test_relative_inside_is_accepted(self):
-        self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        self.store_stack(f'{self.copy}/acme-store/data', './data')
         self.assertEqual(self.refusals(), [])
 
     def test_the_stack_folder_itself_is_accepted(self):
-        self.store_stack(f'{self.stacks}/acme-store', '.')
+        self.store_stack(f'{self.copy}/acme-store', '.')
         self.assertEqual(self.refusals(), [])
 
     def test_an_absolute_path_is_refused_even_inside_the_folder(self):
         self.store_stack('/srv/acme/data', '/srv/acme/data')
         self.assertEqual(len(self.refusals()), 1)
         self.assertIn('service store mounts /srv/acme/data at /var/lib/data, an absolute path', self.refusals()[0])
-        inside = f'{self.stacks}/acme-store/data'
+        inside = f'{self.copy}/acme-store/data'
         self.store_stack(inside, inside)
         self.assertIn(f'mounts {inside} at /var/lib/data, an absolute path', self.refusals()[0])
 
     def test_a_relative_path_outside_is_refused(self):
-        self.store_stack(f'{self.stacks}/shared', '../shared')
-        self.assertIn(
-            'service store mounts ../shared at /var/lib/data, outside custom/my-docker/acme-store', self.refusals()[0]
-        )
+        self.store_stack(f'{self.copy}/shared', '../shared')
+        self.assertIn(f'service store mounts ../shared at /var/lib/data, outside {COPY_STORE}', self.refusals()[0])
 
     def test_home_and_variables_count_by_where_they_resolve(self):
         self.store_stack(f'{self.root}/home/data', '~/data')
         self.assertIn('mounts ~/data at /var/lib/data, outside', self.refusals()[0])
-        self.store_stack(f'{self.stacks}/acme-store/data', '${STORE_DIR}/data')
+        self.store_stack(f'{self.copy}/acme-store/data', '${STORE_DIR}/data')
         self.assertEqual(self.refusals(), [])
         self.store_stack(f'{self.root}/other', '${STORE_DIR}')
         self.assertIn('mounts ${STORE_DIR} at', self.refusals()[0])
@@ -311,13 +341,14 @@ class BindRuleTests(MyDockerTestCase):
     def test_a_link_that_leaves_the_folder_is_refused(self):
         folder = self.folder('acme-store')
         os.makedirs(os.path.join(self.root, 'outside'))
+        os.remove(os.path.join(folder, 'data'))
         os.symlink(os.path.join(self.root, 'outside'), os.path.join(folder, 'data'))
         self.store_stack(f'{folder}/data', './data')
         self.assertIn('mounts ./data at /var/lib/data, outside', self.refusals()[0])
 
     def test_written_and_resolved_mounts_pair_by_target_whatever_their_order(self):
         folder = self.folder('acme-store')
-        os.makedirs(os.path.join(folder, 'data'))
+        os.makedirs(os.path.join(self.stacks, 'acme-store', 'data'))
         inside, inside_written = bind(f'{folder}/data', '/b', create=False, written='./data')
         absolute, absolute_written = bind('/srv/acme', '/a', written='/srv/acme')
         resolved = {'store': {'image': 'acme/store:16', 'volumes': [inside, absolute]}}
@@ -368,22 +399,22 @@ class TopLevelPathTests(MyDockerTestCase):
 
     def test_a_volume_bound_outside_is_refused(self):
         missing = self.refusals({'volumes': {'data': self.device('../shared')}})
-        self.assertIn('volume refused: data binds ../shared, outside custom/my-docker/acme-store', missing[0])
+        self.assertIn(f'volume refused: data binds ../shared, outside {COPY_STORE}', missing[0])
 
     def test_a_secret_file_absolute_is_refused(self):
         missing = self.refusals({'secrets': {'key': {'file': '/etc/acme/key'}}})
         self.assertEqual(missing[0].split(';')[0], 'secret refused: key reads /etc/acme/key, an absolute path')
 
     def test_a_secret_and_config_file_inside_are_accepted(self):
-        folder = f'{self.stacks}/acme-store'
+        folder = f'{self.copy}/acme-store'
         top = {'secrets': {'key': {'file': f'{folder}/key'}}, 'configs': {'conf': {'file': f'{folder}/app.conf'}}}
         raw_top = {'secrets': {'key': {'file': './key'}}, 'configs': {'conf': {'file': './app.conf'}}}
         self.assertEqual(self.refusals(top, raw_top), [])
 
     def test_a_config_file_resolving_outside_is_refused(self):
-        top = {'configs': {'conf': {'file': f'{self.stacks}/app.conf'}}}
+        top = {'configs': {'conf': {'file': f'{self.copy}/app.conf'}}}
         missing = self.refusals(top, {'configs': {'conf': {'file': '../app.conf'}}})
-        self.assertIn('config refused: conf reads ../app.conf, outside custom/my-docker/acme-store', missing[0])
+        self.assertIn(f'config refused: conf reads ../app.conf, outside {COPY_STORE}', missing[0])
 
     def test_an_entry_no_service_uses_is_read_as_written(self):
         missing = self.refusals({}, {'secrets': {'old': {'file': '/etc/acme/old'}, 'env': {'environment': 'HOME'}}})
@@ -395,7 +426,7 @@ class NameTests(MyDockerTestCase):
     """The top name: of a stack's compose file is its project, my-docker-<stack>; another name refuses it."""
 
     def test_another_name_refuses_the_stack(self):
-        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        folder = self.store_stack(f'{self.copy}/acme-store/data', './data')
         Path(folder, 'compose.yaml').write_text('name: acme-store\nservices: {}\n', encoding='utf-8')
         missing = self.stacks_by_id()['acme-store']['missing']
         self.assertEqual(len(missing), 1)
@@ -408,7 +439,7 @@ class NameTests(MyDockerTestCase):
         self.assertIn('-p my-docker-acme-cache ', started[0])
 
     def test_the_right_name_or_none_is_accepted(self):
-        folder = self.store_stack(f'{self.stacks}/acme-store/data', './data')
+        folder = self.store_stack(f'{self.copy}/acme-store/data', './data')
         self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
         Path(folder, 'compose.yaml').write_text('services: {}\n', encoding='utf-8')
         self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
@@ -416,11 +447,13 @@ class NameTests(MyDockerTestCase):
 
 class ConfigurationTests(MyDockerTestCase):
     def test_a_missing_file_and_variable(self):
-        os.remove(os.path.join(self.stacks, 'acme-cache', 'config', 'cache.conf'))
+        os.remove(os.path.join(self.copy, 'acme-cache', 'config', 'cache.conf'))
         self.fake.stacks['my-docker-acme-cache']['yaml'] += '      requires:\n        - CACHE_KEY\n'
         missing = self.stacks_by_id()['acme-cache']['missing']
         self.assertIn(
-            'configuration missing: custom/my-docker/acme-cache/config/cache.conf (README of custom/my-docker)', missing
+            'configuration missing: .work/custom-main/my-docker/acme-cache/config/cache.conf '
+            '(README of custom/my-docker)',
+            missing,
         )
         self.assertIn(
             'configuration missing: CACHE_KEY in custom/my-docker/acme-cache/.env; create it with /local-env '
@@ -523,7 +556,7 @@ class DownTests(MyDockerTestCase):
             code, out, _ = self.quiet(md.cmd_down, self.root, ['acme-cache'])
         self.assertEqual(code, 0)
         self.assertIn('stopping: acme-cache', out)
-        compose = f'{self.stacks}/acme-cache/compose.yaml'
+        compose = f'{self.copy}/acme-cache/compose.yaml'
         self.assertTrue(self.fake.called(f'^docker compose -p my-docker-acme-cache -f {compose} stop$'))
         self.assertFalse(self.fake.called(r' down|\brm\b|-v\b|volume|image rm'))
 
@@ -533,6 +566,121 @@ class DownTests(MyDockerTestCase):
         self.assertEqual(code, 1)
         self.assertIn('error: acme-cache: docker compose stop failed', out)
         self.assertEqual(self.quiet(md.cmd_down, self.root, ['acme-nothing'])[0], 2)
+
+
+class CopyOfMainTests(MyDockerTestCase):
+    """AC-16: a stack starts from the read-only copy of main of custom/, reads the .env of the checkout and writes its
+    data in the checkout's data folder, through the copy's link data; the copy stays as it was."""
+
+    def snapshot(self):
+        """Returns every entry of the copy of main, links not followed: its path, mode, and content or link target."""
+        found = {}
+        for top, dirs, files in os.walk(os.path.join(self.root, '.work')):
+            for name in [*dirs, *files]:
+                path = os.path.join(top, name)
+                info = os.lstat(path)
+                if stat.S_ISLNK(info.st_mode):
+                    found[path] = ('link', os.readlink(path))
+                elif stat.S_ISREG(info.st_mode):
+                    found[path] = (stat.S_IMODE(info.st_mode), Path(path).read_bytes())
+                else:
+                    found[path] = (stat.S_IMODE(info.st_mode), None)
+        return found
+
+    def read_only(self):
+        """Makes the copy of main read-only, as main-copy leaves it (links untouched)."""
+        for top, dirs, files in os.walk(os.path.join(self.root, '.work'), topdown=False):
+            for name in [*dirs, *files]:
+                path = os.path.join(top, name)
+                if not os.path.islink(path):
+                    os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) & ~0o222)
+            os.chmod(top, 0o555)
+
+    def test_up_runs_the_copy_with_the_env_and_data_of_the_checkout(self):
+        self.store_stack(f'{self.copy}/acme-store/data', './data')
+        self.fake.stacks['my-docker-acme-store']['yaml'] += '    x-run-tools:\n      requires:\n        - STORE_KEY\n'
+        env = os.path.join(self.stacks, 'acme-store', '.env')
+        Path(env).write_text('STORE_KEY=s3cr3t\n', encoding='utf-8')
+        self.read_only()
+        before = self.snapshot()
+        started = []
+        with mock.patch.object(ds, 'run_live', side_effect=lambda args, root: started.append(args) or 0):
+            code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-store'])
+        self.assertEqual(code, 0, out)
+        data = os.path.join(self.stacks, 'acme-store', 'data')
+        self.assertIn('made: custom/my-docker/acme-store/data', out)
+        self.assertTrue(os.path.isdir(data) and not os.path.islink(data))
+        compose = f'{self.copy}/acme-store/compose.yaml'
+        self.assertEqual(
+            started[0][:8], ['docker', 'compose', '-p', 'my-docker-acme-store', '--env-file', env, '-f', compose]
+        )
+        self.assertEqual(os.path.realpath(os.path.join(self.copy, 'acme-store', 'data')), data)
+        Path(self.copy, 'acme-store', 'data', 'row').write_text('1\n', encoding='utf-8')
+        self.assertTrue(os.path.isfile(os.path.join(data, 'row')))
+        self.assertEqual(self.snapshot(), before)
+        modes = [entry[0] for entry in before.values() if entry[0] != 'link']
+        self.assertTrue(modes and all(mode & 0o222 == 0 for mode in modes))
+        self.assertEqual(self.quiet(md.cmd_up, self.root, ['acme-store'])[1].count('made:'), 0)
+
+    def test_paths_under_the_data_folder_and_only_its_own(self):
+        self.store_stack(f'{self.copy}/acme-store/data/pg', './data/pg')
+        self.assertEqual(self.stacks_by_id()['acme-store']['missing'], [])
+        self.store_stack(f'{self.copy}/acme-cache/data', '../acme-cache/data')
+        missing = self.stacks_by_id()['acme-store']['missing']
+        self.assertIn(f'mounts ../acme-cache/data at /var/lib/data, outside {COPY_STORE}', missing[0])
+
+    def test_a_data_folder_of_the_checkout_that_leaves_it_is_refused(self):
+        os.makedirs(os.path.join(self.root, 'outside'))
+        self.checkout('acme-store')
+        os.symlink(os.path.join(self.root, 'outside'), os.path.join(self.stacks, 'acme-store', 'data'))
+        self.store_stack(f'{self.copy}/acme-store/data', './data')
+        self.assertIn('mounts ./data at /var/lib/data, outside', self.stacks_by_id()['acme-store']['missing'][0])
+
+    def test_no_data_folder_made_without_the_link_to_it(self):
+        folder = self.store_stack(f'{self.copy}/acme-store/data', './data')
+        os.remove(os.path.join(folder, 'data'))
+        os.makedirs(os.path.join(folder, 'data'))
+        with mock.patch.object(ds, 'run_live', return_value=0):
+            code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-store', 'Bad_Id'])
+        self.assertEqual(code, 2)
+        self.assertNotIn('made:', out)
+        self.assertFalse(os.path.lexists(os.path.join(self.stacks, 'acme-store', 'data')))
+
+    def test_a_data_folder_that_cannot_be_made(self):
+        with mock.patch.object(md.os, 'makedirs', side_effect=OSError(13, 'Permission denied')):
+            code, _, err = self.quiet(md.main, [self.root, 'up', 'acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('error: custom/my-docker/acme-cache/data could not be made: Permission denied', err)
+        self.assertEqual(self.points, [])
+
+    def test_a_stack_not_on_main_yet(self):
+        self.checkout('acme-new')
+        stack = self.stacks_by_id()['acme-new']
+        self.assertEqual(stack['missing'], [md.NOT_ON_MAIN])
+        self.assertFalse(self.fake.called('my-docker-acme-new'))
+        code, out, _ = self.quiet(md.cmd_up, self.root, ['acme-new', 'acme-cache'])
+        self.assertEqual(code, 1)
+        self.assertIn('refused: acme-new: not on main of custom/ yet: commit it and /promote main custom', out)
+        self.assertFalse(self.fake.called(r'-p my-docker-acme-new .* up '))
+        self.assertFalse(os.path.lexists(os.path.join(self.stacks, 'acme-new', 'data')))
+
+    def test_a_stack_not_on_main_still_stops(self):
+        self.checkout('acme-new')
+        self.fake.containers = [container('n1', 'my-docker-acme-new', 'app')]
+        self.assertEqual(self.stacks_by_id()['acme-new']['state'], 'up')
+        with mock.patch.object(ds, 'run_live', side_effect=lambda args, root: self.fake(args).returncode):
+            code, _, _ = self.quiet(md.cmd_down, self.root, ['acme-new'])
+        self.assertEqual(code, 0)
+        self.assertTrue(self.fake.called(f'-f {self.stacks}/acme-new/compose.yaml stop$'))
+
+    def test_no_copy_of_main(self):
+        os.rename(os.path.join(self.root, '.work'), os.path.join(self.root, '.work.off'))
+        code, out, _ = self.quiet(md.cmd_list, self.root, True)
+        listed = json.loads(out)
+        self.assertEqual(code, 0)
+        self.assertEqual(listed['stacks'][0]['missing'], [md.NO_COPY])
+        self.assertIn('bash scripts/aiwp-cmds.sh custom-main', md.NO_COPY)
+        self.assertFalse(self.fake.called('^docker compose'))
 
 
 class MainTests(MyDockerTestCase):

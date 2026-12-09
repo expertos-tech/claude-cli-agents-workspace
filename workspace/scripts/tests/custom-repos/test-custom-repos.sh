@@ -571,7 +571,8 @@ test_adopt_leaves_what_it_cannot_and_the_next_run_does_it() {
 
 # BR-6, AC-6 (the copy): main-copy keeps .work/custom-main/, a read-only copy of main of custom/ (what it tracks only:
 # no filled .env, no data folder of a stack), made again when main moves or on --refresh, never through a link; with
-# no main it is refused; aiwp-cmds.sh custom-main is the same command.
+# no main it is refused; aiwp-cmds.sh custom-main is the same command. AC-16: each stack of the copy gets the link
+# data to its data folder in the checkout, unless main tracks a data entry there; a folder with no compose.yaml none.
 test_main_copy_is_a_read_only_copy_of_main() {
   fixture
   local first second
@@ -579,6 +580,10 @@ test_main_copy_is_a_read_only_copy_of_main() {
   mkdir -p "$C/my-docker/notes"
   printf 'services: {}\n' >"$C/my-docker/notes/compose.yaml"
   printf 'data/\n' >"$C/my-docker/notes/.gitignore"
+  mkdir -p "$C/my-docker/seeded/data" "$C/my-docker/plain"
+  printf 'services: {}\n' >"$C/my-docker/seeded/compose.yaml"
+  printf 'seed\n' >"$C/my-docker/seeded/data/seed.sql"
+  printf 'notes\n' >"$C/my-docker/plain/README.md"
   git -C "$C" add my-docker
   git -C "$C" commit -q -m "feat: the notes stack"
   printf 'TOKEN=local\n' >"$C/my-docker/notes/.env"
@@ -591,8 +596,17 @@ test_main_copy_is_a_read_only_copy_of_main() {
   has "path: .work/custom-main"
   has "main: $(git -C "$C" rev-parse main)"
   eq "the compose files are in the copy" "services: {}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
-  [ ! -e "$R/.work/custom-main/my-docker/notes/.env" ] && [ ! -e "$R/.work/custom-main/my-docker/notes/data" ]
-  check "the filled .env and the data folder stay in the checkout only" $?
+  [ ! -e "$R/.work/custom-main/my-docker/notes/.env" ] && [ -L "$R/.work/custom-main/my-docker/notes/data" ]
+  check "the filled .env and the data folder stay in the checkout only (data: a link)" $?
+  eq "the data link is relative" "../../../../custom/my-docker/notes/data" \
+    "$(readlink "$R/.work/custom-main/my-docker/notes/data")"
+  eq "the data link reaches the checkout's data folder" "$(cd "$C/my-docker/notes/data" && pwd -P)" \
+    "$(cd "$R/.work/custom-main/my-docker/notes/data" && pwd -P)"
+  eq "the data of the checkout through the link" "row" "$(cat "$R/.work/custom-main/my-docker/notes/data/db")"
+  [ -d "$R/.work/custom-main/my-docker/seeded/data" ] && [ ! -L "$R/.work/custom-main/my-docker/seeded/data" ]
+  check "a data folder main tracks stays as main has it" $?
+  [ ! -e "$R/.work/custom-main/my-docker/plain/data" ] && [ ! -L "$R/.work/custom-main/my-docker/plain/data" ]
+  check "a folder with no compose.yaml gets no data link" $?
   [ ! -e "$R/.work/custom-main/pocs/cache-test" ]; check "the POCs of their own are not in the copy" $?
   eq "a file is read-only" 444 "$(mode_of "$R/.work/custom-main/my-docker/notes/compose.yaml")"
   eq "a folder is read-only" 555 "$(mode_of "$R/.work/custom-main/my-docker")"
@@ -609,6 +623,8 @@ test_main_copy_is_a_read_only_copy_of_main() {
   rc_is 0
   has "copy of main: custom/ at $(git -C "$C" rev-parse --short main)"
   eq "the new main in the copy" "services: {app: {}}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  [ -L "$R/.work/custom-main/my-docker/notes/data" ]; check "the copy made again keeps its data link" $?
+  eq "the checkout keeps its data" "row" "$(cat "$C/my-docker/notes/data/db")"
   second="$(inode_of "$R/.work/custom-main")"
   cr main-copy --refresh
   rc_is 0

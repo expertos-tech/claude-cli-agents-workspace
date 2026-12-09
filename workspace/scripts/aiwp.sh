@@ -1688,6 +1688,11 @@ A new stack is written by Claude in a session, by these rules; there is no comma
 
 `/my-docker` lists the stacks with checkboxes and starts the ones ticked; `/my-docker --down` stops them, keeping
 their volumes and images.
+
+A stack starts from the read-only copy of `main` of `custom/`, `.work/custom-main/my-docker/<stack>/`, never from
+this folder: a new or changed stack runs only after it is committed in `custom/` and promoted
+(`/promote main custom`). Its `.env` and its `data/` stay here, in the checkout: compose reads the `.env` with
+`--env-file`, and the copy's link `data` points to this `data/`, so `./data` lands here.
 EOF
 }
 
