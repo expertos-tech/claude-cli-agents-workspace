@@ -225,9 +225,11 @@ class ExemptionTests(Base):
     """AC-3: the forms a product procedure defines are not refused."""
 
     def test_procedure_selections_pass(self):
-        for header in ('Tools', 'Round'):
+        for header in ('Tools', 'Stacks', 'Round'):
             asked = question('Which ones?', multiSelect=True, header=header)
             self.assertEqual(run('check', self.ask(asked, tool_use_id=header)), (0, None), header)
+        skill = MODULE_PATH.parent.parent / 'rules' / 'skills' / 'my-docker' / 'SKILL.md'
+        self.assertIn('the header `Stacks`', skill.read_text(encoding='utf-8'))
 
     def test_link_question_of_import_workspace_passes_as_single_choice(self):
         options = [{'label': 'Bring (Recommended)'}, {'label': 'Keep'}, {'label': 'Remove'}]

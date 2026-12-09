@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Lists, starts and stops the workspace's local tools: the work behind /run-tools. The logic is in run-tools.py, next
-# to this file; this script validates the command line and runs it from the workspace root.
+# Lists, starts and stops the workspace's local tools: the work behind /run-tools. The logic is in run-tools.py and
+# docker_stacks.py (shared with my-docker.py), next to this file; this script validates the command line and runs it
+# from the workspace root.
 set -euo pipefail
 
 # Prints the command reference.
