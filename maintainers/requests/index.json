@@ -119,6 +119,43 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-10-loose-request-session-name",
+      "path": "maintainers/requests/to-do/2026-12-10-loose-request-session-name.md",
+      "status": "to-do",
+      "summary": "/request <text> names the session rq-<words> from the words of the text",
+      "keywords": [
+        "session-names",
+        "request",
+        "loose-request",
+        "session-title"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T22:09:45Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
