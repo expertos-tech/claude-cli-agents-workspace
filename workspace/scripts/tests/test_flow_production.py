@@ -337,6 +337,60 @@ class TestTexts(unittest.TestCase):
         with self.assertRaises(fpr.Refused):
             fpr.close_text(PUBLISHED.replace('## [1.1.0] - 2026-12-05', '## [1.2.0] - 2026-12-05'), PUBLISHED, '1.1.0')
 
+    GROUPS = (
+        '# Changelog\n\n## [Unreleased]\n\n### Git flow (minor)\n\n- Product: groups.\n\n#### Added\n\n- Groups.\n\n'
+        '### Requests index (patch)\n\n#### Fixed\n\n- The index sorts.\n\n### Installer (minor)\n\n#### Changed\n\n'
+        '- The installer asks once.\n\n## [0.1.0] - 2026-01-10\n\n### Added\n\n- First.\n'
+    )
+
+    def grouped(self):
+        """(developer, published): a grouped cycle 0.2.0, 0.2.1, 0.3.0 on developer, made final on main."""
+        rc, _ = fv.to_rc(self.GROUPS, '0.3.0-rc.1', '2026-12-09')
+        published, _ = fv.to_final(rc, '0.3.0', '2026-12-20')
+        return rc, published
+
+    def test_close_of_a_grouped_cycle(self):
+        """Every candidate section of the cycle becomes the published final sections; a second close changes
+        nothing; the category form of one candidate is closed as before (BR-20)."""
+        rc, published = self.grouped()
+        later, _ = fv.add_group_entry(rc, 'Docs', 'patch', 'A guide.', 'Added')
+        closed = fpr.close_text(later, published, '0.3.0')
+        self.assertEqual(closed, later.split('## [0.3.0-rc.1]')[0] + published.split('## [Unreleased]\n\n')[1])
+        self.assertNotIn('-rc.', closed)
+        self.assertEqual(fpr.close_text(closed, published, '0.3.0'), closed)
+        with self.assertRaises(fpr.Refused):
+            fpr.close_text(self.GROUPS, published, '0.3.0')
+
+    def test_what_was_not_published_goes_back_as_its_group(self):
+        """An entry of a candidate section main lacks goes back to Unreleased: as the group of its section (title,
+        size by its version) at the bottom, merged into a group of that title; into the categories of an Unreleased
+        in category form."""
+        rc, published = self.grouped()
+        extra = rc.replace('- The index sorts.\n', '- The index sorts.\n- Only here.\n').replace(
+            '- Groups.\n', '- Groups.\n- Also here.\n'
+        )
+        closed = fpr.close_text(extra, published, '0.3.0')
+        self.assertEqual(
+            closed.split('## [0.3.0]')[0],
+            '# Changelog\n\n## [Unreleased]\n\n### Git flow (minor)\n\n#### Added\n\n- Also here.\n\n'
+            '### Requests index (patch)\n\n#### Fixed\n\n- Only here.\n\n',
+        )
+        self.assertEqual(fv.check_text(closed, groups=True), [])
+        mine, _ = fv.add_group_entry(extra, 'Requests index', 'patch', 'New.', 'Added')
+        mine, _ = fv.add_group_entry(mine, 'Docs', 'minor', 'A guide.')
+        closed = fpr.close_text(mine, published, '0.3.0')
+        self.assertEqual(
+            closed.split('## [0.3.0]')[0],
+            '# Changelog\n\n## [Unreleased]\n\n### Docs (minor)\n\n- A guide.\n\n### Requests index (patch)\n\n'
+            '#### Added\n\n- New.\n\n#### Fixed\n\n- Only here.\n\n'
+            '### Git flow (minor)\n\n#### Added\n\n- Also here.\n\n',
+        )
+        categories = extra.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- Mine.\n', 1)
+        closed = fpr.close_text(categories, published, '0.3.0')
+        self.assertIn(
+            '## [Unreleased]\n\n### Added\n\n- Also here.\n\n### Fixed\n\n- Mine.\n- Only here.\n\n## [0.3.0]', closed
+        )
+
     def test_components_made_final(self):
         """The table and the entry; a final kept; a candidate no final comes from stops; no section: nothing."""
         text = (

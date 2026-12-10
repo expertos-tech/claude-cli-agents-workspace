@@ -7,9 +7,13 @@ Usage: python3 -I scripts/flow-version.py parse [--json] <changelog|->
        python3 -I scripts/flow-version.py tags [--json] [--prefix <p>] (--repo <path> | --tags-file <file|->)
        python3 -I scripts/flow-version.py next [--json] [--version X.Y.Z] [--major] [--prefix <p>]
                                                (--repo <path> | --tags-file <file|->) --changelog <file|->
-       python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] <changelog|->
-       python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> <changelog|->
+       python3 -I scripts/flow-version.py to-rc --label <X.Y.Z-rc.N> --date <YYYY-MM-DD> [--major] [--prefix <p>]
+                                                <changelog|->
+       python3 -I scripts/flow-version.py to-final --version <X.Y.Z> --date <YYYY-MM-DD> [--prefix <p>] <changelog|->
        python3 -I scripts/flow-version.py entry --category <name> --text <entry> [--section <label>] <changelog|->
+       python3 -I scripts/flow-version.py entry --group <title> --size minor|patch [--category <name>] --text <entry>
+                                                <changelog|->
+       python3 -I scripts/flow-version.py check [--groups] <changelog|->
        python3 -I scripts/flow-version.py unchanged --repo <path> [--tag <tag>] [--source <branch>] [--remote <name>]
                                                     [-- <path>...]
        python3 -I scripts/flow-version.py --help
@@ -30,6 +34,22 @@ Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## 
 list items ("- " or "* " at the start of a line) of the categories ("### Added", "### Fixed"...). A leading UTF-8 BOM
 and the line ends (LF or CRLF) are kept, read from a file or stdin and printed.
 
+Groups. An Unreleased is in category form (today's "### <category>" headings) or in group form: "### <title>
+(minor)" or "### <title> (patch)" headings, newest first, each one subject (never a request, date or version) and its
+own version; under a group a bare list (its summary entries) and "#### <category>" headings, the category one of
+Added, Changed, Deprecated, Removed, Fixed, Security, After updating, Product. Every entry belongs to one group. The
+commands refuse, naming the line and the reason, an Unreleased that mixes the forms (a "###" with no size among
+groups), a "####" outside a group, a "####" category not in that list, an entry outside a group, a group with no
+entries or a title used twice. Numbering, from the bottom (oldest) group up: the base is the newest version of the
+series (the cycle in QA, else the last final; next reads them from the tags and the changelog, to-rc from the
+changelog's final and candidate sections), and each group bumps from the version below it: minor X.(Y+1).0, patch
+X.Y.(Z+1) (from 0.1.0: minor 0.2.0, patch 0.2.1, minor 0.3.0). A group with Removed or a BREAKING entry is a minor at
+least, with the note of a breaking change; with --major the bottom group is X+1.0.0. The top group is the candidate.
+Released, each group is a standard section "## [<version><marker>N] - <date>", newest first, with the rc number N of
+the top label: its title in bold ("**<title>**"), for every section but the top one "Published within
+<prefix><top label>.", its summary, then its categories as "### <category>" again; no size marker. --prefix (to-rc,
+to-final; default the prefix of the final template of scripts/git-flow.json "versions", v) is the one of those lines.
+
 parse       The sections, each with its kind (unreleased, candidate, final, other), version, date and the entries of
             each category.
 tags        The format and the last final and candidate tags of a repository (or of a list of tags, one per line).
@@ -41,6 +61,9 @@ next        The next candidate. X.Y.Z is --version when given (above the last fi
             breaking change was found: a breaking change never makes a major by itself. A cycle in QA (a candidate
             above the last final) keeps its X.Y.Z unless the bump goes higher: the version never goes back. N is one
             more than the highest candidate tag of X.Y.Z (rc.10 after rc.9); a tag that exists is never reused.
+            Group form: X.Y.Z is the top group's (Groups), --version must be that one, and the readable output adds
+            one line per group, newest first, "group: <version> <size> <title>" (the size it was numbered with:
+            minor, patch, major); --json adds "groups": [{"title", "size", "version"}], newest first.
 --major     Given only when the human asked for a major increment explicitly: next proposes X+1.0.0 of the last
             final (or takes the --version given, whose major must be above it); to-rc takes a higher major. Without
             it, a --version or a label whose major is above the current one (the last final and the cycle in QA; for
@@ -49,7 +72,12 @@ to-rc       Unreleased becomes "## [<label>] - <date>" with an empty "## [Unrele
             below Unreleased is the candidate of the open cycle (the same X.Y.Z as the label, above the newest final
             section, with no final section of its own), it is renamed in place and the Unreleased entries join it,
             first in each category; a candidate already released is left as it is. Already done (the label exists
-            and Unreleased is empty): the text, normalized.
+            and Unreleased is empty): the text, normalized. Group form: one section per group (Groups), the sections
+            of the open cycle kept as they are with their "Published within" lines; refused when the top group's
+            version is not the label's X.Y.Z, naming both and each group. A category Unreleased that renames a
+            grouped top in place keeps its title and summary first, and the "Published within" lines of the
+            cycle's lower candidate sections then name <prefix><label>.
+
 Commit subjects. The transition commits of the index of requests and plans (scripts/index.py: a request started,
 put back, dropped, merged or promoted, the archive) are never a change of a release: is_transition() names them,
 "chore(requests): start|put back|drop|merged|promote ..." and "chore(archive): ...", and the entries a promotion
@@ -57,24 +85,37 @@ writes from commit subjects into an empty Unreleased leave them out (scripts/flo
 the maintenance, which shares this engine.
 
 to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unreleased kept on top. Already done (the
-            final section exists): the text, normalized.
+            final section exists): the text, normalized. A grouped candidate (its title in bold): every candidate
+            section of the open cycle (above the newest final section, up to X.Y.Z) becomes "## [A.B.C] - <date>",
+            each but the top one saying "Published within <prefix>X.Y.Z.".
 entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
             on top when missing), or the section of --section <label>; the category is added first in the section
-            when it has none. The same item already in that section: the text unchanged (already done).
+            when it has none. The same item already in that section: the text unchanged (already done). Refused on an
+            Unreleased in group form. --group <title> --size minor|patch: into that group of an Unreleased in group
+            form (or empty), created on top when missing; a patch group given minor grows, never shrinks; without
+            --category a summary entry (after the other summaries, before the categories), with it the last one of
+            "#### <name>" (added in the order of the list). The same item already in the group: unchanged. Refused
+            on an Unreleased in category form with entries.
+check       Reads the Unreleased of a changelog and prints each problem as "<file>:<line>: <reason>" (exit 1), else
+            "<file>: ok". --groups: a category form with entries is a problem too (an empty Unreleased passes).
 unchanged   A dependency is unchanged when no commit of the source branch (origin/<source>, else the local branch;
             default developer) after the tag touches the repository's paths (or the paths given). The tag defaults
             to the highest version tag that the source holds.
 
 Exit codes: 0 done (unchanged: the dependency is unchanged); 1 nothing to release, a version or label already used,
 a version that goes back, a major increment without --major, a changed dependency (unchanged), no section of that
-label (entry), a git that fails; 2 usage error (--major with a version that is not a major increment among them; an
-entry or category that is not one line).
+label (entry), an Unreleased that cannot be read or is in the other form, a problem (check), a git that fails; 2
+usage error (--major with a version that is not a major increment among them; an entry, category, group or size that
+is not valid).
 Examples:
   python3 -I scripts/flow-version.py next --repo projects/acme/billing-api --changelog CHANGELOG.md
   python3 -I scripts/flow-version.py to-rc --label 1.3.0-rc.1 --date 2026-12-05 CHANGELOG.md > /tmp/CHANGELOG.md
   python3 -I scripts/flow-version.py unchanged --repo projects/acme/billing-sdk --tag v1.2.0
   python3 -I scripts/flow-version.py next --prefix vm --repo . --changelog CHANGELOG.md
   python3 -I scripts/flow-version.py entry --category Product --text "Product v1.3.0 released." CHANGELOG.md
+  python3 -I scripts/flow-version.py entry --group "Git flow" --size minor --category Added --text "A step." \\
+      CHANGELOG.md
+  python3 -I scripts/flow-version.py check --groups CHANGELOG.md
 """
 
 import datetime
@@ -124,6 +165,15 @@ MAJOR_RULE = (
 BREAKING_NOTE = (
     "a breaking change was found (Removed or a BREAKING entry): a major increment needs the human's explicit request"
 )
+# The group form of an Unreleased: "### <title> (minor|patch)" groups, each with its "#### <category>" categories.
+GROUP_RE = re.compile(r'### +(?P<title>.+?) +\((?P<size>minor|patch)\) *')
+MAJOR_GROUP_RE = re.compile(r'### +.+? +\(major\) *')
+SUBCATEGORY_RE = re.compile(r'#### +(?P<name>.+?) *')
+TITLE_RE = re.compile(r'\*\*(?P<title>.+?)\*\* *')
+PUBLISHED_RE = re.compile(r'Published within (?P<tag>\S+?)\. *')
+GROUP_CATEGORIES = KEEP_ORDER + ('After updating', 'Product')
+SIZES = ('minor', 'patch')
+UNPUBLISHED_TITLE = 'Not published'
 
 
 # ----- versions and tags -----
@@ -351,6 +401,218 @@ def bump_of(cats):
     return 'patch', 'only ' + ', '.join(names)
 
 
+# ----- the group form of an Unreleased -----
+
+
+class Group:
+    """One group of an Unreleased in group form: its title, size and heading line, its summary lines (the list right
+    under the heading) and its categories ([name, heading line, lines])."""
+
+    def __init__(self, title, size, line=None):
+        """Keeps the parts; the lines are added while reading."""
+        self.title, self.size, self.line = title, size, line
+        self.summary, self.cats = [], []
+
+    def entries(self):
+        """The (name, entry texts) of the group: '' for the summary, then each category with entries."""
+        found = []
+        for name, lines in [('', self.summary)] + [(n, lines) for n, _, lines in self.cats]:
+            texts = [entry for _, entries in categories(lines) for entry in entries]
+            if texts:
+                found.append((name, texts))
+        return found
+
+    def has(self, item):
+        """True when the list item is a line of the group."""
+        lines = self.summary + [line for _, _, part in self.cats for line in part]
+        return any(line.rstrip('\r\n') == item for line in lines)
+
+    def add(self, name, entries, newline):
+        """Adds entry texts (continuation lines included) last in the summary ('' or a name that is not a category of
+        a group) or in the category name, created in the order of GROUP_CATEGORIES when missing."""
+        if name in GROUP_CATEGORIES:
+            part = next((p for p in self.cats if p[0] == name), None)
+            if part is None:
+                part = [name, None, []]
+                rank = GROUP_CATEGORIES.index(name)
+                at = next(
+                    (
+                        i
+                        for i, p in enumerate(self.cats)
+                        if p[0] in GROUP_CATEGORIES and GROUP_CATEGORIES.index(p[0]) > rank
+                    ),
+                    len(self.cats),
+                )
+                self.cats.insert(at, part)
+            target = part[2]
+        else:
+            target = self.summary
+        while target and not target[-1].strip():
+            target.pop()
+        target.extend(line + newline for entry in entries for line in entry.split('\n'))
+
+
+class Draft:
+    """The Unreleased section of a changelog read for its form: empty, category (today's "### <category>") or group
+    ("### <title> (minor|patch)" groups); the lines before any heading, the groups, the category headings with entries
+    and the entries outside any heading (line indexes), and the problems ([line index, reason])."""
+
+    def __init__(self, log):
+        """Reads the Unreleased of a Changelog (none: an empty draft)."""
+        self.log, self.section = log, log.unreleased()
+        self.preamble, self.groups, self.problems = [], [], []
+        self.headed, self.loose = [], []
+        if self.section:
+            self.read(range(self.section.start + 1, self.section.end))
+        self.form = 'group' if self.groups else ('category' if self.headed or self.loose else 'empty')
+
+    def read(self, indexes):
+        """Reads the lines of the section into groups and categories, noting each problem with its line."""
+        lines, group, part, category, titles = self.log.lines, None, None, None, {}
+        for index in indexes:
+            text = lines[index].rstrip('\r\n')
+            sub = SUBCATEGORY_RE.fullmatch(text)
+            found = GROUP_RE.fullmatch(text)
+            if sub:
+                if group is None:
+                    self.problems.append([index, f'#### {sub["name"]}: a #### heading outside a group'])
+                elif sub['name'] not in GROUP_CATEGORIES:
+                    names = ', '.join(GROUP_CATEGORIES)
+                    self.problems.append([index, f'#### {sub["name"]} is not a category of a group ({names})'])
+                    part = None
+                else:
+                    part = [sub['name'], index, []]
+                    group.cats.append(part)
+            elif found:
+                if found['title'] in titles:
+                    self.problems.append(
+                        [index, f'the group {found["title"]} is already at line {titles[found["title"]] + 1}']
+                    )
+                titles.setdefault(found['title'], index)
+                group, part, category = Group(found['title'], found['size'], index), None, None
+                self.groups.append(group)
+            elif CATEGORY_RE.fullmatch(text):
+                if MAJOR_GROUP_RE.fullmatch(text):
+                    self.problems.append([index, 'a group is (minor) or (patch): a major only with --major'])
+                group, part, category = None, None, [index, CATEGORY_RE.fullmatch(text)['name'], False]
+                self.headed.append(category)
+            elif group is not None:
+                (part[2] if part else group.summary).append(lines[index])
+            elif category is not None:
+                category[2] = category[2] or bool(ENTRY_RE.match(text))
+            elif ENTRY_RE.match(text):
+                self.loose.append(index)
+            else:
+                self.preamble.append(lines[index])
+        self.headed = [h for h in self.headed if h[2]]
+        if self.groups:
+            for index, name, _ in self.headed:
+                self.problems.append([index, f'### {name} has no size: the Unreleased mixes groups ("### <title> '
+                                             '(minor)" or "(patch)") and categories'])  # fmt: skip
+            for index in self.loose:
+                self.problems.append([index, 'an entry outside a group'])
+            for group in self.groups:
+                if not group.entries():
+                    self.problems.append([group.line, f'the group {group.title} has no entries'])
+        self.problems.sort()
+
+    def require(self):
+        """Raises Refused naming each problem with its line number (1-based)."""
+        if self.problems:
+            found = '; '.join(f'line {index + 1}: {reason}' for index, reason in self.problems)
+            raise Refused(f'the Unreleased section of the changelog cannot be read: {found}')
+
+    def text(self):
+        """The changelog with its Unreleased written from the groups (in group form), the lines before any heading
+        kept."""
+        log, nl = self.log, self.log.newline
+        body = [nl]
+        preamble = trimmed(self.preamble, nl)
+        if preamble:
+            body += preamble + [nl]
+        for group in self.groups:
+            body += [f'### {group.title} ({group.size}){nl}', nl]
+            summary = trimmed(group.summary, nl)
+            if summary:
+                body += summary + [nl]
+            for name, _, lines in group.cats:
+                part = trimmed(lines, nl)
+                if part:
+                    body += [f'#### {name}{nl}', nl] + part + [nl]
+        if self.section.end >= len(log.lines) and len(body) > 1:
+            body.pop()
+        lines = log.lines[: self.section.start + 1] + body + log.lines[self.section.end :]
+        return log.bom + ''.join(lines)
+
+
+def trimmed(lines, newline):
+    """The lines in the line ends given, the blank lines at both ends dropped."""
+    out = [line.rstrip('\r\n') + newline for line in lines]
+    while out and not out[0].strip():
+        out.pop(0)
+    while out and not out[-1].strip():
+        out.pop()
+    return out
+
+
+def grouped_title(lines):
+    """The title of a released group section (its first line "**<title>**"), or None."""
+    first = next((line.rstrip('\r\n') for line in lines if line.strip()), '')
+    match = TITLE_RE.fullmatch(first)
+    return match['title'] if match else None
+
+
+def number_groups(groups, base, major=False):
+    """[(group, level, version, breaking)] newest first: from the bottom group (the oldest) up, each one bumped from
+    the version below it, the bottom one from base; a group with a breaking change is a minor at least; with major the
+    bottom one is the next major."""
+    out, version = [], base
+    for index, group in enumerate(reversed(groups)):
+        breaking = is_breaking(group.entries())
+        level = 'minor' if breaking else group.size
+        if major and index == 0:
+            level = 'major'
+        version = bump(version, level)
+        out.append((group, level, version, breaking))
+    return out[::-1]
+
+
+def listing(numbered):
+    """The groups numbered, bottom up, readable."""
+    return ', '.join(
+        f'{group.title} {level} {show_version(version)}' for group, level, version, _ in reversed(numbered)
+    )
+
+
+def group_section(group, label, date, within, newline):
+    """The lines of the released section of a group: the heading, the title in bold, "Published within <tag>." when
+    within is given (every section of a publication but its top one), the summary, then each category as "###"."""
+    nl = newline
+    out = [heading(label, date, nl), nl, f'**{group.title}**{nl}', nl]
+    if within:
+        out += [f'Published within {within}.{nl}', nl]
+    summary = trimmed(group.summary, nl)
+    if summary:
+        out += summary + [nl]
+    for name, _, lines in group.cats:
+        part = trimmed(lines, nl)
+        if part:
+            out += [f'### {name}{nl}', nl] + part + [nl]
+    return out
+
+
+def check_text(text, groups=False):
+    """The problems ([line index, reason]) of a changelog's Unreleased; with groups, a category form with entries is
+    one too (the changelog keeps its Unreleased in group form)."""
+    draft = Draft(Changelog(text))
+    problems = list(draft.problems)
+    if groups and draft.form == 'category':
+        problems += [[i, f'### {name}: a category with entries; the Unreleased is kept in group form, "### <title> '
+                         '(minor)" or "(patch)"'] for i, name, _ in draft.headed]  # fmt: skip
+        problems += [[i, 'an entry outside a group'] for i in draft.loose]
+    return sorted(problems)
+
+
 def parse_changelog(text):
     """The sections of a changelog as dicts."""
     log = Changelog(text)
@@ -367,14 +629,18 @@ def parse_changelog(text):
     return out
 
 
-def merged_body(newer, older, newline):
+def merged_body(newer, older, newline, title=None):
     """The body of a section holding the categories of newer and older, newer first in each category, in the Keep a
-    Changelog order and then the others in the order they appear."""
+    Changelog order and then the others in the order they appear; with title (a released group), the title in bold
+    first and the entries with no category (its summary) right below it."""
     merged = {}
     for name, entries in list(newer) + list(older):
         merged.setdefault(name, []).extend(entries)
     order = [n for n in KEEP_ORDER if n in merged] + [n for n in merged if n not in KEEP_ORDER]
     lines = [newline]
+    if title is not None:
+        lines += [f'**{title}**{newline}', newline]
+        order = [n for n in order if not n] + [n for n in order if n]
     for name in order:
         if name:
             lines += [f'### {name}{newline}', newline]
@@ -430,14 +696,17 @@ def heading(label, date, newline):
     return f'## [{label}] - {date}{newline}'
 
 
-def to_rc(text, label, date, major=False):
+def to_rc(text, label, date, major=False, prefix='v'):
     """The changelog with Unreleased released as the candidate label; returns (text, note). A label of a higher
-    major than the final and candidate sections needs major (the human asked for it)."""
+    major than the final and candidate sections needs major (the human asked for it). In group form, one section per
+    group (groups_to_rc); prefix is the one of the "Published within <prefix><label>." lines."""
     check_date(date)
     tag = parse_tag(label)
     if not tag or not tag.candidate or tag.prefix:
         raise Usage(f'--label must be X.Y.Z<marker>N (1.3.0-rc.1), not {label}')
     log = Changelog(text)
+    draft = Draft(log)
+    draft.require()
     unreleased = log.unreleased()
     entries = categories(log.body(unreleased)) if unreleased else []
     if log.find('candidate', label=label) or log.find('final', label=label):
@@ -447,22 +716,116 @@ def to_rc(text, label, date, major=False):
     if not entries:
         raise Refused('nothing to release: the Unreleased section has no entries')
     current = max((s.version for s in log.sections if s.kind in ('final', 'candidate')), default=(0, 0, 0))
+    if draft.form == 'group':
+        return groups_to_rc(log, draft, tag, label, date, major, prefix, current)
     check_major(tag.version, log.newest_final(), current, major, label)
     cycle = log.open_cycle(log.newest_final())
     nl = log.newline
     indexes = {log.sections.index(unreleased)}
     if cycle and cycle.version == tag.version:
         indexes.add(log.sections.index(cycle))
-        new = [heading(label, date, nl)] + merged_body(entries, categories(log.body(cycle)), nl)
-        return rewrite(log, indexes, new), f'[{cycle.label}] renamed in place to [{label}], Unreleased joined it'
+        older = log.body(cycle)
+        new = [heading(label, date, nl)] + merged_body(entries, categories(older), nl, grouped_title(older))
+        moved = rename_within(log, cycle, f'{prefix}{label}')
+        note = f'[{cycle.label}] renamed in place to [{label}], Unreleased joined it'
+        if moved:
+            note += f'; {moved} "Published within" line(s) now name {prefix}{label}'
+        return rewrite(log, indexes, new), note
     new = [heading(label, date, nl)] + log.body(unreleased)
     if new[-1].strip():
         new.append(nl)
     return rewrite(log, indexes, new), f'Unreleased released as [{label}]'
 
 
-def to_final(text, version, date):
-    """The changelog with the candidate section of version made final; returns (text, note)."""
+def groups_to_rc(log, draft, tag, label, date, major, prefix, base):
+    """to-rc of an Unreleased in group form: each group a candidate section of its version, numbered from base (the
+    newest version of the final and candidate sections), the top one the label, the others with its rc number and
+    "Published within <prefix><label>."; refused when the top differs from the label's X.Y.Z."""
+    numbered = number_groups(draft.groups, base, major)
+    top = numbered[0][2]
+    if top != tag.version:
+        raise Refused(
+            f'[{label}] is not the version the groups make: {show_version(tag.version)} given, '
+            f'{show_version(top)} computed from {show_version(base)} ({listing(numbered)})'
+        )
+    check_major(tag.version, log.newest_final(), base, major, label)
+    new = []
+    for index, (group, _, version, _) in enumerate(numbered):
+        name = f'{show_version(version)}{tag.marker}{tag.number}'
+        new += group_section(group, name, date, f'{prefix}{label}' if index else None, log.newline)
+    note = f'Unreleased released as [{label}] and {len(numbered) - 1} lower section(s): {listing(numbered)}'
+    return rewrite(log, {log.sections.index(draft.section)}, new), note
+
+
+def cycle_candidates(log, top):
+    """The candidate sections of the open cycle below top: after it, above the first final section."""
+    out = []
+    for section in log.sections[log.sections.index(top) + 1 :]:
+        if section.kind == 'final':
+            break
+        if section.kind == 'candidate':
+            out.append(section)
+    return out
+
+
+def rename_within(log, top, tag):
+    """Rewrites, in the lines of log, the "Published within <tag of top>." lines of the cycle's lower candidate
+    sections to name tag (the top renamed in place); returns how many."""
+    count = 0
+    for section in cycle_candidates(log, top):
+        for index in range(section.start + 1, section.end):
+            text = log.lines[index].rstrip('\r\n')
+            match = PUBLISHED_RE.fullmatch(text)
+            found = parse_tag(match['tag']) if match else None
+            if found and found.version == top.version and match['tag'].endswith(top.label):
+                log.lines[index] = f'Published within {tag}.{log.newline}'
+                count += 1
+    return count
+
+
+def groups_to_final(log, candidate, parsed, date, prefix):
+    """to-final of a grouped cycle: every candidate section above the newest final section, up to the version of
+    candidate (the top), made final; the others say "Published within <prefix>X.Y.Z.", the top none."""
+    nl, lines = log.newline, list(log.lines)
+    within = f'Published within {prefix}{show_version(parsed)}.{nl}'
+    seen, targets = set(), []
+    for section in log.sections:
+        if section.kind == 'final':
+            break
+        if (
+            section.kind == 'candidate' and section.version <= parsed and section.version not in seen
+            and not log.find('final', version=section.version)
+        ):  # fmt: skip
+            seen.add(section.version)
+            targets.append(section)
+    for section in reversed(targets):
+        body, said, skip = [], False, False
+        for line in lines[section.start + 1 : section.end]:
+            if skip and not line.strip():
+                skip = False
+                continue
+            skip = False
+            if PUBLISHED_RE.fullmatch(line.rstrip('\r\n')):
+                if section is candidate:
+                    skip = True
+                    continue
+                if said:
+                    continue
+                line, said = within, True
+            body.append(line)
+        if section is not candidate and not said:
+            at = next((i for i, line in enumerate(body) if line.strip()), len(body))
+            at = at + 1 if grouped_title(body) is not None else 0
+            body[at:at] = [nl, within] if at < len(body) and not body[at].strip() else [nl, within, nl]
+        lines[section.start : section.end] = [heading(show_version(section.version), date, nl)] + body
+    out = rewrite(Changelog(log.bom + ''.join(lines)), keep_unreleased=True)
+    names = ', '.join(f'[{s.label}]' for s in targets)
+    return out, f'{names} made final, up to [{show_version(parsed)}]'
+
+
+def to_final(text, version, date, prefix='v'):
+    """The changelog with the candidate section of version made final; returns (text, note). A grouped candidate
+    (its title in bold first) makes final the whole cycle up to it (groups_to_final)."""
     check_date(date)
     parsed = parse_version(version)
     if not parsed:
@@ -473,6 +836,8 @@ def to_final(text, version, date):
     candidate = log.find('candidate', version=parsed)
     if not candidate:
         raise Refused(f'nothing to release: no candidate section of {version} in the changelog')
+    if grouped_title(log.body(candidate)) is not None:
+        return groups_to_final(log, candidate, parsed, date, prefix)
     index = log.sections.index(candidate)
     new = [heading(version, date, log.newline)] + log.body(candidate)
     return rewrite(log, {index}, new, keep_unreleased=True), f'[{candidate.label}] made final as [{version}]'
@@ -492,6 +857,8 @@ def add_entry(text, category, entry, label=None):
     section = log.unreleased() if label is None else next((s for s in log.sections if s.label == label), None)
     if section is None:
         raise Refused(f'no section [{label}] in the changelog')
+    if label is None and Draft(log).form == 'group':
+        raise Refused('the Unreleased section is in group form: an entry goes into a group (--group, --size)')
     nl, item = log.newline, f'- {entry.strip()}'
     where = f'[{section.label or UNRELEASED}]'
     body = range(section.start + 1, section.end)
@@ -511,6 +878,40 @@ def add_entry(text, category, entry, label=None):
             new.insert(0, nl)
     lines = log.lines[:at] + new + log.lines[at:]
     return log.bom + ''.join(lines), f'entry added under ### {category} of {where}'
+
+
+def add_group_entry(text, title, size, entry, category=None):
+    """The changelog with the list item "- <entry>" in the group title of an Unreleased in group form (the group
+    created on top when missing; a patch group given minor grows, never shrinks): last of its summary, or of its
+    category (#### <name>) when given. Returns (text, note); the same item already in the group: the text unchanged.
+    Refused on an Unreleased in category form with entries, or one that cannot be read."""
+    for option, value in (('--group', title), ('--text', entry)):
+        if not value.strip() or '\n' in value or '\r' in value:
+            raise Usage(f'{option} must be one line, not empty')
+    if size not in SIZES:
+        raise Usage(f'--size must be minor or patch, not {size}')
+    if category is not None and category not in GROUP_CATEGORIES:
+        raise Usage(f'--category of a group must be one of {", ".join(GROUP_CATEGORIES)}, not {category}')
+    title, item = title.strip(), f'- {entry.strip()}'
+    log = Changelog(text)
+    if not log.unreleased():
+        log = Changelog(rewrite(log, keep_unreleased=True))
+    draft = Draft(log)
+    draft.require()
+    if draft.form == 'category':
+        raise Refused('the Unreleased section is in category form, with entries: a group goes only into an '
+                      'Unreleased in group form, or an empty one')  # fmt: skip
+    group = next((g for g in draft.groups if g.title == title), None)
+    if group and group.has(item):
+        return log.bom + ''.join(log.lines), f'already done: the entry is in the group {title}'
+    if group is None:
+        group = Group(title, size)
+        draft.groups.insert(0, group)
+    elif size == 'minor':
+        group.size = 'minor'
+    group.add(category or '', [item], log.newline)
+    where = f'#### {category} of ' if category else 'the summary of '
+    return draft.text(), f'entry added under {where}the group {title} ({group.size})'
 
 
 def is_transition(subject):
@@ -535,6 +936,8 @@ def propose(text, fmt, explicit=None, major=False):
     raises Refused when nothing is to release, the version goes back or raises the major without major (the human
     asked for it)."""
     log = Changelog(text)
+    draft = Draft(log)
+    draft.require()
     unreleased = log.unreleased()
     entries = categories(log.body(unreleased)) if unreleased else []
     if not entries:
@@ -549,6 +952,8 @@ def propose(text, fmt, explicit=None, major=False):
     rc = fmt.last(True)
     if rc and rc.version > base:
         cycle = max(cycle or rc.version, rc.version)
+    if draft.form == 'group':
+        return propose_groups(draft, fmt, (base, where), cycle, explicit, major)
     level, why = bump_of(released)
     current = max(base, cycle) if cycle else base
     if explicit:
@@ -586,6 +991,39 @@ def propose(text, fmt, explicit=None, major=False):
         'candidate_tag': fmt.candidate_tag(version, number),
         'candidate_label': fmt.candidate_label(version, number),
         'final_tag': final,
+    }
+
+
+def propose_groups(draft, fmt, last, cycle, explicit, major):
+    """propose for an Unreleased in group form: each group numbered from the newest version of the series (the cycle
+    in QA, else the last final, a (version, where)), the top one the candidate; --version must be that top."""
+    base, where = last
+    start = cycle if cycle and cycle > base else base
+    numbered = number_groups(draft.groups, start, major)
+    version = numbered[0][2]
+    if explicit:
+        given = parse_version(explicit)
+        if not given:
+            raise Usage(f'--version must be X.Y.Z, not {explicit}')
+        if given != version:
+            raise Refused(f'--version {explicit} is not the version the groups make: {show_version(version)} '
+                          f'({listing(numbered)})')  # fmt: skip
+    check_major(version, base, start, major, show_version(version))
+    origin = f'the cycle in QA ({show_version(start)})' if start != base else where
+    levels = [level for _, level, _, _ in numbered]
+    number = max((t.number for t in fmt.tags if t.candidate and t.version == version), default=0) + 1
+    breaking = any(b for _, _, _, b in numbered)
+    return {
+        'version': show_version(version),
+        'reason': f'{len(numbered)} group(s) from {origin}, bottom up: {listing(numbered)}',
+        'bump': 'major' if major else ('minor' if 'minor' in levels else 'patch'),
+        'note': BREAKING_NOTE if breaking and not major else None,
+        'cycle': 'same' if cycle == version else 'new',
+        'rc': number,
+        'candidate_tag': fmt.candidate_tag(version, number),
+        'candidate_label': fmt.candidate_label(version, number),
+        'final_tag': fmt.final_tag(version),
+        'groups': [{'title': g.title, 'size': level, 'version': show_version(v)} for g, level, v, _ in numbered],
     }
 
 
@@ -705,13 +1143,21 @@ def cmd_next(args):
         f'candidate {data["candidate_tag"]} (section [{data["candidate_label"]}], {data["cycle"]} cycle)',
         f'final {data["final_tag"]}',
     ] + ([f'note: {data["note"]}'] if data['note'] else [])
+    lines += [f'group: {g["version"]} {g["size"]} {g["title"]}' for g in data.get('groups', [])]
     emit(data, args.json, lines)
     return EXIT_OK
 
 
+def default_prefix(args):
+    """The --prefix given, else the prefix of the final template of scripts/git-flow.json "versions" (v)."""
+    if args.prefix is not None:
+        return args.prefix
+    return split_template(gf.load_flow(args.flow_file).versions['final'])[0]
+
+
 def cmd_to_rc(args):
     """Prints the changelog with Unreleased released as a candidate."""
-    text, note = to_rc(read_lines(args.changelog), args.label, args.date, args.major)
+    text, note = to_rc(read_lines(args.changelog), args.label, args.date, args.major, default_prefix(args))
     write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
@@ -719,17 +1165,35 @@ def cmd_to_rc(args):
 
 def cmd_to_final(args):
     """Prints the changelog with the candidate made final."""
-    text, note = to_final(read_lines(args.changelog), args.version, args.date)
+    text, note = to_final(read_lines(args.changelog), args.version, args.date, default_prefix(args))
     write_text(text)
     print(note, file=sys.stderr)
     return EXIT_OK
 
 
 def cmd_entry(args):
-    """Prints the changelog with the entry added."""
-    text, note = add_entry(read_lines(args.changelog), args.category, args.text, args.section)
+    """Prints the changelog with the entry added: into a group (--group, --size), or under a category."""
+    if args.group is not None:
+        if args.size is None or args.section is not None:
+            raise Usage('entry --group needs --size minor|patch, and takes no --section')
+        text, note = add_group_entry(read_lines(args.changelog), args.group, args.size, args.text, args.category)
+    else:
+        if args.category is None or args.size is not None:
+            raise Usage('entry needs --category <name>, or --group <title> --size minor|patch')
+        text, note = add_entry(read_lines(args.changelog), args.category, args.text, args.section)
     write_text(text)
     print(note, file=sys.stderr)
+    return EXIT_OK
+
+
+def cmd_check(args):
+    """Prints each problem of the Unreleased of a changelog as <file>:<line>: <reason>; exit 1 when there is one."""
+    problems = check_text(read_lines(args.changelog), args.groups)
+    for index, reason in problems:
+        print(f'{args.changelog}:{index + 1}: {reason}')
+    if problems:
+        return EXIT_REFUSED
+    print(f'{args.changelog}: ok')
     return EXIT_OK
 
 
@@ -765,11 +1229,17 @@ def parse_args(argv):
         sub.add_argument('--date', required=True)
         if name == 'to-rc':
             sub.add_argument('--major', action='store_true')
+        sub.add_argument('--prefix')
         sub.add_argument('changelog')
     sub = commands.add_parser('entry', add_help=False)
-    sub.add_argument('--category', required=True)
+    sub.add_argument('--category')
+    sub.add_argument('--group')
+    sub.add_argument('--size')
     sub.add_argument('--text', required=True)
     sub.add_argument('--section')
+    sub.add_argument('changelog')
+    sub = commands.add_parser('check', add_help=False)
+    sub.add_argument('--groups', action='store_true')
     sub.add_argument('changelog')
     sub = commands.add_parser('unchanged', add_help=False)
     sub.add_argument('--repo', required=True)
@@ -787,6 +1257,7 @@ COMMANDS = {
     'to-rc': cmd_to_rc,
     'to-final': cmd_to_final,
     'entry': cmd_entry,
+    'check': cmd_check,
     'unchanged': cmd_unchanged,
 }
 
