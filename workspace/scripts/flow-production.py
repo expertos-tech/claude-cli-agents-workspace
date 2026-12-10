@@ -44,8 +44,10 @@ files       Writes into <folder> the files of a commit on <commit> of a repo tha
             per file ("file<TAB><path>") and per lockfile to regenerate after it ("lock<TAB><path>"). --mode final:
             the version commit of main (above; --date). --mode close: the cycle close of qa or developer: the
             candidate sections of X.Y.Z become the [X.Y.Z] section of --published (the final's commit) with exactly
-            its entries, every other entry of them goes back to Unreleased, the references and a root repo's
-            production versions table follow main; already closed: nothing.
+            its entries (a grouped cycle, several final sections of it published: all its candidate sections become
+            those final sections), every other entry of them goes back to Unreleased (in group form: as the group of
+            its section), the references and a root repo's production versions table follow main; already closed:
+            nothing.
 lockcheck   Exit 1, naming each, when a lockfile of <folder> still holds a candidate of --map.
 
 Exit codes: 0 printed; 1 the promotion stops, or a file the flow cannot update; 2 usage error.
@@ -344,7 +346,8 @@ def section_lines(log, section):
 def close_text(text, published, version):
     """The changelog of qa or developer once version is in production: its candidate sections of version become the
     final section of published (exactly its entries); their other entries go back to Unreleased, after its own.
-    Already closed (a final section of version): the text as it is."""
+    A grouped cycle (several final sections of the cycle published, or a final whose title is in bold) closes as a
+    whole (close_groups). Already closed (a final section of version): the text as it is."""
     parsed = fv.parse_version(version)
     log = fv.Changelog(text)
     if log.find('final', version=parsed):
@@ -353,6 +356,10 @@ def close_text(text, published, version):
     final = pub.find('final', version=parsed)
     if not final:
         raise Refused(f'the published changelog has no section [{version}]')
+    floor = log.newest_final()
+    finals = [s for s in pub.sections if s.kind == 'final' and floor < s.version <= parsed]
+    if len(finals) > 1 or fv.grouped_title(pub.body(final)) is not None:
+        return close_groups(log, pub, finals, version)
     candidates = [s for s in log.sections if s.kind == 'candidate' and s.version == parsed]
     if not candidates:
         raise Refused(f'no candidate section of {version}: this branch never held it')
@@ -378,6 +385,60 @@ def close_text(text, published, version):
     body = fv.merged_body(fv.categories(out.body(section)), back, nl)
     lines = out.lines[: section.start + 1] + body + out.lines[section.end :]
     return out.bom + ''.join(lines)
+
+
+def close_groups(log, pub, finals, version):
+    """close_text of a grouped cycle: the candidate sections of the versions of finals (the published final sections
+    of the cycle, above the newest final section here, up to version) become those final sections; the entries they
+    held that were not published go back to Unreleased: as a group per section (its bold title, the size of its
+    version: patch when Z is not 0, else minor) when Unreleased is in group form or empty, else into its categories."""
+    versions = {s.version for s in finals}
+    candidates = [s for s in log.sections if s.kind == 'candidate' and s.version in versions]
+    if not candidates:
+        raise Refused(f'no candidate section of the cycle of {version}: this branch never held it')
+    left = {}
+    for final in finals:
+        for _, entries in fv.categories(pub.body(final)):
+            for entry in entries:
+                left[entry] = left.get(entry, 0) + 1
+    back = []
+    for section in candidates:
+        found = []
+        for name, entries in fv.categories(log.body(section)):
+            for entry in entries:
+                if left.get(entry):
+                    left[entry] -= 1
+                elif not entry[2:].startswith(COMPONENTS_ENTRY):
+                    found.append((name, entry))
+        if found:
+            back.append((section, found))
+    nl = log.newline
+    new = [line.rstrip('\r\n') + nl for final in finals for line in section_lines(pub, final)]
+    if new and new[-1].strip():
+        new.append(nl)
+    indexes = {log.sections.index(s) for s in candidates}
+    out = fv.Changelog(fv.rewrite(log, indexes, new, keep_unreleased=True))
+    if not back:
+        return out.bom + ''.join(out.lines)
+    draft = fv.Draft(out)
+    draft.require()
+    if draft.form == 'category':
+        flat = [(name, [entry]) for _, found in back for name, entry in found]
+        section = out.unreleased()
+        body = fv.merged_body(fv.categories(out.body(section)), flat, nl)
+        return out.bom + ''.join(out.lines[: section.start + 1] + body + out.lines[section.end :])
+    for section, found in back:
+        title = fv.grouped_title(log.body(section)) or fv.UNPUBLISHED_TITLE
+        size = 'patch' if section.version[2] else 'minor'
+        group = next((g for g in draft.groups if g.title == title), None)
+        if group is None:
+            group = fv.Group(title, size)
+            draft.groups.append(group)
+        elif size == 'minor':
+            group.size = 'minor'
+        for name, entry in found:
+            group.add(name, [entry], nl)
+    return draft.text()
 
 
 def components_final(text, version, maps):
