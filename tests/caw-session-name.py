@@ -6,7 +6,9 @@ gives the profile and calls it.
 The profile: caw-NN for a session that runs no request; /caw-request <name> gives rq-<words> (a bare name found
 through the index of maintainers/, else looked up in maintainers/requests/, maintainers/requests/doing/,
 .work/requests/, then .work/notes/); /caw-promote qa|main gives caw-release-<environment>, its end
-caw-closed-release-<environment>; /caw-bugfix qa|main [<description> | <request file>] gives fix-<words>; done,
+caw-closed-release-<environment>; /caw-bugfix qa|main [<description> | <request file>] gives fix-<words>; the first
+save of /caw-draft-prompt and /caw-new-request records plan-<words> and new-rq-<words> (text --kind plan|new-rq), and
+/caw-merge of their clone the closed form; done,
 closed [--request <file>] (a bare name found through the index of maintainers/, else looked up in
 maintainers/requests/, doing/ and qa/; the folders serve until maintainers/ is indexed) and text as the product's
 session-rename.py. One store for the root and every clone: .history/session-names/ of
@@ -19,7 +21,7 @@ warnings) never do; tests/caw-order.py records the owner's /caw-promote and /caw
 Usage: python3 -I -B tests/caw-session-name.py hook          (SessionStart and UserPromptSubmit: the hook JSON on stdin)
        python3 -I -B tests/caw-session-name.py done [--suffix]
        python3 -I -B tests/caw-session-name.py closed [--request <file>] [--suffix]
-       python3 -I -B tests/caw-session-name.py text [--kind rq|fix] <text>
+       python3 -I -B tests/caw-session-name.py text [--kind rq|fix|plan|new-rq] <text>
        python3 -I -B tests/caw-session-name.py --help
 hook: prints the hook JSON (the title, and one context line with the name), or nothing; exit 0 always: a failure
 leaves the name as it is and never blocks the prompt. done, closed, text: the exit codes of the product's

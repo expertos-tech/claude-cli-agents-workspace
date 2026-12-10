@@ -596,6 +596,25 @@ class SessionTitleTests(unittest.TestCase):
         self.assertIn('now named rq-done-login-sso', output['additionalContext'])
         self.assertIsNone(self.name('s1', 'and then', session_title='rq-done-login-sso'))
 
+    def test_a_plan_and_a_request_written_name_the_session_to_their_merge(self):
+        """AC-1, AC-2, AC-4 of session-names-plans: the typed /draft-prompt names nothing; its first save records
+        plan-<words>, which the next firing applies; /new-request moves it to new-rq-<words>, and the merge of its
+        clone to new-rq-closed-<words>."""
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-01')
+        self.session('s1', 'ai-workspace-01')
+        self.assertIsNone(self.name('s1', '/draft-prompt ideas for the login', session_title='ai-workspace-01'))
+        self.assertEqual(self.rename_as('s1', 'text', '--kind', 'plan', 'login-sso'), 0)
+        output = self.fire('s1', 'ok', session_title='ai-workspace-01')['hookSpecificOutput']
+        self.assertEqual(output['sessionTitle'], 'plan-login-sso')
+        self.assertIn('now named plan-login-sso', output['additionalContext'])
+        self.session('s1', 'plan-login-sso')
+        self.assertIsNone(self.name('s1', '/new-request ideas', session_title='plan-login-sso'))
+        self.assertEqual(self.rename_as('s1', 'text', '--kind', 'new-rq', 'login-sso'), 0)
+        self.assertEqual(self.name('s1', 'go on', session_title='plan-login-sso'), 'new-rq-login-sso')
+        self.session('s1', 'new-rq-login-sso')
+        self.assertEqual(self.rename_as('s1', 'closed'), 0)
+        self.assertEqual(self.name('s1', 'merged', session_title='new-rq-login-sso'), 'new-rq-closed-login-sso')
+
     def test_a_rename_title_is_overwritten_by_the_rename_at_the_board(self):
         """AC-8, BR-6: a /rename title during a request is left alone until the next rename of the workspace."""
         indexed(self.root, 'a', REQUEST)

@@ -24,7 +24,7 @@ A clone of `custom/` that `/draft-prompt` or `/new-request` opened (a `docs/<slu
 - Step 2: no CHANGELOG entry (plans and requests are no change of a version of `custom/`). Step 3: `--docs-only`. Phase 1 refuses while the checkout of `custom/` has a change not committed: name it to the person, who decides.
 - Step 5: no qa. The review's request is the person's text (the ideas, or the plan given) and answers in the conversation that wrote them, quoted with where they came from.
 - Step 8: no request moves and no Execution block: the work ran none. The requests it brings stay in `to-do` (`custom/requests/to-do/`), as `/new-request` recorded them in the index.
-- Step 10: no rename (the session ran no request). The closing board's `➜ Next:` offers `/request <name>` for each request the merge brought in.
+- Step 10: in the session that wrote in this clone (its `/draft-prompt` or `/new-request` saved there, so it is named `plan-<words>` or `new-rq-<words>`), the session name `plan-closed-<words>` or `new-rq-closed-<words>` ("The session name"); from a session that wrote nothing there, no rename. The closing board's `➜ Next:` offers `/request <name>` for each request the merge brought in.
 
 ## The merge
 
@@ -54,8 +54,9 @@ Never merge with a failing check or an open BLOCKER. Never move `developer`, `qa
 | When | Command | Name |
 | --- | --- | --- |
 | step 10 | `python3 -I -B scripts/session-rename.py closed --request <the request's name>` (found through the index, now in `dev`) | `rq-closed-<words>`, the words its `/request` used (also from a session that did not run it), else the first suggestion of its `**Session:**` line, else its file name; no request file: `closed` alone, the request of this session |
+| step 10 of a clone of plans and requests, in the session that wrote there | `python3 -I -B scripts/session-rename.py closed` (alone: the life of this session) | `plan-closed-<words>` or `new-rq-closed-<words>`, the words of its `plan-` or `new-rq-` name |
 
-Exit 1: no request for this session, a name it cannot give.
+Exit 0: the rename trigger. Exit 3: the question of `rules/operation-end.md` "The session name". Exit 1: no request for this session, a name it cannot give.
 
 ## The end of the operation
 
