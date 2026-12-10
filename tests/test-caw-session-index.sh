@@ -21,7 +21,8 @@ Reference appears with no change to .claude/session-index.md; an ignored file le
 missing file or section, a malformed line or an index too long gives the fallback context with exit 0, naming
 where the pointers are; a product hook that cannot be loaded gives a context that says so, exit 0; empty and
 invalid stdin are fine; the context stays under 10,000 characters. In a work clone
-(<main>/.work/clones/<work>/claude-cli-agents-workspace, the main root with a CLAUDE.md) the context ends with the pilot
+(<main>/.work/clones/<work>/claude-cli-agents-workspace, <work> of the product's work-name pattern, the main root with
+a tests/caw-work.sh: tests/lib/caw_common.py) the context ends with the pilot
 mode line from the main root's .claude/pilot-mode.local.md: none, auto, assisted, another value, a link; outside a
 clone there is none. Prints one FAIL line per failed assertion and
 "ok: <n> tests" at the end.
@@ -172,8 +173,10 @@ test_merged_triggers() {
   hook "" '{"source": "resume"}'
   lines_starting 1 "- \`workspace/rules/security.md\`"
   has "(then \`.claude/rules/security.md\` over it): before deciding whether a finding or a check is a refusal or a warning (\"Hard rules\", \"Warnings\"); before anything that goes to this public repository: a commit, a plan, a request; when touching code"
+  # The layer's paths: (.claude/rules/scripts.md) cover tests/, install.sh and every hook, so the index adds no row.
   lines_starting 1 "- \`workspace/rules/scripts.md\`"
-  has "when touching shell; when touching \`tests/\`, \`install.sh\`, a hook"
+  has "- \`workspace/rules/scripts.md\` (then \`.claude/rules/scripts.md\` over it): when touching shell"
+  lacks "when touching \`tests/\`"
 }
 
 test_compact_line() {
@@ -356,16 +359,17 @@ test_context_size() {
 
 # Creates the tree of a work clone for the current test,
 # <base>/main/.work/clones/2026-01-01-x/claude-cli-agents-workspace, with copies of the real index files, and a main root
-# with a CLAUDE.md; sets M to the main root and R to the clone.
+# with a CLAUDE.md and a tests/caw-work.sh (the marker of a main root); sets M to the main root and R to the clone.
 clone_tree() {
   M="$BASE/$CURRENT/main"
   R="$M/.work/clones/2026-01-01-x/claude-cli-agents-workspace"
   rm -rf "${BASE:?}/${CURRENT:?}"
-  mkdir -p "$R/workspace" "$R/.claude/rules" "$M/.claude"
+  mkdir -p "$R/workspace" "$R/.claude/rules" "$M/.claude" "$M/tests"
   cp "$REPO/workspace/AGENTS.md" "$R/workspace/AGENTS.md"
   cp "$REPO/.claude/session-index.md" "$R/.claude/session-index.md"
   cp "$REPO"/.claude/rules/*.md "$R/.claude/rules/"
   printf '# Main\n' >"$M/CLAUDE.md"
+  printf '# the marker of a main root\n' >"$M/tests/caw-work.sh"
 }
 
 test_pilot_clone_without_file() {
@@ -409,8 +413,14 @@ test_pilot_outside_a_clone() {
   status_is 0
   lacks "Pilot mode:"
   clone_tree
-  rm "$M/CLAUDE.md"
+  rm "$M/tests/caw-work.sh"
   hook "$R" '{"source": "startup"}'
+  lacks "Pilot mode:"
+  # A folder of the shape but for its work name (the product's pattern, tests/lib/caw_common.py): no clone.
+  clone_tree
+  mv "$M/.work/clones/2026-01-01-x" "$M/.work/clones/x"
+  hook "$M/.work/clones/x/claude-cli-agents-workspace" '{"source": "startup"}'
+  status_is 0
   lacks "Pilot mode:"
 }
 

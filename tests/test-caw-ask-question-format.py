@@ -1,7 +1,8 @@
 """Scenarios of tests/caw-ask-question-format.py: the once-per-clone choice of root or global for the decision format.
 
-Each scenario builds a throwaway tree (a repository root with CLAUDE.md, the product hook copied from this tree, and
-for some a work clone under .work/clones/) and a throwaway user config folder; the real user settings and the real
+Each scenario builds a throwaway tree (a repository root with CLAUDE.md and tests/caw-work.sh, the product hook, its
+settings and the guard-bash.py and guard_flow.py that tests/lib/caw_common.py reads, copied from this tree, and for
+some a work clone under .work/clones/) and a throwaway user config folder; the real user settings and the real
 .claude/ of this repository are never written. It also checks, read only, that .claude/settings.json of this
 repository registers the three moments.
 
@@ -27,6 +28,13 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent
 SCRIPT = HERE / 'caw-ask-question-format.py'
 PRODUCT = REPO / 'workspace' / 'scripts' / 'ask-question-format.py'
+# What the script reads besides the product hook: the shared helper, the product guard it loads, the product settings.
+SUPPORT = (
+    'tests/lib/caw_common.py',
+    'workspace/scripts/guard-bash.py',
+    'workspace/scripts/guard_flow.py',
+    'workspace/rules/agents/settings.json',
+)
 SPEC = importlib.util.spec_from_file_location('caw_ask_question_format', SCRIPT)
 caw = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(caw)
@@ -47,6 +55,10 @@ class Scenario(unittest.TestCase):
         (self.root / 'CLAUDE.md').write_text('# root\n', encoding='utf-8')
         shutil.copy(PRODUCT, self.root / 'workspace' / 'scripts' / 'ask-question-format.py')
         shutil.copy(SCRIPT, self.root / 'tests' / 'caw-ask-question-format.py')
+        (self.root / 'tests' / 'caw-work.sh').write_text('# the marker of a main root\n', encoding='utf-8')
+        for rel in SUPPORT:
+            (self.root / rel).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REPO / rel, self.root / rel)
         self.config = base / 'config'
         self.claims = base / 'claims'
         self.claims.mkdir()
@@ -141,6 +153,20 @@ class RootTests(Scenario):
         out = self.hook('context', {'session_id': 'c', 'source': 'startup'}, root=clone)
         self.assertIn('Every AskUserQuestion call', out['hookSpecificOutput']['additionalContext'])
 
+    def test_a_folder_of_another_shape_keeps_its_own_choice(self):
+        """T-7: a clone whose work name is off the product's pattern, or whose main root lacks tests/caw-work.sh, is
+        no work clone: its own .claude/ holds the choice."""
+        for work, marker in (('some-work', True), ('2026-12-04-some-work', False)):
+            clone = self.root / '.work' / 'clones' / work / 'claude-cli-agents-workspace'
+            shutil.copytree(self.root / 'workspace', clone / 'workspace', dirs_exist_ok=True)
+            shutil.copytree(self.root / 'tests', clone / 'tests', dirs_exist_ok=True)
+            (clone / '.claude').mkdir(exist_ok=True)
+            if not marker:
+                (self.root / 'tests' / 'caw-work.sh').unlink()
+            self.assertEqual(self.run_script('set', 'root', root=clone).returncode, 0)
+            self.assertTrue((clone / '.claude' / 'ask-question-format.local').is_file(), work)
+            self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists(), work)
+
     def test_show(self):
         self.assertIn('choice: none', self.run_script('show').stdout)
         self.run_script('set', 'root')
@@ -186,6 +212,33 @@ class GlobalTests(Scenario):
         self.assertEqual(stat.S_IMODE(os.stat(self.config / 'settings.json').st_mode), 0o640)
         backup = self.config / 'settings.json.bak.ask-question-format'
         self.assertEqual(json.loads(backup.read_text(encoding='utf-8')), other)
+
+    def test_registrations_follow_the_product_settings(self):
+        """T-14 of maintainer-layer-conflicts: the events, matchers, modes and timeouts are those of the product's
+        workspace/rules/agents/settings.json; only the command's path is the copy's. Settings with no registration
+        refuse before anything is written."""
+        settings = self.root / 'workspace' / 'rules' / 'agents' / 'settings.json'
+        data = json.loads(settings.read_text(encoding='utf-8'))
+        for entry in data['hooks']['SessionStart']:
+            for hook in entry['hooks']:
+                if 'ask-question-format.py' in hook['command']:
+                    entry['matcher'] = 'startup'
+                    hook['timeout'] = 7
+        settings.write_text(json.dumps(data), encoding='utf-8')
+        self.assertEqual(self.run_script('set', 'global').returncode, 0)
+        start = self.settings()['hooks']['SessionStart'][0]
+        self.assertEqual(start['matcher'], 'startup')
+        self.assertEqual(start['hooks'][0]['timeout'], 7)
+        self.assertEqual(start['hooks'][0]['command'], caw.GLOBAL_COMMAND + 'context')
+        self.assertNotIn('run-cached', json.dumps(self.settings()))
+        settings.write_text('{"hooks": {}}', encoding='utf-8')
+        shutil.rmtree(self.config)
+        (self.root / '.claude' / 'ask-question-format.local').unlink()
+        done = self.run_script('set', 'global')
+        self.assertEqual(done.returncode, 1)
+        self.assertIn('registers no ask-question-format.py', done.stderr)
+        self.assertFalse(self.config.exists())
+        self.assertFalse((self.root / '.claude' / 'ask-question-format.local').exists())
 
     def test_global_is_idempotent_and_keeps_an_existing_registration(self):
         self.config.mkdir()

@@ -30,7 +30,7 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
                than its suites (decisions, custom-terms, i18n, settings, parse, the lint and the secrets of the
                changed files of workspace/);
   index        the check of the index of maintainers/ of step 2 below;
-  repo-terms   the company-terms scan of step 2 below.
+  repo-terms   the company-terms scan of step 2 below: a warning, never a refusal.
   The outside lint runs alongside the product gate (both start containers). Promotions and ways down run it
   (/caw-promote, /caw-bugfix).
 --merge --base <ref>: --validations, then, when they passed, the check of the proofs
@@ -51,15 +51,18 @@ every suite whatever changed): every step below, the suites included. The steps 
   2. index: python3 -I -B workspace/scripts/index.py --root maintainers check, the invariants of the index of
      maintainers/ (every entry has its file and every file its entry, the folder of each status, the references, the
      schema, the transitions), once an index exists there (none yet: SKIP), with --part product too;
-     repo-terms: no file of the repository, tracked or untracked, outside or inside workspace/, matches a line of
-     the terms list (extended regex, any case; blank and # lines ignored) the owner has not accepted. Nothing is
-     exempt here: no history, no changelog. No terms list prints SKIP. A line the owner kept after the warning of a
-     work clone's push (bash tests/caw-work.sh push <work> --accept-terms, recorded in <terms list>.accepted) is
-     skipped: PASS says how many matching lines it skipped, never the term.
+     repo-terms: the files of the repository, tracked or untracked, outside or inside workspace/ (but
+     workspace/custom/), scanned for the lines of the terms list (extended regex, any case; blank and # lines
+     ignored). Nothing is exempt here: no history, no changelog. No terms list prints SKIP. A company term is a
+     warning, never a refusal (.claude/rules/security.md "What never goes in"): each line that holds a term the owner
+     has not accepted prints "WARNING: company term at <path>:<line> — <why> — <what to do>", never the term, the
+     route to keep it being bash tests/caw-work.sh push <work> --accept-terms; the scan still passes. A term the owner
+     kept (recorded in <terms list>.accepted) is not reported: PASS says how many matching lines it skipped. Only a
+     search that failed is a FAIL.
   3. caw-layers: every maintenance skill (.claude/skills/caw-<name>) and rule (.claude/rules/<name>.md) with a
-     product counterpart is a layer over it, with its three sections (CLAUDE.md "Layout"; tests/lib/layers.sh); each
-     profile agent (.claude/agents/<developer|architect|qa|reviewer>.md) over workspace/rules/agents/<name>.md, with
-     "Mapping" and "CAW rules"; and
+     product counterpart is a layer over it, with its three sections (CLAUDE.md "Layout"; tests/lib/layers.sh); every
+     agent (.claude/agents/<name>.md) with a product counterpart workspace/rules/agents/<name>.md is a layer over it,
+     with "Mapping" and "CAW rules", and each profile agent (developer, architect, qa, reviewer) must exist; and
      so is .claude/assisted.md, the boxes of /caw-pilot assisted, over workspace/rules/assisted.md;
      the session index .claude/session-index.md is a layer over workspace/AGENTS.md with its three sections, and
      .claude/settings.json registers its SessionStart hook tests/caw-session-index.py; the work folder: .gitignore
@@ -88,16 +91,16 @@ every suite whatever changed): every step below, the suites included. The steps 
      and that .claude/settings.json registers them.
   5. review-fixtures: tests/test-review-fixtures.sh, the judge of tests/review-fixtures.sh and the fixture set (one
      BLOCKER fixture per hard rule of workspace/rules/security.md), with made-up reports. The fixtures themselves run
-     against the reviewer only at the production (/caw-promote main): they call the model.
+     against the reviewer only when the owner asks, or a request changes the review rules or the fixtures (bash
+     tests/review-fixtures.sh --help): they call the model.
 
 --list: prints the areas of the repository (tests/proofs.json, through python3 -I -B tests/proofs.py list): for each,
 what it proves and when, its paths and the proofs whoever changes it calls; then the paths with no proof. Nothing else
 runs; its exit code is that of tests/proofs.py.
 
---part product|maintenance: the full run of one of the two projects of this repository (the proof of the product
-gate's area: --part product, tests/proofs.json; the plan of a promotion that changed only one of them, bash
-tests/caw-work.sh promote ... --open prints which). A usage error with --merge or --validations, which judge what
-changed in both projects.
+--part product|maintenance: the full run of one of the two projects of this repository (--part product is the proof
+of the product gate's area, tests/proofs.json). A usage error with --merge or --validations, which judge what changed
+in both projects.
   product      steps 1 and 2 (index, repo-terms) only: the product gate with the options given; none of the maintenance's
                suites (caw-layers to review-fixtures).
   maintenance  every step, the product gate with --floor added: none of the product's script suites, its other
@@ -111,8 +114,8 @@ Terms list (company terms that must never reach the public repository), the firs
      AIWP_WORKSPACE defaults to $HOME/Development/ai-workspace;
   3. workspace/custom/core-terms.txt (git-ignored), the product gate's own lookup.
 The list found is passed to the product gate as AIWP_TERMS_FILE; with accepted terms, a private temporary copy of the
-list without them is passed instead. Matching lines are printed: never paste them into an issue, a commit or a pull
-request.
+list without them is passed instead. repo-terms prints where a term is, never the line; the product gate's
+custom-terms prints its matching lines: never paste them into an issue, a commit or a pull request.
 
 Exit codes: 0 every check passed; 1 a check failed (--merge: a validation, an unmapped path, or a proof that ran
 failed); 2 usage error (--merge, --validations: also a <ref> with no merge base with HEAD).
@@ -221,10 +224,12 @@ gate="$repo/workspace/scripts/check-workspace.sh"
 
 list="$(terms_list "$repo")" || { echo "error: AIWP_TERMS_FILE names no file: $AIWP_TERMS_FILE" >&2; exit 1; }
 failed=0
-# The terms a scan reports (active) and the ones the owner accepted (tests/lib/terms.sh), in private temporary files.
+# The terms a scan reports (active), the ones the owner accepted (tests/lib/terms.sh) and the matches of repo-terms
+# (hits), in private temporary files.
 active="$(mktemp)"
 accepted="$(mktemp)"
-trap 'rm -f "$active" "$accepted"' EXIT
+hits="$(mktemp)"
+trap 'rm -f "$active" "$accepted" "$hits"' EXIT
 if [ -n "$list" ]; then
   terms_active "$list" >"$active"
   terms_accepted "$list" >"$accepted"
@@ -270,9 +275,9 @@ maintenance_suites() {
   if check_caw_layers "$repo"; then
     echo "PASS caw-layers"
   else
-    echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
-      "sections, the settings must register the session index hook, and .gitignore and the settings must hold the" \
-      "work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
+    echo "FAIL caw-layers: a layer (skill, rule, agent, the boxes, session index) must point at its product file and" \
+      "hold its sections, the settings must register the session index hook, and .gitignore and the settings must" \
+      "hold the work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
     failed=1
   fi
   if layers_out="$(bash "$repo/tests/test-caw-layers.sh" 2>&1)"; then
@@ -343,9 +348,30 @@ maintenance_suites() {
     failed=1
   fi
 }
-# The company-terms scan of the whole repository (step 2 of the usage); a finding sets failed.
+# Reads the output of git grep -z -n on stdin (path NUL line NUL text, one match per line) and prints "<path>:<line>"
+# for each match, never its text.
+term_locations() {
+  python3 -I -B -c '
+import sys
+
+data = sys.stdin.buffer.read()
+at = 0
+while at < len(data):
+    path_end = data.index(b"\0", at)
+    line_end = data.index(b"\0", path_end + 1)
+    text_end = data.find(b"\n", line_end + 1)
+    path = data[at:path_end].decode("utf-8", "replace")
+    print(path + ":" + data[path_end + 1 : line_end].decode("ascii", "replace"))
+    at = len(data) if text_end < 0 else text_end + 1
+'
+}
+
+# The company-terms scan of the whole repository (step 2 of the usage). A company term is a warning, never a refusal
+# (.claude/rules/security.md "What never goes in"): each line that holds a term the owner has not accepted prints one
+# WARNING line with its path and line number, never the term, and the scan passes; only a search that failed sets
+# failed. The terms the owner accepted are not reported, only counted.
 repo_terms() {
-  local grc note skipped
+  local grc note skipped n work="<work>" up loc
   if [ -z "$list" ]; then
     echo "SKIP repo-terms: no terms list (set AIWP_TERMS_FILE or AIWP_WORKSPACE)"
   elif [ ! -s "$active" ] && [ ! -s "$accepted" ]; then
@@ -354,7 +380,8 @@ repo_terms() {
     grc=1
     if [ -s "$active" ]; then
       grc=0
-      git -C "$repo" grep -n -I -i -E --untracked -f "$active" -- . ':(exclude)workspace/custom/' || grc=$?
+      git -C "$repo" grep -z -n -I -i -E --untracked -f "$active" -- . ':(exclude)workspace/custom/' >"$hits" ||
+        grc=$?
     fi
     note=""
     if [ -s "$accepted" ]; then
@@ -365,8 +392,17 @@ repo_terms() {
     case "$grc" in
       1) echo "PASS repo-terms$note" ;;
       0)
-        echo "FAIL repo-terms: the lines above hold a company term; say it without the name$note"
-        failed=1
+        # The work of this clone names the route to keep a term; outside a work clone, the placeholder.
+        case "$repo" in */.work/clones/*/*) up="${repo%/*}"; work="${up##*/}" ;; esac
+        n=0
+        while IFS= read -r loc; do
+          echo "WARNING: company term at $loc — this repository is public: once merged, anyone can read it — reword" \
+            "it without the name, or keep it: bash tests/caw-work.sh push $work --accept-terms (the owner confirms;" \
+            "that term is not asked again)"
+          n=$((n + 1))
+        done < <(term_locations <"$hits")
+        echo "PASS repo-terms: a warning, not a refusal: $n line(s) above hold a company term the owner has not" \
+          "accepted$note"
         ;;
       *)
         echo "FAIL repo-terms: the search failed (git grep $grc)"
@@ -468,9 +504,9 @@ validations() {
   if check_caw_layers "$repo"; then
     echo "PASS caw-layers"
   else
-    echo "FAIL caw-layers: a layer (skill, rule, session index) must point at its product file and hold its three" \
-      "sections, the settings must register the session index hook, and .gitignore and the settings must hold the" \
-      "work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
+    echo "FAIL caw-layers: a layer (skill, rule, agent, the boxes, session index) must point at its product file and" \
+      "hold its sections, the settings must register the session index hook, and .gitignore and the settings must" \
+      "hold the work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
     failed=1
   fi
   outside_list="$(mktemp)"

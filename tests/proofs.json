@@ -4,6 +4,7 @@
       "name": "git-flow",
       "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Whoever changes it calls the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/lib/flow.sh",
         "tests/flow-lab.sh",
         "workspace/scripts/git-flow.py",
@@ -39,6 +40,7 @@
       "name": "work-clones",
       "about": "The work in clones: tests/caw-work.sh (open, run, status, close, publish, start, put back, drop, archive, merged, the hooks of a clone, the merge driver of the index, and the commands of the flow it hands to tests/lib/flow.sh and the product's flow libraries), with the product's index script that moves the requests of maintainers/ and the attributes that name its merge driver. While changing a command, its scenarios run alone (--only <scenario>); the proof of the area is the whole suite.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-work.sh",
         "tests/test-caw-work.sh",
         "workspace/scripts/lib/flow-*.sh",
@@ -78,6 +80,7 @@
       "name": "root-guard",
       "about": "The root guard of the maintenance: the hook command before each Bash call and each write, the session environment with the git facade first on the PATH, the orders of /caw-promote and /caw-bugfix, the product logic it reads, and their registration in .claude/settings.json.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-guard.py",
         "tests/caw-guard.sh",
         "tests/caw-order.py",
@@ -100,6 +103,7 @@
       "name": "hook-session-index",
       "about": "The SessionStart hook that builds the session index: the maintenance's wrapper over the product's hook workspace/scripts/session-index.py, the files it reads (workspace/AGENTS.md \"Pointers\" and \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-session-index.py",
         "tests/test-caw-session-index.sh",
         "workspace/scripts/session-index.py",
@@ -136,6 +140,7 @@
       "name": "hook-ask-question-format",
       "about": "The once-per-clone choice of root or global for the decision format of AskUserQuestion, the product hook it runs, and their registration.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-ask-question-format.py",
         "tests/test-caw-ask-question-format.py",
         "workspace/scripts/ask-question-format.py",
@@ -153,6 +158,7 @@
       "name": "hook-session-name",
       "about": "The session names of the maintenance: the product's naming run with this repository's profile, and its registration.",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/caw-session-name.py",
         "tests/test-caw-session-name.py",
         "workspace/scripts/session-title.py",
@@ -274,6 +280,7 @@
       "name": "gate",
       "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Whoever changes it calls the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the merge's proof; compare the run with the baseline (defects.py compare).",
       "paths": [
+        "tests/lib/caw_common.py",
         "tests/check.sh",
         "tests/test-check.sh",
         "tests/proofs.json",

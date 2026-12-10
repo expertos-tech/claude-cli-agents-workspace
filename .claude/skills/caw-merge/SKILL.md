@@ -86,7 +86,9 @@ record of the clone, from the root:
 ### The warnings board
 
 The product's step 6 board comes after the Execution block here: its decisions go into that block, and its `request`
-answers (Mapping), both in the clone after the board; then the push gate.
+answers (Mapping), both in the clone after the board; then the push gate. A `WARNING: company term at <path>:<line>`
+line of the validations is case 1 of `workspace/rules/security.md` "Warnings", once on the board: the owner rewords it
+or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
 
 ### Where the session is
 

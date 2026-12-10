@@ -1,7 +1,8 @@
 """Scenarios of tests/caw-session-name.py, the session names of the maintenance (request session-names-maintenance):
 the product's naming run with this repository's profile, at the root and in a work clone, on throwaway copies (a main
-root and a clone of it under .work/clones/, each with the wrapper and the product's two scripts) and a fake Claude Code
-registry; never the real store, registry or settings, which it only reads (.claude/settings.json).
+root holding tests/caw-work.sh and a clone of it under .work/clones/, each with the wrappers, tests/lib/caw_common.py
+and the product scripts they load) and a fake Claude Code registry; never the real store, registry or settings,
+which it only reads (.claude/settings.json).
 
 Usage: python3 -I -B tests/test-caw-session-name.py [-v] [<TestClass.test_name>...]
 Exit: 0 every test passed; 1 a test failed; 2 usage error (unittest's).
@@ -20,6 +21,9 @@ REPO = os.path.dirname(HERE)
 FILES = (
     'tests/caw-session-name.py',
     'tests/caw-session-index.py',
+    'tests/lib/caw_common.py',
+    'workspace/scripts/guard-bash.py',
+    'workspace/scripts/guard_flow.py',
     'workspace/scripts/session-title.py',
     'workspace/scripts/session-rename.py',
 )
@@ -40,6 +44,7 @@ class MaintenanceNamesTests(unittest.TestCase):
                 os.makedirs(os.path.dirname(os.path.join(root, rel)), exist_ok=True)
                 shutil.copy(os.path.join(REPO, rel), os.path.join(root, rel))
             self.write(root, 'CLAUDE.md', '# CLAUDE.md\n')
+        self.write(self.main, 'tests/caw-work.sh', '# the marker of a main root (tests/lib/caw_common.py)\n')
         self.config = os.path.join(base, 'config')
         os.makedirs(os.path.join(self.config, 'sessions'))
         self.pids = {}

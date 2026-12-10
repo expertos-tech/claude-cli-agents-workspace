@@ -105,10 +105,13 @@ fixture() {
   git init -q -b main "$R"
   mkdir -p "$R/tests/lib"
   cp "$HERE/caw-work.sh" "$R/tests/caw-work.sh"
-  cp "$HERE/lib/terms.sh" "$HERE/lib/flow.sh" "$R/tests/lib/"
+  # caw_common.py: the main root and the orders folder, read by lib/flow.sh, caw-guard.py and proofs.py.
+  cp "$HERE/lib/terms.sh" "$HERE/lib/flow.sh" "$HERE/lib/caw_common.py" "$R/tests/lib/"
   mkdir -p "$R/workspace/scripts/lib"
+  # guard-bash.py and guard_flow.py: the product's work-name pattern, read through tests/lib/caw_common.py work-name.
   cp "$HERE/../workspace/scripts/agent-copy.py" "$HERE/../workspace/scripts/git-flow.py" "$HERE/../workspace/scripts/git-flow.json" \
-    "$HERE/../workspace/scripts/flow-version.py" "$R/workspace/scripts/"
+    "$HERE/../workspace/scripts/flow-version.py" "$HERE/../workspace/scripts/guard-bash.py" \
+    "$HERE/../workspace/scripts/guard_flow.py" "$R/workspace/scripts/"
   cp "$HERE"/../workspace/scripts/lib/flow-*.sh "$HERE/../workspace/scripts/lib/index-driver.sh" "$R/workspace/scripts/lib/"
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
@@ -199,14 +202,24 @@ test_open_refuses_bad_names() {
   rc_is 2
   run open main
   rc_is 2
+  # A type the product's flow takes but the maintenance's list has not: the maintenance's filter refuses it.
   run open feature/sample
   rc_is 2
+  has "must be one of feat fix docs refactor test chore perf build ci style fix-qa fix-main"
+  # The product's flow is always asked (git-flow.py check-create --by open), its reason shown, even for a name of the
+  # maintenance's list.
   run open feat/Bad_Slug
   rc_is 2
+  has "refused: feat/Bad_Slug matches no branch type of the flow"
   run open feat/main
   rc_is 2
+  has "refused: feat/main: the slug cannot be a base (main)"
   run open fix/developer
   rc_is 2
+  has "the slug cannot be a base (developer)"
+  run open fix-qa-abc1234/sample
+  rc_is 2
+  has "never by open"
   run open
   rc_is 2
   git -C "$R" tag feat/tagged
@@ -693,6 +706,16 @@ test_run_refuses_what_is_not_on_its_list() {
   run run "$W" -- node --import "data:text/javascript,process.exit(0)" ok.js
   rc_is 1
   [ -z "$(ls -A "$BASE/home")" ]; check "nothing ran outside the clone" $?
+  # python3 takes only -I and -B before its file (.claude/rules/scripts.md): any other option is refused, running nothing.
+  run run "$W" -- python3 -I -X dev ok.sh
+  rc_is 1
+  has "python3 runs a script file of the clone, with only -I or -B before it"
+  run run "$W" -- python3 -IS ok.sh
+  rc_is 1
+  has "refused: nothing was run"
+  run run "$W" -- bash -B ok.sh
+  rc_is 1
+  has "bash runs a script file of the clone, with no option before it"
   git -C "$C" clone -q "$REMOTE" sub
   run run "$W" -- git --git-dir=sub/.git push "$REMOTE" HEAD:refs/heads/developer
   rc_is 1
@@ -746,7 +769,15 @@ node -e 1
 deno eval 1
 python -c pass
 python3 -c pass
-python3 -I ok.sh
+python3 -I -c pass
+python3 -Ic pass
+python3 -I -B -c pass
+python3 -I
+python3 -I -B
+python3 -IS ok.sh
+python3 -I -X dev ok.sh
+python3 -E ok.sh
+python3 -I -m timeit pass
 python3 -m timeit pass
 python3 -m pip list
 python3
@@ -755,6 +786,8 @@ python3 .git/hooks/pre-push
 bash
 bash -c true
 bash -x ok.sh
+bash -B ok.sh
+sh -I ok.sh
 bash missing.sh
 bash .git/hooks/pre-push
 sh -c true
@@ -931,6 +964,17 @@ test_run_allows_its_list() {
   rc_is 0
   run run "$W" -- python3 -m pytest --version
   hasnt "not on run's list"
+  # python3 -I and -B before the file, as the rules run Python (.claude/rules/scripts.md).
+  local py
+  for py in "-I -B" "-I" "-B" "-IB" "-BI" "-B -I"; do
+    # shellcheck disable=SC2086  # the options are split on purpose
+    run run "$W" -- python3 $py s.py
+    rc_is 0
+    eq "python3 $py script" ok-py "$OUT"
+  done
+  run run "$W" -- python3 -I -B -m unittest --help
+  rc_is 0
+  hasnt "refused"
   run run "$W" -- bash tests/caw-work.sh --help
   rc_is 0
   has "Usage: bash tests/caw-work.sh"
@@ -1400,10 +1444,13 @@ test_check_repo_terms_skips_accepted_terms() {
   printf 'acmecorp\nglobex\n' >"$list"
   rm -f "$list.accepted"
   export AIWP_TERMS_FILE="$list"
+  # A company term is a warning, never a refusal: where it is, never the line (.claude/rules/security.md).
   OUT="$(bash "$k/tests/check.sh" 2>&1)"
   RC=$?
-  rc_is 1
-  has "FAIL repo-terms"
+  rc_is 0
+  has "WARNING: company term at "
+  has "PASS repo-terms: a warning, not a refusal"
+  hasnt "FAIL repo-terms"
   eq "the gate gets the whole list" "acmecorp globex" "$(tr '\n' ' ' <"$GATE_TERMS_OUT" | sed 's/ $//')"
   # The owner kept acmecorp: skipped, counted, never printed.
   printf '# kept\nacmecorp\n' >"$list.accepted"
@@ -1413,13 +1460,14 @@ test_check_repo_terms_skips_accepted_terms() {
   has "PASS repo-terms (skipped 1 matching line(s) of company terms the owner accepted)"
   hasnt "acmecorp"
   eq "the gate gets the list without the accepted term" "globex" "$(cat "$GATE_TERMS_OUT")"
-  # A new term fails.
+  # A new term warns again, with its place only.
   printf 'globex deal\n' >"$k/more.md"
   OUT="$(bash "$k/tests/check.sh" 2>&1)"
   RC=$?
-  rc_is 1
-  has "more.md:1:globex deal"
-  has "FAIL repo-terms"
+  rc_is 0
+  has "WARNING: company term at more.md:1 "
+  hasnt "globex deal"
+  hasnt "FAIL repo-terms"
   hasnt "notes.md"
   # Every term accepted: passes.
   printf 'acmecorp\nglobex\n' >"$list.accepted"
@@ -1672,8 +1720,18 @@ tool_in_clone() {
   printf 'print(1)\n' >"$C/workspace/tools/$1/app.py"
 }
 
+# The map of proofs of this repository (tests/proofs.py, tests/proofs.json) on developer, so publish asks it which paths
+# are of the area installer.
+proofs_on_developer() {
+  cp "$HERE/proofs.py" "$HERE/proofs.json" "$R/tests/"
+  git -C "$R" add tests/proofs.py tests/proofs.json
+  git -C "$R" commit -q -m "the map of proofs"
+  git -C "$R" push -q origin developer
+}
+
 test_publish_routes_by_what_changed() {
   fixture
+  proofs_on_developer
   run open "$B"
   run publish "$W"
   rc_is 0
@@ -1710,10 +1768,10 @@ test_publish_routes_by_what_changed() {
   printf 'x\n' >"$C/workspace/tools/acme-console/main.go"
   run publish "$W"
   has "nothing to publish for workspace/tools/acme-console: it has no compose.yaml"
-  # A script, a rule or the installer: a test installation.
+  # A path of the area installer of tests/proofs.json: a test installation.
   rm -rf "$C/workspace/tools"
-  mkdir -p "$C/workspace/scripts"
-  printf 'echo\n' >"$C/workspace/scripts/x.sh"
+  mkdir -p "$C/workspace"
+  printf 'tmp/\n' >"$C/workspace/.gitignore"
   cat >"$BASE/test-install.$CURRENT" <<'STUB'
 #!/usr/bin/env bash
 echo "test installation: $1/tmp/test-install/1"
@@ -1734,11 +1792,29 @@ STUB
   INSTALL_RESULT=FAIL run publish "$W"
   rc_is 1
   has "error: the test installation failed"
-  rm -rf "$C/workspace/scripts"
-  mkdir -p "$C/.claude/rules"
-  printf 'x\n' >"$C/.claude/rules/x.md"
+  rm -f "$C/workspace/.gitignore"
+  printf 'echo\n' >"$C/install.sh"
   run publish "$W"
+  rc_is 0
   has "published: test installation"
+  rm -f "$C/install.sh"
+  # Out of the area installer: nothing of .claude/ reaches an installation, nor do a product rule or a script no hook
+  # calls (.claude/rules/product.md, tests/proofs.json).
+  mkdir -p "$C/.claude/rules" "$C/workspace/rules" "$C/workspace/scripts"
+  printf 'x\n' >"$C/.claude/rules/x.md"
+  printf '# rule\n' >"$C/workspace/rules/x.md"
+  printf 'echo\n' >"$C/workspace/scripts/x.sh"
+  run publish "$W"
+  rc_is 0
+  has "nothing to publish"
+  hasnt "test installation"
+  # A map of proofs that cannot be read: publish fails, publishing nothing.
+  printf 'not json\n' >"$C/tests/proofs.json"
+  run publish "$W"
+  rc_is 1
+  has "the map of proofs"
+  hasnt "test installation:"
+  git -C "$C" checkout -q -- tests/proofs.json
   unset CAW_TEST_INSTALL
   run publish
   rc_is 2
@@ -1813,6 +1889,7 @@ test_real_docker_publish_of_a_tool() {
   fi
   real_network_guard "$CURRENT" || return 0
   fixture
+  proofs_on_developer
   run open "$B"
   rnd="$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')"
   tool="acme-t$rnd"
@@ -2772,7 +2849,9 @@ test_promote_qa() {
   rc_is 0
 }
 
-# The company-terms scan of what a promotion sends: a term stops it, nothing moves.
+# The company-terms scan of what a promotion sends: a term the owner has not kept is a WARNING, never the term, and the
+# promotion stops, nothing moved; the same command with --accept-terms keeps it (the accepted list of push
+# --accept-terms) and publishes.
 test_promote_stops_on_a_term() {
   flow_fixture
   run promote qa --open
@@ -2783,9 +2862,17 @@ test_promote_stops_on_a_term() {
   order promote qa
   publish qa
   rc_not 0
-  has "company term"
+  has "WARNING: company term at"
+  has "--accept-terms"
+  hasnt "acmecorp"
   eq "developer unchanged" "$dev" "$(remote_sha developer)"
   eq "no tag" none "$(remote_sha tags/v0.2.0-rc.1)"
+  run promote qa "$TODAY-promote-qa" "$(git -C "$P" rev-parse HEAD)" --accept-terms
+  rc_is 0
+  has "kept by the owner (--accept-terms)"
+  grep -qx acmecorp "$AIWP_TERMS_FILE.accepted"; check "the term kept in the accepted list" $?
+  eq "developer published" "$(git -C "$P" rev-parse HEAD)" "$(remote_sha developer)"
+  [ "$(remote_sha tags/v0.2.0-rc.1)" != none ]; check "the tag published" $?
 }
 
 # AC-6, AC-7, BR-12 of git-flow part 2: a change of the maintenance alone is promoted (never "no product change"),

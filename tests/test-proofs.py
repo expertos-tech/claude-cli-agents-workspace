@@ -285,14 +285,18 @@ def git(folder, *args):
 
 class Check(unittest.TestCase):
     """check: the proofs of the difference read from a fabricated execution record of a work clone laid out as
-    <main>/.work/clones/<work>/<repo>, on a git repository of its own whose branch base is the merge base."""
+    <main>/.work/clones/<work>/claude-cli-agents-workspace (the main root holding tests/caw-work.sh, the shape
+    tests/lib/caw_common.py tells), on a git repository of its own whose branch base is the merge base."""
 
     def setUp(self):
         """A main root, a work clone in it with the map, two proof scripts, a first commit and the branch base."""
         self.tmp = tempfile.TemporaryDirectory()
         self.main = os.path.realpath(self.tmp.name)
-        self.clone = os.path.join(self.main, '.work', 'clones', 'w', 'repo')
+        self.clone = os.path.join(self.main, '.work', 'clones', '2026-12-07-w', 'claude-cli-agents-workspace')
         os.makedirs(os.path.join(self.clone, 'tests'))
+        os.makedirs(os.path.join(self.main, 'tests'))
+        with open(os.path.join(self.main, 'tests', 'caw-work.sh'), 'w', encoding='utf-8') as handle:
+            handle.write('# the marker of a main root\n')
         git(self.main, 'init', '-q', self.clone)
         self.write('tests/proofs.json', json.dumps(CHECK_MAP))
         self.write('tests/ok.py', 'import sys\nsys.exit(0)\n')
@@ -350,6 +354,24 @@ class Check(unittest.TestCase):
         """Runs check --base base on the clone; returns (exit code, stdout)."""
         code, out, _ = run(self.clone, 'check', '--base', 'base', *more)
         return code, out
+
+    def test_the_main_root_and_the_identity_are_the_shared_ones(self):
+        """T-7, T-10 of maintainer-layer-conflicts: the main root is the shape tests/caw-work.sh open makes
+        (tests/lib/caw_common.py: the product's work-name pattern, the marker tests/caw-work.sh); the identity is read
+        by the product's run-record.py, whose id has its length (12), not a wider copy."""
+        self.assertEqual(proofs.find_main_root(self.clone), self.main)
+        odd = os.path.join(self.main, '.work', 'clones', 'w', 'claude-cli-agents-workspace')
+        os.makedirs(odd)
+        self.assertIsNone(proofs.find_main_root(odd))
+        os.remove(os.path.join(self.main, 'tests', 'caw-work.sh'))
+        self.assertIsNone(proofs.find_main_root(self.clone))
+        self.assertIsNone(proofs.read_identity(self.clone))
+        self.record()
+        self.assertEqual(proofs.read_identity(self.clone)['id'], IDENT)
+        with open(os.path.join(self.clone, '.work-branch-hash'), 'w', encoding='utf-8') as handle:
+            handle.write('abcdef\n')
+        with self.assertRaises(proofs.Failed):
+            proofs.read_identity(self.clone)
 
     def test_recorded_pass_on_the_area_last_commit_counts_and_a_later_document_asks_nothing(self):
         """AC-3: passes recorded on the commit that changed the area count; a later commit of a document only asks

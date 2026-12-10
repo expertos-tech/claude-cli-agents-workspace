@@ -44,10 +44,6 @@ already names adds its trigger to that file.
 | `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one) |
 | `workspace/rules/request-writing.md` | running a request that `request-format.py` (in its clone: `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root maintainers --no-focus <name>`) reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
 
-| File | Loads with |
-| --- | --- |
-| `workspace/rules/scripts.md` | `tests/`, `install.sh`, a hook |
-
 ## Pointers
 
 This repository's difference over the convention above (`workspace/AGENTS.md` "Pointers"), which it wins over: the

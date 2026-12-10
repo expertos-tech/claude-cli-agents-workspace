@@ -34,7 +34,9 @@ promotion or a fix happens. A stage runs the proofs of its areas, not this (`.cl
    - `validate` markdown: fix the rule markdownlint names, with `workspace/.markdownlint-cli2.jsonc`;
    - `i18n` outdated or missing in a strict run: translate the change, then set the source line hash
      (`.claude/rules/docs.md`); between promotions, run with `--i18n-pending` instead;
-   - `repo-terms` or `custom-terms`: reword without the company term; never print the term in the report.
+   - `custom-terms` (a `FAIL`): reword without the company term; a `WARNING: company term at <path>:<line>` of
+     `repo-terms` is a warning, never a failure: reword it, or the owner keeps it
+     (`bash tests/caw-work.sh push <work> --accept-terms`); never print the term in the report.
 5. Never weaken a check, skip it or add an exemption to make it pass. A fix runs the same command again.
 
 With no mode or with `--all`, the gate does not lint Markdown outside `workspace/` (the root, `.claude/`,

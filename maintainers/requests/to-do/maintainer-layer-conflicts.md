@@ -299,3 +299,10 @@ Four `qa` subagents with no context of the analysis (claude-opus-5-5, effort `me
 - T-11 confirmed: the product has no terms library, so it is copied logic, not a pair.
 - T-12, T-13, T-14, T-15, T-17, T-18 confirmed (duplicates), each against the quoted lines.
 - T-16 dropped: both sides are maintenance and no rule says the full run runs every proof of the map; `check.sh` defines the full run by its own steps.
+
+### Confirmed and not fixed
+
+- R-5: its intent is not decidable (the product disagrees with itself on what refuses a merge); the warning of this
+  request, for the owner (BR-5).
+- T-11: the fix needs a terms library in the product, and a duplicate changes nothing of the product (BR-6); the pair
+  goes with the shared libraries of `product-first-maintenance-rule`.
