@@ -3471,8 +3471,8 @@
     {
       "kind": "request",
       "name": "status-panel-next-and-none",
-      "path": "maintainers/requests/to-do/status-panel-next-and-none.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/status-panel-next-and-none.md",
+      "status": "doing",
       "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
       "keywords": [
         "status",
@@ -3492,6 +3492,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:59:09Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "rules",
