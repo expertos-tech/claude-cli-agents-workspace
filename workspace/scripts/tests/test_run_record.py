@@ -811,7 +811,8 @@ class LevelsAndFooter(Base):
         self.assertIn('2 failed attempts, then passed: sh -c', out)
         self.assertIn('Failures by class: code 2', out)
         self.assertIn('  developer  claude-opus-5-5  high (step2)', out)
-        self.assertEqual(sum(1 for line in out.splitlines() if line.startswith('    ') and ' s  ' in line), 6)
+        listed = sum(1 for line in out.splitlines() if line.startswith('    ') and ' s  ' in line)
+        self.assertEqual(listed, 5, 'a command that is no test is counted, never listed')
 
     def test_br15_the_integration_and_the_production(self):
         """product-urgent-fixes BR-15 / AC-15: a run of level 4 and one of the production are recorded with their
@@ -860,8 +861,7 @@ class LevelsAndFooter(Base):
 
     def test_old_records_still_read(self):
         """product-urgent-fixes BR-19: a record written before the level, the class and the signature reads: no
-        level is no test, a fail unclassified, its signature its test and exit code; agents.jsonl absent or with a
-        broken line."""
+        level is no test, so its fail is no attempt and no class; agents.jsonl absent or with a broken line."""
         self.step('true')
         path = self.logs() / 'request-steps.json'
         old = json.loads(path.read_text(encoding='utf-8'))
@@ -874,9 +874,10 @@ class LevelsAndFooter(Base):
         self.assertEqual(code, 0)
         data = json.loads(out)
         self.assertEqual(data['levels'], {'none': {'runs': 3, 'seconds': data['total']['seconds']}})
-        self.assertEqual(data['classes'], {'unclassified': 1})
-        self.assertEqual([a['signature'] for a in data['attempts']], ['make test: exit 3'])
-        self.assertIn('running', self.footer()[1])
+        self.assertEqual((data['classes'], data['attempts']), ({}, []))
+        self.assertEqual([r['signature'] for r in data['runs'] if r['result'] == 'fail'], ['make test: exit 3'])
+        self.assertIn('running', [r['result'] for r in data['runs']])
+        self.assertIn('  not a test: 3 runs, ', self.footer()[1])
         self.assertEqual(self.call('show')[0], 0)
 
     def test_agent_values_and_files(self):

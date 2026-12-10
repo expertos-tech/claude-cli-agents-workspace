@@ -25,7 +25,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
   Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
 - The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`): runs per
-  test level with their durations, attempts per failing test, failures by class, subagents with model and effort;
+  test level with their durations (the commands that are no test only counted), attempts per failing test, failures by class, subagents with model and effort;
   `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
   `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
 - `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets

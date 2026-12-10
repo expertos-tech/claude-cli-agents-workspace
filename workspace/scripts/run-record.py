@@ -79,16 +79,17 @@ agent --root <root> [--clone <clone>] --type <type> --model <model> --effort <ef
         value is a short name (letters, digits and . _ : -, at most 80).
 footer --root <root> [--clone <clone>]... [--work <folder>] [--since <time>] [--until <time>] [--this-session]
        [--json]
-        Prints the footer a skill ends with, built from the record only (product-urgent-fixes BR-19): the runs per
-        test level, each with its result, duration and test, and the total of each level and of all; the attempts
-        of each failure signature, in the order the runs started, until a run of the same test passed ("then
-        passed") or not ("still failing"); the failures by class; the subagents with their type, model, effort and
-        request step. The records read: each --clone, and each folder of --work (a work: .work/clones/<work>) that
-        has an identity; none given: every record under <root>/.work/logs/. --since and --until (ISO 8601, a time
-        with no offset is local, a date alone its midnight; or epoch seconds) keep the runs that started and the
-        subagents launched in that window; --this-session only those of CLAUDE_CODE_SESSION_ID (refused when it is
-        not set). With no --clone, --work, --since or --this-session: refused, so a footer never mixes every work
-        by mistake. --json prints the same as one JSON object. A record that cannot be read: exit 1.
+        Prints the footer a skill ends with, built from the record only (product-urgent-fixes BR-19): the runs per test
+        level, each with its result, duration and test, the commands that are no test only counted ("not a test"), and
+        the total of each level and of all (--json lists every run); the attempts of each failure signature of a test (a
+        run with a level), in the order the runs started, until a run of the same test passed ("then passed") or not
+        ("still failing"); the failures of the tests by class; the subagents with their type, model, effort and request
+        step. The records read: each --clone, and each folder of --work (a work: .work/clones/<work>) that has an
+        identity; none given: every record under <root>/.work/logs/. --since and --until (ISO 8601, a time with no
+        offset is local, a date alone its midnight; or epoch seconds) keep the runs that started and the subagents
+        launched in that window; --this-session only those of CLAUDE_CODE_SESSION_ID (refused when it is not set). With
+        no --clone, --work, --since or --this-session: refused, so a footer never mixes every work by mistake. --json
+        prints the same as one JSON object. A record that cannot be read: exit 1.
 show --root <root> --clone <clone> [--json]
         Prints a short table of the steps (a * after the commit: uncommitted changes), or steps: none; --json prints
         the record as it is ({} when there is none).
@@ -1010,15 +1011,17 @@ def footer_agents(root, ids, scope):
 
 def footer_data(records, agents_found, scope):
     """The footer as one object: runs, levels (each with its runs, count and seconds), total, attempts, classes,
-    subagents."""
+    subagents. The attempts and the classes are of the tests only, the runs with a level: a command that is no test
+    (git, the index, a lint) is counted in its level and never an attempt."""
     runs = footer_runs(records, scope)
+    tests = [r for r in runs if r['level'] is not None]
     levels = {}
     for key in [str(level) for level in LEVELS] + ['none']:
         items = [r for r in runs if str(r['level'] if r['level'] is not None else 'none') == key]
         if items:
             levels[key] = {'runs': len(items), 'seconds': round(sum(r['seconds'] or 0 for r in items), 3)}
     classes = {}
-    for run in runs:
+    for run in tests:
         if run['result'] == FAIL:
             classes[run['class']] = classes.get(run['class'], 0) + 1
     return {
@@ -1026,7 +1029,7 @@ def footer_data(records, agents_found, scope):
         'runs': runs,
         'levels': levels,
         'total': {'runs': len(runs), 'seconds': round(sum(r['seconds'] or 0 for r in runs), 3)},
-        'attempts': attempts(runs),
+        'attempts': attempts(tests),
         'classes': dict(sorted(classes.items())),
         'subagents': agents_found,
     }
@@ -1038,12 +1041,15 @@ def plural(count, word):
 
 
 def footer_text(data):
-    """The footer as the skills show it, one block of plain lines."""
+    """The footer as the skills show it, one block of plain lines: each run of a test level on a line of its own; the
+    commands that are no test only counted, since a long work runs hundreds of them (git, the index, the record)."""
     names = ', '.join(f'{r["branch"] or "-"} {r["id"]}' for r in data['records']) or 'no record'
     lines = [f'EXECUTION RECORD: {names}', 'Runs by level:' + ('' if data['runs'] else ' none')]
     for key, total in data['levels'].items():
         title = LEVEL_NAMES.get(int(key) if key.isdigit() else key, key)
         lines.append(f'  {title}: {plural(total["runs"], "run")}, {total["seconds"]:.1f} s')
+        if key == 'none':
+            continue
         for run in (r for r in data['runs'] if str(r['level'] if r['level'] is not None else 'none') == key):
             seconds = '-' if run['seconds'] is None else f'{run["seconds"]:.1f} s'
             lines.append(f'    {run["result"]:<7} {seconds:>8}  {run["test"]}')
