@@ -408,7 +408,7 @@ print(items["other"]["steps"][0]["status"], items["other"]["history"][-1]["at"],
   eq "the step record reached the remote unchanged" "doing 2026-12-06T11:00:00Z True" "$OUT"
 }
 
-# BR-5 of product-urgent-fixes: a clone of custom/ that changes only a container stack, my-docker/<stack>/compose.yaml,
+# BR-5 of product-urgent-fixes: a clone of custom/ that changes only a container stack, my-dockers/<stack>/compose.yaml,
 # is tested by scripts/my-docker.py check (its .env.example, docker compose config, the rule of a stack), with the
 # fake docker: a stack that holds passes phase 1 with its tests line; one with an absolute bind mount refuses phase 1;
 # a stack the branch deletes is not checked; with no docker, a WARNING says the stack was not tested.
@@ -419,8 +419,8 @@ test_gate_of_custom_tests_a_changed_container_stack() {
   git init -q --bare -b main "$BASE/custom.$CURRENT.git"
   git init -q -b main "$R/custom"
   printf '# custom\n' >"$R/custom/README.md"
-  mkdir -p "$R/custom/my-docker/acme-old"
-  printf 'name: my-docker-acme-old\nservices: {}\n' >"$R/custom/my-docker/acme-old/compose.yaml"
+  mkdir -p "$R/custom/my-dockers/acme-old"
+  printf 'name: my-dockers-acme-old\nservices: {}\n' >"$R/custom/my-dockers/acme-old/compose.yaml"
   git -C "$R/custom" add -A
   git -C "$R/custom" commit -q -m base
   git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
@@ -428,27 +428,27 @@ test_gate_of_custom_tests_a_changed_container_stack() {
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch feat/acme-cache 2>&1)"
   eq "open custom" 0 "$?"
   local k="$R/.work/clones/$W/custom"
-  mkdir -p "$k/my-docker/acme-cache" "$DSTUB/compose"
-  printf 'name: my-docker-acme-cache\nservices:\n  cache:\n    image: acme/cache:7\n' >"$k/my-docker/acme-cache/compose.yaml"
-  printf '{"name":"my-docker-acme-cache","services":{"cache":{"image":"acme/cache:7"}}}\n' \
-    >"$DSTUB/compose/my-docker-acme-cache.json"
-  git -C "$k" rm -q -r my-docker/acme-old
+  mkdir -p "$k/my-dockers/acme-cache" "$DSTUB/compose"
+  printf 'name: my-dockers-acme-cache\nservices:\n  cache:\n    image: acme/cache:7\n' >"$k/my-dockers/acme-cache/compose.yaml"
+  printf '{"name":"my-dockers-acme-cache","services":{"cache":{"image":"acme/cache:7"}}}\n' \
+    >"$DSTUB/compose/my-dockers-acme-cache.json"
+  git -C "$k" rm -q -r my-dockers/acme-old
   git -C "$k" add -A
   git -C "$k" commit -q -m "the acme-cache stack" >/dev/null 2>&1
   gate gate "$W/custom"
   rc_is 0
   has "ok: acme-cache"
-  has "tests: the stacks of my-docker/ (scripts/my-docker.py check: acme-cache): passed"
+  has "tests: the stacks of my-dockers/ (scripts/my-docker.py check: acme-cache): passed"
   has "gate: checks passed for"
   hasnt_out "SKIP tests"
-  grep -q -- "-p my-docker-acme-cache -f $k/my-docker/acme-cache/compose.yaml config --format json" "$DOCKER_LOG"
+  grep -q -- "-p my-dockers-acme-cache -f $k/my-dockers/acme-cache/compose.yaml config --format json" "$DOCKER_LOG"
   check "the clone's own compose file is checked" $?
   ! grep -q acme-old "$DOCKER_LOG"
   check "the deleted stack is not checked" $?
   # The same stack with an absolute bind mount: phase 1 refuses, naming it.
-  printf '  volumes:\n    - /srv/acme:/data\n' >>"$k/my-docker/acme-cache/compose.yaml"
-  printf '{"name":"my-docker-acme-cache","services":{"cache":{"image":"acme/cache:7","volumes":[%s]}}}\n' \
-    '{"type":"bind","source":"/srv/acme","target":"/data"}' >"$DSTUB/compose/my-docker-acme-cache.json"
+  printf '  volumes:\n    - /srv/acme:/data\n' >>"$k/my-dockers/acme-cache/compose.yaml"
+  printf '{"name":"my-dockers-acme-cache","services":{"cache":{"image":"acme/cache:7","volumes":[%s]}}}\n' \
+    '{"type":"bind","source":"/srv/acme","target":"/data"}' >"$DSTUB/compose/my-dockers-acme-cache.json"
   git -C "$k" commit -q -am "an absolute bind mount" >/dev/null 2>&1
   rm -f "$R/.work/clones/$W/.gate-custom"
   gate gate "$W/custom"
@@ -460,9 +460,48 @@ test_gate_of_custom_tests_a_changed_container_stack() {
   printf 'print("skip: docker not found")\n' >"$R/scripts/my-docker.py"
   gate gate "$W/custom"
   rc_is 0
-  has "WARNING: the container stacks acme-cache of my-docker/ — not tested: docker is not on this machine"
-  has "tests: the stacks of my-docker/ (scripts/my-docker.py check): not tested, listed below"
+  has "WARNING: the container stacks acme-cache of my-dockers/ — not tested: docker is not on this machine"
+  has "tests: the stacks of my-dockers/ (scripts/my-docker.py check): not tested, listed below"
   has "with 1 warning(s)"
+}
+
+# my-dockers-folder AC-7, BR-2: a clone of custom/ whose branch changes a file under the old my-docker/ is refused
+# naming aiwp docker-fix, with nothing recorded; the branch that renames my-docker/ to my-dockers/ passes that check.
+test_gate_of_custom_refuses_a_change_under_the_old_folder() {
+  fixture
+  cp "$SCRIPTS/my-docker.py" "$SCRIPTS/docker_stacks.py" "$R/scripts/"
+  rm -rf "$BASE/custom.$CURRENT.git"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  git init -q -b main "$R/custom"
+  printf '# custom\n' >"$R/custom/README.md"
+  mkdir -p "$R/custom/my-docker/redis"
+  printf 'name: my-docker-redis\nservices:\n  cache:\n    image: redis:7\n' >"$R/custom/my-docker/redis/compose.yaml"
+  git -C "$R/custom" add -A
+  git -C "$R/custom" commit -q -m base
+  git -C "$R/custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$R/custom" push -q origin main
+  OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh open "$W" custom --branch feat/redis 2>&1)"
+  eq "open custom" 0 "$?"
+  local k="$R/.work/clones/$W/custom"
+  printf '    ports:\n      - "127.0.0.1:26379:6379"\n' >>"$k/my-docker/redis/compose.yaml"
+  git -C "$k" commit -q -am "redis: a port" >/dev/null 2>&1
+  gate gate "$W/custom"
+  rc_is 1
+  has "my-docker/redis/compose.yaml"
+  has "error: the branch adds or changes files under my-docker/ (above), the old home of the container stacks: run aiwp docker-fix"
+  [ ! -f "$R/.work/clones/$W/.gate-custom" ]; check "AC-7: a change under my-docker/ refused, no record" $?
+  # The rename to my-dockers/ (the fix): only removals under my-docker/, so the check passes and the stack is checked.
+  mkdir -p "$DSTUB/compose"
+  git -C "$k" mv my-docker my-dockers
+  printf 'name: my-dockers-redis\nservices:\n  cache:\n    image: redis:7\n' >"$k/my-dockers/redis/compose.yaml"
+  printf '{"name":"my-dockers-redis","services":{"cache":{"image":"redis:7"}}}\n' >"$DSTUB/compose/my-dockers-redis.json"
+  git -C "$k" add -A
+  git -C "$k" commit -q -m "rename my-docker/ to my-dockers/" >/dev/null 2>&1
+  gate gate "$W/custom"
+  rc_is 0
+  hasnt_out "aiwp docker-fix"
+  has "tests: the stacks of my-dockers/ (scripts/my-docker.py check: redis): passed"
+  [ -f "$R/.work/clones/$W/.gate-custom" ]; check "AC-7: the rename passes the gate" $?
 }
 
 test_gate_stops_on_failing_tests_or_a_validate_that_could_not_run() {

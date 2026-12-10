@@ -62,47 +62,71 @@ test_update_swaps_only_what_changed() {
   has "up to date: 0.2.0"
 }
 
-# my-docker BR-1, AC-1: every update gives custom/ its my-docker/ folder when missing, never overwrites a README the
+# my-dockers BR-1, AC-1 (my-dockers-folder BR-1): every update gives custom/ its my-dockers/ folder when missing, never overwrites a README the
 # person has, and adds the ignore line of a stack's data to custom/.gitignore only when missing; nothing committed.
-test_update_gives_custom_my_docker_and_keeps_an_own_readme() {
+test_update_gives_custom_my_dockers_and_keeps_an_own_readme() {
   fixture
   setup_ws || return
-  # An older layer: its own README in my-docker/, and a .gitignore without the line, both committed.
-  printf 'mine\n' >"$WS/custom/my-docker/README.md"
-  grep -vxF 'my-docker/*/data/' "$WS/custom/.gitignore" | grep -v 'my-docker/' >"$T/gitignore"
+  # An older layer: its own README in my-dockers/, and a .gitignore without the line, both committed.
+  printf 'mine\n' >"$WS/custom/my-dockers/README.md"
+  grep -vxF 'my-dockers/*/data/' "$WS/custom/.gitignore" | grep -v 'my-dockers/' >"$T/gitignore"
   cat "$T/gitignore" >"$WS/custom/.gitignore"
   fx_commit "$WS/custom" "older layer"
   local readme_before commits
-  readme_before="$(inode_mtime "$WS/custom/my-docker/README.md")"
+  readme_before="$(inode_mtime "$WS/custom/my-dockers/README.md")"
   commits="$(git -C "$WS/custom" rev-list --count HEAD)"
   sleep 1
   publish_v2
   run_aiwp_in "$WS" update --all
   rc_is 0
   has "updated: 0.1.0 -> 0.2.0"
-  has "custom/.gitignore: my-docker/*/data/ added (not committed"
-  hasnt "custom/my-docker/README.md:"
-  content_is "$WS/custom/my-docker/README.md" mine
-  [ "$(inode_mtime "$WS/custom/my-docker/README.md")" = "$readme_before" ]; check "the own README untouched" $?
-  [ "$(grep -cxF 'my-docker/*/data/' "$WS/custom/.gitignore")" = 1 ]; check "the ignore line added once" $?
+  has "custom/.gitignore: my-dockers/*/data/ added (not committed"
+  hasnt "custom/my-dockers/README.md:"
+  content_is "$WS/custom/my-dockers/README.md" mine
+  [ "$(inode_mtime "$WS/custom/my-dockers/README.md")" = "$readme_before" ]; check "the own README untouched" $?
+  [ "$(grep -cxF 'my-dockers/*/data/' "$WS/custom/.gitignore")" = 1 ]; check "the ignore line added once" $?
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = "$commits" ]; check "nothing committed in custom/" $?
   [ "$(git -C "$WS/custom" status --porcelain)" = " M .gitignore" ]; check "only .gitignore left changed" $?
   # Up to date, with the folder gone: it comes back; the line is not added twice.
-  rm -rf "$WS/custom/my-docker"
+  rm -rf "$WS/custom/my-dockers"
   run_aiwp_in "$WS" update --all
   rc_is 0
   has "up to date: 0.2.0"
-  hasnt "custom/.gitignore: my-docker"
-  has "custom/my-docker/README.md: the home of your general containers (not committed"
-  grep -q '^# My Docker$' "$WS/custom/my-docker/README.md"; check "the README written again" $?
-  [ "$(grep -cxF 'my-docker/*/data/' "$WS/custom/.gitignore")" = 1 ]; check "still one ignore line" $?
-  # A my-docker that is a file, not a folder: a warning, the update still ends well, the file untouched.
-  rm -rf "$WS/custom/my-docker"
-  printf 'a file\n' >"$WS/custom/my-docker"
+  hasnt "custom/.gitignore: my-dockers"
+  has "custom/my-dockers/README.md: the home of your general containers (not committed"
+  grep -q '^# My Dockers$' "$WS/custom/my-dockers/README.md"; check "the README written again" $?
+  [ "$(grep -cxF 'my-dockers/*/data/' "$WS/custom/.gitignore")" = 1 ]; check "still one ignore line" $?
+  # A my-dockers that is a file, not a folder: a warning, the update still ends well, the file untouched.
+  rm -rf "$WS/custom/my-dockers"
+  printf 'a file\n' >"$WS/custom/my-dockers"
   run_aiwp_in "$WS" update --all
   rc_is 0
-  has "warning: custom/my-docker exists and is not a folder"
-  content_is "$WS/custom/my-docker" "a file"
+  has "warning: custom/my-dockers exists and is not a folder"
+  content_is "$WS/custom/my-dockers" "a file"
+}
+
+# my-dockers-folder AC-3, BR-2: a custom/ holding the old my-docker/postgres/: the update writes nothing of the stacks'
+# home (no custom/my-dockers/, .gitignore unchanged) and prints one attention: line naming aiwp docker-fix.
+test_update_with_the_old_folder_writes_no_second_one() {
+  fixture
+  setup_ws || return
+  rm -rf "$WS/custom/my-dockers"
+  mkdir -p "$WS/custom/my-docker/postgres"
+  printf 'name: my-docker-postgres\n' >"$WS/custom/my-docker/postgres/compose.yaml"
+  grep -vxF 'my-dockers/*/data/' "$WS/custom/.gitignore" | grep -v 'my-dockers/' >"$T/gitignore"
+  cat "$T/gitignore" >"$WS/custom/.gitignore"
+  fx_commit "$WS/custom" "older layer"
+  local before
+  before="$(cat "$WS/custom/.gitignore")"
+  publish_v2
+  run_aiwp_in "$WS" update --all
+  rc_is 0
+  has "updated: 0.1.0 -> 0.2.0"
+  has "attention: custom/my-docker/ is the old home of your general containers: run aiwp docker-fix"
+  [ "$(printf '%s\n' "$OUT" | grep -c 'aiwp docker-fix')" = 1 ]; check "one attention: line" $?
+  absent "$WS/custom/my-dockers"
+  [ "$(cat "$WS/custom/.gitignore")" = "$before" ]; check "custom/.gitignore unchanged" $?
+  [ -z "$(git -C "$WS/custom" status --porcelain)" ]; check "nothing changed in custom/" $?
 }
 
 # git-flow O-2: aiwp update never moves to a release candidate: with only a candidate newer, nothing changes; with a

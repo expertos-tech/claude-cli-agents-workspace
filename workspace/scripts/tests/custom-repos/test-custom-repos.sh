@@ -577,39 +577,39 @@ test_main_copy_is_a_read_only_copy_of_main() {
   fixture
   local first second
   cr apply
-  mkdir -p "$C/my-docker/notes"
-  printf 'services: {}\n' >"$C/my-docker/notes/compose.yaml"
-  printf 'data/\n' >"$C/my-docker/notes/.gitignore"
-  mkdir -p "$C/my-docker/seeded/data" "$C/my-docker/plain"
-  printf 'services: {}\n' >"$C/my-docker/seeded/compose.yaml"
-  printf 'seed\n' >"$C/my-docker/seeded/data/seed.sql"
-  printf 'notes\n' >"$C/my-docker/plain/README.md"
-  git -C "$C" add my-docker
+  mkdir -p "$C/my-dockers/notes"
+  printf 'services: {}\n' >"$C/my-dockers/notes/compose.yaml"
+  printf 'data/\n' >"$C/my-dockers/notes/.gitignore"
+  mkdir -p "$C/my-dockers/seeded/data" "$C/my-dockers/plain"
+  printf 'services: {}\n' >"$C/my-dockers/seeded/compose.yaml"
+  printf 'seed\n' >"$C/my-dockers/seeded/data/seed.sql"
+  printf 'notes\n' >"$C/my-dockers/plain/README.md"
+  git -C "$C" add my-dockers
   git -C "$C" commit -q -m "feat: the notes stack"
-  printf 'TOKEN=local\n' >"$C/my-docker/notes/.env"
-  mkdir -p "$C/my-docker/notes/data"
-  printf 'row\n' >"$C/my-docker/notes/data/db"
+  printf 'TOKEN=local\n' >"$C/my-dockers/notes/.env"
+  mkdir -p "$C/my-dockers/notes/data"
+  printf 'row\n' >"$C/my-dockers/notes/data/db"
   OUT="$(cd "$R" && bash scripts/aiwp-cmds.sh custom-main 2>&1)"
   RC=$?
   rc_is 0
   has "copy of main: custom/ at"
   has "path: .work/custom-main"
   has "main: $(git -C "$C" rev-parse main)"
-  eq "the compose files are in the copy" "services: {}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
-  [ ! -e "$R/.work/custom-main/my-docker/notes/.env" ] && [ -L "$R/.work/custom-main/my-docker/notes/data" ]
+  eq "the compose files are in the copy" "services: {}" "$(cat "$R/.work/custom-main/my-dockers/notes/compose.yaml")"
+  [ ! -e "$R/.work/custom-main/my-dockers/notes/.env" ] && [ -L "$R/.work/custom-main/my-dockers/notes/data" ]
   check "the filled .env and the data folder stay in the checkout only (data: a link)" $?
-  eq "the data link is relative" "../../../../custom/my-docker/notes/data" \
-    "$(readlink "$R/.work/custom-main/my-docker/notes/data")"
-  eq "the data link reaches the checkout's data folder" "$(cd "$C/my-docker/notes/data" && pwd -P)" \
-    "$(cd "$R/.work/custom-main/my-docker/notes/data" && pwd -P)"
-  eq "the data of the checkout through the link" "row" "$(cat "$R/.work/custom-main/my-docker/notes/data/db")"
-  [ -d "$R/.work/custom-main/my-docker/seeded/data" ] && [ ! -L "$R/.work/custom-main/my-docker/seeded/data" ]
+  eq "the data link is relative" "../../../../custom/my-dockers/notes/data" \
+    "$(readlink "$R/.work/custom-main/my-dockers/notes/data")"
+  eq "the data link reaches the checkout's data folder" "$(cd "$C/my-dockers/notes/data" && pwd -P)" \
+    "$(cd "$R/.work/custom-main/my-dockers/notes/data" && pwd -P)"
+  eq "the data of the checkout through the link" "row" "$(cat "$R/.work/custom-main/my-dockers/notes/data/db")"
+  [ -d "$R/.work/custom-main/my-dockers/seeded/data" ] && [ ! -L "$R/.work/custom-main/my-dockers/seeded/data" ]
   check "a data folder main tracks stays as main has it" $?
-  [ ! -e "$R/.work/custom-main/my-docker/plain/data" ] && [ ! -L "$R/.work/custom-main/my-docker/plain/data" ]
+  [ ! -e "$R/.work/custom-main/my-dockers/plain/data" ] && [ ! -L "$R/.work/custom-main/my-dockers/plain/data" ]
   check "a folder with no compose.yaml gets no data link" $?
   [ ! -e "$R/.work/custom-main/pocs/cache-test" ]; check "the POCs of their own are not in the copy" $?
-  eq "a file is read-only" 444 "$(mode_of "$R/.work/custom-main/my-docker/notes/compose.yaml")"
-  eq "a folder is read-only" 555 "$(mode_of "$R/.work/custom-main/my-docker")"
+  eq "a file is read-only" 444 "$(mode_of "$R/.work/custom-main/my-dockers/notes/compose.yaml")"
+  eq "a folder is read-only" 555 "$(mode_of "$R/.work/custom-main/my-dockers")"
   eq "the copy's folder is read-only" 555 "$(mode_of "$R/.work/custom-main")"
   first="$(inode_of "$R/.work/custom-main")"
   cr main-copy
@@ -617,26 +617,26 @@ test_main_copy_is_a_read_only_copy_of_main() {
   hasnt "copy of main:"
   eq "current: not made again" "$first" "$(inode_of "$R/.work/custom-main")"
   # main moves (a promotion): the next call makes it again, swapped in place, the old one gone.
-  printf 'services: {app: {}}\n' >"$C/my-docker/notes/compose.yaml"
+  printf 'services: {app: {}}\n' >"$C/my-dockers/notes/compose.yaml"
   git -C "$C" commit -q -am "feat: notes app"
   cr main-copy
   rc_is 0
   has "copy of main: custom/ at $(git -C "$C" rev-parse --short main)"
-  eq "the new main in the copy" "services: {app: {}}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
-  [ -L "$R/.work/custom-main/my-docker/notes/data" ]; check "the copy made again keeps its data link" $?
-  eq "the checkout keeps its data" "row" "$(cat "$C/my-docker/notes/data/db")"
+  eq "the new main in the copy" "services: {app: {}}" "$(cat "$R/.work/custom-main/my-dockers/notes/compose.yaml")"
+  [ -L "$R/.work/custom-main/my-dockers/notes/data" ]; check "the copy made again keeps its data link" $?
+  eq "the checkout keeps its data" "row" "$(cat "$C/my-dockers/notes/data/db")"
   second="$(inode_of "$R/.work/custom-main")"
   cr main-copy --refresh
   rc_is 0
   has "copy of main:"
   [ "$second" != "$(inode_of "$R/.work/custom-main")" ]; check "--refresh makes it again" $?
   eq "no folder left beside it" ".work/custom-main" "$(cd "$R" && find .work -mindepth 1 -maxdepth 1 | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
-  eq "the checkout keeps its .env" "TOKEN=local" "$(cat "$C/my-docker/notes/.env")"
+  eq "the checkout keeps its .env" "TOKEN=local" "$(cat "$C/my-dockers/notes/.env")"
   # The commit a promotion published, given by its sha.
   OUT="$(cd "$R" && bash scripts/custom-repos.sh _main-copy "$(git -C "$C" rev-parse main~1)" 2>&1)"
   RC=$?
   rc_is 0
-  eq "the copy of that commit" "services: {}" "$(cat "$R/.work/custom-main/my-docker/notes/compose.yaml")"
+  eq "the copy of that commit" "services: {}" "$(cat "$R/.work/custom-main/my-dockers/notes/compose.yaml")"
   # Refusals: a link in its place, custom/ with no main.
   chmod -R u+w "$R/.work/custom-main" && rm -rf "$R/.work/custom-main"
   mkdir -p "$BASE/elsewhere.$CURRENT"
@@ -652,6 +652,45 @@ test_main_copy_is_a_read_only_copy_of_main() {
   has "custom/ has no main"
   cr main-copy --bogus
   rc_is 2
+}
+
+# my-dockers-folder BR-3, AC-5: a main of custom/ with no my-dockers/ but the old my-docker/: each stack of the copy's
+# my-docker/ links its data to custom/my-dockers/<stack>/data; a copy at the same commit holding the old link (made by
+# an older core) is made again; a main holding both folders links only my-dockers/.
+test_main_copy_of_a_legacy_main_links_to_the_new_folder() {
+  fixture
+  cr apply
+  mkdir -p "$C/my-docker/redis" "$C/my-dockers/redis"
+  printf 'name: my-docker-redis\n' >"$C/my-docker/redis/compose.yaml"
+  git -C "$C" add my-docker
+  git -C "$C" commit -q -m "feat: the redis stack"
+  printf 'KEY=new\n' >"$C/my-dockers/redis/.env"
+  cr main-copy
+  rc_is 0
+  eq "AC-5: the old folder of the copy links to custom/my-dockers/redis/data" "../../../../custom/my-dockers/redis/data" \
+    "$(readlink "$R/.work/custom-main/my-docker/redis/data")"
+  [ ! -e "$R/.work/custom-main/my-dockers" ]; check "no my-dockers/ made in the copy" $?
+  # A copy an older core made: the same commit, its link to the old folder; the next call makes it again.
+  chmod u+w "$R/.work/custom-main/my-docker/redis"
+  rm "$R/.work/custom-main/my-docker/redis/data"
+  ln -s "../../../../custom/my-docker/redis/data" "$R/.work/custom-main/my-docker/redis/data"
+  chmod a-w "$R/.work/custom-main/my-docker/redis"
+  cr main-copy
+  rc_is 0
+  has "copy of main: custom/ at"
+  eq "a stale data link: the copy made again" "../../../../custom/my-dockers/redis/data" \
+    "$(readlink "$R/.work/custom-main/my-docker/redis/data")"
+  cr main-copy
+  hasnt "copy of main:"
+  # main holds both folders (the rename promoted, an old file left): the copy reads my-dockers/ only.
+  mkdir -p "$C/my-dockers/cache"
+  printf 'name: my-dockers-cache\n' >"$C/my-dockers/cache/compose.yaml"
+  git -C "$C" add my-dockers/cache/compose.yaml
+  git -C "$C" commit -q -m "feat: the cache stack"
+  cr main-copy
+  rc_is 0
+  eq "my-dockers/ linked" "../../../../custom/my-dockers/cache/data" "$(readlink "$R/.work/custom-main/my-dockers/cache/data")"
+  [ ! -L "$R/.work/custom-main/my-docker/redis/data" ]; check "the old folder beside it gets no link" $?
 }
 
 only=""

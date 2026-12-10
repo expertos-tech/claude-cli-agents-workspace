@@ -1,12 +1,19 @@
 """Lists, starts and stops the person's general containers: the work behind scripts/my-docker.sh and /my-docker.
 
-A stack is a folder of the custom layer, custom/my-docker/<stack>/ (AIWP_CUSTOM_DIR names another custom layer, as in
-/run-tools), with its compose.yaml, run as the compose project my-docker-<stack>. It starts from the read-only copy of
-main of custom/, .work/custom-main/my-docker/<stack>/ beside the custom layer (bash scripts/aiwp-cmds.sh custom-main):
+A stack is a folder of the custom layer, custom/my-dockers/<stack>/ (AIWP_CUSTOM_DIR names another custom layer, as in
+/run-tools), with its compose.yaml, run as the compose project my-dockers-<stack>. It starts from the read-only copy of
+main of custom/, .work/custom-main/my-dockers/<stack>/ beside the custom layer (bash scripts/aiwp-cmds.sh custom-main):
 its compose file, build contexts and versioned files come from there, so a stack never runs what was not promoted.
 What is local to it stays in the checkout of custom/: its filled .env (--env-file) and its data folder,
-custom/my-docker/<stack>/data/, which the copy's link data reaches and up makes when missing; the copy is never
+custom/my-dockers/<stack>/data/, which the copy's link data reaches and up makes when missing; the copy is never
 written. A stack of the checkout not in the copy is listed and refused until it is promoted (/promote main custom).
+
+The legacy home, custom/my-docker/ (singular, before aiwp docker-fix moves it): the checkout is never read there. A copy
+of a main that has no my-dockers/ yet but has my-docker/ runs its stacks from .work/custom-main/my-docker/<stack>/,
+always as the project my-dockers-<stack>, accepting name: my-docker-<stack> there only. A stack whose data is still
+under the old name (a volume my-docker-<stack>_<volume> with no my-dockers-<stack>_<volume>, or a .env or data of
+custom/my-docker/<stack>/ missing from custom/my-dockers/<stack>/) is refused naming aiwp docker-fix, and list and
+status name the legacy folder while it exists.
 Title, description and URL come from the x-run-tools block of its main service, else the folder name. The logic it
 shares with /run-tools (compose reading, missing configuration, busy port, the Docker network guard, the rollback
 tags, a stop that removes nothing) is docker_stacks.py, next to this file. Before up, a stack whose bind mount, named
@@ -17,11 +24,12 @@ docker command on PATH, so the tests replace it with a fake.
 check <custom-folder> <stack>... judges the stack folders of a custom layer as they are, a clone of custom/ too (the
 gate of a clone of custom/, scripts/aiwp-gate.sh, runs it on the stacks a branch changes): each variable its
 compose.yaml reads with no default, and each one its x-run-tools block requires, listed in its .env.example (a stack
-that reads variables with no .env.example fails, naming them); docker compose -p my-docker-<stack> --env-file
+that reads variables with no .env.example fails, naming them); docker compose -p my-dockers-<stack> --env-file
 <stack>/.env.example -f <stack>/compose.yaml config (the .env.example only when present); then the refusals of up,
 judged against that folder: a host path written absolute or resolving outside it, a name: other than
-my-docker-<stack>. One line per stack, ok: <stack>, or failed: <stack>: <reason> per reason; exit 0 every stack holds,
-1 one fails, 2 a usage error. With no docker on PATH it prints skip: docker not found and exits 0, judging nothing.
+my-dockers-<stack>. The stacks are those of my-dockers/ of that folder. One line per stack, ok: <stack>, or
+failed: <stack>: <reason> per reason; exit 0 every stack holds, 1 one fails, 2 a usage error. With no docker on PATH
+it prints skip: docker not found and exits 0, judging nothing.
 """
 
 import importlib.util
@@ -37,8 +45,13 @@ _SPEC = importlib.util.spec_from_file_location(
 DS = importlib.util.module_from_spec(_SPEC)
 _SPEC.loader.exec_module(DS)
 
-STACKS = 'my-docker'
-PROJECT_PREFIX = 'my-docker-'
+STACKS = 'my-dockers'
+PROJECT_PREFIX = 'my-dockers-'
+# The legacy home of the stacks, before the plural: read only in a copy of a main that has no my-dockers/ yet, and
+# judged only so a stack never starts on new empty data while its own is still under the old name.
+LEGACY_STACKS = 'my-docker'
+LEGACY_PREFIX = 'my-docker-'
+DOCKER_FIX = 'aiwp docker-fix'
 COMPOSE_FILE = 'compose.yaml'
 ENV_FILE = '.env'
 DATA = 'data'
@@ -56,8 +69,13 @@ NO_COPY = 'no read-only copy of main of custom/: bash scripts/aiwp-cmds.sh custo
 
 
 def stacks_dir(root):
-    """Returns the folder of the stacks in the checkout: my-docker/ of the custom layer."""
+    """Returns the folder of the stacks in the checkout: my-dockers/ of the custom layer."""
     return os.path.join(DS.custom_dir(root), STACKS)
+
+
+def legacy_dir(root):
+    """Returns the legacy home of the stacks in the checkout, my-docker/ of the custom layer, never read as stacks."""
+    return os.path.join(DS.custom_dir(root), LEGACY_STACKS)
 
 
 def copy_dir(root):
@@ -66,8 +84,22 @@ def copy_dir(root):
 
 
 def copy_stacks_dir(root):
-    """Returns the folder of the stacks in the copy of main: .work/custom-main/my-docker/."""
-    return os.path.join(copy_dir(root), STACKS)
+    """Returns the folder of the stacks in the copy of main: .work/custom-main/my-dockers/, or my-docker/ of a copy of
+    a main that holds no my-dockers/ but holds the legacy folder (until /promote main custom carries the rename)."""
+    current = os.path.join(copy_dir(root), STACKS)
+    legacy = os.path.join(copy_dir(root), LEGACY_STACKS)
+    return legacy if not os.path.isdir(current) and os.path.isdir(legacy) else current
+
+
+def legacy_copy(root):
+    """Tells whether the stacks run from the legacy folder of the copy of main (copy_stacks_dir)."""
+    return os.path.basename(copy_stacks_dir(root)) == LEGACY_STACKS
+
+
+def accepted_names(root, stack_id):
+    """Returns the compose names: a stack of the copy may have: its project, and in a legacy copy its old one too."""
+    names = [f'{PROJECT_PREFIX}{stack_id}']
+    return [*names, f'{LEGACY_PREFIX}{stack_id}'] if legacy_copy(root) else names
 
 
 def run_dir(root, stack_id):
@@ -100,7 +132,7 @@ def with_compose(folder):
 
 
 def stack_ids(root):
-    """Returns the stacks of the copy of main and of the checkout of custom/my-docker/, sorted."""
+    """Returns the stacks of the copy of main and of the checkout of custom/my-dockers/, sorted."""
     return sorted(set(with_compose(copy_stacks_dir(root))) | set(with_compose(stacks_dir(root))))
 
 
@@ -207,9 +239,10 @@ def top_level_refusals(root, folder, config, raw, data=None):
     return refusals
 
 
-def name_refusal(path, project):
-    """Returns why the top name: line of a stack's compose file breaks its rule (a name other than its project,
-    my-docker-<stack>), or None: the name matches, or there is none (the -p of every command gives the project)."""
+def name_refusal(path, names):
+    """Returns why the top name: line of a stack's compose file breaks its rule (a name not in names, the first its
+    project, my-dockers-<stack>), or None: the name is one of them, or there is none (the -p of every command gives the
+    project)."""
     try:
         with open(path, encoding='utf-8') as handle:
             lines = handle.read().splitlines()
@@ -218,21 +251,22 @@ def name_refusal(path, project):
     for line in lines:
         found = DS.NAME_LINE.match(line)
         if found:
-            if found.group(1) == project:
+            if found.group(1) in names:
                 return None
             return (
-                f'name: {found.group(1)} in {COMPOSE_FILE}, expected name: {project}, so the stack is the same '
+                f'name: {found.group(1)} in {COMPOSE_FILE}, expected name: {names[0]}, so the stack is the same '
                 'compose project however it starts'
             )
     return None
 
 
-def rule_refusals(root, folder, base, config, data=None):
+def rule_refusals(root, folder, base, config, data=None, names=None):
     """Returns why a stack's compose file, read by base (docker compose ... config) into config, breaks its rule: a
-    name: other than its project, then each host path refused by bind_refusals and top_level_refusals, judged against
-    folder, the folder of its compose file, and data (None: no data folder elsewhere)."""
+    name: other than its project (or one of names, None: its project only), then each host path refused by
+    bind_refusals and top_level_refusals, judged against folder, the folder of its compose file, and data (None: no
+    data folder elsewhere)."""
     project = base[base.index('-p') + 1]
-    wrong_name = name_refusal(os.path.join(folder, COMPOSE_FILE), project)
+    wrong_name = name_refusal(os.path.join(folder, COMPOSE_FILE), names or [project])
     refusals = [wrong_name] if wrong_name else []
     code, out, _ = DS.run([*base, '--format', 'json', '--no-path-resolution', '--no-interpolate'], root)
     raw = json.loads(out) if code == 0 else None
@@ -272,7 +306,8 @@ def read_stack(root, stack_id):
     DS.describe(stack, config, blocks)
     for name, service in (config.get('services') or {}).items():
         stack['services'].append(DS.service_model(name, service, project))
-    stack['missing'] += rule_refusals(root, folder, base, config, data_dir(root, stack_id))
+    names = accepted_names(root, stack_id)
+    stack['missing'] += rule_refusals(root, folder, base, config, data_dir(root, stack_id), names)
     stack['missing'] += DS.missing_files(root, stack['services'], f'README of {shown(root, stacks_dir(root))}')
     env = os.path.join(local, ENV_FILE)
     values = {**DS.read_env_file(env), **os.environ}
@@ -307,11 +342,62 @@ def unread(stack_id, reason):
     }
 
 
+def legacy_files(root, stack_id):
+    """Returns the entries (.env, data) of a stack's legacy folder, custom/my-docker/<stack>/, that its folder of
+    custom/my-dockers/ lacks: what aiwp docker-fix still has to carry."""
+    old, new = os.path.join(legacy_dir(root), stack_id), checkout_dir(root, stack_id)
+    return [
+        name
+        for name in (ENV_FILE, DATA)
+        if os.path.lexists(os.path.join(old, name)) and not os.path.lexists(os.path.join(new, name))
+    ]
+
+
+def volume_names(root):
+    """Returns the names of the Docker volumes, or None when docker volume ls fails."""
+    code, out, _ = DS.run(['docker', 'volume', 'ls', '--format', '{{.Name}}'], root)
+    return set(out.split()) if code == 0 else None
+
+
+def legacy_refusals(root, stack_id, volumes):
+    """Returns why a stack must not start under its new project while its data is under the old name, each naming
+    aiwp docker-fix: a volume my-docker-<stack>_<volume> with no my-dockers-<stack>_<volume> (volumes, None: they
+    could not be listed, refused too), or a .env or data of custom/my-docker/<stack>/ missing from
+    custom/my-dockers/<stack>/."""
+    old, new = f'{LEGACY_PREFIX}{stack_id}_', f'{PROJECT_PREFIX}{stack_id}_'
+    reasons = []
+    if volumes is None:
+        reasons.append(f'docker volume ls failed: the volumes of the old project {old[:-1]} could not be checked')
+    else:
+        left = sorted(name for name in volumes if name.startswith(old) and new + name[len(old) :] not in volumes)
+        if left:
+            reasons.append(f'its data is still in {", ".join(left)} of the old project {old[:-1]}: run {DOCKER_FIX}')
+    files = legacy_files(root, stack_id)
+    if files:
+        old_folder = shown(root, os.path.join(legacy_dir(root), stack_id))
+        new_folder = shown(root, checkout_dir(root, stack_id))
+        reasons.append(f'{" and ".join(files)} of {old_folder} not in {new_folder}: run {DOCKER_FIX}')
+    return reasons
+
+
+def legacy_note(root):
+    """Returns the attention: line naming the legacy folder of the checkout while it exists, else ''."""
+    folder = legacy_dir(root)
+    if not os.path.lexists(folder):
+        return ''
+    return (
+        f'attention: {shown(root, folder)}/ is the old home of the stacks and is not read: {DOCKER_FIX} moves them to '
+        f'{shown(root, stacks_dir(root))}/'
+    )
+
+
 def model(root):
     """Returns the stacks with their state and what keeps each from starting: those of the copy of main, read there,
-    and those only in the checkout, refused until promoted (no copy at all: refused until it is made)."""
+    and those only in the checkout, refused until promoted (no copy at all: refused until it is made); a stack read
+    is also refused while its data is under the old name (legacy_refusals)."""
     docker_ok = DS.has_command('docker')
     running = DS.containers(root) if docker_ok else []
+    volumes = volume_names(root) if docker_ok else set()
     on_main = set(with_compose(copy_stacks_dir(root)))
     no_copy = not os.path.isdir(copy_dir(root))
     stacks = []
@@ -325,6 +411,7 @@ def model(root):
             stacks.append(unread(stack_id, 'docker not found'))
             continue
         stack = read_stack(root, stack_id)
+        stack['missing'] += legacy_refusals(root, stack_id, volumes)
         add_runtime(stack, running)
         stacks.append(stack)
     return stacks
@@ -353,37 +440,43 @@ def print_table(stacks):
 
 
 def cmd_list(root, as_json):
-    """Prints the stacks, as JSON (with the folder they live in and the copy of main they run from) or as a table."""
+    """Prints the stacks, as JSON (with the folder they live in, the copy of main they run from and the attention:
+    line of the legacy folder, '' when there is none) or as a table followed by that line."""
     stacks = model(root)
+    note = legacy_note(root)
     if as_json:
         listed = {
             'folder': shown(root, stacks_dir(root)),
             'copy': shown(root, copy_stacks_dir(root)),
+            'attention': note,
             'stacks': [public(s) for s in stacks],
         }
         print(json.dumps(listed, indent=2))
     else:
         print_table(stacks)
+        if note:
+            print(note)
     return 0
 
 
 def pick(stacks, ids):
-    """Returns the stacks named, in order, or None after naming on stderr the ones neither custom/my-docker/ nor its
+    """Returns the stacks named, in order, or None after naming on stderr the ones neither custom/my-dockers/ nor its
     copy of main holds."""
     by_id = {stack['id']: stack for stack in stacks}
     unknown = [stack_id for stack_id in ids if stack_id not in by_id]
     if unknown:
         known = ', '.join(by_id) or 'none'
-        print(f'error: not a stack of custom/my-docker/: {", ".join(unknown)} (stacks: {known})', file=sys.stderr)
+        print(f'error: not a stack of custom/{STACKS}/: {", ".join(unknown)} (stacks: {known})', file=sys.stderr)
         return None
     return [by_id[stack_id] for stack_id in dict.fromkeys(ids)]
 
 
 def make_data(root, stack_id):
-    """Makes the data folder of a stack in the checkout, custom/my-docker/<stack>/data/, when its link data in the
+    """Makes the data folder of a stack in the checkout, custom/my-dockers/<stack>/data/, when its link data in the
     copy of main points there and it is missing, so a bind mount ./data lands in the checkout; never writes in the
-    copy. A folder that cannot be made is refused."""
-    if not STACK_ID.match(stack_id):
+    copy, and never while the legacy folder holds its data (legacy_files: aiwp docker-fix carries it). A folder that
+    cannot be made is refused."""
+    if not STACK_ID.match(stack_id) or DATA in legacy_files(root, stack_id):
         return
     link, data = os.path.join(run_dir(root, stack_id), DATA), data_dir(root, stack_id)
     if not os.path.islink(link) or os.path.realpath(link) != os.path.realpath(data) or os.path.lexists(data):
@@ -525,7 +618,7 @@ def cmd_check(root, rest):
     """Checks the stacks named of a custom layer's folder, rest = [<custom-folder>, <stack>...]: prints ok: <stack>,
     or failed: <stack>: <reason> per reason; with no docker on PATH, skip: docker not found, judging nothing."""
     if len(rest) < 2 or not os.path.isdir(rest[0]):
-        print('error: usage: check <custom-folder> <stack>... (a folder holding my-docker/<stack>/)', file=sys.stderr)
+        print(f'error: usage: check <custom-folder> <stack>... (a folder holding {STACKS}/<stack>/)', file=sys.stderr)
         return 2
     if not DS.has_command('docker'):
         print('skip: docker not found')

@@ -255,8 +255,8 @@ Commands:
         was not promoted (the checkout of custom/ stays on developer): .work/custom-main/, made again when missing or
         at another commit than main of custom/, always with --refresh; /promote main custom and aiwp update make it
         again. Prints "path: .work/custom-main" and "main: <sha>". A stack runs its compose files from
-        .work/custom-main/my-docker/<stack>/, with its filled .env and its data folder from the checkout,
-        custom/my-docker/<stack>/.env and custom/my-docker/<stack>/data/: bash scripts/custom-repos.sh main-copy
+        .work/custom-main/my-dockers/<stack>/, with its filled .env and its data folder from the checkout,
+        custom/my-dockers/<stack>/.env and custom/my-dockers/<stack>/data/: bash scripts/custom-repos.sh main-copy
         --help.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone

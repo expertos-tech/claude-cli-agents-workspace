@@ -91,8 +91,9 @@ what update and the migrations compare: an installation from developer updates a
                 skeleton is created. A skeleton is committed on main, with developer on the same commit and the
                 checkout on developer (the git flow without qa, rules/rules.md "Custom layer"); a cloned repository
                 gets the adoption of update below with no push (bash scripts/custom-repos.sh adopt --no-push).
-                Then custom/my-docker/README.md, the home of general containers, when missing, and the line
-                my-docker/*/data/ in custom/.gitignore when missing (a new skeleton has it); not committed.
+                Then custom/my-dockers/README.md, the home of general containers, when missing, and the line
+                my-dockers/*/data/ in custom/.gitignore when missing (a new skeleton has it); not committed. A
+                custom/ holding the old custom/my-docker/ gets neither: an attention: line names aiwp docker-fix.
                 Language: a terminal then asks, once, the preferred language of communication with Claude, its
                 English name (portuguese, spanish: English letters, spaces, hyphens and parentheses, at most 40;
                 anything else is asked again), and writes it as "language", the native Claude Code setting, in
@@ -123,8 +124,10 @@ what update and the migrations compare: an installation from developer updates a
                 custom/rules-config.json an exclude of a renamed core agent (implementer, test-engineer) takes its
                 new name (developer, qa), once; an own agent with a new core name is a warning, never touched;
                 nothing is committed in custom/. A failure there is a warning; aiwp rollback does not reverse it.
-                At every update custom/ gets custom/my-docker/README.md when missing, never overwriting one, and the
-                line my-docker/*/data/ in custom/.gitignore when missing; nothing committed, a failure a warning.
+                At every update custom/ gets custom/my-dockers/README.md when missing, never overwriting one, and
+                the line my-dockers/*/data/ in custom/.gitignore when missing; nothing committed, a failure a
+                warning. A custom/ holding the old custom/my-docker/ gets neither: an attention: line names aiwp
+                docker-fix, which moves the stacks.
                 Then what exists nowhere else moves from tmp/ to .work/ (scripts/work-folder.py move, the new
                 core's), each folder named for what it holds: the merge locks and logs (tmp/work/merges/ to
                 .work/merges/), the work clones (the rest of tmp/work/ to .work/clones/), tmp/worktrees/,
@@ -1588,8 +1591,8 @@ It is a git repository of its own. Put here:
   `to-do/` pending, `doing/` while in progress, `dev/` once integrated on `developer` (`/merge`), `qa/` once in
   homologation (`/promote qa`), `main/` once in production (`/promote main`).
 - `config/prompt-log/sources.json`: other folders whose sessions the prompt log reads (the log itself is in `logs/`).
-- `my-docker/<stack>/`: your general containers, services shared by several projects and third-party images, one
-  compose project per stack; its rules are in `my-docker/README.md` (`/my-docker` starts and stops them).
+- `my-dockers/<stack>/`: your general containers, services shared by several projects and third-party images, one
+  compose project per stack; its rules are in `my-dockers/README.md` (`/my-docker` starts and stops them).
 - `env/<tool>.env`: the filled `.env` files of the tools. Git ignores `env/`: they are never committed.
 - `.gitattributes`: the `index.json` of `requests/`, `plans/` and `archive/` merge by the merge driver of the index
   (`python3 -I -B scripts/index.py --help`), never as plain text.
@@ -1604,8 +1607,8 @@ EOF
 env/
 *.env
 .env
-# The data of the bind mounts of a stack of my-docker/: never committed.
-$MY_DOCKER_IGNORE
+# The data of the bind mounts of a stack of my-dockers/: never committed.
+$MY_DOCKERS_IGNORE
 EOF
   # The index of each collection merges by the driver of the index (python3 -I -B scripts/index.py --help, "The merge
   # driver"), which scripts/setup-claude.sh configures in custom/: only the lines missing are added, the others kept.
@@ -1627,43 +1630,51 @@ EOF
   fi
 }
 
-# The line of custom/.gitignore that keeps the data of a stack's bind mounts out of the custom layer.
-MY_DOCKER_IGNORE='my-docker/*/data/'
+# The home of the person's general containers in custom/, the line of custom/.gitignore that keeps the data of a
+# stack's bind mounts out of the custom layer, and the legacy home before the plural, which aiwp docker-fix moves.
+MY_DOCKERS_DIR='my-dockers'
+MY_DOCKERS_IGNORE="$MY_DOCKERS_DIR/*/data/"
+MY_DOCKERS_LEGACY='my-docker'
 
-# Gives custom/ of workspace $1 its my-docker/ folder, the home of the person's general containers (rules/rules.md
+# Gives custom/ of workspace $1 its my-dockers/ folder, the home of the person's general containers (rules/rules.md
 # "Workspace layout"): the folder and its README.md when missing, never overwriting one that exists, and the line
-# $MY_DOCKER_IGNORE in custom/.gitignore only when missing. Nothing is committed: the person commits it. No custom/
-# folder: nothing. A failure is a warning, never a failed new or update.
-ensure_my_docker() {
-  local custom="$1/custom" dir="$1/custom/my-docker" ignore
+# $MY_DOCKERS_IGNORE in custom/.gitignore only when missing. Nothing is committed: the person commits it. No custom/
+# folder: nothing. A custom/ holding the legacy folder: nothing written, one attention: line naming aiwp docker-fix
+# (no second folder). A failure is a warning, never a failed new or update.
+ensure_my_dockers() {
+  local custom="$1/custom" dir="$1/custom/$MY_DOCKERS_DIR" ignore
   [ -d "$custom" ] || return 0
+  if [ -e "$custom/$MY_DOCKERS_LEGACY" ] || [ -L "$custom/$MY_DOCKERS_LEGACY" ]; then
+    echo "attention: custom/$MY_DOCKERS_LEGACY/ is the old home of your general containers: run aiwp docker-fix to move them to custom/$MY_DOCKERS_DIR/ (nothing written until then)"
+    return 0
+  fi
   ignore="$custom/.gitignore"
-  if ! { [ -f "$ignore" ] && grep -qxF -- "$MY_DOCKER_IGNORE" "$ignore"; }; then
+  if ! { [ -f "$ignore" ] && grep -qxF -- "$MY_DOCKERS_IGNORE" "$ignore"; }; then
     # A last line with no newline would run into the line added.
     if [ -s "$ignore" ] && [ -n "$(tail -c 1 "$ignore")" ]; then echo >>"$ignore" || true; fi
-    if printf '# The data of the bind mounts of a stack of my-docker/: never committed.\n%s\n' "$MY_DOCKER_IGNORE" \
-      >>"$ignore"; then
-      echo "custom/.gitignore: $MY_DOCKER_IGNORE added (not committed: commit it in custom/)"
+    if printf '# The data of the bind mounts of a stack of %s/: never committed.\n%s\n' "$MY_DOCKERS_DIR" \
+      "$MY_DOCKERS_IGNORE" >>"$ignore"; then
+      echo "custom/.gitignore: $MY_DOCKERS_IGNORE added (not committed: commit it in custom/)"
     else
-      echo "warning: could not add $MY_DOCKER_IGNORE to custom/.gitignore; add it by hand" >&2
+      echo "warning: could not add $MY_DOCKERS_IGNORE to custom/.gitignore; add it by hand" >&2
     fi
   fi
   [ ! -e "$dir/README.md" ] && [ ! -L "$dir/README.md" ] || return 0
   if [ -e "$dir" ] && [ ! -d "$dir" ]; then
-    echo "warning: custom/my-docker exists and is not a folder: left as it is" >&2
+    echo "warning: custom/$MY_DOCKERS_DIR exists and is not a folder: left as it is" >&2
     return 0
   fi
-  if mkdir -p "$dir" 2>/dev/null && my_docker_readme >"$dir/README.md"; then
-    echo "custom/my-docker/README.md: the home of your general containers (not committed: commit it in custom/)"
+  if mkdir -p "$dir" 2>/dev/null && my_dockers_readme >"$dir/README.md"; then
+    echo "custom/$MY_DOCKERS_DIR/README.md: the home of your general containers (not committed: commit it in custom/)"
   else
-    echo "warning: could not write custom/my-docker/README.md" >&2
+    echo "warning: could not write custom/$MY_DOCKERS_DIR/README.md" >&2
   fi
 }
 
-# Prints the README.md of custom/my-docker/: the rules of a stack (rules/rules.md "Workspace layout" and "Host ports").
-my_docker_readme() {
+# Prints the README.md of custom/my-dockers/: the rules of a stack (rules/rules.md "Workspace layout" and "Host ports").
+my_dockers_readme() {
   cat <<'EOF'
-# My Docker
+# My Dockers
 
 The home of your general containers: services shared by several projects and third-party images (Postgres, Redis,
 Kafka, Keycloak...) that belong to no project of `projects/`, no tool of `tools/` or `custom/tools/` and no POC.
@@ -1671,18 +1682,18 @@ Never leave one loose in another folder, or inside a project that does not own i
 
 ## A stack
 
-Each stack is a folder of its own, `custom/my-docker/<stack>/` (kebab-case, by purpose):
+Each stack is a folder of its own, `custom/my-dockers/<stack>/` (kebab-case, by purpose):
 
 ```text
-custom/my-docker/<stack>/
-  compose.yaml     name: my-docker-<stack>; x-run-tools (title, url) on its main service
+custom/my-dockers/<stack>/
+  compose.yaml     name: my-dockers-<stack>; x-run-tools (title, url) on its main service
   .env.example     the variables, with no real value
   .env             the values: written by /local-env, never committed (custom/.gitignore)
   config/          files mounted read only, when the stack needs them
   data/            data of a bind mount, only in a stack brought by /import-workspace; never committed
 ```
 
-- One compose project per stack: `name: my-docker-<stack>` at the top of its `compose.yaml`, so each one starts and
+- One compose project per stack: `name: my-dockers-<stack>` at the top of its `compose.yaml`, so each one starts and
   stops on its own and the container console shows one group per stack.
 - Data in named volumes. A bind mount only of a path inside the stack's folder, written relative (`./config/...`),
   never an absolute path or a path outside the folder: when Docker restarts, the source of a bind mount that is
@@ -1701,7 +1712,7 @@ A new stack is written by Claude in a session, by these rules; there is no comma
 `/my-docker` lists the stacks with checkboxes and starts the ones ticked; `/my-docker --down` stops them, keeping
 their volumes and images.
 
-A stack starts from the read-only copy of `main` of `custom/`, `.work/custom-main/my-docker/<stack>/`, never from
+A stack starts from the read-only copy of `main` of `custom/`, `.work/custom-main/my-dockers/<stack>/`, never from
 this folder: a new or changed stack runs only after it is committed in `custom/` and promoted
 (`/promote main custom`). Its `.env` and its `data/` stay here, in the checkout: compose reads the `.env` with
 `--env-file`, and the copy's link `data` points to this `data/`, so `./data` lands here.
@@ -1874,7 +1885,7 @@ cmd_new() {
   write_manifest "$version" "$tag" "$commit" "$WORK/new.tsv" "$exact" "$ref"
   setup_custom "$WS" "$url"
   adopt_custom --no-push
-  ensure_my_docker "$WS"
+  ensure_my_dockers "$WS"
   ask_language "$WS"
   apply_modes "$WORK/new.tsv"
   verify_core "$WORK/new.tsv" || die "the new workspace does not match its manifest"
@@ -2173,7 +2184,7 @@ sync_in_subshell() {
   clear_python_cache
   move_work_folder
   adopt_custom
-  ensure_my_docker "$WS"
+  ensure_my_dockers "$WS"
   run_setup --quiet || true
   register "$WS" "$(ws_version "$WS")" || echo "warning: could not record the new version in the registry" >&2
   remove_single_claude_link || true
