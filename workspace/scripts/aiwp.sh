@@ -394,6 +394,8 @@ def one_line(value):
 # The release and candidate tags of the product, and the line git describe --long prints for one of them.
 RELEASE_TAG = re.compile(r'^v(\d+)\.(\d+)\.(\d+)(?:-rc\.(\d+))?$')
 DESCRIBED = re.compile(r'^(v\d+\.\d+\.\d+(?:-rc\.\d+)?)-(\d+)-g[0-9a-f]+$')
+# A numbered section of workspace/CHANGELOG.md: ## [X.Y.Z] or ## [X.Y.Z-rc.N], followed by its date.
+CHANGELOG_SECTION = re.compile(r'^## \[(\d+\.\d+\.\d+(?:-rc\.\d+)?)\] - ', re.M)
 
 
 def release_key(tag):
@@ -402,17 +404,24 @@ def release_key(tag):
     return (int(major), int(minor), int(patch), 1 if rc is None else 0, int(rc or 0))
 
 
-def version_name(tags_at, described, base, count, sha):
+def version_name(tags_at, described, base, count, sha, changelog='', since='0'):
     """Returns the exact version of a commit (product-urgent-fixes BR-8), from what git says of it: on a release or
     candidate tag vX.Y.Z[-rc.N] (tags_at, the tags at the commit), the newest of them without the v; else the newest
     tag reachable (described, the line of git describe --tags --long) and the commits after it, X.Y.Z[-rc.N]+N.<sha7>;
     no such tag: base (workspace/VERSION, 0.0.0 when missing) and count, the commits of its whole history,
-    base+count.<sha7>. The 7 characters of the full sha are fixed, so the same commit always reads the same."""
+    base+count.<sha7>. A commit with no tag whose workspace/CHANGELOG.md (changelog, its text at the commit) has a
+    numbered section of a newer X.Y.Z than that tag reads that version and since, the commits after the last change of the
+    changelog: X.Y.Z+since.<sha7>, so an installation from developer names the version it holds. The 7 characters of
+    the full sha are fixed, so the same commit always reads the same."""
     short = sha[:7]
     releases = [tag for tag in tags_at if RELEASE_TAG.match(tag)]
     if releases:
         return max(releases, key=release_key)[1:]
     match = DESCRIBED.match(described or '')
+    sections = ['v' + found for found in CHANGELOG_SECTION.findall(changelog or '')]
+    newest = max(sections, key=release_key) if sections else ''
+    if newest and (not match or release_key(newest)[:3] > release_key(match.group(1))[:3]):
+        return f'{newest[1:]}+{since}.{short}'
     if match:
         return f'{match.group(1)[1:]}+{match.group(2)}.{short}'
     return f'{base or "0.0.0"}+{count}.{short}'
@@ -434,7 +443,10 @@ def exact_version(data, commit='HEAD'):
     described = git('describe', '--tags', '--long', '--match', 'v[0-9]*', sha) or ''
     base = ''.join((git('cat-file', 'blob', f'{sha}:workspace/VERSION') or '').split())
     count = git('rev-list', '--count', sha) or '0'
-    print(version_name(tags_at, described, base, count, sha))
+    changelog = git('cat-file', 'blob', f'{sha}:workspace/CHANGELOG.md') or ''
+    last = git('log', '-1', '--format=%H', sha, '--', 'workspace/CHANGELOG.md') or sha
+    since = git('rev-list', '--count', f'{last}..{sha}') or '0'
+    print(version_name(tags_at, described, base, count, sha, changelog, since))
 
 
 def manifest_write(out, version, tag, commit, tsv, exact='', ref=''):

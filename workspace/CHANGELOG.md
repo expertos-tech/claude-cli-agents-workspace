@@ -4,60 +4,78 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Changelog in functional summaries (patch)
+### Version of an installation from `developer` (patch)
 
-#### Changed
+#### Fixed
+
+- An installation from `developer` shows the newest version of the changelog, not the last tag (`0.29.1+N.<commit>`).
+
+## [0.29.1] - 2026-12-10
+
+**Changelog in functional summaries**
+
+### Changed
 
 - `/merge` writes each changelog entry as one short functional summary of what changed for the reader, never a list of
   files or a log of the commits.
 - The pending changes of this changelog are in versions in the order they happened, each entry a functional summary.
 
-### The product first, the maintenance by reference (minor)
+## [0.29.0] - 2026-12-10
 
-#### Added
+**The product first, the maintenance by reference**
+
+### Added
 
 - Plans and requests of the index take an optional `target` field (`both`, `product` or `maintenance`), shown by `index
   show`.
 
-#### Changed
+### Changed
 
 - `guard-bash.sh` can be reused by another script with its own check; run as the hook, it decides as before.
 
-#### Fixed
+### Fixed
 
 - The git facade is added to the session's `PATH` at the next start even when it was missing the first time.
 
-### Session numbering: fix (patch)
+## [0.28.1] - 2026-12-10
 
-#### Fixed
+**Session numbering: fix**
+
+### Fixed
 
 - A new session is numbered from the sessions open only (`ai-workspace-NN`), no longer counting old names; a name you
   give with `/rename` is kept.
 
-### Changelogs in groups (minor)
+## [0.28.0] - 2026-12-10
 
-#### Added
+**Changelogs in groups**
+
+### Added
 
 - `Unreleased` is written in groups (`### <title> (minor|patch)`) and `/promote qa` and `/promote main` release each
   group as a version of its own, sized by the group; `scripts/flow-version.py check --groups` validates the form.
 
-### Session names of plans and the panel by subject (patch)
+## [0.27.4] - 2026-12-10
 
-#### Added
+**Session names of plans and the panel by subject**
+
+### Added
 
 - A session that writes a plan or a request is named after it (`plan-<words>`, `new-rq-<words>`) and renamed at its
   `/merge`.
 - `/new-request --status` prints the pending panel by subject group (requests, blocked items, dead sessions, the next
   request to run); plans and requests take the index fields `subject` and `criticalityInferred`.
 
-#### After updating
+### After updating
 
 - To group the pending panel by subject, write `custom/groups.json` and give each active plan and request its `subject`
   (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
 
-### Installation version and relay networks (patch)
+## [0.27.3] - 2026-12-09
 
-#### Added
+**Installation version and relay networks**
+
+### Added
 
 - `aiwp list`, `update` and `version`, the installer and the session start show the exact version of the installation;
   `bash scripts/aiwp.sh version --exact` prints it alone.
@@ -65,9 +83,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   machine only); set it in `custom/env/telemetry-relay.env` and run `make install` again, listing only networks you
   trust.
 
-### Rule adjustments: test levels, circuit breaker, messages and warnings (patch)
+## [0.27.2] - 2026-12-09
 
-#### Changed
+**Rule adjustments: test levels, circuit breaker, messages and warnings**
+
+### Changed
 
 - Tests run by levels: the difference per step, the matrix once at the end, the integration on the published candidate
   of `/promote qa`; the smallest slice first, stopping at the first failure and at 15 minutes.
@@ -79,17 +99,21 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   small defects are fixed and named in `Done`, and no warning is the normal result.
 - A review BLOCKER is defined by `rules/review.md` alone; the hard rules govern only the refusal of what you asked.
 
-### Fixes: requests index and `Stop` hook (patch)
+## [0.27.1] - 2026-12-09
 
-#### Fixed
+**Fixes: requests index and `Stop` hook**
+
+### Fixed
 
 - A merge of `custom/` is no longer blocked by the step records of a request running in another session.
 - `/promote qa` and `/promote main` move the requests they cover again.
 - The `Stop` hook asks about unpushed commits only the session that owns the clone.
 
-### Usage log, footer and reports (minor)
+## [0.27.0] - 2026-12-09
 
-#### Added
+**Usage log, footer and reports**
+
+### Added
 
 - A usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): metadata of each session event in
   `logs/usage/`, kept 30 days; `on --otel` also sends OpenTelemetry to a receiver on this machine.
@@ -102,16 +126,20 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The skills that move requests and plans check the index, the file and the remote after each move and show a line per
   item.
 
-### Session index and pointers (minor)
+## [0.26.0] - 2026-12-09
 
-#### Added
+**Session index and pointers**
+
+### Added
 
 - A session start hook gives each session, and again after a compaction, the index of which rule to read before which
   task.
 
-### Flow of `custom/` without `qa` (minor)
+## [0.25.0] - 2026-12-09
 
-#### Added
+**Flow of `custom/` without `qa`**
+
+### Added
 
 - `custom/`, its POCs and its tools follow the git flow without `qa`: `/merge` into `developer`, then `/promote main
   <target>` straight to `main` with a final tag.
@@ -119,71 +147,85 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/my-docker` starts each stack from a read-only copy of the promoted `main` (`.work/custom-main/`), so a stack runs
   only once it is committed and promoted.
 
-#### After updating
+### After updating
 
 - `aiwp update` puts `custom/` and each POC and tool on `developer` and makes `.work/custom-main/`; commit and `/promote
   main custom` your `custom/my-docker/` stacks before `/my-docker` starts them.
 
-### telemetry-relay (minor)
+## [0.24.0] - 2026-12-09
 
-#### Added
+**telemetry-relay**
+
+### Added
 
 - New `tools/telemetry-relay`, a local OTLP relay for Linux (a `systemd --user` service) that sends telemetry to the
   destinations of `custom/config/telemetry-relay/destinations.json`, each with its own queue and dead letter, and a
   screen at `127.0.0.1:24319`; list your destinations and run `make install` there.
 
-### Installer: a folder that is not empty (patch)
+## [0.23.1] - 2026-12-09
 
-#### Changed
+**Installer: a folder that is not empty**
+
+### Changed
 
 - The installer and `aiwp new` refuse a folder that is not empty with a highlighted block that lists what was found and
   what to do.
 
-### My Docker stacks (minor)
+## [0.23.0] - 2026-12-09
 
-#### Added
+**My Docker stacks**
+
+### Added
 
 - `custom/my-docker/<stack>/` is the home of your general containers (Postgres, Redis, Kafka...), each stack its own
   compose project; the rules are in `custom/my-docker/README.md`.
 - `/my-docker [--down [stack...]]` starts the stacks you tick or stops them; a stack that breaks the rules is refused
   with the reason while the others start.
 
-#### After updating
+### After updating
 
 - `aiwp update` adds `custom/my-docker/README.md` and a line of `custom/.gitignore`, uncommitted: review and commit them
   in `custom/`.
 
-### A change tested in its request (patch)
+## [0.22.2] - 2026-12-07
 
-#### Changed
+**A change tested in its request**
+
+### Changed
 
 - A change is tested in the request that makes it: each step runs the tests of what it changes and no other suite, and
   running `/merge`, `/promote` or `/bugfix` never runs a suite of something it does not change.
 - A request that validates git or the flow uses one temporary repository opened once, never a new repository per test.
 
-### Bytecode cache of the hooks (patch)
+## [0.22.1] - 2026-12-07
 
-#### Added
+**Bytecode cache of the hooks**
+
+### Added
 
 - The hooks keep their Python bytecode in `.work/cache/python/` and start faster; a missing, stale or corrupt cache
   changes no decision.
 
-#### Changed
+### Changed
 
 - The guards refuse a session's write to `.work/cache/`, and `aiwp update`, `rollback` and `repair` empty it.
 
-### Execution record (minor)
+## [0.22.0] - 2026-12-07
 
-#### Added
+**Execution record**
+
+### Added
 
 - `scripts/run-record.py` keeps the execution record of a work branch (each command run, its result, time and commit),
   so a result is read instead of run again.
 - `scripts/performance/request-time.py` shows where the time of a request goes, from the transcripts, as aggregates
   only.
 
-### Requests index (minor)
+## [0.21.0] - 2026-12-07
 
-#### Added
+**Requests index**
+
+### Added
 
 - `bash scripts/aiwp-cmds.sh index status [--doing | --open | --done | --archive <days>] [--json]` builds the views of
   `/new-request --status` in one command.
@@ -195,38 +237,44 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - New `/request --status`, `/request --drop <name> --reason <text>` and `/archive`; `/new-request` writes each step with
   its model and effort, and `/request` resumes at the first step not done.
 
-#### Changed
+### Changed
 
 - The request lifecycle moves through the index: `/request` to `doing/`, `/merge` to `dev/`, `/promote qa` to `qa/`,
   `/promote main` to `main/`; `close --discard` puts it back in `to-do/`.
 - A new `custom/` starts on `main` whatever git's default branch.
 
-### The `.work/` folder (minor)
+## [0.20.0] - 2026-12-07
 
-#### Changed
+**The `.work/` folder**
+
+### Changed
 
 - What exists nowhere else, or what something running uses (work clones, merges, `.work/request.md`, playgrounds...),
   lives in a new git-ignored `.work/`, and `tmp/` holds only what can be deleted at any time.
 
-#### After updating
+### After updating
 
 - `aiwp update` moves the old `tmp/` folders into `.work/` once, deleting nothing; redeploy a stack or restart a
   playground that gets an `attention:` line, and reopen a session that was inside a moved clone from `.work/clones/`.
 
-### Plans and requests in a clone of `custom/` (minor)
+## [0.19.0] - 2026-12-06
 
-#### Changed
+**Plans and requests in a clone of `custom/`**
+
+### Changed
 
 - `/draft-prompt` and `/new-request` write and commit in a work clone of `custom/`, never in its checkout, and the plan
   or request reaches `custom/` only through `/merge`.
 
-#### After updating
+### After updating
 
 - A plan or request waiting on its work branch is brought into `custom/` with `/merge`, then `/request <file>.md`.
 
-### Git flow (minor)
+## [0.18.0] - 2026-12-06
 
-#### Added
+**Git flow**
+
+### Added
 
 - New git flow `developer` → `qa` → `main` in every repo of `projects/`: each branch type has its base and destination
   by its name (`fix-qa/`, `fix-main/`...), and `open` picks the base from the name.
@@ -249,7 +297,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - Each POC of `custom/pocs/` and tool of `custom/tools/` is a git repository of its own on `main`
   (`scripts/custom-repos.sh`).
 
-#### Changed
+### Changed
 
 - `/merge` takes no parameter: it takes the work into the one destination its branch gives, and never promotes or
   deploys.
@@ -258,11 +306,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `CHANGELOG.md` keeps `## [Unreleased]` with no number; only the flow's scripts write the version sections.
 - A project that defines its own documentation conventions keeps them.
 
-#### Removed
+### Removed
 
 - `aiwp-cmds.sh release` is gone: `main` and its tag move only by `/promote main` and `/bugfix main`.
 
-#### After updating
+### After updating
 
 - Run `/normalize-projects` on each project to adopt the flow: confirm where `qa` lands (`bash scripts/aiwp-cmds.sh qa
   <repo>`) and it creates `qa` on the remote.
@@ -272,38 +320,48 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   confirm (`bash scripts/custom-repos.sh plan`); `check` names a version with no tag.
 - Optionally protect `qa` and `main` on your git server: a protected `main` makes `/promote main` open a pull request.
 
-### What a work session tests (patch)
+## [0.17.1] - 2026-12-06
 
-#### Changed
+**What a work session tests**
+
+### Changed
 
 - A work session tests only its difference (the unit tests of what is new, what changed and what calls it); no full
   suite closes a wave, `/merge` runs the suite of the difference, and the only full proof is `/promote main`'s.
 
-### Question format (minor)
+## [0.17.0] - 2026-12-06
 
-#### Added
+**Question format**
+
+### Added
 
 - Every question Claude asks with `AskUserQuestion` follows one decision format (problem, example, alternatives,
   recommendation, decision), and the hook `scripts/ask-question-format.py` refuses a question out of it.
 
-### Session names (minor)
+## [0.16.0] - 2026-12-04
 
-#### Added
+**Session names**
+
+### Added
 
 - Session names follow the life of a request: `ai-workspace-NN` at the start, `rq-<words>` at `/request`, `rq-done-` and
   `rq-closed-` at its end and at `/merge`, `fix-<words>` for `/bugfix`, `ai-workspace-release-<project>` for a
   promotion; a name another open session holds is never given.
 - `/rename-workspace <text>` names the session `rq-<text>`.
 
-### Product gate: failures summed up at the end (patch)
+## [0.15.1] - 2026-12-02
 
-#### Changed
+**Product gate: failures summed up at the end**
+
+### Changed
 
 - `scripts/check-workspace.sh` repeats each missing and each failed suite at the end of its output.
 
-### Profiles and QA (minor)
+## [0.15.0] - 2026-12-02
 
-#### Added
+**Profiles and QA**
+
+### Added
 
 - Every run works in one profile (`developer`, `architect`, `qa` or `reviewer`); `/profile <name> <task>` runs one task
   in a profile, with `/profile-dev`, `/profile-architect`, `/profile-qa` and `/profile-reviewer` as shortcuts.
@@ -315,14 +373,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   Linux limits SonarQube needs.
 - Screen checks run only on a browser of this computer.
 
-#### After updating
+### After updating
 
 - The agents `implementer` and `test-engineer` are now `developer` and `qa`: `aiwp update` renames them in
   `custom/rules-config.json` (commit `custom/` yourself); rename any of your own texts that call them.
 
-### Docker network guard (minor)
+## [0.14.0] - 2026-12-02
 
-#### Added
+**Docker network guard**
+
+### Added
 
 - A Docker network never takes an address of a network the machine uses: the installer requires Docker and sets its
   default address pools to a free range, asking before it restarts Docker.
@@ -335,14 +395,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - Two hard rules in `rules/security.md`: publishing to Docker while the check fails, and the agent changing the
   machine's network.
 
-#### After updating
+### After updating
 
 - Run `aiwp network` in a terminal and, on a conflict, `aiwp network --fix`; with no Docker installed, run the installer
   again to install it.
 
-### Request writing and plans (minor)
+## [0.13.0] - 2026-11-20
 
-#### Added
+**Request writing and plans**
+
+### Added
 
 - `/draft-prompt [screen] [text | file]` organizes a loose text into a plan in your language, saved in `custom/plans/`
   with a criticality.
@@ -351,42 +413,50 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - Requests and documents Claude writes to a file are in English and plans in your language; whatever Claude shows you is
   in your language.
 
-#### Changed
+### Changed
 
 - `/prompt` and `/draft-prompt` are renamed `/request` and `/new-request`, and requests live in `custom/requests/`
   instead of `custom/prompts/`.
 
-### Installer: `--developer` (patch)
+## [0.12.1] - 2026-11-20
 
-#### Added
+**Installer: `--developer`**
+
+### Added
 
 - `install.sh --developer` installs the unreleased product from the newest commit of `developer`; `aiwp update` then
   moves it only to a newer release, and `install.sh <folder> --help` prints the help.
 
-### Assisted mode (minor)
+## [0.12.0] - 2026-11-20
 
-#### Added
+**Assisted mode**
+
+### Added
 
 - New `assisted` mode of `/pilot`, the default of a new workspace: at the moments a newcomer gets the flow wrong, Claude
   first shows a short box (What, Why, How) that only explains; `/pilot auto` turns the boxes off and `/pilot assisted`
   brings them back.
 
-#### After updating
+### After updating
 
 - A workspace that already has a project or a prompt log is updated to `auto`; run `/pilot assisted` to see the boxes.
 
-### Request lifecycle (minor)
+## [0.11.0] - 2026-11-20
 
-#### Added
+**Request lifecycle**
+
+### Added
 
 - A request lifecycle in `custom/requests/`, one folder per status (`to-do/`, `doing/`, `dev/`, `qa/`, `main/`) moved
   through the index; `/merge` records an "Execution" block and `/promote main` validates each acceptance criterion.
 - `/request <file>` moves a request to `doing/` once its clone is open, so no closing board offers it again; running it
   on a request in `doing/` asks to resume or start over, and `close <work> --discard` puts it back.
 
-### Import of an older workspace (minor)
+## [0.10.0] - 2026-11-19
 
-#### Added
+**Import of an older workspace**
+
+### Added
 
 - `/import-workspace <folder>` brings the work of an older workspace of yours without changing it, running anything of
   it or showing a secret: you choose POCs, tools and projects in three rounds, confirm the plan, and it copies them
@@ -395,56 +465,64 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `aiwp-cmds.sh bring-branch <folder> <repo> <ref> <branch>` brings one commit of a worktree outside the workspace into
   a project as a new local branch.
 
-#### Changed
+### Changed
 
 - `aiwp-cmds.sh bring` only reads its source and, from a folder with missing objects, brings every complete branch and
   tag, naming the others, instead of failing.
 
-### Preferred language (minor)
+## [0.9.0] - 2026-11-18
 
-#### Added
+**Preferred language**
+
+### Added
 
 - `aiwp new` asks your preferred language once and writes it as the setting `language` of `.claude/settings.local.json`;
   Claude replies in it in every session.
 
-#### After updating
+### After updating
 
 - An existing workspace is not asked: add `"language": "<its English name>"` (for example `"portuguese"`) to its
   `.claude/settings.local.json`.
 
-### Single-agent mode (minor)
+## [0.8.0] - 2026-11-18
 
-#### Added
+**Single-agent mode**
+
+### Added
 
 - `aiwp update` removes a link `~/.local/bin/single-claude` to the removed mode, and says so.
 
-#### Removed
+### Removed
 
 - The single-agent mode, with its `single-claude` command and `/single-agent`: working alone with one agent is now how
   the workspace works by default. **Breaking:** the `single-claude` command no longer exists.
 
-#### After updating
+### After updating
 
 - Delete a `single-claude` copy or link you kept anywhere else.
 
-### Hard rules and warnings (minor)
+## [0.7.0] - 2026-11-18
 
-#### Added
+**Hard rules and warnings**
+
+### Added
 
 - Hooks, gate and reviews refuse only a closed list of hard rules (`rules/security.md`); everything else is a numbered
   warning (`W-1`...) shown once, and you answer `fix`, `request` or `accept`, recorded in the closing board and the
   request.
 
-#### Changed
+### Changed
 
 - The gate refuses only failing tests, secrets, env files and the flow's locks; any other failing check is a warning
   listed by `/merge`.
 - `guard-bash` no longer asks before `deploy`, `checkpoint`, `developer --create`, `qa --create` and `gate --untested`:
   it warns and your permission mode decides.
 
-### Work in clones and the merge (minor)
+## [0.6.0] - 2026-11-18
 
-#### Added
+**Work in clones and the merge**
+
+### Added
 
 - Work in a clone with no question: commands that stay in one clone of `tmp/work/` run without a prompt, and leaving the
   clone falls back to your permission mode.
@@ -457,21 +535,23 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A return review after the fixes of a review's findings.
 - A project with a database gets a recommended test seed, and `/normalize-projects` reports its absence.
 
-#### Changed
+### Changed
 
 - The merge review asks three questions at every merge (what was asked against what was done, what went beyond it, what
   was lost), reads only the difference that enters, and reports a BLOCKER only for what must stop the merge.
 - `/request` and `/normalize-projects` end by offering `/merge` for you to type.
 - `guard-bash` asks before deleting Grafana's data.
 
-#### After updating
+### After updating
 
 - A task's Docker copy needs Docker Engine 28 or later.
 - `aiwp-cmds.sh up <repo>` for your final stack is refused: use `/docker-deploy`.
 
-### Configurable rules (minor)
+## [0.5.0] - 2026-11-18
 
-#### Added
+**Configurable rules**
+
+### Added
 
 - `custom/rules-config.json` turns core rules, skills and agents off or replaces a core rule, and `custom/my-rules/`
   holds your own rules, skills and agents; the mandatory core always loads, and a wrong configuration is a warning at
@@ -479,76 +559,86 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/rules` shows what a session loads and where it comes from, and changes it with `exclude`, `include`, `replace`,
   `add` and `lessons`.
 
-#### Changed
+### Changed
 
 - Your own rules move from `custom/rules/` to `custom/my-rules/`.
 
-#### After updating
+### After updating
 
 - Run `git -C custom mv rules my-rules`, then commit and push `custom/`.
 
-### Container consoles: fixes (patch)
+## [0.4.1] - 2026-11-18
 
-#### Fixed
+**Container consoles: fixes**
+
+### Fixed
 
 - A Compose project group of the container consoles animates when it opens and closes (rebuild a console with `make
   install`), and the menu switch "Animations" turns it off.
 - `make check` of the container consoles now fails on a high `npm audit` finding.
 
-### Local tools (minor)
+## [0.4.0] - 2026-11-18
 
-#### Added
+**Local tools**
+
+### Added
 
 - `/run-tools` shows the local tools of this machine as checkboxes, starts the ones you tick and ends with a table of
   URL and state; `/run-tools --down` stops them.
 - `tools/compose.yaml` runs every container tool as one compose project, `claude-cli-agents-tools`.
 
-#### Changed
+### Changed
 
 - The login and Safe Browsing simulators read their file from `custom/config/` by default and do not start without it.
 - Azurite without `AZURITE_ACCOUNT_KEY` exits at start with the reason and no longer stops the other tools.
 
-#### After updating
+### After updating
 
 - Put the files of the simulators in `custom/config/login-simulator/config.json` and
   `custom/config/safe-browsing-simulator/threats.json`, then run `/run-tools`; a tool still in its own compose project
   moves into `claude-cli-agents-tools` at its first start.
 
-### Workspace layout and the backlog (minor)
+## [0.3.0] - 2026-11-17
 
-#### Changed
+**Workspace layout and the backlog**
+
+### Changed
 
 - Any project layout: a folder of `projects/` at any depth may be a repo, nested repos included.
 - The prompt log moves to `logs/prompts/`, never versioned.
 
-#### Removed
+### Removed
 
 - The backlog (`custom/backlog/`): an idea is a request in state `idea`.
 
-#### After updating
+### After updating
 
 - Move your custom layer to the new layout (`git -C custom mv prompts requests`, the prompt-log sources and logs, each
   backlog file as a request with `**State:** idea`), then commit and push `custom/`.
 
-### Product gate: pending translations (patch)
+## [0.2.1] - 2026-11-17
 
-#### Added
+**Product gate: pending translations**
+
+### Added
 
 - `scripts/check-workspace.sh --i18n-pending` lists missing or outdated translations as pending instead of failing.
 
-#### Changed
+### Changed
 
 - The gate of the product repository requires a `pt-BR` and an `es` translation of every README and every page of the
   root `docs/`.
 
-### Changelog written by `/merge` (minor)
+## [0.2.0] - 2026-11-17
 
-#### Added
+**Changelog written by `/merge`**
+
+### Added
 
 - `/merge` writes the entries of what enters into the project's `CHANGELOG.md` under `## [Unreleased]`; `/promote` or
   `/bugfix` sets the version.
 
-#### Changed
+### Changed
 
 - `/commit`, the implementer and the docs writer no longer write `CHANGELOG.md`.
 

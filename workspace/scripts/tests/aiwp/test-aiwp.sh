@@ -341,6 +341,13 @@ test_exact_version_of_a_commit() {
   [ "$OUT" = "0.2.0-rc.1+12.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "12 commits after the candidate" $?
   OUT="$(bash "$AIWP" _exact "$r" v0.1.0 2>&1)"
   [ "$OUT" = "0.1.0" ]; check "an older commit by its ref" $?
+  # A numbered section of workspace/CHANGELOG.md newer than the tag: its version and the commits after the changelog.
+  fx_write "$r" workspace/CHANGELOG.md "## [0.4.0] - 2026-12-10"
+  fx_commit "$r" "changelog 0.4.0"
+  fx_write "$r" workspace/docs/a.md "after the changelog"
+  fx_commit "$r" "developer after the changelog"
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.4.0+1.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "a changelog section newer than the tag" $?
   # A candidate and the final release on the same commit: the final one.
   git -C "$r" tag v0.2.0-rc.2
   git -C "$r" tag v0.2.0

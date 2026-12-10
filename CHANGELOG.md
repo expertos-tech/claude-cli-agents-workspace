@@ -19,7 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changelog in functional summaries (patch)
+### Version of an installation from `developer` (patch)
+
+- Product: an installation from `developer` shows the newest version of the changelog. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+## [0.31.1] - 2026-12-10
+
+**Changelog in functional summaries**
 
 - Product: `/merge` writes each changelog entry as a functional summary.
 - Product: the pending changes of its changelog are in versions in the order they happened. See
@@ -27,7 +34,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-merge` writes both changelogs the same way, the review flags an entry that is a log, and the
   pending changes of this changelog are in versions in the order they happened too.
 
-### The product first, the maintenance by reference (minor)
+## [0.31.0] - 2026-12-10
+
+**The product first, the maintenance by reference**
 
 - Product: a plan or request of the index takes a `target` field.
 - Product: `guard-bash.sh` can be reused by another script.
@@ -36,31 +45,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-draft-prompt`, `/caw-new-request`, `/caw-request` and the review rule open with the mandatory rule
   "the product first, the maintenance by reference".
 
-#### Changed
+### Changed
 
 - The root guard and `tests/caw-telemetry.py env` reuse the product's `guard-bash.sh` and `otel_env` with no logic of
   their own.
 
-### Session numbering: fix (patch)
+## [0.30.1] - 2026-12-10
+
+**Session numbering: fix**
 
 - Product: a new session is numbered from the sessions open only. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `caw-NN` is numbered the same way.
 
-### Changelogs in groups (minor)
+## [0.30.0] - 2026-12-10
+
+**Changelogs in groups**
 
 - Product: `Unreleased` in groups, each released as a version of its own. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-merge` checks both changelogs in groups, and `/caw-promote qa` releases each group as a version of
   its own.
 
-#### Added
+### Added
 
 - Both changelogs keep `Unreleased` in groups of one subject; the root's sums up what the product did and details
   what the maintenance did alone.
 - `/caw-merge` also reviews the groups: an entry in a group of another subject, a size its content contradicts, product
   detail repeated here, a missing `- Maintenance:` line.
 
-### Session names of plans and the panel by subject (patch)
+## [0.29.4] - 2026-12-10
+
+**Session names of plans and the panel by subject**
 
 - Product: `plan-<words>` and `new-rq-<words>` session names.
 - Product: the pending panel of `/new-request --status` by subject group. See
@@ -68,12 +83,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-draft-prompt`, `/caw-new-request` and `/caw-merge` name their sessions the same way, and
   `/caw-new-request --status` shows the panel.
 
-### Installation version and relay networks (patch)
+## [0.29.3] - 2026-12-09
+
+**Installation version and relay networks**
 
 - Product: the exact version of an installation.
 - Product: `RELAY_ALLOWED_NETWORKS` for the telemetry relay. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Rule adjustments: test levels, circuit breaker, messages and warnings (patch)
+## [0.29.2] - 2026-12-09
+
+**Rule adjustments: test levels, circuit breaker, messages and warnings**
 
 - Product: tests by levels and environment limits.
 - Product: a circuit breaker in place of the effort ladder.
@@ -83,13 +102,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-promote qa` reviews the integration on the published candidate, and the layers of `.claude/rules/`
   follow the product's rules.
 
-#### Changed
+### Changed
 
 - The planted-defects proof of the `gate` area runs four defects at a time.
 - A company term found by `tests/check.sh` or by a promotion's scan is a warning the owner keeps with `--accept-terms`,
   no longer a refusal.
 
-### Fixes: requests index and `Stop` hook (patch)
+## [0.29.1] - 2026-12-09
+
+**Fixes: requests index and `Stop` hook**
 
 - Product: a merge of `custom/` is no longer blocked by a request running elsewhere.
 - Product: `/promote qa` and `/promote main` move the requests they cover again.
@@ -97,11 +118,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the transition commits of the requests index are made and pushed only within their checks.
 
-#### Fixed
+### Fixed
 
 - A start, put-back, drop or archive of `tests/caw-work.sh` no longer publishes another session's merge made meanwhile.
 
-### Usage log, footer and reports (minor)
+## [0.29.0] - 2026-12-09
+
+**Usage log, footer and reports**
 
 - Product: a usage log, off by default.
 - Product: a footer at the end of every skill that changes state.
@@ -111,70 +134,88 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `bash tests/caw-work.sh run` records the proofs, and the `caw-` skills and stage boards follow the
   product's footer.
 
-#### Added
+### Added
 
 - `tests/caw-telemetry.py` starts a local receiver of Claude Code's OpenTelemetry for the maintenance
   (`start|stop|status|env`).
 - The temporary flow probe (`.claude/flow-probe.md`) checks each move of the `caw-` skills and shows a probe board.
 
-### Session index and pointers (minor)
+## [0.28.0] - 2026-12-09
+
+**Session index and pointers**
 
 - Product: the `@` pointer convention.
 - Product: the session index hook. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-session-index.py` gives the session the index of which rule to read before which task.
 
-### Flow of `custom/` without `qa` (minor)
+## [0.27.0] - 2026-12-09
+
+**Flow of `custom/` without `qa`**
 
 - Product: `custom/`, its POCs and tools in the git flow without `qa`.
 - Product: `/my-docker` runs from a read-only copy of the promoted `main`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### telemetry-relay (minor)
+## [0.26.0] - 2026-12-09
+
+**telemetry-relay**
 
 - Product: new `tools/telemetry-relay`, a local OTLP relay. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Installer: a folder that is not empty (patch)
+## [0.25.1] - 2026-12-09
+
+**Installer: a folder that is not empty**
 
 - Product: the installer and `aiwp new` refuse a folder that is not empty with a highlighted block. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### My Docker stacks (minor)
+## [0.25.0] - 2026-12-09
+
+**My Docker stacks**
 
 - Product: `custom/my-docker/<stack>/`, the home of general containers.
 - Product: `/my-docker` starts and stops the stacks. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-test-install` checks the `custom/my-docker/README.md` of an installation.
 
-### A change tested in its request (patch)
+## [0.24.2] - 2026-12-07
+
+**A change tested in its request**
 
 - Product: a change is tested in the request that makes it.
 - Product: one temporary repository to validate git. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` stages run the proofs of their areas (`tests/proofs.json`), `/caw-merge` runs the
   validations of the difference, and `/caw-promote` and `/caw-bugfix` run no suite.
 
-#### Added
+### Added
 
 - `bash tests/check.sh --list` prints the areas and proofs of `tests/proofs.json`, and `--validations --base <ref>` runs
   the deterministic checks of a difference.
 - `bash tests/flow-lab.sh` opens the one temporary repository that validates the flow, with `mark`, `back` and
   `rehearse`; `tests/proof-lab/` holds the instruments of the proofs investigation.
 
-#### Changed
+### Changed
 
 - `/caw-check`, the full run, the review fixtures and `/caw-test-install` are tools that run when the owner asks.
 
-### Bytecode cache of the hooks (patch)
+## [0.24.1] - 2026-12-07
+
+**Bytecode cache of the hooks**
 
 - Product: the hooks keep their bytecode in `.work/cache/python/`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the root hooks and guard run through the same cache.
 
-### Execution record (minor)
+## [0.24.0] - 2026-12-07
+
+**Execution record**
 
 - Product: `scripts/run-record.py` keeps the execution record of a work branch.
 - Product: `request-time.py` shows where the time of a request goes. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `bash tests/caw-work.sh run` records each command of a work clone.
 
-### Requests index (minor)
+## [0.23.0] - 2026-12-07
+
+**Requests index**
 
 - Product: requests and plans indexed, a folder per status.
 - Product: an `aiwp-index` merge driver for `index.json`.
@@ -185,31 +226,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: the requests of `maintainers/` move through the index, by `/caw-request`, `/caw-archive` and
   `/caw-new-request --status`.
 
-#### Added
+### Added
 
 - `bash tests/caw-work.sh drop <name>` and `archive` and `/caw-archive [--plans | --requests] [--days N]` move requests
   and plans out of the work as transition commits on `developer`.
 - `/caw-request` checks a request against the index format first, and `/caw-new-request` delivers only one that passes.
 - `tests/caw-migrate-index.py` makes the one move of `maintainers/` to the index, run once by the owner.
 
-#### Changed
+### Changed
 
 - The maintenance moves its requests through the index (`start`, `close --discard`, the merge, `/caw-promote`).
 
-### The `.work/` folder (minor)
+## [0.22.0] - 2026-12-07
+
+**The `.work/` folder**
 
 - Product: new `.work/` for what exists nowhere else, `tmp/` deletable at any time. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: work clones, merges, `.work/request.md` and notes live in `.work/`.
 
-### Plans and requests in a clone of `custom/` (minor)
+## [0.21.0] - 2026-12-06
+
+**Plans and requests in a clone of `custom/`**
 
 - Product: plans and requests written in a work clone of `custom/`, taken in by `/merge`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-draft-prompt` and `/caw-new-request` write in a `docs/<slug>` work clone, and `/caw-merge` and
   `/caw-commit` refuse with no clone.
 
-### Git flow (minor)
+## [0.20.0] - 2026-12-06
+
+**Git flow**
 
 - Product: the git flow `developer` → `qa` → `main`.
 - Product: `/merge` with no parameter.
@@ -222,7 +269,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: the repository follows the same flow, released by `/caw-promote qa|main` and fixed by
   `/caw-bugfix qa|main`.
 
-#### Added
+### Added
 
 - `/caw-promote qa|main` and `/caw-bugfix qa|main` promote and fix this repository's two projects, the product and the
   maintenance, each with its own tags (`vX.Y.Z`, `vmX.Y.Z`) pushed atomically.
@@ -231,7 +278,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `docs/releases.md` describes the git flow of this repository, and `docs/getting-started.md` how to install a
   candidate.
 
-#### Changed
+### Changed
 
 - `developer` is the default branch; `qa` and `main` move only by `/caw-promote` and `/caw-bugfix`, on the owner's
   order, and the maintenance is promoted alone too.
@@ -239,43 +286,53 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   final review as the product's.
 - `/caw-request` no longer refuses to start while a fix of `qa` or `main` is not taken down yet.
 
-#### Removed
+### Removed
 
 - `/release` is replaced by `/caw-promote qa|main`.
 
-#### Fixed
+### Fixed
 
 - `tests/test-caw-guard.sh` passes in a session started at the root, where the root's git facade came first on the
   `PATH`.
 
-### What a work session tests (patch)
+## [0.19.1] - 2026-12-06
+
+**What a work session tests**
 
 - Product: a work session tests only its difference. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` stages test only their difference, and `/caw-merge` runs the full check.
 
-#### Added
+### Added
 
 - `bash tests/check.sh --part product|maintenance` proves one of the two projects of this repository.
 
-### Question format (minor)
+## [0.19.0] - 2026-12-06
+
+**Question format**
 
 - Product: every `AskUserQuestion` follows one decision format. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-ask-question-format.py` asks once per clone whether the question-format hook runs at the root
   or in the user settings.
 
-### Session names (minor)
+## [0.18.0] - 2026-12-04
+
+**Session names**
 
 - Product: session names follow the life of a request.
 - Product: `/rename-workspace`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-session-name.py` names sessions `caw-NN`, `rq-<words>`, `caw-release-<environment>` and
   `fix-<words>` for the `caw-` skills.
 
-### Product gate: failures summed up at the end (patch)
+## [0.17.1] - 2026-12-02
+
+**Product gate: failures summed up at the end**
 
 - Product: the gate repeats the missing and failed suites at the end of its output. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Profiles and QA (minor)
+## [0.17.0] - 2026-12-02
+
+**Profiles and QA**
 
 - Product: the profiles `developer`, `architect`, `qa` and `reviewer`, and `/profile`.
 - Product: the developer's effort ladder.
@@ -284,7 +341,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: screen checks only on a browser of this computer. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the agents of `.claude/agents/`, `/caw-profile`, `/caw-request` and `/caw-merge` follow the profiles.
 
-### Docker network guard (minor)
+## [0.16.0] - 2026-12-02
+
+**Docker network guard**
 
 - Product: the installer sets safe Docker address pools.
 - Product: the network check at every session start and publication to Docker.
@@ -294,7 +353,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-docker-deploy` and `/caw-test-install` start with the network check, and the review fixtures
   cover its two hard rules.
 
-### Request writing and plans (minor)
+## [0.15.0] - 2026-11-20
+
+**Request writing and plans**
 
 - Product: `/prompt` and `/draft-prompt` renamed `/request` and `/new-request`.
 - Product: `/draft-prompt` organizes a loose text into a plan.
@@ -304,60 +365,78 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Maintenance: `/caw-draft-prompt` writes a draft plan in `maintainers/plans/`, and `/caw-new-request` turns it into a
   request.
 
-### Installer: `--developer` (patch)
+## [0.14.1] - 2026-11-20
+
+**Installer: `--developer`**
 
 - Product: `install.sh --developer` installs the unreleased product. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `docs/getting-started.md` says how to use it.
 
-### Assisted mode (minor)
+## [0.14.0] - 2026-11-20
+
+**Assisted mode**
 
 - Product: the `assisted` mode of `/pilot`.
 - Product: the `aiwp` suite split in three. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-pilot assisted|auto` at the root, with the maintenance's own situations in `.claude/assisted.md`.
 
-### Request lifecycle (minor)
+## [0.13.0] - 2026-11-20
+
+**Request lifecycle**
 
 - Product: the request lifecycle in `custom/requests/`.
 - Product: a request in progress in `doing/`, resumed or started over. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `bash tests/caw-work.sh start` and `/caw-request` move a request to `doing` and resume or start it over.
 
-### Import of an older workspace (minor)
+## [0.12.0] - 2026-11-19
+
+**Import of an older workspace**
 
 - Product: `/import-workspace`.
 - Product: `aiwp-cmds.sh bring-branch`.
 - Product: `aiwp-cmds.sh bring` with a read-only source. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Preferred language (minor)
+## [0.11.0] - 2026-11-18
+
+**Preferred language**
 
 - Product: `aiwp new` asks the preferred language, the Claude Code setting `language`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-language.py` has a session with no `language` ask for it first, and `caw-work.sh open` copies
   it into each clone.
 
-### Single-agent mode (minor)
+## [0.10.0] - 2026-11-18
+
+**Single-agent mode**
 
 - Product: the single-agent mode is removed, and `aiwp update` removes its link. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Review fixtures (minor)
+## [0.9.0] - 2026-11-18
 
-#### Added
+**Review fixtures**
+
+### Added
 
 - `/caw-promote main` reviews made-up changes (`tests/review-fixtures/`), one per hard rule expected to be a BLOCKER and
   three expected as WARNING only; a failing fixture is a warning of the production.
 - Review fixtures `f12` and `f13` cover a branch started on the wrong base and the flow's locks passed from inside a
   session.
 
-### Hard rules and warnings (minor)
+## [0.8.0] - 2026-11-18
+
+**Hard rules and warnings**
 
 - Product: hard rules and warnings.
 - Product: the gate refuses only failing tests and secrets, and `guard-bash` warns instead of asking. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: a company term in a push is a warning kept with `bash tests/caw-work.sh push <work> --accept-terms`.
 
-### Work in clones and the merge (minor)
+## [0.7.0] - 2026-11-18
+
+**Work in clones and the merge**
 
 - Product: work in a clone with no question.
 - Product: a Docker copy per task and `/docker-deploy`.
@@ -368,71 +447,85 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: a test seed recommended for a project with a database. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: every change is made in a work clone by `/caw-request` and enters `developer` only by `/caw-merge`.
 
-#### Added
+### Added
 
 - `/caw-merge` takes the work of the session into `developer` through the validations and a clean-context review,
   writing both changelogs.
 - `bash tests/caw-work.sh` opens a work clone, runs a closed list of commands in it, publishes what changed and closes
   it, and the clone's hooks push its branch after the company-terms scan.
 
-#### Changed
+### Changed
 
 - `/caw-request` works in a work clone, and a merge into `developer` reviews only the difference that enters, by the
   three questions.
 - Maintenance work ends with a closing board, and `/caw-test-install` runs from a work clone.
 
-#### Fixed
+### Fixed
 
 - `.claude/rules/process.md` names the check `/caw-merge` runs into `developer`, not the strict `--all`.
 
-### Configurable rules (minor)
+## [0.6.0] - 2026-11-18
+
+**Configurable rules**
 
 - Product: `custom/rules-config.json` and `custom/my-rules/`.
 - Product: `/rules`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Container consoles: fixes (patch)
+## [0.5.1] - 2026-11-18
+
+**Container consoles: fixes**
 
 - Product: the container consoles animate a Compose group, and their `make check` fails on a high `npm audit` finding.
   See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Local tools (minor)
+## [0.5.0] - 2026-11-18
+
+**Local tools**
 
 - Product: `/run-tools` and `tools/compose.yaml`.
 - Product: the simulators read their configuration from `custom/`.
 - Product: Azurite without its key exits at start with the reason. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `docs/features.md` lists `/run-tools`.
 
-### Workspace layout and the backlog (minor)
+## [0.4.0] - 2026-11-17
+
+**Workspace layout and the backlog**
 
 - Product: any project layout, nested repositories included.
 - Product: the prompt log moves to `logs/prompts/`.
 - Product: the backlog is removed. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Product gate: pending translations (patch)
+## [0.3.2] - 2026-11-17
+
+**Product gate: pending translations**
 
 - Product: `check-workspace.sh --i18n-pending` lists missing translations as pending. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-### Project documentation and changelog (patch)
+## [0.3.1] - 2026-11-17
 
-#### Added
+**Project documentation and changelog**
+
+### Added
 
 - A changelog of this repository and the project documentation in `docs/` (getting started, features, commands, hooks,
   contributing, maintenance, releases, translations), with `pt-BR` and `es` translations.
 
-#### Changed
+### Changed
 
 - `README.md` keeps the intro, "Get involved", a short "Quick start", the index of `docs/` and the license, and the docs
   describe the receiver, the session index, the exact version and the integration review.
 
-### Maintenance layers (minor)
+## [0.3.0] - 2026-11-17
 
-#### Added
+**Maintenance layers**
+
+### Added
 
 - `/caw-pilot` and `/caw-docker-deploy` layer the product's `/pilot` and `/docker-deploy`.
 - `bash tests/check.sh` checks every `caw-*` skill, rule and index layer against its product counterpart.
 
-#### Changed
+### Changed
 
 - The maintenance rules and skills with a product counterpart (`security`, `review`, `models`, `git`, `docs`, `scripts`;
   `/caw-merge`, `/caw-request`, `/caw-commit`, `/caw-new-request`) are layers over the product's, holding only what
@@ -440,11 +533,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - A new script whose logic the product also needs lives in `workspace/scripts/`, and the maintenance's scripts read the
   product's constants and modules instead of copies.
 
-#### Fixed
+### Fixed
 
 - The layer check of `tests/check.sh` no longer reports a present section as missing now and then.
 
-### Changelog written by `/merge` (minor)
+## [0.2.0] - 2026-11-17
+
+**Changelog written by `/merge`**
 
 - Product: `/merge` writes the changelog of what enters. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-merge` writes both changelogs.
