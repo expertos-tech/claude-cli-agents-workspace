@@ -143,6 +143,153 @@ logic takes the facade folder and the env file it is given, and the maintenance 
   `caw-ask-question-format.py`, `caw-guard.py`, `caw-telemetry.py`, `proofs.py`, `lib/flow.sh`), the language read
   three times.
 
+### Inventory (step1)
+
+Survey of 2026-12-10 on `45cbf44`, line numbers of that commit; every script of `workspace/scripts/` (with `lib/`,
+`facade/`, `performance/`) and of `tests/` but the suites and fixtures. Not a finding: a script finding its own code
+(a sibling module, library or data file such as `git-flow.json`) from its own folder. "Root from its folder" is
+`root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"` in shell and `ROOT = os.path.dirname(HERE)` in Python. The
+input names (`AIWP_DATA_ROOT`...) are the proposal of the decisions below.
+
+#### The kinds of location and the input proposed for each
+
+| Inferred | Today | Proposed input (default: the product's layout of today) |
+| --- | --- | --- |
+| Root | from the script's folder, 16 shell and 14 Python scripts; `CLAUDE_PROJECT_DIR` first in the three hooks and `docker-network.py` | `--root` where the script has a CLI, else `AIWP_ROOT`; default the folder above the script |
+| Data root | `custom/` written in about 40 scripts; `maintainers/` in 8 of `tests/` | `AIWP_DATA_ROOT`, default `custom` |
+| Clones | `.work/clones/<work>/<repo>` built in 12 scripts | `AIWP_CLONES_DIR`, default `<root>/.work/clones` |
+| Projects | `projects/` in 20 scripts | `AIWP_PROJECTS_DIR`, default `<root>/projects` |
+| Work, state, logs | `.work/` (merges, cache, usage-log, playgrounds, deploy, logs), `.history/` (merge-orders, session names, check-ledger), `logs/` (usage, prompts, telemetry) | `AIWP_WORK_DIR`, `AIWP_STATE_DIR`, `AIWP_LOG_DIR`; defaults `.work`, `.history`, `logs` |
+| Base and permanents | `developer`, `qa`, `main` written in 25 scripts, though `git-flow.json` holds `kinds.<kind>.permanents` | the flow table, always; no input of its own |
+| Settings prefix | `aiwp.*` read in 5 scripts with no helper (30 reads in `aiwp-cmds.sh`); `caw.*` in 5 of `tests/`; `guard_flow.py:168` judges only `aiwp.` (`tests/caw-guard.py:119` patches it) | `AIWP_CONFIG_PREFIX`, default `aiwp`, read through one helper |
+| Remote | `origin` written in `index.py`, `tests/caw-work.sh`, `lib/flow.sh`, `caw-migrate-index.py`, `proof-lab/` | `AIWP_REMOTE`, default `origin` |
+| Clone name | `claude-cli-agents-workspace` in 6 files of `tests/` | the repository's name, given like any repo of the product |
+| Work name | the clone's parent folder: `aiwp-cmds.sh:1279,1594,1984,2219`, `aiwp-gate.sh:542,780` | the clone's setting `<prefix>.work` |
+
+#### What blocks the root as an input
+
+The libraries and sibling scripts are reached through the work root (`. "$root/scripts/lib/..."`), never through the
+script's own folder: a root given as input would load code from there. `aiwp-cmds.sh:451,463,749,866,1049,1071,2036,
+2212,2230`, `aiwp-gate.sh:156,159,287,298,402,449`, `aiwp-flow.sh:184`, `history.sh:48`, `init-repo.sh:54,225,277`,
+`aiwp-project-state.sh:63`, `custom-repos.sh:121`, `sonar.sh:56`, `sync-env.sh:46`, `validate.sh:72`,
+`check-workspace.sh:169`, `check-ledger.sh:50-51`, `lib/flow-direct.sh:173`, `lib/flow-down.sh:150`,
+`lib/flow-order.sh:39`; in Python `usage-log.py:233`, `session-title.py:589`, `prompt-log.py:599`, `run-tools.py:27`,
+`performance/measure.py:719`, `rules-config.py:887`, `guard_flow.py:677,691`.
+
+#### Product: the shell scripts
+
+| Script | Lines | Infers | Input |
+| --- | --- | --- | --- |
+| `aiwp-cmds.sh` | 334 (85 uses), 335 and `clone_path` 374-387 (55), 340 and `source_repo` 389-408 (121), 405-408 (23), 339, 1509, 2028-2031, 1111-1143 and 30 reads, 1347-1413 and 2051 | root, clones, data root, projects, permanents (`protected_re`, `aiwp.base \|\| developer`, deploy `developer`), prefix, `.work/playgrounds` and `.work/deploy` | root, clones, data root, projects, the table, prefix, work |
+| `aiwp-gate.sh` | 154 (68), 155 and 196-201, 171, 205-208 (19), 592/598/902, 200/539-541/782-795, 928-974/1146/1240-1242 (23 lines), 656 | root, clones, `.history/merge-orders`, projects, data root, prefix, permanents, `.work/merges` | root, clones, state, projects, data root, prefix, the table, work |
+| `aiwp-flow.sh` | 176 (16), 336 (9), 245-250, 297-310/404 | root, data root, projects, permanents | root, data root, projects, the table |
+| `custom-repos.sh` | 116, 118 (70), 126/717, 399/575, 417-450/787-883 | root, data root, `.work/custom-main`, `tmp/` and `.work/undone-repos`, permanents | root, data root, work, the table |
+| `aiwp.sh` | 748 (already `--workspace`), 17, 1315, 1320/1380/1700-1745, 1713-1734 | the writable folders (the one definition), logs, projects and data root, permanents | logs, projects, data root, the table |
+| `aiwp-project-state.sh` | 60, 135/206/232/242-245, 230/262-322 | root, permanents, projects and `custom/pocs` | root, the table, projects, data root |
+| `init-repo.sh`, `history.sh`, `sync-env.sh`, `validate.sh`, `sonar.sh`, `check-workspace.sh` | 51/112/164-218; 45/49/73-88; 43/74/82-91; 69/179-446/398; 53; 129 | root; `main` at init; projects, data root; `.history`; the writable list copied (`sync-env.sh:74`, `validate.sh:220,376,446`) | root, the table, projects, data root, state; the list read from `aiwp.sh` |
+| `pilot-mode.sh`, `setup-claude.sh`, `release-notice.sh`, `my-docker.sh`, `run-tools.sh` | 98; 146-167/436/80; 69; 55; 52 | data root (root already `--root` or `CLAUDE_PROJECT_DIR`); `Edit(/.work/clones/**)` | data root, clones |
+| `guard-bash.sh`, `guard-write.sh`, `guard-subagent-model.sh` | 258, 42, 42 (`usage_note` copied three times) | `.work/usage-log/on` | work |
+| `check-ledger.sh` | 15 | `.history/check-ledger` | state |
+| `lib/env.sh`, `lib/projects.sh`, `lib/flow-lock.sh` | 26; 30-104; 29-31/41/85 | data root, projects, `.work/merges` | arguments: data root, projects, work |
+| `lib/flow-close.sh`, `lib/flow-down.sh`, `lib/flow-bugfix.sh`, `lib/flow-adopt.sh`, `lib/flow-commit.sh`, `lib/flow-order.sh` | 71; 31/79-83/222; 124-154/204/315/335; 54/71/126/133; 40-41; 46 | `.work/merges` rebuilt, clones, prefix, permanents, `.work/release-tests`, `.history/merge-orders` | work, clones, prefix, the table, state |
+| `lib/flow-merge.sh`, `lib/flow-cycle.sh`, `lib/flow-direct.sh`, `lib/index-driver.sh` | 49-50; 25-43; 71/84-85/185; 11/209-210 | permanents; the driver name `aiwp-index` | the table; `${INDEX_DRIVER:-aiwp-index}` |
+| `facade/git` | 67 | root of its cache from its folder | `AIWP_ROOT` or `CLAUDE_PROJECT_DIR` |
+
+No finding: `heavy-run.sh`, `lib/flow-hooks.sh`, `lib/flow-pr.sh`, `lib/flow-tag.sh`, `lib/flow-production.sh`.
+
+#### Product: flow, guard, index and record (Python)
+
+| Script | Lines | Infers | Input |
+| --- | --- | --- | --- |
+| `flow-promote.py`, `flow-production.py`, `flow-projects.py`, `flow-direct.py`, `flow-adopt.py`, `index.py` | 95; 105/159/310; 49; 80; 214-224; 1660 | permanents written in code (`SOURCE, DESTINATION = 'developer', 'qa'`, `ROUTES`...) | the table |
+| `flow-bugfix.py`, `flow-production.py`, `flow-promote.py`, `flow-projects.py`, `flow-deps.py`, `index.py` | 78/225; 277/292/544/554; 431-489; 74/96/101; 654; 1610 | `projects/` (the `startswith('projects/')` test written three times) | projects |
+| `flow-direct.py`, `git-flow.py`/`git-flow.json`, `index.py`, `guard-bash.py` | 79/102-118; 197 and json:14; 410/816-835; 847/3645 | the data root `custom` (the kind `custom` resolved in four places) | data root |
+| `guard_flow.py` | 61 (no `--root` in `cmd_facade` 906), 392, 398, 168, 677/691 | root, clones, projects, prefix `aiwp`, the names of the flow scripts | root, clones, projects, prefix |
+| `guard-bash.py` | 847/882/1686/1689/2080 and 2287/2292/2316/3411, 3568-3580 | clones, projects, data root, `.history`, `.work/cache`; `flow_verdict` judges only a clone (P6) | clones, projects, data root, state, work; the repository kinds to judge |
+| `attempts.py`, `run-record.py` | 116-121; 436/540/964/1094, 195 | clones; `.work/logs`; `AGENT_ENV = 'CAW_AGENT_ID'`, the maintenance's name inside the product | clones, work; `AIWP_AGENT_ID` with the maintenance passing its own |
+| `flow-probe.py` | 530-544 | the usage log found by `scripts/usage-log.py` above the data root: from `maintainers/` it never finds it (it sits in `workspace/scripts/`), so the event is never written | work |
+| `index.py` | 1621/2195 | the remote `origin` | remote |
+| `flow-*.py` (8), `attempts.py`, `guard_flow.py` | `--root default=os.path.dirname(HERE)` | root, already an input with a default | keep |
+
+No finding: `flow-docs.py`, `flow-refs.py`, `flow-version.py` (`--source` already given), `guard-subagent-model.py`,
+`request-format.py`. Repeated: `load_sibling()` ten times, the release of `Unreleased` (`flow-direct.py:132`,
+`flow-bugfix.py:144`), the repository of a folder three times.
+
+#### Product: the other Python scripts
+
+| Script | Lines | Infers | Input |
+| --- | --- | --- | --- |
+| `bug-report.py`, `prompt-log.py`, `rules-config.py`, `workspace-import.py`, `run-tools.py`, `performance/measure.py`, `session-index.py`, `session-title.py` | 60-61; 46; 58-61 (about 30 uses); 206-210/287/363/2803/5515 (about 30); 82; 768; 85; 545 | data root `custom/` | data root |
+| `prompt-log.py`, `agent-copy.py`, `workspace-import.py`, `work-folder.py`, `performance/measure.py`, `session-title.py` | 339; 1038; 1615/1669/2380/4556/5204; 312; 796; 526 | projects | projects |
+| `usage-log.py`, `run-cached.py`, `bug-report.py`, `operation-report.py`, `playground.py`, `session-title.py`, `qa-copy.py` | 87-91; 38-39; 169; 286; 2071/2260; 128/114-116; 237 | `.work/usage-log`, `.work/cache`, `.work/logs`, `logs/usage`, `.work/playgrounds`, `.work/request.md`, `.history/merge-orders`, `tmp/qa` | work, state, logs |
+| `prompt-log.py`, `performance/request-time.py`, `performance/measure.py`, `session-title.py` | 45; 227/940; 73/121/123; 88-93 | `logs/prompts`; the clone pattern `.work/clones` in regexes | logs, clones |
+| `qa-copy.py`, `session-rename.py`, `workspace-import.py` | 112, 91, 205 | root from its folder with no `--root` (only `main(root=)`) | `--root` |
+| `prompt-log.py`, `performance/measure.py` | 738, 750 | `--root` hidden | a public `--root` |
+| `docker-network.py` | 895-897 | root by `CLAUDE_PROJECT_DIR` then its folder | keep |
+| `bug-report.py`, `operation-report.py`, `usage-log.py`, `rules-config.py`, `work-folder.py`, `performance/request-time.py`, `session-index.py` | `--root` with a default | root, already an input | keep |
+
+No finding: `ask-question-format.py` (its shared temp marker on purpose), `docker_stacks.py` and `my-docker.py`
+(`AIWP_CUSTOM_DIR`). Repeated: the transcripts folder (`usage-log.py:745`, `measure.py:709`, `request-time.py:933`),
+`AIWP_CUSTOM_DIR` read twice and written once more (`run-tools.py:82`).
+
+#### Maintenance: `tests/`
+
+| Script | Lines | Infers | Input |
+| --- | --- | --- | --- |
+| `caw-work.sh` | 407-409, 410/648, 417/647/2458/2462, 465-466/2174, 478-489/709-711/1373; after 407: `developer` 53, `origin` 83, `caw.` 18 | root, clone name, data root `maintainers`, base `caw.base \|\| developer`, remote | P1 (step3) |
+| `lib/flow.sh` | 26-41 (from `caw-work.sh`), 120/453/475/492-536, 145-147/586/968/973/1206/1247, 184/669-674/1313, 69-80 | data root, base, prefix `caw.`, remote | P2 (step4) |
+| `caw-guard.py` | 58-59, 119, 132, 186-208, 239, 275 | root, prefix `(aiwp\|caw)`, base `developer` free at the root, the body of `flow_verdict` again (P6), the merge-orders path again, `tmp/` | P6 (step5) |
+| `caw-guard.sh`, `facade/git`, `caw-order.py`, `caw-session-name.py`, `caw-session-index.py`, `caw-ask-question-format.py` | 45; 31; 20-45; 43/70-74/78/89; 27/108; 83-85/321 | root from the folder; `maintainers` and `.history/session-names` in the profile | root by `CLAUDE_PROJECT_DIR`; the profile gives the data root |
+| `lib/caw_common.py`, `caw-telemetry.py`, `proofs.py` | 37-38/54-68; 128-140/145; 84-85/417-420/578 | clone name, the marker `tests/caw-work.sh`; its own looser main-root test; `logs/telemetry`; `caw.base` | one main-root test (the product's `WORK_NAME`); logs; prefix |
+| `check.sh` | 221, 265-271, 389/394 | root, `maintainers`, the product's `workspace/custom/` | root, data root |
+| `caw-migrate-index.py` | 101/1257, 107, 109, 113-114, 491-493/1072/1112 | root, `maintainers`, repo name, `origin/developer`, remote | root, data root, repo, the table, remote |
+| `flow-lab.sh`, `proof-lab/reference.sh`, `proof-lab/defects.py`, `lib/layers.sh` | 147/152-158 (42 `developer`, 20 `caw.`); 86-87/158/618-683; 96-103/274-316; 235 | root, clone name, base, prefix, data root, remote, `tmp/proof-lab` | root, clone name, the table, prefix, data root, remote |
+
+No finding: `caw-language.py`, `review-fixtures.sh`, `proof-lab/reference/approve.py`. Copies: the main root of a
+clone (`caw_common.py:54-68`, and its looser copy `caw-telemetry.py:128-134`); the clone name six times; opening a
+clone (`caw-work.sh:1370-1388`, `lib/flow.sh:67-85`); the `maintainers/` of a commit (`caw-work.sh:716-727`,
+`lib/flow.sh:508-515`).
+
+### The owner's decisions: the work branch (P1)
+
+Taken with the owner on 2026-12-10, step1, one point at a time (BR-3).
+
+- D-1, the approach: the existing scripts are not changed. New libraries are written in the product, one per
+  responsibility, and new thin entry scripts on each side; `workspace/scripts/aiwp-cmds.sh` and `tests/caw-work.sh`
+  stay as they are until the new ones replace them. The maintenance's `tests/caw-work.sh` is the base, the more
+  evolved one; then only the product's rules it lacks are added.
+- D-2, the libraries know no place: each takes what it works on as parameters (a path, a repository, a remote, a
+  branch, a file, a data root). From its own folder it finds only its own code; copied out of the workspace, it runs.
+- D-3, the concept: a work branch is a branch of a repository with a path where it is checked out (a clone is only how
+  it is made). The git flow (`workspace/scripts/git-flow.py`, `git-flow.json`) decides what may and may not happen to
+  it: its type, base and start, creating it, a commit, a ref moved, a push, a merge. Its record lives in the path's own
+  git configuration, in the branch's native section (`branch.<name>.base`, `branch.<name>.pushed`,
+  `branch.<name>.session`): no `aiwp.` or `caw.` prefix.
+- D-4, the responsibilities: the flow (existing, gains the push check: only the own branch, never a force); the work
+  branch's life (open, resume, status, close, discard, start over); the branch's git hooks; what may not leave (the
+  local env files, the secret scan); the push; running a command in the branch's path with the execution record; the
+  link of a work and its request; the transition commit of the index in the repository that holds the data root. The
+  index is already `workspace/scripts/index.py --root`. Out of these: Docker, deploy, playground, and the flow's
+  publications (P2, step4).
+- D-5, the language: Python (standard library, `python3 -I`), testable per function and portable; in bash only the
+  one-line git hooks.
+- D-6, never a force: a commit not pushed yet may be amended or rebased; a pushed one never. When the flow would need
+  a force, the script stops, explains why and prints the command for the person to run in a terminal; a session never
+  runs it.
+- D-7, `run` has no list of commands: it asks the guard's judge of place, one library shared by `run`, the Bash guard
+  and the write guard (today two judges: `in_clone` of `guard_flow.py`, `path_kind` of `guard-bash.py`), the rule the
+  product already uses (`approval`, `guard-bash.py:2246`). Every command of the line stays in the session's own work
+  branch path and reaches no remote system: it runs, with no question, recorded. A wrong place (a permanent branch,
+  another session's work branch, a path named outside the own branch): denied, saying where the right place is,
+  with no way around. The right place but reaching a remote, or a line the judge cannot tell: refused with the command
+  through `workspace/scripts/run-record.py run`, which the permission mode judges and which is still recorded. The
+  maintenance's closed list (`tests/caw-work.sh:1436`) goes. The session that owns a work branch is recorded at open.
+- D-8, the secret scan: gitleaks at push on both sides, as the product does; Docker down refuses the push and the
+  commit stays in the path. The maintenance's company-terms scan goes in step2 (BR-6).
+- D-9, the criterion of every protection: the product in real use is the evidence, and Claude Code's auto mode judges
+  what a rule leaves open; zero failures is not the goal. What must never be lost: no regression (BR-5), nothing
+  deleted that must stay, and a revert always able to fix a serious mistake (history never rewritten, D-6).
+
 ## Authorizations
 
 - Authorized: removing the maintenance's company-terms scan, a protection of what leaves a work clone. Reason: the
