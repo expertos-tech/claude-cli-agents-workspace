@@ -42,6 +42,17 @@ Every view starts with one line: the branch of the index and its short sha, the 
 - The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
 - Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.
 
+## The session name
+
+The first save of this conversation (step 3, the request committed in its clone) names the session after the request,
+as `rules/operation-end.md` "The session name" says, right before the summary:
+`python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>`, the slug of the request's file (its name
+with the date in front left out); it records `new-rq-<words>`, with `-02`, `-03`... when another running session holds
+it. From a plan of `/draft-prompt` written in this same session, the same command moves the name from `plan-<words>` to
+`new-rq-<words>`. Exit 0: the rename trigger. Exit 1 or 2: no trigger, nothing said. A later save in this conversation
+and `--status` rename nothing, and the typed `/new-request` names nothing: the questions before the first save keep the
+name the session has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans and requests").
+
 ## The end of the operation
 
 @rules/operation-end.md
