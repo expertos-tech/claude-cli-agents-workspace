@@ -8,7 +8,7 @@ Support tools for local environments, part of the workspace core. One folder per
 | container-console-docker-ce | tool | Local browser console to watch docker-ce and manage containers, Compose and Kubernetes, opened from a GNOME shortcut |
 | container-console-colima | tool | macOS twin of container-console-docker-ce: local browser console to control Colima and manage containers, Compose and Kubernetes, opened from a Dock icon |
 | claude-usage | tool | Local report of Claude Code usage per day, session and model, read from the logs in `~/.claude/projects` |
-| telemetry-relay | tool | Local OTLP receiver that sends every item, as received, to several destinations, each with a queue and a dead letter of its own that survive a restart; a `systemd --user` service with no Docker |
+| telemetry-relay | tool | Local OTLP receiver that sends every item, as received, to several destinations, each with a queue and a dead letter of its own that survive a restart; a `systemd --user` service on Linux or a LaunchAgent on macOS, with no Docker |
 | fable-alert | tool | Visual alert (terminal background and banner) when the Claude Code session runs on Fable, with a status line and a startup recorder |
 | login-simulator | tool | Local login in place of Auth0: fixed fictitious users, one-click login, no internet, always on in Docker |
 | azurite-console | tool | Page to see and operate the local Azurite: blobs, queues, tables and the access log, with its own compose |
@@ -36,7 +36,7 @@ A port appears only once. Project: the conventional one when free, otherwise ano
 | 4317, 4318 | `tools/observability` | tool | OTLP gRPC and HTTP |
 | 17850 | `tools/container-console-colima` | tool | service (`CONSOLE_LISTEN`); macOS, launchd agent |
 | 27850 | `tools/container-console-docker-ce` | tool | service (`CONSOLE_LISTEN`); Linux and WSL, `systemd --user` |
-| 24317, 24318, 24319 | `tools/telemetry-relay` | tool | OTLP gRPC and HTTP of the relay (`RELAY_GRPC_LISTEN`, `RELAY_HTTP_LISTEN`) and its screen (`RELAY_UI_LISTEN`); Linux, `systemd --user` |
+| 24317, 24318, 24319 | `tools/telemetry-relay` | tool | OTLP gRPC and HTTP of the relay (`RELAY_GRPC_LISTEN`, `RELAY_HTTP_LISTEN`) and its screen (`RELAY_UI_LISTEN`); Linux (`systemd --user`) or macOS (LaunchAgent) |
 | 28080 | `tools/login-simulator` | tool | login simulator in place of Auth0; generated photos at `172.31.250.10:8080`, network `login-simulator` with the fixed subnet `172.31.250.0/24` |
 | 25174 | `tools/azurite-console` | tool | Vite in development |
 | 28090 | `tools/safe-browsing-simulator` | tool | Google Safe Browsing simulator (Lookup v4); network `safe-browsing-simulator` |

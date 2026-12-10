@@ -4,6 +4,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Telemetry relay (minor)
+
+#### Added
+
+- `RELAY_PLAINTEXT_NETWORKS` lets a destination of `tools/telemetry-relay` use plain `http://` when its host is an IP
+  address of a network you list, so one relay forwards to another of the local network (empty: the loopback host only,
+  as before).
+- `tools/telemetry-relay` installs on macOS: `make install` sets up a LaunchAgent and the app "Telemetry Relay", and the
+  service reads `custom/env/telemetry-relay.env` itself; to send to the local network, turn on its Local Network
+  permission in System Settings and restart it (README "How to run").
+
 ### Changelog update (patch)
 
 #### Changed
