@@ -34,22 +34,22 @@ Changelog. Keep a Changelog sections "## [<label>] - <date>": Unreleased is "## 
 list items ("- " or "* " at the start of a line) of the categories ("### Added", "### Fixed"...). A leading UTF-8 BOM
 and the line ends (LF or CRLF) are kept, read from a file or stdin and printed.
 
-Groups. An Unreleased is in category form (today's "### <category>" headings) or in group form: "### <title>
-(minor)" or "### <title> (patch)" headings, newest first, each one subject (never a request, date or version) and its
-own version; under a group a bare list (its summary entries) and "#### <category>" headings, the category one of
-Added, Changed, Deprecated, Removed, Fixed, Security, After updating, Product. Every entry belongs to one group. The
-commands refuse, naming the line and the reason, an Unreleased that mixes the forms (a "###" with no size among
-groups), a "####" outside a group, a "####" category not in that list, an entry outside a group, a group with no
-entries or a title used twice. Numbering, from the bottom (oldest) group up: the base is the newest version of the
-series (the cycle in QA, else the last final; next reads them from the tags and the changelog, to-rc from the
-changelog's final and candidate sections), and each group bumps from the version below it: minor X.(Y+1).0, patch
-X.Y.(Z+1) (from 0.1.0: minor 0.2.0, patch 0.2.1, minor 0.3.0). A group with Removed or a BREAKING entry is a minor at
-least, with the note of a breaking change; with --major the bottom group is X+1.0.0. The top group is the candidate.
-Released, each group is a standard section "## [<version><marker>N] - <date>", newest first, with the rc number N of
-the top label: its title in bold, as a sentence ("**<title>**.", so a Markdown lint never takes it for a heading;
-"**<title>**", as first written, is read too), for every section but the top one "Published within
-<prefix><top label>.", its summary, then its categories as "### <category>" again; no size marker. --prefix (to-rc,
-to-final; default the prefix of the final template of scripts/git-flow.json "versions", v) is the one of those lines.
+Groups. An Unreleased is in category form (today's "### <category>" headings) or in group form: "### <title> (minor)" or
+"### <title> (patch)" headings, newest first, each one subject (never a request, date or version) and its own version;
+under a group a bare list (its summary entries) and "#### <category>" headings, the category one of Added, Changed,
+Deprecated, Removed, Fixed, Security, After updating, Product. Every entry belongs to one group. The commands refuse,
+naming the line and the reason, an Unreleased that mixes the forms (a "###" with no size among groups), a "####" outside
+a group of a grouped Unreleased (the category form keeps its "####"), a "####" category not in that list, an entry
+outside a group, a group with no entries or a title used twice. Numbering, from the bottom (oldest) group up: the base
+is the newest version of the series (the cycle in QA, else the last final; next reads them from the tags and the
+changelog, to-rc from the changelog's final and candidate sections), and each group bumps from the version below it:
+minor X.(Y+1).0, patch X.Y.(Z+1) (from 0.1.0: minor 0.2.0, patch 0.2.1, minor 0.3.0). A group with Removed or a BREAKING
+entry is a minor at least, with the note of a breaking change; with --major the bottom group is X+1.0.0. The top group
+is the candidate. Released, each group is a standard section "## [<version><marker>N] - <date>", newest first, with the
+rc number N of the top label: its title in bold, as a sentence ("**<title>**.", so a Markdown lint never takes it for a
+heading; "**<title>**", as first written, is read too), for every section but the top one "Published within <prefix><top
+label>.", its summary, then its categories as "### <category>" again; no size marker. --prefix (to-rc, to-final; default
+the prefix of the final template of scripts/git-flow.json "versions", v) is the one of those lines.
 
 parse       The sections, each with its kind (unreleased, candidate, final, other), version, date and the entries of
             each category.
@@ -463,10 +463,13 @@ class Draft:
         """Reads the Unreleased of a Changelog (none: an empty draft)."""
         self.log, self.section = log, log.unreleased()
         self.preamble, self.groups, self.problems = [], [], []
-        self.headed, self.loose = [], []
+        self.headed, self.loose, self.orphans = [], [], []
         if self.section:
             self.read(range(self.section.start + 1, self.section.end))
         self.form = 'group' if self.groups else ('category' if self.headed or self.loose else 'empty')
+        if self.groups:
+            # A #### outside a group is a problem of the group form only: today's category form keeps its sub-headings.
+            self.problems = sorted(self.problems + self.orphans)
 
     def read(self, indexes):
         """Reads the lines of the section into groups and categories, noting each problem with its line."""
@@ -477,7 +480,7 @@ class Draft:
             found = GROUP_RE.fullmatch(text)
             if sub:
                 if group is None:
-                    self.problems.append([index, f'#### {sub["name"]}: a #### heading outside a group'])
+                    self.orphans.append([index, f'#### {sub["name"]}: a #### heading outside a group'])
                 elif sub['name'] not in GROUP_CATEGORIES:
                     names = ', '.join(GROUP_CATEGORIES)
                     self.problems.append([index, f'#### {sub["name"]} is not a category of a group ({names})'])

@@ -723,13 +723,21 @@ class TestGroups(unittest.TestCase):
             fv.to_rc(GROUPS, '1.1.0-rc.1', '2026-12-09')
         self.assertTrue(all(g['version'][0] == '0' for g in fv.propose(text, fmt('v0.1.0'))['groups']))
 
+    def test_a_sub_heading_of_the_category_form_releases_as_before(self):
+        """AC-3, BR-20: a #### under a category of today's form is no problem and releases as before; --groups still
+        refuses that Unreleased, which is in category form."""
+        text = '## [Unreleased]\n\n### Fixed\n\n#### API\n\n- x\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- y\n'
+        self.assertEqual(fv.check_text(text), [])
+        out, _ = fv.to_rc(text, '1.0.1-rc.1', '2026-12-09')
+        self.assertIn('## [1.0.1-rc.1] - 2026-12-09\n\n### Fixed\n\n#### API\n\n- x\n', out)
+        self.assertNotEqual(fv.check_text(text, groups=True), [])
+
     def test_what_the_parse_refuses(self):
         """AC-3: a mixed form, a group with no size among groups, a #### outside a group, an unknown category, an
         entry outside a group, a group with no entries, a twice used title, a major group: each named by its line."""
         cases = {
             'mixed': (GROUPS.replace('### Installer (minor)', '### Changed'), 19, 'has no size'),
-            'outside': ('# C\n\n## [Unreleased]\n\n#### Added\n\n- x\n', 5, 'outside a group'),
-            'under a category': ('## [Unreleased]\n\n### Fixed\n\n#### Added\n\n- x\n', 5, 'outside a group'),
+            'outside': (GROUPS.replace('## [Unreleased]\n', '## [Unreleased]\n\n#### Added\n'), 5, 'outside a group'),
             'unknown': (GROUPS.replace('#### Fixed', '#### Bugs'), 15, 'not a category of a group'),
             'loose': (GROUPS.replace('## [Unreleased]\n', '## [Unreleased]\n\n- Loose.\n'), 5, 'entry outside a group'),
             'empty': (GROUPS.replace('### Installer', '### Docs (patch)\n\n### Installer'), 19, 'no entries'),

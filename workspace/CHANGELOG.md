@@ -18,11 +18,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   outside a group, an unknown category). `to-rc` and `to-final` take `--prefix` for the `Published within` lines. The
   cycle close of `/promote main` closes a grouped cycle whole.
 
-#### Changed
-
-- A `####` heading in an `Unreleased` written in categories is refused by the version engine, naming its line, so the
-  two forms never mix. A changelog in categories releases as before.
-
 ### Flow of `custom/` without `qa` (minor)
 
 #### Added

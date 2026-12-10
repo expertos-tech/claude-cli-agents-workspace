@@ -385,6 +385,10 @@ class TestTexts(unittest.TestCase):
             '#### Added\n\n- New.\n\n#### Fixed\n\n- Only here.\n\n'
             '### Git flow (minor)\n\n#### Added\n\n- Also here.\n\n',
         )
+        patch, _ = fv.add_group_entry(extra, 'Git flow', 'patch', 'Later.', 'Fixed')
+        closed = fpr.close_text(patch, published, '0.3.0')
+        self.assertIn('### Git flow (minor)', closed.split('## [0.3.0]')[0])
+        self.assertNotIn('### Git flow (patch)', closed)
         categories = extra.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- Mine.\n', 1)
         closed = fpr.close_text(categories, published, '0.3.0')
         self.assertIn(
