@@ -375,6 +375,89 @@
     },
     {
       "kind": "request",
+      "name": "changelog-version-groups",
+      "path": "maintainers/requests/dev/changelog-version-groups.md",
+      "status": "dev",
+      "summary": "both changelogs in groups of similar changes, each released as a version of its own",
+      "keywords": [
+        "changelog",
+        "unreleased",
+        "groups",
+        "minor",
+        "patch",
+        "version",
+        "flow-version",
+        "promote",
+        "caw-merge"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:56:54Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:57:02Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "98629160f7da1bd0a27ab1f511926f517c28f156"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "colima-console-test-on-linux",
       "path": "maintainers/requests/to-do/colima-console-test-on-linux.md",
       "status": "to-do",
@@ -3585,8 +3668,8 @@
     {
       "kind": "request",
       "name": "status-panel-next-and-none",
-      "path": "maintainers/requests/doing/status-panel-next-and-none.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/status-panel-next-and-none.md",
+      "status": "dev",
       "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
       "keywords": [
         "status",
@@ -3612,6 +3695,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T03:31:37Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -3624,6 +3713,12 @@
         {
           "name": "status-panel",
           "order": "required"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "95abec3c6179e17cadb0814b710cae85470ac513"
         }
       ]
     },

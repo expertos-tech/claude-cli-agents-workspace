@@ -21,13 +21,17 @@ The sections below win where they differ; its `paths:` do not limit it here.
   are brought up to date once per cycle, at `/caw-promote qa` (CAW rules).
 - The rules of a project, a POC, a component, an SDK and a project root repo: this repository is none of them. Its
   two changelogs are written by `/caw-merge` (`CLAUDE.md` "The maintenance process", step 6).
+- CHANGELOG.md, the `Unreleased` in categories alone and its release as one version by `/promote qa`: here both
+  changelogs keep `Unreleased` in groups, each released as a version of its own ("Changelogs" below). The rest of
+  "CHANGELOG.md" holds: Keep a Changelog, the categories, a fix of the same `Unreleased` adjusting its entry, the
+  versions written only by the flow's scripts, a released section never edited by hand.
 
 ## Mapping
 
 | Product | Here |
 | --- | --- |
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
-| the root `CHANGELOG.md`, the version of the repository | `workspace/CHANGELOG.md`, the product's version, for a product change (`workspace/`, `install.sh`); the root `CHANGELOG.md` for every change, its sections released with the product's by `/caw-promote` and `/caw-bugfix` |
+| the root `CHANGELOG.md`, the version of the repository | `workspace/CHANGELOG.md`, the product's version, for a product change (`workspace/`, `install.sh`); the root `CHANGELOG.md`, the maintenance's version, for every change, released by `/caw-promote` and `/caw-bugfix` with the product's |
 | Decision records of the workspace (`docs/decisions/`) | `workspace/docs/decisions/` |
 
 ## CAW rules
@@ -49,3 +53,31 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - The root `docs/` documents the project: how to install and use it, contribute, maintain and promote it; the
   product's own guide stays in `workspace/docs/`. The root `README.md` stays short and links to `docs/`.
 - `maintainers/` is public: no company names, no personal paths (`security.md`).
+
+### Changelogs
+
+- Groups: `## [Unreleased]` holds groups of similar changes, newest on top, each `### <title> (minor)` or
+  `### <title> (patch)` with its categories as `####` (`Added`, `Changed`, `Deprecated`, `Removed`, `Fixed`,
+  `Security`, the product's `After updating`). The title names one subject a reader looks for as one thing (a
+  capability, a flow, a command family, a tool), never a request, a date or a version; several requests may feed one
+  group, and every entry belongs to exactly one.
+- Size: `minor` when the group adds a capability someone uses (a command, skill, tool, hook, flow or script run by a
+  person), changes how one is used (a step, an output, a default, a rule to follow) or removes one; `patch` otherwise
+  (fixes, hardening with the same use, wording, documentation, tests, performance, an option that changes no
+  default). A `Removed` or `BREAKING` entry makes it at least a minor; a major only on the owner's explicit request. A
+  group only grows: a patch group that takes a big change becomes minor.
+- Versions: `/caw-promote qa` numbers the groups from the oldest up, each bumped by its size from the version below it
+  (from `0.1.0`: minor `0.2.0`, patch `0.2.1`, minor `0.3.0`), each a released section of its own with the group title
+  in bold; one tag per series per publication, on its newest version, the lower sections saying
+  `Published within <tag>.`. A new candidate of the same cycle numbers its groups above the candidates already in
+  `qa`; `/caw-promote main` makes every candidate section of the cycle final. The engine does it
+  (`python3 -I workspace/scripts/flow-version.py --help`); `next` shows the version each group would get.
+- The two converge: a change made only in the product, or in the product and the maintenance, is a group of the same
+  title, size and order in both; one made only in the maintenance is a group of the root alone. The product's holds
+  the detail; the root's group of a product change has one `- Product: ...` line per thing the product did and, when
+  the maintenance took part, one `- Maintenance: ...` line with its `caw-` references, and details only what the
+  maintenance did alone. The root's groups make the maintenance's versions; the lines of a publication
+  (`Product v... published in qa`, `released`) never raise them.
+- Plans and requests write no entry: the index of `maintainers/` is their record.
+- A file `workspace/migrations/X.Y.Z.md` added since the last final carries the version its group gets: the promotion
+  refuses it otherwise.

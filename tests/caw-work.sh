@@ -229,20 +229,27 @@ check runs. Outside a session nothing asks for an order.
 Two tag series (git-flow part 2, BR-10, BR-11), each with its own rc counter (flow-version.py --prefix): the product's
 vX.Y.Z (vX.Y.Z-rc.N) of workspace/CHANGELOG.md, made only when workspace/ or install.sh changed, and the
 maintenance's vmX.Y.Z (vmX.Y.Z-rc.N) of the root CHANGELOG.md, made at every publication (the first continues its
-sections: vm0.2.0); the root CHANGELOG.md records the product's under "### Product". <tags> is the tags of one
-publication, product first, separated by a space: its version commit is "chore(release): <tags>", and they go in its
-one atomic push.
+sections: vm0.2.0); the root CHANGELOG.md records the product's under "### Product" of its newest section. A
+changelog whose Unreleased is in groups ("### <title> (minor|patch)") releases each group as a version of its own,
+numbered from the oldest up above the newest version of its series, the lower sections "Published within" the tag:
+one tag per series per publication, on its newest version. <tags> is the tags of one publication, product first,
+separated by a space: its version commit is "chore(release): <tags>", and they go in its one atomic push.
   promote qa|main --open
         The clone of a promotion, .work/clones/<today>-promote-<qa|main>/claude-cli-agents-workspace, on a detached HEAD
         (it pushes nothing: its publication does). qa: at origin/developer; refused when something is pending at the
         root (a file not committed, a commit of developer origin lacks: BR-12), origin has no qa (not adopted yet), qa
         holds a fix developer lacks, developer is qa, the product changed with nothing to release in
-        workspace/CHANGELOG.md, or the root CHANGELOG.md has nothing to release; the versions are the next candidates
-        (flow-version.py next, the cycle in QA renamed in place), the changelogs released as them (to-rc). main: at
+        workspace/CHANGELOG.md, a file workspace/migrations/X.Y.Z.md added since the last final product tag named
+        for a version no group of this publication gets nor the cycle in qa published (the file and each group with
+        its version named), or the root CHANGELOG.md has nothing to release; the versions are the next candidates
+        (flow-version.py next: groups numbered above the cycle in QA; a category form renames it in place), the
+        changelogs released as them (to-rc --prefix), the record of the product's candidate written in the root's
+        newest section after its release. main: at
         the newest maintenance candidate qa holds (what entered qa after it stays out, said); refused with none, its
         final already there, or main not inside it (code never homologated: the owner decides); the versions are its
         final and, when qa holds a product candidate not final yet, the product's; the changelogs made final
-        (to-final) and, with a product version, workspace/VERSION written. Prints one "version:" line per series, the
+        (to-final --prefix: every candidate section of the cycle) and, with a product version, workspace/VERSION
+        written. Prints one "version:" line per series (the tag and the versions its groups became), the
         plan of the proof ("proof:" lines: whether the product and the maintenance changed, its records and documents
         aside; then "proof: run in the clone: <command>", recorded in the clone, git config caw.proof: the
         validations of what it promotes, never a suite or a test installation, since each area was proven by the
@@ -275,10 +282,10 @@ one atomic push.
         own for a request.
   bugfix <work> --version
         In a fix clone (open fix-qa/<slug> or fix-main/<slug>): qa, the next candidates of its cycle (its entries
-        under Unreleased, ### Fixed); main, the patches of the newest final versions main holds (the maintenance with
-        none yet: of the newest final section of CHANGELOG.md), the next patch number no tag of its series uses (a
-        qa candidate's included); the product's only when the fix changes workspace/ or
-        install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
+        under Unreleased, ### Fixed, the category form, join the top candidate section, renamed in place); main,
+        the patches of the newest final versions main holds (the maintenance with none yet: of the newest final
+        section of CHANGELOG.md), the next patch number no tag of its series uses (a qa candidate's included); the
+        product's only when the fix changes workspace/ or install.sh. The changelogs released as them and, for a product patch, workspace/VERSION. Prints one
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
         validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
