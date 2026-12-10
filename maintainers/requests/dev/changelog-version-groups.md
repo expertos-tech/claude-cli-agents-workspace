@@ -287,6 +287,9 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `feat/changelog-vers
 - 94a4bd3 and 4d3d5f8, merges of `developer`: the new entries of `session-names-plans` and `status-panel` placed in
   their groups ("Session names", "Requests index"); 8103449 `docs(changelog): unreleased entries`, the group
   "Changelogs in groups".
+- e7a5258 `fix(scripts): a sub-heading of a changelog in categories releases as before`, the qa's B-1: a `####` under a
+  category of today's form no longer refuses (a problem of the group form only), with its test, and the qa's F-1 (a
+  patch group grown to minor by the cycle close); the product changelog's line about refusing it removed.
 
 ### Deviations and decisions while running
 
@@ -315,11 +318,15 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `feat/changelog-vers
 - AC-10: proven by `test_changelogs_in_groups` of `tests/test-check.sh`.
 - AC-11: by `/caw-merge` "Where the session is" and "The two changelogs".
 - AC-12: the files of BR-17 describe the new shape; the layers check runs in phase 1.
-- AC-13: proven by the existing unit tests of `test_flow_*.py`, unchanged and passing (271 tests).
+- AC-13: proven by the existing unit tests of `test_flow_*.py`, unchanged and passing, and by
+  `test_a_sub_heading_of_the_category_form_releases_as_before` after the qa's B-1 (274 tests).
 
 ### Warnings
 
 - None in the stages.
+- The qa at the merge (claude-opus-5-5, high, read only): B-1, a `####` under a category of today's form refused
+  (AC-3, BR-20), fixed in e7a5258; F-1 fixed there; F-2 (the category-form path of the migration check not run by the
+  rehearsal, which this repository does not use) accepted. No WARNING.
 
 ### Checks
 

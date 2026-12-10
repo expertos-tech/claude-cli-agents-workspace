@@ -386,7 +386,7 @@
       "repos": [
         {
           "name": "claude-cli-agents-workspace",
-          "sha": "59cd36b773a7df03f5a17b2876bf8710d478eb67"
+          "sha": "e7a5258bbf27bedd9f28547fd66a1925abf90baf"
         }
       ],
       "steps": [
