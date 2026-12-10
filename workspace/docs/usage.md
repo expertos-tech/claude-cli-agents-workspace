@@ -179,6 +179,7 @@ The rest follows Claude Code's permission mode: auto mode judges what is destruc
 | `/promote qa [<project>...]` | `developer` to `qa` in the chosen projects and the ones they depend on: the candidate `vX.Y.Z-rc.N` (a new candidate of the same cycle renames its `CHANGELOG.md` section in place), the build on the exact commit, `qa` by a fast-forward and the tag, then, on the published candidate, the complete test of the difference from the previous `qa` and the review of the integration (a defect goes to `/bugfix qa`); returns the tag and the commit to deploy |
 | `/promote main [<project>...]` | The homologated candidate of `qa` to production: the final `vX.Y.Z`, the dependencies made final, the full suites proportional to the change and consolidated, the final review per project (the requests in `qa` it covers validated against the code), `main` by a fast-forward (a pull request when `main` is protected) and the tag, then the cycle closed on `qa` and `developer`; the requests move to `main/` |
 | `/bugfix qa\|main [<description>]` | A fix of homologation or production from its last version, in every repo it touches as one unit: a clone per repo on `fix-qa/` or `fix-main/`, the gate and a review against the destination, the next candidate or the patch `vX.Y.(Z+1)` with its tag, then the way down `main` → `qa` → `developer`, one reviewed step at a time; a way down left pending blocks nothing |
+| `/changelog-update [<project>... \| custom]` | Numbers the groups of a changelog's `Unreleased` into dated versions with no promotion or tag, in a work clone with a request in `doing` that lists them, then `/merge` |
 | `/commit [--all] [--repo <dir>]` | One commit per logical change, in a clone or in `custom/` |
 | `/push [--repo custom \| <work>/<clone>]` | Pushes `custom/`, or pushes again a clone whose automatic push failed |
 | `/docker-deploy [developer\|main] [<repo>]` | Updates the final local Docker stack of a repo from `developer` or `main`, tagging the replaced images for rollback and deleting no volume; only at your request |
@@ -335,8 +336,8 @@ command, its test level, its start, its duration, its result and the commit it r
 signature (the test and its first error line, the same for the same failure) and its class (code, environment,
 infrastructure, unstable test).
 Every skill that changes state (`/request` at each step, `/merge`, `/promote`, `/bugfix`, `/new-request`,
-`/draft-prompt`, `/import-workspace`, `/normalize-projects`, `/archive`, `/commit`, `/push`, `/docker-deploy`,
-`/local-env`, `/rules`, `/run-tools`) ends with a footer built from that record by
+`/draft-prompt`, `/import-workspace`, `/normalize-projects`, `/archive`, `/changelog-update`, `/commit`, `/push`,
+`/docker-deploy`, `/local-env`, `/rules`, `/run-tools`) ends with a footer built from that record by
 `python3 -I -B scripts/run-record.py footer`, with the usage log on or off, shown right below the closing board: each test
 in words with its result, attempts and time; each subagent with its model, effort, task, time, rounds and the time spent
 correcting; each script with how many times it ran and its time; and the work's time, in tests, in subagents and in
