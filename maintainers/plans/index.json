@@ -76,6 +76,39 @@
     },
     {
       "kind": "plan",
+      "name": "changelog-update",
+      "path": "maintainers/plans/promoted/changelog-update.md",
+      "status": "promoted",
+      "summary": "/changelog-update numbers the Unreleased backlog into dated versions in the normal flow, with no promotion",
+      "keywords": [
+        "changelog",
+        "versions",
+        "backlog",
+        "changelog-update"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:15:28Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-10T07:32:22Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "target": "both",
+      "request": "changelog-update"
+    },
+    {
+      "kind": "plan",
       "name": "commit-message-file",
       "path": "maintainers/plans/planning/commit-message-file.md",
       "status": "planning",
@@ -92,6 +125,43 @@
       ],
       "subject": "git-flow",
       "criticality": "high"
+    },
+    {
+      "kind": "plan",
+      "name": "custom-my-scripts",
+      "path": "maintainers/plans/promoted/custom-my-scripts.md",
+      "status": "promoted",
+      "summary": "custom/my-scripts/: a pasta dos scripts da pessoa, com README do produto e a seção Workspace shared libs",
+      "keywords": [
+        "my-scripts",
+        "custom",
+        "scripts",
+        "shared libs",
+        "lib",
+        "readme",
+        "aiwp"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:18:20Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-10T07:33:03Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "low",
+      "target": "product",
+      "request": "custom-my-scripts"
     },
     {
       "kind": "plan",
@@ -756,6 +826,34 @@
       ],
       "criticality": "medium",
       "request": "profiles"
+    },
+    {
+      "kind": "plan",
+      "name": "promote-base-from-changelog",
+      "path": "maintainers/plans/planning/promote-base-from-changelog.md",
+      "status": "planning",
+      "summary": "the promotion's base version is the highest of the last final tag and the changelog's newest final section, so a numbered changelog is never undercut",
+      "keywords": [
+        "promote",
+        "base",
+        "version",
+        "tag",
+        "changelog",
+        "flow-version"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T17:37:20Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both"
     },
     {
       "kind": "plan",

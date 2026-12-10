@@ -4,6 +4,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Changelog backlog numbered without a promotion (minor)
+
+#### Added
+
+- New `/changelog-update [<project>... | custom]` numbers the groups waiting in a changelog's `Unreleased` into dated
+  versions, with no promotion or tag, in a work clone that `/merge` takes in.
+
 ### Version of an installation from `developer` (patch)
 
 #### Fixed
@@ -12,7 +19,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.29.1] - 2026-12-10
 
-**Changelog in functional summaries**
+**Changelog in functional summaries**.
 
 ### Changed
 
@@ -22,7 +29,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.29.0] - 2026-12-10
 
-**The product first, the maintenance by reference**
+**The product first, the maintenance by reference**.
 
 ### Added
 
@@ -39,7 +46,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.28.1] - 2026-12-10
 
-**Session numbering: fix**
+**Session numbering: fix**.
 
 ### Fixed
 
@@ -48,7 +55,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.28.0] - 2026-12-10
 
-**Changelogs in groups**
+**Changelogs in groups**.
 
 ### Added
 
@@ -57,7 +64,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.27.4] - 2026-12-10
 
-**Session names of plans and the panel by subject**
+**Session names of plans and the panel by subject**.
 
 ### Added
 
@@ -73,7 +80,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.27.3] - 2026-12-09
 
-**Installation version and relay networks**
+**Installation version and relay networks**.
 
 ### Added
 
@@ -85,7 +92,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.27.2] - 2026-12-09
 
-**Rule adjustments: test levels, circuit breaker, messages and warnings**
+**Rule adjustments: test levels, circuit breaker, messages and warnings**.
 
 ### Changed
 
@@ -101,7 +108,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.27.1] - 2026-12-09
 
-**Fixes: requests index and `Stop` hook**
+**Fixes: requests index and `Stop` hook**.
 
 ### Fixed
 
@@ -111,7 +118,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.27.0] - 2026-12-09
 
-**Usage log, footer and reports**
+**Usage log, footer and reports**.
 
 ### Added
 
@@ -128,7 +135,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.26.0] - 2026-12-09
 
-**Session index and pointers**
+**Session index and pointers**.
 
 ### Added
 
@@ -137,7 +144,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.25.0] - 2026-12-09
 
-**Flow of `custom/` without `qa`**
+**Flow of `custom/` without `qa`**.
 
 ### Added
 
@@ -154,7 +161,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.24.0] - 2026-12-09
 
-**telemetry-relay**
+**telemetry-relay**.
 
 ### Added
 
@@ -164,7 +171,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.23.1] - 2026-12-09
 
-**Installer: a folder that is not empty**
+**Installer: a folder that is not empty**.
 
 ### Changed
 
@@ -173,7 +180,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.23.0] - 2026-12-09
 
-**My Docker stacks**
+**My Docker stacks**.
 
 ### Added
 
@@ -189,7 +196,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.22.2] - 2026-12-07
 
-**A change tested in its request**
+**A change tested in its request**.
 
 ### Changed
 
@@ -199,7 +206,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.22.1] - 2026-12-07
 
-**Bytecode cache of the hooks**
+**Bytecode cache of the hooks**.
 
 ### Added
 
@@ -212,7 +219,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.22.0] - 2026-12-07
 
-**Execution record**
+**Execution record**.
 
 ### Added
 
@@ -223,7 +230,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.21.0] - 2026-12-07
 
-**Requests index**
+**Requests index**.
 
 ### Added
 
@@ -245,7 +252,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.20.0] - 2026-12-07
 
-**The `.work/` folder**
+**The `.work/` folder**.
 
 ### Changed
 
@@ -259,7 +266,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.19.0] - 2026-12-06
 
-**Plans and requests in a clone of `custom/`**
+**Plans and requests in a clone of `custom/`**.
 
 ### Changed
 
@@ -272,7 +279,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.18.0] - 2026-12-06
 
-**Git flow**
+**Git flow**.
 
 ### Added
 
@@ -322,7 +329,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.17.1] - 2026-12-06
 
-**What a work session tests**
+**What a work session tests**.
 
 ### Changed
 
@@ -331,7 +338,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.17.0] - 2026-12-06
 
-**Question format**
+**Question format**.
 
 ### Added
 
@@ -340,7 +347,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.16.0] - 2026-12-04
 
-**Session names**
+**Session names**.
 
 ### Added
 
@@ -351,7 +358,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.15.1] - 2026-12-02
 
-**Product gate: failures summed up at the end**
+**Product gate: failures summed up at the end**.
 
 ### Changed
 
@@ -359,7 +366,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.15.0] - 2026-12-02
 
-**Profiles and QA**
+**Profiles and QA**.
 
 ### Added
 
@@ -380,7 +387,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.14.0] - 2026-12-02
 
-**Docker network guard**
+**Docker network guard**.
 
 ### Added
 
@@ -402,7 +409,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.13.0] - 2026-11-20
 
-**Request writing and plans**
+**Request writing and plans**.
 
 ### Added
 
@@ -420,7 +427,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.12.1] - 2026-11-20
 
-**Installer: `--developer`**
+**Installer: `--developer`**.
 
 ### Added
 
@@ -429,7 +436,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.12.0] - 2026-11-20
 
-**Assisted mode**
+**Assisted mode**.
 
 ### Added
 
@@ -443,7 +450,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.11.0] - 2026-11-20
 
-**Request lifecycle**
+**Request lifecycle**.
 
 ### Added
 
@@ -454,7 +461,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.10.0] - 2026-11-19
 
-**Import of an older workspace**
+**Import of an older workspace**.
 
 ### Added
 
@@ -472,7 +479,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.9.0] - 2026-11-18
 
-**Preferred language**
+**Preferred language**.
 
 ### Added
 
@@ -486,7 +493,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.8.0] - 2026-11-18
 
-**Single-agent mode**
+**Single-agent mode**.
 
 ### Added
 
@@ -503,7 +510,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.7.0] - 2026-11-18
 
-**Hard rules and warnings**
+**Hard rules and warnings**.
 
 ### Added
 
@@ -520,7 +527,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.6.0] - 2026-11-18
 
-**Work in clones and the merge**
+**Work in clones and the merge**.
 
 ### Added
 
@@ -549,7 +556,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.5.0] - 2026-11-18
 
-**Configurable rules**
+**Configurable rules**.
 
 ### Added
 
@@ -569,7 +576,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.4.1] - 2026-11-18
 
-**Container consoles: fixes**
+**Container consoles: fixes**.
 
 ### Fixed
 
@@ -579,7 +586,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.4.0] - 2026-11-18
 
-**Local tools**
+**Local tools**.
 
 ### Added
 
@@ -600,7 +607,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.3.0] - 2026-11-17
 
-**Workspace layout and the backlog**
+**Workspace layout and the backlog**.
 
 ### Changed
 
@@ -618,7 +625,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.2.1] - 2026-11-17
 
-**Product gate: pending translations**
+**Product gate: pending translations**.
 
 ### Added
 
@@ -631,7 +638,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [0.2.0] - 2026-11-17
 
-**Changelog written by `/merge`**
+**Changelog written by `/merge`**.
 
 ### Added
 

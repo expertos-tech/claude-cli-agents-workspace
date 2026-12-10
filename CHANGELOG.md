@@ -19,14 +19,25 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changelog backlog numbered without a promotion (minor)
+
+- Product: new `/changelog-update` numbers the backlog of a changelog into dated versions with no promotion or tag. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-changelog-update [product|maintainer]` numbers the product's changelog, the root's or both, each
+  in its own series, and `/caw-merge` takes it in with no entry of its own.
+
 ### Version of an installation from `developer` (patch)
 
 - Product: an installation from `developer` shows the newest version of the changelog. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
+#### Fixed
+
+- Getting started says how to follow `developer`: the installer with `--developer`, then `aiwp update`.
+
 ## [0.31.1] - 2026-12-10
 
-**Changelog in functional summaries**
+**Changelog in functional summaries**.
 
 - Product: `/merge` writes each changelog entry as a functional summary.
 - Product: the pending changes of its changelog are in versions in the order they happened. See
@@ -36,7 +47,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.31.0] - 2026-12-10
 
-**The product first, the maintenance by reference**
+**The product first, the maintenance by reference**.
 
 - Product: a plan or request of the index takes a `target` field.
 - Product: `guard-bash.sh` can be reused by another script.
@@ -52,14 +63,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.30.1] - 2026-12-10
 
-**Session numbering: fix**
+**Session numbering: fix**.
 
 - Product: a new session is numbered from the sessions open only. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `caw-NN` is numbered the same way.
 
 ## [0.30.0] - 2026-12-10
 
-**Changelogs in groups**
+**Changelogs in groups**.
 
 - Product: `Unreleased` in groups, each released as a version of its own. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -75,7 +86,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.29.4] - 2026-12-10
 
-**Session names of plans and the panel by subject**
+**Session names of plans and the panel by subject**.
 
 - Product: `plan-<words>` and `new-rq-<words>` session names.
 - Product: the pending panel of `/new-request --status` by subject group. See
@@ -85,14 +96,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.29.3] - 2026-12-09
 
-**Installation version and relay networks**
+**Installation version and relay networks**.
 
 - Product: the exact version of an installation.
 - Product: `RELAY_ALLOWED_NETWORKS` for the telemetry relay. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.29.2] - 2026-12-09
 
-**Rule adjustments: test levels, circuit breaker, messages and warnings**
+**Rule adjustments: test levels, circuit breaker, messages and warnings**.
 
 - Product: tests by levels and environment limits.
 - Product: a circuit breaker in place of the effort ladder.
@@ -110,7 +121,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.29.1] - 2026-12-09
 
-**Fixes: requests index and `Stop` hook**
+**Fixes: requests index and `Stop` hook**.
 
 - Product: a merge of `custom/` is no longer blocked by a request running elsewhere.
 - Product: `/promote qa` and `/promote main` move the requests they cover again.
@@ -124,7 +135,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.29.0] - 2026-12-09
 
-**Usage log, footer and reports**
+**Usage log, footer and reports**.
 
 - Product: a usage log, off by default.
 - Product: a footer at the end of every skill that changes state.
@@ -142,7 +153,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.28.0] - 2026-12-09
 
-**Session index and pointers**
+**Session index and pointers**.
 
 - Product: the `@` pointer convention.
 - Product: the session index hook. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -150,7 +161,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.27.0] - 2026-12-09
 
-**Flow of `custom/` without `qa`**
+**Flow of `custom/` without `qa`**.
 
 - Product: `custom/`, its POCs and tools in the git flow without `qa`.
 - Product: `/my-docker` runs from a read-only copy of the promoted `main`. See
@@ -158,20 +169,20 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.26.0] - 2026-12-09
 
-**telemetry-relay**
+**telemetry-relay**.
 
 - Product: new `tools/telemetry-relay`, a local OTLP relay. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.25.1] - 2026-12-09
 
-**Installer: a folder that is not empty**
+**Installer: a folder that is not empty**.
 
 - Product: the installer and `aiwp new` refuse a folder that is not empty with a highlighted block. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.25.0] - 2026-12-09
 
-**My Docker stacks**
+**My Docker stacks**.
 
 - Product: `custom/my-docker/<stack>/`, the home of general containers.
 - Product: `/my-docker` starts and stops the stacks. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -179,7 +190,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.24.2] - 2026-12-07
 
-**A change tested in its request**
+**A change tested in its request**.
 
 - Product: a change is tested in the request that makes it.
 - Product: one temporary repository to validate git. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -199,14 +210,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.24.1] - 2026-12-07
 
-**Bytecode cache of the hooks**
+**Bytecode cache of the hooks**.
 
 - Product: the hooks keep their bytecode in `.work/cache/python/`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: the root hooks and guard run through the same cache.
 
 ## [0.24.0] - 2026-12-07
 
-**Execution record**
+**Execution record**.
 
 - Product: `scripts/run-record.py` keeps the execution record of a work branch.
 - Product: `request-time.py` shows where the time of a request goes. See
@@ -215,7 +226,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.23.0] - 2026-12-07
 
-**Requests index**
+**Requests index**.
 
 - Product: requests and plans indexed, a folder per status.
 - Product: an `aiwp-index` merge driver for `index.json`.
@@ -239,7 +250,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.22.0] - 2026-12-07
 
-**The `.work/` folder**
+**The `.work/` folder**.
 
 - Product: new `.work/` for what exists nowhere else, `tmp/` deletable at any time. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -247,7 +258,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.21.0] - 2026-12-06
 
-**Plans and requests in a clone of `custom/`**
+**Plans and requests in a clone of `custom/`**.
 
 - Product: plans and requests written in a work clone of `custom/`, taken in by `/merge`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -256,7 +267,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.20.0] - 2026-12-06
 
-**Git flow**
+**Git flow**.
 
 - Product: the git flow `developer` → `qa` → `main`.
 - Product: `/merge` with no parameter.
@@ -297,7 +308,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.19.1] - 2026-12-06
 
-**What a work session tests**
+**What a work session tests**.
 
 - Product: a work session tests only its difference. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-request` stages test only their difference, and `/caw-merge` runs the full check.
@@ -308,7 +319,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.19.0] - 2026-12-06
 
-**Question format**
+**Question format**.
 
 - Product: every `AskUserQuestion` follows one decision format. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-ask-question-format.py` asks once per clone whether the question-format hook runs at the root
@@ -316,7 +327,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.18.0] - 2026-12-04
 
-**Session names**
+**Session names**.
 
 - Product: session names follow the life of a request.
 - Product: `/rename-workspace`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -325,14 +336,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.17.1] - 2026-12-02
 
-**Product gate: failures summed up at the end**
+**Product gate: failures summed up at the end**.
 
 - Product: the gate repeats the missing and failed suites at the end of its output. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.17.0] - 2026-12-02
 
-**Profiles and QA**
+**Profiles and QA**.
 
 - Product: the profiles `developer`, `architect`, `qa` and `reviewer`, and `/profile`.
 - Product: the developer's effort ladder.
@@ -343,7 +354,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.16.0] - 2026-12-02
 
-**Docker network guard**
+**Docker network guard**.
 
 - Product: the installer sets safe Docker address pools.
 - Product: the network check at every session start and publication to Docker.
@@ -355,7 +366,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.15.0] - 2026-11-20
 
-**Request writing and plans**
+**Request writing and plans**.
 
 - Product: `/prompt` and `/draft-prompt` renamed `/request` and `/new-request`.
 - Product: `/draft-prompt` organizes a loose text into a plan.
@@ -367,7 +378,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.14.1] - 2026-11-20
 
-**Installer: `--developer`**
+**Installer: `--developer`**.
 
 - Product: `install.sh --developer` installs the unreleased product. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -375,7 +386,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.14.0] - 2026-11-20
 
-**Assisted mode**
+**Assisted mode**.
 
 - Product: the `assisted` mode of `/pilot`.
 - Product: the `aiwp` suite split in three. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -383,7 +394,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.13.0] - 2026-11-20
 
-**Request lifecycle**
+**Request lifecycle**.
 
 - Product: the request lifecycle in `custom/requests/`.
 - Product: a request in progress in `doing/`, resumed or started over. See
@@ -392,7 +403,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.12.0] - 2026-11-19
 
-**Import of an older workspace**
+**Import of an older workspace**.
 
 - Product: `/import-workspace`.
 - Product: `aiwp-cmds.sh bring-branch`.
@@ -400,7 +411,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.11.0] - 2026-11-18
 
-**Preferred language**
+**Preferred language**.
 
 - Product: `aiwp new` asks the preferred language, the Claude Code setting `language`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
@@ -409,14 +420,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.10.0] - 2026-11-18
 
-**Single-agent mode**
+**Single-agent mode**.
 
 - Product: the single-agent mode is removed, and `aiwp update` removes its link. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.9.0] - 2026-11-18
 
-**Review fixtures**
+**Review fixtures**.
 
 ### Added
 
@@ -427,7 +438,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.8.0] - 2026-11-18
 
-**Hard rules and warnings**
+**Hard rules and warnings**.
 
 - Product: hard rules and warnings.
 - Product: the gate refuses only failing tests and secrets, and `guard-bash` warns instead of asking. See
@@ -436,7 +447,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.7.0] - 2026-11-18
 
-**Work in clones and the merge**
+**Work in clones and the merge**.
 
 - Product: work in a clone with no question.
 - Product: a Docker copy per task and `/docker-deploy`.
@@ -466,21 +477,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.6.0] - 2026-11-18
 
-**Configurable rules**
+**Configurable rules**.
 
 - Product: `custom/rules-config.json` and `custom/my-rules/`.
 - Product: `/rules`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.5.1] - 2026-11-18
 
-**Container consoles: fixes**
+**Container consoles: fixes**.
 
 - Product: the container consoles animate a Compose group, and their `make check` fails on a high `npm audit` finding.
   See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.5.0] - 2026-11-18
 
-**Local tools**
+**Local tools**.
 
 - Product: `/run-tools` and `tools/compose.yaml`.
 - Product: the simulators read their configuration from `custom/`.
@@ -489,7 +500,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.4.0] - 2026-11-17
 
-**Workspace layout and the backlog**
+**Workspace layout and the backlog**.
 
 - Product: any project layout, nested repositories included.
 - Product: the prompt log moves to `logs/prompts/`.
@@ -497,14 +508,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.3.2] - 2026-11-17
 
-**Product gate: pending translations**
+**Product gate: pending translations**.
 
 - Product: `check-workspace.sh --i18n-pending` lists missing translations as pending. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ## [0.3.1] - 2026-11-17
 
-**Project documentation and changelog**
+**Project documentation and changelog**.
 
 ### Added
 
@@ -518,7 +529,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.3.0] - 2026-11-17
 
-**Maintenance layers**
+**Maintenance layers**.
 
 ### Added
 
@@ -539,7 +550,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [0.2.0] - 2026-11-17
 
-**Changelog written by `/merge`**
+**Changelog written by `/merge`**.
 
 - Product: `/merge` writes the changelog of what enters. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-merge` writes both changelogs.

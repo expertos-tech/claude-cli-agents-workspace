@@ -83,6 +83,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
   the same way what changed for whoever maintains it, naming the `/caw-*` command used, never a list of files,
   scripts or layers; its categories hold only what the maintenance did alone, summed up the same way. The root's groups make the maintenance's versions; the lines of a publication
   (`Product v... published in qa`, `released`) never raise them.
+- The one exception to the versions only a promotion numbers: `/caw-changelog-update [product|maintainer]`, when the
+  owner runs it, numbers the groups of `Unreleased` into dated versions in the normal flow, with no promotion or tag
+  (`workspace/rules/docs.md` "CHANGELOG.md"); each file keeps its own series.
 - Plans and requests write no entry: the index of `maintainers/` is their record.
 - A file `workspace/migrations/X.Y.Z.md` added since the last final carries the version its group gets: the promotion
   refuses it otherwise.

@@ -426,6 +426,102 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update",
+      "path": "maintainers/requests/dev/changelog-update.md",
+      "status": "dev",
+      "summary": "/changelog-update numbers the Unreleased groups of a changelog into dated versions in the normal flow, with no promotion",
+      "keywords": [
+        "changelog",
+        "versions",
+        "backlog",
+        "changelog-update",
+        "skill"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:32:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T17:05:30Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        },
+        {
+          "at": "2026-12-10T17:06:03Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T17:27:13Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T17:27:13Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T17:27:44Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T18:03:05Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "plan": "changelog-update",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ac2f626d01726ae43ae0c8a95e50c85f1023d9af"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/dev/changelog-version-groups.md",
       "status": "dev",
@@ -552,6 +648,67 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "3e5c0ad405a8075dcf6557a56e759d29d9909575"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "custom-my-scripts",
+      "path": "maintainers/requests/to-do/custom-my-scripts.md",
+      "status": "to-do",
+      "summary": "custom/my-scripts/, the folder of the person's own scripts, with a README that shows how to compose them with the workspace package scripts/workbranch/ by reference",
+      "keywords": [
+        "my-scripts",
+        "custom",
+        "own scripts",
+        "shared libs",
+        "workbranch",
+        "readme",
+        "aiwp update",
+        "public contract",
+        "gate parse"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:33:02Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "low",
+      "target": "product",
+      "ready": true,
+      "type": "feat",
+      "after": [
+        {
+          "name": "scripts-given-repo-and-path",
+          "order": "required"
+        }
+      ],
+      "plan": "custom-my-scripts",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
         }
       ]
     },

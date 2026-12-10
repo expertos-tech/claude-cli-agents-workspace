@@ -26,6 +26,13 @@ A clone of `custom/` that `/draft-prompt` or `/new-request` opened (a `docs/<slu
 - Step 8: no request moves and no Execution block: the work ran none. The requests it brings stay in `to-do` (`custom/requests/to-do/`), as `/new-request` recorded them in the index.
 - Step 10: in the session that wrote in this clone (its `/draft-prompt` or `/new-request` saved there, so it is named `plan-<words>` or `new-rq-<words>`), the session name `plan-closed-<words>` or `new-rq-closed-<words>` ("The session name"); from a session that wrote nothing there, no rename. The closing board's `➜ Next:` offers `/request <name>` for each request the merge brought in.
 
+## A changelog update
+
+A clone of `/changelog-update` (a `docs/changelog-update-<yyyy-mm-dd>` branch whose one commit numbers the `Unreleased` of its `CHANGELOG.md`, `rules/skills/changelog-update/SKILL.md`) enters by the merge below, with these differences:
+
+- Step 2: no CHANGELOG entry: the skill already left its one group in `Unreleased` (`Changelog update`), and numbering one changelog never changes another. Step 3: `--docs-only`. Step 5: no qa.
+- Step 8: the request is the one the work records (`open --request`), in `doing`, moved to `dev` with its Execution block like any request.
+
 ## The merge
 
 Warnings a wave of this work closed with and the human has not decided (its warnings board had no answer): before step 1, show them first, in the warnings board of `rules/git.md` "Waves", and wait for every decision (`fix`: in the clone, before step 1).

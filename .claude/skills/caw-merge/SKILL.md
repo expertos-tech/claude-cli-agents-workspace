@@ -101,6 +101,11 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   `maintainers/requests/` (their `index.json` included). The product's "Plans and requests" with the mapping, over "The
   request to dev" and "The two changelogs" below; its step 2 holds for both changelogs: the index of `maintainers/` is
   their record.
+- A clone of `/caw-changelog-update`: a `docs/changelog-update-<yyyy-mm-dd>` clone whose range numbers
+  `workspace/CHANGELOG.md`, the root `CHANGELOG.md` or both and holds its request, born in `doing` in the branch. The
+  product's "A changelog update" with the mapping: no entry in either changelog ("The two changelogs"), and the
+  request to `dev` by `bash tests/caw-work.sh merged <work> --request <name>`, the request of its branch, since the
+  work records none ("The request to dev").
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
   Say so and offer `/caw-bugfix` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
 - No clone (none opened in this conversation, and the session not started in one): refuse, commit and push nothing, and
@@ -140,7 +145,8 @@ The product's step 2, in two changelogs, in the groups of `.claude/rules/docs.md
   `workspace/CHANGELOG.md`; then, when the maintenance took part, one `- Maintenance: ...` line saying what changed
   for whoever maintains it, naming the `/caw-*` command used. Categories only for what the maintenance did alone, in
   its own group or as `####` categories after those lines.
-- A clone of plans and requests writes none ("Where the session is").
+- A clone of plans and requests writes none, nor a clone of `/caw-changelog-update`, which left its own group in each
+  file it numbered ("Where the session is").
 - Written by hand from the diff, or through `python3 -I workspace/scripts/flow-version.py entry --group "<title>"
   --size minor|patch [--category <name>] --text "<entry>" <file>`. The validations of phase 1 refuse an `Unreleased`
   out of the group form, with the file and the line.
