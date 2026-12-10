@@ -15,9 +15,9 @@ The owner's words (pt-BR, verbatim), typed with `/caw-request` on 2026-12-09:
 > vamos primeiro dividir em grupos semelhantes de alteração, coisas grandes aumenta o minor, coisas menores o path.
 >
 > produto e mantenedor devem convergir, mas as alterações que são as mesmas para protudo e mantenedor devem:
-> * produto: detalhes
-> * mantenedor: apenas listar o que foi feito no produto, e citar as referencias caw-.
->   * detalhes no mantenedor apenas coisas que foram feitas exclusivamente nele
+> - produto: detalhes
+> - mantenedor: apenas listar o que foi feito no produto, e citar as referencias caw-.
+>   - detalhes no mantenedor apenas coisas que foram feitas exclusivamente nele
 >
 > analise e elabore
 
