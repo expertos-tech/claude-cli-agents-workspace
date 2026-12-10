@@ -100,7 +100,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Candidates by `/caw-promote qa` and `/caw-bugfix qa`, finals by
   `/caw-promote main` and `/caw-bugfix main`. Every publication makes the maintenance's tag, since the root
   `CHANGELOG.md` records it; one that changes the product (`workspace/`, `install.sh`) also makes the product's, and
-  the root `CHANGELOG.md` records that publication under `### Product`; both tags go in its one atomic push.
+  the root `CHANGELOG.md` records that publication under `### Product` of its newest section; both tags go in its one
+  atomic push. One tag per series per publication, on its newest version: a publication that releases several groups
+  (`.claude/rules/docs.md` "Changelogs") tags only the top one, the lower sections saying `Published within <tag>.`.
   Annotated, on the commit the checks judged, never moved, deleted or reused.
 
 ### Proofs

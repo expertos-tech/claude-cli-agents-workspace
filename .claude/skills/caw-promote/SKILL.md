@@ -46,7 +46,7 @@ keeps asking.
 | the plan of the proof of main | the command of the line `proof: run in the clone:` of `--open`, `bash tests/check.sh --validations --base <last final tag of main>` (strict: no `--i18n-pending`, the translations up to date), through `bash tests/caw-work.sh run <work> -- ...`; then the document proof of the publication and the final review |
 | the document proof (`scripts/flow-docs.py`, `validate.sh --only markdown`) | `promote main <work> <sha>` runs both on the documents `main` gets, those of `workspace/` and of the root alike (the root `CHANGELOG.md`, `docs/`, `README.md`, `maintainers/`), before anything moves: `workspace/scripts/flow-docs.py check`, then `workspace/scripts/validate.sh --only markdown` on a copy of them under `workspace/tmp/`; a document `main` already holds is not judged again |
 | `custom/requests/` and its index; `index reached qa\|main --at <repo>=<candidate>` | `maintainers/requests/` and its index; the `requests:` lines of `promote qa\|main --open`, which runs `workspace/scripts/index.py reached` at the commit promoted (`--at claude-cli-agents-workspace=<it>`) and moves the ones reached, staged for the version commit |
-| the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's version, when it changed) and the root `CHANGELOG.md` (the maintenance's version, always, with the publication of the product's under `### Product`), both released by `--open` |
+| the `CHANGELOG.md` of a repo | `workspace/CHANGELOG.md` (the product's versions, when it changed) and the root `CHANGELOG.md` (the maintenance's versions, always, with the publication of the product's under `### Product` of its newest section), both released by `--open`: each group of `Unreleased` a version of its own, one tag per series on the newest (`.claude/rules/docs.md` "Changelogs") |
 | `rules/review.md` | `.claude/rules/review.md` |
 | the session names `ai-workspace-release-<project>` and `ai-workspace-closed-release-<project>` | `caw-release-<environment>` and `caw-closed-release-<environment>` (`caw-release-qa`, `caw-closed-release-main`): `/caw-promote` takes no project; the root's hook `tests/caw-session-name.py hook` gives the first |
 | `python3 -I -B scripts/session-rename.py closed [--suffix]` | `python3 -I -B tests/caw-session-name.py closed [--suffix]`, from the root |
@@ -62,7 +62,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 1. At the root: `bash tests/caw-work.sh promote qa --open`. It prints one `version:` line per series (the product's
    `vX.Y.Z-rc.N` only when `workspace/` or `install.sh` changed since `qa`, else `no product version`; the
-   maintenance's `vmX.Y.Z-rc.N` always), the `proof:` lines and the `path:` of the promotion clone, on
+   maintenance's `vmX.Y.Z-rc.N` always), each naming the tag and the versions its groups became, the `proof:` lines and the `path:` of the promotion clone, on
    `origin/developer`, with the changelogs released (the root `CHANGELOG.md` records the product's candidate). There
    is no refusal for "no product change": the maintenance is promoted alone. A refusal (pending at the root, nothing
    to promote, `origin has no qa`, a way down pending): say it and stop; nothing changed. `<tags>` below is what
@@ -100,7 +100,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
 1. At the root: `bash tests/caw-work.sh promote main --open`. It takes the newest candidate `vmX.Y.Z-rc.N` of `qa`
    (what entered `qa` after it stays out: it says how many commits) and prints one `version:` line per series (the
    product's final only when `qa` holds a product candidate not in production yet), the `proof:` lines and the
-   `path:` of the clone, with the changelogs made final (the root `CHANGELOG.md` records the product's release) and,
+   `path:` of the clone, with the changelogs made final, every candidate section of the cycle (the root
+   `CHANGELOG.md` records the product's release) and,
    with a product version, `workspace/VERSION` written. Name the candidate and ask the owner to confirm it (the
    product's step 2); no answer, no production. `main holds commits ... lacks`: tell the owner; nothing moves.
 2. The covered requests (BR-39): the ones `--open` moved from `qa` to `main`, staged in the clone (its `requests:`
@@ -108,7 +109,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
    criteria, each criterion's status (proven: how; pending: what is missing; failed: why) written in the summary of
    step 10, never in the file: the version commit holds only their moves. A criterion `failed`, or a `dispute` the
    owner has not decided: stop (`bash tests/caw-work.sh close <work> --discard`; they stay in `qa`).
-3. The root `CHANGELOG.md`: `--open` already wrote, under `### Product` of its final section, the release of the
+3. The root `CHANGELOG.md`: `--open` already wrote, under `### Product` of its newest final section, the release of the
    product version (`Product vX.Y.Z released: ...`); nothing to write by hand.
 4. One commit of all of it: `chore(release): <tags>`. It must be the only commit on the candidate: the publication
    refuses anything else.
@@ -159,8 +160,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
    the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it, `down <work>` again
    deletes that branch and goes on. Then
    `bash tests/caw-work.sh close` each work.
-9. The GitHub release of a product version, only when the owner asks, with the section of `workspace/CHANGELOG.md`
-   as its notes (it asks: `gh release`). Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
+9. The GitHub release of a product version, only when the owner asks, with every section of `workspace/CHANGELOG.md`
+   this publication released (the tagged one and those `Published within` it) as its notes (it asks: `gh release`). Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. Summary as the product's step 7: the tags and their commit, the plan of the proof and what ran against it, the
     document proof, the fixtures, the final review and the decision of each warning, the requests moved to `main` with each criterion's status, the cycle close.
 
