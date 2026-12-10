@@ -49,11 +49,13 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `custom/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/plans/planning/<kebab-name>.md` of the clone |
 | `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
 | `plans/index.json` of `custom/` | `maintainers/plans/index.json` of the clone |
+| `custom/groups.json`, `rules/index.md` | `maintainers/groups.json`; `workspace/rules/index.md`, with `maintainers/` for `custom/` |
 | `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
 | `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
 | a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
 | `/merge` | `/caw-merge` |
+| `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind plan <kebab-name>`, from the root: the plan's name, in the one store of the main root |
 | the person | the owner |
 
 ## CAW rules

@@ -255,8 +255,15 @@
         "focus": {
           "type": "string"
         },
+        "subject": {
+          "$ref": "#/$defs/groupId"
+        },
         "criticality": {
           "$ref": "#/$defs/level"
+        },
+        "criticalityInferred": {
+          "description": "The criticality was inferred (by its impact and effort), not given by the person: shown as <level>*.",
+          "type": "boolean"
         },
         "priority": {
           "$ref": "#/$defs/level"
@@ -356,8 +363,15 @@
         "focus": {
           "type": "string"
         },
+        "subject": {
+          "$ref": "#/$defs/groupId"
+        },
         "criticality": {
           "$ref": "#/$defs/level"
+        },
+        "criticalityInferred": {
+          "description": "The criticality was inferred (by its impact and effort), not given by the person: shown as <level>*.",
+          "type": "boolean"
         },
         "priority": {
           "$ref": "#/$defs/level"
@@ -420,8 +434,15 @@
         "focus": {
           "type": "string"
         },
+        "subject": {
+          "$ref": "#/$defs/groupId"
+        },
         "criticality": {
           "$ref": "#/$defs/level"
+        },
+        "criticalityInferred": {
+          "description": "The criticality was inferred (by its impact and effort), not given by the person: shown as <level>*.",
+          "type": "boolean"
         },
         "priority": {
           "$ref": "#/$defs/level"
@@ -527,8 +548,15 @@
         "focus": {
           "type": "string"
         },
+        "subject": {
+          "$ref": "#/$defs/groupId"
+        },
         "criticality": {
           "$ref": "#/$defs/level"
+        },
+        "criticalityInferred": {
+          "description": "The criticality was inferred (by its impact and effort), not given by the person: shown as <level>*.",
+          "type": "boolean"
         },
         "priority": {
           "$ref": "#/$defs/level"
@@ -547,6 +575,11 @@
         }
       },
       "additionalProperties": false
+    },
+    "groupId": {
+      "description": "The id of a group of the groups file of the data root (<root>/groups.json): kebab-case.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
     }
   }
 }

@@ -98,9 +98,24 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `scripts/performance/request-time.py`: where the time of a request goes, per request session and in total (the main model, the subagents, the proofs, git, reading), and the proof runs repeated with nothing changed, read from the transcripts; only aggregates leave it, never a prompt, a file or a command text (`scripts/performance/README.md`).
 - `tools/telemetry-relay`: a local OTLP relay for Linux, a `systemd --user` service with no Docker that starts at the login of the graphical session. It receives OTLP (gRPC on `127.0.0.1:24317`, HTTP on `127.0.0.1:24318`) and sends every item, as received and personal data included, to every destination listed in `custom/config/telemetry-relay/destinations.json` (OTLP gRPC or HTTP; credentials as `${VAR}` from `custom/env/telemetry-relay.env`; plain `http://` only to a loopback host). Each destination has its own queue in a SQLite file under `~/.local/state/telemetry-relay/`, so a slow or down destination never delays the others and nothing received is lost on a restart; what a destination keeps refusing for 5 minutes goes to its own dead letter, which never expires. A screen at `127.0.0.1:24319` shows each destination's queue, dead letter, health, last error, sent and failed counts, and lets you replay or discard a dead letter, clear a queue, stop the service and turn its start at login off or on (discard, clear and stop ask for a confirmation; only the screen's own page on the loopback host can act). A launcher in the applications menu opens the screen, or, with the service stopped, shows a notification with the command that starts it. To use it: list your destinations, then `make install` in `tools/telemetry-relay`, and point a source at the relay's ports; the `observability` tool and its ports do not change.
 - `tools/telemetry-relay`: `RELAY_ALLOWED_NETWORKS`, a comma-separated list of CIDR networks (for example `192.168.0.0/24`), lets other machines of the local network send telemetry to the relay. Empty, the default, keeps the receivers on this machine only (`127.0.0.1`). Set, `RELAY_GRPC_LISTEN` and `RELAY_HTTP_LISTEN` may listen on `0.0.0.0`, and each connection is accepted only from this machine or from an address inside a listed network; any other is closed before any of its data is read, and the log names the refused address. The screen stays on `127.0.0.1` in every case. To use it: set the three values in `custom/env/telemetry-relay.env`, run `make install` again in `tools/telemetry-relay` (or `systemctl --user restart telemetry-relay`), and open the two ports in the machine's firewall if it has one; there is no encryption or authentication on entry, so list only networks you trust.
+- A session that writes a plan or a request is named after it: the first save of `/draft-prompt` names it
+  `plan-<words>` and that of `/new-request` `new-rq-<words>`, the words of the slug of the file saved (a date in front
+  left out; from a plan of the same session, `plan-` becomes `new-rq-`); `/merge` of their clone, in the session that
+  wrote there, gives `plan-closed-<words>` or `new-rq-closed-<words>`. Typing either command still names nothing.
+  `scripts/session-rename.py text` takes `--kind plan` and `--kind new-rq`, and `done` refuses those two kinds
+  (exit 1).
 
 ### Changed
 
+- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
+  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
+  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
+  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
+  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
+  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
+  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
+  `/draft-prompt` write; `index find` matches the subject too.
 - Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
   the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
   production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
@@ -167,6 +182,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### After updating
 
+- The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
+  `es`) and give each active plan and request its `subject` (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
 - `aiwp update` puts `custom/` and each POC and tool repository on `developer` (made from `main`, pushed where there is a
   remote) and makes `.work/custom-main/`; a repository with changes not committed on `main` is adopted at the next
   update, once they are committed. Then commit and `/promote main custom` the stacks of `custom/my-docker/` before

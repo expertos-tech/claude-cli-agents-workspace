@@ -8,8 +8,10 @@ The names a session takes (decided by the owner, maintainers/plans/session-names
 ai-workspace-NN for a session that runs no request, rq-<words> for /request, rq-done-<words> with its closing board,
 rq-closed-<words> at the end of /merge, ai-workspace-release-<project> and ai-workspace-closed-release-<project> for
 a release, fix-<words>, fix-done-<words> and fix-closed-<words> for a fix of qa or main (/bugfix; the commands that
-start them register in LIFE_COMMANDS of session-title.py). A name the workspace gives is never the name of another
-running session of the machine.
+start them register in LIFE_COMMANDS of session-title.py), plan-<words> and plan-closed-<words> for a session that
+writes a plan (/draft-prompt, at its first save, then /merge of its clone), new-rq-<words> and new-rq-closed-<words>
+for one that writes a request (/new-request; from a plan of the same session, plan- becomes new-rq-). A name the
+workspace gives is never the name of another running session of the machine.
 These are the names and places of an installed workspace, the defaults of Profile (PROFILE). The maintenance of the
 product's repository runs this same code with a profile of its own (caw-NN, caw-release-<environment>, its
 /caw-request, /caw-promote and /caw-bugfix, its maintainers/requests/, one store at its main root), set by its
@@ -17,17 +19,28 @@ tests/caw-session-name.py before the first call.
 
 Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code sets for the commands it runs):
   done                      <kind>-done-<words> of the request this session runs (rq- or fix-; a release session:
-                            ai-workspace-closed-release-<project>)
+                            ai-workspace-closed-release-<project>; a plan or new-rq session has no done name: exit 1)
   closed [--request <file>] <kind>-closed-<words>: the words the request's /request used (its file as a path
                             from the root, or a bare name, with or without .md, found through the index of
                             custom/: scripts/index.py show, in to-do, doing, dev, qa or main), else the first
                             suggestion of its **Session:** line, else its file name; with no --request, the request
                             this session runs (a release session: ai-workspace-closed-release-<project>)
-  text [--kind rq|fix] <text>  rq-<text normalized> (lowercase ASCII, no accents, words joined by hyphens), with
-                            -02, -03... when a running session holds it: /rename-workspace, and the new name the
-                            person gives when both suggestions of a request are held (only then the session keeps
-                            that request, so done and closed --request take these words; any other text leaves the
-                            request the session ran before, which is no longer its topic)
+  text [--kind rq|fix|plan|new-rq] <text>  <kind>-<text normalized> (lowercase ASCII, no accents, words joined by
+                            hyphens; default rq), with -02, -03... when a running session holds it: /rename-workspace,
+                            the new name the person gives when both suggestions of a request are held (only then the
+                            session keeps that request, so done and closed --request take these words; any other
+                            text leaves the request the session ran before, which is no longer its topic), and the
+                            first save of /draft-prompt (--kind plan) and /new-request (--kind new-rq), their text
+                            the kebab slug of the file saved, a date in front left out; a session that runs a
+                            request, a fix or a release keeps its name (exit 1: a side plan does not rename it)
+  works <json>              read only, no session id needed: the open works of index.py status --works (a JSON
+                            list of {"work", "request", "clones"}) printed back as JSON, each work given the session
+                            of its request: "session", the name of the session of the store whose request it is (a
+                            running one first, else the one written last; the name the registry shows for a running
+                            one), and "running", whether that session is in the registry (left out when the registry
+                            cannot be read); a work whose request no session of the store names gets neither. The
+                            wrappers of index status run it (scripts/aiwp-cmds.sh, the maintenance's tests/caw-work.sh
+                            through tests/caw-session-name.py)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
 nothing and exits 3, so the skill asks the person first (close that session, or the suffix). A suffix a name takes, by
 any path (text, --suffix, the hook), becomes part of the session's words, so every next name keeps it:
@@ -36,7 +49,8 @@ The workspace is always the folder above this script's scripts/: there is no opt
 rule of setup-claude.sh lets it write only .history/session-names/ of its own workspace.
 
 The store, shared with the hook: one file per session id in the git-ignored .history/session-names/<id>.json
-({"applied": the name the hook gave, "wanted": the name to apply at the next firing, "kind": rq, fix or release,
+({"applied": the name the hook gave, "wanted": the name to apply at the next firing, "kind": rq, fix, release, plan
+or new-rq,
 "words": the words of that life, with the suffix its name took (none yet while every suggestion of its request is
 held and the person has not given a name), "request": the file name of its request, "time": the last write}), written
 under the lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions
@@ -49,7 +63,9 @@ the script: no request, and the name comes from the bare name alone.
 
 Exit codes: 0 the name recorded, 1 it could not (no session id, no request in this session, the store not writable),
 2 a usage error, 3 the name is held by another running session (nothing recorded).
-Usage: python3 -I -B scripts/session-rename.py done|closed [--request <file>] [--suffix] | text [--kind rq|fix] <text>
+Usage: python3 -I -B scripts/session-rename.py done|closed [--request <file>] [--suffix]
+       | text [--kind rq|fix|plan|new-rq] <text>
+       python3 -I -B scripts/session-rename.py works <json>
 """
 
 import argparse
@@ -114,7 +130,10 @@ MAX_NAME = 80
 MAX_WORDS = 60
 # The wanted name of a session after /clear: the next ai-workspace-NN, computed when the hook applies it.
 NUMBERED_WANTED = '#numbered'
-KINDS = ('rq', 'fix', 'release')
+KINDS = ('rq', 'fix', 'release', 'plan', 'new-rq')
+# The kinds text gives; the kinds of a session that writes a plan or a request, which end only with closed (no done).
+TEXT_KINDS = ('rq', 'fix', 'plan', 'new-rq')
+WRITING_KINDS = ('plan', 'new-rq')
 # A session id names its file: a plain name only (the same pattern as the merge orders).
 SESSION_ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9._-]{0,127}')
 SESSION_LINE = re.compile(r'^[ \t]*\*\*Session:\*\*[ \t]*(.*?)[ \t]*$', re.M)
@@ -335,11 +354,12 @@ def words_of(text, limit=MAX_WORDS):
     return '-'.join(words)
 
 
-def strip_kind(words):
-    """Returns the words without a leading rq- or fix- (a suggestion written with its prefix)."""
-    for kind in ('rq-', 'fix-'):
-        if words.startswith(kind):
-            return words[len(kind) :]
+def strip_kind(words, kind=None):
+    """Returns the words without a leading rq- or fix- (a suggestion written with its prefix), nor the prefix of the
+    kind given (plan-, new-rq-: a text already written as the name)."""
+    for prefix in ('rq-', 'fix-', *([f'{kind}-'] if kind in WRITING_KINDS else [])):
+        if words.startswith(prefix):
+            return words[len(prefix) :]
     return words
 
 
@@ -497,6 +517,39 @@ def request_life(root, argument):
     return ('rq', suggestions[0]) if suggestions else (None, None)
 
 
+def request_sessions(root):
+    """Returns {request name: (session name, running)} of the store: per request a session of the store ran, the
+    session in the registry first, else the one written last; its name the registry's for a running one, else the
+    store's (applied, else wanted); running None when the registry cannot be read."""
+    active = active_sessions()
+    best = {}
+    for session_id, state in all_states(root).items():
+        key = request_key(state.get('request'))
+        running = None if active is None else session_id in active
+        name = (active or {}).get(session_id) or state.get('applied') or state.get('wanted')
+        if not key or not valid_name(name):
+            continue
+        rank = (running is True, state.get('time', 0.0), session_id)
+        if key not in best or rank > best[key][0]:
+            best[key] = (rank, name, running)
+    return {key: (name, running) for key, (_rank, name, running) in best.items()}
+
+
+def works_sessions(root, works):
+    """Returns the open works given (index.py status --works), each with the session of its request and whether it
+    runs (request_sessions), never changing anything else of a work."""
+    found = request_sessions(root)
+    out = []
+    for work in works:
+        request = work.get('request') if isinstance(work, dict) else None
+        key = request_key(os.path.basename(request)) if isinstance(request, str) else None
+        if key in found:
+            name, running = found[key]
+            work = {**work, 'session': name, **({} if running is None else {'running': running})}
+        out.append(work)
+    return out
+
+
 def parse(argv):
     """Returns the parsed command line; a usage error exits 2."""
     parser = argparse.ArgumentParser(
@@ -513,7 +566,8 @@ def parse(argv):
             '  python3 -I -B scripts/session-rename.py done\n'
             '  python3 -I -B scripts/session-rename.py closed --request custom/requests/dev/add-login.md\n'
             '  python3 -I -B scripts/session-rename.py done --suffix\n'
-            "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'"
+            "  python3 -I -B scripts/session-rename.py text 'Ajuste do Login SSO'\n"
+            '  python3 -I -B scripts/session-rename.py text --kind plan login-sso'
         ),
     )
     commands = parser.add_subparsers(dest='command', required=True)
@@ -522,16 +576,29 @@ def parse(argv):
     closed = commands.add_parser('closed', help='<kind>-closed-<words>, of this session or of --request')
     closed.add_argument('--request', help='the request merged: a path from the root, or a bare file name')
     closed.add_argument('--suffix', action='store_true', help='take -02, -03... when the name is held')
-    text = commands.add_parser('text', help='rq-<text normalized>, with -02, -03... when held')
-    text.add_argument('--kind', choices=('rq', 'fix'), default='rq', help='the prefix (default: rq)')
+    text = commands.add_parser('text', help='<kind>-<text normalized>, with -02, -03... when held')
+    text.add_argument('--kind', choices=TEXT_KINDS, default='rq', help='the prefix (default: rq)')
     text.add_argument('text', nargs='+', help='the words of the name')
+    works = commands.add_parser('works', help='the open works of index status, each with the session of its request')
+    works.add_argument('works', help='a JSON list of {"work", "request", "clones"}')
     return parser.parse_args(argv)
 
 
 def wanted_of(args, root, session_id):
     """Returns (name, life, suffix) the command asks for, or (None, message, 1) when it has no name to give."""
     if args.command == 'text':
-        words = strip_kind(words_of(' '.join(args.text)))
+        words = words_of(' '.join(args.text))
+        if args.kind in WRITING_KINDS:
+            state = read_state(root, session_id) or {}
+            # A life that ended (its closed name applied or wanted) runs no more: only a running one keeps its name.
+            closed = end_name('closed', state.get('kind'), state.get('words'))
+            ended = closed in (state.get('applied'), state.get('wanted'))
+            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words') and not ended:
+                kept = state.get('applied') or state.get('wanted') or state['kind']
+                return None, f'session-rename: this session runs a {state["kind"]} life ({kept}): it keeps its name', 1
+            # The slug of a file saved: a date in front (yyyy-mm-dd-) is no word of the name.
+            words = DATE_PREFIX.sub('', words + '-')[:-1]
+        words = strip_kind(words, args.kind)
         if not words:
             return None, 'session-rename: the text holds no letter or digit', 2
         return f'{args.kind}-{words}', {'kind': args.kind, 'words': words}, True
@@ -543,6 +610,8 @@ def wanted_of(args, root, session_id):
         kind, words, request = state.get('kind'), state.get('words'), state.get('request')
     if not kind or not words:
         return None, 'session-rename: this session runs no request: nothing to rename', 1
+    if args.command == 'done' and kind in WRITING_KINDS:
+        return None, f'session-rename: a {kind} session has no done name (it ends with closed): nothing to rename', 1
     return end_name(args.command, kind, words), {'kind': kind, 'words': words, 'request': request}, args.suffix
 
 
@@ -550,6 +619,17 @@ def main(argv=None, root=None):
     """Entry point: records the wanted name and prints it; returns the exit code. root: the workspace, ROOT unless a
     test gives another one (never from the command line)."""
     args = parse(sys.argv[1:] if argv is None else argv)
+    if args.command == 'works':
+        try:
+            works = json.loads(args.works)
+        except ValueError as error:
+            print(f'session-rename: works needs a JSON list: {error}', file=sys.stderr)
+            return 2
+        if not isinstance(works, list):
+            print('session-rename: works needs a JSON list', file=sys.stderr)
+            return 2
+        print(json.dumps(works_sessions(os.path.abspath(ROOT if root is None else root), works)))
+        return 0
     session_id = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
     if not valid_id(session_id):
         print(

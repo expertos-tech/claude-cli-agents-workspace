@@ -34,7 +34,8 @@ Arguments: `$ARGUMENTS`. `--drop` first: "Drop" below, and nothing else. `screen
      4. Do not hold only to this text: evolve the idea and propose improvements.
      5. The gaps found, then one per line below it, each as a question; none found: say so.
    - Criticality: `high` for a security or data hole, a broken flow that blocks daily use, or something another pending item (a plan or a request) waits on; `medium` for a real improvement of a flow used often; `low` for hygiene, convenience, naming.
-5. Save it, without `screen`, in a work clone of `custom/` (a git repo of its own), never in its checkout: before the first write, `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<kebab-slug> custom --branch docs/<kebab-slug>`, the slug from the subject, with a work folder that does not exist yet and a branch the remote does not hold (`open` refuses one): `-2`, `-3`. A later version in this conversation reuses that clone. `<clone>` below is the path `open` prints (`.work/clones/<work>/custom`), and the index script runs on it: `python3 -I -B scripts/index.py --root <clone> <command>` (`<index> <command>` below). The plan: `<clone>/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; the file name without `.md` is the plan's name; never overwrite another plan or reuse a name the index has (`<index> show plan:<name>`; append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then its entry, only through the script (`python3 -I -B scripts/index.py --help`): `<index> add plan <name> summary=<one line> keywords=<JSON list> criticality=<level> priority=<level> [focus=<project>]`, the plan status `planning`:
+5. Save it, without `screen`, in a work clone of `custom/` (a git repo of its own), never in its checkout: before the first write, `bash scripts/aiwp-cmds.sh open <yyyy-mm-dd>-<kebab-slug> custom --branch docs/<kebab-slug>`, the slug from the subject, with a work folder that does not exist yet and a branch the remote does not hold (`open` refuses one): `-2`, `-3`. A later version in this conversation reuses that clone. `<clone>` below is the path `open` prints (`.work/clones/<work>/custom`), and the index script runs on it: `python3 -I -B scripts/index.py --root <clone> <command>` (`<index> <command>` below). The plan: `<clone>/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md`, the folder created when missing; the file name without `.md` is the plan's name; never overwrite another plan or reuse a name the index has (`<index> show plan:<name>`; append `-2`, `-3`); a later version in this conversation overwrites only the file this command created. Then its entry, only through the script (`python3 -I -B scripts/index.py --help`): `<index> add plan <name> summary=<one line> keywords=<JSON list> criticality=<level> [criticalityInferred=true] priority=<level> [focus=<project>] [subject=<group>]`, the plan status `planning`:
+   - `subject` and `criticalityInferred`: as `rules/index.md` "Ask the script" says (the group of `custom/groups.json`, the nearest when none fits, said in the summary; a criticality the person did not give is inferred and flagged).
    - `summary` and `keywords` (up to 10 words or short phrases someone would search it by, synonyms included) in the plan's language, the person's.
    - `priority`: proposed equal to the criticality; the person changes it, and any field, with `<index> set <name> <field>=<value>` while the plan is in the clone (committed like a save), with `bash scripts/aiwp-cmds.sh index set <name> <field>=<value>` once `/merge` took it into `custom/`.
    - `focus`: the logical project, POC or tool the text names, by its name; none named: left out.
@@ -47,7 +48,7 @@ Arguments: `$ARGUMENTS`. `--drop` first: "Drop" below, and nothing else. `screen
    Plan: <title>
    File: <clone>/plans/planning/<file> (saved in <language>) · Branch: <the branch of open>
    Summary: <one line>
-   Criticality: <level> (<reason>) · Priority: <level>[ · Project: <focus>]
+   Criticality: <level>[*] (<reason>; * inferred) · Priority: <level>[ · Project: <focus>][ · Group: <subject> (the nearest; correct it if wrong)]
    Gaps: <how many> (<a few words each>)
    ➜ Next: /new-request <clone>/plans/planning/<file> (the request on the same branch) · /merge (the plan alone into custom/)
    ```
@@ -64,6 +65,17 @@ bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitu
 
 - It moves the plan's file and entry to `custom/archive/dropped/` in a commit of the move alone, then records the reason and the substitute in a second commit, and pushes `custom/` (`rules/git.md` "Requests"). Show its lines: where the file went and who referenced it.
 - A plan `promoted` is refused, with the reason it prints: it goes to the archive by `/archive`. Show the refusal; never work around it.
+
+## The session name
+
+The first save of this conversation (step 5, the plan committed in its clone) names the session after the plan, as
+`rules/operation-end.md` "The session name" says, right before the summary of step 7:
+`python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>`, the slug of the plan's file (its name with the
+date in front left out); it records `plan-<words>`, with `-02`, `-03`... when another running session holds it. Exit 0:
+the rename trigger. Exit 1 (a session that runs a request, a fix or a release keeps its name: a side plan does not
+rename it) or 2: no trigger, nothing said. A later save in this conversation, `screen` and a drop rename
+nothing, and the typed `/draft-prompt` names nothing: the questions before the first save keep the name the session
+has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans and requests").
 
 ## The end of the operation
 

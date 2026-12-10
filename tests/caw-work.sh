@@ -306,8 +306,9 @@ one atomic push.
         all=prod --self-repo claude-cli-agents-workspace <command> [args] (show and reached find this repository,
         whatever its folder is named), adding nothing (list, show, find, next, add, set, move, drop, archive, history,
         check: its --help), but to status, the views of /caw-new-request --status: --run-command /caw-request,
-        --plan-command /caw-new-request, --works-source 'caw-work.sh status', --works, the works of .work/clones/
-        that record a request, with their clones, as status reads them, and --language, the "language" of this
+        --plan-command /caw-new-request, --works-source 'caw-work.sh status', --close-command 'bash tests/caw-work.sh
+        close', --works, the works of .work/clones/ that record a request, with their clones, as status reads them,
+        and the session of each request and whether it runs (tests/caw-session-name.py works), and --language, the "language" of this
         root's .claude/settings.local.json (none: English labels; a --language of the call wins). The focus all counts as the group prod. Exit codes
         are its own.
 
@@ -618,9 +619,11 @@ data_dir=maintainers
 maintenance_repo="$clone_dir"
 
 # The open works as index status --works takes them, in JSON: per work of .work/clones/ that records a request (as
-# status reads it), its work, that request and its clones (python3 -I -B workspace/scripts/index.py --help, status).
+# status reads it), its work, that request, its clones and, when the one store of session names knows the session of
+# that request, its name and whether it runs (python3 -I -B workspace/scripts/index.py --help, status; the product's
+# session-rename.py works, through tests/caw-session-name.py; it failing: the works without them).
 works_json() {
-  local work rel clone record records=()
+  local work rel clone record works records=()
   for work in "$work_root"/*/; do
     work="${work%/}"
     rel="$(work_request "${work##*/}")"
@@ -633,9 +636,10 @@ works_json() {
     done
     records+=("$record")
   done
-  python3 -I -c 'import json, sys
+  works="$(python3 -I -c 'import json, sys
 print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clones": r.split("\n")[2:]} for r in sys.argv[1:]]))' \
-    ${records[@]+"${records[@]}"}
+    ${records[@]+"${records[@]}"})"
+  python3 -I -B "$root/tests/caw-session-name.py" works "$works" 2>/dev/null || printf '%s\n' "$works"
 }
 
 # The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file
@@ -2275,7 +2279,7 @@ case "$command" in
       esac
       exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
         --self-repo "$maintenance_repo" --run-command /caw-request --plan-command /caw-new-request \
-        --works-source 'caw-work.sh status' status --works "$(works_json)" ${language:+--language "$language"} "$@"
+        --works-source 'caw-work.sh status' --close-command 'bash tests/caw-work.sh close' status --works "$(works_json)" ${language:+--language "$language"} "$@"
     fi
     exec python3 -I -B "$root/workspace/scripts/index.py" --root "$root/maintainers" --group-alias all=prod \
       --self-repo "$maintenance_repo" "$@"
