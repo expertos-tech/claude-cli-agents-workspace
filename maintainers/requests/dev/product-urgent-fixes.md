@@ -474,9 +474,13 @@ on the clean tree that holds this block, with `tests/test-review-fixtures.sh` af
 it resolved, `test_index.py`, `test-aiwp-cmds.sh --only` `test_usage`, `test_a_step_record_is_committed_at_once` and
 `test_index_status_passes_the_names_and_the_works`, and the lint of `index.py` and `aiwp-cmds.sh`, pass; after the
 footer fix, `test_run_record.py` and the lint and coverage of its files pass; level 3, `bash tests/test-caw-work.sh`
-(86 tests) and `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `4227471`. Phase 1
-of this merge (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this
-block, with the test installation run again by the owner.
+(86 tests) and `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `4227471`. `bash tests/test-install.sh` passed on `2f19a52`, run by the owner in a terminal. Then `origin/developer` moved a
+third time (`real-warnings-only`, `product-first-maintenance-rule`, `maintainer-layer-conflicts`): its merge
+(`d873249`) kept both sides of `rules/review.md`, its layer, `rules/git.md` (the warnings by case and the FIX level)
+and the root `CHANGELOG.md`, and kept `product-first-maintenance-rule` in `doing/`, which git took for a rename of
+that folder; `index check` OK. Level 3 again on `d873249`: `bash tests/test-caw-session-index.sh` (25 tests) and
+`bash tests/test-review-fixtures.sh` (55 checks) pass. Phase 1 of this merge
+(`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this block.
 
 Findings of the merge: the qa found AC-18 unmet in the operation report (BLOCKER, fixed in `b41254c`); the review
 found BR-5 unmet for a container stack at the gate of `custom/` (BLOCKER, fixed in `d3a8cd8`, `940b9e8`) and six
