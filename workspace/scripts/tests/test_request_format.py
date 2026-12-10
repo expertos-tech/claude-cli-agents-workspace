@@ -64,6 +64,17 @@ class Check(Base):
         """An adjustment in the short form, no steps: no gap."""
         self.assertEqual(rf.check_request(ADJUSTMENT, dict(FIELDS), True), [])
 
+    def test_session_line_of_two_words_or_more(self):
+        """A loose request carries the name its session took, which may hold three words or a suffix; one word is no
+        suggestion."""
+        for line in ('**Session:** rq-fix-quando-request | rq-fix-quando', '**Session:** rq-login-sso-02 | rq-a-b'):
+            text = ADJUSTMENT.replace('**Session:** rq-billing-totals | rq-invoice-totals', line)
+            self.assertEqual(rf.check_request(text, dict(FIELDS), True), [], line)
+        text = ADJUSTMENT.replace(
+            '**Session:** rq-billing-totals | rq-invoice-totals', '**Session:** rq-login | rq-a-b'
+        )
+        self.assertTrue(any('**Session:**' in gap for gap in rf.check_request(text, dict(FIELDS), True)))
+
     def test_old_feature(self):
         """The old form: Project and State lines, a table of steps, no steps in the index, unset fields."""
         text = ('# Old\n\n**Project:** acme\n\n**State:** ready.\n\n## 3. Business rules\n\n## 11. Steps and effort\n\n'
