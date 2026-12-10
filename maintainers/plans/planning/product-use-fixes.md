@@ -27,7 +27,9 @@
 
 - O nome não muda na hora no produto. Aqui na manutenção um subagente dispara o hook. Conferir se o produto instalado
   já tem o `session-rename-now`; se não tiver, a publicação resolve, e só sobra o que faltar depois dela.
-- A numeração pega o último número registrado, e não o próximo livre:
+- A numeração pega o último número registrado, e não o próximo livre (decidido pelo dono em 2026-12-09 e levado ao
+  request `session-numbering`: o maior número entre as sessões numeradas abertas, mais um, `01` com nenhuma; vale o
+  nome que o registro mostra, e o store acompanha um nome trocado por fora; isso substitui as duas propostas abaixo):
   - Hoje o `numbered_name` (`workspace/scripts/session-rename.py`) dá "um a mais que o maior" entre as sessões rodando
     e os nomes anteriores desta sessão. Com sempre uma sessão aberta, o número nunca volta: com só duas sessões na
     máquina, os nomes eram `ai-workspace-22` e `ai-workspace-23`.
