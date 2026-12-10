@@ -97,7 +97,8 @@ fixture() {
   cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
   cp "$HERE/facade/git" "$M/tests/facade/git"
   cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
-  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$M/workspace/scripts/"
+  cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/guard-bash.sh" \
+    "$M/workspace/scripts/"
   printf 'tmp/\n.work/\n.history/\n__pycache__/\n' >"$M/.gitignore"
   git init -q -b developer "$M"
   git -C "$M" add -A
@@ -593,8 +594,18 @@ test_usage() {
   RC=$?
   rc_is 0
   has '"permissionDecision":"ask"'
+  # The hook command is the product's guard-bash.sh, sourced with the root guard's check and text.
+  has 'the root guard (tests/caw-guard.py) could not judge this call (error JSONDecodeError). '
+  has 'Confirm only if it moves no permanent branch or tag, skips no hook and writes nothing inside a .git folder.'
   OUT="$(echo '{}' | bash "$M/tests/caw-guard.sh" write 2>&1)"
   has '"permissionDecision":"ask"'
+  mv "$M/workspace/scripts/guard-bash.sh" "$M/workspace/scripts/guard-bash.sh.away"
+  OUT="$(echo '{}' | bash "$M/tests/caw-guard.sh" bash 2>&1)"
+  RC=$?
+  mv "$M/workspace/scripts/guard-bash.sh.away" "$M/workspace/scripts/guard-bash.sh"
+  rc_is 0
+  has '"permissionDecision":"ask"'
+  has 'workspace/scripts/guard-bash.sh is missing'
   OUT="$(bash "$M/tests/caw-guard.sh" nope 2>&1)"
   RC=$?
   rc_is 2
