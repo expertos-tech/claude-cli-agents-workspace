@@ -336,7 +336,15 @@ from `to-do` to `dev` here.
   `/caw-promote` step 9, `/caw-bugfix`'s `### Fixed`, the one tag per series of `.claude/rules/git.md`) over this
   branch's removals of what restated the product; in `tests/flow-lab.sh` step `second`, the new numbering
   (`v0.3.0-rc.1`, `one_tag_per_series`) with this branch's company term kept by `--accept-terms`; the help of
-  `tests/test-check.sh`, both lines. `b4b2d5d` rewrote the changelog entries in groups.
+  `tests/test-check.sh`, both lines. `b4b2d5d` rewrote the changelog entries in groups; `9350fcc`, the blank lines
+  around the "Changelogs" heading of `.claude/rules/docs.md` that markdownlint asked.
+- The qa of this merge (`claude-opus-5-5`, `high`, read only, no mutation): pass, no BLOCKER or WARNING; T-8 weak for
+  `bugfix` and `down`, one FIX. The review (`claude-opus-5-5`, `medium`): APPROVED, no BLOCKER or WARNING, three
+  FIXes, applied: `a21a931`, a scenario of `tests/test-caw-work.sh` for `--accept-terms` of `bugfix` and `down` (a
+  term reaches the remote only through `push --accept-terms`, so the publication and the way down send nothing new
+  to scan; the option is taken only last); `4bade6a`, `/caw-promote` step 9 states again that a fresh installation
+  picks up the version (the merge `94b45bc` had brought back "Check that", undoing S-15); `d5892e8`, the changelog
+  entries of the layers in the existing group `Maintenance layers (minor)`.
 
 Decisions taken while running: from the owner's message after step3's first run, the new rules of the test levels
 held for what was left (level 2 once per area at the end of the stage, 15 minutes at most); the one result that broke
@@ -361,7 +369,8 @@ Checks: the proofs of the areas changed, recorded in the execution record of the
 (36), `test-check.sh` (10); level 2, `test-caw-work.sh` (86, 505 s), `flow-lab.sh rehearse` (234 checks, 83 s), the
 planted defects with `--jobs 4` (9 of 10, the control missed, 357 s); W-1, `test-review-fixtures.sh` (55); after
 the merge `94b45bc`, level 2, `test-check.sh` (11) and `flow-lab.sh rehearse` (334 checks, 110 s, in a lab opened
-again, since the old one held the changelogs in categories). This merge: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, level 3, on the commit that holds this
+again, since the old one held the changelogs in categories); after the fixes of the review, level 2,
+`test-caw-work.sh` (87, 540 s). This merge: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, level 3, on the commit that holds this
 block, with the review.
 
 Warnings: W-1 fix in `8cd6eb1`.
