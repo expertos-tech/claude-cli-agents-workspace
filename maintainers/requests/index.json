@@ -1230,8 +1230,8 @@
     {
       "kind": "request",
       "name": "maintainer-layer-conflicts",
-      "path": "maintainers/requests/to-do/maintainer-layer-conflicts.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/maintainer-layer-conflicts.md",
+      "status": "dev",
       "summary": "find and fix maintenance pieces that conflict with each other or restate the product without the reference, revalidated by a subagent with no context",
       "keywords": [
         "conflict",
@@ -1295,6 +1295,12 @@
           "from": "doing",
           "to": "done",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-10T03:23:59Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -1322,6 +1328,12 @@
         "product-first-maintenance-rule"
       ],
       "plan": "maintainer-layer-conflicts",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f1c7613e442642ded3089989d323345c0dd85fe4"
+        }
+      ],
       "steps": [
         {
           "id": "step1",

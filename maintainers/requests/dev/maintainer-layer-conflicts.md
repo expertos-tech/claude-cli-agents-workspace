@@ -310,3 +310,53 @@ Four `qa` subagents with no context of the analysis (claude-opus-5-5, effort `me
   (`.claude/rules/product.md`).
 - T-11: the fix needs a terms library in the product, and a duplicate changes nothing of the product (BR-6); the pair
   goes with the shared libraries of `product-first-maintenance-rule`.
+
+## Execution
+
+Branch `refactor/maintainer-layer-conflicts`, work `2026-12-09-maintainer-layer-conflicts`, into `developer` by the
+owner's `/caw-merge`. It ran without `start` (its `notWith` requests were in `doing`), on the owner's order, so it goes
+from `to-do` to `dev` here.
+
+- step1 (`c815202`), the section "Findings": 126 candidates in four areas (rules and `CLAUDE.md`, skills, agents with
+  the session index and the boxes, scripts), each revalidated by a `qa` with no context: 120 confirmed, 6 dropped
+  with the reason; the same case confirmed in two areas is fixed once.
+- step2 (`ed1617b`), the rules, skills, agents, session index, boxes and `CLAUDE.md` keep only their difference over
+  the product; five agents become layers. `3f77818` merged `origin/developer` (`product-urgent-fixes`), keeping its
+  new rules and this step's removals.
+- step3 (`081b859`), the maintenance scripts: a company term is a warning with `--accept-terms`, one helper
+  (`tests/lib/caw_common.py`) for the main root, the orders and the work name, the product's constants and modules read
+  instead of copies, `caw-work.sh` `publish`, `run` and `open` aligned, `tests/lib/layers.sh` requires the layer of
+  every agent with a product counterpart. `d4c7221`, the planted-defects proof with `--jobs 4`.
+- `8cd6eb1`, W-1 (R-5), answered `fix` by the owner: `workspace/rules/security.md` "Hard rules" and
+  `workspace/rules/review.md` "Findings" agree, and `CLAUDE.md` step 4 and `workspace/docs/overview.md` say the same.
+- `02e43e2` merged `origin/developer` at this merge; its one conflict (`.claude/skills/caw-merge/SKILL.md`, "Where the
+  session is") kept this branch's side, since the lines `developer` added restate the product's "Plans and requests".
+
+Decisions taken while running: from the owner's message after step3's first run, the new rules of the test levels
+held for what was left (level 2 once per area at the end of the stage, 15 minutes at most); the one result that broke
+them, the planted-defects proof at 17 minutes, became the fix `d4c7221`. Only real warnings reached the owner (the
+three cases of `workspace/rules/security.md` "Warnings").
+
+Deviations: T-11 (the company-terms logic repeated in `tests/lib/terms.sh` and `tests/check.sh`) is not fixed: it needs
+a library in the product, which BR-6 keeps out; it belongs to `product-first-maintenance-rule`. Seen out of scope:
+`workspace/scripts/check-workspace.sh` still fails the product gate on an unaccepted company term inside `workspace/`,
+where the rule asks for a warning.
+
+Acceptance criteria:
+
+- AC-1 proven: the section "Findings" and its "Revalidation" (`request-format.py --no-focus`, exit 0).
+- AC-2 and AC-3 proven by reading after the fix, step2 and step3, and by the review of this merge.
+- AC-4 proven: `bash tests/test-caw-layers.sh` (41 tests) and the layers check of the validations of this merge.
+
+Checks: the proofs of the areas changed, recorded in the execution record of the clone, all passing: step2,
+`test-caw-session-index.sh` (25), `test-review-fixtures.sh` (55), `test-caw-layers.sh`; step3, `test_guard_flow.py`
+(51), `test-caw-guard.sh` (16), `test-caw-session-index.sh` (25), `test-caw-session-name.py` (10),
+`test-caw-ask-question-format.py` (23), `test-caw-migrate-index.py` (16), `test-caw-layers.sh` (41), `test-proofs.py`
+(36), `test-check.sh` (10); level 2, `test-caw-work.sh` (86, 505 s), `flow-lab.sh rehearse` (234 checks, 83 s), the
+planted defects with `--jobs 4` (9 of 10, the control missed, 357 s); W-1, `test-review-fixtures.sh` (55). This
+merge: `bash tests/check.sh --merge --base origin/developer --i18n-pending`, level 3, on the commit that holds this
+block, with the review.
+
+Warnings: W-1 fix in `8cd6eb1`.
+
+Left: T-11, with `product-first-maintenance-rule`.
