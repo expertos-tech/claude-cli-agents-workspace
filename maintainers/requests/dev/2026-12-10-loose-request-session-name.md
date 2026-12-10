@@ -109,7 +109,9 @@ request's `**Session:**` line. Covers BR-1 to BR-8 and AC-1 to AC-8.
 - **Decisions taken while running:** the case `/request a.md and more` left the list of prompts that name nothing in
   `test_session_title.py`: by BR-1 a request followed by text takes the request's name (AC-5); `text --kind rq` strips
   a leading `fix-` of the text given (pre-existing `strip_kind`), so this session took `rq-loose-request-name` by
-  hand, the bug having left it `caw-01`.
+  hand, the bug having left it `caw-01`; from the qa of the merge, a first word that names a file (a `/` or `.md`)
+  and is not found, with text after it, names nothing, as `/request` reports that path missing and stops (BR-1
+  left it open), and AC-1's expanded form is proven through the hook.
 - **Deviations:** none from the business rules.
 - **Acceptance criteria:**
   - AC-1, AC-2: proven by `test_a_request_typed_as_text_names_the_session_from_its_words`
