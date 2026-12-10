@@ -23,6 +23,7 @@ bugfix_usage() {
 Usage: scripts/aiwp-cmds.sh bugfix plan <work>
        scripts/aiwp-cmds.sh bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
        scripts/aiwp-cmds.sh bugfix down <work>
+       scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show [args]
        (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
 
 The fix of qa (a homologation candidate) or of main (production), /bugfix qa|main. The session opens the clones of
@@ -73,6 +74,20 @@ down <work>
       down again; a protected qa: gate --merge opens the pull request of the step from bugfix-qa/<step branch, its /
       written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there. When no step is left: the closing check of the fix (the tag, the version on every branch of the
       chain, no way down pending, the fix branch gone), "fix done", and the order is spent ("fixed").
+migration <work> <command> [args]
+      The migration records of the fix (python3 -I scripts/flow-migration.py --help: the commands, their options
+      and output): custom/migration/index.json, written only by that script, and the guide of each project the fix
+      touches, custom/migration/<project>/<work>.md, which the session writes: per correction (one or more of the
+      fix's own commits), how it applies to the branch below the target (qa for a fix of main, developer for a fix
+      of qa), and after each step of the way down what it did. A facilitator, never a block: no flow command refuses
+      for these records. open of the fix clones creates the entry and the guide skeleton (create, again after a
+      repo is added); right after each correction is committed: suggest (read only: merge, adapt or already-fixed
+      against origin/<lower>, fetched into each clone first), the section "## C-<n>: <summary>" of the guide, then
+      record (--id C-<n> --key <repo> --summary <line> --commit <rev>... --situation <s> [--reason <line>]);
+      outcome, status, check (one "migration: <gap>" line per gap) and show (the guide of the way down). The fix
+      clones are passed to the writer (--clone <repo>=<clone>); each write is committed alone in custom/
+      ("chore(migration): <event> <work>": the index and that guide; record and outcome after the secret scan of
+      what the session wrote) and pushed with custom/. Not the product's migrations/ (the upgrade notes).
 Every command reads the state first and goes on from where one stopped (BR-28 of git-flow): no version made twice,
 no tag duplicated or moved, no branch created twice; a state no step matches stops, naming it. It never deploys.
 Exit: 0 done (or the next step of the way down said); 1 refused or stopped (the reason printed); 2 usage error.
@@ -345,6 +360,15 @@ cmd_bugfix_plan() {
     IFS=$'\t' read -r tag label _ _ <<<"$found"
     echo "$path: publish $tag on $FIX_TARGET from ${sha:0:12} (${found##*$'\t'}); then its way down"
   done
+}
+
+# bugfix migration <work> <command> [args]: the migration records of the fix of a work (bugfix_usage), by
+# migration_bugfix of scripts/lib/flow-migration.sh.
+cmd_bugfix_migration() {
+  [ -r "$root/scripts/lib/flow-migration.sh" ] || die 1 "scripts/lib/flow-migration.sh not found"
+  # shellcheck source=/dev/null
+  . "$root/scripts/lib/flow-migration.sh"
+  migration_bugfix "$root" "$@"
 }
 
 # Puts the repos in publication order without writing the record (plan is read only).

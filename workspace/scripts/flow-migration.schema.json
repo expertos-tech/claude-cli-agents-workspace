@@ -1,0 +1,278 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "index.json of the migration records of the fixes of qa and main",
+  "description": "One index.json at the root of a migration folder (custom/migration/ in a workspace), written only by scripts/flow-migration.py: per fix of qa or main (its work), how each correction of the fix branch applies to the branch below it, and what each step of its way down did. The script reads this schema and validates the subset scripts/index.py validates (type, enum, required, properties, additionalProperties, items, pattern, maxItems, minimum and $ref to $defs), then the rules a schema cannot say (a key of fixes is a work name, the lower branch of the target, the guide of a repository, unique correction ids, a reason for a situation other than the suggested one, the steps of an outcome).",
+  "type": "object",
+  "required": [
+    "schema",
+    "fixes"
+  ],
+  "properties": {
+    "schema": {
+      "enum": [
+        1
+      ]
+    },
+    "fixes": {
+      "description": "Per work (<yyyy-mm-dd>-<kebab-slug>), its fix.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/fix"
+      }
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "sha": {
+      "type": "string",
+      "pattern": "^([0-9a-f]{40}|[0-9a-f]{64})$"
+    },
+    "time": {
+      "description": "UTC, YYYY-MM-DDTHH:MM:SSZ.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "text": {
+      "description": "A non-empty line.",
+      "type": "string",
+      "pattern": "\\S"
+    },
+    "situation": {
+      "description": "How a correction applies to the branch below: merge (the lower branch changed none of its files since the fix base), adapt (it changed some: the guide says how per file), already-fixed (it already holds the change).",
+      "enum": [
+        "merge",
+        "adapt",
+        "already-fixed"
+      ]
+    },
+    "fix": {
+      "type": "object",
+      "required": [
+        "branch",
+        "target",
+        "lower",
+        "status",
+        "repos",
+        "corrections",
+        "history"
+      ],
+      "properties": {
+        "branch": {
+          "type": "string",
+          "pattern": "^fix-(qa|main)/[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "target": {
+          "enum": [
+            "qa",
+            "main"
+          ]
+        },
+        "lower": {
+          "description": "The branch directly below the target: qa for main, developer for qa.",
+          "enum": [
+            "qa",
+            "developer"
+          ]
+        },
+        "status": {
+          "description": "open -> published -> done.",
+          "enum": [
+            "open",
+            "published",
+            "done"
+          ]
+        },
+        "repos": {
+          "description": "Per repository key (its path below projects/, as open takes it; custom, custom/pocs/<name>, custom/tools/<name>), its record.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/repo"
+          }
+        },
+        "corrections": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/correction"
+          }
+        },
+        "history": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/event"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "repo": {
+      "type": "object",
+      "required": [
+        "folder",
+        "base",
+        "guide"
+      ],
+      "properties": {
+        "folder": {
+          "description": "The folder of its guide: the project (the top folder below projects/), pocs, tools or custom.",
+          "type": "string",
+          "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+        },
+        "base": {
+          "description": "The fix base: the commit of the target the fix clone started from.",
+          "$ref": "#/$defs/sha"
+        },
+        "guide": {
+          "description": "The guide, relative to the migration folder: <folder>/<work>.md, or <work>.md with no folders (--flat).",
+          "type": "string",
+          "pattern": "^([A-Za-z0-9][A-Za-z0-9._-]*/)?[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*\\.md$"
+        }
+      },
+      "additionalProperties": false
+    },
+    "lowerCommit": {
+      "type": "object",
+      "required": [
+        "sha",
+        "subject"
+      ],
+      "properties": {
+        "sha": {
+          "$ref": "#/$defs/sha"
+        },
+        "subject": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "suggestion": {
+      "type": "object",
+      "required": [
+        "situation",
+        "reason",
+        "lowerCommits"
+      ],
+      "properties": {
+        "situation": {
+          "$ref": "#/$defs/situation"
+        },
+        "reason": {
+          "$ref": "#/$defs/text"
+        },
+        "lowerCommits": {
+          "description": "adapt: the commits of the lower branch that changed the correction's files since the fix base.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/lowerCommit"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "outcome": {
+      "type": "object",
+      "required": [
+        "outcome",
+        "at"
+      ],
+      "properties": {
+        "outcome": {
+          "enum": [
+            "merged",
+            "synchronized",
+            "adapted"
+          ]
+        },
+        "at": {
+          "$ref": "#/$defs/time"
+        }
+      },
+      "additionalProperties": false
+    },
+    "correction": {
+      "type": "object",
+      "required": [
+        "id",
+        "repo",
+        "summary",
+        "commits",
+        "files",
+        "suggested",
+        "situation",
+        "reason",
+        "recordedAt",
+        "outcomes"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^C-[1-9][0-9]*$"
+        },
+        "repo": {
+          "description": "A key of repos.",
+          "type": "string"
+        },
+        "summary": {
+          "$ref": "#/$defs/text"
+        },
+        "commits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sha"
+          }
+        },
+        "files": {
+          "description": "The files its commits change, the changelogs left out.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "suggested": {
+          "$ref": "#/$defs/suggestion"
+        },
+        "situation": {
+          "$ref": "#/$defs/situation"
+        },
+        "reason": {
+          "description": "Why the situation recorded differs from the suggested one; null when it is the suggested one and none was given.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "recordedAt": {
+          "$ref": "#/$defs/time"
+        },
+        "outcomes": {
+          "description": "Per step of the way down (the branch it enters: qa, developer), what it did.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/outcome"
+          }
+        }
+      },
+      "additionalProperties": false
+    },
+    "event": {
+      "type": "object",
+      "required": [
+        "at",
+        "event"
+      ],
+      "properties": {
+        "at": {
+          "$ref": "#/$defs/time"
+        },
+        "event": {
+          "$ref": "#/$defs/text"
+        },
+        "correction": {
+          "description": "A record event: the correction as it was recorded then (its outcomes left out).",
+          "type": "object"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

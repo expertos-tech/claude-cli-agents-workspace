@@ -49,7 +49,13 @@ Commands:
         (python3 -I scripts/git-flow.py kind <repo>: custom/, a POC and a tool have developer and main only, so a
         fix-qa/ or fix-main/ branch of one is refused; its fix is an ordinary branch into developer, then /promote
         main), before any clone. A fix-qa/ or fix-main/ clone holds only its branch
-        locally; it reaches qa or main only through bugfix publish, never through the gate's merge.
+        locally; it reaches qa or main only through bugfix publish, never through the gate's merge. The clone
+        records the commit it starts from (aiwp.start, the fix base). Once every clone of the call is open, a
+        fix-qa/ or fix-main/ work gets its migration records (python3 -I scripts/flow-migration.py --help): its entry
+        in custom/migration/index.json (target, lower branch, status open, per repo its key, project folder, fix base
+        and guide) and the skeleton of its guide custom/migration/<project>/<work>.md, committed alone in custom/
+        ("chore(migration): create <work>"; opened again with another repo: "add <repo>") and pushed with custom/. A
+        facilitator: anything that fails there is an attention: line, and the open stands.
         --request <name>: the request the work runs (/request), asked of the index of custom/ (scripts/index.py,
         bash scripts/aiwp-cmds.sh index): a name (with or without .md, or request:<name>), or its path
         custom/requests/to-do/<name>.md or custom/requests/doing/<name>.md. In to-do it starts; in doing it resumes
@@ -282,6 +288,9 @@ Commands:
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
         moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
         developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
+  bugfix migration <work> create|suggest|record|outcome|status|check|show [args]
+        The migration records of the fix of a work (custom/migration/): how each correction applies to the branch
+        below, and what each step of the way down did: bash scripts/aiwp-cmds.sh bugfix --help.
   qa <repo> [--at <revision>] [--create]
         The adoption of the git flow by projects/<repo> (/normalize-projects, migrations/0.2.0.md): read only, where
         qa lands on the remote (the code published in QA, found by reading only, else the tip of main) and the way
@@ -1141,6 +1150,8 @@ cmd_open() {
     fi
     read -r base start from <<<"$out"
     git -C "$clone" config aiwp.base "$base"
+    # The fix base of the migration records (open_migration): the commit of qa or main the fix starts from.
+    [ "$versioned" = 0 ] || git -C "$clone" config aiwp.start "$(git -C "$clone" rev-parse "$start^{commit}")"
     case "$from" in
       # custom/, a POC or a tool with no developer yet (aiwp update adopts the flow there, creating it): its branch
       # starts from main, as before the flow, with no attention.
@@ -1185,12 +1196,40 @@ cmd_open() {
     fi
     echo "path: .work/clones/$work/$name"
   done
+  [ "$versioned" = 0 ] || open_migration "$work"
   [ -n "$request" ] || return 0
   # Only once every clone is open: a failed open leaves no request in doing/.
   # Already in doing (open again): only the start commit a stopped open left unpushed, if any, is pushed.
   if [ "$request_state" = doing ]; then push_custom; else request_to_doing "$request_name" "$work" "$branch" "${repos[*]}" "$request_blob"; fi
   printf 'custom/requests/doing/%s.md\n' "$request_name" >"$work_root/$work/.request"
   echo "request: custom/requests/doing/$request_name.md (in progress in .work/clones/$work)"
+}
+
+# The migration records of the fix of a work (python3 -I scripts/flow-migration.py --help), once every clone of the
+# open is: its entry in custom/migration/index.json and the skeleton of its guides (migration_create of
+# scripts/lib/flow-migration.sh, from the fix clones of the work and the base each recorded in aiwp.start), committed
+# alone in custom/ and pushed with it. A facilitator, never a block: a missing script, no custom/ repository or a
+# refused write is an attention: line, and the open stands.
+open_migration() {
+  local work="$1" rc=0
+  if [ ! -r "$root/scripts/flow-migration.py" ] || [ ! -r "$root/scripts/lib/flow-migration.sh" ]; then
+    echo "attention: migration: scripts/flow-migration.py or scripts/lib/flow-migration.sh not found: no migration record of $work"
+    return 0
+  fi
+  if [ "$(git -C "$custom_root" rev-parse --show-toplevel 2>/dev/null)" != "$(physical "$custom_root" || true)" ]; then
+    echo "attention: migration: custom/ is not a git repo: no migration record of $work"
+    return 0
+  fi
+  # shellcheck source=lib/flow-migration.sh
+  . "$root/scripts/lib/flow-migration.sh"
+  MIGRATION_TRAILER=""
+  [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
+  migration_create "$root" "$root/scripts/flow-migration.py" "$custom_root" migration "$work" 2>&1 || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "attention: migration: the record of $work was not written (above); the open stands"
+    return 0
+  fi
+  [ -z "$MIGRATION_COMMIT" ] || { CUSTOM_OWN+=("$MIGRATION_COMMIT"); push_custom; }
 }
 
 # run: the command in the clone.
@@ -2241,6 +2280,13 @@ case "$command" in
   _prepush) cmd_prepush "$1" "${2:-origin}" ;;
   _precommit) cmd_precommit "$1" ;;
   _state-note) state_note "${1:-}" ;;
+  _scan-custom)
+    # The secret scan of files of custom/ (relative to it) before a script commits them there (bugfix migration).
+    [ $# -ge 1 ] || die 2 "usage: _scan-custom <path relative to custom/>..."
+    rc=0
+    scan_custom_file "$@" || rc=$?
+    exit "$rc"
+    ;;
   _custom-tag-note) custom_tag_note "${1:-}" ;;
   _scan-range)
     # The gate's own check: every commit of <sha> that <base ref> does not have, whatever any remote holds.
