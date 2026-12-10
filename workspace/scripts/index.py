@@ -3,7 +3,8 @@ script, which moves each file to the folder of its status in the same operation,
 invariants.
 
 Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<to>]... [--self-repo <name>]
-           [--run-command </command>] [--plan-command </command>] [--works-source <label>] <command> [args]
+           [--run-command </command>] [--plan-command </command>] [--works-source <label>]
+           [--close-command <command>] <command> [args]
        python3 -I -B <absolute path>/scripts/index.py merge-driver %O %A %B %P     (run by git only)
        python3 -I -B scripts/index.py --help
 
@@ -21,6 +22,8 @@ Usage: python3 -I -B scripts/index.py --root <data root> [--group-alias <from>=<
                      the maintenance passes /caw-new-request). Given once.
 --works-source <l>   the source of the open works, in the source fields of status --json (default aiwp-cmds.sh
                      status; the maintenance passes caw-work.sh status). Given once.
+--close-command <c>  the command that ends an open work, in Dead sessions of status (default bash scripts/aiwp-cmds.sh
+                     close; the maintenance passes bash tests/caw-work.sh close). Given once.
 
 Collections, under the data root, each with its index.json at its own root ({"version": 1, "items": [...]}), created
 by the first write that needs it (a missing index is an empty collection):
@@ -28,6 +31,9 @@ by the first write that needs it (a missing index is an empty collection):
   plans/      status folders planning/ promoted/
   archive/    requests/ and plans/ (status archived, by kind) and dropped/ (status dropped)
 An item is a *.md file directly inside a status folder; a file at the root of a collection (README.md) is not one.
+The groups file, optional, <data root>/groups.json: the groups of the pending panel (status), a JSON list in display
+order, each {"id": <kebab-case, unique>, "title": {"en": <text>, "pt": <text>, "es": <text>}}; the field subject of a
+plan or request names one of its ids.
 Its entry's path is relative to the folder above the data root (maintainers/requests/doing/x.md). The fields are
 those of scripts/index.schema.json, which the script reads and validates (type, enum, required, properties,
 additionalProperties, items, pattern, maxItems, minimum, $ref). history holds one entry per change, in UTC:
@@ -71,8 +77,13 @@ Commands:
         A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
         file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
   set <name> <field>=<value>... [--step <id>]
-        Changes planning and content fields: summary keywords focus criticality priority, and for a request ready
-        type round after notWith branch plan repos steps, for a plan request; on an archived item only reason and by.
+        Changes planning and content fields: summary keywords focus subject criticality criticalityInferred
+        priority, and for a request ready type round after notWith branch plan repos steps, for a plan request; on an
+        archived item only reason and by. subject is an id of the groups file (add and set refuse, writing nothing,
+        any other, or any subject with no valid groups file). criticalityInferred=true marks a criticality inferred
+        by its impact and effort, not given by the person (shown <level>*): refused on an item with no criticality
+        after the write; a criticality set without it in the same command removes it, criticality=null removes both,
+        criticalityInferred=false removes it.
         by= on a dropped request also moves every after and notWith reference to it in requests/ to that item, as
         drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
         write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
@@ -121,30 +132,46 @@ Commands:
         after it): never stored in the index.
   status [--doing | --open | --done | --archive <days>] [--json] [--works <json>] [--language <setting>]
         Read only: one view of /new-request --status, whole, as Markdown (blocks separated by a blank line, the
-        tables meant to be shown outside a code block so they render), sorted stably, so the same index, the same
-        git refs and the same open works print the same bytes (the clock only by --archive). Every view starts with
-        one line: "Index: <branch> <short sha> · remote <its upstream, else origin/<branch>> <short sha>" as git holds
-        them, with no fetch ("remote none" with neither; outside git "Index: not in a git repository"), then the
-        legend of the traffic light: 🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality. Every view ends
-        with one "Other statuses: ..." line, the count of every active status of requests and plans the view does
-        not show (the archive left out). The labels, titles and texts are in the language of --language (the Claude
-        Code setting language the wrapper reads: portuguese, português, pt-...: Portuguese; spanish, español, es-...:
-        Spanish; anything else, or none: English): the reasons of eligible, the work and step of a request in doing,
-        the Detail cells and the line of a data root with no index too; the statuses, "in progress:", summaries,
-        names, paths, shas and tags stay as the index and git give them.
-          (no view), --open  the pending panel: per group (focus; none: -), the bold title and Markdown table
-                      "Requests (group <g>)", then "Blocked and pending without a request (group <g>)", each with the
-                      columns "| | Order | Criticality | Path | Summary |", an empty table left out. The first cell is
-                      the traffic light (🔵 for doing, else by criticality); Order counts each table from 1;
-                      Criticality is the index's, — with none. Requests: the ones in doing by name, their Path
-                      "<name> in progress: <work>, <current step>" ("step <id>" for an id that is not stepN; ", every
-                      step done"; no steps: nothing after the work; never a run command), then the eligible ones
-                      in the order of next. The other table: the requests next leaves out, by name, their Summary
-                      ending " — <every reason of eligible>"; then the plans in planning by criticality (high
-                      first, none last) and name, their Summary ending " — no request". Then "Next to run": the
-                      ones in doing named first, the first of next ("<run command> <name>", in a new session; none
-                      eligible: said) and the plan in planning of the highest criticality ("<plan command> <plan>";
-                      none: said). Nothing at all: one line.
+        tables meant to be shown outside a code block so they render), sorted stably, so the same index, groups file,
+        git refs and open works print the same bytes (the clock only by --archive); it writes nothing and runs no
+        fetch. Every view starts with one line: "Index: <branch> <short sha> · remote <its upstream, else
+        origin/<branch>> <short sha>" as git holds them, with no fetch ("remote none" with neither; outside git "Index:
+        not in a git repository"), then the legend of the traffic light: 🔵 running, 🔴 high, 🟡 medium, 🟢 low, ⚪ no
+        criticality. The labels, titles and texts are in the language of --language (the Claude Code setting
+        language the wrapper reads: portuguese, português, pt-...: Portuguese; spanish, español, es-...: Spanish;
+        anything else, or none: English), the criticality words and the word running too; the statuses, summaries,
+        names, paths, shas, tags and commands stay as the index and git give them.
+          (no view), --open  the pending panel, the active statuses only (requests in to-do and doing, plans in
+                      planning). With a valid groups file, one block per group of it holding an item, in its order,
+                      opened by "### <its title in the language>"; the items with no subject of it come after, per
+                      focus (after --group-alias; none: -), their table titles ending " (group <g>)"; with no groups
+                      file, all of them per focus. A groups file that cannot be read or is invalid: one line naming it
+                      and the problem after the first line, and the panel groups by focus. Per block, two bold titles
+                      and Markdown tables, an empty one left out, the columns "| | Order | Criticality | Path |
+                      Summary |": "Requests", the ones in doing by name, then the free ones (eligible by the rules of
+                      next) by round (none last), criticality (high, medium, low, none), priority (none: medium),
+                      never before a request of the table it comes after (an after, required or suggested), created,
+                      name; "Blocked and pending without a request", the requests next leaves out and the plans in
+                      planning, by criticality, the requests before the plans at the same one, never before an item
+                      of the table it comes after, name. The first cell is the traffic light (🔵 for doing, else by
+                      criticality); Order counts each table from 1; Criticality is the level, "*" after it when
+                      criticalityInferred, — with none. Path: the file; a request in doing "<name> running: session
+                      <session>, step <step>, branch <branch>|-" (the session of its open work in --works, "session
+                      unknown" with none, "no open work" with no work; the current step as it is, "every step done",
+                      no steps: no step part; no --works: "<name> running: unknown (no --works given)"), never a run
+                      command. Summary: the index's, then " — " and its tail joined by "; ": "depends on <x>
+                      (<status>|not found), ..." for its afters; per reason of eligible of a blocked request "to
+                      decide: its open decisions, by you", "to decide: nothing, it waits for <x> (<status>)", "to
+                      decide: nothing, it waits for <x> to leave doing"; "no request" last for a plan. Then "With
+                      you": the requests in to-do with ready not true by created, "- <path> — <summary> (asked
+                      <created>)" ("- none"); "Dead sessions": each open work of a request in doing whose session is
+                      not running ("running": false), with "resume: <run command> <request>, in a new session; end:
+                      <close command> <work> --discard", never run; each request in doing no work records and each
+                      work whose request is not in doing, "(index out of date)" ("- none"; no --works: "- unknown (no
+                      --works given)"); last "Next to run": the ones in doing named, the first free request in group
+                      and table order ("<run command> <name>", in a new session; none: said) and the plan in planning
+                      of the highest criticality, ties by group order and name ("<plan command> <plan>" turns it into
+                      a request, or the architect; none: said). Nothing at all in the groups: one line.
           --doing     one table of the requests in doing, by name, with the columns "| | Name | Path | Summary |
                       Detail |"; Detail: "<work>; branch <branch>|-; clones <clones>|none; <current step>, <done> of
                       <total> effort units, <percent>%" ("every step done"; no steps: "no steps in the index"; the
@@ -156,13 +183,16 @@ Commands:
                       dropped, what was archived or dropped in the last <days> days (since), the newest first; Detail:
                       "since <date>", and "reason <reason>" and "by <name>" of a drop. The days are required, a whole
                       number.
+        --doing, --done and --archive end with one "Other statuses: ..." line, the count of every active status of
+        requests and plans the view does not show (the archive left out); the panel has none.
         --works: the open works, a JSON list of {"work": <work>, "request": <its request, a name or its path>,
-        "clones": [<clone>...]}, filled by the wrapper from its own status; with none, a request in doing reads
-        "in progress: unknown (no --works given)". --json: one document {"version": 1, "view", "days", "noIndex",
-        "items": [{"section", "group", "order", "kind", "name", "status", "summary", "reason", "source", ...the
-        fields of the view}], "counts": {<kind>: {<status>: <n>}}, "run"}, whatever --language says. Refused, one
-        line on stderr and nothing on stdout, exit 2: two views at once, --archive with no days or days that are not
-        a whole number, an unknown option.
+        "clones": [<clone>...], "session": <the session name of its request>, "running": true|false}, session and
+        running optional (no running: never a dead session), filled by the wrapper from its own status and the store
+        of session names. --json: one document {"version": 1, "view", "days", "noIndex", "items": [{"section",
+        "group", "order", "kind", "name", "status", "summary", "reason", "source", ...the fields of the view}],
+        "counts": {<kind>: {<status>: <n>}}, "run"}, whatever --language says. Refused, one line on stderr and nothing
+        on stdout, exit 2: two views at once, --archive with no days or days that are not a whole number, an unknown
+        option.
   check
         The invariants, one "FAIL <id>: <detail>" line per failure, else OK:
           entry-file     every entry has its file
@@ -175,6 +205,9 @@ Commands:
           cycle          no cycle in the required afters
           steps          a request in to-do or doing: the ids of its "### stepN:" headings in the section
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
+          groups         the groups file, when there is one, is valid; the subject of each item in to-do, doing or
+                         planning is one of its ids (no groups file: none has a subject)
+          inferred       no entry has criticalityInferred true with no criticality
   shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
   shape <commit> <name>... --add
         Read only: whether a commit of the git repository holding the data root, against its one parent, is the
@@ -281,6 +314,8 @@ STATUSES = {'request': ('to-do', 'doing', 'dev', 'qa', 'main'), 'plan': ('planni
 ARCHIVE_STATUSES = ('archived', 'dropped')
 ALL_STATUSES = STATUSES['request'] + STATUSES['plan'] + ARCHIVE_STATUSES
 INITIAL = {'request': 'to-do', 'plan': 'planning'}
+# The active statuses: the ones of the pending panel (status) and of the check of subject.
+ACTIVE_STATUSES = ('to-do', 'doing', 'planning')
 # The one table of the allowed transitions: from (None: the creation) -> the statuses it may go to.
 TRANSITIONS = {
     'request': {
@@ -304,17 +339,17 @@ DEFS = {
     ('archive', 'plan'): 'archivedPlan',
 }
 SETTABLE = {
-    'request': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'ready', 'type', 'round', 'after',
-                'notWith', 'branch', 'plan', 'repos', 'steps'),
-    'plan': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'request'),
+    'request': ('summary', 'keywords', 'focus', 'subject', 'criticality', 'criticalityInferred', 'priority', 'ready',
+                'type', 'round', 'after', 'notWith', 'branch', 'plan', 'repos', 'steps'),
+    'plan': ('summary', 'keywords', 'focus', 'subject', 'criticality', 'criticalityInferred', 'priority', 'request'),
 }  # fmt: skip
 ARCHIVE_SETTABLE = ('reason', 'by')
 MOVED = ('status', 'path', 'since', 'history')
 FIXED = ('kind', 'name', 'created')
 STEP_SETTABLE = {'status': 'step', 'effort': 'effort'}
 FIELD_ORDER = ('kind', 'name', 'path', 'status', 'summary', 'keywords', 'created', 'since', 'history', 'focus',
-               'criticality', 'priority', 'ready', 'type', 'round', 'after', 'notWith', 'branch', 'plan', 'request',
-               'repos', 'steps', 'reason', 'by')  # fmt: skip
+               'subject', 'criticality', 'criticalityInferred', 'priority', 'ready', 'type', 'round', 'after',
+               'notWith', 'branch', 'plan', 'request', 'repos', 'steps', 'reason', 'by')  # fmt: skip
 HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step')
 STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status')
 CHECK_IDS = (
@@ -327,8 +362,15 @@ CHECK_IDS = (
     'transition',
     'cycle',
     'steps',
+    'groups',
+    'inferred',
 )
 PRIORITY_RANK = {'high': 0, 'medium': 1, 'low': 2}
+# The groups file of a data root (<root>/groups.json): the ordered groups of the pending panel, each an id and a title
+# per language; the subject of an item names one.
+GROUPS = 'groups.json'
+GROUP_ID_RE = re.compile(r'[a-z0-9]+(-[a-z0-9]+)*')
+GROUP_LANGUAGES = ('en', 'pt', 'es')
 NAME_RE = re.compile(r'(?!.*\.md$)[A-Za-z0-9][A-Za-z0-9._-]*')
 NOW_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z')
 SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECASE)
@@ -348,6 +390,7 @@ VERSION_TAG_RE = re.compile(r'[A-Za-z]*(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9
 STATUS_VERSION = 1
 # The names a root uses in the status views (--run-command, --plan-command, --works-source): the product's by default.
 RUN_COMMAND, PLAN_COMMAND, WORKS_SOURCE = '/request', '/new-request', 'aiwp-cmds.sh status'
+CLOSE_COMMAND = 'bash scripts/aiwp-cmds.sh close'
 RUN_COMMAND_RE = re.compile(r'/[a-z0-9][a-z0-9-]*')
 WORKS_SOURCE_RE = re.compile(r'[A-Za-z0-9][A-Za-z0-9 ._/-]{0,79}')
 
@@ -366,13 +409,15 @@ class Context:
     def __init__(self, root, aliases, now, schema, self_repo=None, names=None):
         """Keeps the absolute data root, its folder name and parent, the aliases, now and today, the schema, the
         name repos records for the repository holding the data root (--self-repo), and the names of the status views
-        (names: {'run': --run-command, 'plan': --plan-command, 'works': --works-source})."""
+        (names: {'run': --run-command, 'plan': --plan-command, 'works': --works-source, 'close': --close-command})."""
         self.root = os.path.abspath(root)
         self.self_repo = self_repo
         self.run_command = (names or {}).get('run') or RUN_COMMAND
         self.plan_command = (names or {}).get('plan') or PLAN_COMMAND
         self.works_source = (names or {}).get('works') or WORKS_SOURCE
+        self.close_command = (names or {}).get('close') or CLOSE_COMMAND
         self.works = None
+        self._groups = None
         self.top = os.path.basename(self.root)
         self.parent = os.path.dirname(self.root)
         self.aliases = aliases
@@ -398,6 +443,13 @@ class Context:
         if not top or not git(['ls-files', '--', '.'], self.root):
             return None
         return self.self_repo, os.path.realpath(top.strip())
+
+    def groups(self):
+        """(groups, problem) of the groups file of the data root, read once: groups None with no file or an invalid
+        one (problem: why, None with no file)."""
+        if self._groups is None:
+            self._groups = read_groups(os.path.join(self.root, GROUPS))
+        return self._groups
 
     def group(self, item):
         """The group of an item: its focus after the aliases, - with none."""
@@ -472,6 +524,38 @@ def read_raw(path):
 
 # ---------------------------------------------------------------------------------------------------------------------
 # The schema subset
+
+
+def read_groups(path):
+    """(groups, problem) of a groups file: a JSON list in display order, each group {"id": <kebab-case, unique>,
+    "title": {"en": <text>, "pt": <text>, "es": <text>}}. (None, None) with no file; (None, <why>) when it cannot be
+    read or is not that list."""
+    if not os.path.lexists(path):
+        return None, None
+    if os.path.islink(path) or not os.path.isfile(path):
+        return None, 'not a regular file'
+    try:
+        with open(path, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError) as error:
+        return None, f'not valid JSON ({error})'
+    if not isinstance(data, list):
+        return None, 'not a JSON list of groups'
+    seen = set()
+    for pos, group in enumerate(data):
+        if not isinstance(group, dict) or set(group) != {'id', 'title'}:
+            return None, f'group {pos} is not {{"id", "title"}}'
+        gid, title = group['id'], group['title']
+        if not isinstance(gid, str) or not GROUP_ID_RE.fullmatch(gid):
+            return None, f'group {pos}: id {gid!r} is not kebab-case'
+        if gid in seen:
+            return None, f'id {gid} is given twice'
+        seen.add(gid)
+        if not isinstance(title, dict) or any(
+            not isinstance(title.get(lang), str) or not title[lang].strip() for lang in GROUP_LANGUAGES
+        ):
+            return None, f'group {gid}: its title needs a text for each of {", ".join(GROUP_LANGUAGES)}'
+    return data, None
 
 
 def json_type(value, name):
@@ -794,7 +878,26 @@ def check_state(ctx, state, files):
         if file_ids != index_ids:
             fails.append(('steps', f'{label(item)}: the file has {", ".join(file_ids) or "no step"}, the index '
                                    f'{", ".join(str(i) for i in index_ids) or "no step"}'))  # fmt: skip
+    fails += group_failures(ctx, listed)
+    fails += [('inferred', f'{label(i)}: criticalityInferred is true with no criticality')
+              for _c, i in listed if i.get('criticalityInferred') is True and i.get('criticality') is None]  # fmt: skip
     return sorted(fails, key=lambda f: CHECK_IDS.index(f[0]))
+
+
+def group_failures(ctx, listed):
+    """The groups file that cannot be read, or else each active item whose subject is not one of its ids (no file:
+    any subject), as (id, detail)."""
+    groups, problem = ctx.groups()
+    where = f'{ctx.top}/{GROUPS}'
+    if problem:
+        return [('groups', f'{where}: {problem}')]
+    ids = [g['id'] for g in groups or []]
+    known = f'one of {", ".join(ids)}' if ids else f'there is no {where}'
+    return [
+        ('groups', f'{label(i)}: subject {i["subject"]} is not a group of {where} ({known})')
+        for _c, i in listed
+        if i.get('status') in ACTIVE_STATUSES and 'subject' in i and i['subject'] not in ids
+    ]
 
 
 def fail_lines(fails):
@@ -1553,8 +1656,10 @@ def cmd_reached(ctx, opts, args):
 
 
 def parse_works(text):
-    """{request name: [{work, clones}, ...]} of --works, a JSON list of {"work": <work>, "request": <its request, a
-    name or a path of doing/>, "clones": [<clone>...]}; None with no --works. Anything else is a usage error."""
+    """{request name: [{work, clones[, session][, running]}, ...]} of --works, a JSON list of {"work": <work>,
+    "request": <its request, a name or a path of doing/>, "clones": [<clone>...], "session": <the session name of its
+    request, optional>, "running": <whether that session runs, optional>}; None with no --works. Anything else is a
+    usage error."""
     if text is None:
         return None
     try:
@@ -1571,11 +1676,16 @@ def parse_works(text):
             or not all(isinstance(record.get(k), str) and record.get(k) for k in ('work', 'request'))
             or not isinstance(clones, list)
             or not all(isinstance(c, str) for c in clones)
+            or not isinstance(record.get('session', ''), str)
+            or not isinstance(record.get('running', False), bool)
         ):
-            raise Usage(f'status: --works item {pos} is not {{"work": <text>, "request": <text>, "clones": [<text>]}}')
+            raise Usage(f'status: --works item {pos} is not {{"work": <text>, "request": <text>, "clones": [<text>], '
+                        '"session": <text>, "running": true|false}} (session and running optional)')  # fmt: skip
         name = record['request'].rsplit('/', 1)[-1]
         name = name[:-3] if name.endswith('.md') else name
-        works.setdefault(name, []).append({'work': record['work'], 'clones': sorted(clones)})
+        work = {'work': record['work'], 'clones': sorted(clones)}
+        work.update({k: record[k] for k in ('session', 'running') if record.get(k) not in (None, '')})
+        works.setdefault(name, []).append(work)
     for found in works.values():
         found.sort(key=lambda w: w['work'])
     return works
@@ -1715,14 +1825,19 @@ def other_counts(state, shown):
 # reasons of eligible stay as the index and the queries give them.
 LABELS = {
     'en': {
+        'code': 'en',
         'index': 'Index',
         'remote': 'remote',
         'no git': 'not in a git repository',
         'none': 'none',
         'detached': 'detached',
-        'legend': '🔵 in progress · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality',
+        'legend': '🔵 running · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality',
+        'levels': {'high': 'high', 'medium': 'medium', 'low': 'low'},
+        'running': 'running',
         'requests': 'Requests',
         'blocked': 'Blocked and pending without a request',
+        'with you': 'With you',
+        'dead': 'Dead sessions',
         'group': 'group',
         'columns': ('', 'Order', 'Criticality', 'Path', 'Summary'),
         'by status': ('', 'Name', 'Path', 'Summary', 'Detail'),
@@ -1734,6 +1849,7 @@ LABELS = {
         'new session': 'in a new session',
         'no eligible': 'none eligible',
         'no plan': 'none in planning',
+        'plan next': '`{command} {plan}` turns it into a request (or the architect)',
         'nothing': 'Nothing to show.',
         'other': 'Other statuses',
         'kinds': {'request': 'requests', 'plan': 'plans'},
@@ -1742,6 +1858,21 @@ LABELS = {
         'texts': {
             'no open work': 'no open work',
             'unknown works': 'unknown (no --works given)',
+            'session': 'session {name}',
+            'session unknown': 'session unknown',
+            'branch': 'branch {branch}',
+            'depends': 'depends on {items}',
+            'missing item': 'not found',
+            'decide ready': 'to decide: its open decisions, by you',
+            'decide wait': 'to decide: nothing, it waits for {name} ({status})',
+            'decide not with': 'to decide: nothing, it waits for {name} to leave doing',
+            'asked': 'asked {date}',
+            'dead': '{work} ({request}): {session} is not running — resume: {run} {request}, in a new '
+            'session; end: {close} {work} --discard',
+            'doing no work': '{request} ({path}): in doing with no open work (index out of date)',
+            'work not doing': '{work} ({request}): its request is {status}, not doing (index out of date)',
+            'work no request': '{work} ({request}): its request is not in the index (index out of date)',
+            'groups': '{file}: {problem}; the panel groups by focus',
             'every step done': 'every step done',
             'no steps': 'no steps in the index',
             'units': '{done} of {total} effort units, {percent}%',
@@ -1763,16 +1894,21 @@ LABELS = {
         },
     },
     'pt': {
+        'code': 'pt',
         'index': 'Índice',
         'remote': 'remoto',
         'no git': 'fora de um repositório git',
         'none': 'nenhum',
         'detached': 'detached',
-        'legend': '🔵 em andamento · 🔴 alta · 🟡 média · 🟢 baixa · ⚪ sem criticidade',
+        'legend': '🔵 em execução · 🔴 alta · 🟡 média · 🟢 baixa · ⚪ sem criticidade',
+        'levels': {'high': 'alta', 'medium': 'média', 'low': 'baixa'},
+        'running': 'em execução',
         'requests': 'Requests',
-        'blocked': 'Bloqueados e pendentes sem request',
+        'blocked': 'Bloqueios e pendências sem request',
+        'with you': 'Com você',
+        'dead': 'Sessões mortas',
         'group': 'grupo',
-        'columns': ('', 'Ordem', 'Criticidade', 'Caminho', 'Resumo'),
+        'columns': ('', 'Ordem', 'Criticidade', 'Caminho', 'Sumário'),
         'by status': ('', 'Nome', 'Caminho', 'Resumo', 'Detalhe'),
         'no request': 'sem request',
         'next': 'Próximo a rodar',
@@ -1782,6 +1918,7 @@ LABELS = {
         'new session': 'numa sessão nova',
         'no eligible': 'nenhuma elegível',
         'no plan': 'nenhum em planning',
+        'plan next': '`{command} {plan}` o transforma em request (ou o architect)',
         'nothing': 'Nada a mostrar.',
         'other': 'Outros status',
         'kinds': {'request': 'requests', 'plan': 'planos'},
@@ -1790,6 +1927,21 @@ LABELS = {
         'texts': {
             'no open work': 'nenhum trabalho aberto',
             'unknown works': 'desconhecido (sem --works)',
+            'session': 'sessão {name}',
+            'session unknown': 'sessão desconhecida',
+            'branch': 'branch {branch}',
+            'depends': 'depende de {items}',
+            'missing item': 'não encontrado',
+            'decide ready': 'a decidir: as decisões em aberto, por você',
+            'decide wait': 'a decidir: nada, espera {name} ({status})',
+            'decide not with': 'a decidir: nada, espera {name} sair de doing',
+            'asked': 'perguntado em {date}',
+            'dead': '{work} ({request}): a {session} não está em execução — retomar: {run} {request}, numa '
+            'sessão nova; encerrar: {close} {work} --discard',
+            'doing no work': '{request} ({path}): em doing sem trabalho aberto (índice desatualizado)',
+            'work not doing': '{work} ({request}): sua request está em {status}, não em doing (índice desatualizado)',
+            'work no request': '{work} ({request}): sua request não está no índice (índice desatualizado)',
+            'groups': '{file}: {problem}; o painel agrupa por focus',
             'every step done': 'todos os steps concluídos',
             'no steps': 'sem steps no índice',
             'units': '{done} de {total} unidades de esforço, {percent}%',
@@ -1811,14 +1963,19 @@ LABELS = {
         },
     },
     'es': {
+        'code': 'es',
         'index': 'Índice',
         'remote': 'remoto',
         'no git': 'fuera de un repositorio git',
         'none': 'ninguno',
         'detached': 'detached',
-        'legend': '🔵 en curso · 🔴 alta · 🟡 media · 🟢 baja · ⚪ sin criticidad',
+        'legend': '🔵 en ejecución · 🔴 alta · 🟡 media · 🟢 baja · ⚪ sin criticidad',
+        'levels': {'high': 'alta', 'medium': 'media', 'low': 'baja'},
+        'running': 'en ejecución',
         'requests': 'Requests',
-        'blocked': 'Bloqueados y pendientes sin request',
+        'blocked': 'Bloqueos y pendientes sin request',
+        'with you': 'Contigo',
+        'dead': 'Sesiones muertas',
         'group': 'grupo',
         'columns': ('', 'Orden', 'Criticidad', 'Ruta', 'Resumen'),
         'by status': ('', 'Nombre', 'Ruta', 'Resumen', 'Detalle'),
@@ -1830,6 +1987,7 @@ LABELS = {
         'new session': 'en una sesión nueva',
         'no eligible': 'ninguna elegible',
         'no plan': 'ninguno en planning',
+        'plan next': '`{command} {plan}` lo convierte en request (o el architect)',
         'nothing': 'Nada que mostrar.',
         'other': 'Otros status',
         'kinds': {'request': 'requests', 'plan': 'planes'},
@@ -1838,6 +1996,21 @@ LABELS = {
         'texts': {
             'no open work': 'ningún trabajo abierto',
             'unknown works': 'desconocido (sin --works)',
+            'session': 'sesión {name}',
+            'session unknown': 'sesión desconocida',
+            'branch': 'branch {branch}',
+            'depends': 'depende de {items}',
+            'missing item': 'no encontrado',
+            'decide ready': 'por decidir: sus decisiones abiertas, por ti',
+            'decide wait': 'por decidir: nada, espera a {name} ({status})',
+            'decide not with': 'por decidir: nada, espera a que {name} salga de doing',
+            'asked': 'preguntado el {date}',
+            'dead': '{work} ({request}): la {session} no está en ejecución — retomar: {run} {request}, en una '
+            'sesión nueva; terminar: {close} {work} --discard',
+            'doing no work': '{request} ({path}): en doing sin trabajo abierto (índice desactualizado)',
+            'work not doing': '{work} ({request}): su request está en {status}, no en doing (índice desactualizado)',
+            'work no request': '{work} ({request}): su request no está en el índice (índice desactualizado)',
+            'groups': '{file}: {problem}; el panel agrupa por focus',
             'every step done': 'todos los steps terminados',
             'no steps': 'sin steps en el índice',
             'units': '{done} de {total} unidades de esfuerzo, {percent}%',
@@ -1945,20 +2118,158 @@ def step_label(step):
     return step if re.fullmatch(r'step[0-9]+', step) else f'step {step}'
 
 
-def in_progress(ctx, item, lab):
-    """The Path cell of a request in doing: "<name> in progress: <work>, <current step>" (an id that is not stepN:
-    "step <id>"), never a command; in progress stays in English, as the statuses."""
-    text = f'{item.get("name")} in progress: {say(lab, work_text(ctx, item.get("name")))}'
+def running_text(ctx, item, lab):
+    """The Path cell of a request in doing: "<name> running: session <session>, step <step>, branch <branch>" in the
+    language of the labels (no --works: "unknown (no --works given)" after running:; no open work records it: "no open
+    work" for the session; a work with no session name: "session unknown"; every step done: "every step done"; no
+    steps: no step part), never a command."""
+    texts = lab['texts']
+    head = f'{item.get("name")} {lab["running"]}: '
+    if ctx.works is None:
+        return head + texts['unknown works']
+    found = ctx.works.get(item.get('name'), [])
+    session = next((w['session'] for w in found if w.get('session')), None)
+    if not found:
+        parts = [texts['no open work']]
+    else:
+        parts = [texts['session'].format(name=session) if session else texts['session unknown']]
     progress = progress_of(ctx, item)
     if progress['totalUnits']:
         current = progress['current']
-        text += f', {step_label(current)}' if current else f', {lab["texts"]["every step done"]}'
-    return text
+        parts.append(step_label(current) if current else texts['every step done'])
+    parts.append(texts['branch'].format(branch=item.get('branch') or '-'))
+    return head + ', '.join(parts)
+
+
+def after_names(item):
+    """The names of every after of a request (required or suggested)."""
+    afters = item.get('after') if isinstance(item.get('after'), list) else []
+    return [a['name'] for a in afters if isinstance(a, dict) and isinstance(a.get('name'), str)]
+
+
+def dependency_order(items, key):
+    """The items by key, never one before an item of the list it comes after (an after, required or suggested); a
+    cycle among them: the key order breaks it."""
+    rest = sorted(items, key=key)
+    names = {i['name'] for i in rest if i.get('kind') == 'request'}
+    placed, out = set(), []
+    while rest:
+        for item in rest:
+            if not (set(after_names(item)) & names) - placed:
+                break
+        else:
+            item = rest[0]
+        rest.remove(item)
+        if item.get('kind') == 'request':
+            placed.add(item['name'])
+        out.append(item)
+    return out
+
+
+def criticality_rank(item):
+    """high 0, medium 1, low 2, none 3 (an inferred criticality ranks as its level)."""
+    return PRIORITY_RANK.get(item.get('criticality'), len(PRIORITY_RANK))
+
+
+def free_key(item):
+    """The order of the free requests of the panel: round ascending (none last), criticality, priority (none:
+    medium), created, name."""
+    rnd = item.get('round')
+    has_round = isinstance(rnd, int) and not isinstance(rnd, bool)
+    return (0 if has_round else 1, rnd if has_round else 0, criticality_rank(item),
+            PRIORITY_RANK.get(item.get('priority'), 1), str(item.get('created', '')), item['name'])  # fmt: skip
+
+
+def blocked_key(item):
+    """The order of the blocked table: criticality, the requests before the plans, name."""
+    return (criticality_rank(item), 0 if item.get('kind') == 'request' else 1, item['name'])
+
+
+def criticality_cell(item, lab):
+    """The Criticality cell: the level in the language of the labels, * when inferred; — with none."""
+    level = item.get('criticality')
+    if level not in lab['levels']:
+        return '—'
+    return lab['levels'][level] + ('*' if item.get('criticalityInferred') is True else '')
+
+
+def summary_cell(state, item, lab, reasons=()):
+    """The Summary cell: the index's summary, then " — " and its tail in the language of the labels: what it depends
+    on (every after, with its status), what is left to decide and who decides (a blocked request, per reason of
+    eligible), and "no request" for a plan."""
+    texts = lab['texts']
+    statuses = {i.get('name'): i.get('status') for _c, i in entries(state) if i.get('kind') == 'request'}
+    parts = []
+    names = after_names(item)
+    if names:
+        parts.append(texts['depends'].format(
+            items=', '.join(f'{n} ({statuses.get(n) or texts["missing item"]})' for n in names)))  # fmt: skip
+    for reason in reasons:
+        wait = re.fullmatch(r'required (\S+) (?:is (\S+)|not found)', reason)
+        other = re.fullmatch(r'notWith (\S+), which is doing', reason)
+        if reason == 'ready is not true':
+            parts.append(texts['decide ready'])
+        elif wait:
+            parts.append(texts['decide wait'].format(name=wait.group(1), status=wait.group(2) or texts['missing item']))
+        elif other:
+            parts.append(texts['decide not with'].format(name=other.group(1)))
+        else:
+            parts.append(say(lab, reason))
+    if item.get('kind') == 'plan':
+        parts.append(lab['no request'])
+    summary = str(item.get('summary', ''))
+    return ' — '.join(p for p in (summary, '; '.join(parts)) if p)
+
+
+def panel_sections(ctx, items, lab):
+    """[(heading or None, table suffix, items)] of the panel: with a valid groups file, one per group of it holding an
+    item (its title in the language of the labels, the items whose subject is its id), in the file's order; then
+    the items with no subject of it by focus (after --group-alias; none: -), as the panel did before groups."""
+    groups = ctx.groups()[0] or []
+    ids = {g['id'] for g in groups}
+    sections = []
+    for group in groups:
+        mine = [i for i in items if i.get('subject') == group['id']]
+        if mine:
+            sections.append((group['title'][lab['code']], '', mine))
+    rest = [i for i in items if i.get('subject') not in ids]
+    for focus in sorted({ctx.group(i) for i in rest}):
+        sections.append((None, f' ({lab["group"]} {focus})', [i for i in rest if ctx.group(i) == focus]))
+    return sections
+
+
+def dead_lines(ctx, state, doing, lab):
+    """The lines of Dead sessions: each open work of a request in doing whose session is not running (running false),
+    with the commands that resume or end it, never run; each request in doing no open work records, and each open
+    work whose request is not in doing, as the index out of date."""
+    texts = lab['texts']
+    if ctx.works is None:
+        return [f'- {texts["unknown works"]}']
+    statuses = {i.get('name'): i.get('status') for _c, i in entries(state) if i.get('kind') == 'request'}
+    names = {i['name'] for i in doing}
+    lines = []
+    for name in sorted(names & set(ctx.works)):
+        for work in ctx.works[name]:
+            if work.get('running') is False:
+                session = texts['session'].format(name=work['session']) if work.get('session') else None
+                session = session or texts['session unknown']
+                lines.append(texts['dead'].format(work=work['work'], request=name, run=ctx.run_command,
+                                                  close=ctx.close_command, session=session))  # fmt: skip
+    for item in doing:
+        if item['name'] not in ctx.works:
+            lines.append(texts['doing no work'].format(request=item['name'], path=item.get('path') or '-'))
+    for name in sorted(set(ctx.works) - names):
+        for work in ctx.works[name]:
+            said = texts['work not doing'] if statuses.get(name) else texts['work no request']
+            lines.append(said.format(work=work['work'], request=name, status=statuses.get(name)))
+    return [f'- {line}' for line in lines] or [f'- {lab["none"]}']
 
 
 def panel(ctx, state, requests, lab):
-    """The pending panel (status and --open): per group the tables Requests and Blocked and pending without a
-    request, then Next to run."""
+    """The pending panel (status and --open), the active statuses only: per group, the tables Requests (the ones in
+    doing, then the free ones) and Blocked and pending without a request (the blocked requests, then the plans in
+    planning); then With you, Dead sessions and Next to run."""
+    texts = lab['texts']
     named = [i for i in requests if isinstance(i.get('name'), str)]
     todo = [i for i in named if i.get('status') == 'to-do']
     doing = sorted((i for i in named if i.get('status') == 'doing'), key=lambda i: i['name'])
@@ -1967,41 +2278,52 @@ def panel(ctx, state, requests, lab):
         for _c, i in entries(state, ('plans',))
         if i.get('kind') == 'plan' and i.get('status') == 'planning' and isinstance(i.get('name'), str)
     ]
-    plans.sort(key=lambda i: (PRIORITY_RANK.get(i.get('criticality'), len(PRIORITY_RANK)), i['name']))
-    blocks, run = [], None
-    for group in sorted({ctx.group(i) for i in todo + doing + plans}):
-        mine = [i for i in todo if ctx.group(i) == group]
-        eligible = order_group([i for i in mine if not eligibility(state, i)])
-        run = run or (eligible and eligible[0]['name'])
-        first = [(i, in_progress(ctx, i, lab), i.get('summary', '')) for i in doing if ctx.group(i) == group]
-        first += [(i, i.get('path') or '-', i.get('summary', '')) for i in eligible]
-        second = [
-            (i, i.get('path') or '-', ' — '.join(p for p in (str(i.get('summary', '')), '; '.join(why)) if p))
-            for i in sorted(mine, key=lambda i: i['name'])
-            for why in [[say(lab, reason) for reason in eligibility(state, i)]]
-            if why
-        ]
-        second += [
-            (i, i.get('path') or '-', ' — '.join(p for p in (str(i.get('summary', '')), lab['no request']) if p))
-            for i in plans
-            if ctx.group(i) == group
-        ]
-        for title, rows in ((lab['requests'], first), (lab['blocked'], second)):
-            cells = [[light(i), str(pos), i.get('criticality') or '—', path, summary]
-                     for pos, (i, path, summary) in enumerate(rows, 1)]  # fmt: skip
-            blocks += md_table(f'{title} ({lab["group"]} {group})', lab['columns'], cells)
+    reasons = {i['name']: eligibility(state, i) for i in todo}
+    blocks, run, running, best_plan = [], None, [], None
+    for rank, (heading, suffix, mine) in enumerate(panel_sections(ctx, todo + doing + plans, lab)):
+        first = [i for i in doing if i in mine]
+        running += first
+        free = dependency_order([i for i in mine if i in todo and not reasons[i['name']]], free_key)
+        run = run or (free and free[0]['name'])
+        second = dependency_order([i for i in mine if (i in todo and reasons[i['name']]) or i in plans], blocked_key)
+        for plan in (i for i in mine if i in plans):
+            key = (criticality_rank(plan), rank, plan['name'])
+            best_plan = min(best_plan, (key, plan['name'])) if best_plan else (key, plan['name'])
+        rows = [(i, running_text(ctx, i, lab), summary_cell(state, i, lab)) for i in first]
+        rows += [(i, i.get('path') or '-', summary_cell(state, i, lab)) for i in free]
+        tables = []
+        for title, table in (
+            (lab['requests'], rows),
+            (lab['blocked'], [(i, i.get('path') or '-', summary_cell(state, i, lab, reasons.get(i['name'], ())
+                                                                    if i.get('kind') == 'request' else ()))
+                              for i in second]),
+        ):  # fmt: skip
+            cells = [[light(i), str(pos), criticality_cell(i, lab), path, summary]
+                     for pos, (i, path, summary) in enumerate(table, 1)]  # fmt: skip
+            tables += md_table(title + suffix, lab['columns'], cells)
+        if tables:
+            blocks += ([f'### {heading}'] if heading else []) + tables
     if not blocks:
         blocks.append(lab['nothing'])
-    bullets = []
-    if doing:
-        bullets.append(f'- {lab["in progress"]}: ' + '; '.join(f'`{in_progress(ctx, i, lab)}`' for i in doing))
+    waiting = sorted((i for i in todo if i.get('ready') is not True), key=lambda i: (str(i.get('created', '')),
+                                                                                     i['name']))  # fmt: skip
+    with_you = [f'- {i.get("path") or "-"} — {i.get("summary", "")} ({texts["asked"].format(date=i.get("created"))})'
+                for i in waiting] or [f'- {lab["none"]}']  # fmt: skip
+    bullets = [f'- `{running_text(ctx, i, lab)}`' for i in running]
     bullets.append(
         f'- {lab["request"]}: `{ctx.run_command} {run}`, {lab["new session"]}' if run
         else f'- {lab["request"]}: {lab["no eligible"]}'
     )  # fmt: skip
-    bullets.append(f'- {lab["plan"]}: `{ctx.plan_command} {plans[0]["name"]}`' if plans else
-                   f'- {lab["plan"]}: {lab["no plan"]}')  # fmt: skip
-    return blocks + [f'**{lab["next"]}**', '\n'.join(bullets)]
+    bullets.append(f'- {lab["plan"]}: ' + (lab['plan next'].format(command=ctx.plan_command, plan=best_plan[1])
+                                           if best_plan else lab['no plan']))  # fmt: skip
+    return blocks + [
+        f'**{lab["with you"]}**',
+        '\n'.join(with_you),
+        f'**{lab["dead"]}**',
+        '\n'.join(dead_lines(ctx, state, doing, lab)),
+        f'**{lab["next"]}**',
+        '\n'.join(bullets),
+    ]
 
 
 def doing_detail(item, lab):
@@ -2100,21 +2422,24 @@ def cmd_status(ctx, opts, _args):
         print(json.dumps(document, indent=2, ensure_ascii=False))
         return EXIT_OK
     lab = LABELS[language_code(opts.get('--language'))]
-    blocks = [index_line(ctx, lab)] + ([lab['texts']['no index'].format(top=ctx.top)] if missing else [])
+    blocks = [index_line(ctx, lab)]
+    problem = ctx.groups()[1] if view in ('status', 'open') else None
+    if problem:
+        blocks.append(lab['texts']['groups'].format(file=f'{ctx.top}/{GROUPS}', problem=problem))
+    blocks += [lab['texts']['no index'].format(top=ctx.top)] if missing else []
     if view in ('status', 'open'):
-        blocks += panel(ctx, state, requests, lab)
-        shown = ('to-do', 'doing', 'planning')
+        print('\n\n'.join(blocks + panel(ctx, state, requests, lab)))
+        return EXIT_OK
+    found = {i.get('kind') + ':' + str(i.get('name')): i for _c, i in entries(state)}
+    rows = [{**i, 'path': found.get(f'{i["kind"]}:{i["name"]}', {}).get('path'),
+             'light': light(found.get(f'{i["kind"]}:{i["name"]}', i))} for i in items]  # fmt: skip
+    if view == 'archive':
+        first = datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days)
+        blocks.append(lab['window'].format(days=days, first=first.isoformat()))
+        statuses = ARCHIVE_STATUSES
     else:
-        found = {i.get('kind') + ':' + str(i.get('name')): i for _c, i in entries(state)}
-        rows = [{**i, 'path': found.get(f'{i["kind"]}:{i["name"]}', {}).get('path'),
-                 'light': light(found.get(f'{i["kind"]}:{i["name"]}', i))} for i in items]  # fmt: skip
-        if view == 'archive':
-            first = datetime.datetime.strptime(ctx.today, '%Y-%m-%d').date() - datetime.timedelta(days=days)
-            blocks.append(lab['window'].format(days=days, first=first.isoformat()))
-            statuses = ARCHIVE_STATUSES
-        else:
-            statuses = shown
-        blocks += by_status(rows, statuses, lab)
+        statuses = shown
+    blocks += by_status(rows, statuses, lab)
     blocks.append(counts_line(other_counts(state, shown), lab))
     print('\n\n'.join(blocks))
     return EXIT_OK
@@ -2146,6 +2471,29 @@ def active_hit(kind, name, hits):
     if len(active) > 1:
         raise Refused(f'{kind}:{name} has {len(active)} entries: run check')
     return active[0] if active else None
+
+
+def planned_fields(ctx, kind, name, new, given):
+    """The subject and criticalityInferred of an item about to be written (new, the fields given in this command):
+    criticalityInferred false is left out, and a criticality given without it in the same command removes it (the
+    person gave the level). Refuses, writing nothing, a subject given that is not an id of the groups file of the
+    data root (or any subject when it has no valid one), and criticalityInferred true with no criticality."""
+    if new.get('criticalityInferred') is False or ('criticality' in given and 'criticalityInferred' not in given):
+        new.pop('criticalityInferred', None)
+    if new.get('criticalityInferred') is True and new.get('criticality') is None:
+        raise Refused(f'{kind}:{name}: criticalityInferred=true needs a criticality (give criticality=<level> in the '
+                      'same command); nothing written')  # fmt: skip
+    if given.get('subject') is None:
+        return
+    groups, problem = ctx.groups()
+    where = f'{ctx.top}/{GROUPS}'
+    if groups is None:
+        why = f'{where} {problem}' if problem else f'there is no {where}'
+        raise Refused(f'{kind}:{name}: subject {given["subject"]} needs a group of {where}, and {why}; nothing written')
+    ids = [g['id'] for g in groups]
+    if given['subject'] not in ids:
+        raise Refused(f'{kind}:{name}: subject {given["subject"]} is not a group of {where}: one of {", ".join(ids)}; '
+                      'nothing written')  # fmt: skip
 
 
 def cmd_add(ctx, opts, args):
@@ -2198,6 +2546,7 @@ def cmd_add(ctx, opts, args):
         moves = [(source, target)]
     elif target not in files:
         raise Refused(f'no file {target}: write it there, or give --file <path>')
+    planned_fields(ctx, kind, name, fields, fields)
     item = {'kind': kind, 'name': name, 'path': target, 'status': status, **fields, 'created': ctx.today,
             'since': ctx.today, 'history': [status_event(ctx, None, status)]}  # fmt: skip
     coll = ACTIVE[kind]
@@ -2280,6 +2629,8 @@ def cmd_set(ctx, opts, args):
             else:
                 new[field] = value
             changed.append(field)
+        if coll != 'archive':
+            planned_fields(ctx, kind, name, new, dict(pairs))
     changes = {coll: replaced(items_of(state[coll]), item, new)}
     refs = []
     by = new.get('by') if coll == 'archive' and new.get('status') == 'dropped' and kind == 'request' else None
@@ -3152,7 +3503,15 @@ def parse_global(argv):
     """(root, aliases, self repo, names of the status views, rest) of the options before the command."""
     root, aliases, own, names = None, {}, None, {}
     pos = 0
-    options = ('--root', '--group-alias', '--self-repo', '--run-command', '--plan-command', '--works-source')
+    options = (
+        '--root',
+        '--group-alias',
+        '--self-repo',
+        '--run-command',
+        '--plan-command',
+        '--works-source',
+        '--close-command',
+    )
     while pos < len(argv) and argv[pos] in options:
         if pos + 1 >= len(argv):
             raise Usage(f'{argv[pos]} needs a value')
@@ -3171,16 +3530,20 @@ def parse_global(argv):
                 raise Usage(f'--self-repo needs the name repos records, got {value!r}')
             own = value
             continue
-        if option in ('--run-command', '--plan-command', '--works-source'):
+        if option in ('--run-command', '--plan-command', '--works-source', '--close-command'):
             key, rule = {
                 '--run-command': ('run', RUN_COMMAND_RE),
                 '--plan-command': ('plan', RUN_COMMAND_RE),
                 '--works-source': ('works', WORKS_SOURCE_RE),
+                '--close-command': ('close', WORKS_SOURCE_RE),
             }[option]
             if key in names:
                 raise Usage(f'{option} given twice')
             if not rule.fullmatch(value):
-                raise Usage(f'{option}: {value!r} is not {"a short label" if key == "works" else "a /command"}')
+                what = (
+                    'a /command' if rule is RUN_COMMAND_RE else 'a short label' if key == 'works' else 'a short command'
+                )
+                raise Usage(f'{option}: {value!r} is not {what}')
             names[key] = value
             continue
         source, sep, target = value.partition('=')

@@ -153,7 +153,7 @@ By size ("Size"). Right below the title, in every size: the line `**Session:** r
   Request: <title>
   File: custom/requests/to-do/<file> (saved in English)
   Size: <adjustment | feature | system> (<why, in a few words>) · Project: <focus>
-  Criticality: <level> · Priority: <level> · Round: <n or none> · After: <name (required | suggested), or none> · Not with: <names, or none>
+  Group: <subject> (the nearest; correct it if wrong) · Criticality: <level>[*] (* inferred) · Priority: <level> · Round: <n or none> · After: <name (required | suggested), or none> · Not with: <names, or none>
   Objective: <one line>
   What will be built:
     - BR-1 <a few words>
@@ -179,6 +179,7 @@ Every request saved in `custom/requests/to-do/` has its entry in the index of th
 - The first save: `index add request <name> <field>=<value>...` with every field below; a later version changes only what changed, with `index set <name> <field>=<value>...` (the steps too: the whole `steps` list, the headings of the file changed first).
 - `summary`: one line, in English, the language of the request. `keywords`: up to 10 words or short phrases someone would search the request by, synonyms included, in English (`keywords='["export", "csv", "invoices"]'`).
 - `focus`: the project ("Request format"). From a plan, the plan's focus, when it has one.
+- `subject`: the group of `custom/groups.json`, and `criticalityInferred=true` with a criticality the person did not give, as `rules/index.md` "Ask the script" says; from a plan, the plan's.
 - `criticality`: `high`, `medium` or `low`, the impact of not doing it, by the scale of `/draft-prompt`; from a plan, the plan's. `priority`: the order within its focus, proposed equal to the criticality (assumed decision); the person changes it at any time.
 - `type`: the Conventional Commits type of the change (`rules/git.md` "Commits"), or `security`: `feat` for a new capability, `fix` for a bug, `docs`, `refactor`...
 - `ready`: `true`; `false` while the request has "Open questions", which then keep it out of `next`.

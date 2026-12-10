@@ -207,7 +207,8 @@ Commands:
         set, move, drop, archive, progress, eligible, history, check, shape: python3 -I -B scripts/index.py --help),
         but to status, the views of /new-request --status: --run-command /request, --plan-command /new-request,
         --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
-        clones, as status reads them, and --language, the "language" of the workspace's .claude/settings.local.json
+        clones, as status reads them, and the session of each request and whether it runs (scripts/session-rename.py
+        works), and --language, the "language" of the workspace's .claude/settings.local.json
         (none: English labels; a --language of the call wins).
         Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
         push custom/.
@@ -1568,9 +1569,11 @@ print(json.dumps(sorted(repos + [{"name": repo, "sha": sha}], key=lambda r: r["n
 }
 
 # The open works as index status --works takes them, in JSON: per work of .work/clones/ that records a request (as
-# status reads it), its work, that request and its clones (python3 -I -B scripts/index.py --help, status).
+# status reads it), its work, that request, its clones and, when the store of session names knows the session of that
+# request, its name and whether it runs (python3 -I -B scripts/index.py --help, status; scripts/session-rename.py
+# works; it failing: the works without them).
 works_json() {
-  local work rel clone record records=()
+  local work rel clone record works records=()
   for work in "$work_root"/*/; do
     work="${work%/}"
     rel="$(work_request "${work##*/}")"
@@ -1583,9 +1586,10 @@ works_json() {
     done
     records+=("$record")
   done
-  python3 -I -c 'import json, sys
+  works="$(python3 -I -c 'import json, sys
 print(json.dumps([{"work": r.split("\n")[0], "request": r.split("\n")[1], "clones": r.split("\n")[2:]} for r in sys.argv[1:]]))' \
-    ${records[@]+"${records[@]}"}
+    ${records[@]+"${records[@]}"})"
+  python3 -I -B "$root/scripts/session-rename.py" works "$works" 2>/dev/null || printf '%s\n' "$works"
 }
 
 # The Claude Code setting "language" of .claude/settings.local.json at this root, empty when it has none or the file

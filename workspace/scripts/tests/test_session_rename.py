@@ -267,6 +267,33 @@ class SessionRenameTests(unittest.TestCase):
             self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
         self.assertEqual(self.wanted('merger'), 'rq-closed-login-sso')
 
+    def test_works_get_the_session_of_their_request(self):
+        """status-panel BR-18: works gives each open work the session of its request from the store, the running one
+        first (its registry name), else the one written last, and whether it runs; a request no session names gets
+        neither; no registry: no running; read only, with no session id; a bad JSON is a usage error."""
+        self.known('old', applied='rq-acme-sso', kind='rq', words='acme-sso', request='acme-sso.md')
+        self.known('live', applied='rq-acme-sso-02', kind='rq', words='acme-sso-02', request='acme-sso.md')
+        self.known('gone', applied='rq-done-billing', kind='rq', words='billing', request='billing-api.md')
+        self.session('live', 'rq-acme-sso-renamed')
+        works = [{'work': 'w1', 'request': 'custom/requests/doing/acme-sso.md', 'clones': ['app']},
+                 {'work': 'w2', 'request': 'billing-api', 'clones': []},
+                 {'work': 'w3', 'request': 'invoice-export', 'clones': []}]  # fmt: skip
+        store = sorted(os.listdir(os.path.join(self.root, '.history', 'session-names')))
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': ''}):
+            code, out, err = self.run_main('works', json.dumps(works))
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out), [
+            {**works[0], 'session': 'rq-acme-sso-renamed', 'running': True},
+            {**works[1], 'session': 'rq-done-billing', 'running': False},
+            works[2],
+        ])  # fmt: skip
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, '.history', 'session-names'))), store)
+        shutil.rmtree(os.path.join(self.config, 'sessions'))
+        code, out, _err = self.run_main('works', json.dumps(works[1:2]))
+        self.assertEqual(json.loads(out), [{**works[1], 'session': 'rq-done-billing'}])
+        self.assertEqual(self.run_main('works', 'nope')[0], 2)
+        self.assertEqual(self.run_main('works', '{}')[0], 2)
+
     def test_root_is_no_option(self):
         """W-1: the root is always the folder above the script's scripts/; --root, before or after the command, is a
         usage error (exit 2) and writes nothing, there or in the workspace."""

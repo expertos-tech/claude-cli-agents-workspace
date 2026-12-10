@@ -2086,12 +2086,16 @@ test_index_is_the_script_on_custom() {
   has "--root given twice"
 }
 
-# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5: index status gets the product's
-# run and plan commands, the works of .work/clones/ that record a request, with their clones, and the language of the
-# workspace's .claude/settings.local.json (none: English); a request in doing is never offered to run.
+# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5, status-panel BR-18, BR-20: index
+# status gets the product's run, plan and close commands, the works of .work/clones/ that record a request, with their
+# clones and the session of their request from the store of session names, and the language of the workspace's
+# .claude/settings.local.json (none: English); a request in doing is never offered to run.
 test_index_status_passes_the_names_and_the_works() {
   fixture
-  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$SCRIPT_DIR/session-rename.py" "$R/scripts/"
+  mkdir -p "$R/.history/session-names" "$BASE/config.$CURRENT/sessions"
+  printf '{"applied": "rq-billing-sync", "kind": "rq", "words": "billing-sync", "request": "billing-sync.md", "time": 1}\n' \
+    >"$R/.history/session-names/s1.json"
   mkdir -p "$R/custom/requests/to-do" "$R/custom/plans/planning"
   local name
   for name in invoice-export billing-sync ledger-csv; do
@@ -2107,13 +2111,14 @@ test_index_status_passes_the_names_and_the_works() {
   mkdir -p "$(clone)/.git"
   printf 'custom/requests/doing/billing-sync.md\n' >"$R/.work/clones/$W/.request"
   rm -f "$R/.claude/settings.local.json"
-  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  CLAUDE_CONFIG_DIR="$BASE/config.$CURRENT" AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
   rc_is 0
-  has "| 🔵 | 1 | — | billing-sync in progress: $W | The billing-sync |"
-  has "| 🔵 | 2 | — | ledger-csv in progress: no open work | The ledger-csv |"
+  has "| 🔵 | 1 | — | billing-sync running: session rq-billing-sync, branch - | The billing-sync |"
+  has "| 🔵 | 2 | — | ledger-csv running: no open work, branch - | The ledger-csv |"
+  has "- $W (billing-sync): session rq-billing-sync is not running — resume: /request billing-sync, in a new session; end: bash scripts/aiwp-cmds.sh close $W --discard"
   has "- Request: \`/request invoice-export\`, in a new session"
-  has "- Plan: \`/new-request tax-idea\`"
-  hasnt "/request billing-sync"
+  has "- Plan: \`/new-request tax-idea\` turns it into a request (or the architect)"
+  hasnt "\`/request billing-sync\`"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --doing
   rc_is 0
   has "| 🔵 | billing-sync | custom/requests/doing/billing-sync.md | The billing-sync | $W; branch -; clones app; no steps"
