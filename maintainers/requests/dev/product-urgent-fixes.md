@@ -411,7 +411,10 @@ rule, a request that breaks a flow), so the warnings of the stage that were hypo
 asks (W-2, W-4, W-5 of the first board) were dropped. At this merge, `origin/developer` brought `/my-docker`, whose
 start from the checkout contradicted the rule of the copy: AC-16 was implemented here (a `data` link in the copy to the
 checkout's data folder; compose from the copy, `--env-file` from the checkout; a stack not on `main` yet refused until
-promoted). The conflicts of `rules/rules.md` and `aiwp.sh` kept both sides (`17cd667`).
+promoted). The conflicts of `rules/rules.md` and `aiwp.sh` kept both sides (`17cd667`). Before phase 1, `origin/developer` had moved again (`status-panel-layout`,
+`relay-network-sources`): its merge (`071f21e`) kept both sides of the help of `index status` and `index set --step`
+(`aiwp-cmds.sh`, `index.py`, `scripts/README.md`) and of `docs/usage.md` (the route of a request of `custom/` alone and
+the panel of `/new-request --status`).
 
 Deviations: `test-install` runs only in a terminal outside Claude Code: in a session the git facade refuses the tag of
 its throwaway repository under the clone (`in_clone` of `guard_flow.py`).
