@@ -456,11 +456,11 @@ class Environment(unittest.TestCase):
             with open(stub, 'w', encoding='utf-8') as out:
                 out.write(
                     'def otel_env(endpoint):\n'
-                    '    keys = %r\n'
+                    f'    keys = {telemetry.ENV_KEYS!r}\n'
                     "    values = {key: 'from-the-product' for key in keys}\n"
                     "    values['OTEL_EXPORTER_OTLP_ENDPOINT'] = endpoint\n"
                     "    values['NOT_A_RECEIVER_KEY'] = 'x'\n"
-                    '    return values\n' % (telemetry.ENV_KEYS,)
+                    '    return values\n'
                 )
             kept = telemetry.PRODUCT_USAGE_LOG
             telemetry.PRODUCT_USAGE_LOG = stub
