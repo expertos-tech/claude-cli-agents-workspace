@@ -373,3 +373,31 @@ test_guard_flow.py`, `bash tests/test-caw-guard.sh` and `bash tests/test-caw-wor
 Why: the rule end to end, each pair shown to the owner first (BR-3). Covers: BR-1, BR-3, BR-5, AC-2. Proofs: those of
 each area it changes, as `bash tests/check.sh --list` prints them, the product's first; `bash tests/test-install.sh`
 (`/caw-test-install`) when it changes a path of the installer.
+
+## Stopped
+
+On 2026-12-10, in step2, the owner paused for the night.
+
+Done in step2: the libraries of `workspace/scripts/workbranch/` (common, record, life, hooks, leave, push, place, run,
+link, transition) and `git-flow.py check-push`, 116 tests of `workspace/scripts/tests/workbranch/test-workbranch.sh`
+passing; the transition commit takes `clean='repo'` (the maintenance) or `clean='own'` (the product's `custom/`: only
+the paths the move writes must be clean, never a `reset --hard`), after the owner's definition of a regression (D-9).
+The public functions (no `_`, with a docstring) are a contract from now on: a plan in draft will expose them to
+`custom/my-scripts/` as "Workspace shared libs".
+
+Next: the entry `workspace/scripts/work-branch.py`, its points shown to the owner one at a time, none answered yet:
+
+1. Its layout comes from a JSON profile given by path (`--profile`) with the root (`--root`); a profile holds only
+   places and names (source of the repositories, works folder, data root, clean mode, the product scripts' paths); the
+   protections (secret scan, `.env`/`local.settings.json`, only the own branch leaves in a session, never a force,
+   the scanner's command) are fixed in the code, never in a profile. The product's `workspace/scripts/work-branch.json`,
+   the maintenance's `tests/caw-work-branch.json` (step3 becomes that file unless a maintenance-only rule appears).
+2. The commands in the product's shape `<work> <repo> [--branch <type>/<slug>]`, the repository optional when the
+   profile has one (the maintenance: `open --branch feat/x`, the work named from the date and the slug).
+3. The lines printed (`request=`, `uncommitted=`, `not-pushed=`, `stale:`) identical to today's: the skills read them.
+4. The session and the list of work branch paths of the judge of place: the works folder of the profile, scanned.
+5. The hooks' command: the entry's absolute path with the profile and the root, fixed at `open`.
+
+Then: the entry implemented with the scenarios of `test-aiwp-cmds.sh` (AC-7), and the proofs of the end of step2
+(the package suite, the git-flow suite, `bash tests/flow-lab.sh rehearse <work>`, the flow guard's unit tests,
+`bash tests/test-caw-guard.sh`, the product gate, lint).
