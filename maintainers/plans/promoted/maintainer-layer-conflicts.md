@@ -75,10 +75,11 @@ B. É o que o pedido original diz, e a correção usa as regras que já existem 
   scripts do mantenedor em `tests/` (`caw-*`, `check.sh`, `lib/`, `facade/`, `flow-lab.sh`), comparados com
   `workspace/`. As suítes de teste (`test-*`) e as fixtures ficam fora.
 - D-4: as regras do mantenedor sem contraparte no produto (`process.md`, `product.md`) entram na busca de conflitos.
-- D-5: `claude-opus-5-5` em todas as etapas; `medium` na análise e na revalidação, como foi pedido; `high` na etapa dos
-  scripts, porque a regra do mantenedor exige `high` para hooks.
+- D-5: `claude-opus-5-5` em todas as etapas; `medium` na análise e na revalidação, como foi pedido; `high` nas etapas de
+  correção, porque a regra do mantenedor exige `high` para segurança e hooks.
 - D-6: só o achado que a revalidação confirma é corrigido. Um achado que ela não confirma sai, com o motivo registrado.
   Um conflito cuja intenção nenhuma das duas leituras consegue decidir é warning real (o caso 1 de
   `real-warnings-only`).
-- D-7: ordem sugerida depois de `product-urgent-fixes` e `real-warnings-only`, e nunca ao mesmo tempo que eles, porque
-  mudam as mesmas regras. `rules-size-budget` fica de fora: ele mede tamanho e não muda o que se procura aqui.
+- D-7: ordem sugerida depois de `product-urgent-fixes`, `real-warnings-only` e `product-first-maintenance-rule`, e nunca
+  ao mesmo tempo que eles, porque mudam as mesmas regras. Os pares de scripts duplicados entre `tests/` e
+  `workspace/scripts/` ficam com `product-first-maintenance-rule`, que decide cada par com o dono. `rules-size-budget` fica de fora: ele mede tamanho e não muda o que se procura aqui.

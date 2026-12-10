@@ -1217,11 +1217,16 @@
         {
           "name": "real-warnings-only",
           "order": "suggested"
+        },
+        {
+          "name": "product-first-maintenance-rule",
+          "order": "suggested"
         }
       ],
       "notWith": [
         "product-urgent-fixes",
-        "real-warnings-only"
+        "real-warnings-only",
+        "product-first-maintenance-rule"
       ],
       "plan": "maintainer-layer-conflicts",
       "steps": [
@@ -1241,7 +1246,7 @@
             "developer"
           ],
           "model": "claude-opus-5-5",
-          "effort": "medium",
+          "effort": "high",
           "status": "pending"
         },
         {

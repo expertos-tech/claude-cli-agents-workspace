@@ -30,7 +30,9 @@ reference.
 - BR-5: A duplicate becomes the reference to the product plus the difference only. A conflict leaves one rule, the one
   the product and the rest of the maintenance follow. A conflict whose intent neither reading can decide is the one
   warning of this request, asked to the owner (assumed decision).
-- BR-6: Nothing in the product changes for a duplicate: the maintenance follows the product.
+- BR-6: Nothing in the product changes for a duplicate: the maintenance follows the product. The scripts duplicated
+  between `tests/` and `workspace/scripts/` are out: request `product-first-maintenance-rule` decides each pair with
+  the owner.
 
 ## 4. Acceptance criteria
 
@@ -46,6 +48,8 @@ reference.
 - What a warning is and the warnings board (request `real-warnings-only`).
 - The size budget of what every session loads (request `rules-size-budget`).
 - New checks that find duplicates on their own.
+- The pairs of scripts that do the same job in `tests/` and `workspace/scripts/` (request
+  `product-first-maintenance-rule`, BR-3 to BR-5).
 
 ## Assumed decisions
 
@@ -55,10 +59,11 @@ reference.
 - Open: where the findings live. Decided: this request, "Findings". Reason: step2 and step3 work from them.
 - Open: a finding the revalidation does not confirm, and an undecidable conflict. Decided: BR-4 and BR-5. Reason: a fix
   stands on two readings; only what cannot be resolved goes to the owner.
-- Open: model and effort. Decided: `claude-opus-5-5`, `medium` for step1 and step2 (the plan's `medium` for the
-  revalidation), `high` for step3 (the maintenance rule for hooks). Reason: no proposal beyond the rules.
-- Open: order. Decided: after `product-urgent-fixes` and `real-warnings-only` (suggested), never together with them.
-  Reason: they change the same rules.
+- Open: model and effort. Decided: `claude-opus-5-5`, `medium` for step1 (the plan's `medium` for the revalidation),
+  `high` for step2 and step3 (the maintenance rule for security and hooks: step2 may change
+  `.claude/rules/security.md`). Reason: no proposal beyond the rules.
+- Open: order. Decided: after `product-urgent-fixes`, `real-warnings-only` and `product-first-maintenance-rule`
+  (suggested), never together with them. Reason: they change the same rules, skills and `CLAUDE.md` "Layout".
 - Open: acceptance criteria. Decided: AC-1 to AC-4, derived from the BRs. Reason: the plan brings only the rules.
 
 ## 11. Steps and effort
@@ -76,6 +81,7 @@ Proofs: `bash tests/test-caw-session-index.sh` when it changes `.claude/rules/*.
 
 ### step3: fix the maintenance scripts
 
-Why: scripts and hooks have proofs of their own. Covers: BR-5, BR-6, AC-3. Proofs: those of each area it changes, as
+Why: scripts and hooks have proofs of their own; only conflicts and duplicates inside the maintenance or with a
+product rule, never a pair of scripts of BR-6. Covers: BR-5, BR-6, AC-3. Proofs: those of each area it changes, as
 `bash tests/check.sh --list` prints them (for example `bash tests/test-caw-work.sh`, `bash tests/test-caw-guard.sh`,
 `bash tests/test-caw-layers.sh`, the flow rehearsal for the git flow); none when nothing is confirmed there.
