@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changelog in functional summaries (patch)
+
+- Product: `/merge` writes each changelog entry as a functional summary.
+- Product: the pending changes of its changelog are in versions in the order they happened. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-merge` writes both changelogs the same way, the review flags an entry that is a log, and the
+  pending changes of this changelog are in versions in the order they happened too.
+
 ### The product first, the maintenance by reference (minor)
 
 - Product: a plan or request of the index takes a `target` field.

@@ -4,6 +4,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Changelog in functional summaries (patch)
+
+#### Changed
+
+- `/merge` writes each changelog entry as one short functional summary of what changed for the reader, never a list of
+  files or a log of the commits.
+- The pending changes of this changelog are in versions in the order they happened, each entry a functional summary.
+
 ### The product first, the maintenance by reference (minor)
 
 #### Added
