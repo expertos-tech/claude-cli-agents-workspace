@@ -67,7 +67,8 @@ off: run `python3 -I -B scripts/run-record.py footer --root . <selection> --lang
 selection the skill names (none named: `--this-session`, the runs and subagents of this session), and show what it
 prints, as printed, right below the closing board's `➜ Next:` line, in the same `text` code block: each of its blocks opens with a titled rule
 line between two blank lines (`━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, which closes the board, then `━━━ SUBAGENTS ━━━` and
-`━━━ SCRIPTS ━━━`), and its own rule line ends the block. So a closing board has no bottom rule line of its own:
+`━━━ SCRIPTS ━━━`, their titles in the language of `--language`: `TESTES`, `SUBAGENTES` in Portuguese), and its own
+rule line ends the block. So a closing board has no bottom rule line of its own:
 after its `➜ Next:` line, one blank line, then the footer's first titled rule line closes it. The board's top rule
 line is as wide as the footer's (84 `━`, or the footer's width when it prints wider). The tests and proofs of the work
 are in the footer; the board's `Verified:` does not list them again. It holds, in words a person reads, with no test level or command option: each test with
