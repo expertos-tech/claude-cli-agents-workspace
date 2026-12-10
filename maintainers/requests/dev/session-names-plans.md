@@ -136,6 +136,11 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
   `text --kind plan|new-rq` exits 1 and records nothing when the session runs a request, a fix or a release (a side
   plan written mid-request no longer takes its `rq-` life away, so its `done` and `closed` still follow it), with its
   test and the skill texts; FIX-1, the `done` refusal tested for `new-rq` too.
+- 84c8391 `fix(scripts): a side plan renames a session whose request life ended`, FIX-2 of the review: the guard of
+  fd3efc5 lets a plan or request through once the life's closed name is applied or wanted, as the skill texts say
+  ("runs"), with its test.
+- 56fa954 `docs(maintenance): the plan- and new-rq- session names in the maintenance's list`, FIX-1 of the review:
+  `CLAUDE.md` and `docs/maintenance.md` list the new names.
 
 ### Deviations and decisions while running
 
@@ -163,7 +168,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
 ### Warnings
 
 - None in the stages. The qa at the merge (claude-opus-5-5, high): no BLOCKER, no WARNING; FIX-1 and the side-plan
-  case fixed in fd3efc5.
+  case fixed in fd3efc5. The review (reviewer, claude-opus-5-5, medium, on 4bf15d5): APPROVED, no BLOCKER, no
+  WARNING, nothing UNEXPLAINED or lost; its FIX-1 and FIX-2 applied in 56fa954 and 84c8391. No warnings board.
 
 ### Checks
 
@@ -173,4 +179,7 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
   the git facade refuses the tag of its throwaway repository); `bash tests/check.sh --validations --base
   origin/developer --i18n-pending` pass on 932f210.
 - After fd3efc5: `test_session_*.py` 108 OK and `validate.sh --only python,markdown` PASS on the changed files.
-- Phase 1 and the review: below, once they ran.
+- Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`: passed on 7bf9182 and on 4bf15d5
+  (validations, and the proofs `caw-session-name` and `product-gate` run there, `test-install` read from the record);
+  after 84c8391 `test_session_rename.py` 22 OK, and the last phase 1 runs on the commit that holds this block, the
+  one phase 2 merges.
