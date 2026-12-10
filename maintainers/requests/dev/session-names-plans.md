@@ -132,12 +132,19 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
   the mapping rows to `tests/caw-session-name.py`, its usage and docstring, and the scenario of AC-6 in
   `tests/test-caw-session-name.py`.
 - c13236c, 214287f: the step records; 932f210 `docs(changelog): unreleased entries`.
+- fd3efc5 `fix(scripts): a request, fix or release session keeps its name at a side plan`, from the qa at the merge:
+  `text --kind plan|new-rq` exits 1 and records nothing when the session runs a request, a fix or a release (a side
+  plan written mid-request no longer takes its `rq-` life away, so its `done` and `closed` still follow it), with its
+  test and the skill texts; FIX-1, the `done` refusal tested for `new-rq` too.
 
 ### Deviations and decisions while running
 
 - The root `developer` held 41 commits of the merge of `product-urgent-fixes` not on `origin/developer`, so `start`
   refused; at the owner's order ("faça agora, é um pedido do humano") the session pushed `developer`
   (`4495c3d..1c75607`, a fast-forward to the commit the work branch of that merge already held), then `start` passed.
+- The qa at the merge found that a `/request` session writing a side plan lost its `rq-` life (its `done` then exited
+  1 with no name); fixed in fd3efc5 as a small defect in scope, a deterministic exit 1 instead of a line of skill text
+  only.
 - A slug that starts with the kind's own prefix (`plan-export-csv` with `--kind plan`) loses it, as `rq-` and `fix-`
   already did, so the name never reads `plan-plan-...`.
 
@@ -155,7 +162,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
 
 ### Warnings
 
-- None in the stages.
+- None in the stages. The qa at the merge (claude-opus-5-5, high): no BLOCKER, no WARNING; FIX-1 and the side-plan
+  case fixed in fd3efc5.
 
 ### Checks
 
@@ -164,4 +172,5 @@ Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-
   pass on 38812d4; `bash tests/test-install.sh` pass on 932f210, run by the owner in a terminal (inside the session
   the git facade refuses the tag of its throwaway repository); `bash tests/check.sh --validations --base
   origin/developer --i18n-pending` pass on 932f210.
+- After fd3efc5: `test_session_*.py` 108 OK and `validate.sh --only python,markdown` PASS on the changed files.
 - Phase 1 and the review: below, once they ran.
