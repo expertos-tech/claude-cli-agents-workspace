@@ -168,6 +168,22 @@ class OpenTest(WorkCase):
         self.assertIn('could not fetch', str(caught.exception))
         self.assertFalse(os.path.exists(os.path.join(self.base, 'work')))
 
+    def test_local_start_starts_from_the_local_base_when_the_remote_is_away(self):
+        """local_start: the remote cannot be fetched, so the branch starts from developer of the source (a local
+        commit nobody pushed included) with an attention line; the remote URL stays, the first push fails as an
+        attention line."""
+        self.source, self.origin = self.repo()
+        local = self.commit(self.source, 'local.txt', 'local work\n')
+        os.rename(self.origin, self.origin + '.away')
+        path, result = self.open_work(local_start=True)
+        self.assertEqual(git(path, 'rev-parse', 'HEAD'), local)
+        self.assertEqual((result['base'], record.read(path)['base']), ('developer', 'developer'))
+        self.assertIn('attention: could not fetch developer from origin; the branch starts from the local developer',
+                      result['lines'])  # fmt: skip
+        self.assertFalse(result['pushed'])
+        self.assertTrue(result['lines'][-1].startswith('attention: the first push'), result['lines'])
+        self.assertEqual(git(path, 'remote', 'get-url', 'origin'), self.origin)
+
     def test_a_failed_first_push_is_an_attention_line(self):
         """The remote refuses the push: the path stays, the branch is not on the remote."""
         self.source, self.origin = self.repo()
@@ -247,6 +263,22 @@ class StatusCloseTest(WorkCase):
             deleted, _ = life.delete_remote_branch(self.source, self.origin, branch, helpers.GIT_FLOW)
             self.assertFalse(deleted)
         self.assertNotEqual(git(self.origin, 'rev-parse', 'refs/heads/developer'), '')
+
+    def test_close_judged_in_the_local_base_of_the_source(self):
+        """base_in: the branch is judged in the source's local developer, with no fetch, the line naming the label;
+        once the source holds it, nothing is lost and its branch is to delete. No source given: in no base."""
+        path, _ = self.open_work()
+        self.commit(path, 'invoice.txt', 'total\n')
+        git(self.origin, 'update-ref', 'refs/heads/developer', git(path, 'rev-parse', 'HEAD'))
+        got = life.close(path, 'origin', base_in=(self.source, 'projects/billing-api'))
+        self.assertEqual(got, {'lose': [f'{BRANCH} is not in developer of projects/billing-api'], 'delete': []})
+        git(self.source, 'fetch', '-q', 'origin', BRANCH)
+        git(self.source, 'merge', '-q', '--ff-only', 'FETCH_HEAD')
+        os.rename(self.origin, self.origin + '.away')
+        got = life.close(path, 'origin', base_in=(self.source, 'projects/billing-api'))
+        self.assertEqual(got, {'lose': [], 'delete': [(self.origin, BRANCH)]})
+        got = life.close(path, 'origin', base_in=('', ''))
+        self.assertEqual(got['lose'], [f'{BRANCH} is not in developer of '])
 
     def test_close_of_no_work_branch_path(self):
         """A folder that is no repository: one reason, nothing to delete."""

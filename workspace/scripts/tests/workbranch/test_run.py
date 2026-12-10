@@ -129,6 +129,30 @@ class RunTest(RunCase):
         with self.assertRaises(common.Usage):
             self.run_in(os.path.join(self.own, 'src'), ['true'])
 
+    def test_with_no_run_record_the_judge_decides_then_the_command_runs_as_it_is(self):
+        """No run-record.py at the path given: the judge still denies and asks first; a command that stays runs as it
+        is in the path, its output and exit code passed through, nothing recorded."""
+        missing = os.path.join(self.base, 'no-run-record.py')
+
+        def run_bare(path, argv):
+            """run.run with no run-record.py; returns (exit code, stdout)."""
+            out = self.output()
+            code = run.run(path, argv, SESSION, [self.own, self.permanent], self.main, missing, helpers.GIT_FLOW,
+                           helpers.GUARD_BASH, stdout=out, stderr=self.output())  # fmt: skip
+            return code, self.read(out)
+
+        with self.assertRaises(run.Denied):
+            run_bare(self.permanent, ['touch', 'x'])
+        self.assertFalse(os.path.exists(os.path.join(self.permanent, 'x')))
+        with self.assertRaises(run.Asked) as caught:
+            run_bare(self.own, ['npm', 'publish'])
+        self.assertEqual(caught.exception.command, ['npm', 'publish'])
+        self.assertIn(f'Run it yourself in {os.path.realpath(self.own)}', str(caught.exception))
+        code, out = run_bare(self.own, ['python3', '-c', 'import os; print(os.getcwd()); raise SystemExit(4)'])
+        self.assertEqual((code, out.strip()), (4, os.path.realpath(self.own)))
+        self.assertEqual(self.steps(), [])
+        self.assertFalse(os.path.exists(os.path.join(self.own, '.work-branch-hash')))
+
 
 class MergeTest(RunCase):
     """A git merge keeps the protection of the index."""

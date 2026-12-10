@@ -8,6 +8,9 @@ The command is judged first by the judge of place (place.judge), as one command 
 - ask: Asked, nothing run; the message gives the exact command that runs it through the execution record, for the
   caller to run itself so the permission mode judges it.
 
+With no run-record.py at the path given, the judge still decides first, and the command runs (or is given) as it is,
+in the path, with no record.
+
 A git merge (not --abort) keeps the protection of the index: refused before it, merging nothing, when an index.json
 merged by the index's merge driver changed on either side and the path has no driver configured; after a merge that
 moved HEAD, the index check of the indexes it changed, a failure refused. Both are the shell functions of
@@ -139,15 +142,18 @@ def run(
         print(f'warning: {warning}', file=stderr or sys.stderr)
     if verdict.outcome == place.DENY:
         raise Denied(verdict.reason)
-    start_record(run_record, main, real, record.read(real).get('base'), stderr)
+    recorded = bool(run_record) and os.path.isfile(run_record)
+    if recorded:
+        start_record(run_record, main, real, record.read(real).get('base'), stderr)
     if verdict.outcome == place.ASK:
-        command = record_argv(run_record, main, real, argv, level, klass)
+        command = record_argv(run_record, main, real, argv, level, klass) if recorded else list(argv)
         raise Asked(
-            f'refused: {verdict.reason}. Nothing was run. Run it yourself through the execution record, and the '
-            f'permission mode judges it:\n{shlex.join(command)}',
+            f'refused: {verdict.reason}. Nothing was run. Run it yourself '
+            f'{"through the execution record" if recorded else f"in {real}"}, and the permission mode judges it:\n'
+            f'{shlex.join(command)}',
             command,
         )
-    command = record_argv(run_record, main, real, argv, level, klass, script=argv[0])
+    command = record_argv(run_record, main, real, argv, level, klass, script=argv[0]) if recorded else list(argv)
     if argv[:2] == ['git', 'merge']:
         return run_merge(real, argv, command, index_py, index_driver_lib, stdout, stderr)
     return subprocess.run(command, cwd=real, stdout=stdout, stderr=stderr, check=False).returncode

@@ -455,6 +455,57 @@ class TransitionCases:
                 os.path.join(self.src, 'sub'), '.', 'developer', 'origin', 't', self.start(), helpers.INDEX_PY
             )
 
+    def test_on_head_commits_on_the_tip_and_never_pushes(self):
+        """on='head': a local commit nobody pushed stays under the move, made on the tip of developer with no fetch;
+        nothing reaches origin, and the caller gets pushed False."""
+        before = self.remote()
+        local = self.commit(self.src, 'notes/local.txt', 'local work\n', 'docs: local notes')
+        got = self.run_start(on='head')
+        self.assertFalse(got['pushed'])
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), got['sha'])
+        self.assertEqual(git(self.src, 'rev-parse', f'{got["sha"]}^'), local)
+        self.assertEqual(self.remote(), before)
+        self.assertEqual(self.remote_status('sample'), 'to-do')
+        self.assertEqual(self.status_of(self.data, 'sample'), 'doing')
+        with self.assertRaises(common.Usage):
+            self.run_start(on='elsewhere')
+
+    def test_edited_paths_belong_to_the_move(self):
+        """edited: the request's own file changed before the move is committed with it (its shape --edited); without
+        edited the same change is refused and kept."""
+        path = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        with open(path, 'a', encoding='utf-8') as handle:
+            handle.write('\n## Execution\n\n- merged\n')
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+
+        def edited_start(move):
+            """The start of request:sample, its shape allowing the content to change."""
+            self.start()(move)
+            move.shape.append('--edited')
+
+        def run(**kwargs):
+            """transition.commit of the edited start, clean='own'."""
+            return transition.commit(self.src, self.DATA, 'developer', 'origin', 'chore(requests): start sample',
+                                     edited_start, helpers.INDEX_PY, say=self.said.append, clean='own',
+                                     **kwargs)  # fmt: skip
+
+        with self.assertRaises(common.Refused) as caught:
+            run()
+        self.assertIn('files of this move had changes not committed', str(caught.exception))
+        self.assertEqual((self.remote(), git(self.src, 'rev-parse', 'HEAD')), (before, head))
+        got = run(edited=[f'{self.prefix}requests/to-do/sample.md'])
+        self.assertEqual(self.remote(), got['sha'])
+        text = git(self.origin, 'show', f'developer:{self.prefix}requests/doing/sample.md')
+        self.assertTrue(text.endswith('- merged'), text)
+
+    def test_shape_line_says_what_index_shape_printed(self):
+        """shape_line: the line of index.py shape is said once the commit passed it; by default it is not."""
+        got = self.run_start(shape_line=True)
+        self.assertEqual(self.said, [f'shape: ok {got["sha"][:12]} (request:sample)'])
+        self.said.clear()
+        self.run_start('other')
+        self.assertEqual(self.said, [])
+
 
 class MaintenanceLayoutTest(TransitionCases, helpers.RepoCase):
     """The data root a folder of the repository it is committed in."""

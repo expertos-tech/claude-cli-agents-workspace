@@ -133,9 +133,12 @@ class DenyTest(PlaceCase):
         """A folder in no work branch path is denied."""
         self.assert_denied('npm test', self.clones, 'is in no work branch path')
 
-    def test_a_path_with_two_branches(self):
-        """A path of the list that holds two local branches is no work branch path."""
-        git(self.loose, 'branch', 'feat/second')
+    def test_a_path_with_two_recorded_branches(self):
+        """A path of the list where two local branches record a base is no work branch path; a side branch with no
+        record beside the work branch is allowed."""
+        git(self.loose, 'branch', 'feat/side')
+        self.assertEqual(self.judge('npm test', self.loose).outcome, place.RUN)
+        git(self.loose, 'config', '--local', 'branch.feat/side.base', 'developer')
         self.assert_denied('npm test', self.loose, 'is no work branch path')
 
     def test_paths_outside_the_own_path(self):

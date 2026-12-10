@@ -87,14 +87,18 @@ def open(
     scanner=None,
     env_files_from=None,
     index_driver=None,
+    local_start=False,
 ):
     """Opens the work branch branch at path, a local clone of the repository source whose remote is url (named
     remote), as the git flow decides (git-flow.py check-create --by open and start --kind kind). resume: a branch the
     remote has already is gone on from there (without it, refused). Records base, session, kind, the checks of what
     leaves and the scanner; installs the hooks (hook_command, an argv); copies the env files of env_files_from (a
     folder) and configures the index merge driver (index_driver: (lib/index-driver.sh, index.py)) when given; then
-    pushes the branch (a failed first push is an attention line). Any failure before that push removes what it
-    created and raises common.Refused. Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
+    pushes the branch (a failed first push is an attention line). local_start: when the remote cannot be fetched, the
+    branch starts from the local base of source (git-flow.py start --repo source with no remote), with an attention
+    line, instead of a refusal; the caller gives it only for a branch that may start from a local branch, never one
+    that starts from a version of the remote. Any failure before that push removes what it created and raises
+    common.Refused. Returns {'branch', 'base', 'start', 'from', 'resumed', 'pushed', 'lines'}."""
     if os.path.lexists(path):
         raise common.Refused(f'{path} exists already: a work branch is opened in a new path')
     code, _, why = common.flow(git_flow, 'check-create', '--by', 'open', '--kind', kind, branch)
@@ -107,7 +111,7 @@ def open(
     os.makedirs(parent, exist_ok=True)
     try:
         result = create(source, url, branch, path, kind, git_flow, hook_command, remote, session, resume, checks,
-                        scanner, env_files_from, index_driver)  # fmt: skip
+                        scanner, env_files_from, index_driver, local_start=local_start)  # fmt: skip
     except (common.Refused, common.Usage, OSError, subprocess.SubprocessError) as error:
         remove_folder(path)
         if made_parent:
@@ -122,8 +126,8 @@ def open(
 
 
 def create(source, url, branch, path, kind, git_flow, hook_command, remote, session, resume, checks, scanner,
-           env_files_from, index_driver):  # fmt: skip
-    """The steps of open before the first push (open removes the path when one fails)."""
+           env_files_from, index_driver, *, local_start=False):  # fmt: skip
+    """The steps of open before the first push (open removes the path when one fails); local_start: as open's."""
     lines = []
     common.git(os.path.dirname(os.path.abspath(path)), 'clone', '-q', '--local', '-o', remote,
                '-c', f'core.hooksPath={os.path.join(path, ".git", "hooks")}', source, path)  # fmt: skip
@@ -135,20 +139,29 @@ def create(source, url, branch, path, kind, git_flow, hook_command, remote, sess
         common.git(
             path, 'update-ref', '--no-deref', '--stdin', stdin=''.join(f'delete {ref}\n' for ref in refs.splitlines())
         )
-    if not fetch(path, remote) or common.git(path, 'fetch', '-q', '--tags', remote, check=False,
-                                             timeout=FETCH_TIMEOUT).returncode != 0:  # fmt: skip
+    fetched = fetch(path, remote) and common.git(path, 'fetch', '-q', '--tags', remote, check=False,
+                                                 timeout=FETCH_TIMEOUT).returncode == 0  # fmt: skip
+    if not fetched and not local_start:
         raise common.Refused(f'could not fetch {remote} ({url})')
-    done = common.git(path, 'ls-remote', remote, f'refs/tags/{branch}', f'refs/heads/{branch}', check=False, timeout=60)
-    if done.returncode != 0:
-        raise common.Refused(f'could not read {remote}')
-    code, said, why = common.flow(git_flow, 'start', '--repo', path, '--remote', remote, '--kind', kind, branch)
+    held = ''
+    if fetched:
+        done = common.git(path, 'ls-remote', remote, f'refs/tags/{branch}', f'refs/heads/{branch}', check=False,
+                          timeout=60)  # fmt: skip
+        if done.returncode != 0:
+            raise common.Refused(f'could not read {remote}')
+        held = done.stdout
+    start_repo, start_remote = (path, remote) if fetched else (source, '')
+    code, said, why = common.flow(git_flow, 'start', '--repo', start_repo, '--remote', start_remote, '--kind', kind,
+                                  branch)  # fmt: skip
     if code != 0:
         raise common.Refused(why)
     base, start, origin = (said.split() + ['', '', ''])[:3]
+    if not fetched:
+        lines.append(f'attention: could not fetch {base} from {remote}; the branch starts from the local {base}')
     resumed = False
-    if f'refs/tags/{branch}' in done.stdout:
+    if f'refs/tags/{branch}' in held:
         raise common.Refused(f'{branch} is the name of a tag on {remote}')
-    if f'refs/heads/{branch}' in done.stdout:
+    if f'refs/heads/{branch}' in held:
         if not resume:
             raise common.Refused(f'{branch} is on {remote} already: choose another slug (or resume it)')
         start = common.rev(path, f'refs/remotes/{remote}/{branch}')
@@ -210,16 +223,18 @@ def status(path, remote):
     }
 
 
-def close(path, remote):
+def close(path, remote, *, base_in=None):
     """What closing the work branch path would lose, and what to delete on the remote once its folder is gone:
     {'lose': [reason...], 'delete': [(url, branch)]}. Empty lose: it may close. Its branch goes on the remote only
-    when it is in <remote>/<base> and the remote has it."""
+    when it is in <remote>/<base> and the remote has it. base_in: (repository, label): the branch is judged in the
+    local <base> of that repository (the source it was cloned from; none given: it is in no base), with no fetch, the
+    line naming the label; None judges it in <remote>/<base> after a fetch."""
     try:
         rec = record.read(path)
     except common.Refused as error:
         return {'lose': [str(error)], 'delete': []}
     branch, base = rec['branch'], rec['base']
-    if not fetch(path, remote):
+    if base_in is None and not fetch(path, remote):
         return {'lose': [f'{remote} could not be fetched: what the remote has is unknown'], 'delete': []}
     lose = []
     if common.out(path, 'status', '--porcelain', check=False):
@@ -229,7 +244,14 @@ def close(path, remote):
     if off_remote(path, remote):
         lose.append('commits not on the remote')
     delete = []
-    if not base or not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
+    if base_in is not None:
+        repo, label = base_in
+        sha = common.rev(path, f'refs/heads/{branch}')
+        if not repo or not base or not sha or not common.is_ancestor(repo, sha, base):
+            lose.append(f'{branch} is not in {base} of {label}')
+        elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
+            delete.append((common.out(path, 'remote', 'get-url', remote, check=False), branch))
+    elif not base or not common.is_ancestor(path, f'refs/heads/{branch}', f'refs/remotes/{remote}/{base}'):
         lose.append(f'{branch} is not in {remote}/{base}')
     elif common.rev(path, f'refs/remotes/{remote}/{branch}'):
         url = common.out(path, 'remote', 'get-url', remote, check=False)

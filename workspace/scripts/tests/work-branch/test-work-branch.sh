@@ -83,7 +83,7 @@ fixture() {
   cp -R "$SCRIPT_DIR/workbranch" "$R/scripts/workbranch"
   cp "$SCRIPT_DIR/lib/index-driver.sh" "$R/scripts/lib/"
   cp "$SCRIPT_DIR/git-flow.py" "$SCRIPT_DIR/git-flow.json" "$SCRIPT_DIR/guard-bash.py" "$SCRIPT_DIR/guard_flow.py" "$R/scripts/"
-  cp "$SCRIPT_DIR/run-record.py" "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
   git init -q -b main "$R/projects/app"
   printf '.env\n' >"$R/projects/app/.gitignore"
@@ -231,6 +231,12 @@ for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
   has "failed"
   has "passed"
   hasnt "level 1"
+  # difference: run asks the judge of place: a command that reaches a remote runs nothing, and the refusal gives the
+  # command that runs it through the execution record.
+  run run "$W/app" -- git push origin feat/sample-change
+  rc_is 1
+  has "Nothing was run. Run it yourself through the execution record"
+  has "run-record.py run --root $R --clone $c"
   run run "$W/app" --level 5 -- touch marker
   rc_is 2
   [ ! -e "$c/marker" ]; check "nothing ran" $?
@@ -489,13 +495,10 @@ test_close_keeps_what_would_be_lost() {
   run close "$W"
   rc_is 1
   has "files changed and not committed"
-  # difference: close judges a branch against <remote>/<base> after a fetch (life.close), not the local base of the
-  # source repo: the merge is pushed, and the line names origin/<base>.
-  has "is not in origin/developer"
+  has "is not in developer"
   rm "$c/d.txt"
   git -C "$R/projects/app" fetch -q origin feat/sample-change
   git -C "$R/projects/app" merge -q --ff-only FETCH_HEAD
-  git -C "$R/projects/app" push -q origin developer
   # The effort-ladder counter is part of the work folder; any other file that is no clone is still refused.
   printf '{"attempts": []}\n' >"$R/.work/clones/$W/attempts.json"
   printf 'notes\n' >"$R/.work/clones/$W/notes.txt"
@@ -520,6 +523,38 @@ test_close_keeps_what_would_be_lost() {
   [ "$(remote_sha feat/sample-change)" != none ]; check "discard keeps the remote branch" $?
 }
 
+# Regression of the port: open prints the state of a project of projects/ (the profile's project_state, its porcelain
+# line) and each version with no tag of a POC or tool of its own (custom_repos check), before it opens; both are
+# notes, never a failure. The fixture copies neither script, so the other scenarios print none, as before.
+test_open_prints_the_state_of_a_project_and_the_tags_of_an_own_repo() {
+  fixture
+  cat >"$R/scripts/aiwp-project-state.sh" <<'STUB'
+#!/usr/bin/env bash
+[ "$*" = "--porcelain -- app" ] || exit 2
+printf 'project\tapp\tprojects/app\toutdated\t1.2.0\t1.4.0\tm1,m2\tdeveloper\tyes\tdeveloper\tno\tyes\n'
+STUB
+  cat >"$R/scripts/custom-repos.sh" <<'STUB'
+#!/usr/bin/env bash
+[ "$*" = "check custom/pocs/demo" ] || exit 2
+echo "missing tag: custom/pocs/demo 0.2.0"
+echo "ok: something else"
+exit 1
+STUB
+  git init -q -b main "$R/custom/pocs/demo"
+  printf 'demo\n' >"$R/custom/pocs/demo/demo.txt"
+  git -C "$R/custom/pocs/demo" add -A
+  git -C "$R/custom/pocs/demo" commit -q -m base
+  run open "$W" app
+  rc_is 0
+  has "attention: projects/app has a way down pending: a fix merged on main or qa is not in the branch below it yet"
+  has "attention: projects/app is on workspace version 1.2.0, the workspace on 1.4.0, with migrations m1, m2 pending. Ask the person for authorization to run /normalize-projects app; the work goes on either way"
+  hasnt "custom/pocs/demo"
+  run open 2026-11-17-demo-change custom/pocs/demo --branch poc/demo-change
+  has "attention: custom/pocs/demo 0.2.0, a published version with no tag; the work goes on"
+  hasnt "something else"
+  hasnt "is on workspace version"
+}
+
 test_run_and_status() {
   fixture
   run open "$W" app
@@ -541,15 +576,16 @@ test_run_and_status() {
   run status
   has ".work/clones/$W/app  branch=feat/sample-change base=developer ahead=0 not-pushed=0 uncommitted=0"
   # difference: run has no list of commands and asks the judge of place: a path outside the clone is denied, nothing
-  # run; a command that reaches a remote is refused with the command that runs it through the execution record.
+  # run; a command that reaches a remote is refused with the command to run, here (no run-record.py) as it is.
   run run "$W/app" -- cat "$R/projects/app/app.txt"
   rc_is 1
   has "denied: $R/projects/app/app.txt is outside the work branch path"
   hasnt "v1"
   run run "$W/app" -- git push origin feat/sample-change
   rc_is 1
-  has "Nothing was run. Run it yourself through the execution record"
-  has "run-record.py run --root $R --clone $(clone)"
+  has "Nothing was run. Run it yourself in $(cd "$(clone)" && pwd -P)"
+  has "git push origin feat/sample-change"
+  hasnt "run-record.py"
 }
 
 test_open_custom_for_a_poc() {
@@ -580,11 +616,9 @@ test_prepush_reads_every_ref_before_the_scanner() {
   RC=$?
   [ "$RC" -ne 0 ]; check "a second ref to main is still refused" $?
   eq "main untouched" "$before" "$(remote_sha main)"
-  # difference: a work branch path holds one local branch (record.py): the second ref is a detached HEAD pushed by
-  # name, not a second local branch.
-  git -C "$c" switch -q --detach
+  git -C "$c" switch -q -c fix/other
   commit_in "$c" s.txt "token LEAKED"
-  OUT="$(git -C "$c" push origin feat/sample-change HEAD:refs/heads/fix/other 2>&1)"
+  OUT="$(git -C "$c" push origin feat/sample-change fix/other 2>&1)"
   RC=$?
   [ "$RC" -ne 0 ]; check "a secret in a second ref is still refused" $?
   eq "the secret branch never reached the remote" none "$(remote_sha fix/other)"
@@ -599,25 +633,15 @@ test_prepush_scans_what_the_remote_lacks_not_the_local_tracking_refs() {
   git -C "$R/projects/app" commit -q -m local
   mv "$BASE/remote.$CURRENT.git" "$BASE/away.git"
   run open "$W" app
-  # difference: life.open refuses a remote it cannot fetch and creates nothing (aiwp-cmds.sh started the branch from
-  # the local base, with an attention line); so the clone opens once the remote is back, and the local commit reaches
-  # it as a tracking ref copied from projects/app, which the scan of what leaves must not trust.
-  rc_is 1
-  has "could not fetch origin"
-  [ ! -e "$(clone)" ]; check "nothing created" $?
+  has "could not fetch developer"
   mv "$BASE/away.git" "$BASE/remote.$CURRENT.git"
-  run open "$W" app
-  rc_is 0
   local c
   c="$(clone)"
-  git -C "$c" fetch -q "$R/projects/app" developer
-  git -C "$c" update-ref refs/remotes/origin/developer FETCH_HEAD
-  git -C "$c" merge -q --ff-only FETCH_HEAD >/dev/null 2>&1
   run push "$W/app"
   rc_is 1
   # difference: wording of a library (leave.py): "a secret in the commits that would leave".
   has "a secret in the commits that would leave"
-  [ "$(remote_sha feat/sample-change)" != "$(git -C "$c" rev-parse HEAD)" ]; check "nothing reached the remote" $?
+  eq "nothing reached the remote" none "$(remote_sha feat/sample-change)"
 }
 
 test_close_and_stop_look_at_branches_stashes_and_extra_files() {
@@ -660,16 +684,12 @@ test_every_kind_of_env_file_commit_is_refused() {
   OUT="$(git -C "$c" mv a.env .env 2>&1 && git -C "$c" commit -q -m rename 2>&1)"
   has "carry a local env file"
   git -C "$c" reset -q --hard HEAD~1
-  local side
-  # difference: a work branch path holds one local branch (record.py): the side work is a detached HEAD, merged by
-  # its sha, not a second local branch.
-  git -C "$c" switch -q --detach
+  git -C "$c" switch -q -c side
   printf 'K=1\n' >"$c/.env"
   git -C "$c" add -f .env
   git -C "$c" commit -q -m side-env >/dev/null 2>&1
-  side="$(git -C "$c" rev-parse HEAD)"
   git -C "$c" switch -q feat/sample-change
-  OUT="$(git -C "$c" merge -q --no-ff -m merge "$side" 2>&1)"
+  OUT="$(git -C "$c" merge -q --no-ff -m merge side 2>&1)"
   has "carry a local env file"
   [ "$(remote_sha feat/sample-change)" != "$(git -C "$c" rev-parse HEAD)" ]; check "merge with .env not pushed" $?
 }
@@ -679,15 +699,11 @@ test_a_merge_is_pushed() {
   run open "$W" app
   local c
   c="$(clone)"
-  local side
-  # difference: a work branch path holds one local branch (record.py): the side work is a detached HEAD, merged by
-  # its sha, not a second local branch.
-  git -C "$c" switch -q --detach
+  git -C "$c" switch -q -c side
   commit_in "$c" s.txt s
-  side="$(git -C "$c" rev-parse HEAD)"
   git -C "$c" switch -q feat/sample-change
   commit_in "$c" m.txt m
-  git -C "$c" merge -q --no-ff -m merge "$side" >/dev/null 2>&1
+  git -C "$c" merge -q --no-ff -m merge side >/dev/null 2>&1
   eq "post-merge pushed" "$(git -C "$c" rev-parse HEAD)" "$(remote_sha feat/sample-change)"
 }
 
@@ -797,17 +813,13 @@ test_open_fix_main_starts_from_the_remote_main() {
   # Regression: git clone --local copied the checked-out developer as a local branch, which close saw as commits off
   # the remote; a fix clone holds only its fix branch.
   eq "only the fix branch" fix-main/login-null "$(git -C "$c" for-each-ref --format='%(refname:short)' refs/heads)"
-  # difference: close judges a branch against <remote>/<base> after a fetch (life.close): a fix branch with no commit
-  # of its own is in origin/main and would close, so the clone gets one (pushed), and the line names origin/main.
-  commit_in "$c" fix.txt fix
   run close "$hw"
   rc_is 1
-  has "fix-main/login-null is not in origin/main"
+  has "fix-main/login-null is not in main"
   hasnt "commits not on the remote"
   eq "projects/app untouched" developer "$(git -C "$R/projects/app" symbolic-ref --short HEAD)"
   run status "$hw"
-  # difference: close judges against <remote>/<base> (above): the one commit of the clone.
-  has "branch=fix-main/login-null base=main ahead=1"
+  has "branch=fix-main/login-null base=main ahead=0"
   run open "$hw" app --branch fix-main/login-null
   rc_is 0
   has "(already open)"

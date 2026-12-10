@@ -111,6 +111,10 @@ VERSIONED = ('fix-qa', 'fix-main')
 FIX_KINDS = ('fix-qa', 'fix-main', 'fix-qa-down', 'fix-main-down')
 SCRIPT_KEYS = ('git_flow', 'guard_bash', 'run_record', 'index', 'index_driver', 'session_rename', 'validate',
                'compose', 'gitleaks_config')  # fmt: skip
+# The scripts of the notes open prints, each optional in a profile (absent or null: no such note).
+NOTE_KEYS = ('project_state', 'custom_repos')
+STATE_TIMEOUT = 20
+TAGS_TIMEOUT = 30
 ARCHIVE_README = """\
 # Archive
 
@@ -190,6 +194,9 @@ class Layout:
             self.data_remote = str(data_root['remote'])
             self.clean = str(data_root['clean'])
             self.scripts = {key: self.path(data['scripts'][key]) for key in SCRIPT_KEYS}
+            self.scripts.update(
+                {key: self.path(data['scripts'][key]) if data['scripts'].get(key) else None for key in NOTE_KEYS}
+            )
             self.hooks_cwd = self.path(data['hooks_cwd'])
             self.work_files = [str(pattern) for pattern in data['work_files']]
             self.gate_record = str(data['gate_record'])
@@ -752,6 +759,59 @@ def reopen(layout, clone, src, repo, branch, kind, work, name):
     say(f'path: {shown} (already open)')
 
 
+def note_output(script, args, cwd, timeout):
+    """The stdout of bash script args (a note's script), or '' when it is missing, fails to start or times out; its
+    exit code is not judged."""
+    if not script or not os.path.isfile(script):
+        return ''
+    try:
+        done = subprocess.run(['bash', script, *args], cwd=cwd, capture_output=True, text=True, timeout=timeout,
+                              stdin=subprocess.DEVNULL, check=False)  # fmt: skip
+    except (OSError, subprocess.SubprocessError):
+        return ''
+    return done.stdout
+
+
+def state_note(layout, src):
+    """The lines of the state of a repository of the projects folder before it is opened (the profile's
+    project_state, --porcelain, its first line): a way down pending, no marker, an outdated marker, or the state.
+    Never fails."""
+    if not common.inside(src, layout.projects) or os.path.realpath(src) == os.path.realpath(layout.projects):
+        return []
+    rel = os.path.relpath(src, layout.projects)
+    shown = layout.rel(src)
+    text = note_output(layout.scripts['project_state'], ['--porcelain', '--', rel], layout.root, STATE_TIMEOUT)
+    fields = (text.splitlines() or [''])[0].split('\t') + [''] * 13
+    kind, state, marker, version, pending, down = fields[0], fields[3], fields[4], fields[5], fields[6], fields[11]
+    if kind != 'project':
+        return []
+    ask = f'Ask the person for authorization to run /normalize-projects {rel}; the work goes on either way'
+    lines = []
+    if down == 'yes':
+        lines.append(f'attention: {shown} has a way down pending: a fix merged on main or qa is not in the branch '
+                     f'below it yet (/bugfix takes it down); nothing is blocked')  # fmt: skip
+    said = {
+        'none': f'attention: {shown} has no AI-WORKSPACE-PROJECT marker: not a workspace project yet. {ask}',
+        'outdated': f'attention: {shown} is on workspace version {marker}, the workspace on {version}, with '
+        f'migrations {pending.replace(",", ", ")} pending. {ask}',
+        'current': f'state: {shown} is up to date (marker {marker})',
+        'newer': f'state: {shown} has marker {marker}, newer than the workspace ({version})',
+        'workspace': f"state: {shown} is the workspace's own repository",
+    }.get(state)
+    return lines + ([said] if said else [])
+
+
+def tag_note(layout, src):
+    """The attention lines of a repository of an own folder (a POC or tool of its own) before it is opened: each
+    published version with no tag (the profile's custom_repos, check). Never fails."""
+    if not any(common.inside(src, os.path.join(layout.root, own)) for own in layout.own):
+        return []
+    text = note_output(layout.scripts['custom_repos'], ['check', layout.rel(src)], layout.root, TAGS_TIMEOUT)
+    prefix = 'missing tag: '
+    return [f'attention: {line[len(prefix) :]}, a published version with no tag; the work goes on'
+            for line in text.splitlines() if line.startswith(prefix)]  # fmt: skip
+
+
 def start_line(layout, repo, branch, result, versioned):
     """The line saying where a new branch starts (from git-flow.py start), or None."""
     origin, base = result.get('from') or '', result.get('base')
@@ -825,6 +885,8 @@ def cmd_open(layout, args):
     session = session_id()
     for repo, src, name, _ in sources:
         kind = kinds[repo]
+        for line in state_note(layout, src) + tag_note(layout, src):
+            say(line)
         clone = os.path.join(folder, name)
         last = os.path.join(folder, os.path.basename(src))
         if not os.path.exists(clone) and os.path.exists(last):
@@ -851,7 +913,7 @@ def cmd_open(layout, args):
                 src, url, branch, clone, kind=kind, git_flow=layout.scripts['git_flow'],
                 hook_command=layout.entry('hook'), remote=layout.remote, session=session, resume=on_remote,
                 scanner=layout.entry('_scan-secrets'), env_files_from=src,
-                index_driver=(layout.scripts['index_driver'], layout.scripts['index']),
+                index_driver=(layout.scripts['index_driver'], layout.scripts['index']), local_start=not versioned,
             )  # fmt: skip
         except (common.Refused, common.Usage) as error:
             die(1, f'{repo}: {error}')
@@ -1006,7 +1068,9 @@ def cmd_close(layout, args):
         if not os.path.isdir(os.path.join(path, '.git')) or read_record(path) is None:
             problems.append(f'  {entry}: not a clone made by open')
             continue
-        problems += [f'  {entry}: {reason}' for reason in life.close(path, layout.remote)['lose']]
+        src = read_record(path).get('source') or old_key(path, 'source') or ''
+        base_in = (src if src and os.path.isdir(src) else '', layout.rel(src) if src else '')
+        problems += [f'  {entry}: {reason}' for reason in life.close(path, layout.remote, base_in=base_in)['lose']]
     if problems and not discard:
         tell(f'refused: closing {shown} would lose:\n' + '\n'.join(problems))
         tell('run the gate, push, or close with --discard to delete it anyway (remote branches stay)')
