@@ -557,6 +557,67 @@
     },
     {
       "kind": "request",
+      "name": "custom-my-scripts",
+      "path": "maintainers/requests/to-do/custom-my-scripts.md",
+      "status": "to-do",
+      "summary": "custom/my-scripts/, the folder of the person's own scripts, with a README that shows how to compose them with the workspace package scripts/workbranch/ by reference",
+      "keywords": [
+        "my-scripts",
+        "custom",
+        "own scripts",
+        "shared libs",
+        "workbranch",
+        "readme",
+        "aiwp update",
+        "public contract",
+        "gate parse"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:33:02Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "low",
+      "target": "product",
+      "ready": true,
+      "type": "feat",
+      "after": [
+        {
+          "name": "scripts-given-repo-and-path",
+          "order": "required"
+        }
+      ],
+      "plan": "custom-my-scripts",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "custom-skeleton-requests-folder",
       "path": "maintainers/requests/dev/custom-skeleton-requests-folder.md",
       "status": "dev",

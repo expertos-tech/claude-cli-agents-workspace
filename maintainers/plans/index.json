@@ -96,8 +96,8 @@
     {
       "kind": "plan",
       "name": "custom-my-scripts",
-      "path": "maintainers/plans/planning/custom-my-scripts.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/custom-my-scripts.md",
+      "status": "promoted",
       "summary": "custom/my-scripts/: a pasta dos scripts da pessoa, com README do produto e a seção Workspace shared libs",
       "keywords": [
         "my-scripts",
@@ -116,12 +116,19 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-10T07:33:03Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "subject": "rules",
       "criticality": "low",
       "priority": "low",
-      "target": "product"
+      "target": "product",
+      "request": "custom-my-scripts"
     },
     {
       "kind": "plan",
