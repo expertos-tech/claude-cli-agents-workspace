@@ -6,6 +6,9 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Added
 
+- An optional `target` field on a plan and a request of the index (`both`, `product` or `maintenance`: where it is
+  built), written by `index add` and `index set`, shown by `index show` (`--json` too); any other value is refused.
+  Nothing to do after updating.
 - `custom/`, its POCs and its tools follow the git flow without `qa`: a work branch from `developer`, `/merge` into
   `developer`, and `/promote main <target>` (`custom`, `custom/pocs/<name>`, `custom/tools/<name>`) from `developer`
   straight to `main` with a final tag `vX.Y.Z`, no candidate and no `fix-qa/` or `fix-main/` branch
@@ -107,6 +110,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Changed
 
+- `scripts/guard-bash.sh` can be sourced by another script that sets its check, the text of its question, its cache
+  root and its name in the usage log; run as the hook, it never reads them, so it decides as before.
 - `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
   group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
   ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
@@ -171,6 +176,9 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Fixed
 
+- The session environment of `setup-claude.sh` writes nothing while the git facade is missing, so a later start with
+  the facade back adds it; before, a marker alone kept the facade off the session's `PATH` until Claude Code
+  recreated the file.
 - The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
   owns the clone, and an unowned clone is a warning.
 - A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits

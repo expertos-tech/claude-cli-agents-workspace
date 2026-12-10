@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- The optional `target` field of the index, `guard-bash.sh` that a wrapper can source, and the session environment
+  that waits for the git facade ([product changelog](workspace/CHANGELOG.md)).
+
 - The pending panel of `/new-request --status` in the layout asked for: subject groups, two tables, inferred
   criticality, running requests with their session, With you, Dead sessions and Next to run, straight from
   `index status`; the index fields `subject` and `criticalityInferred` ([product changelog](workspace/CHANGELOG.md)).
@@ -140,6 +143,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The maintenance's mandatory rule "the product first, the maintenance by reference", right after the `@` line of
+  `/caw-draft-prompt`, `/caw-new-request`, `/caw-request` and `.claude/rules/review.md`: every improvement is built in
+  the product, its target in the index, the product's tests first; it replaces the temporary line of
+  `.claude/rules/scripts.md`, and `CLAUDE.md` "Layout" names the four layers.
+- The request `scripts-given-repo-and-path` (`maintainers/requests/to-do/scripts-given-repo-and-path.md`): every script
+  runs on the repository and the path it is given, the maintenance's company-terms scan removed, and the work clones
+  and the git flow on the product's scripts, with the survey of the duplicated scripts.
 - The request `session-numbering` (`maintainers/requests/to-do/session-numbering.md`): a new numbered session name
   is the highest number among the numbered sessions open, plus one (`01` with none), counted by the name Claude Code's
   registry shows, and the store follows a name changed outside; item 1 of the draft plan `product-use-fixes`
@@ -477,6 +487,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `tests/caw-guard.sh` sources the product's `workspace/scripts/guard-bash.sh` with the root guard's check and text,
+  with no logic of its own; `tests/caw-telemetry.py env` prints the product's `otel_env`.
 - `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
   `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;
   `maintainers/groups.json` holds the six subject groups of the panel, and every active request and plan has its
