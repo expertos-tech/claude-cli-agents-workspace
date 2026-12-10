@@ -3484,6 +3484,51 @@
     },
     {
       "kind": "request",
+      "name": "relay-plaintext-networks-macos",
+      "path": "maintainers/requests/to-do/relay-plaintext-networks-macos.md",
+      "status": "to-do",
+      "summary": "telemetry-relay sends plain http:// to the local networks listed in RELAY_PLAINTEXT_NETWORKS, reads its env file itself, and installs on macOS (LaunchAgent, launcher app, launchctl controls)",
+      "keywords": [
+        "telemetry",
+        "relay",
+        "OTLP",
+        "plain http",
+        "CIDR",
+        "local network",
+        "macOS",
+        "launchd",
+        "LaunchAgent",
+        "env file"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T21:57:02Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "release-developer-moved",
       "path": "maintainers/requests/dev/release-developer-moved.md",
       "status": "dev",
