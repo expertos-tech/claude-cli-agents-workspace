@@ -131,7 +131,7 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   clone opens, and never again while its stages run: a stage that stops leaves it there;
   `bash tests/caw-work.sh close <work> --discard` puts it back. There is no backlog: an idea is a request in `to-do`
   with `ready` false.
-- The closing board, the summary of `/caw-merge` and any "next request" line offer the request of
+- The closing board of a stage and of `/caw-merge` and any "next request" line offer the request of
   `bash tests/caw-work.sh index next`, never one in `doing` (`bash tests/caw-work.sh index list --status doing`):
   `Left` and `➜ Next` name each one `<name> in progress: <work>`, the work from its `request=` line of
   `bash tests/caw-work.sh status` (none: `<name> in progress: no open work`), the words `in progress:` in English like

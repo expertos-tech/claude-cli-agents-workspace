@@ -1,8 +1,9 @@
 # operation-end.md
 
-What a skill does at the end of an operation: the session name, the operation report, the flow probe and the footer. A
-skill that applies it holds a line with only `@rules/operation-end.md`, and says only its own part: the command of its
-session name, the operations it probes and their arguments, the selection of its footer, and where it differs.
+What a skill does at the end of an operation: the session name, the operation report, the flow probe, the footer and,
+for `/merge`, `/promote` and `/bugfix`, the closing board. A skill that applies it holds a line with only
+`@rules/operation-end.md`, and says only its own part: the command of its session name, the operations it probes and
+their arguments, the selection of its footer, what its closing board adds, and where it differs.
 
 ## The order
 
@@ -11,9 +12,12 @@ The end of a reply that closes an operation, in this order:
 1. The session name, where the skill records one, and its rename trigger.
 2. The operation report, with the usage log on.
 3. The `FLOW PROBE` board, where the skill ran the probe.
-4. The footer, always.
+4. The footer, always; its command runs before any step that deletes a folder its selection names (a `close`), and
+   what it printed is shown here.
 5. The question of an exit 3 of the session name, when there is one.
-6. The warnings board, the closing board, the summary or the last reply: always the last thing of the reply.
+6. The warnings board while a warning is undecided, else the closing board ("The closing board" below for `/merge`,
+   `/promote` and `/bugfix`; `rules/git.md` "Waves" for a wave), else the last reply: always the last thing of the
+   reply.
 
 ## The session name
 
@@ -68,3 +72,50 @@ the failures by class and the subagents with model and effort (`--help`).
   `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>`.
 - Record each subagent as it is launched:
   `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
+
+## The closing board
+
+The end of `/merge`, `/promote qa|main` and `/bugfix qa|main` is a closing board, the delivery report, in the frame of
+the closing board of `rules/git.md` "Waves" (the same rule lines; the labels in English, the values in the language of
+the conversation): the last thing of the reply, right after the footer. It replaces a summary: the skills keep no list
+of fields of their own, only what their board adds. With a warning still undecided, the warnings board is the last
+thing instead, with no closing board, as in a wave. A refusal before the operation starts (a parameter, no clone, no
+order) is a reply of one or two lines, with no board.
+
+```text
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+MERGED: <request> → <branch> (<sha>)
+Done:       <what entered or was published>
+Verified:   <each check, test and proof with its result; what did not run, with why>
+Review:     <the qa and the reviews, or why not; each BLOCKER and its fix or dispute>
+Decisions:  <the person's answers | none>
+Warnings:   <W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
+Requests:   <each request moved, from and to; each left where it is, with why | none>
+Pending:    <what the person must act on | none>
+➜ Next: <the command to run and where | nothing>[; <name> in progress: <work>]
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```
+
+The title names the operation, what it carried, the branch it reached and the commit:
+
+- `MERGED: <request> → <branch> (<sha>)`; a clone of plans and requests: the names of the plans and requests it brings;
+  no request: the work branch.
+- `PROMOTED: <tags> → <qa|main> (<sha>)` and `FIXED: <tags> → <qa|main> (<sha>)`.
+- Several repositories: no `(<sha>)` in the title; each commit in `Done:`.
+- An operation that stopped with nothing moved (a finding of a promotion, of a production, of a fix):
+  `STOPPED: <the operation typed> → <branch>: nothing moved`.
+
+The labels come in that order, each `none` when it has nothing. `➜ Next:` never offers a request in `doing` to run: it
+names it `<name> in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary
+goes to one label:
+
+| Label | What goes there |
+| --- | --- |
+| `Done:` | what entered the destination or was published: the branch and the sha; each tag and the commit it marks (the lines of the script, as printed), the tags reused, the repositories left out and why, the projects joined by the graph; the references made final and the lockfiles regenerated; the CHANGELOG entries and the version; `promotion done`, `fix done`; each step of a way down with its conflicts and how they were adapted |
+| `Verified:` | each check, test, build, suite and proof with its result: phase 1, the closing check, the build per repository, the tests of the integration (the command, on the candidate, and the difference it proves), the plan of the proof and the suites against it (passed, reused with its run, failed), the document proof with its pre-existing debt; each one not run or `--untested` named as not run, with why, never as passed |
+| `Review:` | whether the qa ran and why or why not, its file; each review (of the merge, of the integration, the final review, of a fix) with its verdict; each BLOCKER with its fix or dispute |
+| `Decisions:` | the person's answers: the audit items with their classification, the conflicts between projects, the candidate confirmed |
+| `Warnings:` | the decision of each warning of the delivery, of the waves' boards and of the operation's board: `W-1 accept, W-2 fix in <sha>, W-3 request <file>` |
+| `Requests:` | each request moved, from and to (the `requests to qa:` lines, the requests moved to `main` with each acceptance criterion's status); each one left where it is, with the repositories it waits for; the request whose Execution block was written |
+| `Pending:` | what the person must act on: a way down pending, a pull request to merge, a refused push, a `pending:` item of a closing check, a document debt that predates the promotion; a stop: each finding with its route |
+| `➜ Next:` | the command to run and where: the rerun after a stop, `/promote main` again on a new candidate, `/request <name>` of the requests a merge of plans and requests brought, the next request of the index; or `nothing` |

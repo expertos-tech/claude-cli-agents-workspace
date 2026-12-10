@@ -79,7 +79,7 @@ Read one of these only when the task needs it. The session start and each compac
 | `rules/review.md` | the review of the gate, or doing one |
 | `rules/security.md` | deciding whether a finding or a check is a refusal or a warning ("Hard rules", "Warnings") |
 | `rules/models.md` | delegating to a subagent and writing its brief ("Brief"); a failure that two rounds did not fix ("Circuit breaker") |
-| `rules/operation-end.md` | ending an operation of a skill: the session name, the operation report, the flow probe and the footer (a skill that points at it with `@`) |
+| `rules/operation-end.md` | ending an operation of a skill: the session name, the operation report, the flow probe, the footer and the closing board of `/merge`, `/promote` and `/bugfix` (a skill that points at it with `@`) |
 | `rules/rules.md` | creating, bringing in or normalizing a project or POC, choosing a port, a layout or a technology |
 | `rules/machine-load.md` | a task heavy on CPU or GPU (graphics, 3D rendering) |
 | `templates/request.md`, `rules/request-writing.md` | writing a functional request |
