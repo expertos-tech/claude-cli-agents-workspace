@@ -255,6 +255,14 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
 - d426094 and a0235a1 `docs(ai): ...`: what two sessions with no context found when they ended a `/merge` from the
   rules alone (the board's bottom rule line, the widths, `Verified:` repeating the footer, the session name's line,
   `<file>.md in progress`, `/merge`'s next request from the index, the titles in the footer's language).
+- From the qa at the merge (claude-opus-5-5, high; no BLOCKER, no WARNING, seven FIX): 7d6f559 `fix(tests): a
+  transition commit's push is proven by sha, and its rollback leaves files it did not write` (FIX-4: the hook point
+  `CAW_TEST_HOOK_AT_PUSH`, whose scenario fails when the push goes back to a ref name; FIX-6: a rollback with HEAD
+  moved elsewhere undoes only the operation's own files and names the rest); 300afed `docs(ai): the skills point at
+  the closing board's table, and a subagent is recorded with its clone` (FIX-1, FIX-2, FIX-5, FIX-7; FIX-3: AC-3
+  says exit 2, the scripts' usage error).
+- 24e9f49 `docs(requests): add branch-final-proof`: the owner's order at this merge, a `ready` request (the proof of
+  an area at the end of a branch, one final run of the tests of everything it changed).
 - 21d7389, 249ed43: merges of `origin/developer` (two conflicts in the merge skill and its layer, the developer's text
   kept with "summary" read as the closing board's `➜ Next:`); 2fe5271 `docs(changelog): unreleased entries`.
 
@@ -286,7 +294,7 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
 
 ### Warnings
 
-- None in the stages.
+- None in the stages. The qa at the merge: no WARNING. No warnings board.
 
 ### Checks
 
@@ -295,5 +303,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
   --i18n-pending` pass; `bash tests/test-review-fixtures.sh` pass on 602f0b1; `bash tests/test-caw-session-index.sh`
   pass again on d426094 and a0235a1; `bash workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh` pass (61) and
   `test_run_record.py` pass (67) on step4's tree.
-- Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, runs on the commit that holds this
-  block, the one phase 2 merges.
+- The qa at the merge: `test_run_record.py` 67 OK, `test-aiwp-cmds.sh` 61 OK, 16 transition scenarios of
+  `tests/test-caw-work.sh` with `--only`; after 7d6f559, 19 scenarios with `--only` and the whole suite again (the
+  proof of the area), recorded.
+- Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`: passed on ab79baa; after the fixes of
+  the qa it runs again on the commit that holds this block, the one phase 2 merges.

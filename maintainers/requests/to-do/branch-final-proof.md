@@ -11,7 +11,7 @@ at the merge of `operation-end-fixes` (pt-BR, verbatim): "suite inteira tá estr
 alterações da branch em um teste único final".
 **Where:** `workspace/rules/quality.md` "Tests" and "Test levels" (the product first), `tests/proofs.json`,
 `tests/proofs.py`, `tests/check.sh`, `.claude/rules/process.md` steps 4 and 5, `.claude/rules/git.md` "Proofs".
-**Done when:** a branch that changes only the transition commits of `tests/caw-work.sh` passes the check of its proofs
+**Done when:** each agent still tests what it changed, the tests of its difference, recorded; a branch that changes only the transition commits of `tests/caw-work.sh` passes the check of its proofs
 with one recorded run of the scenarios of the commands it touched, not the 90 of `tests/test-caw-work.sh`; a run that
 leaves out a changed command does not count; the rules say the same in the product and the maintenance.
 **Effort:** high
