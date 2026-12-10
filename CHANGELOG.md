@@ -127,6 +127,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `maintainer-layer-conflicts` (`maintainers/requests/to-do/maintainer-layer-conflicts.md`), from its
+  plan, now promoted (`maintainers/plans/promoted/maintainer-layer-conflicts.md`): find the pieces of the maintenance
+  that conflict with each other and the product rules restated in it without the reference, revalidate each finding
+  with a subagent with no context, and fix the confirmed ones so the maintenance keeps only its difference.
 - The request `real-warnings-only` (`maintainers/requests/to-do/real-warnings-only.md`), from its plan, now
   promoted (`maintainers/plans/promoted/real-warnings-only.md`): a warning only when it is real (the session cannot
   resolve it, it breaks a hard rule, or the request breaks a flow), no confirmation loop on simple changes, and the
