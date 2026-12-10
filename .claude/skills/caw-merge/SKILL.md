@@ -48,7 +48,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
 | the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. The Docker copy and screens as `.claude/agents/qa.md` says |
 | a request with no file | the loose request's `.work/requests/<file>`, written as `maintainers/requests/to-do/<name>.md` with its Execution block and recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <name>`, committed; then `merged <work> --request <name>` |
-| a request of `custom/requests/doing/` named `<file>.md in progress: <work>` in the summary | the form of `.claude/rules/process.md` step 6 |
+| a request in `doing` named `<file>.md in progress: <work>` in the closing board (`rules/operation-end.md`) | the form of `.claude/rules/process.md` step 6 |
 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `python3 -I -B tests/caw-session-name.py closed --request <name>.md`, from the root after phase 2 (a bare name is found through the index of `maintainers/`, else in `maintainers/requests/`, `doing/` and `qa/` until `maintainers/` is indexed); `rq-closed-<words>` |
 | `python3 -I -B scripts/session-rename.py closed` of a clone of plans and requests, in the session that wrote there | `python3 -I -B tests/caw-session-name.py closed`, from the root after phase 2: `plan-closed-<words>` or `new-rq-closed-<words>` |
 
