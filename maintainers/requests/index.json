@@ -376,8 +376,8 @@
     {
       "kind": "request",
       "name": "changelog-chronological-versions",
-      "path": "maintainers/requests/doing/changelog-chronological-versions.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/changelog-chronological-versions.md",
+      "status": "dev",
       "summary": "both changelogs' backlog in chronological versions: a big change a minor, the small ones after it patches",
       "keywords": [
         "changelog",
@@ -402,6 +402,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T06:05:58Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -410,7 +416,13 @@
       "priority": "medium",
       "target": "both",
       "ready": true,
-      "type": "docs"
+      "type": "docs",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "7973945ee45799899396218e155726113e64c94f"
+        }
+      ]
     },
     {
       "kind": "request",

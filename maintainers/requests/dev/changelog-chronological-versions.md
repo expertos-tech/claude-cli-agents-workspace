@@ -80,3 +80,36 @@ takes its place by date, and the root's own sequence; a comparison of the entrie
 duplicated.
 **Out of scope:** any change to a rule, script, skill, test or document; the released `[0.1.0]` sections.
 **Effort:** low
+
+## Execution
+
+Executed on 2026-12-10 in one stage, branch `docs/changelog-chronological-versions` (target `both`, recorded in the
+index, feba58f).
+
+- Done: 8b23809 regrouped the `## [Unreleased]` of `workspace/CHANGELOG.md` and of the root `CHANGELOG.md` in the
+  order the changes entered `developer`, each big change a minor group and the small ones after it patch groups
+  joined by similarity; the product reaches 0.29.0 (the request's 0.28.1 plus the group "The product first, the
+  maintenance by reference", merged after the request was written), the root its own sequence, vm 0.31.0 with the
+  groups of the maintenance alone ("Maintenance layers", "Project documentation and changelog", "Review fixtures").
+  Where `git log` gave no reliable date (entries rewritten later), the placement followed the request's sequence and
+  the similarity of the entries.
+- Deviation, on the owner's order during the work: the owner asked that a changelog entry be a functional summary,
+  not a log, from now on, and that both files be rewritten so. Beyond the request's out of scope: 7d305dc changed the
+  rule (`workspace/rules/docs.md` "CHANGELOG.md", `/merge` step 2, `.claude/rules/docs.md` "Changelogs",
+  `.claude/rules/review.md`, `/caw-merge`, `docs/releases.md`); 6adc3eb rewrote every entry of both backlogs as a
+  functional summary (product 143 entries to 138, root 225 lines to 166), the headings unchanged; dropped on purpose
+  the "After updating" lines that said nothing to do, an entry about an internal rule file and one about a message of
+  `measure.py`. The owner decided that a root line carries no product version ("no version in the line").
+- Merge: 2fdf27f brought `origin/developer` in; 7973945 wrote this merge's entries (group "Changelog in functional
+  summaries (patch)" in both files).
+- AC (Done when): `flow-version.py check --groups` passes on both files: proven (the last run on 7973945).
+  `next` lists the sequence: proven, product 0.2.0 to 0.29.1, root vm 0.2.0 to 0.31.1. None lost or duplicated:
+  proven for the regroup (8b23809: product 143/143, root 97/97 category entries, the root summary lines split only
+  where a group was split); the rewrite of 6adc3eb changed the text and merged or dropped entries on the owner's
+  order, so from it on the comparison is by heading, all kept.
+- Checks: the proofs of the areas changed, recorded in the clone, passed on 8b23809 (`bash
+  tests/test-caw-session-index.sh`, `bash tests/test-review-fixtures.sh`); Markdown lint of every changed file
+  passed; the validations and the check of the proofs: `bash tests/check.sh --merge --base origin/developer
+  --i18n-pending` at `/caw-merge`.
+- Warnings: none.
+- Left: the translations of `docs/releases.md`, pending until `/caw-promote qa`.
