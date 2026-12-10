@@ -75,10 +75,13 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `qa`; `/caw-promote main` makes every candidate section of the cycle final. The engine does it
   (`python3 -I workspace/scripts/flow-version.py --help`); `next` shows the version each group would get.
 - The two converge: a change made only in the product, or in the product and the maintenance, is a group of the same
-  title, size and order in both; one made only in the maintenance is a group of the root alone. The product's holds
-  the detail; the root's group of a product change has one `- Product: ...` line per thing the product did and, when
-  the maintenance took part, one `- Maintenance: ...` line with its `caw-` references, and details only what the
-  maintenance did alone. The root's groups make the maintenance's versions; the lines of a publication
+  title, size and order in both; one made only in the maintenance is a group of the root alone. Every entry of both is
+  a functional summary (`workspace/rules/docs.md` "CHANGELOG.md"), with no version number: the released section of
+  its group carries it. The root's group of a product change has one `- Product: ...` line per thing the product did
+  (several entries of one subject in one line), in a few words (`- Product: new branch flow, developer, qa and main.`), the last one ending
+  with the link to `workspace/CHANGELOG.md`; when the maintenance took part, one `- Maintenance: ...` line saying in
+  the same way what changed for whoever maintains it, naming the `/caw-*` command used, never a list of files,
+  scripts or layers; its categories hold only what the maintenance did alone, summed up the same way. The root's groups make the maintenance's versions; the lines of a publication
   (`Product v... published in qa`, `released`) never raise them.
 - Plans and requests write no entry: the index of `maintainers/` is their record.
 - A file `workspace/migrations/X.Y.Z.md` added since the last final carries the version its group gets: the promotion
