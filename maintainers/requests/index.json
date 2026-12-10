@@ -2356,9 +2356,7 @@
           "order": "suggested"
         }
       ],
-      "notWith": [
-        "product-urgent-fixes"
-      ],
+      "notWith": [],
       "plan": "real-warnings-only",
       "steps": [
         {
