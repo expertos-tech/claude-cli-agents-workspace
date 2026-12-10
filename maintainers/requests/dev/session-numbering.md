@@ -65,3 +65,53 @@ the owner's terminal, since the git facade of a session refuses its tag).
 - Open: the criticality. Decided: low, priority low. Reason: naming, by the scale of `/draft-prompt`.
 - Open: acceptance criteria. Decided: AC-1 to AC-4, from the BRs and the owner's example. Reason: the ideas bring the
   rules and one case.
+
+## Execution
+
+Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numbering`.
+
+### Done
+
+- step1, 2d10e10 `fix(scripts): number a new session after the numbered sessions open`: `session-rename.py` gains
+  `numbered_names` (the names that count for the number: the registry's name of each other running session, and a
+  store name only within the grace or for a session the registry shows with no name; no registry: as before) and
+  `store_names`; `numbered_name` takes those names, gives `01` with none, and skips a number another running session
+  still holds (`running_names`). `session-title.py` counts with them and follows a title changed outside the hook
+  (`follow_title`: the store keeps that title, a title the workspace could not give keeps no name, the life stays, not
+  while a wanted name waits). The docstrings, `workspace/scripts/README.md` and `workspace/docs/usage.md` say the new
+  rule. Tests: AC-1 to AC-4 and the skip and the `/clear` cases in `test_session_title.py`, `numbered_name` in
+  `test_session_rename.py`, `caw-01` and the followed title through the wrapper in `tests/test-caw-session-name.py`.
+- 12d5237 `chore(requests): session-numbering step1 done`; 42d740e, a merge of `developer`; f578609
+  `docs(changelog): unreleased entries`, the original entries of the group "Session names" adjusted in both
+  changelogs (a fix of what entered the same `Unreleased`).
+
+### Deviations and decisions while running
+
+- `test_a_name_the_registry_does_not_show_yet_counts_for_a_while` asserted the old rule (s2 shown as `02` in the
+  registry, an old `09` in its store gave `10`); by BR-2 it now gives `04`.
+- BR-1 "never the name of another running session": the count follows BR-2, then the number moves up while a name the
+  running sessions hold (the registry plus the store, as before) has it, so a session whose title changed and has not
+  fired the hook since never gets its old number given again.
+- BR-3 holds at any firing of the hook with a state and no wanted name: a wanted name is applied by that same firing,
+  so following the title there would only be undone.
+
+### Acceptance criteria
+
+- AC-1: proven by `test_only_the_numbered_sessions_open_count_and_none_gives_01` (`ai-workspace-01`) and
+  `test_only_the_caw_sessions_open_count_and_the_store_follows_a_changed_title` of `tests/test-caw-session-name.py`
+  (`caw-01`).
+- AC-2: proven by `test_the_highest_numbered_session_open_gives_the_next`.
+- AC-3: proven by `test_a_store_name_within_the_grace_counts_until_the_registry_shows_it`.
+- AC-4: proven by `test_the_store_follows_a_title_changed_outside_the_hook` and the wrapper test above.
+
+### Warnings
+
+- None in the stage.
+
+### Checks
+
+- Recorded in the execution record of the clone, on 2d10e10: `python3 -m unittest discover -s workspace/scripts/tests
+  -p test_session_*.py` (115 OK), `python3 tests/test-caw-session-name.py` (13 OK), `bash tests/check.sh --part
+  product --base origin/developer --i18n-pending` (pass), `bash tests/test-install.sh` (pass, run by the owner in a
+  terminal through `bash tests/caw-work.sh run`). The phase 1 of `/caw-merge` runs on the commit that holds this
+  block, the one phase 2 merges.

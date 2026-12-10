@@ -3326,8 +3326,8 @@
     {
       "kind": "request",
       "name": "session-numbering",
-      "path": "maintainers/requests/doing/session-numbering.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/session-numbering.md",
+      "status": "dev",
       "summary": "the numbered session name counts only the numbered sessions open, by the name the registry shows; none open gives 01",
       "keywords": [
         "session name",
@@ -3367,6 +3367,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-10T03:46:15Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -3375,6 +3381,12 @@
       "priority": "low",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f5786093455019c4a8e6eb050c8ae3706406d122"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
