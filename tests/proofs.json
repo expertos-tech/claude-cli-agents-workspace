@@ -297,10 +297,10 @@
         },
         {
           "name": "planted-defects",
-          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending"],
+          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending", "--jobs", "4"],
           "accepts": "prefix",
-          "refuses": ["--only", "--proof"],
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. More options may follow (--jobs 4), but not --only (a part of the defects) or another --proof."
+          "refuses": ["--only", "--proof", "--jobs"],
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect (the one judged by the whole tests/test-caw-work.sh), within the 15 minutes of a level 2 run (.claude/rules/process.md step 5); one at a time it passes them. More options may follow, but not --only (a part of the defects), another --proof or another --jobs."
         },
         {
           "name": "check-modes",
