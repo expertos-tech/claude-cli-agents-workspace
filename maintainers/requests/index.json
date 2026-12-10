@@ -3560,8 +3560,8 @@
     {
       "kind": "request",
       "name": "status-panel-next-and-none",
-      "path": "maintainers/requests/doing/status-panel-next-and-none.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/status-panel-next-and-none.md",
+      "status": "dev",
       "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
       "keywords": [
         "status",
@@ -3587,6 +3587,12 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T03:31:37Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -3599,6 +3605,12 @@
         {
           "name": "status-panel",
           "order": "required"
+        }
+      ],
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "95abec3c6179e17cadb0814b710cae85470ac513"
         }
       ]
     },
