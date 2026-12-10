@@ -93,7 +93,7 @@ W-2  ...
 The closing board:
 
 ```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 WAVE CLOSED: <step>
 Done:       <what changed; repo, branch and sha pushed; the small fixes made>
 Verified:   <check and result; a failure the circuit breaker isolated: not verified>
@@ -105,7 +105,9 @@ Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <
 Request:    custom/requests/<status>/<file>.md | none
 ➜ Approved: /merge   Not approved: bash scripts/aiwp-cmds.sh close <work> --discard
 ➜ You can clear the context and start a new session[: /request <file>.md][; <file>.md in progress: <work>]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<the rest of the footer, as printed, down to its closing rule line>
 ```
 
 ## Requests

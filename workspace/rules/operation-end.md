@@ -27,7 +27,7 @@ records the name, and the hook applies it, over a title the person set with `/re
 - Exit 0: right after it, launch the rename trigger, a background subagent whose end fires the hook, which applies the
   name in a few seconds: with the usage log on, the subagent of the operation report, and no other; with it off, one
   with model haiku, effort low, the prompt `Rename trigger, just say Ok` and nothing else. Answer its report with at
-  most one line. Exit 1, 2 or 3: no trigger.
+  most one line. The session name shows no line of its own in the reply. Exit 1, 2 or 3: no trigger.
 - Exit 3, the name held by another session still open (one that finished and was not closed): nothing is recorded.
   Right before the last thing of the reply, ask, with the name the command gave:
 
@@ -66,8 +66,11 @@ The footer of the execution record is the telemetry of the operation and closes 
 off: run `python3 -I -B scripts/run-record.py footer --root . <selection> --language <the person's language>`, the
 selection the skill names (none named: `--this-session`, the runs and subagents of this session), and show what it
 prints, as printed, right below the closing board's `➜ Next:` line, in the same `text` code block: each of its blocks opens with a titled rule
-line between two blank lines (`━━━ TESTS: <branch> ━━━`, which closes the board, then `━━━ SUBAGENTS ━━━` and
-`━━━ SCRIPTS ━━━`), and its own rule line ends the block. It holds, in words a person reads, with no test level or command option: each test with
+line between two blank lines (`━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━`, which closes the board, then `━━━ SUBAGENTS ━━━` and
+`━━━ SCRIPTS ━━━`), and its own rule line ends the block. So a closing board has no bottom rule line of its own:
+after its `➜ Next:` line, one blank line, then the footer's first titled rule line closes it. The board's top rule
+line is as wide as the footer's (84 `━`, or the footer's width when it prints wider). The tests and proofs of the work
+are in the footer; the board's `Verified:` does not list them again. It holds, in words a person reads, with no test level or command option: each test with
 its result, its attempts and its time; each subagent with its model, effort, task, time, rounds and the time spent
 correcting; each script with how many times it ran and its time; the work's time, in tests, in subagents and in
 correction (`--help`).
@@ -91,17 +94,19 @@ thing instead, with no closing board and the footer right before it, as in a wav
 order) is a reply of one or two lines, with no board.
 
 ```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 MERGED: <request> → <branch> (<sha>)
 Done:       <what entered or was published>
-Verified:   <each check, test and proof with its result; what did not run, with why>
+Verified:   <each check of the operation with its result; what did not run, with why; the tests: in the footer>
 Review:     <the qa and the reviews, or why not; each BLOCKER and its fix or dispute>
 Decisions:  <the person's answers | none>
 Warnings:   <W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
 Requests:   <each request moved, from and to; each left where it is, with why | none>
 Pending:    <what the person must act on | none>
-➜ Next: <the command to run and where | nothing>[; <name> in progress: <work>]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+➜ Next: <the command to run and where | nothing>[; <file>.md in progress: <work>]
+
+━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<the rest of the footer, as printed, down to its closing rule line>
 ```
 
 The title names the operation, what it carried, the branch it reached and the commit:
@@ -114,13 +119,13 @@ The title names the operation, what it carried, the branch it reached and the co
   `STOPPED: <the operation typed> → <branch>: nothing moved`.
 
 The labels come in that order, each `none` when it has nothing. `➜ Next:` never offers a request in `doing` to run: it
-names it `<name> in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary
+names it `<file>.md in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary
 goes to one label:
 
 | Label | What goes there |
 | --- | --- |
 | `Done:` | what entered the destination or was published: the branch and the sha; each tag and the commit it marks (the lines of the script, as printed), the tags reused, the repositories left out and why, the projects joined by the graph; the references made final and the lockfiles regenerated; the CHANGELOG entries and the version; `promotion done`, `fix done`; each step of a way down with its conflicts and how they were adapted |
-| `Verified:` | each check, test, build, suite and proof with its result: phase 1, the closing check, the build per repository, the tests of the integration (the command, on the candidate, and the difference it proves), the plan of the proof and the suites against it (passed, reused with its run, failed), the document proof with its pre-existing debt; each one not run or `--untested` named as not run, with why, never as passed |
+| `Verified:` | each check of the operation with its result: phase 1, the closing check, the build per repository, the plan of the proof and what ran against it (passed, reused with its run, failed), the document proof with its pre-existing debt; each one not run or `--untested` named as not run, with why, never as passed. The tests, suites and proofs of the work are in the footer below the board, not listed again |
 | `Review:` | whether the qa ran and why or why not, its file; each review (of the merge, of the integration, the final review, of a fix) with its verdict; each BLOCKER with its fix or dispute |
 | `Decisions:` | the person's answers: the audit items with their classification, the conflicts between projects, the candidate confirmed |
 | `Warnings:` | the decision of each warning of the delivery, of the waves' boards and of the operation's board: `W-1 accept, W-2 fix in <sha>, W-3 request <file>` |

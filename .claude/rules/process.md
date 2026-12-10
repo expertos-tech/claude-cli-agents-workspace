@@ -154,14 +154,16 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   first (step 4), the decisions of the warnings board among them, and the board names it.
 
 ```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
 Done:       <what changed: commits (sha, title), branch pushed; the small fixes made>
-Verified:   <each proof of its areas and test of its difference, with its result; each skip named>
+Verified:   <the proofs of its areas and the tests of its difference: passed or failed, each in the footer; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
 Request:    <its path, from index show> | .work/request.md | none
 ➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <the name of index next>>[; <name> in progress: <work>, each request in doing]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<the rest of the footer, as printed, down to its closing rule line>
 ```
