@@ -108,3 +108,9 @@
    - Item 4: a referência com `@` funciona dentro de um `SKILL.md`?
    - Item 5: qual a causa do "um commit só" no plano do import de POCs e tools?
    - O plano é grande: vira um request por item, ou por grupo?
+
+## Requests escritos a partir deste plano
+
+- `pocs-tools-type-repos` (2026-12-10): item 1, primeiro tópico, um repositório por tipo para POCs e tools, com a
+  melhoria I-1 aceita pelo dono (o gate testa cada item que o diff toca, em vez de recusar um diff fora da pasta do
+  item). O plano continua em `planning` pelos outros itens.

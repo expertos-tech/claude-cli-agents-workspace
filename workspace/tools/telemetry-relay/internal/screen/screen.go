@@ -40,6 +40,8 @@ type Options struct {
 	Autostart Autostart
 	// Stop ends the service gracefully; it is called after the answer to the stop request is sent.
 	Stop func()
+	// StartCommand is the command that starts the service again after a stop, which the page shows.
+	StartCommand string
 	// Port is the port the screen listens on, which its allowed hosts and origins name.
 	Port   int
 	Logger *slog.Logger
@@ -99,8 +101,10 @@ type statusResponse struct {
 
 type serviceStatus struct {
 	Running bool `json:"running"`
-	// StartsAtLogin is on, off or unknown (no systemd --user here).
+	// StartsAtLogin is on, off or unknown (no systemd --user or launchctl here).
 	StartsAtLogin string `json:"startsAtLogin"`
+	// StartCommand starts the service again after a stop: systemctl on Linux, launchctl on macOS.
+	StartCommand string `json:"startCommand"`
 }
 
 // status answers the state of the service and of every destination.
@@ -118,7 +122,7 @@ func (s *server) status(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, statusResponse{
-		Service:      serviceStatus{Running: true, StartsAtLogin: startsAtLogin},
+		Service:      serviceStatus{Running: true, StartsAtLogin: startsAtLogin, StartCommand: s.StartCommand},
 		Destinations: destinations,
 	})
 }
@@ -246,7 +250,7 @@ func items(n int) string {
 // internalError logs the error with the route and answers a generic message.
 func (s *server) internalError(w http.ResponseWriter, r *http.Request, what string, err error) {
 	s.Logger.Error("screen: "+what, "route", r.Pattern, "error", err)
-	writeError(w, http.StatusInternalServerError, "could not "+what+"; see the journal")
+	writeError(w, http.StatusInternalServerError, "could not "+what+"; see the log of the service")
 }
 
 // writeError answers an error message as JSON.
