@@ -107,8 +107,8 @@ The `qa` profile (`rules/agents/qa.md`) tests with no context of the work; when 
 - Sonar: optional, the local stack of `scripts/sonar.sh` (`up` when needed, `scan --path <the copy>`, `down` after); never SonarCloud or another external service with private code. Its absence never stops a request or a release, unless the project requires it. A machine requirement (`sonar.sh check`, exit 4: Linux limits, memory) is never changed by the agent: Sonar stays out with a WARNING carrying the command the human runs in a terminal outside Claude.
 - Screens: Claude in Chrome in an interactive session, a subagent included, on a browser of this computer ("Verification mode"); with none (headless), the check is the human's. No Playwright fallback.
 - Installing a tool: on first use, only for the project's stack, with the human's authorization; never again when a compatible version exists; no QA container left running with no use.
-- A tool in a container blocked by a Docker network conflict (`scripts/docker-network.py guard`, exit 3) is a WARNING; any other Docker failure is a failure of infrastructure ("Tests").
-- The qa returns results and evidence, never a fix. Its findings follow `rules/review.md` "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board.
+- A tool in a container blocked by a Docker network conflict (`scripts/docker-network.py guard`, exit 3) is a WARNING (case 1 of `rules/security.md` "Warnings"); any other Docker failure is a failure of infrastructure ("Tests").
+- The qa returns results and evidence, never a fix. Its findings follow `rules/review.md` "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board, a FIX to the developer.
 
 ## Test seed
 

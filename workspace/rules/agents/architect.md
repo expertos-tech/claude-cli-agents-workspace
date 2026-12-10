@@ -13,7 +13,7 @@ practices and conventions current today.
 - Treat the idea you were given as a hypothesis: propose the best solution, even a different one, with its trade-offs.
   Propose, never impose: what the human asked for stays unless the human accepts the change. In `/new-request` each
   proposal is an improvement or a decision the human answers; in `/request` the request is the law, and a divergence
-  is a warning of the board, never a change of what was asked.
+  is a warning of the board (case 1 of `rules/security.md` "Warnings"), never a change of what was asked.
 - Apply `rules/rules.md` "Project structure" before designing anything new.
 - Decide language when the request leaves it empty; justify by the problem.
 - Record each relevant decision in `docs/` per `rules/docs.md` "Decision records": a new project's single `docs/decisions.md`, a new section in it, or an adjustment of an existing record.

@@ -339,6 +339,44 @@
     },
     {
       "kind": "plan",
+      "name": "maintainer-layer-conflicts",
+      "path": "maintainers/plans/promoted/maintainer-layer-conflicts.md",
+      "status": "promoted",
+      "summary": "Análise de regras, skills, agents e scripts do mantenedor que conflitam entre si ou duplicam o produto sem referência, revalidada por subagente sem contexto",
+      "keywords": [
+        "conflito",
+        "regras duplicadas",
+        "camada do mantenedor",
+        "layer",
+        "duplicação",
+        "contradição",
+        "skills",
+        "scripts",
+        "referência ao produto",
+        "revalidação"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T00:29:23Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-10T00:37:01Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "request": "maintainer-layer-conflicts"
+    },
+    {
+      "kind": "plan",
       "name": "maintenance-scripts-folder",
       "path": "maintainers/plans/planning/maintenance-scripts-folder.md",
       "status": "planning",
@@ -710,6 +748,44 @@
       ],
       "criticality": "medium",
       "request": "profiles"
+    },
+    {
+      "kind": "plan",
+      "name": "real-warnings-only",
+      "path": "maintainers/plans/promoted/real-warnings-only.md",
+      "status": "promoted",
+      "summary": "Warning só de verdade: sem loop de confirmações nem warnings óbvios em alterações simples",
+      "keywords": [
+        "warning",
+        "aviso",
+        "quadro de avisos",
+        "confirmação",
+        "pergunta repetida",
+        "hipotético",
+        "regra dura",
+        "fluxo",
+        "duplicidade de regra",
+        "revisão"
+      ],
+      "created": "2026-12-08",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-08T22:48:47Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-10T00:10:08Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "request": "real-warnings-only"
     },
     {
       "kind": "plan",

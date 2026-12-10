@@ -44,8 +44,8 @@ The closed list is the product's, with these rows over its rows of the same subj
 - Never write a company term, a customer or project name, a personal path (`/home/<user>`, `/Users/<user>`), an
   e-mail address, an internal URL, a token or any secret in this repository. `bash tests/check.sh --all` scans the
   whole repository with the owner's terms list (`--help` says where it looks); a match is reworded. A company term
-  is a warning with confirmation, never a refusal: only the owner keeps one, after the warning
-  (`bash tests/caw-work.sh push <work> --accept-terms`), and that answer is not asked again. A secret is a hard rule.
+  is case 1 of a warning (`workspace/rules/security.md` "Warnings"), asked once, never a refusal: only the owner keeps
+  one, after the warning (`bash tests/caw-work.sh push <work> --accept-terms`), and that answer is not asked again. A secret is a hard rule.
 - Never print a matching line of the terms list into an issue, a commit, a pull request or a report: say "company term".
 - Private analyses of real use (transcripts, measurements, project names, prompts) live in the git-ignored `.work/` or
   in the owner's custom layer. What reaches the repository is the general finding.

@@ -101,7 +101,8 @@ Detail in `.claude/rules/process.md`.
    clone, and `/caw-merge` refuses with no clone), always with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
    disjoint paths. The agent tests the difference of its stage and runs the proofs of the areas it changed, recorded
    (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge`
-   (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses: the rest is a warning.
+   (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses; a warning is only one of the three cases of
+   `workspace/rules/security.md` "Warnings".
 5. **Prove** in the request that makes the change: each stage runs the proofs of the areas it changes
    (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof
    of the installer, a hook and `setup-claude.sh`. Running `/caw-merge`, `/caw-promote` or `/caw-bugfix` is use, not

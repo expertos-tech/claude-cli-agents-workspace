@@ -66,7 +66,7 @@ A wave is one step of a plan in steps ("Steps and effort" of a request); a reque
 Closing a wave, in this order:
 
 1. Checkpoint of the work: commit in each clone what the session changed ("Commits"). The clone pushes it; `bash scripts/aiwp-cmds.sh status` shows `not-pushed=0`. A push that fails goes to the board; never force it.
-2. Warnings board, only when the wave gathered warnings (`rules/security.md` "Warnings"): the board below, numbered, the last thing of the reply. Then stop, with no closing board, until the human has decided every warning; the board stays until then, with or without a person watching (the human runs `/merge` afterwards in any case). An answer that misses a warning or is unclear: the board again with only those. The answers:
+2. Warnings board, only when the wave gathered warnings (`rules/security.md` "Warnings"; none is the normal result: no board, the closing board says `Warnings: none` and names the small fixes in `Done`): the board below, numbered, the last thing of the reply. Then stop, with no closing board, until the human has decided every warning; the board stays until then, with or without a person watching (the human runs `/merge` afterwards in any case). An answer that misses a warning or is unclear: the board again with only those. The answers:
    - `fix`: done now, in the clone; the tests of what changed run again; committed and pushed as in step 1.
    - `request`: a `ready` request in `custom/requests/to-do/`, adjustment size of `templates/request.md`, with the warning as its source, recorded in the index (`index add request <name> ready=true ...`, `rules/index.md`); committed in step 4.
    - `accept`: the risk is kept. It is an authorization: `/merge` gives it to the review and never reports it again.
@@ -82,8 +82,8 @@ The warnings board looks like the closing board, so it stands out. Its labels st
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ⚠ WARNINGS: <n> — decide each one before the closing
 W-1  <what was seen>
+     Case:     <1 cannot resolve | 2 hard rule | 3 breaks a flow> — <impact>
      Why:      <why it may be a problem>
-     Risk:     <HIGH | MEDIUM | LOW> — <impact>
      Suggest:  <what the human can do> (recommended: fix | request | accept)
 W-2  ...
 ➜ Answer: W-1 fix|request|accept, W-2 fix|request|accept
@@ -95,7 +95,7 @@ The closing board:
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 WAVE CLOSED: <step>
-Done:       <what changed; repo, branch and sha pushed>
+Done:       <what changed; repo, branch and sha pushed; the small fixes made>
 Verified:   <check and result; a failure the circuit breaker isolated: not verified>
 Copy:       <group agent_<MMDD>-<slug>: each address with its port | none: no compose stack | not published: Docker network check (playground: each address | waits for the fix)>
 Test:       <one item per acceptance criterion: what to do on the copy and what to see>

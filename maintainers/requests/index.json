@@ -1207,6 +1207,89 @@
     },
     {
       "kind": "request",
+      "name": "maintainer-layer-conflicts",
+      "path": "maintainers/requests/to-do/maintainer-layer-conflicts.md",
+      "status": "to-do",
+      "summary": "find and fix maintenance pieces that conflict with each other or restate the product without the reference, revalidated by a subagent with no context",
+      "keywords": [
+        "conflict",
+        "duplicate",
+        "layer",
+        "maintenance",
+        "product reference",
+        "rules",
+        "skills",
+        "scripts",
+        "revalidation",
+        "contradiction"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T00:37:01Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "product-urgent-fixes",
+          "order": "suggested"
+        },
+        {
+          "name": "real-warnings-only",
+          "order": "suggested"
+        },
+        {
+          "name": "product-first-maintenance-rule",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "product-urgent-fixes",
+        "real-warnings-only",
+        "product-first-maintenance-rule"
+      ],
+      "plan": "maintainer-layer-conflicts",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer",
+            "qa"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "maintenance-speed-part-1",
       "path": "maintainers/requests/dev/maintenance-speed-part-1.md",
       "status": "dev",
@@ -1984,8 +2067,8 @@
     {
       "kind": "request",
       "name": "product-first-maintenance-rule",
-      "path": "maintainers/requests/to-do/product-first-maintenance-rule.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/product-first-maintenance-rule.md",
+      "status": "doing",
       "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
@@ -2000,13 +2083,19 @@
         "by reference"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-10",
       "history": [
         {
           "at": "2026-12-08T22:18:48Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T00:42:42Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "high",
@@ -2496,6 +2585,106 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "f9ba9cf214c81c61410d4104a3ce7b7cf9d1b763"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "real-warnings-only",
+      "path": "maintainers/requests/dev/real-warnings-only.md",
+      "status": "dev",
+      "summary": "a warning is only what cannot be resolved, breaks a hard rule or breaks a flow; defined once in the product",
+      "keywords": [
+        "warning",
+        "warnings board",
+        "confirmation",
+        "repeated question",
+        "hypothetical",
+        "hard rule",
+        "flow",
+        "review findings",
+        "duplicate rule"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T00:10:08Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T00:35:00Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T00:38:15Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T00:38:16Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T00:39:07Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T00:44:11Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "product-urgent-fixes",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [],
+      "plan": "real-warnings-only",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "36cdd19ecc5ab477c2c894a483187013e19393fe"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
         }
       ]
     },

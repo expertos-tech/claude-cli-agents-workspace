@@ -127,6 +127,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
   a menu launcher, and an opt-in list of local networks allowed to send to it (`RELAY_ALLOWED_NETWORKS`)
   ([product changelog](workspace/CHANGELOG.md)).
+- A warning is only one of three cases (what the session cannot resolve, a hard rule, a request that breaks a flow),
+  defined once in `workspace/rules/security.md` "Warnings"; a small defect in scope is fixed, a `FIX` in the reports
+  of the qa and the reviewer, and each warning names its case instead of a risk level
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
@@ -134,6 +138,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
   (`tests/test-caw-telemetry.py`) and the area `telemetry-receiver` of `tests/proofs.json`.
 
+- The request `maintainer-layer-conflicts` (`maintainers/requests/to-do/maintainer-layer-conflicts.md`), from its
+  plan, now promoted (`maintainers/plans/promoted/maintainer-layer-conflicts.md`): find the pieces of the maintenance
+  that conflict with each other and the product rules restated in it without the reference, revalidate each finding
+  with a subagent with no context, and fix the confirmed ones so the maintenance keeps only its difference.
+- The request `real-warnings-only` (`maintainers/requests/to-do/real-warnings-only.md`), from its plan, now
+  promoted (`maintainers/plans/promoted/real-warnings-only.md`): a warning only when it is real (the session cannot
+  resolve it, it breaks a hard rule, or the request breaks a flow), no confirmation loop on simple changes, and the
+  definition kept once in the product, the other rules and the layers pointing to it.
 - The request `my-docker-import` (`maintainers/requests/to-do/my-docker-import.md`): the step4 of `my-docker`, the
   stacks of an older workspace in `/import-workspace`, taken out at its merge; `ready` false until the request of the
   plan `migration-references` exists.
@@ -579,6 +591,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lab), `review.md` (a BLOCKER's fix runs the validations and the proofs of its areas only), `docs.md`,
   `docs/maintenance.md`, `docs/contributing.md`, `docs/releases.md`, `docs/translations.md`, `CLAUDE.md` and
   `.claude/assisted.md` say the same.
+- `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
+  definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
+  a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+- `real-warnings-only` ran alongside `product-urgent-fixes` by the owner's order: its `notWith` left the index.
 
 ### Removed
 

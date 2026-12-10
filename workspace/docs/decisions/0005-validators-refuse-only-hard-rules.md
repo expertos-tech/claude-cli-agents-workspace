@@ -25,8 +25,9 @@ warning would. The agent works for the person, who knows their machine and their
   deleted, and what the Docker copy's isolation needs (Docker 28 or later, no external network or volume, no bind
   outside the clone, no host networking, no `volumes_from` outside the compose files). `release`, `hotfix`,
   `hotfix-tag`, `hotfix-down`, `apply --apply` and `close --discard` keep asking.
-- **Everything else is a warning** in one format, `WARNING: <what> — <why> — <what the person can do>`, gathered and
-  shown once. The work goes on and the person decides.
+- **Everything else is at most a warning** in one format, `WARNING: <what> — <why> — <what the person can do>`, gathered and
+  shown once, and only in three cases: what the session cannot resolve, a hard rule, a request that breaks a flow (see
+  the change history). The work goes on and the person decides.
   - The gate: only the `secrets` check of `validate.sh` refuses; every other failing check is a warning under
     "Warnings" of the audit file, which `/merge` shows in its warnings board (see the change history).
   - `guard-bash`: `deploy`, `checkpoint`, `developer --create` and `gate --untested` print a warning and the
@@ -37,7 +38,8 @@ warning would. The agent works for the person, who knows their machine and their
     `tests/caw-work.sh push <work> --accept-terms`, the owner's confirmation.
 - **Reviews.** One per merge, effort `medium` into `developer` and `high` into `main`; no effort above `high`, and no independent
   review of a stage. A BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk
-  a mistake reaches or a proof the request requires now; every other finding is a WARNING. The brief carries what the
+  a mistake reaches or a proof the request requires now; a WARNING only in the three cases, a small defect in scope a
+  FIX (see the change history). The brief carries what the
   person authorized, and that is never a finding.
 
 ## Reason
@@ -63,3 +65,4 @@ warning would. The agent works for the person, who knows their machine and their
 (`HIGH`, `MEDIUM`, `LOW`) and a suggestion, in a warnings board before the closing board of a wave and before `/merge`
 merges, and both wait for a decision on each (`rules/security.md` "Warnings", `rules/git.md` "Waves") — the owner
 2026-12-05 — the questions of `release` and the `hotfix` commands replaced by the human's orders `/promote` and `/bugfix`, with no question in between; the hotfix scope rule gone — the git flow, 0006 — the owner
+2026-12-09 — a warning is only one of three cases (cannot resolve, a hard rule, a request that breaks a flow), defined once in `rules/security.md` "Warnings"; the risk levels give way to the case; a small defect in scope is fixed by the session, a FIX in the reports of the qa and the reviewer, and the rest is not reported — warnings boards had become a ritual of the end of every task — the owner
