@@ -40,12 +40,15 @@ rule names the skill's exception (BR-12). It does by command what was done by ha
 - BR-7: The request. The skill writes `changelog-update-<yyyy-mm-dd>` (`-2`, `-3` when taken) in the short form: its
   **What** lists each version it included, one line each, `X.Y.Z — <title>: <one direct sentence of what it brings>`;
   for two changelogs, one list per file. It reaches `doing` through the index's own transitions (`to-do → doing`), with
-  no change to `scripts/index.py`. The product: written in `custom/requests/to-do/` and moved by
-  `bash scripts/aiwp-cmds.sh open ... --request <name>`, which commits it in `custom/` and moves it to `doing`, as
-  `/request` does. The maintenance: `index add request <name>` then `index move request:<name> doing` in the clone,
-  in one commit with the numbered changelogs; `bash tests/caw-work.sh start` and the eligibility of `index next` are
+  no change to `scripts/index.py`. The product: the skill works the numbering out first (`changelog-update.py number`
+  on the file as it is, read only), writes the request with that list in `custom/requests/to-do/`, records it ready
+  (`index add request <name> ready=true`, no `after` or `notWith`, so `index eligible` passes), then opens the clone
+  with `bash scripts/aiwp-cmds.sh open ... --request <name>`, which commits it in `custom/` and moves it to `doing`, as
+  `/request` does, and writes the numbered file there. The maintenance: `index add request <name>` then
+  `index move request:<name> doing` in the clone, in one commit with the numbered changelogs; `bash tests/caw-work.sh start` and the eligibility of `index next` are
   waived for it, since the skill is its execution. `/merge` takes it to `dev` with its Execution block, like any
-  request.
+  request; the clone records no request, so the merge names it (`merged <work> --request <name>`; the product's
+  `merged <work>/<clone> --request <name>`).
 - BR-8: `/merge` of a `docs/changelog-update-*` branch writes no changelog entry (its step 2 is skipped): the skill
   wrote the entry of BR-6 itself. The same in the maintenance: `/caw-merge` writes no entry in either changelog for
   that branch. Numbering one changelog never changes the other: with `product` alone, the root's groups stay in its
