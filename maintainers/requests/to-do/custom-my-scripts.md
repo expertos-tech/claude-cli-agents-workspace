@@ -60,10 +60,13 @@ the product a folder `custom/my-scripts/` for scripts that are free or associate
 - AC-5: Given the product's permission settings, then no allow rule matches a path of `custom/my-scripts/`.
 - AC-6: Given the product's rules, then the scripts rule states the public contract of BR-4 and the review rule lists
   a broken public signature with no `Removed` or BREAKING entry and no migration note as a finding.
+- AC-7: Given the bullet of `custom/my-scripts/` in `rules/rules.md` and the `README.md` the product writes, then
+  both state BR-5 and BR-6.
 
 ## 7. Out of scope
 
-- The maintenance: no change outside the product (target `product`).
+- The maintenance's own files (`CLAUDE.md`, `.claude/`, `tests/`): no change (target `product`). The product's
+  documents and their translations follow the docs rule as for any product change.
 - Shell libraries of `scripts/lib/` and the commands with `--json` as a contract: they stay internal.
 - Any subfolder, example script or scaffold command in `custom/my-scripts/`.
 - Changes to `scripts/workbranch/` itself.
@@ -81,7 +84,7 @@ the product a folder `custom/my-scripts/` for scripts that are free or associate
 Tests: the test installation (`bash tests/test-install.sh`) and the product gate
 (`bash tests/check.sh --part product --base origin/developer --i18n-pending`).
 
-Why: what the person sees and uses, through the installer. Covers: BR-1, BR-2, BR-3, AC-1, AC-2, AC-3.
+Why: what the person sees and uses, through the installer. Covers: BR-1, BR-2, BR-3, AC-1, AC-2, AC-3, AC-7.
 
 ### step2: the contract, the protections and the gate check
 
@@ -97,4 +100,4 @@ AC-6.
 - Open: what the product writes in it. Decided: only the `README.md`. Reason: the structure is the person's.
 - Open: the shared libs of the list. Decided: only the package `scripts/workbranch/`. Reason: the owner's
   restrictions name it as the shared libs; the rest stays internal.
-- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the plan brings only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-7, derived from the BRs. Reason: the plan brings only the rules.
