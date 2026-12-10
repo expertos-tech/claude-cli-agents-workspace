@@ -1996,8 +1996,8 @@
     {
       "kind": "request",
       "name": "operation-end-fixes",
-      "path": "maintainers/requests/to-do/operation-end-fixes.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/operation-end-fixes.md",
+      "status": "dev",
       "summary": "the end of /merge, /promote and /bugfix: a closing board with the telemetry below it, and the transition commits without the race",
       "keywords": [
         "closing board",
@@ -2016,12 +2016,24 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T03:09:23Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "rules",
       "criticality": "medium",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "bbdcb9c999ebeeec51fda3e1abedb4abf26b1187"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
