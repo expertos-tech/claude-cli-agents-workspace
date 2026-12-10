@@ -282,6 +282,9 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('text', '--kind', 'new-rq', '2026-12-09-login-sso')[0], 0)
         self.assertEqual(self.wanted(), 'new-rq-login-sso')
         self.assertEqual(rename.read_state(self.root, 'me')['kind'], 'new-rq')
+        code, _, err = self.run_main('done')
+        self.assertEqual((code, self.wanted()), (1, 'new-rq-login-sso'))
+        self.assertIn('no done name', err)
         self.assertEqual(self.run_main('text', '--kind', 'plan', 'plan-export-csv')[0], 0)
         self.assertEqual(self.wanted(), 'plan-export-csv')
         self.assertEqual(self.run_main('text', '--kind', 'new-rq', 'new-rq-export-csv')[0], 0)
@@ -289,6 +292,23 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(self.run_main('text', '--kind', 'plan', '2026-12-09')[0], 2)
         self.assertEqual(self.run_main('text', '--kind', 'rq', '2026-12-09-x')[0], 0)
         self.assertEqual(self.wanted(), 'rq-2026-12-09-x')
+
+    def test_a_session_that_runs_a_request_keeps_its_name_at_a_side_plan(self):
+        """BR-1, BR-2 of session-names-plans: a session that runs a request, a fix or a release (rq-, fix-, the release
+        name) and writes a side plan or request keeps its name, so its done and closed still follow its life: text
+        --kind plan|new-rq exits 1 and records nothing; a held rq life with no words yet is no running request."""
+        lives = (('rq', 'rq-login-sso'), ('fix', 'fix-login-fails'), ('release', 'ai-workspace-release-a'))
+        for kind, applied in lives:
+            self.known('me', applied=applied, kind=kind, words='login-sso', request='a.md')
+            for writing in ('plan', 'new-rq'):
+                code, _, err = self.run_main('text', '--kind', writing, 'export-csv')
+                self.assertEqual((code, self.wanted()), (1, None), (kind, writing))
+                self.assertIn('keeps its name', err)
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'ai-workspace-closed-release-login-sso')
+        self.known('me', applied='ai-workspace-01', kind='rq', request='a.md')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'plan-export-csv')
 
     def test_the_merge_of_a_plan_or_a_request_closes_its_name(self):
         """AC-2, BR-4 of session-names-plans: closed of a plan- or new-rq- session records plan-closed-<words> or

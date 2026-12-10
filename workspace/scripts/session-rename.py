@@ -31,7 +31,8 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
                             session keeps that request, so done and closed --request take these words; any other
                             text leaves the request the session ran before, which is no longer its topic), and the
                             first save of /draft-prompt (--kind plan) and /new-request (--kind new-rq), their text
-                            the kebab slug of the file saved, a date in front left out
+                            the kebab slug of the file saved, a date in front left out; a session that runs a
+                            request, a fix or a release keeps its name (exit 1: a side plan does not rename it)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
 nothing and exits 3, so the skill asks the person first (close that session, or the suffix). A suffix a name takes, by
 any path (text, --suffix, the hook), becomes part of the session's words, so every next name keeps it:
@@ -544,6 +545,10 @@ def wanted_of(args, root, session_id):
     if args.command == 'text':
         words = words_of(' '.join(args.text))
         if args.kind in WRITING_KINDS:
+            state = read_state(root, session_id) or {}
+            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words'):
+                kept = state.get('applied') or state.get('wanted') or state['kind']
+                return None, f'session-rename: this session runs a {state["kind"]} life ({kept}): it keeps its name', 1
             # The slug of a file saved: a date in front (yyyy-mm-dd-) is no word of the name.
             words = DATE_PREFIX.sub('', words + '-')[:-1]
         words = strip_kind(words, args.kind)

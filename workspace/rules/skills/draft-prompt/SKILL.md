@@ -71,7 +71,8 @@ The first save of this conversation (step 5, the plan committed in its clone) na
 `rules/operation-end.md` "The session name" says, right before the summary of step 7:
 `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>`, the slug of the plan's file (its name with the
 date in front left out); it records `plan-<words>`, with `-02`, `-03`... when another running session holds it. Exit 0:
-the rename trigger. Exit 1 or 2: no trigger, nothing said. A later save in this conversation, `screen` and a drop rename
+the rename trigger. Exit 1 (a session that runs a request, a fix or a release keeps its name: a side plan does not
+rename it) or 2: no trigger, nothing said. A later save in this conversation, `screen` and a drop rename
 nothing, and the typed `/draft-prompt` names nothing: the questions before the first save keep the name the session
 has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans and requests").
 

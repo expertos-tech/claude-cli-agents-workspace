@@ -49,7 +49,8 @@ as `rules/operation-end.md` "The session name" says, right before the summary:
 `python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>`, the slug of the request's file (its name
 with the date in front left out); it records `new-rq-<words>`, with `-02`, `-03`... when another running session holds
 it. From a plan of `/draft-prompt` written in this same session, the same command moves the name from `plan-<words>` to
-`new-rq-<words>`. Exit 0: the rename trigger. Exit 1 or 2: no trigger, nothing said. A later save in this conversation
+`new-rq-<words>`. Exit 0: the rename trigger. Exit 1 (a session that runs a request, a fix or a release keeps its name: a side request
+does not rename it) or 2: no trigger, nothing said. A later save in this conversation
 and `--status` rename nothing, and the typed `/new-request` names nothing: the questions before the first save keep the
 name the session has. `/merge` of its clone ends the name (`rules/skills/merge/SKILL.md` "Plans and requests").
 
