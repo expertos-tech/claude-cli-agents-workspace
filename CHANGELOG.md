@@ -123,10 +123,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
-- The plan `real-warnings-only` (`maintainers/plans/planning/real-warnings-only.md`), a draft: a warning only
-  when it is real (the session cannot resolve it, it breaks a hard rule, or the request breaks a flow), no
-  confirmation loop on simple changes, and a search for the duplicates of the warning rule, with the gaps left as
-  questions.
+- The request `real-warnings-only` (`maintainers/requests/to-do/real-warnings-only.md`), from its plan, now
+  promoted (`maintainers/plans/promoted/real-warnings-only.md`): a warning only when it is real (the session cannot
+  resolve it, it breaks a hard rule, or the request breaks a flow), no confirmation loop on simple changes, and the
+  definition kept once in the product, the other rules and the layers pointing to it.
 - The request `my-docker-import` (`maintainers/requests/to-do/my-docker-import.md`): the step4 of `my-docker`, the
   stacks of an older workspace in `/import-workspace`, taken out at its merge; `ready` false until the request of the
   plan `migration-references` exists.
