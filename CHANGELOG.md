@@ -140,6 +140,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `status-panel-next-and-none` (`maintainers/requests/to-do/status-panel-next-and-none.md`): the
+  pending panel names the same next request as `index next`, and its empty lines agree with their section.
+
 - `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
   `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
   (`tests/test-caw-telemetry.py`) and the area `telemetry-receiver` of `tests/proofs.json`.
