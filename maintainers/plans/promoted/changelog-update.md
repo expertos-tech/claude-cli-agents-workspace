@@ -5,8 +5,8 @@
 O `## [Unreleased]` acumula grupos (`### <título> (minor|patch)`) entre uma promoção e outra, e só o `/promote qa`
 dá número a eles. Quando o backlog cresce, a versão demora a aparecer: em 2026-12-10, os dois changelogs tinham 41 e
 44 grupos sem número. A correção foi numerá-los à mão, uma vez (commit `7c34d0d`), e só deu certo depois de várias
-voltas. Ela precisa virar uma skill que faça exatamente isso no fluxo normal, sem promoção, sem tag e sem mudar regra
-nenhuma: numera o backlog, registra o que fez e segue para o `/merge`.
+voltas. Ela precisa virar uma skill que faça exatamente isso no fluxo normal, sem promoção, sem tag e sem mudar regra do
+fluxo (só uma linha em cada regra de docs aponta a exceção): numera o backlog, registra o que fez e segue para o `/merge`.
 
 Depois do `7c34d0d`, uma instalação com `--developer` já mostra a versão mais nova do changelog
 (`0.29.1+N.<commit>`, `workspace/scripts/aiwp.sh` `version_name`). Então numerar o backlog também é o que dá versão a
@@ -89,7 +89,8 @@ tag e não decide o tamanho de nenhum grupo (o tamanho vem do `(minor|patch)` qu
   mudança do produto (como planos e requests, que não escrevem entrada); o `/merge` de uma branch
   `docs/changelog-update-*` pula o passo 2.
 - **D-4. O nome do request em `doing`.** Recomendação: `changelog-update-<data>`, nascido em `doing` no próprio clone
-  (`index add request ... status=doing`), sem o commit de transição de `start`, já que a skill é a execução dele.
+  pelas transições do próprio índice (`to-do → doing`), sem mudar o `index.py`: no produto, `open --request`; na
+  manutenção, `index add` e `index move ... doing` no clone, sem o `start`, já que a skill é a execução dele.
 
 ## Decisões assumidas (você pode mudar)
 
