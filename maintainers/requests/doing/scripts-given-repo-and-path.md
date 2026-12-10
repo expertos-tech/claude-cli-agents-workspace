@@ -376,28 +376,21 @@ each area it changes, as `bash tests/check.sh --list` prints them, the product's
 
 ## Stopped
 
-On 2026-12-10, in step2, the owner paused for the night.
+On 2026-12-10, in step2. Done: the libraries of `workspace/scripts/workbranch/` and `git-flow.py check-push`; the
+product's entry `workspace/scripts/work-branch.py` with its profile `work-branch.json` (the layout given by path with
+the root; the protections fixed in the code) and its suite `workspace/scripts/tests/work-branch/`, the work-branch
+scenarios of `test-aiwp-cmds.sh` ported, each difference the owner decided marked; the regressions found against
+`aiwp-cmds.sh` fixed (an unreachable remote, a second local branch, close's base, run with no run-record.py, the
+project state and the missing tags at open).
 
-Done in step2: the libraries of `workspace/scripts/workbranch/` (common, record, life, hooks, leave, push, place, run,
-link, transition) and `git-flow.py check-push`, 116 tests of `workspace/scripts/tests/workbranch/test-workbranch.sh`
-passing; the transition commit takes `clean='repo'` (the maintenance) or `clean='own'` (the product's `custom/`: only
-the paths the move writes must be clean, never a `reset --hard`), after the owner's definition of a regression (D-9).
-The public functions (no `_`, with a docstring) are a contract from now on: a plan in draft will expose them to
-`custom/my-scripts/` as "Workspace shared libs".
+The owner's scope of the entry (2026-12-10): the work commands (open, run, status, push, close, merged, index, drop,
+archive, the hooks, the stop check) and the Docker parts of status and close (the copy groups and the playgrounds,
+through `agent-copy.py` and `playground.py` by path), brought in now so step4 switches status and close whole;
+`_open-way-down` goes with the bugfix flow in step5; up, down, deploy, rollback, playground stay for step6, promote,
+bugfix, qa for step5.
 
-Next: the entry `workspace/scripts/work-branch.py`, its points shown to the owner one at a time, none answered yet:
-
-1. Its layout comes from a JSON profile given by path (`--profile`) with the root (`--root`); a profile holds only
-   places and names (source of the repositories, works folder, data root, clean mode, the product scripts' paths); the
-   protections (secret scan, `.env`/`local.settings.json`, only the own branch leaves in a session, never a force,
-   the scanner's command) are fixed in the code, never in a profile. The product's `workspace/scripts/work-branch.json`,
-   the maintenance's `tests/caw-work-branch.json` (step3 becomes that file unless a maintenance-only rule appears).
-2. The commands in the product's shape `<work> <repo> [--branch <type>/<slug>]`, the repository optional when the
-   profile has one (the maintenance: `open --branch feat/x`, the work named from the date and the slug).
-3. The lines printed (`request=`, `uncommitted=`, `not-pushed=`, `stale:`) identical to today's: the skills read them.
-4. The session and the list of work branch paths of the judge of place: the works folder of the profile, scanned.
-5. The hooks' command: the entry's absolute path with the profile and the root, fixed at `open`.
-
-Then: the entry implemented with the scenarios of `test-aiwp-cmds.sh` (AC-7), and the proofs of the end of step2
-(the package suite, the git-flow suite, `bash tests/flow-lab.sh rehearse <work>`, the flow guard's unit tests,
-`bash tests/test-caw-guard.sh`, the product gate, lint).
+Next: the Docker parts of status and close (in progress), then the proofs of the end of step2 (the two suites,
+`bash tests/flow-lab.sh rehearse <work>`, the flow guard's unit tests, `bash tests/test-caw-guard.sh`, the product
+gate, lint). At step4: the request `pocs-tools-type-repos` runs beside this one and changes the model of POCs and
+tools (one repository per type) in `aiwp-cmds.sh open`; the switch carries what it changed into the entry, or it
+changes the entry if this one lands first.
