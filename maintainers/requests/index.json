@@ -2199,6 +2199,67 @@
     },
     {
       "kind": "request",
+      "name": "open-items-triage",
+      "path": "maintainers/requests/to-do/open-items-triage.md",
+      "status": "to-do",
+      "summary": "triage of the open requests and plans: keep, update, discard or merge each one, decided by the owner from one table, their index entries completed",
+      "keywords": [
+        "triage",
+        "backlog",
+        "review",
+        "open requests",
+        "plans",
+        "outdated",
+        "discard",
+        "merge",
+        "index fields",
+        "target"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T04:21:27Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "ready": true,
+      "type": "docs",
+      "after": [
+        {
+          "name": "product-first-maintenance-rule",
+          "order": "required"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "architect"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "operation-end-fixes",
       "path": "maintainers/requests/dev/operation-end-fixes.md",
       "status": "dev",
