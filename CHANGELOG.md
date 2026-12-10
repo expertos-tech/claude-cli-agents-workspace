@@ -95,18 +95,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Execution record, usage log and reports: fixes and adjustments (patch)
 
-- Product: `rules/operation-end.md`, one rule for the end of an operation.
-- Product: `/merge`, `/promote` and `/bugfix` end with a closing board (`MERGED`, `PROMOTED`, `FIXED`, `STOPPED`).
-- Product: the footer as the telemetry of the operation, right below the closing board: tests, subagents with their
-  rounds and correction time, scripts and times, in three titled blocks in the person's language, naming only the
-  records in its scope. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-merge`, `/caw-promote`, `.claude/rules/process.md` step 6.
+- Product: `rules/operation-end.md`, one rule for the end of an operation. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 #### Changed
-
-- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge` and
-  `/caw-promote` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
-  and the footer the tests. Found by two sessions with no context ending a `/merge` from the rules alone.
 
 - `.claude/flow-probe.md` keeps only the maintenance's difference over the product's flow probe
   (`workspace/scripts/flow-probe.py`).
@@ -118,10 +110,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `scripts/performance/request-time.py`, where the time of a request goes.
 - Product: the usage log (`scripts/usage-log.py`), off by default, with its local telemetry option.
 - Product: the footer of every skill that changes state and the operation report (`scripts/operation-report.py`).
+- Product: `/merge`, `/promote` and `/bugfix` end with a closing board (`MERGED`, `PROMOTED`, `FIXED`, `STOPPED`),
+  with the footer right below it as the telemetry of the operation: tests, subagents with their rounds and correction
+  time, scripts and times, in three titled blocks in the person's language.
 - Product: `/bug-report`.
 - Product: the flow probe (`scripts/flow-probe.py`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`.
+- Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`, `/caw-merge`,
+  `/caw-promote`, `.claude/rules/process.md` step 6.
 
 #### Added
 
@@ -136,6 +132,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The execution record in the work clones: `tests/caw-work.sh open` gives each clone the identity of its branch, and
   `run` records each command (its log, result, time and commit) under `.work/logs/<id>/` of the root, through the
   product's `run-record.py`.
+
+#### Changed
+
+- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge` and
+  `/caw-promote` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
+  and the footer the tests. Found by two sessions with no context ending a `/merge` from the rules alone.
 
 ### Bytecode cache of the hooks (patch)
 

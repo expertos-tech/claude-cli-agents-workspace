@@ -96,6 +96,9 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   resume (`--round`) and at each report (`agent-end`), and its runs carry `CAW_AGENT_ID`;
   `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
   `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
+- `/merge`, `/promote` and `/bugfix` end with a closing board (`rules/operation-end.md` "The closing board"), in the
+  frame of a wave's, titled `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former
+  summaries, with the footer right below it; the footer runs before the `close` that deletes the folder it reads.
 - `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
   and your core terms removed, for you to send; `--gather` puts a period's reports in one document by severity.
 - The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
@@ -458,38 +461,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 #### Changed
 
-- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
-  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
-  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
-  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
-  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
-  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
-  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
-  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
-  `/draft-prompt` write; `index find` matches the subject too.
-- Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
-  the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
-  production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
-  the push and tests the published candidate.
-- Environment limits (`rules/quality.md` "Environment limits"): a case the machine cannot run is recorded in the
-  project with the version it failed on, and skipped with that reason until the version changes.
-- The circuit breaker replaces the effort ladder (`rules/models.md`): two rounds on the same failure, then isolate it,
-  work on another front or ask you; a higher effort only by your choice. Subagent briefs carry their rules and
-  requirements as text (`rules/models.md` "Brief").
-- A message you send while a session works is answered first (`rules/rules.md`).
-- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
-  skills point at. `/merge`, `/promote` and `/bugfix` end with a closing board in the frame of a wave's, titled
-  `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former summaries, with the
-  footer right below it; the footer runs before the `close` that deletes the folder it reads.
-
-- The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
-- The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
-- A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
-- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/`, and `tmp/` holds only what can be deleted at any time, even while something runs (`rules/rules.md` "Workspace layout"). Each folder of `.work/` is named for what it holds: the work clones in `.work/clones/`, the lock and log of each merge, promotion and fix in `.work/merges/`, the worktrees in `.work/worktrees/`, the default input of `/request` in `.work/request.md`, the analysis of `/normalize-projects` in `.work/normalize/`, the kept `.git` of a POC or tool put back in `.work/undone-repos/`, the checkout of `main` of `/docker-deploy` in `.work/deploy/`, the playgrounds in `.work/playgrounds/` and the test worktrees of a promotion or a fix in `.work/release-tests/`. `.work` joins the writable folders of an installed workspace, its `.gitignore` and the folders a session does not read as instructions; the guards, the git facade, `validate.sh` and the secret scan treat `.work/clones/` as they treated `tmp/work/`. `/import-workspace` finds the clones of an older workspace in either place.
-
-- `/prompt` and `/draft-prompt` are renamed `/request` and `/new-request` (`rules/request-writing.md`); `/request` opens the work clone before the first change to a project or POC, and its default file is `tmp/request.md`. Requests live in `custom/requests/` instead of `custom/prompts/`.
-- Any project layout: a folder of `projects/` at any depth may be a repo, inside another repo too; no tool refuses a layout. A clone of a nested repo is named after its path with each `/` as `--` (`billing--billing-api`).
-- The prompt log moves to `logs/prompts/` at the workspace root (a new writable folder), never versioned; `prompt-log.py sync --scan` removes any secret from it. Its sources move to `custom/config/prompt-log/sources.json`.
 - `/commit`, the implementer and the docs writer no longer write `CHANGELOG.md`; `/merge` does. `/commit` stages the paths before committing them, written out in the command, never in a shell variable.
 - `/merge` takes no parameter: it takes the work of the session's clone into the one destination its branch type gives (an ordinary branch into `developer`), never promotes and never deploys; a `fix-qa/`, `fix-main/` or way-down clone is `/bugfix`'s, and a clone opened by the older flow is refused by the gate with the way out (`close <work> --discard`, then open again). The closing board of a wave offers `/merge` only.
 - `/normalize-projects` no longer releases `main`: after the merge into `developer` it creates `qa` on the remote (`migrations/0.2.0.md`), and production is your `/promote qa`, then `/promote main`. A project marked `0.1.0` gets the adoption of `qa` with no new analysis.
