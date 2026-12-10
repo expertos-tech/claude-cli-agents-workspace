@@ -113,6 +113,8 @@ key_value() {
 
 # Prints the permissions of a file as ls shows them (-rw-r--r--): portable to Linux and macOS.
 mode() {
+  # stat -c is GNU-only and stat -f BSD-only; ls -ld reads the same on both.
+  # shellcheck disable=SC2012
   ls -ld "$1" 2>/dev/null | cut -c1-10 || true
 }
 
