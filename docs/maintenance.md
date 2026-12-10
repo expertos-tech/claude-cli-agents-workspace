@@ -30,7 +30,9 @@ The rules of that session are the root `CLAUDE.md` and `.claude/rules/`, six of 
   `tests/caw-session-name.py` with this repository's profile, for a session at the root or in a work clone: `caw-NN`
   for a session that runs no request; `/caw-request <name>` gives `rq-<words>` from the request's `**Session:**` line,
   its closing board `rq-done-<words>` and `/caw-merge` `rq-closed-<words>`; `/caw-promote qa` gives `caw-release-qa`,
-  then `caw-closed-release-qa`; `/caw-bugfix` gives `fix-<words>`, `fix-done-` and `fix-closed-`. A name given is never
+  then `caw-closed-release-qa`; `/caw-bugfix` gives `fix-<words>`, `fix-done-` and `fix-closed-`; the first save of
+  `/caw-draft-prompt` gives `plan-<words>` and that of `/caw-new-request` `new-rq-<words>`, and `/caw-merge` of their
+  clone, in the session that wrote there, `plan-closed-` or `new-rq-closed-`. A name given is never
   the name of another running session of the machine. The root and its clones share one store, the git-ignored
   `.history/session-names/` of the root. Only the names run here: the product hook's orders and project warnings
   never do (`tests/caw-order.py` records the owner's `/caw-promote` and `/caw-bugfix`).

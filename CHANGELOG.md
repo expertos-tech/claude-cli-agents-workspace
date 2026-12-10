@@ -233,7 +233,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ### Session names (minor)
 
 - Product: session names that follow the life of a request (`session-title.py`, `scripts/session-rename.py`).
-- Product: `/rename-workspace`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Product: `/rename-workspace`.
+- Product: the session names `plan-<words>` and `new-rq-<words>` of `/draft-prompt` and `/new-request`. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-session-name.py`, the `caw-` skills.
 
 #### Added
@@ -246,6 +248,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   the names, never the product hook's orders or project warnings. The `caw-` skills run its `done`, `closed` and
   `text` (allowed with no prompt), `/caw-new-request` writes the `**Session:**` line, and its suite runs in
   `tests/check.sh`.
+- `/caw-draft-prompt`, `/caw-new-request` and `/caw-merge` map the product's `plan-` and `new-rq-` session names to
+  `tests/caw-session-name.py text --kind plan|new-rq` and `closed`, and `tests/test-caw-session-name.py` proves them
+  from a work clone in the main root's store.
 
 #### Changed
 
