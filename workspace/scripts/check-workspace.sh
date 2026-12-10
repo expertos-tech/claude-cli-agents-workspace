@@ -38,6 +38,7 @@ tests/playground/test-playground.sh
 tests/qa-copy/test-qa-copy.sh
 tests/sonar/test-sonar.sh
 tests/workbranch/test-workbranch.sh
+tests/work-branch/test-work-branch.sh
 "
 
 # Locales every document of the product repository is translated to (check_i18n).
@@ -551,6 +552,7 @@ suite_inputs() {
     tests/qa-copy/test-qa-copy.sh) echo "qa-copy.py tests/qa-copy tests/test_qa_copy.py" ;;
     tests/sonar/test-sonar.sh) echo "sonar.sh lib/env.sh tests/sonar ../docker/sonar/compose.yaml" ;;
     tests/workbranch/test-workbranch.sh) echo "workbranch tests/workbranch git-flow.py git-flow.json guard-bash.py guard_flow.py run-record.py index.py index.schema.json" ;;
+    tests/work-branch/test-work-branch.sh) echo "work-branch.py work-branch.json workbranch tests/work-branch git-flow.py git-flow.json guard-bash.py guard_flow.py run-record.py index.py index.schema.json lib/index-driver.sh session-rename.py" ;;
     tests/attempts/test-attempts.sh) echo "attempts.py tests/attempts tests/test_attempts.py" ;;
     tests/index/test-index.sh) echo "index.py index.schema.json tests/index tests/test_index.py lib/index-driver.sh" ;;
     tests/workspace-import/test-workspace-import.sh) echo "workspace-import.py prompt-log.py aiwp-cmds.sh lib/flow-hooks.sh aiwp-gate.sh lib/projects.sh tests/workspace-import tests/test_workspace_import.py lib/flow-merge.sh lib/flow-lock.sh lib/flow-close.sh lib/index-driver.sh index.py index.schema.json" ;;

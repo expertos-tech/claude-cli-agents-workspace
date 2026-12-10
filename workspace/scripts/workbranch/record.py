@@ -10,13 +10,14 @@ prefix of a workspace or of a maintenance:
 - leave     the checks of what may not leave in a push (leave.CHECKS), as a JSON list.
 - scanner   the command of the secret scan, as a JSON list (argv); leave runs it with the path and the range.
 - kind      the kind of its repository in the git flow (project or custom).
+- source    the repository it was cloned from, as the caller gave it (a path), when the caller records it.
 """
 
 import json
 
 from . import common
 
-KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind')
+KEYS = ('base', 'pushed', 'session', 'leave', 'scanner', 'kind', 'source')
 JSON_KEYS = ('leave', 'scanner')
 
 

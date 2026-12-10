@@ -15,6 +15,12 @@ wrong: rolled back (only its own paths put back, never a commit it did not make,
 <remote>/<branch> moved during the push and still holding the base: <branch> is fast-forwarded to it and everything is
 made again, once. A file the person left uncommitted outside the own paths is never staged, committed or touched.
 
+With on='head' (the product's custom/, a repository that may have no remote, or commits not pushed yet), the commit
+sits on the tip of <branch> as the repository holds it, with no fetch, and is not pushed: the caller pushes it
+with what it sits on. edited: paths whose changes not committed before the operation belong to the move (a request
+file the caller edited, committed with its move), never refused as another session's, and put back as they were on a
+refusal.
+
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
 would; only tests pass it, and its result is ignored: the checks after it judge.
@@ -32,6 +38,7 @@ from . import common
 MARKER = '[#automatic-agent-commit]'
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
 CLEAN = ('repo', 'own')
+ON = ('remote', 'head')
 
 
 class Move:
@@ -132,11 +139,11 @@ def has_index(repo, base, rel):
     return False
 
 
-def repo_problems(repo, rel, branch, remote, base, clean='repo'):
+def repo_problems(repo, rel, branch, remote, base, clean='repo', on='remote'):
     """Why the repository cannot make a transition commit on base (the sha of <remote>/<branch> read right after the
-    fetch), one line each: HEAD not on branch, a file not committed (clean 'repo': any in the repository; 'own': an
-    index.json of the data root, the files of the items being judged after the operation), branch not equal to base,
-    no index at base."""
+    fetch; with on='head', the tip of branch itself), one line each: HEAD not on branch, a file not committed (clean
+    'repo': any in the repository; 'own': an index.json of the data root, the files of the items being judged after
+    the operation), branch not equal to base, no index at base."""
     problems = []
     head = common.out(repo, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) or 'a detached HEAD'
     if head != branch:
@@ -150,8 +157,9 @@ def repo_problems(repo, rel, branch, remote, base, clean='repo'):
     else:
         for path in index_files(status_map(repo), rel):
             problems.append(f"{path} has changes not committed (another session's?): commit it by path first")
+    where = f'{remote}/{branch}' if on == 'remote' else branch
     if base is None:
-        problems.append(f'{remote} has no {branch}')
+        problems.append(f'{remote} has no {branch}' if on == 'remote' else f'the repository has no commit on {branch}')
         return problems
     if common.rev(repo, f'refs/heads/{branch}') is None:
         problems.append(f'the repository has no {branch} branch')
@@ -166,10 +174,9 @@ def repo_problems(repo, rel, branch, remote, base, clean='repo'):
                 f'(git merge --ff-only {remote}/{branch})'
             )
     if not has_index(repo, base, rel):
-        where = 'the repository root' if rel == '.' else f'{rel}/'
+        place = 'the repository root' if rel == '.' else f'{rel}/'
         problems.append(
-            f'{remote}/{branch} has no index at {where} (no <collection>/index.json): its items move only through '
-            'the index'
+            f'{where} has no index at {place} (no <collection>/index.json): its items move only through the index'
         )
     return problems
 
@@ -365,6 +372,11 @@ def refusal(title, problems):
 
 def shape_problems(repo, rel, base, made, shape, index_py):
     """Why made is not exactly the move on base, one line each: one commit on base, and index.py shape made <shape>."""
+    return _shape(repo, rel, base, made, shape, index_py)[0]
+
+
+def _shape(repo, rel, base, made, shape, index_py):
+    """shape_problems, with the line index.py shape printed when it passed: (problems, that line)."""
     problems = []
     if common.out(repo, 'rev-list', '--parents', '-n', '1', made) != f'{made} {base}':
         problems.append('the commit is not one commit on the remote branch')
@@ -372,7 +384,7 @@ def shape_problems(repo, rel, base, made, shape, index_py):
     done = index_run(index_py, data, 'shape', made, *shape)
     if done.returncode != 0:
         problems.extend((done.stdout + done.stderr).strip().splitlines() or [f'index.py shape: exit {done.returncode}'])
-    return problems
+    return problems, done.stdout.strip()
 
 
 def fetch(repo, remote):
@@ -397,8 +409,12 @@ def commit(
     say=None,
     hook=None,
     clean='repo',
+    on='remote',
+    edited=(),
+    shape_line=False,
 ):
-    """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it.
+    """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it (on='head':
+    on the tip of branch, not pushed).
 
     repo: the top of the repository; data_root: the data root, relative to repo ('.' for the repository itself) or
     absolute; title, body: the commit message, ending with MARKER when agent_marker (the caller says whether a Claude
@@ -408,23 +424,33 @@ def commit(
     script refused; index_py: the path of index.py (shape and show); say(line): the attention and progress lines
     (default: stderr); hook: the test seam (module docstring); clean: 'repo' (nothing uncommitted in the whole
     repository) or 'own' (nothing uncommitted in what the move writes: the index.json files before the operation, the
-    files of its items after it, a refusal then putting the person's version back).
+    files of its items after it, a refusal then putting the person's version back). on: 'remote' (fetched, on
+    <remote>/<branch>, pushed) or 'head' (on the tip of branch, no fetch, no push: the caller pushes; module
+    docstring). edited: paths relative to repo whose changes not committed before the operation belong to the move.
+    shape_line: say the line index.py shape prints when the commit passed it.
 
-    Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'}. Raises common.Refused with
-    every reason, the repository rolled back to where it was and nothing pushed; common.Usage for a wrong place."""
+    Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'} ('pushed' False with
+    on='head'). Raises common.Refused with every reason, the repository rolled back to where it was and nothing
+    pushed; common.Usage for a wrong place."""
     say = say or (lambda line: print(line, file=sys.stderr))
     if clean not in CLEAN:
         raise common.Usage(f'clean is one of {", ".join(CLEAN)}: {clean}')
+    if on not in ON:
+        raise common.Usage(f'on is one of {", ".join(ON)}: {on}')
+    edited = {str(path).replace(os.sep, '/') for path in edited}
     top, rel = locate(repo, data_root)
     data = os.path.join(top, rel) if rel != '.' else top
     name = os.path.basename(data)
     tracking = f'refs/remotes/{remote}/{branch}'
     for attempt in (1, 2):
-        fetch(top, remote)
-        base = common.rev(top, tracking)
+        if on == 'remote':
+            fetch(top, remote)
+            base = common.rev(top, tracking)
+        else:
+            base = common.rev(top, f'refs/heads/{branch}')
         tmp, copy = remote_copy(top, base, rel, name)
         try:
-            problems = repo_problems(top, rel, branch, remote, base, clean)
+            problems = repo_problems(top, rel, branch, remote, base, clean, on)
             if copy is not None and checks is not None:
                 problems += list(checks(copy) or [])
         finally:
@@ -451,7 +477,7 @@ def commit(
         if not move.shape:
             rollback(top, rel, branch, base, before, None, own, say)
             raise common.Refused(f'{move.title}: the operation named no shape: rolled back; nothing was committed')
-        dirty = [p for p in own if p in before.status]
+        dirty = [p for p in own if p in before.status and p not in edited]
         if dirty:
             rollback(top, rel, branch, base, before, None, own, say)
             raise refusal(
@@ -483,7 +509,7 @@ def commit(
             )
             rollback(top, rel, branch, base, before, made, own, say)
             raise refusal(f'{move.title}: its commit was undone; nothing was pushed', [problem])
-        problems = shape_problems(top, rel, base, made, move.shape, index_py)
+        problems, said = _shape(top, rel, base, made, move.shape, index_py)
         if problems:
             rollback(top, rel, branch, base, before, made, own, say)
             if status_map(top) != before.status:
@@ -492,6 +518,10 @@ def commit(
                     'wrote them during the commit (a git hook?); nothing deletes them'
                 )
             raise refusal(f'the commit is not only {move.title}: rolled back, nothing was pushed', problems)
+        if shape_line and said:
+            say(said)
+        if on == 'head':
+            return {'sha': made, 'title': move.title, 'items': list(move.items), 'redone': False, 'pushed': False}
         _hook(hook, 'BEFORE_PUSH')
         problem = head_moved(top, branch, made)
         if problem:

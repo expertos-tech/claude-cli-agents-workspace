@@ -1,0 +1,38 @@
+{
+  "name": "aiwp",
+  "command": "python3 -I -B scripts/work-branch.py --root . --profile scripts/work-branch.json",
+  "remote": "origin",
+  "works": ".work/clones",
+  "repos": {
+    "projects": "projects",
+    "own": ["custom/pocs", "custom/tools"],
+    "single": null
+  },
+  "data": {
+    "root": "custom",
+    "own_repository": true,
+    "branch": null,
+    "remote": "origin",
+    "clean": "own"
+  },
+  "scripts": {
+    "git_flow": "scripts/git-flow.py",
+    "guard_bash": "scripts/guard-bash.py",
+    "run_record": "scripts/run-record.py",
+    "index": "scripts/index.py",
+    "index_driver": "scripts/lib/index-driver.sh",
+    "session_rename": "scripts/session-rename.py",
+    "validate": "scripts/validate.sh",
+    "compose": "docker/compose.yaml",
+    "gitleaks_config": "docker/config/gitleaks-history.toml"
+  },
+  "hooks_cwd": ".",
+  "work_files": ["gate-*.md", ".gate-*", ".request", "attempts.json", "agent-*.compose.yaml", "agent-*.ports.env"],
+  "gate_record": ".gate-{clone}",
+  "settings": ".claude/settings.local.json",
+  "index_status": {
+    "run_command": "/request",
+    "plan_command": "/new-request",
+    "works_source": "aiwp-cmds.sh status"
+  }
+}
