@@ -120,8 +120,8 @@
     {
       "kind": "request",
       "name": "2026-12-10-loose-request-session-name",
-      "path": "maintainers/requests/to-do/2026-12-10-loose-request-session-name.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-10-loose-request-session-name.md",
+      "status": "dev",
       "summary": "/request <text> names the session rq-<words> from the words of the text",
       "keywords": [
         "session-names",
@@ -137,11 +137,23 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T22:14:12Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f8abbef7d0891c49cfb257480966ab1b9c72b539"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
