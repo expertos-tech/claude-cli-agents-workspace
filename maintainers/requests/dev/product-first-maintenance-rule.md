@@ -125,7 +125,9 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
    text, cache root and usage-log name, and `tests/caw-guard.sh` sources it with no logic of its own; P5 (a5324cc)
    `setup-claude.sh` writes nothing to `CLAUDE_ENV_FILE` while the git facade is missing; P8 (d15deb2)
    `tests/caw-telemetry.py env` prints the product's `otel_env`. The request `scripts-given-repo-and-path`
-   (8767d9b, 04ebfe4) holds the rest.
+   (8767d9b, 04ebfe4) holds the rest. Two FIXes of the qa of the merge, tests only: `test_loaded_by_a_wrapper`
+   also asserts the usage-log name and the cache root a wrapper gives, and `test_env_is_the_products` proves that
+   `caw-telemetry.py env` prints what the product's `otel_env` returns.
 
 ### Decisions taken while running
 
@@ -153,6 +155,8 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
 - AC-4: proven for P4, P5 and P8: `tests/caw-guard.sh` gives the same decisions and ask text as before
   (`bash tests/test-caw-guard.sh`), `caw-telemetry.py env --port 14999` prints the same seven lines
   (`python3 tests/test-caw-telemetry.py`), and `setup-claude.sh` differs only by the owner's decision (P5).
+  The delegation itself: P4 by `test_usage` of `tests/test-caw-guard.sh` (the product script missing) and
+  `test_loaded_by_a_wrapper` of `test-guard-bash.sh`; P8 by `test_env_is_the_products` (a stub of the product).
 
 ### Checks
 
