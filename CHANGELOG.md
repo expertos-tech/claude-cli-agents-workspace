@@ -271,6 +271,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
 
+### Session names: fixes and adjustments (patch)
+
+- Product: the number of a new numbered session counts only the numbered sessions open, by the name Claude Code
+  shows. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `caw-NN` the same way, through `tests/caw-session-name.py`.
+
 ### Session names (minor)
 
 - Product: session names that follow the life of a request (`session-title.py`, `scripts/session-rename.py`).
@@ -281,14 +287,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 #### Added
 
-- Session names in the maintenance: `tests/caw-session-name.py`, a hook of the root at every session start and prompt,
-  runs the product's naming with this repository's profile: `caw-NN` for a session at the root or in a work clone (the
-  highest `caw-` session open plus one, `caw-01` with none), `rq-<words>` of `/caw-request`, `rq-done-` at its closing
-  board and `rq-closed-` at `/caw-merge`, `caw-release-<environment>` and `caw-closed-release-<environment>` of
-  `/caw-promote`, `fix-`, `fix-done-` and `fix-closed-` of `/caw-bugfix`; one store at the root's
-  `.history/session-names/` for the root and its clones; only the names, never the product hook's orders or project
-  warnings. The `caw-` skills run its `done`, `closed` and `text` (allowed with no prompt), `/caw-new-request` writes
-  the `**Session:**` line, and its suite runs in `tests/check.sh`.
+- Session names in the maintenance: `tests/caw-session-name.py`, a hook of the root at every session start and
+  prompt, runs the product's naming with this repository's profile: `caw-NN` for a session at the root or in a work
+  clone, `rq-<words>` of `/caw-request`, `rq-done-` at its closing board and `rq-closed-` at `/caw-merge`,
+  `caw-release-<environment>` and `caw-closed-release-<environment>` of `/caw-promote`, `fix-`, `fix-done-` and
+  `fix-closed-` of `/caw-bugfix`; one store at the root's `.history/session-names/` for the root and its clones; only
+  the names, never the product hook's orders or project warnings. The `caw-` skills run its `done`, `closed` and
+  `text` (allowed with no prompt), `/caw-new-request` writes the `**Session:**` line, and its suite runs in
+  `tests/check.sh`.
 - `/caw-draft-prompt`, `/caw-new-request` and `/caw-merge` map the product's `plan-` and `new-rq-` session names to
   `tests/caw-session-name.py text --kind plan|new-rq` and `closed`, and `tests/test-caw-session-name.py` proves them
   from a work clone in the main root's store.
