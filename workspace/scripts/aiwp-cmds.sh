@@ -89,7 +89,7 @@ Commands:
         the test level of rules/quality.md "Test levels"; none: no test) and --class (code, environment, infrastructure,
         unstable-test: the class of the failure it runs again for) go to run-record.py as they are, which refuses a
         value off its list with 2. python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>
-        prints the footer of the skills from it. Refuses a path outside .work/clones/.
+        prints the footer of the skills from it (the tests, subagents and scripts, with their times). Refuses a path outside .work/clones/.
   status [<work>]
         Per work that records a request: ".work/clones/<work>  request=custom/requests/doing/<name>" (with "(missing)"
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,

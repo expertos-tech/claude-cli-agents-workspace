@@ -7,9 +7,13 @@ Usage: python3 -I -B scripts/run-record.py init --root <root> --clone <clone> [-
                                                -- <command>...
        python3 -I -B scripts/run-record.py classify --root <root> --clone <clone> --class <class> [--n <n>]
        python3 -I -B scripts/run-record.py agent --root <root> [--clone <clone>] --type <type> --model <model>
-                                                 --effort <effort> [--request-step <name>]
+                                                 --effort <effort> [--request-step <name>] [--task <words>]
+                                                 [--id <id>]
+       python3 -I -B scripts/run-record.py agent --root <root> [--clone <clone>] --id <id> --round
+       python3 -I -B scripts/run-record.py agent-end --root <root> [--clone <clone>] --id <id>
        python3 -I -B scripts/run-record.py footer --root <root> [--clone <clone>]... [--work <folder>]...
-                                                  [--since <time>] [--until <time>] [--this-session] [--json]
+                                                  [--since <time>] [--until <time>] [--this-session]
+                                                  [--language <setting>] [--json]
        python3 -I -B scripts/run-record.py show --root <root> --clone <clone> [--json]
        python3 -I -B scripts/run-record.py last --root <root> --clone <clone> --step <name>
        python3 -I -B scripts/run-record.py --help
@@ -27,13 +31,14 @@ The identity is <clone>/.work-branch-hash, written once and never committed:
 The record is <root>/.work/logs/<id>/request-steps.json, written by this script:
   {"id", "branch", "base", "start", "created", "steps": [{"n", "script", "step", "command", "cwd", "start", "end",
    "duration", "exit_code", "result", "log", "commit", "dirty", "end_commit", "end_dirty", "session", "level",
-   "class", "signature"}, ...]}
+   "class", "signature", "agent"}, ...]}
 n counts the steps of the record from 1; command is the list of its words; start and end are local times with their
 UTC offset, duration is in seconds; result is running until the command ends, then pass (exit code 0) or fail; log
 is the path of the step's log under <root>; commit is the commit HEAD pointed at and dirty whether the tree had
 uncommitted changes, both as the command started, and end_commit and end_dirty the same as it ended (null until
 then), so a reader tells a result of one commit from one of a tree that moved while it ran; each is null where git
-cannot tell; session is CLAUDE_CODE_SESSION_ID, present only when that variable is set. A step whose process was
+cannot tell; session is CLAUDE_CODE_SESSION_ID, present only when that variable is set; agent is CAW_AGENT_ID,
+the id of the subagent that ran it, present only when that variable is set (a short name). A step whose process was
 killed before it could write its end stays running, its end_commit and end_dirty null. level is the test level the
 session gave (1, 2 or 3), present only when given: a step with none is no test. class and signature are present only
 on a fail: class is the class of the failure (code, environment, infrastructure, unstable-test), as --class or
@@ -46,8 +51,11 @@ numbers replaced by <hex>, <token>, <path> and <n>. Records
 written before these fields read as they are: a step with no level is no test, a fail with no class unclassified,
 with no signature its test and "exit <code>".
 The subagents are <root>/.work/logs/agents.jsonl, one JSON line each, appended by agent (the file 600):
-  {"at", "session", "record", "type", "model", "effort", "request_step"}: record is the id of the clone given (absent
-  with no --clone), session and request_step only when known.
+  a launch {"at", "session", "record", "type", "model", "effort", "request_step", "task", "id"}: record is the id of
+  the clone given (absent with no --clone), session, request_step, task and id only when known; a new round
+  {"at", "event": "round", "id", "session", "record"} and an end {"at", "event": "end", "id", "session", "record"} of
+  the subagent last launched with that id. Lines written before task, id and event read as launches with no task,
+  no end and one round.
 
 init --root <root> --clone <clone> [--base <branch>]
         Writes the identity, keeps it out of git with a line in the clone's .git/info/exclude (the project's tracked
@@ -75,24 +83,45 @@ classify --root <root> --clone <clone> --class <class> [--n <n>]
         Gives a failed step its class: step n, else the last failed step of the record. Exit 1: no such failed step.
 agent --root <root> [--clone <clone>] --type <type> --model <model> --effort <effort> [--request-step <name>]
         Records a subagent as the skill launches it: its type (the agent), model and effort, the step of the request
-        it works for, the clone it works in (its identity, written first when it has none) and the session. Each
-        value is a short name (letters, digits and . _ : -, at most 80).
+        it works for, the clone it works in (its identity, written first when it has none), the session, its task in
+        a few words (--task: letters, accented ones included, digits, blanks and . , : ; - _ / ( ), at most 60) and
+        the id its runs carry (--id; the session gives it to the subagent as CAW_AGENT_ID). Each other value is a
+        short name (letters, digits and . _ : -, at most 80).
+agent --root <root> [--clone <clone>] --id <id> --round
+        Records a new round of the subagent launched with that id: the session sent it back to fix. Exit 1: no
+        subagent was launched with that id.
+agent-end --root <root> [--clone <clone>] --id <id>
+        Records the end of the current round of the subagent of that id: its report. Exit 1: no subagent was
+        launched with that id.
 footer --root <root> [--clone <clone>]... [--work <folder>]... [--since <time>] [--until <time>] [--this-session]
-       [--json]
-        Prints the footer a skill ends with, built from the record only (product-urgent-fixes BR-19): the runs per test
-        level, each with its result, duration and test, the commands that are no test only counted ("not a test"), and
-        the total of each level and of all (--json lists every run); the attempts of each failure signature of a test (a
-        run with a level), in the order the runs started, until a run of the same test passed ("then passed") or not
-        ("still failing"); the failures of the tests by class; the subagents with their type, model, effort and request
-        step. The records read: each --clone, and each folder of each --work (a work: .work/clones/<work>; --work may
-        repeat, as the work of a fix and each of its ways down) that has an identity; none given: every record under
-        <root>/.work/logs/; a --clone or --work folder that does not exist: refused. The header (EXECUTION RECORD:)
-        and the records of --json name only the records with at least one run or one subagent in the scope; none: no
-        record. --since and --until (ISO 8601, a time with no
+       [--language <setting>] [--json]
+        Prints the telemetry a skill ends with, below its closing board, built from the record only, in the language
+        of --language (the Claude Code setting language: portuguese, pt-BR...: Portuguese; spanish, es...: Spanish;
+        else English), with no test level and no command option. Three blocks, each under a rule line titled TESTS
+        (with the branches of the records in scope), SUBAGENTS and SCRIPTS, a blank line before and after it; a block
+        with nothing holds one line, none. Then the totals and a closing rule line. TESTS: one line per test (a run
+        with a level), the runs of the same test (the same name) grouped: its name in words (a table of the script:
+        Markdown lint, merge validations, caw-work scenarios...; the unit tests of test_<x>.py "<x> tests"; else the
+        file it runs, with no options), the last run's result, the attempts (the runs) and the time (their sum); a
+        test still failing first. SUBAGENTS: type, model (its family: opus), effort, task (else the request step),
+        the time from the launch to its last end (none: -), the rounds (1, one more for each --round) and the
+        correction: the whole of each round after the first, and in the first, from a failing test run that carries
+        its id to the end of the next passing run of the same test (still failing: to the round's end), each moment
+        counted once (none: -). SCRIPTS: every run grouped by the file it runs (git, index.py, check.sh...), its
+        count and time, the longest first. The totals: the work's time (the first start of a run or a subagent to
+        the last end), in tests, in subagents, in correction. Durations: <1s, 5s, 1m 58s, 10m 06s, 1h 12m. --json
+        prints one object with the same numbers in seconds: records, runs (each with its level, commit, start,
+        command, script and agent), levels, total, attempts (the failed runs of each failure signature of a test
+        until a run of the same test passed), classes (the failures of the tests by class), subagents (with rounds,
+        seconds and correction), tests, scripts and totals. The records read: each --clone, and each folder of each
+        --work (a work: .work/clones/<work>; --work may repeat, as the work of a fix and each of its ways down) that
+        has an identity; none given: every record under <root>/.work/logs/; a --clone or --work folder that does
+        not exist: refused. The title of TESTS and the records of --json name only the records with at least one
+        run or one subagent in the scope; none: no record. --since and --until (ISO 8601, a time with no
         offset is local, a date alone its midnight; or epoch seconds) keep the runs that started and the subagents
         launched in that window; --this-session only those of CLAUDE_CODE_SESSION_ID (refused when it is not set). With
-        no --clone, --work, --since or --this-session: refused, so a footer never mixes every work by mistake. --json
-        prints the same as one JSON object. A record that cannot be read: exit 1.
+        no --clone, --work, --since or --this-session: refused, so a footer never mixes every work by mistake. A
+        record that cannot be read: exit 1.
 show --root <root> --clone <clone> [--json]
         Prints a short table of the steps (a * after the commit: uncommitted changes), or steps: none; --json prints
         the record as it is ({} when there is none).
@@ -115,8 +144,11 @@ Example: python3 -I -B scripts/run-record.py init --root . --clone .work/clones/
          python3 -I -B scripts/run-record.py run --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --level 1 -- python3 -m unittest tests/test_invoice.py
          python3 -I -B scripts/run-record.py agent --root . --clone .work/clones/2026-12-02-billing/billing-api \\
-             --type developer --model claude-opus-5-5 --effort high --request-step step2
-         python3 -I -B scripts/run-record.py footer --root . --work .work/clones/2026-12-02-billing
+             --type developer --model claude-opus-5-5 --effort high --request-step step2 \\
+             --task 'step2: the invoice total' --id step2
+         python3 -I -B scripts/run-record.py agent-end --root . --id step2
+         python3 -I -B scripts/run-record.py footer --root . --work .work/clones/2026-12-02-billing \\
+             --language pt-BR
          python3 -I -B scripts/run-record.py last --root . --clone .work/clones/2026-12-02-billing/billing-api \\
              --step unit
 """
@@ -153,19 +185,84 @@ CHUNK = 65536
 GIT_ENV_DROPPED = ('GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX')
 COLUMNS = ('n', 'script', 'step', 'result', 'exit', 'seconds', 'commit', 'start')
 LEVELS = (1, 2, 3, 4, 'production')
-# The footer's name of each level, those of rules/quality.md "Test levels".
-LEVEL_NAMES = {
-    1: 'level 1, the work',
-    2: 'level 2, the matrix',
-    3: 'level 3, the merge',
-    4: 'level 4, the integration',
-    'production': 'the production',
-    'none': 'not a test',
-}
 CLASSES = ('code', 'environment', 'infrastructure', 'unstable-test')
 UNCLASSIFIED = 'unclassified'
 AGENTS_FILE = 'agents.jsonl'
 VALUE_RE = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$')
+# The task of a subagent: a few words, letters (accented included), digits, blanks and . , : ; - _ / ( ).
+TASK_MAX = 60
+TASK_RE = re.compile(r'^[^\W_][\w .,:;/()-]*$')
+AGENT_ENV = 'CAW_AGENT_ID'
+LAUNCH, ROUND, END = 'launch', 'round', 'end'
+# The wrappers whose run hands the command after -- on: the command is that one.
+WRAPPERS = ('caw-work.sh', 'aiwp-cmds.sh', 'run-record.py')
+# A test named in words: (its script file, the words that must follow in a row, its name by language); the first
+# that matches wins, so a script with options comes before the same script alone.
+TEST_WORDS = (
+    ('validate.sh', ('--only', 'markdown'), ('Markdown lint', 'Lint do Markdown', 'Lint de Markdown')),
+    ('validate.sh', ('--only', 'python'), ('Python lint', 'Lint do Python', 'Lint de Python')),
+    ('validate.sh', ('--only', 'shell'), ('Shell lint', 'Lint do shell', 'Lint de shell')),
+    ('validate.sh', ('--only', 'coverage'), ('Coverage', 'Cobertura', 'Cobertura')),
+    ('validate.sh', (), ('Validations', 'Validações', 'Validaciones')),
+    ('check.sh', ('--merge',), ('Merge validations', 'Validações do merge', 'Validaciones del merge')),
+    ('check.sh', ('--part', 'product'), ('Product checks', 'Verificações do produto', 'Verificaciones del producto')),
+    (
+        'check.sh',
+        ('--validations',),
+        ('Release validations', 'Validações da publicação', 'Validaciones de la publicación'),
+    ),
+    ('check.sh', ('--all',), ('Full run', 'Execução completa', 'Ejecución completa')),
+    ('check.sh', (), ('Repository checks', 'Verificações do repositório', 'Verificaciones del repositorio')),
+    ('flow-lab.sh', ('rehearse',), ('Flow rehearsal', 'Ensaio do fluxo', 'Ensayo del flujo')),
+    ('test-caw-work.sh', (), ('caw-work scenarios', 'Cenários do caw-work', 'Escenarios de caw-work')),
+    ('test-aiwp-cmds.sh', (), ('aiwp-cmds scenarios', 'Cenários do aiwp-cmds', 'Escenarios de aiwp-cmds')),
+    (
+        'test-caw-session-index.sh',
+        (),
+        ('Session index tests', 'Testes do índice da sessão', 'Pruebas del índice de sesión'),
+    ),
+    ('test-review-fixtures.sh', (), ('Review fixtures', 'Fixtures da revisão', 'Fixtures de la revisión')),
+    ('test-caw-guard.sh', (), ('Root guard tests', 'Testes do guard da raiz', 'Pruebas del guard de la raíz')),
+    ('test-caw-layers.sh', (), ('Layer checks', 'Verificação das camadas', 'Verificación de las capas')),
+    ('test-install.sh', (), ('Test installation', 'Instalação de teste', 'Instalación de prueba')),
+    ('test-check.sh', (), ('check.sh tests', 'Testes do check.sh', 'Pruebas de check.sh')),
+)
+# The unit tests of test_<x>.py with a name of their own; the others are "<x> tests".
+UNIT_WORDS = {
+    'run_record': ('Execution record tests', 'Testes do registro de execução', 'Pruebas del registro de ejecución'),
+    'guard_flow': ('Flow guard tests', 'Testes do guard do fluxo', 'Pruebas del guard del flujo'),
+}
+UNIT_ANY = ('Python unit tests', 'Testes unitários do Python', 'Pruebas unitarias de Python')
+UNIT_OF = ('{x} tests', 'Testes de {x}', 'Pruebas de {x}')
+LANGUAGES = ('en', 'pt', 'es')
+# The labels of the telemetry the footer prints, by language (footer --language).
+LABELS = {
+    'en': {
+        'tests': 'TESTS', 'subagents': 'SUBAGENTS', 'scripts': 'SCRIPTS', 'test': 'Test', 'result': 'Result',
+        'attempts': 'Attempts', 'time': 'Time', 'agent': 'Agent', 'model': 'Model', 'effort': 'Effort',
+        'task': 'Task', 'rounds': 'Rounds', 'correction': 'Correction', 'script': 'Script', 'times': 'Times',
+        'pass': 'passed', 'fail': 'failed', 'running': 'running', 'none': 'none', 'no record': 'no record',
+        'totals': 'Work time {work} · in tests {tests} · in subagents {subagents} · in correction {correction}',
+    },
+    'pt': {
+        'tests': 'TESTES', 'subagents': 'SUBAGENTES', 'scripts': 'SCRIPTS', 'test': 'Teste', 'result': 'Resultado',
+        'attempts': 'Tentativas', 'time': 'Tempo', 'agent': 'Agente', 'model': 'Modelo', 'effort': 'Esforço',
+        'task': 'Tarefa', 'rounds': 'Voltas', 'correction': 'Correção', 'script': 'Script', 'times': 'Vezes',
+        'pass': 'passou', 'fail': 'falhou', 'running': 'em execução', 'none': 'nenhum', 'no record': 'nenhum registro',
+        'totals': 'Tempo do trabalho {work} · em testes {tests} · em subagentes {subagents} · em correção {correction}',
+    },
+    'es': {
+        'tests': 'PRUEBAS', 'subagents': 'SUBAGENTES', 'scripts': 'SCRIPTS', 'test': 'Prueba', 'result': 'Resultado',
+        'attempts': 'Intentos', 'time': 'Tiempo', 'agent': 'Agente', 'model': 'Modelo', 'effort': 'Esfuerzo',
+        'task': 'Tarea', 'rounds': 'Rondas', 'correction': 'Corrección', 'script': 'Script', 'times': 'Veces',
+        'pass': 'pasó', 'fail': 'falló', 'running': 'en ejecución', 'none': 'ninguno', 'no record': 'ningún registro',
+        'totals': 'Tiempo del trabajo {work} · en pruebas {tests} · en subagentes {subagents}'
+                  ' · en corrección {correction}',
+    },
+}  # fmt: skip
+RULE = '━'
+RULE_WIDTH = 84
+GAP = '   '
 # The first line of a log that names an error or a failure; its colours, then what changes from run to run.
 ERROR_LINE_RE = re.compile(
     r'(?i)(error|\bfail(ed|ure|s)?\b|traceback|exception|assert|\bfatal\b|\bpanic|denied|refused|not found)'
@@ -523,6 +620,9 @@ def begin_step(root, clone, ident, script, step, command, level=None):
             entry['session'] = session
         if level is not None:
             entry['level'] = level
+        agent = os.environ.get(AGENT_ENV)
+        if agent and VALUE_RE.match(agent):
+            entry['agent'] = agent
         record['steps'].append(entry)
         return number, log
 
@@ -848,30 +948,109 @@ def append_line(path, entry):
         os.close(descriptor)
 
 
-def cmd_agent(args, _command):
-    """Records a subagent the skill launches in <root>/.work/logs/agents.jsonl."""
+def task_value(text):
+    """The text of --task: a few words of a safe set, at most TASK_MAX characters; Refused otherwise."""
+    words = ' '.join(str(text).split())
+    if not words or len(words) > TASK_MAX or not TASK_RE.match(words):
+        raise Refused(
+            f'--task needs a few words (at most {TASK_MAX}: letters, digits, blanks and . , : ; - _ / ( )), '
+            f'got {text!r}'
+        )
+    return words
+
+
+def agents_path(root):
+    """The file of the subagents: <root>/.work/logs/agents.jsonl."""
+    return os.path.join(root, WORK_DIR, 'logs', AGENTS_FILE)
+
+
+def read_agent_lines(path):
+    """The JSON objects of the subagents file, in the order written; a line that is no JSON object is skipped; [] when
+    there is no file."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            lines = handle.read().splitlines()
+    except FileNotFoundError:
+        return []
+    except (OSError, UnicodeDecodeError) as error:
+        raise Failed(f'cannot read {path}: {error}') from error
+    found = []
+    for line in lines:
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(entry, dict):
+            found.append(entry)
+    return found
+
+
+def agent_root(args):
+    """The absolute <root> of agent and agent-end; refused when it is not an existing folder."""
     if not args.root or not os.path.isdir(args.root):
         raise Refused(f'--root needs an existing folder, got {args.root!r}')
-    root = os.path.abspath(args.root)
+    return os.path.abspath(args.root)
+
+
+def agent_event(args, root, event):
+    """Appends a round or an end of the subagent of --id, launched before; Failed when no subagent has that id."""
+    ident = value('--id', args.id)
+    path = agents_path(root)
+    if not any(e.get('id') == ident and e.get('event', LAUNCH) == LAUNCH for e in read_agent_lines(path)):
+        raise Failed(f'no subagent was launched with --id {ident}')
+    entry = {'at': now(), 'event': event, 'id': ident}
+    session = os.environ.get('CLAUDE_CODE_SESSION_ID')
+    if session and VALUE_RE.match(session):
+        entry['session'] = session
+    if args.clone is not None:
+        _root, clone = folders(args)
+        entry['record'] = ensure_identity(root, clone)['id']
+    write_agent(path, entry)
+    print(f'agent {event}: {ident}')
+    return EXIT_OK
+
+
+def write_agent(path, entry):
+    """Appends one line to the subagents file; Failed when it cannot be written."""
+    try:
+        append_line(path, entry)
+    except OSError as error:
+        raise Failed(f'cannot write {path}: {error}') from error
+
+
+def cmd_agent(args, _command):
+    """Records a subagent the skill launches in <root>/.work/logs/agents.jsonl, or with --round a new round of one."""
+    root = agent_root(args)
+    if args.round:
+        if args.id is None:
+            raise Refused('--round needs --id')
+        return agent_event(args, root, ROUND)
     entry = {'at': now()}
     session = os.environ.get('CLAUDE_CODE_SESSION_ID')
     if session and VALUE_RE.match(session):
         entry['session'] = session
     fields = (('--type', 'type', args.type), ('--model', 'model', args.model), ('--effort', 'effort', args.effort))
     for option, key, text in fields:
+        if text is None:
+            raise Refused(f'agent needs {option} (or --id <id> --round)')
         entry[key] = value(option, text)
     if args.request_step is not None:
         entry['request_step'] = value('--request-step', args.request_step)
+    if args.id is not None:
+        entry['id'] = value('--id', args.id)
+    if args.task is not None:
+        entry['task'] = task_value(args.task)
     if args.clone is not None:
         _root, clone = folders(args)
         entry['record'] = ensure_identity(root, clone)['id']
-    path = os.path.join(root, WORK_DIR, 'logs', AGENTS_FILE)
-    try:
-        append_line(path, entry)
-    except OSError as error:
-        raise Failed(f'cannot write {path}: {error}') from error
+    write_agent(agents_path(root), entry)
     print(f'agent: {entry["type"]} {entry["model"]} {entry["effort"]}')
     return EXIT_OK
+
+
+def cmd_agent_end(args, _command):
+    """Records the end of the current round of the subagent of --id: its report."""
+    return agent_event(args, agent_root(args), END)
 
 
 def moment(text, end=False):
@@ -941,9 +1120,108 @@ def level_value(text):
     return int(text) if text.isdigit() else text
 
 
+def language_code(text):
+    """en, pt or es of the Claude Code setting language (portuguese, português, pt-BR...: pt; spanish, español,
+    castellano, es...: es; anything else, or none: en), as scripts/index.py reads it."""
+    text = str(text or '').strip().lower()
+    if 'portug' in text or re.match(r'pt([-_ ]|$)', text):
+        return 'pt'
+    if any(word in text for word in ('spanish', 'español', 'espanol', 'castellano')) or re.match(r'es([-_ ]|$)', text):
+        return 'es'
+    return 'en'
+
+
+def unwrap(command):
+    """The command a wrapper's run hands on (the words after -- of caw-work.sh, aiwp-cmds.sh or run-record.py run),
+    else the command itself."""
+    words = list(command or [])
+    while '--' in words and 'run' in words[: words.index('--')]:
+        head = words[: words.index('--')]
+        if not any(os.path.basename(word) in WRAPPERS for word in head):
+            break
+        words = words[len(head) + 1 :]
+    return words
+
+
+def program_of(command):
+    """(the file a command runs, the words after it): the script an interpreter runs (the module of python -m, the
+    interpreter itself for -c), else the program; its file name, with no folder."""
+    words = unwrap(command)
+    if not words:
+        return '-', []
+    program = os.path.basename(str(words[0]).rstrip('/')) or str(words[0])
+    rest = [str(word) for word in words[1:]]
+    if program in INTERPRETERS:
+        for index, arg in enumerate(rest):
+            if arg == '-m' and program.startswith('python') and index + 1 < len(rest):
+                return rest[index + 1], rest[index + 2 :]
+            if arg == '-c':
+                break
+            if not arg.startswith('-'):
+                return os.path.basename(arg.rstrip('/')) or arg, rest[index + 1 :]
+    return program, rest
+
+
+def in_a_row(words, wanted):
+    """True when the wanted words follow one another somewhere in words (no words wanted: True)."""
+    size = len(wanted)
+    return not size or any(tuple(words[i : i + size]) == wanted for i in range(len(words) - size + 1))
+
+
+def unit_name(name, lang):
+    """The words of the unit tests of a file test_<x>.py, or of a pattern (a * in it: every unit test)."""
+    pick = LANGUAGES.index(lang)
+    if '*' in name or '?' in name:
+        return UNIT_ANY[pick]
+    x = stem(name)[len('test_') :] if stem(name).startswith('test_') else stem(name)
+    return UNIT_WORDS[x][pick] if x in UNIT_WORDS else UNIT_OF[pick].format(x=x)
+
+
+def test_words(command, lang):
+    """The name of a test in words, in that language: the TEST_WORDS of its script and options; a unit test of
+    test_<x>.py "<x> tests"; a test-<x> script "<x> tests"; else its file name, with no options."""
+    program, rest = program_of(command)
+    pick = LANGUAGES.index(lang)
+    for script, wanted, names in TEST_WORDS:
+        if program == script and in_a_row(rest, wanted):
+            return names[pick]
+    if program == 'unittest':
+        files = [rest[i + 1] for i, word in enumerate(rest[:-1]) if word in ('-p', '--pattern')]
+        files += [os.path.basename(word) for word in rest if re.match(r'^(.*/)?test_\w+\.py$', word)]
+        return unit_name(files[0], lang) if files else UNIT_ANY[pick]
+    if re.match(r'^test_\w+\.py$', program):
+        return unit_name(program, lang)
+    found = re.match(r'^test-([\w.-]+?)\.(sh|py)$', program)
+    if found:
+        return UNIT_OF[pick].format(x=found.group(1))
+    return program
+
+
+def short_model(model):
+    """The family of a model (claude-opus-5-5: opus); any other name as it is."""
+    found = re.match(r'^claude-([a-z]+)', str(model or ''))
+    return found.group(1) if found else str(model or '-')
+
+
+def human(seconds):
+    """A duration for a person: <1s, 5s, 1m 58s, 10m 06s, 1h 12m; - when unknown."""
+    if seconds is None:
+        return '-'
+    if seconds < 1:
+        return '<1s'
+    whole = int(round(seconds))
+    hours, rest = divmod(whole, 3600)
+    minutes, secs = divmod(rest, 60)
+    if hours:
+        return f'{hours}h {minutes:02d}m'
+    if minutes:
+        return f'{minutes}m {secs:02d}s'
+    return f'{secs}s'
+
+
 def footer_runs(records, scope):
-    """The runs of the records in the scope, in the order they started: dicts with record, n, level, result,
-    seconds, test, class and signature (the last two on a fail only)."""
+    """The runs of the records in the scope, in the order they started: dicts with record, n, at, start, end_at,
+    level, result, seconds, test, command, script, commit, agent, and class and signature on a fail only."""
     runs = []
     for record in records:
         for step in record['steps']:
@@ -951,14 +1229,21 @@ def footer_runs(records, scope):
             if not in_scope(at, step.get('session'), scope):
                 continue
             level = step.get('level')
+            seconds = step.get('duration')
             run = {
                 'record': record.get('id', ''),
                 'n': step['n'],
                 'at': at,
+                'start': step.get('start'),
+                'end_at': None if at is None else at + (seconds or 0),
                 'level': level if level in LEVELS else None,
                 'result': step.get('result'),
-                'seconds': step.get('duration'),
+                'seconds': seconds,
                 'test': test_name(step.get('command')),
+                'command': list(step.get('command') or []),
+                'script': program_of(step.get('command'))[0],
+                'commit': step.get('commit'),
+                'agent': step.get('agent'),
             }
             if step.get('result') == FAIL:
                 run['class'] = step.get('class') if step.get('class') in CLASSES else UNCLASSIFIED
@@ -989,34 +1274,99 @@ def attempts(runs):
 
 
 def footer_agents(root, ids, scope):
-    """The subagents of <root>/.work/logs/agents.jsonl in the scope, of the records of ids when ids is not None, in
-    the order they were launched; a line that is no JSON object is skipped."""
-    path = os.path.join(root, WORK_DIR, 'logs', AGENTS_FILE)
-    try:
-        with open(path, encoding='utf-8') as handle:
-            lines = handle.read().splitlines()
-    except FileNotFoundError:
-        return []
-    except (OSError, UnicodeDecodeError) as error:
-        raise Failed(f'cannot read {path}: {error}') from error
-    found = []
-    for line in lines:
-        try:
-            entry = json.loads(line)
-        except ValueError:
+    """The subagents of <root>/.work/logs/agents.jsonl launched in the scope, of the records of ids when ids is not
+    None, in the order they were launched, each with its rounds: [[start, end or None], ...] in epoch seconds. A round
+    or an end goes to the last subagent launched with its id; a line that is no JSON object is skipped."""
+    found, by_id = [], {}
+    for entry in read_agent_lines(agents_path(root)):
+        event = entry.get('event', LAUNCH)
+        at = moment(entry.get('at'))
+        if event != LAUNCH:
+            agent = by_id.get(entry.get('id'))
+            if agent is None or at is None:
+                continue
+            if event == ROUND:
+                agent['spans'].append([at, None])
+            elif event == END:
+                agent['spans'][-1][1] = at
             continue
-        if not isinstance(entry, dict) or (ids is not None and entry.get('record') not in ids):
+        if ids is not None and entry.get('record') not in ids:
             continue
-        if in_scope(moment(entry.get('at')), entry.get('session'), scope):
-            found.append({k: entry.get(k) for k in ('type', 'model', 'effort', 'request_step', 'record', 'at')})
+        if not in_scope(at, entry.get('session'), scope):
+            continue
+        agent = {k: entry.get(k) for k in ('type', 'model', 'effort', 'request_step', 'record', 'at', 'id', 'task')}
+        agent['spans'] = [[at, None]] if at is not None else []
+        found.append(agent)
+        if entry.get('id'):
+            by_id[entry['id']] = agent
     return found
 
 
-def footer_data(records, agents_found, scope):
-    """The footer as one object: runs, levels (each with its runs, count and seconds), total, attempts, classes,
-    subagents. The attempts and the classes are of the tests only, the runs with a level: a command that is no test
-    (git, the index, a lint) is counted in its level and never an attempt. The records named are only those with at
-    least one run or one subagent in the scope."""
+def span_total(spans):
+    """The seconds the spans cover, each moment counted once."""
+    total, last = 0.0, None
+    for begin, end in sorted(spans):
+        if last is not None and begin < last:
+            begin = last
+        if end > begin:
+            total += end - begin
+            last = end if last is None else max(last, end)
+    return total
+
+
+def agent_numbers(agent, runs):
+    """The numbers of a subagent: rounds, seconds (launch to its last end, None with none) and correction: the whole of
+    each round after the first, and within the first, from a failing test run carrying its id to the end of the next
+    passing run of the same test (still failing: to the round's end), each moment counted once."""
+    spans = agent.pop('spans')
+    ends = [end for _begin, end in spans if end is not None]
+    agent['rounds'] = max(1, len(spans))
+    agent['seconds'] = round(max(ends) - spans[0][0], 3) if ends else None
+    correction = sum(end - begin for begin, end in spans[1:] if end is not None)
+    if spans and agent.get('id'):
+        begin, end = spans[0]
+        last = end if end is not None else float('inf')
+        mine = [r for r in runs if r['agent'] == agent['id'] and r['level'] is not None and r['at'] is not None]
+        opened, covered = {}, []
+        for run in (r for r in mine if begin <= r['at'] <= last):
+            if run['result'] == FAIL:
+                opened.setdefault(run['test'], run['at'])
+            elif run['result'] == PASS and run['test'] in opened:
+                covered.append((opened.pop(run['test']), run['end_at']))
+        covered += [(at, end) for at in opened.values() if end is not None]
+        correction += span_total(covered)
+    agent['correction'] = round(correction, 3)
+    return agent
+
+
+def footer_tests(tests, lang):
+    """The tests grouped by their name in words: [{'name', 'result', 'attempts', 'seconds'}], the result the last
+    run's; those still failing first, then in the order they first ran."""
+    grouped = {}
+    for run in tests:
+        name = test_words(run['command'], lang)
+        item = grouped.setdefault(name, {'name': name, 'result': None, 'attempts': 0, 'seconds': 0.0})
+        item.update(result=run['result'], attempts=item['attempts'] + 1)
+        item['seconds'] = round(item['seconds'] + (run['seconds'] or 0), 3)
+    return sorted(grouped.values(), key=lambda item: item['result'] != FAIL)
+
+
+def footer_scripts(runs):
+    """Every run grouped by the file it runs: [{'script', 'times', 'seconds'}], the longest first."""
+    grouped = {}
+    for run in runs:
+        item = grouped.setdefault(run['script'], {'script': run['script'], 'times': 0, 'seconds': 0.0})
+        item['times'] += 1
+        item['seconds'] = round(item['seconds'] + (run['seconds'] or 0), 3)
+    return sorted(grouped.values(), key=lambda item: (-item['seconds'], -item['times'], item['script']))
+
+
+def footer_data(records, agents_found, scope, lang='en'):
+    """The footer as one object: records, runs, levels (each with its runs, count and seconds), total, attempts,
+    classes, and the telemetry: tests, subagents (with rounds, seconds and correction), scripts and totals (seconds
+    of the work, in tests, in subagents, in correction). The tests are the runs with a level: a command that is no test
+    (git, the index, a lint) is a script only, never an attempt. The records named are only those with at least one
+    run or one subagent in the scope."""
     runs = footer_runs(records, scope)
     used = {r['record'] for r in runs} | {a.get('record') for a in agents_found}
     records = [r for r in records if r.get('id', '') in used]
@@ -1030,6 +1380,10 @@ def footer_data(records, agents_found, scope):
     for run in tests:
         if run['result'] == FAIL:
             classes[run['class']] = classes.get(run['class'], 0) + 1
+    starts = [r['at'] for r in runs if r['at'] is not None] + [a['spans'][0][0] for a in agents_found if a['spans']]
+    ends = [r['end_at'] for r in runs if r['end_at'] is not None]
+    ends += [at for a in agents_found for span in a['spans'] for at in span if at is not None]
+    subagents = [agent_numbers(agent, runs) for agent in agents_found]
     return {
         'records': [{'id': r.get('id', ''), 'branch': r.get('branch', '')} for r in records],
         'runs': runs,
@@ -1037,45 +1391,66 @@ def footer_data(records, agents_found, scope):
         'total': {'runs': len(runs), 'seconds': round(sum(r['seconds'] or 0 for r in runs), 3)},
         'attempts': attempts(tests),
         'classes': dict(sorted(classes.items())),
-        'subagents': agents_found,
+        'subagents': subagents,
+        'tests': footer_tests(tests, lang),
+        'scripts': footer_scripts(runs),
+        'totals': {
+            'work': round(max(ends) - min(starts), 3) if starts and ends else None,
+            'tests': round(sum(r['seconds'] or 0 for r in tests), 3),
+            'subagents': round(sum(a['seconds'] or 0 for a in subagents), 3),
+            'correction': round(sum(a['correction'] for a in subagents), 3),
+        },
     }
 
 
-def plural(count, word):
-    """The count and the word, with an s when it is not one."""
-    return f'{count} {word}{"" if count == 1 else "s"}'
+def grid(header, rows, right):
+    """The lines of a table: the header, then each row with its first cell indented two; the columns in right are
+    aligned right, the others left."""
+    cells = [list(header)] + [['  ' + row[0], *row[1:]] for row in rows]
+    widths = [max(len(line[i]) for line in cells) for i in range(len(header))]
+    return [
+        GAP.join(c.rjust(w) if i in right else c.ljust(w) for i, (c, w) in enumerate(zip(line, widths))).rstrip()
+        for line in cells
+    ]
 
 
-def footer_text(data):
-    """The footer as the skills show it, one block of plain lines: each run of a test level on a line of its own; the
-    commands that are no test only counted, since a long work runs hundreds of them (git, the index, the record)."""
-    names = ', '.join(f'{r["branch"] or "-"} {r["id"]}' for r in data['records']) or 'no record'
-    lines = [f'EXECUTION RECORD: {names}', 'Runs by level:' + ('' if data['runs'] else ' none')]
-    for key, total in data['levels'].items():
-        title = LEVEL_NAMES.get(int(key) if key.isdigit() else key, key)
-        lines.append(f'  {title}: {plural(total["runs"], "run")}, {total["seconds"]:.1f} s')
-        if key == 'none':
-            continue
-        for run in (r for r in data['runs'] if str(r['level'] if r['level'] is not None else 'none') == key):
-            seconds = '-' if run['seconds'] is None else f'{run["seconds"]:.1f} s'
-            lines.append(f'    {run["result"]:<7} {seconds:>8}  {run["test"]}')
-    if data['runs']:
-        lines.append(f'  total: {plural(data["total"]["runs"], "run")}, {data["total"]["seconds"]:.1f} s')
-    lines.append('Attempts:' + ('' if data['attempts'] else ' none'))
-    for item in data['attempts']:
-        then = 'then passed' if item['outcome'] == 'passed' else 'still failing'
-        lines.append(f'  {plural(item["attempts"], "failed attempt")}, {then}: {item["signature"]}')
-    classes = ', '.join(f'{name} {count}' for name, count in data['classes'].items())
-    lines.append(f'Failures by class: {classes or "none"}')
-    lines.append('Subagents:' + ('' if data['subagents'] else ' none'))
-    for agent in data['subagents']:
-        step = f' ({agent["request_step"]})' if agent.get('request_step') else ''
-        lines.append(f'  {agent["type"]}  {agent["model"]}  {agent["effort"]}{step}')
+def footer_text(data, lang='en'):
+    """The telemetry as the skills show it, below their closing board: three blocks (tests, subagents, scripts), each
+    under a titled rule line with a blank line around it, the first naming the branch, then the totals and a closing
+    rule line; no test level and no command option."""
+    lab = LABELS[lang]
+    names = ', '.join(r['branch'] or r['id'] for r in data['records']) or lab['no record']
+    tests = [[t['name'], lab.get(t['result'], str(t['result'])), str(t['attempts']), human(t['seconds'])]
+             for t in data['tests']]  # fmt: skip
+    agents = [
+        [str(a.get('type') or '-'), short_model(a.get('model')), str(a.get('effort') or '-'),
+         a.get('task') or a.get('request_step') or '-', human(a['seconds']), str(a['rounds']),
+         human(a['correction']) if a['correction'] else '-']
+        for a in data['subagents']
+    ]  # fmt: skip
+    scripts = [[s['script'], str(s['times']), human(s['seconds'])] for s in data['scripts']]
+    blocks = [
+        (f'{lab["tests"]}: {names}', [lab['test'], lab['result'], lab['attempts'], lab['time']], tests, {2, 3}),
+        (lab['subagents'], [lab[k] for k in ('agent', 'model', 'effort', 'task', 'time', 'rounds', 'correction')],
+         agents, {4, 5, 6}),
+        (lab['scripts'], [lab['script'], lab['times'], lab['time']], scripts, {1, 2}),
+    ]  # fmt: skip
+    totals = data['totals']
+    last = lab['totals'].format(
+        **{key: human(totals[key] or None) for key in ('work', 'tests', 'subagents', 'correction')}
+    )
+    shown = [(title, grid(header, rows, right) if rows else [lab['none']]) for title, header, rows, right in blocks]
+    width = max([RULE_WIDTH, len(last) + 1] + [len(t) + 6 for t, _ in shown] + [len(x) for _, ls in shown for x in ls])
+    lines = []
+    for title, body in shown:
+        head = f'{RULE * 3} {title} '
+        lines += ['', head + RULE * (width - len(head)), '', *body]
+    lines += ['', last, RULE * width]
     return '\n'.join(lines) + '\n'
 
 
 def cmd_footer(args, _command):
-    """Prints the footer of a skill from the record: the runs per level, the attempts, the classes, the subagents."""
+    """Prints the telemetry of the work from the record: the tests, the subagents, the scripts and the totals."""
     if not args.root or not os.path.isdir(args.root):
         raise Refused(f'--root needs an existing folder, got {args.root!r}')
     if not (args.clone or args.work or args.since or args.this_session):
@@ -1091,13 +1466,14 @@ def cmd_footer(args, _command):
         scope['session'] = os.environ.get('CLAUDE_CODE_SESSION_ID') or None
         if scope['session'] is None:
             raise Refused('--this-session needs CLAUDE_CODE_SESSION_ID')
+    lang = language_code(args.language)
     records, chosen = footer_records(args, root)
     ids = {r.get('id') for r in records} if chosen else None
-    data = footer_data(records, footer_agents(root, ids, scope), scope)
+    data = footer_data(records, footer_agents(root, ids, scope), scope, lang)
     if args.json:
         print(json.dumps(data, indent=2, ensure_ascii=False))
     else:
-        sys.stdout.write(footer_text(data))
+        sys.stdout.write(footer_text(data, lang))
     return EXIT_OK
 
 
@@ -1126,10 +1502,17 @@ def parse_args(argv):
     sub = commands.add_parser('agent', add_help=False)
     sub.add_argument('--root', required=True)
     sub.add_argument('--clone')
-    sub.add_argument('--type', required=True)
-    sub.add_argument('--model', required=True)
-    sub.add_argument('--effort', required=True)
+    sub.add_argument('--type')
+    sub.add_argument('--model')
+    sub.add_argument('--effort')
     sub.add_argument('--request-step')
+    sub.add_argument('--task')
+    sub.add_argument('--id')
+    sub.add_argument('--round', action='store_true')
+    sub = commands.add_parser('agent-end', add_help=False)
+    sub.add_argument('--root', required=True)
+    sub.add_argument('--clone')
+    sub.add_argument('--id', required=True)
     sub = commands.add_parser('footer', add_help=False)
     sub.add_argument('--root', required=True)
     sub.add_argument('--clone', action='append')
@@ -1137,6 +1520,7 @@ def parse_args(argv):
     sub.add_argument('--since')
     sub.add_argument('--until')
     sub.add_argument('--this-session', action='store_true')
+    sub.add_argument('--language')
     sub.add_argument('--json', action='store_true')
     return parser.parse_args(argv)
 
@@ -1146,6 +1530,7 @@ COMMANDS = {
     'run': cmd_run,
     'classify': cmd_classify,
     'agent': cmd_agent,
+    'agent-end': cmd_agent_end,
     'footer': cmd_footer,
     'show': cmd_show,
     'last': cmd_last,

@@ -217,10 +217,12 @@ for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
   OUT="$(cd "$R" && python3 -I -B scripts/run-record.py footer --root . --work ".work/clones/$W" 2>&1)"
   RC=$?
   rc_is 0
-  has "level 1, the work: 1 run"
-  has "level 2, the matrix: 1 run"
-  has "not a test: 1 run"
-  has "Failures by class: environment 1"
+  has "━━━ TESTS: "
+  has "━━━ SUBAGENTS ━"
+  has "━━━ SCRIPTS ━"
+  has "failed"
+  has "passed"
+  hasnt "level 1"
   run run "$W/app" --level 5 -- touch marker
   rc_is 2
   [ ! -e "$c/marker" ]; check "nothing ran" $?

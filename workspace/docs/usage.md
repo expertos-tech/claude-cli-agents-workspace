@@ -337,9 +337,10 @@ infrastructure, unstable test).
 Every skill that changes state (`/request` at each step, `/merge`, `/promote`, `/bugfix`, `/new-request`,
 `/draft-prompt`, `/import-workspace`, `/normalize-projects`, `/archive`, `/commit`, `/push`, `/docker-deploy`,
 `/local-env`, `/rules`, `/run-tools`) ends with a footer built from that record by
-`python3 -I -B scripts/run-record.py footer`, with the usage log on or off: the runs per test level with the duration of
-each and the total, the attempts of each failing test until it passed, the failures by class, and the subagents with
-their model and effort.
+`python3 -I -B scripts/run-record.py footer`, with the usage log on or off, shown right below the closing board: each test
+in words with its result, attempts and time; each subagent with its model, effort, task, time, rounds and the time spent
+correcting; each script with how many times it ran and its time; and the work's time, in tests, in subagents and in
+correction.
 
 With the usage log on, the same skills also write an operation entry to `logs/usage/operations.jsonl`
 (`python3 -I -B scripts/operation-report.py --help`): the total time, the time per phase, the time waiting for you,

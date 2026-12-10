@@ -86,6 +86,7 @@ class Common(unittest.TestCase):
         os.mkdir(self.root)
         self.patch_env({})
         os.environ.pop('CLAUDE_CODE_SESSION_ID', None)
+        os.environ.pop('CAW_AGENT_ID', None)
 
     def patch_env(self, values):
         """Sets environment variables until the test ends."""
@@ -802,17 +803,13 @@ class LevelsAndFooter(Base):
         self.assertEqual(data['classes'], {'code': 2})
         self.assertEqual([(a['type'], a['model'], a['effort'], a['request_step']) for a in data['subagents']],
                          [('developer', 'claude-opus-5-5', 'high', 'step2')])  # fmt: skip
+        self.assertEqual([(t['name'], t['result'], t['attempts']) for t in data['tests']], [('sh', 'pass', 5)])
+        self.assertEqual([(s['script'], s['times']) for s in data['scripts'] if s['script'] == 'true'], [('true', 1)])
         code, out, _err = self.footer()
         self.assertEqual(code, 0)
-        self.assertIn('  level 1, the work: 4 runs, ', out)
-        self.assertIn('  level 2, the matrix: 1 run, ', out)
-        self.assertIn('  not a test: 1 run, ', out)
-        self.assertIn('  total: 6 runs, ', out)
-        self.assertIn('2 failed attempts, then passed: sh -c', out)
-        self.assertIn('Failures by class: code 2', out)
-        self.assertIn('  developer  claude-opus-5-5  high (step2)', out)
-        listed = sum(1 for line in out.splitlines() if line.startswith('    ') and ' s  ' in line)
-        self.assertEqual(listed, 5, 'a command that is no test is counted, never listed')
+        self.assertRegex(out, r'\n  sh +passed +5 +\S+\n', 'the runs of one test grouped, a command no test is not one')
+        self.assertRegex(out, r'\n  developer +opus +high +step2 +- +1 +-\n')
+        self.assertRegex(out, r'\n  true +1 +\S+\n')
 
     def test_br15_the_integration_and_the_production(self):
         """product-urgent-fixes BR-15 / AC-15: a run of level 4 and one of the production are recorded with their
@@ -824,9 +821,9 @@ class LevelsAndFooter(Base):
         self.assertEqual({k: v['runs'] for k, v in data['levels'].items()}, {'4': 1, 'production': 1})
         code, out, _err = self.footer()
         self.assertEqual(code, 0)
-        self.assertIn('  level 4, the integration: 1 run, ', out)
-        self.assertIn('  the production: 1 run, ', out)
-        self.assertLess(out.index('level 4, the integration'), out.index('the production: '))
+        self.assertRegex(out, r'\n  sh +passed +2 +\S+\n')
+        self.assertNotIn('level', out.lower())
+        self.assertNotIn('production', out)
 
     def test_a_failure_still_failing_and_the_scopes(self):
         """product-urgent-fixes BR-19: a signature with no pass after it is still failing; --since, --this-session
@@ -857,7 +854,9 @@ class LevelsAndFooter(Base):
         os.environ.pop('CLAUDE_CODE_SESSION_ID')
         self.assertEqual(self.run_main('footer', '--root', self.root, '--this-session')[0], 2)
         code, out, _err = self.run_main('footer', '--root', self.root, '--since', '2999-01-01')
-        self.assertIn('Runs by level: none\nAttempts: none\nFailures by class: none\nSubagents: none\n', out)
+        self.assertEqual(out.count('\n\nnone\n'), 3, 'each block with nothing holds one line, none')
+        self.assertIn('TESTS: no record ', out)
+        self.assertIn('Work time - · in tests - · in subagents - · in correction -\n', out)
 
     def other_clone(self, path, branch):
         """A clone of its own at path, on branch, answered by the stand-in for git."""
@@ -909,15 +908,17 @@ class LevelsAndFooter(Base):
         self.assertEqual(sorted(r['id'] for r in data['records']), sorted([ids['first'], ids['second']]))
         self.assertEqual((data['total']['runs'], [a['type'] for a in data['subagents']]), (1, ['qa']))
         code, out, _err = self.run_main('footer', '--root', self.root, '--this-session')
-        header = out.splitlines()[0]
-        self.assertIn(ids['first'], header)
-        self.assertIn(ids['second'], header)
+        header = out.splitlines()[1]
+        self.assertIn('feat/first', header)
+        self.assertIn(ids['second'], header, 'a record with no step yet names its id, its branch unknown')
+        self.assertNotIn('feat/third', header)
         self.assertNotIn(ids['third'], header)
         listed = self.run_main('footer', '--root', self.root, '--clone', first, '--clone', second, '--this-session')
-        self.assertIn('feat/first ', listed[1].splitlines()[0])
-        self.assertIn('feat/second ', listed[1].splitlines()[0])
+        self.assertIn('feat/first, ', listed[1].splitlines()[1])
+        self.assertIn('feat/second ', listed[1].splitlines()[1])
         code, out, _err = self.run_main('footer', '--root', self.root, '--clone', third, '--this-session')
-        self.assertEqual((code, out.splitlines()[0]), (0, 'EXECUTION RECORD: no record'))
+        self.assertEqual(code, 0)
+        self.assertTrue(out.splitlines()[1].startswith('━━━ TESTS: no record ━'), out)
         data = json.loads(self.run_main('footer', '--root', self.root, '--since', '2999-01-01', '--json')[1])
         self.assertEqual(data['records'], [])
 
@@ -939,8 +940,205 @@ class LevelsAndFooter(Base):
         self.assertEqual((data['classes'], data['attempts']), ({}, []))
         self.assertEqual([r['signature'] for r in data['runs'] if r['result'] == 'fail'], ['make test: exit 3'])
         self.assertIn('running', [r['result'] for r in data['runs']])
-        self.assertIn('  not a test: 3 runs, ', self.footer()[1])
+        out = self.footer()[1]
+        self.assertRegex(out, r'\n  true +2 +\S+\n')
+        self.assertRegex(out, r'\n  make +1 +\S+\n')
+        self.assertIn('━ TESTS: feat/sample ━', out)
+        self.assertEqual(out.count('\n\nnone\n'), 2, 'no test and no subagent')
         self.assertEqual(self.call('show')[0], 0)
+
+    def at(self, clock):
+        """A time of the fixed day of the telemetry tests, with its offset."""
+        return f'2026-12-09T{clock}-03:00'
+
+    def test_ac7_the_telemetry_in_portuguese(self):
+        """operation-end-fixes BR-9 / AC-7: a test failing once before it passed, a test passing at once, two other
+        commands and two subagents, one sent back once with a failing-then-passing run under its CAW_AGENT_ID: the
+        rule lines and blank lines of BR-9, the tests in words with their result, attempts and times, the subagents
+        with task, time, rounds and correction, the scripts, the totals; no level and no option on screen; --json
+        with the same numbers."""
+        self.patch_env({'CAW_AGENT_ID': 'step1'})
+        self.step('sh', '-c', 'exit 1', options=('--level', '1'))
+        self.step('true', options=('--level', '1'))
+        self.step('true', options=('--level', '1'))
+        os.environ.pop('CAW_AGENT_ID')
+        self.step('true')
+        self.step('true')
+        self.assertEqual([s.get('agent') for s in self.record()['steps']], ['step1'] * 3 + [None] * 2)
+        launch = ('agent', '--root', self.root, '--clone', self.clone, '--model', 'claude-opus-5-5', '--effort', 'high')
+        calls = [
+            (*launch, '--type', 'architect', '--task', 'regras e critérios do request', '--id', 'arch'),
+            (*launch, '--type', 'script-engineer', '--task', 'step1: corrida da transição', '--id', 'step1'),
+            ('agent-end', '--root', self.root, '--id', 'arch'),
+            ('agent-end', '--root', self.root, '--clone', self.clone, '--id', 'step1'),
+            ('agent', '--root', self.root, '--id', 'step1', '--round'),
+            ('agent-end', '--root', self.root, '--id', 'step1'),
+        ]
+        outs = [self.run_main(*call)[:2] for call in calls]
+        self.assertEqual(outs[2:5], [(0, 'agent end: arch\n'), (0, 'agent end: step1\n'), (0, 'agent round: step1\n')])
+        # The times made fixed, so the screen is known to the character.
+        path = self.logs() / 'request-steps.json'
+        record = json.loads(path.read_text(encoding='utf-8'))
+        markdown = ['bash', 'workspace/scripts/validate.sh', '--only', 'markdown', '--files', 'tmp/a.list']
+        unit = ['python3', '-m', 'unittest', 'discover', '-s', 'workspace/scripts/tests', '-p', 'test_run_record.py']
+        fixed = [
+            (markdown, '10:10:00', 1.5),
+            (markdown, '10:12:00', 1.2),
+            (unit, '10:20:00', 5.0),
+            (['git', 'status', '--short'], '10:21:00', 0.4),
+            (['python3', '-I', '-B', 'workspace/scripts/index.py', 'next'], '10:22:00', 1.0),
+        ]
+        for step, (command, clock, seconds) in zip(record['steps'], fixed):
+            step.update(command=command, start=self.at(clock), duration=seconds)
+        path.write_text(json.dumps(record), encoding='utf-8')
+        agents = Path(self.root, '.work', 'logs', 'agents.jsonl')
+        lines = [json.loads(line) for line in agents.read_text(encoding='utf-8').splitlines()]
+        clocks = ('10:00:00', '10:05:00', '10:04:07', '10:15:00', '10:30:00', '10:33:00')
+        agents.write_text(''.join(json.dumps({**e, 'at': self.at(c)}) + '\n' for e, c in zip(lines, clocks)), 'utf-8')
+        code, out, err = self.footer('--language', 'portuguese')
+        self.assertEqual((code, err), (0, ''))
+        width = 98  # the longest line: the title row of the subagents
+
+        def rule(title=''):
+            """A rule line of the screen, titled or not."""
+            head = f'━━━ {title} ' if title else ''
+            return head + '━' * (width - len(head))
+
+        self.assertEqual(out, '\n'.join([
+            '',
+            rule('TESTES: feat/sample'),
+            '',
+            'Teste                              Resultado   Tentativas   Tempo',
+            '  Lint do Markdown                 passou               2      3s',
+            '  Testes do registro de execução   passou               1      5s',
+            '',
+            rule('SUBAGENTES'),
+            '',
+            'Agente              Modelo   Esforço   Tarefa                            Tempo   Voltas   Correção',
+            '  architect         opus     high      regras e critérios do request    4m 07s        1          -',
+            '  script-engineer   opus     high      step1: corrida da transição     28m 00s        2     5m 01s',
+            '',
+            rule('SCRIPTS'),
+            '',
+            'Script          Vezes   Tempo',
+            '  unittest          1      5s',
+            '  validate.sh       2      3s',
+            '  index.py          1      1s',
+            '  git               1     <1s',
+            '',
+            'Tempo do trabalho 33m 00s · em testes 8s · em subagentes 32m 07s · em correção 5m 01s',
+            rule(),
+            '',
+        ]))  # fmt: skip
+        lines = out.splitlines()
+        rules = [i for i, line in enumerate(lines) if line.startswith('━')]
+        self.assertEqual({len(lines[i]) for i in rules}, {width}, 'every rule line of one width')
+        self.assertTrue(all(b - a > 1 for a, b in zip(rules, rules[1:])), 'never two rule lines in a row')
+        self.assertTrue(all(lines[i - 1] == '' and lines[i + 1] == '' for i in rules[:-1]), 'a blank line around')
+        self.assertNotRegex(out.lower(), r'n[ií]vel|level|(^|\s)--?[a-z]', 'no level and no command option')
+        data = json.loads(self.footer('--json', '--language', 'pt-BR')[1])
+        self.assertEqual(
+            [(t['name'], t['result'], t['attempts'], rr.human(t['seconds'])) for t in data['tests']],
+            [('Lint do Markdown', 'pass', 2, '3s'), ('Testes do registro de execução', 'pass', 1, '5s')],
+        )
+        self.assertEqual(
+            [(a['task'], rr.human(a['seconds']), a['rounds'], rr.human(a['correction'])) for a in data['subagents']],
+            [
+                ('regras e critérios do request', '4m 07s', 1, '<1s'),
+                ('step1: corrida da transição', '28m 00s', 2, '5m 01s'),
+            ],
+        )
+        self.assertEqual(data['subagents'][0]['correction'], 0)
+        self.assertEqual(
+            [(s['script'], s['times'], rr.human(s['seconds'])) for s in data['scripts']],
+            [('unittest', 1, '5s'), ('validate.sh', 2, '3s'), ('index.py', 1, '1s'), ('git', 1, '<1s')],
+        )
+        self.assertEqual(data['totals'], {'work': 1980.0, 'tests': 7.7, 'subagents': 1927.0, 'correction': 301.2})
+        self.assertEqual(
+            [(r['level'], r['start'], r['commit']) for r in data['runs']][:2],
+            [(1, self.at('10:10:00'), HEAD_SHA), (1, self.at('10:12:00'), HEAD_SHA)],
+        )
+        self.assertEqual(data['runs'][0]['command'], markdown)
+        spanish = self.footer('--language', 'español')[1]
+        self.assertIn('━━━ PRUEBAS: feat/sample ━', spanish)
+        self.assertIn('  Lint de Markdown ', spanish)
+        self.assertIn('━ TESTS: feat/sample ━', self.footer()[1])
+
+    def test_agent_rounds_ends_and_tasks(self):
+        """operation-end-fixes BR-9: --task takes a few words of a safe set; a round or an end needs a subagent
+        launched with that id; an old launch line reads with no task and no time; a round with no end counts nothing;
+        a failure still failing counts to the end of its round."""
+        base = ('agent', '--root', self.root, '--type', 'qa', '--model', 'm', '--effort', 'e')
+        for task in ('rm -rf $HOME', 'a' * 61, '`x`', ' ', '-flag', 'a\x00b'):
+            self.assertEqual(self.run_main(*base, '--task', task)[0], 2, task)
+        self.assertEqual(self.run_main(*base, '--id', 'bad id')[0], 2)
+        self.assertEqual(self.run_main('agent', '--root', self.root, '--round')[0], 2)
+        self.assertEqual(self.run_main('agent', '--root', self.root, '--type', 'qa')[0], 2)
+        code, _out, err = self.run_main('agent', '--root', self.root, '--id', 'ghost', '--round')
+        self.assertEqual(code, 1)
+        self.assertIn('no subagent was launched with --id ghost', err)
+        self.assertEqual(self.run_main('agent-end', '--root', self.root, '--id', 'ghost')[0], 1)
+        self.assertEqual(self.run_main('agent-end', '--root', os.path.join(self.base, 'none'), '--id', 'g')[0], 2)
+        self.assertEqual(self.run_main(*base, '--clone', self.clone, '--task', '  Revisão  (etapa 2)  ')[0], 0)
+        agents = Path(self.root, '.work', 'logs', 'agents.jsonl')
+        self.assertEqual(json.loads(agents.read_text(encoding='utf-8').splitlines()[-1])['task'], 'Revisão (etapa 2)')
+        record = self.ident()
+        lines = [
+            {'at': self.at('09:00:00'), 'type': 'qa', 'model': 'm', 'effort': 'e', 'record': record},
+            {'at': self.at('09:00:00'), 'type': 'developer', 'model': 'claude-sonnet-5-5', 'effort': 'medium',
+             'record': record, 'id': 'dev'},
+            {'at': self.at('09:10:00'), 'event': 'end', 'id': 'dev'},
+            {'at': self.at('09:20:00'), 'event': 'round', 'id': 'dev'},
+            {'at': self.at('09:21:00'), 'event': 'end', 'id': 'nobody'},
+        ]  # fmt: skip
+        agents.write_text(''.join(json.dumps(line) + '\n' for line in lines), encoding='utf-8')
+        self.patch_env({'CAW_AGENT_ID': 'dev'})
+        self.step('sh', '-c', 'exit 1', options=('--level', '1'))
+        path = self.logs() / 'request-steps.json'
+        steps = json.loads(path.read_text(encoding='utf-8'))
+        steps['steps'][0].update(start=self.at('09:04:00'), duration=2.0)
+        path.write_text(json.dumps(steps), encoding='utf-8')
+        data = json.loads(self.footer('--json')[1])
+        old, dev = data['subagents']
+        self.assertEqual((old['task'], old['seconds'], old['rounds'], old['correction']), (None, None, 1, 0))
+        self.assertEqual((dev['seconds'], dev['rounds'], dev['correction']), (600.0, 2, 360.0))
+        out = self.footer()[1]
+        self.assertRegex(out, r'\n  qa +m +e +- +- +1 +-\n')
+        self.assertRegex(out, r'\n  developer +sonnet +medium +- +10m 00s +2 +6m 00s\n')
+        self.assertRegex(out, r'\n  sh +failed +1 +2s\n')
+
+    def test_words_durations_and_languages(self):
+        """operation-end-fixes BR-9: the tests in words, a wrapper's command unwrapped, an unknown command its file
+        name; the durations for a person; the model's family; the setting language read as index.py reads it."""
+        cases = [
+            (['bash', 'tests/check.sh', '--merge', '--base', 'origin/developer'], 'Merge validations'),
+            (['bash', 'tests/check.sh', '--part', 'product', '--base', 'x'], 'Product checks'),
+            (['bash', 'tests/flow-lab.sh', 'rehearse', 'w'], 'Flow rehearsal'),
+            (['bash', 'tests/test-caw-work.sh'], 'caw-work scenarios'),
+            (['bash', 'tests/caw-work.sh', 'run', 'w', '--', 'bash', 'tests/test-caw-guard.sh'], 'Root guard tests'),
+            (['python3', '-m', 'unittest', 'discover', '-s', 'd', '-p', 'test_guard_flow.py'], 'Flow guard tests'),
+            (['python3', '-m', 'unittest', 'tests/test_invoice.py'], 'invoice tests'),
+            (['python3', '-m', 'unittest', 'discover', '-p', 'test_*.py'], 'Python unit tests'),
+            (['python3', '-m', 'unittest'], 'Python unit tests'),
+            (['python3', 'tests/test-caw-telemetry.py'], 'caw-telemetry tests'),
+            (['python3', '-I', 'tests/test_ledger.py', '-v'], 'ledger tests'),
+            (['bash', 'scripts/deploy.sh', '--prod'], 'deploy.sh'),
+            (['sh', '-c', 'exit 1'], 'sh'),
+            ([], '-'),
+        ]
+        for command, words in cases:
+            self.assertEqual(rr.test_words(command, 'en'), words, command)
+        self.assertEqual(rr.test_words(['bash', 'tests/test-caw-work.sh'], 'pt'), 'Cenários do caw-work')
+        self.assertEqual(rr.test_words(['python3', '-m', 'unittest', 'test_x.py'], 'es'), 'Pruebas de x')
+        for seconds, text in ((None, '-'), (0.4, '<1s'), (5.2, '5s'), (118, '1m 58s'), (606, '10m 06s'),
+                              (4320, '1h 12m'), (59.6, '1m 00s')):  # fmt: skip
+            self.assertEqual(rr.human(seconds), text, seconds)
+        self.assertEqual([rr.short_model(m) for m in ('claude-opus-5-5', 'gpt-x', None)], ['opus', 'gpt-x', '-'])
+        for setting, code in (('portuguese', 'pt'), ('Português', 'pt'), ('pt-BR', 'pt'), ('spanish', 'es'),
+                              ('es-419', 'es'), ('castellano', 'es'), ('english', 'en'), (None, 'en'),
+                              ('esperanto', 'en')):  # fmt: skip
+            self.assertEqual(rr.language_code(setting), code, setting)
+        self.assertEqual(rr.span_total([(0, 10), (5, 15), (20, 21), (30, 30)]), 16)
 
     def test_agent_values_and_files(self):
         """product-urgent-fixes BR-19: agent takes short names only; the file is 600; a broken record or agents file
