@@ -29,7 +29,7 @@ STUB_LOG="$BASE_DIR/stub.log"
 FAKE_BIN="$BASE_DIR/fakebin"
 export STUB_LOG
 # The suites the gate must run, in order. The tree stubs exactly these.
-EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh"
+EXPECTED_SUITES="tests/test-projects-layout.sh tests/check-workspace/test-check-workspace.sh tests/guard-subagent-model/test-guard-subagent-model.sh tests/guard-bash/test-guard-bash.sh tests/setup-claude/test-setup-claude.sh tests/attempts/test-attempts.sh tests/index/test-index.sh tests/heavy-run/test-heavy-run.sh tests/aiwp-cmds/test-aiwp-cmds.sh tests/aiwp-gate/test-aiwp-gate.sh tests/git-flow/test-git-flow.sh tests/aiwp-project-state/test-aiwp-project-state.sh tests/custom-repos/test-custom-repos.sh tests/aiwp/test-aiwp.sh tests/aiwp-update/test-aiwp-update.sh tests/aiwp-update-list/test-aiwp-update-list.sh tests/pilot-mode/test-pilot-mode.sh tests/sync-env/test-sync-env.sh tests/run-tools/test-run-tools.sh tests/my-docker/test-my-docker.sh tests/workspace-import/test-workspace-import.sh tests/workspace-import/test-workspace-import-folders.sh tests/workspace-import/test-workspace-import-git.sh tests/docker-network/test-docker-network.sh tests/playground/test-playground.sh tests/qa-copy/test-qa-copy.sh tests/sonar/test-sonar.sh tests/workbranch/test-workbranch.sh tests/work-branch/test-work-branch.sh"
 # How many suites the gate has: a new suite changes one line of this file, not every count below.
 SUITE_COUNT="$(echo "$EXPECTED_SUITES" | wc -w | tr -d ' ')"
 PASS=0
@@ -2143,7 +2143,7 @@ test_gate_runs_only_the_suite_of_what_changed() {
   has "the others say why they did not run" "SKIP suite scripts/tests/setup-claude/test-setup-claude.sh"
   has "the time of the check is printed" "PASS suites ("
   new_tree selection-no-suite
-  put scripts/session-rename.py
+  put scripts/bug-report.py
   branch_gate
   eq "a script with no suite runs none" "0" "$(grep -c '^suite ' "$STUB_LOG")"
   new_tree selection-gate
