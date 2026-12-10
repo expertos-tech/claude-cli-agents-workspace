@@ -348,8 +348,8 @@
     {
       "kind": "request",
       "name": "changelog-version-groups",
-      "path": "maintainers/requests/to-do/changelog-version-groups.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/changelog-version-groups.md",
+      "status": "dev",
       "summary": "both changelogs in groups of similar changes, each released as a version of its own",
       "keywords": [
         "changelog",
@@ -370,6 +370,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:57:02Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -377,6 +383,12 @@
       "criticalityInferred": true,
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "59cd36b773a7df03f5a17b2876bf8710d478eb67"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
