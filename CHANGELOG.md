@@ -144,6 +144,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   is the highest number among the numbered sessions open, plus one (`01` with none), counted by the name Claude Code's
   registry shows, and the store follows a name changed outside; item 1 of the draft plan `product-use-fixes`
   (`maintainers/plans/planning/product-use-fixes.md`) records the decision.
+- The request `status-panel-next-and-none` (`maintainers/requests/to-do/status-panel-next-and-none.md`): the
+  pending panel names the same next request as `index next`, and its empty lines agree with their section.
 
 - `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
   `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
