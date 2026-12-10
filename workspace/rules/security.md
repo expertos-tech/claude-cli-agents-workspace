@@ -11,7 +11,7 @@ paths:
 
 The validators (the hooks, the gate, the reviews, the checks of the scripts) protect against mistakes, not against the human: the human owns the machine, and a destructive program, a security test or a tool that does what the human asked is not policed. What the human asks for, in the request or in the conversation, is the decision: a validator may warn about it once, only in the cases of "Warnings", never refuse it and never reopen it later.
 
-A hard refusal (a `deny`, a refusal of a hook or of the gate, a BLOCKER that stops a merge) exists only for this closed list. Each hook, the gate and `rules/review.md` refuse only what is here.
+A hard refusal of what the human asked (a `deny`, a refusal of a hook or of the gate, a review that refuses the request itself) exists only for this closed list. Each hook, the gate and `rules/review.md` refuse what the human asked only when it is here. A BLOCKER of a review is no such refusal: it returns the agent's own work, which does not yet do what was asked or does more, and `rules/review.md` "Findings" alone defines it (a hard rule broken is one of its cases).
 
 A gate on the form of Claude's own questions (`scripts/ask-question-format.py`) is not a validator of the person's work: it refuses nothing the person asked, only returns the question to Claude to be rewritten, and lets it pass on any error of its own.
 

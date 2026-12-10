@@ -300,9 +300,13 @@ Four `qa` subagents with no context of the analysis (claude-opus-5-5, effort `me
 - T-12, T-13, T-14, T-15, T-17, T-18 confirmed (duplicates), each against the quoted lines.
 - T-16 dropped: both sides are maintenance and no rule says the full run runs every proof of the map; `check.sh` defines the full run by its own steps.
 
-### Confirmed and not fixed
+### Confirmed and not fixed, and the warning
 
-- R-5: its intent is not decidable (the product disagrees with itself on what refuses a merge); the warning of this
-  request, for the owner (BR-5).
+- R-5: its intent was not decidable (the product disagreed with itself on what refuses a merge): the warning of this
+  request (BR-5), W-1, answered `fix` by the owner on 2026-12-10. Fixed: `workspace/rules/security.md` "Hard rules"
+  keeps the closed list for a refusal of what the human asked, and a BLOCKER of a review, which returns the agent's own
+  work, is defined by `workspace/rules/review.md` "Findings" alone; `CLAUDE.md` step 4 and
+  `workspace/docs/overview.md` say the same. The change of a mandatory core file stands on that decision
+  (`.claude/rules/product.md`).
 - T-11: the fix needs a terms library in the product, and a duplicate changes nothing of the product (BR-6); the pair
   goes with the shared libraries of `product-first-maintenance-rule`.

@@ -99,7 +99,8 @@ Detail in `.claude/rules/process.md`.
    (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
    `.claude/rules/models.md`. The agent tests the difference of its stage and runs the proofs of the areas it changed,
    recorded (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge` (`.claude/rules/review.md`),
-   and only a hard rule (`.claude/rules/security.md`) refuses; a warning is only one of the three cases of
+   which returns only a BLOCKER of `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a
+   hard rule (`.claude/rules/security.md`); a warning is only one of the three cases of
    `workspace/rules/security.md` "Warnings".
 5. **Prove** in the request that makes the change: each stage runs the proofs of the areas it changes
    (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof of
