@@ -43,6 +43,14 @@
         "low"
       ]
     },
+    "target": {
+      "description": "Where a plan or request is built: both (the product, then the maintenance by reference), product, or maintenance.",
+      "enum": [
+        "both",
+        "product",
+        "maintenance"
+      ]
+    },
     "type": {
       "enum": [
         "feat",
@@ -253,6 +261,9 @@
         "priority": {
           "$ref": "#/$defs/level"
         },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
         "ready": {
           "type": "boolean"
         },
@@ -351,6 +362,9 @@
         "priority": {
           "$ref": "#/$defs/level"
         },
+        "target": {
+          "$ref": "#/$defs/target"
+        },
         "request": {
           "$ref": "#/$defs/name"
         }
@@ -411,6 +425,9 @@
         },
         "priority": {
           "$ref": "#/$defs/level"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
         },
         "ready": {
           "type": "boolean"
@@ -515,6 +532,9 @@
         },
         "priority": {
           "$ref": "#/$defs/level"
+        },
+        "target": {
+          "$ref": "#/$defs/target"
         },
         "request": {
           "$ref": "#/$defs/name"

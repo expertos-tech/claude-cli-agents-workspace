@@ -71,8 +71,9 @@ Commands:
         A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
         file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
   set <name> <field>=<value>... [--step <id>]
-        Changes planning and content fields: summary keywords focus criticality priority, and for a request ready
-        type round after notWith branch plan repos steps, for a plan request; on an archived item only reason and by.
+        Changes planning and content fields: summary keywords focus criticality priority target (both, product or
+        maintenance: where it is built), and for a request ready type round after notWith branch plan repos steps,
+        for a plan request; on an archived item only reason and by.
         by= on a dropped request also moves every after and notWith reference to it in requests/ to that item, as
         drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
         write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
@@ -304,17 +305,17 @@ DEFS = {
     ('archive', 'plan'): 'archivedPlan',
 }
 SETTABLE = {
-    'request': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'ready', 'type', 'round', 'after',
-                'notWith', 'branch', 'plan', 'repos', 'steps'),
-    'plan': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'request'),
+    'request': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'target', 'ready', 'type', 'round',
+                'after', 'notWith', 'branch', 'plan', 'repos', 'steps'),
+    'plan': ('summary', 'keywords', 'focus', 'criticality', 'priority', 'target', 'request'),
 }  # fmt: skip
 ARCHIVE_SETTABLE = ('reason', 'by')
 MOVED = ('status', 'path', 'since', 'history')
 FIXED = ('kind', 'name', 'created')
 STEP_SETTABLE = {'status': 'step', 'effort': 'effort'}
 FIELD_ORDER = ('kind', 'name', 'path', 'status', 'summary', 'keywords', 'created', 'since', 'history', 'focus',
-               'criticality', 'priority', 'ready', 'type', 'round', 'after', 'notWith', 'branch', 'plan', 'request',
-               'repos', 'steps', 'reason', 'by')  # fmt: skip
+               'criticality', 'priority', 'target', 'ready', 'type', 'round', 'after', 'notWith', 'branch', 'plan',
+               'request', 'repos', 'steps', 'reason', 'by')  # fmt: skip
 HISTORY_ORDER = ('at', 'event', 'from', 'to', 'step')
 STEP_ORDER = ('id', 'profile', 'model', 'effort', 'status')
 CHECK_IDS = (

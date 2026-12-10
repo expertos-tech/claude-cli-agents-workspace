@@ -650,6 +650,33 @@ class Writes(Base):
         self.assertEqual(self.item('archive', 'gone')['reason'], 'absorbed')
         self.assertEqual(self.ix('set', 'gone', 'summary=x')[0], 2)
 
+    def test_target(self):
+        """target, on a request and on a plan: written by add and set, shown by show (--json too); any other value
+        refused, writing nothing."""
+        self.write('maintainers/requests/to-do/r.md', '# r\n')
+        self.write('maintainers/plans/planning/p.md', '# p\n')
+        self.ok('add', 'request', 'r', 'summary=the r request', 'target=product')
+        self.ok('add', 'plan', 'p', 'summary=the p plan')
+        self.assertEqual(self.item('requests', 'r')['target'], 'product')
+        self.assertIn('set: request:r target', self.ok('set', 'request:r', 'target=both'))
+        self.assertIn('set: plan:p target', self.ok('set', 'plan:p', 'target=maintenance'))
+        self.assertEqual(json.loads(self.ok('show', 'request:r', '--json'))['item']['target'], 'both')
+        self.assertEqual(json.loads(self.ok('show', 'plan:p', '--json'))['item']['target'], 'maintenance')
+        self.assertIn('target: both\n', self.ok('show', 'request:r'))
+        before = (self.raw('requests'), self.raw('plans'))
+        for argv in (('set', 'request:r', 'target=other'), ('set', 'plan:p', 'target=Both'),
+                     ('set', 'request:r', 'target=["both"]')):  # fmt: skip
+            code, _, err = self.ix(*argv)
+            self.assertEqual(code, 1, argv)
+            self.assertIn('FAIL schema: ', err)
+        self.write('maintainers/requests/to-do/s.md', '# s\n')
+        code, _, err = self.ix('add', 'request', 's', 'summary=x', 'target=other')
+        self.assertEqual(code, 1)
+        self.assertIn('FAIL schema: ', err)
+        self.assertEqual((self.raw('requests'), self.raw('plans')), before)
+        self.assertIn('set: request:r target', self.ok('set', 'request:r', 'target=null'))
+        self.assertNotIn('target', self.item('requests', 'r'))
+
     def test_set_steps(self):
         """--step changes status and effort, each change one history entry."""
         steps = [{'id': 'step1', 'profile': ['developer'], 'model': 'm', 'effort': 'medium', 'status': 'pending'}]
