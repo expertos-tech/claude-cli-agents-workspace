@@ -72,11 +72,13 @@ Commands:
         The request to run next, per group (focus, after --group-alias; no focus: the group -). Eligible: a request in
         to-do, ready true, every required after satisfied (that request in dev, qa or main, or archived; never
         dropped, never missing) and no notWith with a request in doing, whichever side lists the other, across
-        groups. Order among the eligible of a group: round ascending (none last), then priority high, medium, low
-        (none: medium); within the same round and priority, an item never comes before a suggested predecessor
-        eligible there too; then created, then name. Prints "<group>  kind:name  status  path  summary": the first
-        of each group with a request in to-do ("<group>  none" when none is eligible), of <group> alone, or with
-        --all every eligible one in order.
+        groups. Order among the eligible of a group, the one order of next and of the Requests table and Next to run
+        of status: round ascending (none last), then criticality high, medium, low, none (an inferred one as its
+        level), then priority high, medium, low (none: medium), an item never before a request eligible there too
+        that it comes after (required or suggested), then created, then name. Prints "<group>  kind:name  status
+        path  summary": the first of each group with a request in to-do ("<group>  none" when none is eligible), of
+        <group> alone, or with --all every eligible one in order. Next to run of status offers, of the firsts it
+        prints for every group, the first in that order.
   add <kind> <name> [--file <path>] [<field>=<value>...]
         A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
         file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
@@ -170,16 +172,18 @@ Commands:
                       command. Summary: the index's, then " — " and its tail joined by "; ": "depends on <x>
                       (<status>|not found), ..." for its afters; per reason of eligible of a blocked request "to
                       decide: its open decisions, by you", "to decide: nothing, it waits for <x> (<status>)", "to
-                      decide: nothing, it waits for <x> to leave doing"; "no request" last for a plan. Then "With
-                      you": the requests in to-do with ready not true by created, "- <path> — <summary> (asked
-                      <created>)" ("- none"); "Dead sessions": each open work of a request in doing whose session is
-                      not running ("running": false), with "resume: <run command> <request>, in a new session; end:
-                      <close command> <work> --discard", never run; each request in doing no work records and each
-                      work whose request is not in doing, "(index out of date)" ("- none"; no --works: "- unknown (no
-                      --works given)"); last "Next to run": the ones in doing named, the first free request in group
-                      and table order ("<run command> <name>", in a new session; none: said) and the plan in planning
-                      of the highest criticality, ties by group order and name ("<plan command> <plan>" turns it into
-                      a request, or the architect; none: said). Nothing at all in the groups: one line.
+                      decide: nothing, it waits for <x> to leave doing"; "no request" last for a plan. Then "With you":
+                      the requests in to-do with ready not true by created, "- <path> — <summary> (asked <created>)"
+                      ("- none", "- nenhuma decisão", "- ninguna decisión"); "Dead sessions": each open work of a
+                      request in doing whose session is not running ("running": false), with "resume: <run command>
+                      <request>, in a new session; end: <close command> <work> --discard", never run; each request in
+                      doing no work records and each work whose request is not in doing, "(index out of date)"
+                      ("- none", "- nenhuma sessão", "- ninguna sesión"; no --works: "- unknown (no --works given)");
+                      last "Next to run": the ones in doing named, the request of next (of the first request next prints
+                      for each group, the first in the order of next, whatever subject group it sits in: "<run command>
+                      <name>", in a new session; none: said) and the plan in planning of the highest criticality, ties
+                      by group order and name ("<plan command> <plan>" turns it into a request, or the architect; none:
+                      said). Nothing at all in the groups: one line.
           --doing     one table of the requests in doing, by name, with the columns "| | Name | Path | Summary |
                       Detail |"; Detail: "<work>; branch <branch>|-; clones <clones>|none; <current step>, <done> of
                       <total> effort units, <percent>%" ("every step done"; no steps: "no steps in the index"; the
@@ -1326,50 +1330,41 @@ def eligibility(state, item):
 
 
 def order_group(items):
-    """The eligible requests of one group in the order of next."""
-
-    def tier(item):
-        """round ascending (none last), then priority (none: medium)."""
-        rnd = item.get('round')
-        has_round = isinstance(rnd, int) and not isinstance(rnd, bool)
-        return (0 if has_round else 1, rnd if has_round else 0, PRIORITY_RANK.get(item.get('priority'), 1))
-
-    out = []
-    for key in sorted({tier(i) for i in items}):
-        rest = sorted((i for i in items if tier(i) == key), key=lambda i: (str(i.get('created', '')), i['name']))
-        names = {i['name'] for i in rest}
-        placed = set()
-        while rest:
-            for item in rest:
-                afters = item.get('after') if isinstance(item.get('after'), list) else []
-                before = {
-                    a.get('name') for a in afters if isinstance(a, dict) and a.get('order', 'suggested') == 'suggested'
-                }
-                if not (before & names) - placed:
-                    break
-            else:
-                item = rest[0]  # a cycle of suggested afters: the created order breaks it
-            rest.remove(item)
-            placed.add(item['name'])
-            out.append(item)
-    return out
+    """The eligible requests in the one order of next, of the Requests table of the panel and of its Next to run:
+    round ascending (none last), criticality, priority (none: medium), never before a request of the list it comes
+    after (required or suggested), created, name."""
+    return dependency_order(items, free_key)
 
 
-def cmd_next(ctx, opts, args):
-    """Prints the next request of each group, of one group, or every eligible one in order."""
-    state = load_state(ctx)
+def next_groups(ctx, state):
+    """{group: its eligible requests in the order of next}, every group with a request in to-do (focus, after
+    --group-alias), an empty list when none of it is eligible."""
     todo = [i for _c, i in entries(state, ('requests',)) if i.get('kind') == 'request' and i.get('status') == 'to-do']
     groups = {}
     for item in todo:
         groups.setdefault(ctx.group(item), [])
         if isinstance(item.get('name'), str) and not eligibility(state, item):
             groups[ctx.group(item)].append(item)
+    return {group: order_group(items) for group, items in groups.items()}
+
+
+def next_request(ctx, state):
+    """The request Next to run offers: of the first request next prints for each group, the first in the order of
+    next; None when no request is eligible."""
+    firsts = [items[0] for items in next_groups(ctx, state).values() if items]
+    return order_group(firsts)[0] if firsts else None
+
+
+def cmd_next(ctx, opts, args):
+    """Prints the next request of each group, of one group, or every eligible one in order."""
+    state = load_state(ctx)
+    groups = next_groups(ctx, state)
     if args:
         wanted = ctx.aliases.get(args[0], args[0])
         groups = {wanted: groups.get(wanted, [])}
     result = []
     for group in sorted(groups):
-        ordered_items = order_group(groups[group])
+        ordered_items = groups[group]
         result.append((group, ordered_items if '--all' in opts else ordered_items[:1]))
     if '--json' in opts:
         print(json.dumps([{'group': g, 'items': [ordered(i) for i in its]} for g, its in result], indent=2,
@@ -1799,18 +1794,19 @@ def work_text(ctx, name):
 
 def view_next(ctx, state, requests):
     """--status: the requests in to-do by group in the order of next, then the ones next leaves out with why; the
-    run line of the first of next."""
+    run line of the request Next to run offers (next_request)."""
     todo = [i for i in requests if i.get('status') == 'to-do' and isinstance(i.get('name'), str)]
     groups = {}
     for item in todo:
         groups.setdefault(ctx.group(item), ([], []))[1 if eligibility(state, item) else 0].append(item)
-    items, run = [], None
+    items = []
     for group in sorted(groups):
         for pos, item in enumerate(order_group(groups[group][0]), 1):
             row = status_item(ctx, item, 'next', pos, ['index next --all'])
             row.update(next=pos == 1, priority=item.get('priority'), round=item.get('round'))
             items.append(row)
-            run = run or f'{ctx.run_command} {item["name"]}'
+    first = next_request(ctx, state)
+    run = f'{ctx.run_command} {first["name"]}' if first else None
     for group in sorted(groups):
         left = sorted(groups[group][1], key=lambda i: i['name'])
         for pos, item in enumerate(left, 1):
@@ -1912,6 +1908,9 @@ LABELS = {
         'remote': 'remote',
         'no git': 'not in a git repository',
         'none': 'none',
+        'no remote': 'none',
+        'no decision': 'none',
+        'no dead session': 'none',
         'detached': 'detached',
         'legend': '🔵 running · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality',
         'levels': {'high': 'high', 'medium': 'medium', 'low': 'low'},
@@ -1981,6 +1980,9 @@ LABELS = {
         'remote': 'remoto',
         'no git': 'fora de um repositório git',
         'none': 'nenhum',
+        'no remote': 'nenhum',
+        'no decision': 'nenhuma decisão',
+        'no dead session': 'nenhuma sessão',
         'detached': 'detached',
         'legend': '🔵 em execução · 🔴 alta · 🟡 média · 🟢 baixa · ⚪ sem criticidade',
         'levels': {'high': 'alta', 'medium': 'média', 'low': 'baixa'},
@@ -2050,6 +2052,9 @@ LABELS = {
         'remote': 'remoto',
         'no git': 'fuera de un repositorio git',
         'none': 'ninguno',
+        'no remote': 'ninguno',
+        'no decision': 'ninguna decisión',
+        'no dead session': 'ninguna sesión',
         'detached': 'detached',
         'legend': '🔵 en ejecución · 🔴 alta · 🟡 media · 🟢 baja · ⚪ sin criticidad',
         'levels': {'high': 'alta', 'medium': 'media', 'low': 'baja'},
@@ -2189,7 +2194,7 @@ def index_line(ctx, lab):
     upstream = (git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], ctx.root) or '').strip()
     if not upstream and branch and git(['rev-parse', '-q', '--verify', f'refs/remotes/origin/{branch}'], ctx.root):
         upstream = f'origin/{branch}'
-    remote = lab['none']
+    remote = lab['no remote']
     if upstream:
         remote = f'{upstream} {(git(["rev-parse", "--short=7", upstream], ctx.root) or "").strip() or "-"}'
     return f'{lab["index"]}: {branch or lab["detached"]} {sha} · {lab["remote"]} {remote} · {lab["legend"]}'
@@ -2344,7 +2349,7 @@ def dead_lines(ctx, state, doing, lab):
         for work in ctx.works[name]:
             said = texts['work not doing'] if statuses.get(name) else texts['work no request']
             lines.append(said.format(work=work['work'], request=name, status=statuses.get(name)))
-    return [f'- {line}' for line in lines] or [f'- {lab["none"]}']
+    return [f'- {line}' for line in lines] or [f'- {lab["no dead session"]}']
 
 
 def panel(ctx, state, requests, lab):
@@ -2361,12 +2366,11 @@ def panel(ctx, state, requests, lab):
         if i.get('kind') == 'plan' and i.get('status') == 'planning' and isinstance(i.get('name'), str)
     ]
     reasons = {i['name']: eligibility(state, i) for i in todo}
-    blocks, run, running, best_plan = [], None, [], None
+    blocks, running, best_plan = [], [], None
     for rank, (heading, suffix, mine) in enumerate(panel_sections(ctx, todo + doing + plans, lab)):
         first = [i for i in doing if i in mine]
         running += first
-        free = dependency_order([i for i in mine if i in todo and not reasons[i['name']]], free_key)
-        run = run or (free and free[0]['name'])
+        free = order_group([i for i in mine if i in todo and not reasons[i['name']]])
         second = dependency_order([i for i in mine if (i in todo and reasons[i['name']]) or i in plans], blocked_key)
         for plan in (i for i in mine if i in plans):
             key = (criticality_rank(plan), rank, plan['name'])
@@ -2390,7 +2394,9 @@ def panel(ctx, state, requests, lab):
     waiting = sorted((i for i in todo if i.get('ready') is not True), key=lambda i: (str(i.get('created', '')),
                                                                                      i['name']))  # fmt: skip
     with_you = [f'- {i.get("path") or "-"} — {i.get("summary", "")} ({texts["asked"].format(date=i.get("created"))})'
-                for i in waiting] or [f'- {lab["none"]}']  # fmt: skip
+                for i in waiting] or [f'- {lab["no decision"]}']  # fmt: skip
+    first = next_request(ctx, state)
+    run = first['name'] if first else None
     bullets = [f'- `{running_text(ctx, i, lab)}`' for i in running]
     bullets.append(
         f'- {lab["request"]}: `{ctx.run_command} {run}`, {lab["new session"]}' if run

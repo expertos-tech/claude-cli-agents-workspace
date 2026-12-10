@@ -8,6 +8,7 @@ a bare remote when git is on the machine. Names are invented (acme, billing-api,
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import shutil
 import subprocess
@@ -523,6 +524,37 @@ class TestEntry(unittest.TestCase):
         text, _ = fv.add_entry('# C\n\n## [1.0.0] - 2026-01-01\n\n- x\n', 'Fixed', 'y')
         self.assertEqual(text, '# C\n\n## [Unreleased]\n\n### Fixed\n\n- y\n\n## [1.0.0] - 2026-01-01\n\n- x\n')
 
+    def test_a_new_category_last_in_a_released_group(self):
+        """--section of a released group (its title in bold first): a new category goes last, so the title stays
+        first and to-final still makes the whole cycle final."""
+        rc, _ = fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-02-01', prefix='vm')
+        text, _ = fv.add_entry(rc, 'Product', 'Product v0.3.0-rc.1 published in qa.', '0.3.0-rc.1')
+        body = released(text, '0.3.0-rc.1')
+        self.assertTrue(body.split('\n', 2)[2].startswith('**Git flow**.\n'), body)
+        self.assertTrue(body.rstrip().endswith('### Product\n\n- Product v0.3.0-rc.1 published in qa.'), body)
+        self.assertIn('\n\n## [0.2.1-rc.1] - ', text)
+        final, note = fv.to_final(text, '0.3.0', '2026-03-01', prefix='vm')
+        self.assertIn('[0.3.0-rc.1], [0.2.1-rc.1], [0.2.0-rc.1] made final', note)
+        self.assertNotIn('-rc.1]', final)
+        self.assertEqual(final.count('Published within vm0.3.0.'), 2)
+        again, note = fv.add_entry(text, 'Product', 'Product v0.3.0-rc.1 published in qa.', '0.3.0-rc.1')
+        self.assertEqual(again, text)
+
+    def test_a_released_title_is_a_sentence_and_the_first_form_is_read(self):
+        """The title of a released group is written "**<title>**." (markdownlint MD036 takes a paragraph of
+        emphasis alone for a heading); a section written "**<title>**" is read as grouped too."""
+        self.assertEqual(fv.grouped_title(['\n', '**Git flow**.\n']), 'Git flow')
+        self.assertEqual(fv.grouped_title(['**Git flow**\n']), 'Git flow')
+        self.assertIsNone(fv.grouped_title(['- **Git flow**\n']))
+        old = (
+            '# C\n\n## [Unreleased]\n\n## [0.2.1-rc.1] - 2026-02-01\n\n**Two**\n\n- b\n\n'
+            '## [0.2.0-rc.1] - 2026-02-01\n\n**One**\n\nPublished within v0.2.1-rc.1.\n\n- a\n\n'
+            '## [0.1.0] - 2026-01-01\n\n- x\n'
+        )
+        final, note = fv.to_final(old, '0.2.1', '2026-03-01')
+        self.assertIn('[0.2.1-rc.1], [0.2.0-rc.1] made final', note)
+        self.assertIn('## [0.2.0] - 2026-03-01\n\n**One**\n\nPublished within v0.2.1.\n', final)
+
     def test_crlf_kept_and_bad_input(self):
         """CRLF and a BOM kept; an entry or category of more than one line, or empty: usage."""
         raw = ('﻿' + CHANGELOG).replace('\n', '\r\n')
@@ -532,6 +564,279 @@ class TestEntry(unittest.TestCase):
         for category, entry in (('Fixed', 'a\nb'), ('Fixed', ' '), ('', 'a'), ('A\nB', 'a')):
             with self.assertRaises(fv.Usage):
                 fv.add_entry(CHANGELOG, category, entry)
+
+
+GROUPS = """# Changelog
+
+## [Unreleased]
+
+### Git flow (minor)
+
+- Product: the git flow numbers groups.
+
+#### Added
+
+- Groups of versions.
+
+### Requests index (patch)
+
+#### Fixed
+
+- The index sorts by date.
+
+### Installer (minor)
+
+#### Changed
+
+- The installer asks once.
+
+## [0.1.0] - 2026-01-10
+
+### Added
+
+- First.
+"""
+
+
+def released(text, label):
+    """The body of the section of label, up to the next section."""
+    return text.split(f'## [{label}] - ')[1].split('\n## ')[0]
+
+
+class TestGroups(unittest.TestCase):
+    """The group form of an Unreleased: groups numbered bottom up, released as sections (changelog version groups)."""
+
+    def test_groups_are_numbered_bottom_up(self):
+        """AC-1: from 0.1.0, minor (bottom), patch, minor: 0.2.0, 0.2.1, 0.3.0 and the label 0.3.0-rc.1."""
+        data = fv.propose(GROUPS, fmt('v0.1.0'))
+        self.assertEqual((data['version'], data['candidate_label'], data['bump']), ('0.3.0', '0.3.0-rc.1', 'minor'))
+        self.assertEqual(
+            data['groups'],
+            [
+                {'title': 'Git flow', 'size': 'minor', 'version': '0.3.0'},
+                {'title': 'Requests index', 'size': 'patch', 'version': '0.2.1'},
+                {'title': 'Installer', 'size': 'minor', 'version': '0.2.0'},
+            ],
+        )
+        self.assertIsNone(data['note'])
+        self.assertEqual(fv.propose(GROUPS, fmt())['version'], '0.3.0')
+        self.assertEqual(fv.propose(GROUPS, fmt('v0.1.0'), '0.3.0')['version'], '0.3.0')
+        with self.assertRaises(fv.Refused) as caught:
+            fv.propose(GROUPS, fmt('v0.1.0'), '0.4.0')
+        self.assertIn('Installer minor 0.2.0, Requests index patch 0.2.1, Git flow minor 0.3.0', str(caught.exception))
+
+    def test_a_new_group_of_an_open_cycle_goes_above_its_newest_candidate(self):
+        """AC-1, BR-8: a cycle topped by 0.3.0-rc.1, a new patch group: 0.3.1; the sections already there stay."""
+        rc, _ = fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-12-09')
+        later, _ = fv.add_group_entry(rc, 'Session names', 'patch', 'Names are shorter.', 'Fixed')
+        data = fv.propose(later, fmt('v0.1.0', 'v0.3.0-rc.1'))
+        self.assertEqual((data['candidate_label'], data['cycle']), ('0.3.1-rc.1', 'new'))
+        self.assertEqual(fv.propose(later, fmt('v0.1.0'))['version'], '0.3.1')
+        text, note = fv.to_rc(later, '0.3.1-rc.1', '2026-12-10')
+        self.assertIn('released as [0.3.1-rc.1] and 0 lower', note)
+        self.assertEqual(text.split('## [0.3.1-rc.1] - 2026-12-10\n')[1].split('## [')[1], rc.split('## [')[2])
+        self.assertIn('Published within v0.3.0-rc.1.', released(text, '0.2.0-rc.1'))
+        self.assertTrue(text.endswith(rc.split('## [Unreleased]\n\n')[1]))
+
+    def test_to_rc_then_to_final(self):
+        """AC-2: three sections newest first under an empty Unreleased, the two lower published within the top, the
+        categories as ### and no size marker; to-final makes the whole cycle final."""
+        text, note = fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-12-09')
+        self.assertIn('2 lower section(s)', note)
+        self.assertIn('## [Unreleased]\n\n## [0.3.0-rc.1] - 2026-12-09\n', text)
+        order = [line for line in text.splitlines() if line.startswith('## [')]
+        self.assertEqual(
+            order,
+            [
+                '## [Unreleased]',
+                '## [0.3.0-rc.1] - 2026-12-09',
+                '## [0.2.1-rc.1] - 2026-12-09',
+                '## [0.2.0-rc.1] - 2026-12-09',
+                '## [0.1.0] - 2026-01-10',
+            ],
+        )
+        self.assertEqual(
+            released(text, '0.3.0-rc.1'),
+            '2026-12-09\n\n**Git flow**.\n\n- Product: the git flow numbers groups.\n\n'
+            '### Added\n\n- Groups of versions.\n',
+        )
+        self.assertEqual(
+            released(text, '0.2.1-rc.1'),
+            '2026-12-09\n\n**Requests index**.\n\nPublished within v0.3.0-rc.1.\n\n'
+            '### Fixed\n\n- The index sorts by date.\n',
+        )
+        self.assertNotIn('(minor)', text)
+        self.assertNotIn('(patch)', text)
+        self.assertNotIn('####', text)
+        self.assertEqual(fv.to_rc(text, '0.3.0-rc.1', '2026-12-09')[0], text)
+        self.assertIn('Published within vm0.3.0-rc.1.', fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-12-09', prefix='vm')[0])
+        final, note = fv.to_final(text, '0.3.0', '2026-12-20')
+        self.assertIn('[0.3.0-rc.1], [0.2.1-rc.1], [0.2.0-rc.1] made final', note)
+        self.assertEqual(
+            [line for line in final.splitlines() if line.startswith('## [')],
+            ['## [Unreleased]', '## [0.3.0] - 2026-12-20', '## [0.2.1] - 2026-12-20', '## [0.2.0] - 2026-12-20',
+             '## [0.1.0] - 2026-01-10'],
+        )  # fmt: skip
+        self.assertNotIn('Published within', released(final, '0.3.0'))
+        for label in ('0.2.1', '0.2.0'):
+            self.assertIn('\n\nPublished within v0.3.0.\n\n###', released(final, label))
+        self.assertNotIn('rc.1', final)
+        self.assertEqual(fv.to_final(final, '0.3.0', '2026-12-21')[0], final)
+        self.assertEqual(fv.Changelog(final).find('final').label, '0.3.0')
+
+    def test_a_label_the_groups_do_not_make_is_refused(self):
+        """to-rc names the label and the computed top with the groups."""
+        with self.assertRaises(fv.Refused) as caught:
+            fv.to_rc(GROUPS, '0.4.0-rc.1', '2026-12-09')
+        message = str(caught.exception)
+        self.assertIn('0.4.0 given, 0.3.0 computed from 0.1.0', message)
+        self.assertIn('Installer minor 0.2.0', message)
+
+    def test_a_second_publication_keeps_the_first_and_the_final_takes_all(self):
+        """BR-8: groups of a second to-rc numbered above the cycle; to-final of the new top makes final every
+        candidate of the cycle, each lower section published within it, the old top given the line too."""
+        rc, _ = fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-12-09')
+        later, _ = fv.add_group_entry(rc, 'Docs', 'minor', 'A guide.', 'Added')
+        text, _ = fv.to_rc(later, '0.4.0-rc.1', '2026-12-10')
+        self.assertEqual(released(text, '0.3.0-rc.1'), released(rc, '0.3.0-rc.1'))
+        self.assertIn('Published within v0.3.0-rc.1.', released(text, '0.2.0-rc.1'))
+        final, _ = fv.to_final(text, '0.4.0', '2026-12-20')
+        for label in ('0.3.0', '0.2.1', '0.2.0'):
+            self.assertIn('**.\n\nPublished within v0.4.0.\n\n', released(final, label))
+        self.assertNotIn('Published within', released(final, '0.4.0'))
+
+    def test_a_breaking_change_and_the_major(self):
+        """AC-4: Removed in a patch group makes it a minor with the note; --major makes the bottom one X+1.0.0."""
+        text = GROUPS.replace('#### Fixed\n\n- The index sorts by date.', '#### Removed\n\n- The old index.')
+        data = fv.propose(text, fmt('v0.1.0'))
+        self.assertEqual([g['version'] for g in data['groups']], ['0.4.0', '0.3.0', '0.2.0'])
+        self.assertEqual(data['groups'][1]['size'], 'minor')
+        self.assertEqual(data['note'], fv.BREAKING_NOTE)
+        breaking = GROUPS.replace('- The index sorts by date.', '- BREAKING: the index moved.')
+        self.assertEqual(fv.propose(breaking, fmt('v0.1.0'))['version'], '0.4.0')
+        major = fv.propose(GROUPS, fmt('v0.1.0'), major=True)
+        self.assertEqual([g['version'] for g in major['groups']], ['1.1.0', '1.0.1', '1.0.0'])
+        self.assertEqual((major['bump'], major['groups'][2]['size'], major['note']), ('major', 'major', None))
+        out, _ = fv.to_rc(GROUPS, '1.1.0-rc.1', '2026-12-09', major=True)
+        self.assertIn('## [1.0.0-rc.1] - 2026-12-09\n\n**Installer**.', out)
+        with self.assertRaises(fv.Refused):
+            fv.to_rc(GROUPS, '1.1.0-rc.1', '2026-12-09')
+        self.assertTrue(all(g['version'][0] == '0' for g in fv.propose(text, fmt('v0.1.0'))['groups']))
+
+    def test_a_sub_heading_of_the_category_form_releases_as_before(self):
+        """AC-3, BR-20: a #### under a category of today's form is no problem and releases as before; --groups still
+        refuses that Unreleased, which is in category form."""
+        text = '## [Unreleased]\n\n### Fixed\n\n#### API\n\n- x\n\n## [1.0.0] - 2026-01-01\n\n### Added\n\n- y\n'
+        self.assertEqual(fv.check_text(text), [])
+        out, _ = fv.to_rc(text, '1.0.1-rc.1', '2026-12-09')
+        self.assertIn('## [1.0.1-rc.1] - 2026-12-09\n\n### Fixed\n\n#### API\n\n- x\n', out)
+        self.assertNotEqual(fv.check_text(text, groups=True), [])
+
+    def test_what_the_parse_refuses(self):
+        """AC-3: a mixed form, a group with no size among groups, a #### outside a group, an unknown category, an
+        entry outside a group, a group with no entries, a twice used title, a major group: each named by its line."""
+        cases = {
+            'mixed': (GROUPS.replace('### Installer (minor)', '### Changed'), 19, 'has no size'),
+            'outside': (GROUPS.replace('## [Unreleased]\n', '## [Unreleased]\n\n#### Added\n'), 5, 'outside a group'),
+            'unknown': (GROUPS.replace('#### Fixed', '#### Bugs'), 15, 'not a category of a group'),
+            'loose': (GROUPS.replace('## [Unreleased]\n', '## [Unreleased]\n\n- Loose.\n'), 5, 'entry outside a group'),
+            'empty': (GROUPS.replace('### Installer', '### Docs (patch)\n\n### Installer'), 19, 'no entries'),
+            'twice': (GROUPS.replace('### Installer (minor)', '### Git flow (minor)'), 19, 'already at line 5'),
+            'major': (GROUPS.replace('### Installer (minor)', '### Installer (major)'), 19, 'only with --major'),
+        }  # fmt: skip
+        for name, (text, line, reason) in cases.items():
+            problems = fv.check_text(text)
+            self.assertIn(line - 1, [p[0] for p in problems], name)
+            self.assertIn(reason, ' '.join(p[1] for p in problems), name)
+            for call in (
+                lambda t=text: fv.propose(t, fmt('v0.1.0')),
+                lambda t=text: fv.to_rc(t, '0.3.0-rc.1', '2026-12-09'),
+            ):
+                with self.assertRaises(fv.Refused) as caught:
+                    call()
+                self.assertIn(f'line {line}: ', str(caught.exception), name)
+
+    def test_the_category_form_is_as_before(self):
+        """AC-3, BR-20: a category form has no problem; check --groups names its categories with entries."""
+        self.assertEqual(fv.check_text(CHANGELOG), [])
+        self.assertEqual(fv.check_text(GROUPS, groups=True), [])
+        self.assertEqual(fv.check_text('# C\n\n## [Unreleased]\n\n### Fixed\n\n## [1.0.0] - 2026-01-01\n', True), [])
+        problems = fv.check_text(CHANGELOG, groups=True)
+        self.assertEqual([p[0] + 1 for p in problems], [7, 11])
+        self.assertIn('### Fixed: a category with entries', problems[0][1])
+        loose = fv.check_text('## [Unreleased]\n\n- x\n', groups=True)
+        self.assertEqual(loose, [[2, 'an entry outside a group']])
+        self.assertIn(
+            'renamed in place',
+            fv.to_rc(
+                fv.to_rc(CHANGELOG, '1.3.0-rc.1', '2026-12-05')[0].replace(
+                    '## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- y\n', 1
+                ),
+                '1.3.0-rc.2',
+                '2026-12-06',
+            )[1],
+        )
+
+    def test_an_in_place_rename_of_a_grouped_top(self):
+        """BR-8: a category Unreleased renames the grouped top in place, its title and summary first, and the lower
+        sections' Published-within lines follow the new label."""
+        rc, _ = fv.to_rc(GROUPS, '0.3.0-rc.1', '2026-12-09')
+        fix = rc.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- A fix in qa.\n', 1)
+        text, note = fv.to_rc(fix, '0.3.0-rc.2', '2026-12-11', prefix='vm')
+        self.assertIn('2 "Published within" line(s) now name vm0.3.0-rc.2', note)
+        self.assertEqual(
+            released(text, '0.3.0-rc.2'),
+            '2026-12-11\n\n**Git flow**.\n\n- Product: the git flow numbers groups.\n\n'
+            '### Added\n\n- Groups of versions.\n\n### Fixed\n\n- A fix in qa.\n',
+        )
+        self.assertEqual(text.count('Published within vm0.3.0-rc.2.'), 2)
+        self.assertNotIn('0.3.0-rc.1', text)
+        self.assertIn('## [0.2.1-rc.1]', text)
+
+
+class TestGroupEntry(unittest.TestCase):
+    """entry --group: an entry written into a group of an Unreleased in group form."""
+
+    EMPTY = '# C\n\n## [Unreleased]\n\n## [0.1.0] - 2026-01-10\n\n- First.\n'
+
+    def test_a_group_created_on_top_then_filled(self):
+        """A missing group on top; a summary after the summaries, before the categories; a category in its order."""
+        text, note = fv.add_group_entry(self.EMPTY, 'Git flow', 'patch', 'Fixed a merge.', 'Fixed')
+        self.assertIn('the group Git flow (patch)', note)
+        text, _ = fv.add_group_entry(text, 'Git flow', 'patch', 'Product: the flow.')
+        text, _ = fv.add_group_entry(text, 'Git flow', 'patch', 'A second summary.')
+        text, _ = fv.add_group_entry(text, 'Git flow', 'minor', 'New command.', 'Added')
+        text, _ = fv.add_group_entry(text, 'Git flow', 'patch', 'Another fix.', 'Fixed')
+        text, _ = fv.add_group_entry(text, 'Docs', 'patch', 'A guide.', 'After updating')
+        self.assertEqual(
+            text,
+            '# C\n\n## [Unreleased]\n\n### Docs (patch)\n\n#### After updating\n\n- A guide.\n\n'
+            '### Git flow (minor)\n\n- Product: the flow.\n- A second summary.\n\n#### Added\n\n- New command.\n\n'
+            '#### Fixed\n\n- Fixed a merge.\n- Another fix.\n\n## [0.1.0] - 2026-01-10\n\n- First.\n',
+        )
+        again, note = fv.add_group_entry(text, 'Git flow', 'patch', 'New command.', 'Added')
+        self.assertEqual((again, note[:12]), (text, 'already done'))
+        self.assertEqual(fv.check_text(text, groups=True), [])
+
+    def test_what_entry_group_refuses(self):
+        """A category Unreleased with entries refuses; a missing Unreleased is added; bad input is usage; the
+        category entry refuses a group form."""
+        with self.assertRaises(fv.Refused):
+            fv.add_group_entry(CHANGELOG, 'Git flow', 'minor', 'x')
+        bare, _ = fv.add_group_entry('# C\n\n## [0.1.0] - 2026-01-10\n', 'G', 'minor', 'x')
+        self.assertTrue(bare.startswith('# C\n\n## [Unreleased]\n\n### G (minor)\n\n- x\n\n## [0.1.0]'))
+        heading = '## [Unreleased]\n\n### Added\n'
+        self.assertEqual(fv.add_group_entry(heading, 'G', 'patch', 'x')[0], '## [Unreleased]\n\n### G (patch)\n\n- x\n')
+        for args in (('', 'minor', 'x'), ('G', 'major', 'x'), ('G', 'minor', 'a\nb'), ('G', 'minor', 'x', 'Bugs')):
+            with self.assertRaises(fv.Usage):
+                fv.add_group_entry(GROUPS, *args)
+        with self.assertRaises(fv.Refused):
+            fv.add_entry(GROUPS, 'Product', 'x')
+        self.assertIn('- P.', fv.add_entry(GROUPS, 'Product', 'P.', '0.1.0')[0])
+        crlf, _ = fv.add_group_entry('\ufeff' + GROUPS.replace('\n', '\r\n'), 'Installer', 'minor', 'y', 'Changed')
+        self.assertTrue(crlf.startswith('\ufeff'))
+        self.assertIn('- The installer asks once.\r\n- y\r\n', crlf)
+        self.assertNotIn('\n', crlf.replace('\r\n', ''))
 
 
 class FakeReader:
@@ -691,6 +996,55 @@ class TestCommandLine(unittest.TestCase):
         self.assertEqual(run(*to_rc, self.changelog)[0], 1)
         self.assertEqual(run(*to_rc, '--major', self.changelog)[0], 0)
         self.assertIn('only when the human asked for a major increment explicitly', run('--help')[1])
+
+    def test_groups_on_the_command_line(self):
+        """next lists the groups (text and JSON); to-rc and to-final take --prefix (default v); entry --group; check."""
+        Path(self.changelog).write_text(GROUPS, encoding='utf-8')
+        Path(self.tags).write_text('v0.1.0\n', encoding='utf-8')
+        code, out, _ = run('next', '--tags-file', self.tags, '--changelog', self.changelog)
+        self.assertEqual(code, 0)
+        self.assertIn('candidate v0.3.0-rc.1 (section [0.3.0-rc.1], new cycle)', out)
+        self.assertTrue(out.endswith(
+            'group: 0.3.0 minor Git flow\ngroup: 0.2.1 patch Requests index\ngroup: 0.2.0 minor Installer\n'
+        ))  # fmt: skip
+        data = json.loads(run('next', '--json', '--tags-file', self.tags, '--changelog', self.changelog)[1])
+        self.assertEqual([g['version'] for g in data['groups']], ['0.3.0', '0.2.1', '0.2.0'])
+        self.assertNotIn('group:', run('next', '--tags-file', self.tags, '--changelog', '-', stdin=CHANGELOG)[1])
+        code, rc, err = run('to-rc', '--label', '0.3.0-rc.1', '--date', '2026-12-09', self.changelog)
+        self.assertEqual(code, 0)
+        self.assertIn('Published within v0.3.0-rc.1.', rc)
+        code, _, err = run('to-rc', '--label', '0.2.0-rc.1', '--date', '2026-12-09', self.changelog)
+        self.assertEqual(code, 1)
+        self.assertIn('0.2.0 given, 0.3.0 computed', err)
+        vm = run('to-rc', '--label', '0.3.0-rc.1', '--date', '2026-12-09', '--prefix', 'vm', self.changelog)[1]
+        self.assertIn('Published within vm0.3.0-rc.1.', vm)
+        final = run('to-final', '--version', '0.3.0', '--date', '2026-12-20', '--prefix', 'vm', '-', stdin=vm)[1]
+        self.assertEqual(final.count('Published within vm0.3.0.'), 2)
+        self.assertIn(
+            'Published within v0.3.0.', run('to-final', '--version', '0.3.0', '--date', '2026-12-20', '-', stdin=rc)[1]
+        )
+        code, out, err = run(
+            'entry', '--group', 'Docs', '--size', 'patch', '--category', 'Added', '--text', 'G.', self.changelog
+        )
+        self.assertEqual(code, 0)
+        self.assertIn('## [Unreleased]\n\n### Docs (patch)\n\n#### Added\n\n- G.\n\n### Git flow (minor)', out)
+        self.assertIn('entry added under #### Added of the group Docs (patch)', err)
+        for bad in (
+            ('--group', 'G', '--text', 'x'),
+            ('--group', 'G', '--size', 'minor', '--section', '0.1.0', '--text', 'x'),
+            ('--size', 'minor', '--category', 'Added', '--text', 'x'),
+            ('--text', 'x'),
+        ):
+            self.assertEqual(run('entry', *bad, self.changelog)[0], 2, bad)
+        self.assertEqual(run('entry', '--group', 'G', '--size', 'minor', '--text', 'x', '-', stdin=CHANGELOG)[0], 1)
+        self.assertEqual(run('check', '--groups', self.changelog), (0, f'{self.changelog}: ok\n', ''))
+        code, out, _ = run('check', '--groups', '-', stdin=CHANGELOG)
+        self.assertEqual(code, 1)
+        self.assertEqual(out.splitlines()[0][:5], '-:7: ')
+        self.assertEqual(run('check', '-', stdin=CHANGELOG)[0], 0)
+        code, out, _ = run('check', '-', stdin=GROUPS.replace('#### Fixed', '#### Bugs'))
+        self.assertEqual((code, out[:6]), (1, '-:15: '))
+        self.assertIn('entry --group', run('--help')[1])
 
     def test_the_precondition_of_the_tags_is_in_the_help(self):
         """W-2: only local tags are read; --help tells the caller to fetch them first."""

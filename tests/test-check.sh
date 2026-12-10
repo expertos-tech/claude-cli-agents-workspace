@@ -22,7 +22,10 @@ log their calls (the stubs fail on demand through STUB_* variables):
   failed validations (the product gate, the outside lint, a JSON that does not parse): SKIP proofs, exit 1;
   usage errors (--part with --merge or --validations, a missing --base, both modes, --all, a ref with no merge
   base): exit 2 before anything runs;
-  --list calls proofs.py list alone, takes no other option, and works on this repository.
+  --list calls proofs.py list alone, takes no other option, and works on this repository;
+  the changelogs (AC-10 of changelog-version-groups, the real workspace/scripts/flow-version.py copied): --merge fails
+  naming the file and line of a group without a size, a mixed form or an unknown category; the category form of a
+  fix passes --validations and --merge on a fix branch (fix-qa/<slug>), and fails --merge elsewhere.
 Prints one FAIL line per failed assertion and "ok: <n> tests" at the end.
 
 Exit codes: 0 every test passed; 1 a test failed; 2 usage error.
@@ -64,6 +67,25 @@ tgit() {
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "$T" -c user.name=t -c user.email=t@example.com \
     -c commit.gpgsign=false "$@"
 }
+
+# A changelog with its Unreleased in group form.
+GROUPED='# Changelog
+
+## [Unreleased]
+
+### Git flow (minor)
+
+- Product: the git flow numbers groups.
+
+#### Added
+
+- Groups of versions.
+
+## [0.1.0] - 2026-01-10
+
+### Added
+
+- First.'
 
 # Builds the one throwaway tree: check.sh and its libraries copied, the stubs, the files caw-layers requires, a
 # commit on the branch "base" and one after it that changes docs/a.md (a changed path outside workspace/).
@@ -114,6 +136,11 @@ STUB
   {"type": "command", "command": "python3 -I -B \"$CLAUDE_PROJECT_DIR/workspace/scripts/run-cached.py\" \"$CLAUDE_PROJECT_DIR\" \"$CLAUDE_PROJECT_DIR/tests/caw-session-index.py\"", "timeout": 10}]}]}}
 JSON
   printf '# A\n' >"$T/docs/a.md"
+  # The version engine, real, and both changelogs in group form.
+  cp "$HERE/../workspace/scripts/flow-version.py" "$HERE/../workspace/scripts/git-flow.py" \
+    "$HERE/../workspace/scripts/git-flow.json" "$T/workspace/scripts/"
+  printf '%s\n' "$GROUPED" >"$T/CHANGELOG.md"
+  printf '%s\n' "$GROUPED" >"$T/workspace/CHANGELOG.md"
   tgit init -q
   tgit add -A
   tgit commit -q -m base
@@ -200,6 +227,40 @@ test_merge_calls_the_proof_check_with_the_base() {
   called "proofs check --base base"
   STUB_CHECK_RC=2 run --merge --base base
   status_is 2
+}
+
+# AC-10 of changelog-version-groups: the Unreleased of both changelogs, in group form at a merge into developer.
+test_changelogs_in_groups() {
+  run --merge --base base
+  status_is 0
+  has "PASS changelogs (CHANGELOG.md workspace/CHANGELOG.md: groups)"
+  # A group without a size among groups (a mixed form) and an unknown category.
+  printf '%s\n' "$GROUPED" | sed -e 's/^#### Added$/#### Novelties/' -e 's/^## \[0.1.0\]/### Loose\n\n- x\n\n&/' \
+    >"$T/workspace/CHANGELOG.md"
+  run --merge --base base
+  status_is 1
+  has "workspace/CHANGELOG.md:9: #### Novelties is not a category of a group"
+  has "workspace/CHANGELOG.md:13: ### Loose has no size"
+  has "FAIL changelogs"
+  has "SKIP proofs: the validations above failed"
+  not_called "proofs check"
+  tgit checkout -q -- workspace/CHANGELOG.md
+  # The category form of a fix: --validations and a fix branch pass; --merge into developer fails.
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- A fix.\n\n## [0.1.0] - 2026-01-10\n\n- First.\n' \
+    >"$T/CHANGELOG.md"
+  run --validations --base base
+  status_is 0
+  has "PASS changelogs (CHANGELOG.md workspace/CHANGELOG.md)"
+  run --merge --base base
+  status_is 1
+  has "CHANGELOG.md:5: ### Fixed: a category with entries; the Unreleased is kept in group form"
+  tgit checkout -q -b fix-qa/a-fix
+  run --merge --base base
+  tgit checkout -q -
+  tgit branch -q -D fix-qa/a-fix
+  status_is 0
+  has "PASS changelogs (CHANGELOG.md workspace/CHANGELOG.md)"
+  tgit checkout -q -- CHANGELOG.md
 }
 
 test_unmapped_path_fails_proof_map() {

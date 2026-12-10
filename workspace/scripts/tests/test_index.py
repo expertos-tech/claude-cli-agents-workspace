@@ -199,11 +199,12 @@ class Helpers(unittest.TestCase):
         self.assertTrue(text.endswith('}\n'))
 
     def test_order_group(self):
-        """round, priority, the suggested within them, created, name."""
+        """The one order: round, criticality, priority, never before a request it comes after (required or
+        suggested; a cycle broken by the key order), created, name."""
 
         def req(name, **fields):
             """A bare eligible request."""
-            return {'name': name, 'created': fields.pop('created', '2026-12-01'), **fields}
+            return {'kind': 'request', 'name': name, 'created': fields.pop('created', '2026-12-01'), **fields}
 
         items = [
             req('e', round=2),
@@ -217,7 +218,7 @@ class Helpers(unittest.TestCase):
         loop = [req('x', after=[{'name': 'y'}]), req('y', after=[{'name': 'x', 'order': 'suggested'}])]
         self.assertEqual([i['name'] for i in ix.order_group(loop)], ['x', 'y'])
         required = [req('p', after=[{'name': 'q', 'order': 'required'}]), req('q', created='2026-12-02')]
-        self.assertEqual([i['name'] for i in ix.order_group(required)], ['p', 'q'])
+        self.assertEqual([i['name'] for i in ix.order_group(required)], ['q', 'p'])
 
     def test_clock(self):
         """AIWP_INDEX_NOW replaces the clock; a wrong one is a usage error."""
@@ -454,6 +455,22 @@ class Queries(Base):
         self.assertEqual([x.split()[1] for x in out.splitlines()], ['request:all-1', 'request:prod-1'])
         data = json.loads(self.ok('next', '--json', '--all'))
         self.assertEqual([(g['group'], [i['name'] for i in g['items']]) for g in data][0], ('all', ['all-1']))
+
+    def test_next_one_order(self):
+        """status-panel-next-and-none: next orders by round, then criticality (an inferred one as its level), then
+        priority, never before a request it comes after, then created and name."""
+        out = self.requests(
+            entry('request', 'base-none', 'to-do', ready=True),
+            entry('request', 'dep-high', 'to-do', ready=True, criticality='high',
+                  after=[{'name': 'base-none', 'order': 'suggested'}]),
+            entry('request', 'crit-high', 'to-do', ready=True, criticality='high', priority='low'),
+            entry('request', 'prio-high', 'to-do', ready=True, criticality='low', priority='high'),
+            entry('request', 'inferred-medium', 'to-do', ready=True, criticality='medium', criticalityInferred=True),
+            entry('request', 'r0-low', 'to-do', ready=True, round=0, criticality='low'),
+        )  # fmt: skip
+        names = [line.split()[1] for line in out.splitlines()]
+        self.assertEqual(names, ['request:r0-low', 'request:crit-high', 'request:inferred-medium',
+                                 'request:prio-high', 'request:base-none', 'request:dep-high'])  # fmt: skip
 
     def test_eligible(self):
         """/request refuses a required pending, naming it, and warns of a suggested one out of order (part 2 AC-3)."""
@@ -2219,7 +2236,7 @@ class Status(Base):
 
 - `login-sso running: no open work, branch -`
 - `{BILLING_SYNC_RUNNING}`
-- Request: `/caw-request login-audit`, in a new session
+- Request: `/caw-request invoice-export`, in a new session
 - Plan: `/caw-new-request plan-c` turns it into a request (or the architect)
 """
 
@@ -2334,7 +2351,7 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
             '- login-sso (maintainers/requests/doing/login-sso.md): em doing sem trabalho aberto (índice '
             'desatualizado)',
             '**Próximo a rodar**',
-            '- Request: `/caw-request login-audit`, numa sessão nova',
+            '- Request: `/caw-request invoice-export`, numa sessão nova',
         ):
             self.assertIn(f'\n{line}\n', out)
         doing = self.status('--doing', '--language', 'portuguese')[1]
@@ -2360,7 +2377,7 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
             out.endswith(
                 '\n\n**Próximo a rodar**\n\n- `login-sso em execução: nenhum trabalho aberto, '
                 'branch -`\n- `billing-sync em execução: sessão rq-billing-sync, step2, branch '
-                'feat/billing-sync`\n- Request: `/caw-request login-audit`, numa sessão nova\n- '
+                'feat/billing-sync`\n- Request: `/caw-request invoice-export`, numa sessão nova\n- '
                 'Plano: `/caw-new-request plan-c` o transforma em request (ou o architect)\n'
             )
         )
@@ -2403,7 +2420,7 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
                     self.assertIn(item['name'], expected)
         document = json.loads(self.status('--json')[1])
         self.assertEqual(document['view'], 'status')
-        self.assertEqual(document['run'], '/caw-request login-audit')
+        self.assertEqual(document['run'], '/caw-request invoice-export')
         self.assertEqual(
             [(i['section'], i['group'], i['order'], i['name']) for i in document['items']],
             [('next', '-', 1, 'login-audit'), ('next', 'billing', 1, 'invoice-export'),
@@ -2449,8 +2466,8 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
             )
         works = json.dumps([{'work': 'w1', 'request': 'login-sso', 'clones': [], 'running': False}])
         product = self.status(names=('/request', 'aiwp-cmds.sh status', '/new-request'), works=works)[1]
-        self.assertIn('\n- Request: `/request login-audit`, in a new session\n- Plan: `/new-request plan-c` turns it '
-                      'into a request (or the architect)\n', product)  # fmt: skip
+        self.assertIn('\n- Request: `/request invoice-export`, in a new session\n- Plan: `/new-request plan-c` '
+                      'turns it into a request (or the architect)\n', product)  # fmt: skip
         self.assertIn('\n- w1 (login-sso): session unknown is not running — resume: /request login-sso, in a new '
                       'session; end: bash scripts/aiwp-cmds.sh close w1 --discard\n', product)  # fmt: skip
         self.assertEqual(self.status(names=(), works=works)[1], product)
@@ -2516,6 +2533,9 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
         run('commit', '-q', '-m', 'first')
         first = run('rev-parse', '--short=7', 'HEAD')
         self.assertEqual(self.status()[1].splitlines()[0], f'Index: developer {first} · remote none · {LEGEND}')
+        for language, header in (('portuguese', 'Índice: developer {sha} · remoto nenhum · '),
+                                 ('spanish', 'Índice: developer {sha} · remoto ninguno · ')):  # fmt: skip
+            self.assertTrue(self.status('--language', language)[1].startswith(header.format(sha=first)), language)
         run('update-ref', 'refs/remotes/origin/developer', 'HEAD')
         run('commit', '-q', '--allow-empty', '-m', 'second')
         second = run('rev-parse', '--short=7', 'HEAD')
@@ -3039,8 +3059,9 @@ class Panel(Base):
         self.assertIn('\n**Dead sessions**\n\n- none\n', self.status(works=quiet))
 
     def test_next_to_run(self):
-        """AC-22: the running ones first, the first free request in group order, the plan of the highest criticality
-        (or the architect); none free and no plan: said."""
+        """AC-22, status-panel-next-and-none: the running ones first, the request of index next (a-tools, high,
+        before z-flow, low, though z-flow's subject group comes first), the plan of the highest criticality (or the
+        architect); none free and no plan: said."""
         self.groups()
         self.put(entry('request', 'acme-sso', 'doing', subject='tools'),
                  entry('request', 'a-tools', 'to-do', ready=True, subject='tools', criticality='high'),
@@ -3049,13 +3070,63 @@ class Panel(Base):
                  entry('plan', 'z-plan', 'planning', criticality='high', subject='tools'))  # fmt: skip
         out = self.status(works='[]')
         self.assertTrue(out.endswith('\n**Next to run**\n\n- `acme-sso running: no open work, branch -`\n'
-                                     '- Request: `/request z-flow`, in a new session\n'
+                                     '- Request: `/request a-tools`, in a new session\n'
                                      '- Plan: `/new-request z-plan` turns it into a request (or the '
                                      'architect)\n'))  # fmt: skip
         self.tmp.cleanup()
         self.setUp()
         self.put(entry('request', 'x', 'to-do'))
         self.assertTrue(self.status().endswith('\n- Request: none eligible\n- Plan: none in planning\n'))
+
+    def test_next_to_run_is_the_request_of_index_next(self):
+        """status-panel-next-and-none AC-1: on the same index, Next to run offers the request index next prints, the
+        first of the firsts of every group in the one order, whatever subject group it sits in."""
+        cases = {
+            'criticality across groups': ('b-high', [
+                entry('request', 'a-low', 'to-do', ready=True, subject='flow', focus='alpha', criticality='low'),
+                entry('request', 'b-high', 'to-do', ready=True, subject='tools', focus='beta', criticality='high')]),
+            'round before criticality': ('c-round', [
+                entry('request', 'b-high', 'to-do', ready=True, subject='flow', focus='beta', criticality='high'),
+                entry('request', 'c-round', 'to-do', ready=True, subject='tools', focus='beta', round=0,
+                      criticality='low')]),
+            'criticality before priority': ('q-crit', [
+                entry('request', 'p-prio', 'to-do', ready=True, subject='flow', criticality='low', priority='high'),
+                entry('request', 'q-crit', 'to-do', ready=True, subject='tools', criticality='high',
+                      priority='low')]),
+            'never before what it comes after': ('d-first', [
+                entry('request', 'd-later', 'to-do', ready=True, subject='flow', criticality='high',
+                      after=[{'name': 'd-first', 'order': 'suggested'}]),
+                entry('request', 'd-first', 'to-do', ready=True, subject='tools', criticality='low')]),
+            'one group, as the maintenance': ('m-high', [
+                entry('request', 'm-low', 'to-do', ready=True, criticality='low', created='2026-11-01'),
+                entry('request', 'm-high', 'to-do', ready=True, criticality='high', created='2026-12-01')]),
+        }  # fmt: skip
+        for case, (expected, items) in cases.items():
+            with self.subTest(case):
+                self.tmp.cleanup()
+                self.setUp()
+                self.groups()
+                self.put(*items)
+                printed = [line.split()[1].split(':', 1)[1] for line in self.ok('next').splitlines()
+                           if line.split()[1] != 'none']  # fmt: skip
+                offered = re.search(r'\n- Request: `/request (\S+)`, in a new session\n', self.status(works='[]'))
+                self.assertIsNotNone(offered)
+                self.assertIn(offered.group(1), printed)
+                self.assertEqual(offered.group(1), expected)
+
+    def test_empty_lines_agree_with_their_section(self):
+        """status-panel-next-and-none AC-2: With you and Dead sessions with nothing to list say none in English and
+        the word that agrees with their section in Portuguese and Spanish."""
+        self.put(entry('request', 'ready-one', 'to-do', ready=True))
+        for language, with_you, dead in (
+            ('english', '**With you**\n\n- none\n', '**Dead sessions**\n\n- none\n'),
+            ('portuguese', '**Com você**\n\n- nenhuma decisão\n', '**Sessões mortas**\n\n- nenhuma sessão\n'),
+            ('spanish', '**Contigo**\n\n- ninguna decisión\n', '**Sesiones muertas**\n\n- ninguna sesión\n'),
+        ):  # fmt: skip
+            with self.subTest(language):
+                out = self.status('--language', language, works='[]')
+                self.assertIn(with_you, out)
+                self.assertIn(dead, out)
 
     def test_portuguese_and_spanish_labels(self):
         """AC-24: the titles, the blocks, the running word and the tails in Portuguese (and Spanish); summaries, names
