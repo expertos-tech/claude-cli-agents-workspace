@@ -347,6 +347,10 @@ from `to-do` to `dev` here.
   entries of the layers in the existing group `Maintenance layers (minor)`.
 - `c9076be` merged `origin/developer` a third time (`status-panel-next-and-none`, `changelog-patch-groups`), with no
   conflict; the entries of this request stay in their minor groups, each a change of use (a rule, an output).
+- `7179722` merged `origin/developer` a fourth time (`session-numbering`, `operation-end-fixes`), its conflicts in
+  `.claude/rules/process.md`, `/caw-bugfix`, `/caw-merge` and `/caw-promote` keeping the closing board and the footer
+  it brought over this branch's removals; `/caw-merge`'s mapping of the in-progress line follows the product's move
+  to the closing board.
 
 Decisions taken while running: from the owner's message after step3's first run, the new rules of the test levels
 held for what was left (level 2 once per area at the end of the stage, 15 minutes at most); the one result that broke
