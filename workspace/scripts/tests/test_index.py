@@ -199,11 +199,12 @@ class Helpers(unittest.TestCase):
         self.assertTrue(text.endswith('}\n'))
 
     def test_order_group(self):
-        """round, priority, the suggested within them, created, name."""
+        """The one order: round, criticality, priority, never before a request it comes after (required or
+        suggested; a cycle broken by the key order), created, name."""
 
         def req(name, **fields):
             """A bare eligible request."""
-            return {'name': name, 'created': fields.pop('created', '2026-12-01'), **fields}
+            return {'kind': 'request', 'name': name, 'created': fields.pop('created', '2026-12-01'), **fields}
 
         items = [
             req('e', round=2),
@@ -217,7 +218,7 @@ class Helpers(unittest.TestCase):
         loop = [req('x', after=[{'name': 'y'}]), req('y', after=[{'name': 'x', 'order': 'suggested'}])]
         self.assertEqual([i['name'] for i in ix.order_group(loop)], ['x', 'y'])
         required = [req('p', after=[{'name': 'q', 'order': 'required'}]), req('q', created='2026-12-02')]
-        self.assertEqual([i['name'] for i in ix.order_group(required)], ['p', 'q'])
+        self.assertEqual([i['name'] for i in ix.order_group(required)], ['q', 'p'])
 
     def test_clock(self):
         """AIWP_INDEX_NOW replaces the clock; a wrong one is a usage error."""
