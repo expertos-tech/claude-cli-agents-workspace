@@ -329,9 +329,10 @@ origin/developer --i18n-pending`, `bash tests/test-caw-work.sh`, `python3 tests/
   feat(tests): the maintenance's index status names its close command and the sessions of its works; `6401e51`
   docs(requests): the six subject groups and the classification of the active items; `76054b0` fix(scripts): index
   find matches the subject too; `eabc093` docs(requests): the fifth group is Projects; `a77062e` style(scripts): the
-  format ruff asks; `7193150`, `7deca8b` merges of `origin/developer` (the requests index kept from developer, the
+  format ruff asks; `7193150`, `7deca8b`, `6a8124c` merges of `origin/developer` (the requests index kept from developer, the
   classification replayed through `index.py set`, `dedupe-rule-sentences` and `maintainer-layer-conflicts`
-  classified too; the help of `aiwp-cmds.sh`, `usage.md` and the scripts README keep both sides); `bc754db` the
+  classified too; the help of `aiwp-cmds.sh`, `usage.md` and the scripts README keep both sides; `session-rename.py`, its tests and
+  `tests/caw-session-name.py` keep the `works` command and the `plan-` and `new-rq-` names of `session-names-plans`); `bc754db` the
   changelogs.
 - Decisions taken while running: BR-18, the session of an open work comes from the session-name store, which already
   records the request of each `/request` session, and its running state from Claude Code's running sessions, through
