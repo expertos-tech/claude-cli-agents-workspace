@@ -37,12 +37,14 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## Ignore from the product skill
 
-- A bare name unknown to the index refused at once: here the lookup goes on in `maintainers/requests/`, `doing/`,
-  `.work/requests/` and `.work/notes/` ("CAW rules").
+- A bare name unknown to the index refused at once: here the lookup goes on in `.work/requests/` and `.work/notes/`
+  ("CAW rules").
 - `custom/` and its commit and push; the move to `doing` after the clones open, and the commit of a request written by
-  hand by `open` (here `start` moves a request already on `origin/developer` before the clone opens, "CAW rules").
+  hand by `open` (here `start` moves a request already on `origin/developer` before the clone opens, Mapping).
 - The step records and the drop's reason and substitute committed in `custom/` of the root checkout: here in a work
-  clone ("CAW rules").
+  clone (Mapping, "CAW rules").
+- Step 8, `.work/request.md` copied to `custom/requests/to-do/` and recorded when a wave stops: here a stage that stops
+  writes where it stopped as `.claude/rules/process.md` step 4 says ("CAW rules").
 - "A request in progress": the `stale:` line read from the body of the start commit in `custom/`, `projects/<repo>`,
   `guard-bash` asking, and the line `Discarded on <yyyy-mm-dd>: started over.` (here the `## Stopped` section lives on
   the work branch, which a start over deletes): "CAW rules".
@@ -55,7 +57,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |
 | `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
-| `open ... --request <name>`, `--resume` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, then `bash tests/caw-work.sh open <type>/<slug> --request <name>` (`--resume` the same) |
+| `open ... --request <name>` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, at the root, then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch holds the move |
+| `open ... --request <name> --resume` | `bash tests/caw-work.sh open <branch> --request <name> --resume`, with no `start` (the request is in `doing`; "A request in progress") |
 | `bash scripts/aiwp-cmds.sh status`: `request=`, `uncommitted=`, `not-pushed=`, `stale:`; `[aiwp-cmds.sh status]` | `bash tests/caw-work.sh status`: the same lines; `[caw-work.sh status]` |
 | `bash scripts/aiwp-cmds.sh close <work> --discard [--start-over]` | `bash tests/caw-work.sh close <work> --discard [--start-over]` |
 | `bash scripts/aiwp-cmds.sh merged` | `bash tests/caw-work.sh merged`, run by `/caw-merge` |
@@ -66,6 +69,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | the hook `scripts/session-title.py` | the root's hook `tests/caw-session-name.py hook` (the product's naming with this repository's profile: `caw-NN`, `rq-<words>` on `/caw-request`) |
 | `python3 -I -B scripts/session-rename.py done\|text ...` | `python3 -I -B tests/caw-session-name.py done\|text ...`, from the root |
 | the closing board of "The session name" | the closing board of `.claude/rules/process.md` step 6 |
+| `rules/agents/<profile>.md` (the developer, the `qa`, the `architect`) | `.claude/agents/<profile>.md`, the layer over it |
 | `rules/models.md`, `rules/git.md`, `rules/index.md` | `.claude/rules/models.md`, `.claude/rules/git.md`, `.claude/rules/process.md` step 4, `workspace/rules/index.md` |
 
 ## CAW rules
@@ -102,35 +106,23 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
-- Prove each stage in the stage (`.claude/rules/process.md` step 4): the tests of its difference, and the proofs its
-  request names for it, which are those of the areas it changes (`bash tests/check.sh --list`; an area it changes and
-  the request does not name: its proofs too). Run each from the root through the execution record,
-  `bash tests/caw-work.sh run <work> --level <n> -- <proof>` (the levels of `.claude/rules/process.md` step 5),
-  which keeps the command, its level, the commit and the result; and no other
-  suite: never `tests/check.sh`, `/caw-check` or a suite of an area the stage did not change. `/caw-test-install` is
-  the proof of the installer, a hook and `setup-claude.sh`. A stage does not close with a proof of an area it changed
-  failing or missing; a proof run before a later commit of the same area runs again.
-- A request of `maintainers/requests/` runs only once it is on `origin/developer`, taken there by `/caw-merge` from
-  the clone that wrote it (`/caw-new-request`); `start` refuses it before. Not there yet: say so, with
-  `➜ Next: /caw-merge` from that clone, and start nothing.
-- A request in `to-do` that opens a clone moves to `doing` before the clone opens, once: first
-  `bash tests/caw-work.sh start <name> --branch <type>/<slug>` at the root (it checks `index eligible` again and moves
-  the file and its index entry in one transition commit pushed to `developer`, only within its checks;
-  `.claude/rules/git.md` "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>`, so the branch
-  holds the move. `start` refused: report its reasons and stop; never move the file, edit an `index.json`, commit at
-  the root or push by hand. A request of `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or a
-  request typed in the conversation: no `start`, no `--request`. A question or read-only work moves nothing.
-- Then it moves only as the product's step 8 says, through the index: to `dev` by `/caw-merge`, with its Execution
-  block; to `qa` and `main` in the version commit of `/caw-promote qa` and `/caw-promote main`; back to `to-do` by
-  `bash tests/caw-work.sh close <work> --discard` (the put-back commit). A stage that stops writes its `## Stopped`
-  section in the clone, in the request's file (its path: `index show`), committed there; it stays in `doing`.
-- The steps of the index (the product's step 5): recorded in the clone's index
-  (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index set <name> --step <id> status=doing`, then
-  `status=done`, `effort=<level>`), committed in the clone with the stage's work.
+- Prove each stage as `.claude/rules/process.md` step 4 says, each proof from the root through
+  `bash tests/caw-work.sh run <work> --level <n> -- <proof>`; also the proofs of an area the stage changes that its
+  request does not name, and again a proof run before a later commit of the same area. Never `tests/check.sh` or
+  `/caw-check`, but a proof of `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
+  `bash tests/check.sh --list`), run as that area's proof.
+- A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `start` refuses it): say so, with
+  `➜ Next: /caw-merge` from the clone that wrote it, and start nothing.
+- `start` refused: report its reasons and stop; never move the file, edit an `index.json`, commit at the root or push
+  by hand. A request of `.work/requests/`, `.work/notes/`, `.work/request.md`, a path elsewhere or one typed in the
+  conversation: no `start`, no `--request`.
+- A stage that stops: a request of the index writes its `## Stopped` section in the clone, in the request's file (its
+  path: `index show`), committed there, and stays in `doing`; any other, into `.work/request.md`
+  (`.claude/rules/process.md` step 4).
 - `--drop <name> [reason] [--by <name>]` (the product's "Drop"): at the root, alone,
-  `bash tests/caw-work.sh drop <name>`, the transition commit of the move alone, pushed to `developer` within its
-  checks; refused: show its reasons, never work around them. A reason or a substitute given: then a clone opened
-  after the drop, `bash tests/caw-work.sh open docs/drop-<name>`, where
+  `bash tests/caw-work.sh drop <name>`, the transition commit of the move alone (`.claude/rules/git.md` "Remote");
+  refused: show its reasons, never work around them. A reason or a substitute given: then a clone opened after the
+  drop, `bash tests/caw-work.sh open docs/drop-<name>`, where
   `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index set <name> reason=<text> by=<substitute>`
   records them (a `by=` also moves the references to the substitute), committed by path
   (`maintainers/archive/index.json`, and `maintainers/requests/index.json` when references moved) in a
@@ -142,9 +134,7 @@ The flow probe, temporary, for every operation of its table this skill performs 
   that path only) write its business rules and acceptance criteria there; show them, then open the clone without
   `--request` and go on: they reach the closing board, and `/caw-merge` writes the request from that file into
   `maintainers/requests/to-do/`, recorded in the index, and moves it to `dev`.
-- Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
-  `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
-  stage's effort, and each gets the brief of `.claude/rules/models.md`. The rounds of the circuit breaker
+- Profiles: this session is the developer (`.claude/agents/developer.md`). The rounds of the circuit breaker
   (`workspace/rules/models.md` "Circuit breaker") are counted by the execution record: each run of a failing test
   through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, the record counting them per failure
   (`run-record.py footer --json`, its `attempts`).

@@ -21,7 +21,7 @@ command counts. "refuses" (only with "accepts": "prefix") lists the options that
 --from): a recorded command with one of them among its more words is no run of the proof, nor with <option>=<value>,
 nor with a shorter form of a long option (--onl), which argparse would take for it. A command is written as a stage
 runs it through the execution record, bash tests/caw-work.sh run <work> -- <command>, so only in forms run's list
-accepts (python3 <file>, with no option before the file).
+accepts (python3 <file>, with only -I or -B before the file).
 
 list [--json]
         Prints each area: one paragraph of what it proves and when, its paths and its proofs; then the paths with no
@@ -72,6 +72,7 @@ Examples: python3 -I -B tests/proofs.py list
 
 import argparse
 import functools
+import importlib.util
 import json
 import os
 import re
@@ -87,11 +88,12 @@ EXIT_OK, EXIT_FAILED, EXIT_USAGE = 0, 1, 2
 NO_PROOF = 'no-proof'
 UNMAPPED = 'unmapped'
 WIDTH = 116
-# The execution record (workspace/scripts/run-record.py --help): the identity in the clone, the record at the main root.
-IDENTITY_FILE = '.work-branch-hash'
+# The execution record (workspace/scripts/run-record.py --help): the identity in the clone, the record at the main root;
+# its files, its identity and its reading are the product's, loaded from this tree (load_module).
 RECORDER = os.path.join('workspace', 'scripts', 'run-record.py')
-RECORD_FILE = 'request-steps.json'
-ID_RE = re.compile(r'^[0-9a-f]{6,64}$')
+# The main root of a work clone: the one rule of the maintenance (tests/lib/caw_common.py).
+COMMON = os.path.join('tests', 'lib', 'caw_common.py')
+_MODULES = {}
 # The fields of a step's state, each with the type it has when git could tell it (run-record.py: None when not).
 KNOWN_STATE = (('commit', str), ('dirty', bool), ('end_commit', str), ('end_dirty', bool))
 # The depth of proof checks a proof runs under: a check inside a proof inside a proof is refused.
@@ -109,6 +111,21 @@ class Refused(Exception):
 
 class Failed(Exception):
     """The map cannot be read or has another shape, or git cannot list the files: exit 1."""
+
+
+def load_module(name, rel):
+    """Loads a Python file of this tree (<rel>, relative to its root) as a module, once per process."""
+    if name not in _MODULES:
+        spec = importlib.util.spec_from_file_location(name, os.path.join(ROOT, rel))
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        _MODULES[name] = module
+    return _MODULES[name]
+
+
+def recorder():
+    """The product's execution record, workspace/scripts/run-record.py of this tree."""
+    return load_module('caw_run_record', RECORDER)
 
 
 class Parser(argparse.ArgumentParser):
@@ -398,46 +415,35 @@ class Ancestry:
 
 
 def find_main_root(root):
-    """The main root of a work clone <main root>/.work/clones/<work>/<repo>, or None when root is no such clone."""
-    real = os.path.realpath(root)
-    clones = os.path.dirname(os.path.dirname(real))
-    work = os.path.dirname(clones)
-    if os.path.basename(clones) == 'clones' and os.path.basename(work) == '.work':
-        return os.path.dirname(work)
-    return None
+    """The main root of a work clone <main root>/.work/clones/<work>/claude-cli-agents-workspace (the shape
+    tests/caw-work.sh open makes, tests/lib/caw_common.py), or None when root is no such clone."""
+    return load_module('caw_common', COMMON).main_root_of_clone(os.path.realpath(root))
 
 
 def read_identity(root):
-    """The id of the work branch of root (line 1 of its identity file), or None when it has none; Failed when the
-    file is not an identity."""
-    path = os.path.join(root, IDENTITY_FILE)
+    """The identity of the work branch of root (run-record.py read_identity: {"id", ...}), or None when it has none;
+    Failed when the file cannot be read or is not an identity."""
+    record = recorder()
     try:
-        with open(path, encoding='utf-8') as handle:
-            first = handle.readline().strip()
-    except FileNotFoundError:
-        return None
-    except (OSError, UnicodeDecodeError) as error:
-        raise Failed(f'cannot read {path}: {error}') from None
-    if not ID_RE.match(first):
-        raise Failed(f'{path}: line 1 is no id')
-    return first
+        return record.read_identity(root)
+    except record.Failed as error:
+        raise Failed(str(error)) from None
+
+
+def record_path(main_root, ident):
+    """The record of an identity at the main root (run-record.py logs_dir and RECORD_FILE)."""
+    record = recorder()
+    return os.path.join(record.logs_dir(main_root, ident), record.RECORD_FILE)
 
 
 def read_steps(main_root, ident):
-    """The steps of the record of an identity at the main root ([] when there is none yet); Failed when the record
-    cannot be read or has no list of steps."""
-    path = os.path.join(main_root, '.work', 'logs', ident, RECORD_FILE)
+    """The steps of the record of an identity at the main root ([] when there is none yet; run-record.py
+    load_record); Failed when the record cannot be read or is not a record."""
+    record = recorder()
     try:
-        with open(path, encoding='utf-8') as handle:
-            data = json.load(handle)
-    except FileNotFoundError:
-        return []
-    except (OSError, ValueError) as error:
-        raise Failed(f'cannot read {path}: {error}') from None
-    steps = data.get('steps') if isinstance(data, dict) else None
-    if not isinstance(steps, list):
-        raise Failed(f'{path}: not a record (no list of steps)')
-    return [s for s in steps if isinstance(s, dict)]
+        return record.load_record(record_path(main_root, ident), ident)['steps']
+    except record.Failed as error:
+        raise Failed(str(error)) from None
 
 
 def runs_of(steps, proof):
@@ -609,10 +615,10 @@ def plan_proofs(root, data, args, main_root):
     if main_root:
         ident = read_identity(root)
         if ident is None:
-            where = f'no record yet ({IDENTITY_FILE} missing): every proof due runs, recorded'
+            where = f'no record yet ({recorder().IDENTITY_FILE} missing): every proof due runs, recorded'
         else:
             steps = read_steps(main_root, ident)
-            where = f'record: {os.path.join(main_root, ".work", "logs", ident, RECORD_FILE)} ({len(steps)} step(s))'
+            where = f'record: {record_path(main_root, ident)} ({len(steps)} step(s))'
     say(f'proofs: {where}')
     commits = branch_commits(root, since)
     ancestor = Ancestry(root)

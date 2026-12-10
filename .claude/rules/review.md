@@ -43,12 +43,12 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash tests/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
 | `rules/security.md` "Hard rules", `rules/models.md` | `.claude/rules/security.md` (the product's list with this repository's rows), `.claude/rules/models.md` |
 | a protection (a hook, a gate, a permission) | a hook, a deny rule, the gate, a file mode |
+| the warnings board of the merge (`/merge`) | the warnings board of `/caw-merge`, `/caw-promote qa`, `/caw-bugfix` and `/caw-promote main` |
 | a warning the human answers `request` in the warnings board of `/merge` | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `index add request <kebab-title> ready=true`, adjustment size, source: the review |
 
 ## CAW rules
 
 - The brief never gives the reviewer your conclusion.
-- Into `developer`: what is already on `developer` was reviewed by the merge that brought it; never again.
 - A review the owner asks for runs with the effort the owner gives.
 - The brief also gives the changelog sections of the range: the root `CHANGELOG.md`, and `workspace/CHANGELOG.md` for
   a product change.
@@ -64,6 +64,3 @@ The sections below win where they differ; its `paths:` do not limit it here.
   `medium`, after the publication, on the range from the previous `origin/qa` to the candidate, its brief the requests
   the version commit moved to `qa` and the recorded pass of the validations of the plan. A BLOCKER goes to
   `/caw-bugfix qa` from that candidate.
-- The warnings: at a merge into `developer`, at `/caw-promote qa`, at `/caw-bugfix` and at `/caw-promote main`, the warnings board of `workspace/rules/git.md` "Waves"
-  lists each one once, with its case, and the merge goes on only after the owner decided every one: fix, a `ready`
-  request, or accept.

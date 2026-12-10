@@ -59,6 +59,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `rules/request-writing.md` | its procedure, plus `.claude/rules/process.md` steps 2 and 3 |
 | `/request <file>`, `/request` | `/caw-request <name>`, `/caw-request` |
 | a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
+| `git -C <clone> add -A -- <those paths>`, then `git -C <clone> commit -F <message file> -- <those paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -A -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out (`maintainers/requests/`, `maintainers/plans/`), scope `plans` for a plan alone; the hooks push after the company-terms scan |
+| the line `➜ Next: /merge, then /request <name>` | `➜ Next: /caw-merge from the clone; then /caw-request <name>`; a plan alone, `➜ Next: /caw-merge from the clone` |
 | `/merge` | `/caw-merge` |
 | `python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind new-rq <kebab-name>`, from the root: the request's name, in the one store of the main root |
 | the user | the owner |
@@ -75,8 +77,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `bash tests/caw-work.sh index show plan:<name>`) or a plan with the owner's answers exists for the subject, else
   `plan`. Empty: ask for the ideas in one line and stop. Never implement here.
 - Read what the ideas touch in `workspace/`, and ask the index for the plans and requests of the subject
-  (`bash tests/caw-work.sh index find <words>`, then `index show <name>` and only the file it gives), never listing a
-  folder of `maintainers/`; never duplicate a plan that exists: extend it.
+  (`bash tests/caw-work.sh index find <words>`, then `index show <name>` and only the file it gives); never duplicate
+  a plan that exists: extend it.
 - Never written at the root (`.claude/rules/git.md` "Remote"). Before the first write, the clone: from a draft plan of
   `/caw-draft-prompt` not yet on `origin/developer`, the draft's clone and branch (its path in `.work/clones/`, or the
   clone this conversation opened), so the draft needs no merge first; else a new one,
@@ -85,38 +87,15 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - **Plan** (`maintainers/plans/planning/<kebab-name>.md`): the problem, the options with trade-offs, the
   recommendation, the design, and numbered decisions (D-1, D-2...), with no status line; recorded with
   `index add plan <name> summary=<one line> keywords=<JSON list> criticality=<level> priority=<level>`.
-- **A draft plan given** (`process.md` steps 2 and 3): its final guidance holds (the product's "Flow" step 1: evaluate,
-  research with generic terms, improvements `I-n` accepted one by one). The open points become the plan's decisions:
-  the blocking ones asked with the improvements, in one message; the rest assumed, which the owner can overturn.
-  Then write into the plan, below its sections and in its language, the problem, the options with trade-offs, the
-  recommendation, the design with the accepted improvements, and the decisions with the owner's answers; then the
-  request, whose delivery moves the plan to `promoted`, naming it
-  (`index move plan:<name> promoted --request <name>`). With `plan`, only the plan is written, and it stays in `planning` until a request is written from it.
-- **Request** (`maintainers/requests/to-do/<kebab-name>.md`): the headings of `workspace/templates/request.md`, with
-  no `**State:**` line; its fields only in the index (the product's step 2: `index add request <name> ...`, `ready`
-  false for an idea with decisions open, its `round`, `after` and `notWith`, `plan`, the `steps` with the effort of
-  each by `.claude/rules/models.md`). Name the plan it builds in the text too. `index check` passes before the
-  summary, and so does `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root
-  maintainers --no-focus <name>` (exit 0); a later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
-- The proofs of each stage (`.claude/rules/process.md` step 4): read the areas with `bash tests/check.sh --list` and
-  write into each step, in its why or a line below its heading, the proofs of every area it changes, by their
-  commands as the listing prints them (for example the git flow: the flow rehearsal, the unit tests of the flow guard
-  and `bash tests/test-caw-guard.sh`, `.claude/rules/git.md` "Proofs"). A stage that changes only paths with no proof
-  (rules, skills, agents, documents, records) names none. Never a suite of an area the stage does not change, and
-  never `/caw-merge`, `/caw-promote` or `/caw-bugfix` as a proof.
-- Commit each save, every later change too, by path in the clone: the files of the save (the request and
-  `maintainers/requests/index.json`; the plan, both paths of its move to `promoted/` when it moved, and
-  `maintainers/plans/index.json` when they changed), a `docs(requests): ...` message, or `docs(plans): ...` for a plan
-  alone (`.claude/rules/git.md`), in the clone's `tmp/caw-commit-msg.txt`, then
-  `bash tests/caw-work.sh run <work> -- git add -- <paths>` and
-  `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out. The
-  clone's hooks push the branch after the company-terms scan; a refused push is reported, never worked around. No
-  suite here: a plan or a request is proven by the validations of `/caw-merge`.
-- Public text: no company names, no personal paths (`.claude/rules/security.md`). A request is saved in English, a
-  plan in the owner's language (`CLAUDE.md` "Language"), its `summary` and `keywords` too. On screen, in the owner's
-  language: a request by the summary of the product's "Delivery"; a plan by its title, file and language, the
-  recommendation in a line and every decision still open, never the whole plan unless the owner asks. The files by
-  their path in the clone.
-- A request runs only once it is on `origin/developer` (`bash tests/caw-work.sh start` refuses it before), so the
-  summary ends with `➜ Next: /caw-merge from the clone; then /caw-request <name>`, in place of the product's run
-  line; a plan alone, with `➜ Next: /caw-merge from the clone`.
+- **A draft plan given**: as `.claude/rules/process.md` step 3, last bullet; what it writes into the plan goes below
+  its sections, in its language. With `plan`, only the plan is written, and it stays in `planning` until a request is
+  written from it.
+- **Request**: its text names the plan it builds too, and the `steps` of its entry take the effort of each by
+  `.claude/rules/models.md`. Besides `index check`, `bash tests/caw-work.sh run <work> -- python3
+  workspace/scripts/request-format.py --root maintainers --no-focus <name>` passes (exit 0) before the summary; a
+  later change to a request written before the index converts it the same way (`/caw-request` "CAW rules").
+- The tests each step names (the product's step 3) are the proofs of the areas it changes, by their commands as
+  `bash tests/check.sh --list` prints them (for example the git flow's, `.claude/rules/git.md` "Proofs"). A stage that
+  changes only paths with no proof (rules, skills, agents, documents, records) names none.
+- On screen, a plan by its title, file and language, the recommendation in a line and every decision still open,
+  never the whole plan unless the owner asks; the files by their path in the clone.

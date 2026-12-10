@@ -29,6 +29,5 @@ Read that file in full and follow it as the procedure, with the sections below o
 
 ## CAW rules
 
-- The developer pushes nothing by hand: a clone's hooks push its branch, and `developer` moves only by `/caw-merge`.
 - The architect writes a design as a plan of `maintainers/plans/` (`.claude/rules/process.md` step 2) when the owner
   wants it kept.

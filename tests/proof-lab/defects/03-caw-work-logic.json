@@ -2,12 +2,14 @@
   "id": "03-caw-work-logic",
   "class": "logic",
   "file": "tests/caw-work.sh",
-  "description": "open stops refusing a branch whose slug is a permanent branch (feat/main, fix/developer)",
+  "description": "open stops asking the product's flow whether the branch may be created (feat/main, fix/developer pass)",
   "expect": "tests/test-caw-work.sh, the scenario test_open_refuses_bad_names",
   "edits": [
     {
-      "find": ["  ! is_permanent \"$slug\" || die 2 \"refused: $branch would read as the base $slug\"", ""],
-      "replace": ""
+      "find": [
+        "  why=\"$(flow check-create --by open \"$branch\" 2>&1 >/dev/null)\" || die 2 \"refused: ${why#refused: }\""
+      ],
+      "replace": "  why=\"\""
     }
   ]
 }

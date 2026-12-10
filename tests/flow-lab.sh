@@ -73,10 +73,12 @@ Commands:
                       marked), the same publication again (the same commit and tags); refusal: the same publication
                       again (the order spent). Each publication pushes one tag per series, on its newest version.
           second      a second change, two new groups; the second candidate (v0.3.0-rc.1, vm0.3.0-rc.1: 0.2.2 and
-                      0.3.0 numbered above the cycle in qa, whose sections stay); refusal: a company term in what
-                      leaves; the publication; then a fix of qa in that cycle (### Fixed, the category form): it
-                      joins the top candidate as its next rc (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place, the
-                      "Published within" lines of the cycle naming it), published, its way down.
+                      0.3.0 numbered above the cycle in qa, whose sections stay); a company term in what
+                      leaves: a warning (its place, never the term, and the route to keep it), nothing moved; the
+                      publication with --accept-terms (the owner keeps the term: recorded next to the terms list,
+                      said as kept, the term never printed); then a fix of qa in that cycle (### Fixed, the category
+                      form): it joins the top candidate as its next rc (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place,
+                      the "Published within" lines of the cycle naming it), published, its way down.
           production  later work on developer with no changelog entry; refusal: promote qa with nothing to release;
                       a later group of the maintenance on developer; refusal: promote main while its clone is open;
                       promote main (v0.3.0, vm0.3.0, workspace/VERSION; every candidate section of the cycle final,
@@ -141,7 +143,6 @@ die() {
 }
 
 STEPS=(candidate second production fix-qa fix-main)
-WORK_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
 POINT_RE='^[a-z0-9][a-z0-9-]{0,62}$'
 CLONE=claude-cli-agents-workspace
 LAB_BRANCH=feat/lab-change
@@ -149,15 +150,12 @@ TERM_WORD="flowlab""corp"
 
 # The tree of the branch under change: the repository this script is in.
 SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
-# The main root: the root whose .work/clones/<work>/ holds SELF, else SELF itself.
-MAIN="$SELF"
+# The main root: the root whose .work/clones/<work>/ holds SELF as a work clone (the one rule of
+# tests/lib/caw_common.py: the shape tests/caw-work.sh open makes), else SELF itself.
+MAIN="$(python3 -I -B "$SELF/tests/lib/caw_common.py" main-root "$SELF")" ||
+  die 1 "the main root cannot be told (tests/lib/caw_common.py, above)"
 OWN_WORK=""
-self_work="$(dirname "$SELF")"
-if [ "$(basename "$(dirname "$self_work")")" = clones ] && [ "$(basename "$(dirname "$(dirname "$self_work")")")" = .work ]; then
-  MAIN="$(dirname "$(dirname "$(dirname "$self_work")")")"
-  OWN_WORK="$(basename "$self_work")"
-fi
-unset self_work
+[ "$MAIN" = "$SELF" ] || OWN_WORK="$(basename "$(dirname "$SELF")")"
 
 # The git facades of a session leave PATH: the lab puts its own root's facade first where the session would have it.
 kept=""
@@ -206,7 +204,8 @@ lab_env() {
 # Validates <work> and sets LAB, LR, RM.
 resolve() {
   local work="$1"
-  [[ "$work" =~ $WORK_RE ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
+  # The product's work-name pattern (workspace/scripts/guard-bash.py WORK_NAME, through tests/lib/caw_common.py).
+  python3 -I -B "$SELF/tests/lib/caw_common.py" work-name "$work" || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $work"
   if [ -n "$OWN_WORK" ] && [ "$work" != "$OWN_WORK" ]; then
     die 2 "this clone is of the work $OWN_WORK: its lab is bash tests/flow-lab.sh <command> $OWN_WORK"
   fi
@@ -243,10 +242,19 @@ sg() {
   log "\$ $LASTCMD  [exit $RC]" "$OUT"
 }
 
-# The owner's order, as tests/caw-order.py records it: <kind> <target>.
+# The owner's order of the session flow-lab: <kind> <target>, recorded by the lab root's own UserPromptSubmit hook
+# (tests/caw-order.py, through the product's session-title.py: under a lock, never through a link) from the prompt
+# /caw-<kind> <target>, as the owner's typing would; a record that did not grow fails.
 write_order() {
-  mkdir -p "$LR/.history/merge-orders/$1"
-  printf 'order\t%s\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$2" >>"$LR/.history/merge-orders/$1/flow-lab"
+  local file before after
+  file="$(python3 -I -B "$LR/tests/lib/caw_common.py" merge-orders "$LR")/$1/flow-lab"
+  before="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
+  LASTCMD="tests/caw-order.py < /caw-$1 $2"
+  OUT="$(printf '{"session_id": "flow-lab", "hook_event_name": "UserPromptSubmit", "prompt": "/caw-%s %s"}' "$1" "$2" |
+    (cd "$LR" && python3 -I -B "$LR/tests/caw-order.py") 2>&1)"
+  RC=$?
+  after="$({ wc -l <"$file"; } 2>/dev/null || echo 0)"
+  [ "$RC" -eq 0 ] && [ "$after" -gt "$before" ] || fail "the order /caw-$1 $2 was not recorded in ${file#"$LAB"/}"
 }
 
 remote_sha() { git -C "$RM" rev-parse -q --verify "$1^{commit}" 2>/dev/null || echo none; }
@@ -822,12 +830,16 @@ publication_refusals() { # target kind-of-order
   fi
 }
 # The publication, checked: both tags annotated on the commit, the branches moved.
-publish_promotion() { # target branches...
-  local target="$1" sha tag t b
+publish_promotion() { # target branches... [--accept-terms]
+  local target="$1" sha tag t b keep=()
   shift
+  if [ "${!#}" = --accept-terms ]; then
+    keep=(--accept-terms)
+    set -- "${@:1:$#-1}"
+  fi
   sha="$(git -C "$PC" rev-parse HEAD)"
   tag="$(git -C "$PC" config --get caw.tag)"
-  cw promote "$target" "$PW" "$sha"
+  cw promote "$target" "$PW" "$sha" ${keep[@]+"${keep[@]}"}
   rc_is 0 "promote $target publishes"
   PUBLISHED="${PUBLISHED:+$PUBLISHED, }$tag"
   has "promotion done: $tag at"
@@ -1093,23 +1105,31 @@ step_second() {
     "Published within v0.2.1-rc.1."
   in_section "CHANGELOG.md records the second product candidate in its newest section" "$PC/CHANGELOG.md" 0.3.0-rc.1 \
     "- Product v0.3.0-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
+  # A term kept by an earlier run of this step is the owner's answer of that run, not of this one.
+  rm -f "$LAB/terms.txt.accepted"
   printf '%s\n' "$TERM_WORD" >"$term"
   version_commit "$PC"
   write_order promote qa
   prove
   sha="$(remote_sha developer)"
   cw promote qa "$PW" "$(git -C "$PC" rev-parse HEAD)"
-  rc_not 0 "a company term in what leaves stops the publication"
-  has "company term"
+  rc_is 1 "a company term in what leaves: a warning, nothing moved"
+  has "WARNING: company term at $(git -C "$PC" rev-parse --short=12 HEAD):flow-lab-term.txt:1 — "
+  has "keep it: bash tests/caw-work.sh promote qa $PW $(git -C "$PC" rev-parse HEAD) --accept-terms"
+  has "waiting for the owner (a warning, not an error)"
+  hasnt "$TERM_WORD"
+  hasnt "push $PW --accept-terms"
   eq "a term: developer unchanged" "$sha" "$(remote_sha developer)"
   eq "a term: no tag" none "$(remote_sha refs/tags/vm0.3.0-rc.1)"
-  sg "$PC" reset -q --soft HEAD~1
-  sg "$PC" rm -q --cached flow-lab-term.txt
-  rm -f "$term"
-  version_commit "$PC"
-  prove
   cmd_mark second-publish
-  publish_promotion qa developer qa
+  # The owner keeps it: the same command with --accept-terms (the settings ask the owner first).
+  rm -f "$LAB/terms.txt.accepted"
+  publish_promotion qa developer qa --accept-terms
+  has "company term at $(git -C "$PC" rev-parse --short=12 HEAD):flow-lab-term.txt:1: kept by the owner (--accept-terms)"
+  has "accepted by the owner: 1 company term(s)"
+  hasnt "$TERM_WORD"
+  grep -qxF "$TERM_WORD" "$LAB/terms.txt.accepted"
+  check "the kept term is recorded next to the terms list" $?
   one_tag_per_series "$(git -C "$PC" config --get caw.tag)" 0.2.2
   close_clone "$PW"
   # A fix of qa in the open cycle: its ### Fixed (the category form of a fix clone) joins the top candidate as its

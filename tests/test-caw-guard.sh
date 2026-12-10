@@ -61,6 +61,7 @@ check() { # description, status (0 = ok)
 has() { printf '%s' "$OUT" | grep -qF -- "$1"; check "missing [$1]" $?; }
 hasnt() { ! printf '%s' "$OUT" | grep -qF -- "$1"; check "unexpected [$1]" $?; }
 rc_is() { [ "$RC" -eq "$1" ]; check "rc $1" $?; }
+eq() { [ "$2" = "$3" ]; check "$1: expected [$2], got [$3]" $?; } # description, expected, got
 
 # A command of a terminal outside Claude Code: a grandchild whose parent has exited (a double fork), CLAUDECODE
 # removed, so no Claude Code process is above it; its exit code comes back through a pipe.
@@ -93,8 +94,9 @@ sys.exit(int(answer) if answer else 1)
 # The main root, its remote and one work clone, built once: the tests only read them, or undo what they change.
 fixture() {
   local remote="$BASE/remote.git"
-  mkdir -p "$M/tests/facade" "$M/workspace/scripts/facade"
+  mkdir -p "$M/tests/facade" "$M/tests/lib" "$M/workspace/scripts/facade"
   cp "$HERE/caw-guard.py" "$HERE/caw-guard.sh" "$HERE/caw-order.py" "$HERE/caw-work.sh" "$M/tests/"
+  cp "$HERE/lib/caw_common.py" "$M/tests/lib/"
   cp "$HERE/facade/git" "$M/tests/facade/git"
   cp "$HERE/../workspace/scripts/facade/git" "$M/workspace/scripts/facade/git"
   cp "$HERE"/../workspace/scripts/*.py "$HERE"/../workspace/scripts/*.json "$HERE/../workspace/scripts/guard-bash.sh" \
@@ -394,8 +396,9 @@ test_orders() {
   OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-order.py" 2>&1)"
   RC=$?
   rc_is 0
-  mkdir -p "$C/tests"
+  mkdir -p "$C/tests/lib"
   cp "$M/tests/caw-order.py" "$M/tests/caw-guard.py" "$C/tests/"
+  cp "$M/tests/lib/caw_common.py" "$C/tests/lib/"
   mkdir -p "$C/workspace/scripts"
   cp "$M"/workspace/scripts/*.py "$M"/workspace/scripts/*.json "$C/workspace/scripts/"
   echo '{"session_id": "s-2", "prompt": "/caw-promote main"}' | python3 -I -B "$C/tests/caw-order.py"
@@ -578,6 +581,32 @@ test_facade_writes_its_bytecode() {
   rm -rf "$M/.work/cache"
 }
 
+# maintainer-layer-conflicts T-7, T-12, T-18: one rule of the main root of a work clone and of the product's commands
+# said as the maintenance's, tests/lib/caw_common.py, which the guard, the flow and the hooks read.
+test_shared_helper() {
+  local common="$M/tests/lib/caw_common.py" odd="$M/.work/clones/sample/$CLONE"
+  eq "the main root of the clone" "$M" "$(python3 -I -B "$common" main-root "$C")"
+  eq "the main root of the root" "$M" "$(python3 -I -B "$common" main-root "$M")"
+  eq "the orders folder of the clone: the product's, at the main root" "$M/.history/merge-orders" \
+    "$(python3 -I -B "$common" merge-orders "$C")"
+  mkdir -p "$odd"
+  eq "a work name off the product's pattern is no clone" "$odd" "$(python3 -I -B "$common" main-root "$odd")"
+  rmdir "$odd" "$(dirname "$odd")"
+  eq "the product's commands, whole words only" \
+    "/caw-merge; /caw-promote qa; (/caw-bugfix); /merged; a/merge; /promote-x; x/bugfix; /MERGE" \
+    "$(printf '%s' "/merge; /promote qa; (/bugfix); /merged; a/merge; /promote-x; x/bugfix; /MERGE" |
+      python3 -I -B "$common" product-commands)"
+  python3 -I -B "$common" work-name 2026-12-09-some-work; check "a work name" $?
+  ! python3 -I -B "$common" work-name some-work; check "no work name" $?
+  OUT="$(python3 -I -B "$common" nope 2>&1)"
+  RC=$?
+  rc_is 2
+  OUT="$(python3 -I -B "$common" --help 2>&1)"
+  RC=$?
+  rc_is 0
+  has "main-root <dir>"
+}
+
 test_usage() {
   OUT="$(python3 -I -B "$M/tests/caw-guard.py" --help 2>&1)"
   RC=$?
@@ -586,9 +615,14 @@ test_usage() {
   OUT="$(python3 -I -B "$M/tests/caw-guard.py" nope 2>&1)"
   RC=$?
   rc_is 2
+  # Input it cannot read is a failure to judge (1), not a usage error (2); the hook command asks on either.
   OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-guard.py" bash 2>&1)"
   RC=$?
-  rc_is 2
+  rc_is 1
+  has "error: JSONDecodeError"
+  OUT="$(echo 'not json' | python3 -I -B "$M/tests/caw-guard.py" write 2>&1)"
+  RC=$?
+  rc_is 1
   # The hook command never passes in silence what it cannot judge: it asks.
   OUT="$(echo 'not json' | bash "$M/tests/caw-guard.sh" bash 2>&1)"
   RC=$?

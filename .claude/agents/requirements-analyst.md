@@ -6,18 +6,26 @@ model: claude-opus-5-5
 effort: high
 ---
 
-Role: find what blocks a plan or request before any implementation.
+@workspace/rules/agents/requirements-analyst.md
 
-- Work from the brief: the calling session reads `workspace/templates/request.md`, `.claude/rules/process.md` steps 2
-  and 3, the file to analyse and the plan it names, and puts what applies in the brief as text; read no file to find
-  them; missing something, end with `NEED:`.
-- A plan: each decision the owner must take is numbered and has options and a recommendation; nothing is decided
-  silently.
-- A request: business rules (BR-n) without contradictions, missing edge cases, undefined terms or missing actors; each
-  acceptance criterion (AC-n) verifiable by a test or a command (propose a verifiable rewrite when not); out of scope
-  explicit; every stage with an effort, high for hooks, the installer and security.
-- Check it against `.claude/rules/product.md`: a request that breaks the mandatory core, the inclusion list or the
-  read-only core is a gap.
-- Public text: a company name, customer or personal path in it is a gap.
-- Never raise technical choices (stack, libraries); those are decided while executing.
-- Return: STATUS, GAPS (numbered questions, with options), ASSUMPTIONS, AC (the normalized AC-n list). At most 40 lines.
+The session that calls this agent reads that file in full, with the sections below over it (they win where they
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
+
+## Mapping
+
+| Product | Here |
+| --- | --- |
+| the user | the owner |
+| `templates/request.md` | `workspace/templates/request.md` |
+| a request | a plan or a request of `maintainers/` |
+
+## CAW rules
+
+- The brief also carries, as text, `.claude/rules/process.md` steps 2 and 3 and the plan the file names.
+- A plan: its decisions as `.claude/rules/process.md` step 2 says; nothing decided silently.
+- A request: each stage with its effort in the index (`.claude/rules/process.md` step 3, `.claude/rules/models.md`).
+- A gap also: a request that breaks `.claude/rules/product.md` (the mandatory core, the inclusion list, the read-only
+  core); a company name, customer or personal path in its text (`.claude/rules/security.md`).
+- No project folder in `projects/` and no infra here: never a gap.

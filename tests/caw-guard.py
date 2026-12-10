@@ -37,9 +37,10 @@ Usage: python3 -I -B tests/caw-guard.py bash|write          (the hook JSON on st
        python3 -I -B tests/caw-guard.py facade <real-git> [<git arguments>...]
        python3 -I -B tests/caw-guard.py session-env      (the SessionStart hook JSON on stdin, read and ignored)
        python3 -I -B tests/caw-guard.py --help
-bash, write: prints the hook decision JSON (deny or ask), or nothing; exit 0; 2 on input it cannot read (its hook
-command then asks). facade: exit 0, the command may run; 1, refused, one line on stderr ("git: refused: <why>").
-session-env: exit 0, a warning on stderr when it cannot write. Exit 2: a usage error.
+bash, write: prints the hook decision JSON (deny or ask), or nothing; exit 0; 1 when it cannot judge (input it cannot
+read, an internal error, out of time; its hook command tests/caw-guard.sh then asks). facade: exit 0, the command may
+run; 1, refused, one line on stderr ("git: refused: <why>"). session-env: exit 0, a warning on stderr when it cannot
+write. Exit 2: a usage error.
 Example: echo '{"tool_input": {"command": "git push origin v0.2.0"}, "cwd": "."}' \\
            | python3 -I -B tests/caw-guard.py bash
 """
@@ -56,11 +57,8 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 ROOT = os.path.dirname(HERE)
-SCRIPTS = os.path.join(ROOT, 'workspace', 'scripts')
-CLONE_NAME = 'claude-cli-agents-workspace'
-WORK_NAME = re.compile(r'^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$')
+COMMON_FILE = os.path.join(HERE, 'lib', 'caw_common.py')
 ORDER_SCRIPT = 'caw-order.py'
-ORDERS = os.path.join('.history', 'merge-orders')
 FACADE = os.path.join(ROOT, 'tests', 'facade')
 ENV_MARKER = '# caw: the git facade of the maintenance (tests/caw-guard.py session-env)'
 GIT_WORD = re.compile(r'(?<![\w.-])git(?![\w-])')
@@ -92,30 +90,25 @@ ROOT_HINT = (
 
 
 def load(name, path):
-    """Loads a Python file of the product as a module of this process."""
+    """Loads a Python file of this repository as a module of this process."""
     spec = importlib.util.spec_from_file_location(name, path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
 
 
+# The shared helpers of the maintenance (tests/lib/caw_common.py): the main root of a work clone, and the product's
+# guard-bash.py it loads, the one this guard reads.
+COMMON = load('caw_common', COMMON_FILE)
+GUARD = COMMON.product_guard()
+FLOW = GUARD.FLOW
+
+
 def main_root(root):
     """Returns the main repository root of <root>: the root that holds it when <root> is a work clone
-    (<main>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace, a session started there), else <root>."""
-    work = os.path.dirname(root)
-    dot_work = os.path.dirname(os.path.dirname(work))
-    shaped = (
-        os.path.basename(root) == CLONE_NAME
-        and WORK_NAME.match(os.path.basename(work))
-        and os.path.basename(os.path.dirname(work)) == 'clones'
-        and os.path.basename(dot_work) == '.work'
-    )
-    main = os.path.dirname(dot_work)
-    return main if shaped and os.path.isfile(os.path.join(main, 'tests', 'caw-work.sh')) else root
-
-
-GUARD = load('guard_bash', os.path.join(SCRIPTS, 'guard-bash.py'))
-FLOW = GUARD.FLOW
+    (<main>/.work/clones/<work>/claude-cli-agents-workspace, a session started there), else <root>; the one rule of
+    tests/lib/caw_common.py, which tests/caw-order.py reads through this name."""
+    return COMMON.main_root(root)
 
 
 def adapt_to_the_maintenance():
@@ -144,12 +137,9 @@ def developer_free():
         FLOW.Flow.permanents = original
 
 
-PRODUCT_COMMAND = re.compile(r'(?<![\w/-])/(merge|promote|bugfix)(?![\w-])')
-
-
 def emit(decision, reason):
     """Prints the PreToolUse decision, the product's commands named as the maintenance's (/merge is /caw-merge)."""
-    reason = PRODUCT_COMMAND.sub(r'/caw-\1', reason)
+    reason = COMMON.product_commands(reason)
     output = {'hookEventName': 'PreToolUse', 'permissionDecision': decision, 'permissionDecisionReason': reason}
     print(json.dumps({'hookSpecificOutput': output}))
 
@@ -246,7 +236,7 @@ def write_verdict(data, root=ROOT):
     reason = FLOW.write_verdict(data)
     if reason:
         return reason
-    orders = os.path.join(os.path.realpath(main_root(root)), ORDERS)
+    orders = os.path.join(os.path.realpath(main_root(root)), GUARD.MERGE_ORDERS)
     for key in FLOW.PATH_FIELDS:
         path = data['tool_input'].get(key)
         if not isinstance(path, str):
@@ -369,8 +359,8 @@ def out_of_time(signum, frame):
 
 
 def main(argv=None):
-    """Runs one command; returns the exit code. A hook failure exits 2 with the exception type, which its hook command
-    turns into a question."""
+    """Runs one command; returns the exit code. A hook that cannot judge exits 1 with the exception type, which its
+    hook command turns into a question; 2 stays for a usage error."""
     argv = sys.argv[1:] if argv is None else argv
     if not argv or argv[0] in ('--help', '-h'):
         print(__doc__, file=sys.stdout if argv else sys.stderr)
@@ -395,7 +385,7 @@ def main(argv=None):
         decide(json.loads(sys.stdin.buffer.read().decode('utf-8')))
     except Exception as exc:  # noqa: BLE001 - every failure must reach the owner as a question
         print(f'error: {type(exc).__name__}', file=sys.stderr)
-        return EXIT_USAGE
+        return EXIT_REFUSED
     finally:
         signal.alarm(0)
     return EXIT_OK

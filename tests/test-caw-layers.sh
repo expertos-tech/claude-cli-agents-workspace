@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# shellcheck source-path=SCRIPTDIR
 # Tests of tests/lib/layers.sh (the caw-layers check of tests/check.sh) on throwaway trees in a temporary folder,
 # removed on exit: each scenario builds a minimal repository with maintenance skills and rules, and their product
 # counterparts, then asserts the result and the messages. This repository is never touched.
@@ -10,8 +11,9 @@ usage() {
   cat <<'USAGE'
 Usage: tests/test-caw-layers.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pass (a profile agent, developer,
-architect, qa or reviewer, with a product counterpart must be a layer and must exist; another agent with no pointer passes); a missing target, a removed section, a
+Runs the scenarios of tests/lib/layers.sh: valid skill, rule and agent layers pass (an agent with a product
+counterpart must be a layer; a profile agent, developer, architect, qa or reviewer, must also exist; an agent with no
+counterpart and a product agent the maintenance does not use pass); a missing target, a removed section, a
 product counterpart with no pointer, a pointer naming another rule fail; a rule with no counterpart passes; a YAML
 frontmatter is skipped; a layer whose body is larger than a pipe buffer passes. The session index .claude/session-index.md must exist, point at @workspace/AGENTS.md and hold
 its three sections; .claude/settings.json must register the SessionStart hook tests/caw-session-index.py. The work
@@ -560,11 +562,32 @@ test_profile_agent_with_counterpart_and_no_layer() {
   has "  .claude/agents/developer.md: missing: the layer over workspace/rules/agents/developer.md"
 }
 
-test_other_agent_with_no_pointer_passes() {
+test_other_agent_with_counterpart_and_no_pointer() {
+  # Any agent with a product counterpart is a layer (CLAUDE.md "Layout"), not only a profile.
   fresh
   product_agent verifier
   mkdir -p "$R/.claude/agents"
   printf -- '---\nname: verifier\n---\n\nRole: run checks.\n' >"$R/.claude/agents/verifier.md"
+  run
+  status_is 1
+  has "  .claude/agents/verifier.md: must be a layer: the first line of its body must be @workspace/rules/agents/verifier.md"
+}
+
+test_other_agent_with_no_counterpart_passes() {
+  fresh
+  mkdir -p "$R/.claude/agents"
+  printf -- '---\nname: translator\n---\n\nRole: translate.\n' >"$R/.claude/agents/translator.md"
+  run
+  status_is 0
+  silent
+}
+
+test_product_agent_unused_by_the_maintenance_passes() {
+  # The product has agents the maintenance does not use: only a profile agent must exist here.
+  fresh
+  product_agent code-explorer
+  product_agent qa
+  agent_layer qa
   run
   status_is 0
   silent
