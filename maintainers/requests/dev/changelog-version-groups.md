@@ -303,7 +303,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `feat/changelog-vers
 - The maintenance's cycle close is a git merge: a later group on `developer` still conflicts in `CHANGELOG.md` and is
   adapted by hand, as before; the rehearsal adapts it with the product's `close_text` and checks the result.
 - BR-10 accepts a migration named for a version the cycle already published in `qa`.
-- The next `/caw-promote qa` publishes `v0.25.0-rc.1` and `vm0.27.0-rc.1` (A-10).
+- The next `/caw-promote qa` publishes `v0.26.0-rc.1` and `vm0.28.0-rc.1` (A-10), by `flow-version.py next` on the
+  merged changelogs.
 
 ### Acceptance criteria
 
@@ -327,6 +328,9 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `feat/changelog-vers
 - The qa at the merge (claude-opus-5-5, high, read only): B-1, a `####` under a category of today's form refused
   (AC-3, BR-20), fixed in e7a5258; F-1 fixed there; F-2 (the category-form path of the migration check not run by the
   rehearsal, which this repository does not use) accepted. No WARNING.
+- The review (reviewer, claude-opus-5-5, medium, on 5f46584): APPROVED, no BLOCKER, no WARNING, nothing lost; its
+  FIX-1 (the GitHub release notes of `/caw-promote` and `docs/releases.md`: every section of the publication) and
+  FIX-2 (the next versions in this block) applied. No warnings board.
 
 ### Checks
 
@@ -336,3 +340,7 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `feat/changelog-vers
   `bash tests/test-check.sh`, `python3 tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught`,
   `bash tests/check.sh --part product --base origin/developer --i18n-pending`, `python3 tests/test-caw-session-name.py`;
   on 6df11c3 `bash tests/test-caw-session-index.sh` and `bash tests/test-review-fixtures.sh`: all pass.
+- After the qa's B-1 (e7a5258): `test_flow_*.py` 274 OK; phase 1, `bash tests/check.sh --merge --base
+  origin/developer --i18n-pending`, passed on 5f46584 and ran there again `flow-rehearsal`, `guard-flow-unit`,
+  `root-guard` and `product-gate`, all pass. The last phase 1 runs on the commit that holds this block, the one phase
+  2 merges.
