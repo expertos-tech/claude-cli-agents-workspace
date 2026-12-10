@@ -3243,8 +3243,8 @@
     {
       "kind": "request",
       "name": "session-numbering",
-      "path": "maintainers/requests/to-do/session-numbering.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/session-numbering.md",
+      "status": "doing",
       "summary": "the numbered session name counts only the numbered sessions open, by the name the registry shows; none open gives 01",
       "keywords": [
         "session name",
@@ -3264,6 +3264,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:59:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "rules",
