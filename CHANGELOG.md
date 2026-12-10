@@ -55,10 +55,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 #### Added
 
-- Both changelogs keep `Unreleased` in groups of one subject; the product's holds the detail and the root's lists what
-  the product did and what the maintenance did alone.
+- Both changelogs keep `Unreleased` in groups of one subject; the root's sums up what the product did and details
+  what the maintenance did alone.
 - `/caw-merge` also reviews the groups: an entry in a group of another subject, a size its content contradicts, product
-  detail repeated here, a missing `caw-` reference.
+  detail repeated here, a missing `- Maintenance:` line.
 
 ### Session names of plans and the panel by subject (patch)
 
@@ -95,7 +95,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `/promote qa` and `/promote main` move the requests they cover again.
 - Product: the `Stop` hook asks only the session that owns the clone. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `tests/caw-work.sh` transition commits.
+- Maintenance: the transition commits of the requests index are made and pushed only within their checks.
 
 #### Fixed
 
@@ -182,7 +182,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `index status`, the views of `/new-request --status`.
 - Product: `/request --status`, `--drop` and `/archive`.
 - Product: the request lifecycle moves through the index. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `bash tests/caw-work.sh index`, `start`, `drop` and `archive`, `/caw-archive`, `/caw-request` and
+- Maintenance: the requests of `maintainers/` move through the index, by `/caw-request`, `/caw-archive` and
   `/caw-new-request --status`.
 
 #### Added
@@ -219,8 +219,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: the locks of the flow and one operation at a time.
 - Product: `aiwp-cmds.sh qa` adopts `qa`, and POCs and tools of `custom/` are repositories of their own, with
   `aiwp-cmds.sh release` removed. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-promote qa|main`, `/caw-bugfix qa|main`, `bash tests/caw-work.sh promote|bugfix|down` and
-  `docs/releases.md`.
+- Maintenance: the repository follows the same flow, released by `/caw-promote qa|main` and fixed by
+  `/caw-bugfix qa|main`.
 
 #### Added
 
@@ -291,8 +291,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `aiwp network [--fix]`.
 - Product: `aiwp-cmds.sh playground`, a project run without Docker.
 - Product: two hard rules enforced by `guard-bash`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-docker-deploy` and `/caw-test-install` start with the network check, and review fixtures `f10` and
-  `f11` cover the two hard rules.
+- Maintenance: `/caw-docker-deploy` and `/caw-test-install` start with the network check, and the review fixtures
+  cover its two hard rules.
 
 ### Request writing and plans (minor)
 
@@ -366,7 +366,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `/request` and `/normalize-projects` end by offering `/merge`, and `guard-bash` asks before deleting
   Grafana's data.
 - Product: a test seed recommended for a project with a database. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `/caw-merge`, `/caw-request`, `/caw-commit`, `/caw-test-install` and `bash tests/caw-work.sh`.
+- Maintenance: every change is made in a work clone by `/caw-request` and enters `developer` only by `/caw-merge`.
 
 #### Added
 

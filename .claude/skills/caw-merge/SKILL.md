@@ -135,8 +135,8 @@ The product's step 2, in two changelogs, in the groups of `.claude/rules/docs.md
 - **Product**, `workspace/CHANGELOG.md`: only a change to `workspace/` or `install.sh`, for someone who uses the
   workspace, with what they must do after updating, if anything.
 - **Repository**, `CHANGELOG.md` at the root: every change, in the same groups as the product's (same title, size and
-  order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` line per entry
-  of the product's group, the same change in a few words, the last one ending with a link to
+  order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` line per thing
+  the product did (several entries of one subject in one line), in a few words, the last one ending with a link to
   `workspace/CHANGELOG.md`; then, when the maintenance took part, one `- Maintenance: ...` line saying what changed
   for whoever maintains it, naming the `/caw-*` command used. Categories only for what the maintenance did alone, in
   its own group or as `####` categories after those lines.

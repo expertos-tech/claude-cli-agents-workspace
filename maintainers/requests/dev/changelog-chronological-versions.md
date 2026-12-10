@@ -111,5 +111,9 @@ index, feba58f).
   tests/test-caw-session-index.sh`, `bash tests/test-review-fixtures.sh`); Markdown lint of every changed file
   passed; the validations and the check of the proofs: `bash tests/check.sh --merge --base origin/developer
   --i18n-pending` at `/caw-merge`.
+- Review (`/caw-merge`, `reviewer`, claude-opus-5-5, effort medium): approved, no BLOCKER and no WARNING; its three
+  FIXes applied: a `- Product:` line is one per thing the product did again (`.claude/rules/docs.md`, `/caw-merge`),
+  the entry of "Changelogs in groups" on the review adjusted to the new check, and the `- Maintenance:` lines that
+  were lists rewritten as functional sentences. No qa: only rules, skills and docs changed.
 - Warnings: none.
 - Left: the translations of `docs/releases.md`, pending until `/caw-promote qa`.
