@@ -106,7 +106,8 @@ fails after `close`, and the footer header that names records outside its scope.
   the files of BR-4 name the closing board.
 - AC-3: Given a `/merge` whose `close` deletes `.work/clones/<work>`, when the skill is followed, then its footer is
   run before the `close` and is shown; given `run-record.py footer --work A --work B` with both folders existing, then
-  the runs of both works are in it; given `--work` of a folder that does not exist, then it is refused, exit 1.
+  the runs of both works are in it; given `--work` of a folder that does not exist, then it is refused, exit 2 (a usage error, the scripts' convention;
+  written exit 1 at first, corrected at the merge's qa).
 - AC-4: Given a root with three records, one with a run of session S, one with only a subagent of S, one with runs of
   other sessions only, when `run-record.py footer --root . --this-session` runs with `CLAUDE_CODE_SESSION_ID=S`, then
   the header names the first two only and `--json` lists those two in `records`; given no run or subagent in the

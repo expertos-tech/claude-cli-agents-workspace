@@ -80,8 +80,9 @@ correction (`--help`).
   `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>`.
 - Record each subagent as it is launched, with its task in a few words and an id the session picks (the step, or the
   agent and a number):
-  `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort> --task "<words>" --id <id>`;
-  its brief asks it to run its tests with `CAW_AGENT_ID=<id>` set, so its runs count toward its correction time.
+  `python3 -I -B scripts/run-record.py agent --root . --clone <the clone it works in> --type <agent> --model <model> --effort <effort> --task "<words>" --id <id>`;
+  `--clone` left out only when it works in no clone: the footer of a work (`--work`, `--clone`) reads only the
+  subagents of its clones. Its brief asks it to run its tests with `CAW_AGENT_ID=<id>` set, so its runs count toward its correction time.
   Each time the session sends it back to fix something: `agent --root . [--clone ...] --id <id> --round`; each time
   it reports: `agent-end --root . [--clone ...] --id <id>`.
 
