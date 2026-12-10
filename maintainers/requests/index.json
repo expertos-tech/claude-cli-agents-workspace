@@ -3426,6 +3426,45 @@
     },
     {
       "kind": "request",
+      "name": "status-panel-next-and-none",
+      "path": "maintainers/requests/to-do/status-panel-next-and-none.md",
+      "status": "to-do",
+      "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
+      "keywords": [
+        "status",
+        "pending panel",
+        "next to run",
+        "index next",
+        "order",
+        "criticality",
+        "nenhuma",
+        "labels"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:24:47Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "status-panel",
+          "order": "required"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "test-install-from-a-clone",
       "path": "maintainers/requests/to-do/test-install-from-a-clone.md",
       "status": "to-do",
