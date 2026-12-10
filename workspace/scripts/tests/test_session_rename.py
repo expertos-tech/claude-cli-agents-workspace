@@ -267,6 +267,44 @@ class SessionRenameTests(unittest.TestCase):
             self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
         self.assertEqual(self.wanted('merger'), 'rq-closed-login-sso')
 
+    def test_a_plan_or_a_request_written_names_the_session(self):
+        """AC-1, BR-1, BR-2 of session-names-plans: text --kind plan and --kind new-rq record plan-<words> and
+        new-rq-<words> from the slug of the file saved, a date in front left out; from a plan of the same session the
+        name moves to new-rq-; a session that writes has no done name (exit 1, nothing recorded)."""
+        code, out, _ = self.run_main('text', '--kind', 'plan', 'login-sso')
+        self.assertEqual((code, self.wanted()), (0, 'plan-login-sso'))
+        self.assertIn('wanted: plan-login-sso', out)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['kind'], state['words'], state.get('request')), ('plan', 'login-sso', None))
+        code, _, err = self.run_main('done')
+        self.assertEqual((code, self.wanted()), (1, 'plan-login-sso'))
+        self.assertIn('no done name', err)
+        self.assertEqual(self.run_main('text', '--kind', 'new-rq', '2026-12-09-login-sso')[0], 0)
+        self.assertEqual(self.wanted(), 'new-rq-login-sso')
+        self.assertEqual(rename.read_state(self.root, 'me')['kind'], 'new-rq')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'plan-export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'plan-export-csv')
+        self.assertEqual(self.run_main('text', '--kind', 'new-rq', 'new-rq-export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'new-rq-export-csv')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', '2026-12-09')[0], 2)
+        self.assertEqual(self.run_main('text', '--kind', 'rq', '2026-12-09-x')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-2026-12-09-x')
+
+    def test_the_merge_of_a_plan_or_a_request_closes_its_name(self):
+        """AC-2, BR-4 of session-names-plans: closed of a plan- or new-rq- session records plan-closed-<words> or
+        new-rq-closed-<words>; held by another running session: exit 3 and nothing recorded; --suffix: -02."""
+        for kind in ('plan', 'new-rq'):
+            self.known('me', applied=f'{kind}-login-sso', kind=kind, words='login-sso')
+            self.assertEqual(self.run_main('closed')[0], 0)
+            self.assertEqual(self.wanted(), f'{kind}-closed-login-sso')
+            self.known('me', applied=f'{kind}-login-sso', kind=kind, words='login-sso')
+            self.session(f'other-{kind}', f'{kind}-closed-login-sso')
+            code, out, _ = self.run_main('closed')
+            self.assertEqual((code, self.wanted()), (rename.EXIT_HELD, None))
+            self.assertIn(f'held: {kind}-closed-login-sso', out)
+            self.assertEqual(self.run_main('closed', '--suffix')[0], 0)
+            self.assertEqual(self.wanted(), f'{kind}-closed-login-sso-02')
+
     def test_root_is_no_option(self):
         """W-1: the root is always the folder above the script's scripts/; --root, before or after the command, is a
         usage error (exit 2) and writes nothing, there or in the workspace."""
@@ -344,6 +382,14 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.with_suffix('a', {'a', 'a-02'}), 'a-03')
         self.assertFalse(rename.pid_alive('not a pid'))
         rename.forget_ended(self.root, None)
+
+    def test_a_plan_or_new_rq_store_file_is_read_back(self):
+        """AC-3 of session-names-plans: a store file with the kind plan or new-rq keeps its kind and its words."""
+        for kind in ('plan', 'new-rq'):
+            kept = {'applied': f'{kind}-a-b', 'kind': kind, 'words': 'a-b'}
+            self.assertEqual(rename.clean_state(kept), kept)
+            self.known('me', **kept)
+            self.assertEqual({k: v for k, v in rename.read_state(self.root, 'me').items() if k != 'time'}, kept)
 
     def test_without_the_registry_a_recent_name_holds(self):
         os.rmdir(os.path.join(self.config, 'sessions'))

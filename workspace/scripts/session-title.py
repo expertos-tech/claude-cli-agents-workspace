@@ -38,8 +38,9 @@ tests/caw-session-name.py:
   nothing: it keeps the name the session has. A suffix a name takes (-02, -03...) stays
   in the session's words, so every next name keeps it.
 - Otherwise, the name the rename recorded (scripts/session-rename.py: rq-done-, rq-closed-, fix-done-, fix-closed-,
-  ai-workspace-closed-release-, /rename-workspace) is applied at the next firing; a /rename title is never touched
-  until then.
+  ai-workspace-closed-release-, /rename-workspace; plan- and new-rq- at the first save of /draft-prompt and
+  /new-request, plan-closed- and new-rq-closed- at the /merge of their clone: the typed /draft-prompt and /new-request
+  name nothing) is applied at the next firing; a /rename title is never touched until then.
 The warning: a message (and, on /request, its request file) that names a repo of projects/ or a POC of custom/pocs/, by
 its folder name, by a path (projects/<path>, which names its nearest repo only; custom/pocs/<poc>;
 .work/clones/<work>/<clone>), by the "**Project:**" line or by the focus of the request's entry in the index, gets the
