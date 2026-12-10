@@ -4,6 +4,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Changelog backlog numbered without a promotion (minor)
+
+#### Added
+
+- New `/changelog-update [<project>... | custom]` numbers the groups waiting in a changelog's `Unreleased` into dated
+  versions, with no promotion or tag, in a work clone that `/merge` takes in.
+
 ### Version of an installation from `developer` (patch)
 
 #### Fixed

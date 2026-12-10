@@ -108,3 +108,34 @@ Why: the maintenance runs the product's skill and script with its two changelogs
   operation that a person runs between requests.
 - Open: the tests of the script. Decided: scenario tests in `workspace/scripts/tests/test_changelog_update.py` on
   temporary repositories built by the test. Reason: the dates come from git history.
+
+---
+
+## Execution — 2026-12-10, merged into developer
+
+- step1 (the product): `1005386` feat(scripts): `changelog-update.py` (`number`, `check`), its tests and its entry in
+  `workspace/scripts/README.md`; `346ec5d` feat(skills): `/changelog-update`, the section "A changelog update" of
+  `/merge`, the exception in `workspace/rules/docs.md` and `workspace/rules/git.md`, the skill in `workspace/README.md`
+  and `workspace/docs/usage.md`; `d0d04c5` test(scripts): the reads of git and the command line measured without git.
+- step2 (the maintenance): `af3ef57` feat(maintenance): `/caw-changelog-update [product|maintainer]` over the product's
+  skill, the case of its branch in `/caw-merge`, the exception in `.claude/rules/docs.md`, the skill in
+  `docs/maintenance.md`.
+- Decisions taken while running: an `Unreleased` in the category form is refused, not numbered (its version is sized
+  by the promotion, BR-10); a group with Removed or a BREAKING entry counts as a minor, the numbering of
+  `flow-version.py`; `number --at <rev>` reads the file at a revision for the read-only step before the clone; an entry
+  rewritten in a commit keeps the date of the entry it rewrote (most of its words in it), so the replay of the manual
+  numbering of `7c34d0d` gives the same 42 and 45 versions and 41 of the 42 product dates; an entry rewritten beyond
+  recognition (the condensed `- Product:` lines of the root) takes the date of the rewrite. The maintenance writes its
+  request after the numbering, in the clone, from the versions written there.
+- Acceptance criteria: AC-1 proven (`test_changelog_update.py`, `Numbering`); AC-2 proven (`Check`: gap, repeat, major,
+  date, lost entry, each by its reason, the lost entry with its line too; the script gives every one the line of its
+  version's heading); AC-3 proven (`test_the_mark_is_replaced_never_numbered`); AC-4 proven for the
+  engine (exit 3, nothing written), the skill's "nothing opened" pending its first run; AC-5 pending: the question of
+  `/caw-changelog-update` is skill text, proven by its first run; AC-6 pending: proven by the first `/merge` of a
+  `docs/changelog-update-*` branch.
+- Checks: the proofs recorded in the clone, `product-gate` (`bash tests/check.sh --part product --base
+  origin/developer --i18n-pending`, passed on `d0d04c5`) and `caw-session-index` (`bash tests/test-caw-session-index.sh`,
+  passed on `af3ef57`); the validations of the merge in phase 1.
+- Warnings: W-1 (after a numbering, the product's `/promote qa` takes its base from the tag `v0.1.0`, below the
+  numbered 0.29.x) became the plan `promote-base-from-changelog` (high, both), `796a9fc`, on the owner's decision.
+- Left: the first real run of `/caw-changelog-update`; the plan `promote-base-from-changelog`.

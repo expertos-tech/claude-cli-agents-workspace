@@ -117,7 +117,7 @@ The requests and plans of `custom/` are indexed: what exists, its status, its pr
 | Folder | State | Moved by |
 | --- | --- | --- |
 | `custom/requests/to-do/` | Pending: `ready` true, or false for an idea with decisions open | `/new-request`, through `/merge` of its clone; a review finding (recorded with `index add`); `bash scripts/aiwp-cmds.sh close <work> --discard` puts one back |
-| `custom/requests/doing/` | In progress: its work is open in `.work/clones/<work>/`, from the open of its clone until `/merge` | `/request`, through `bash scripts/aiwp-cmds.sh open ... --request <name>`, right after the clones open |
+| `custom/requests/doing/` | In progress: its work is open in `.work/clones/<work>/`, from the open of its clone until `/merge` | `/request`, through `bash scripts/aiwp-cmds.sh open ... --request <name>`, right after the clones open; `/changelog-update` the same way, for the request it writes and runs itself |
 | `custom/requests/dev/` | Integrated: on `developer`, its entry's `repos` naming each repository with the sha phase 1 judged | `/merge`, after phase 2, through `bash scripts/aiwp-cmds.sh merged <work>/<clone>` |
 | `custom/requests/qa/` | In homologation: the sha of every repository of its `repos` in `qa` of that repository | `/promote qa`, right after its publication |
 | `custom/requests/main/` | In production: the sha of every repository of its `repos` in `main` of that repository | `/promote main`, right after its publication and the cycle close |

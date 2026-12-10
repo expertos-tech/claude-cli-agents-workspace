@@ -829,6 +829,34 @@
     },
     {
       "kind": "plan",
+      "name": "promote-base-from-changelog",
+      "path": "maintainers/plans/planning/promote-base-from-changelog.md",
+      "status": "planning",
+      "summary": "the promotion's base version is the highest of the last final tag and the changelog's newest final section, so a numbered changelog is never undercut",
+      "keywords": [
+        "promote",
+        "base",
+        "version",
+        "tag",
+        "changelog",
+        "flow-version"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T17:37:20Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "real-warnings-only",
       "path": "maintainers/plans/promoted/real-warnings-only.md",
       "status": "promoted",
