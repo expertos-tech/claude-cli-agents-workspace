@@ -28,10 +28,11 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `custom/requests/to-do/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/requests/to-do/<kebab-name>.md` of the clone |
 | a plan of `/draft-prompt`, `custom/plans/planning/<file>` | a draft plan of `/caw-draft-prompt`, `maintainers/plans/planning/<name>.md` |
 | `bash scripts/aiwp-cmds.sh index <command>` that writes (`add`, `set`, `move`) or checks (`check`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
-| `bash scripts/aiwp-cmds.sh index status [...]` of "Status", its output shown as it came | `bash tests/caw-work.sh index status [...]` at the root, once per call: the same command on `maintainers/`, with `/caw-request`, `/caw-new-request`, the open works of this root and the `language` of this root's `.claude/settings.local.json` passed by the wrapper |
+| `bash scripts/aiwp-cmds.sh index status [...]` of "Status", its output shown as it came | `bash tests/caw-work.sh index status [...]` at the root, once per call: the same command on `maintainers/`, with `/caw-request`, `/caw-new-request`, `bash tests/caw-work.sh close`, the open works of this root with the session of their request and the `language` of this root's `.claude/settings.local.json` passed by the wrapper |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`next`, `list`, `find`, `show`, `eligible`, `progress`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`--help` of `python3 -I -B workspace/scripts/index.py`) |
 | `bash scripts/aiwp-cmds.sh status` | `bash tests/caw-work.sh status` |
 | `requests/index.json`, `plans/index.json` of `custom/` | `maintainers/requests/index.json`, `maintainers/plans/index.json` of the clone |
+| `custom/groups.json` | `maintainers/groups.json` |
 | `rules/index.md` | `workspace/rules/index.md`, with `maintainers/` for `custom/` |
 | `rules/request-writing.md` | its procedure, plus `.claude/rules/process.md` steps 2 and 3 |
 | `/request <file>`, `/request` | `/caw-request <name>`, `/caw-request` |
@@ -39,6 +40,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `git -C <clone> add -A -- <those paths>`, then `git -C <clone> commit -F <message file> -- <those paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -A -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out (`maintainers/requests/`, `maintainers/plans/`), scope `plans` for a plan alone; the hooks push after the company-terms scan |
 | the line `➜ Next: /merge, then /request <name>` | `➜ Next: /caw-merge from the clone; then /caw-request <name>`; a plan alone, `➜ Next: /caw-merge from the clone` |
 | `/merge` | `/caw-merge` |
+| `python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind new-rq <kebab-name>`, from the root: the request's name, in the one store of the main root |
 | the user | the owner |
 
 ## CAW rules

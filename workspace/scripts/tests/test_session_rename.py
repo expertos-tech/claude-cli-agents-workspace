@@ -267,6 +267,97 @@ class SessionRenameTests(unittest.TestCase):
             self.assertEqual(self.run_main('closed', '--request', 'a.md')[0], 0)
         self.assertEqual(self.wanted('merger'), 'rq-closed-login-sso')
 
+    def test_works_get_the_session_of_their_request(self):
+        """status-panel BR-18: works gives each open work the session of its request from the store, the running one
+        first (its registry name), else the one written last, and whether it runs; a request no session names gets
+        neither; no registry: no running; read only, with no session id; a bad JSON is a usage error."""
+        self.known('old', applied='rq-acme-sso', kind='rq', words='acme-sso', request='acme-sso.md')
+        self.known('live', applied='rq-acme-sso-02', kind='rq', words='acme-sso-02', request='acme-sso.md')
+        self.known('gone', applied='rq-done-billing', kind='rq', words='billing', request='billing-api.md')
+        self.session('live', 'rq-acme-sso-renamed')
+        works = [{'work': 'w1', 'request': 'custom/requests/doing/acme-sso.md', 'clones': ['app']},
+                 {'work': 'w2', 'request': 'billing-api', 'clones': []},
+                 {'work': 'w3', 'request': 'invoice-export', 'clones': []}]  # fmt: skip
+        store = sorted(os.listdir(os.path.join(self.root, '.history', 'session-names')))
+        with mock.patch.dict(os.environ, {'CLAUDE_CODE_SESSION_ID': ''}):
+            code, out, err = self.run_main('works', json.dumps(works))
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(json.loads(out), [
+            {**works[0], 'session': 'rq-acme-sso-renamed', 'running': True},
+            {**works[1], 'session': 'rq-done-billing', 'running': False},
+            works[2],
+        ])  # fmt: skip
+        self.assertEqual(sorted(os.listdir(os.path.join(self.root, '.history', 'session-names'))), store)
+        shutil.rmtree(os.path.join(self.config, 'sessions'))
+        code, out, _err = self.run_main('works', json.dumps(works[1:2]))
+        self.assertEqual(json.loads(out), [{**works[1], 'session': 'rq-done-billing'}])
+        self.assertEqual(self.run_main('works', 'nope')[0], 2)
+        self.assertEqual(self.run_main('works', '{}')[0], 2)
+
+    def test_a_plan_or_a_request_written_names_the_session(self):
+        """AC-1, BR-1, BR-2 of session-names-plans: text --kind plan and --kind new-rq record plan-<words> and
+        new-rq-<words> from the slug of the file saved, a date in front left out; from a plan of the same session the
+        name moves to new-rq-; a session that writes has no done name (exit 1, nothing recorded)."""
+        code, out, _ = self.run_main('text', '--kind', 'plan', 'login-sso')
+        self.assertEqual((code, self.wanted()), (0, 'plan-login-sso'))
+        self.assertIn('wanted: plan-login-sso', out)
+        state = rename.read_state(self.root, 'me')
+        self.assertEqual((state['kind'], state['words'], state.get('request')), ('plan', 'login-sso', None))
+        code, _, err = self.run_main('done')
+        self.assertEqual((code, self.wanted()), (1, 'plan-login-sso'))
+        self.assertIn('no done name', err)
+        self.assertEqual(self.run_main('text', '--kind', 'new-rq', '2026-12-09-login-sso')[0], 0)
+        self.assertEqual(self.wanted(), 'new-rq-login-sso')
+        self.assertEqual(rename.read_state(self.root, 'me')['kind'], 'new-rq')
+        code, _, err = self.run_main('done')
+        self.assertEqual((code, self.wanted()), (1, 'new-rq-login-sso'))
+        self.assertIn('no done name', err)
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'plan-export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'plan-export-csv')
+        self.assertEqual(self.run_main('text', '--kind', 'new-rq', 'new-rq-export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'new-rq-export-csv')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', '2026-12-09')[0], 2)
+        self.assertEqual(self.run_main('text', '--kind', 'rq', '2026-12-09-x')[0], 0)
+        self.assertEqual(self.wanted(), 'rq-2026-12-09-x')
+
+    def test_a_session_that_runs_a_request_keeps_its_name_at_a_side_plan(self):
+        """BR-1, BR-2 of session-names-plans: a session that runs a request, a fix or a release (rq-, fix-, the release
+        name) and writes a side plan or request keeps its name, so its done and closed still follow its life: text
+        --kind plan|new-rq exits 1 and records nothing; a held rq life with no words yet is no running request."""
+        lives = (('rq', 'rq-login-sso'), ('fix', 'fix-login-fails'), ('release', 'ai-workspace-release-a'))
+        for kind, applied in lives:
+            self.known('me', applied=applied, kind=kind, words='login-sso', request='a.md')
+            for writing in ('plan', 'new-rq'):
+                code, _, err = self.run_main('text', '--kind', writing, 'export-csv')
+                self.assertEqual((code, self.wanted()), (1, None), (kind, writing))
+                self.assertIn('keeps its name', err)
+        self.assertEqual(self.run_main('done')[0], 0)
+        self.assertEqual(self.wanted(), 'ai-workspace-closed-release-login-sso')
+        self.known('me', applied='ai-workspace-01', kind='rq', request='a.md')
+        self.assertEqual(self.run_main('text', '--kind', 'plan', 'export-csv')[0], 0)
+        self.assertEqual(self.wanted(), 'plan-export-csv')
+        # A life that ended (its closed name applied or wanted) runs no more: a plan written after it names the session.
+        for kind, closed in (('rq', 'rq-closed-login-sso'), ('release', 'ai-workspace-closed-release-login-sso')):
+            for field in ('applied', 'wanted'):
+                self.known('me', **{field: closed}, kind=kind, words='login-sso', request='a.md')
+                self.assertEqual(self.run_main('text', '--kind', 'new-rq', 'export-csv')[0], 0, (kind, field))
+                self.assertEqual(self.wanted(), 'new-rq-export-csv')
+
+    def test_the_merge_of_a_plan_or_a_request_closes_its_name(self):
+        """AC-2, BR-4 of session-names-plans: closed of a plan- or new-rq- session records plan-closed-<words> or
+        new-rq-closed-<words>; held by another running session: exit 3 and nothing recorded; --suffix: -02."""
+        for kind in ('plan', 'new-rq'):
+            self.known('me', applied=f'{kind}-login-sso', kind=kind, words='login-sso')
+            self.assertEqual(self.run_main('closed')[0], 0)
+            self.assertEqual(self.wanted(), f'{kind}-closed-login-sso')
+            self.known('me', applied=f'{kind}-login-sso', kind=kind, words='login-sso')
+            self.session(f'other-{kind}', f'{kind}-closed-login-sso')
+            code, out, _ = self.run_main('closed')
+            self.assertEqual((code, self.wanted()), (rename.EXIT_HELD, None))
+            self.assertIn(f'held: {kind}-closed-login-sso', out)
+            self.assertEqual(self.run_main('closed', '--suffix')[0], 0)
+            self.assertEqual(self.wanted(), f'{kind}-closed-login-sso-02')
+
     def test_root_is_no_option(self):
         """W-1: the root is always the folder above the script's scripts/; --root, before or after the command, is a
         usage error (exit 2) and writes nothing, there or in the workspace."""
@@ -344,6 +435,14 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.with_suffix('a', {'a', 'a-02'}), 'a-03')
         self.assertFalse(rename.pid_alive('not a pid'))
         rename.forget_ended(self.root, None)
+
+    def test_a_plan_or_new_rq_store_file_is_read_back(self):
+        """AC-3 of session-names-plans: a store file with the kind plan or new-rq keeps its kind and its words."""
+        for kind in ('plan', 'new-rq'):
+            kept = {'applied': f'{kind}-a-b', 'kind': kind, 'words': 'a-b'}
+            self.assertEqual(rename.clean_state(kept), kept)
+            self.known('me', **kept)
+            self.assertEqual({k: v for k, v in rename.read_state(self.root, 'me').items() if k != 'time'}, kept)
 
     def test_without_the_registry_a_recent_name_holds(self):
         os.rmdir(os.path.join(self.config, 'sessions'))

@@ -27,12 +27,14 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `custom/plans/planning/<yyyy-mm-dd>-<kebab-slug>.md` | `maintainers/plans/planning/<kebab-name>.md` of the clone |
 | `bash scripts/aiwp-cmds.sh index <command>` (`show`, `add`, `set`) | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the product's script on `maintainers/` of the clone |
 | `plans/index.json` of `custom/` | `maintainers/plans/index.json` of the clone |
+| `custom/groups.json`, `rules/index.md` | `maintainers/groups.json`; `workspace/rules/index.md`, with `maintainers/` for `custom/` |
 | `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
 | `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
 | a work clone of `custom/` on a work branch (`bash scripts/aiwp-cmds.sh open <work> custom --branch docs/<kebab-slug>`) | a clone of `bash tests/caw-work.sh open docs/<slug>`, from the root, the slug in kebab-case from the subject; written by the clone's absolute path, never at the root (`.claude/rules/git.md` "Remote") |
 | `git -C <clone> add -- <paths>`, then `git -C <clone> commit -F <message file> -- <paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths (the plan, `maintainers/plans/index.json`) written out; the hooks push after the company-terms scan |
 | `/merge` | `/caw-merge` |
+| `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind plan <kebab-name>`, from the root: the plan's name, in the one store of the main root |
 | the person | the owner |
 
 ## CAW rules

@@ -1,0 +1,50 @@
+[
+  {
+    "id": "git-flow",
+    "title": {
+      "en": "Git flow, review and merge",
+      "pt": "Fluxo git, revisão e merge",
+      "es": "Flujo git, revisión y merge"
+    }
+  },
+  {
+    "id": "rules",
+    "title": {
+      "en": "Rules and organization of the workspace",
+      "pt": "Regras e organização do workspace",
+      "es": "Reglas y organización del workspace"
+    }
+  },
+  {
+    "id": "quality",
+    "title": {
+      "en": "Quality, proof and measurement",
+      "pt": "Qualidade, prova e medição",
+      "es": "Calidad, prueba y medición"
+    }
+  },
+  {
+    "id": "environments",
+    "title": {
+      "en": "Environments and publication",
+      "pt": "Ambientes e publicação",
+      "es": "Entornos y publicación"
+    }
+  },
+  {
+    "id": "projects",
+    "title": {
+      "en": "Projects",
+      "pt": "Projetos",
+      "es": "Proyectos"
+    }
+  },
+  {
+    "id": "tools",
+    "title": {
+      "en": "POCs and tools",
+      "pt": "POCs e ferramentas",
+      "es": "POCs y herramientas"
+    }
+  }
+]

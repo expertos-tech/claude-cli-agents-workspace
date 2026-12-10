@@ -162,6 +162,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "environments",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "plan": "aiwp-remove"
@@ -358,6 +361,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "tools",
       "ready": false
     },
     {
@@ -441,6 +445,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "low",
       "priority": "low",
       "ready": true,
@@ -474,6 +479,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "high",
       "ready": true,
@@ -555,6 +561,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 0,
       "after": [
@@ -641,6 +650,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -667,6 +679,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
       "ready": false,
       "round": 2
     },
@@ -746,6 +759,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -807,6 +823,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "notWith": [
@@ -1072,6 +1091,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "type": "test",
       "round": 1,
@@ -1275,6 +1297,7 @@
           "step": "step3"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "medium",
       "ready": true,
@@ -1389,6 +1412,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -1473,6 +1497,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "priority": "high",
       "ready": true,
       "round": 0,
@@ -1504,6 +1531,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "ready": false,
       "round": 1,
       "after": [
@@ -1529,6 +1557,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -1758,6 +1789,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
       "criticality": "medium",
       "priority": "medium",
       "ready": false,
@@ -1791,6 +1823,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -1989,6 +2024,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "environments",
       "ready": false,
       "round": 2,
       "after": [
@@ -2045,6 +2081,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
       "ready": false
     },
     {
@@ -2140,6 +2177,7 @@
           "to": "doing"
         }
       ],
+      "subject": "rules",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -2356,6 +2394,7 @@
           "to": "dev"
         }
       ],
+      "subject": "rules",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -2544,6 +2583,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -2573,6 +2615,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -2598,6 +2643,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "ready": false,
       "round": 2
     },
@@ -3036,6 +3082,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "ready": false,
       "round": 0
     },
@@ -3132,9 +3179,20 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/doing/session-names-plans.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/session-names-plans.md",
+      "status": "dev",
       "summary": "session names for plans and requests",
+      "keywords": [
+        "session name",
+        "rename",
+        "plan",
+        "new-request",
+        "draft-prompt",
+        "merge",
+        "session-rename",
+        "new-rq",
+        "plan-closed"
+      ],
       "created": "2026-12-07",
       "since": "2026-12-10",
       "history": [
@@ -3149,10 +3207,130 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T01:06:06Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T01:24:37Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:24:37Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:34:40Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T01:34:59Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
-      "plan": "session-names"
+      "type": "feat",
+      "after": [
+        {
+          "name": "session-rename-now",
+          "order": "required"
+        }
+      ],
+      "plan": "session-names",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ddc1d19a71f791c99c8ff79c27bbd75c5fc6043b"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "session-numbering",
+      "path": "maintainers/requests/doing/session-numbering.md",
+      "status": "doing",
+      "summary": "the numbered session name counts only the numbered sessions open, by the name the registry shows; none open gives 01",
+      "keywords": [
+        "session name",
+        "numbering",
+        "caw-NN",
+        "ai-workspace-NN",
+        "registry",
+        "store",
+        "rename",
+        "numbered"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:15:38Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:59:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
     },
     {
       "kind": "request",
@@ -3199,12 +3377,69 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "notWith": [
         "projects-pre-push",
         "guard-merge-driver-config",
         "request-speed"
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "status-panel",
+      "path": "maintainers/requests/dev/status-panel.md",
+      "status": "dev",
+      "summary": "the pending panel of /new-request --status in the owner's layout: subject groups, two tables, inferred criticality, running requests with their session, With you, Dead sessions and Next to run, straight from index status",
+      "keywords": [
+        "status",
+        "pending panel",
+        "groups",
+        "subject",
+        "criticalityInferred",
+        "new-request",
+        "index status"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T01:35:18Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T01:35:25Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "68379040b060867cfb0534f013398c560fbd674b"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
       ]
     },
     {
@@ -3283,6 +3518,51 @@
     },
     {
       "kind": "request",
+      "name": "status-panel-next-and-none",
+      "path": "maintainers/requests/doing/status-panel-next-and-none.md",
+      "status": "doing",
+      "summary": "the pending panel names the same next request as index next (one order: round, criticality, priority, dependency), and its empty lines agree with their section in Portuguese and Spanish",
+      "keywords": [
+        "status",
+        "pending panel",
+        "next to run",
+        "index next",
+        "order",
+        "criticality",
+        "nenhuma",
+        "labels"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:24:47Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T02:59:09Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "status-panel",
+          "order": "required"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "test-install-from-a-clone",
       "path": "maintainers/requests/to-do/test-install-from-a-clone.md",
       "status": "to-do",
@@ -3297,6 +3577,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -3322,6 +3605,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "tools",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -3465,6 +3751,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [

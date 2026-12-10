@@ -143,6 +143,20 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertEqual(self.stored(self.main, 'c8')['wanted'], 'rq-closed-other-one')
 
+    def test_works_read_the_one_store_from_a_clone(self):
+        """status-panel BR-18: works, run in a clone, gives each open work the session of its request from the one
+        store of the main root, and whether it runs; read only, with no session id."""
+        self.write(self.main, 'maintainers/requests/doing/login.md', REQUEST)
+        self.assertEqual(self.name(self.main, 'r1', '/caw-request login.md'), 'rq-login-sso')
+        self.session('r1', 'rq-login-sso', self.main)
+        works = [{'work': '2026-12-06-login', 'request': 'maintainers/requests/doing/login.md', 'clones': []},
+                 {'work': '2026-12-06-other', 'request': 'other', 'clones': []}]  # fmt: skip
+        done = self.run_wrapper(self.clone, ['works', json.dumps(works)])
+        self.assertEqual((done.returncode, done.stderr), (0, ''))
+        self.assertEqual(json.loads(done.stdout),
+                         [{**works[0], 'session': 'rq-login-sso', 'running': True}, works[1]])  # fmt: skip
+        self.assertIsNone(self.stored(self.clone, 'r1'))
+
     def test_the_request_folders_are_read_in_the_order_of_caw_request(self):
         """BR-3: /caw-request <name> reads maintainers/requests/, then doing/, .work/requests/, .work/notes/ (the
         lookup of .claude/skills/caw-request); closed --request <name> reads maintainers/requests/, doing/, then qa/."""
@@ -193,6 +207,26 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.session('z', 'rq-sso-login', self.clone)
         note = self.fire(self.main, 'r2', '/caw-request login.md')['hookSpecificOutput']['additionalContext']
         self.assertIn("`python3 -I -B tests/caw-session-name.py text --kind rq '<the answer>'`", note)
+
+    def test_a_plan_written_in_a_clone_names_the_session_to_its_merge(self):
+        """AC-6, BR-6 of session-names-plans: text --kind plan then closed, run from a work clone, record plan-<words>
+        and plan-closed-<words> in the main root's store, which the hook of the clone applies; --kind new-rq the
+        same."""
+        self.session('c1', 'caw-01', self.clone)
+        done = self.run_wrapper(self.clone, ['text', '--kind', 'plan', 'login-sso'], session_id='c1')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c1')['wanted'], 'plan-login-sso')
+        self.assertIsNone(self.stored(self.clone, 'c1'))
+        self.assertEqual(self.name(self.clone, 'c1', 'ok', title='caw-01'), 'plan-login-sso')
+        self.session('c1', 'plan-login-sso', self.clone)
+        done = self.run_wrapper(self.clone, ['closed'], session_id='c1')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c1')['wanted'], 'plan-closed-login-sso')
+        done = self.run_wrapper(self.clone, ['text', '--kind', 'new-rq', 'login-sso'], session_id='c2')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c2')['wanted'], 'new-rq-login-sso')
+        self.assertEqual(self.run_wrapper(self.clone, ['closed'], session_id='c2').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'c2')['wanted'], 'new-rq-closed-login-sso')
 
     def test_promote_and_bugfix_name_the_session(self):
         """AC-3, BR-4: /caw-promote qa is caw-release-qa, its end caw-closed-release-qa; /caw-bugfix main with a
