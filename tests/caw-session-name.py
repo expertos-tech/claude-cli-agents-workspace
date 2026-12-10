@@ -20,10 +20,13 @@ Usage: python3 -I -B tests/caw-session-name.py hook          (SessionStart and U
        python3 -I -B tests/caw-session-name.py done [--suffix]
        python3 -I -B tests/caw-session-name.py closed [--request <file>] [--suffix]
        python3 -I -B tests/caw-session-name.py text [--kind rq|fix] <text>
+       python3 -I -B tests/caw-session-name.py works <json>
        python3 -I -B tests/caw-session-name.py --help
 hook: prints the hook JSON (the title, and one context line with the name), or nothing; exit 0 always: a failure
 leaves the name as it is and never blocks the prompt. done, closed, text: the exit codes of the product's
-session-rename.py (0 recorded, 1 could not, 2 usage, 3 held by another running session: nothing recorded).
+session-rename.py (0 recorded, 1 could not, 2 usage, 3 held by another running session: nothing recorded). works:
+read only, the open works of index status --works back, each with the session of its request in the one store and
+whether it runs (the product's session-rename.py works); tests/caw-work.sh index status runs it.
 Examples: python3 -I -B tests/caw-session-name.py done
           python3 -I -B tests/caw-session-name.py closed --request session-names-maintenance.md
 """
@@ -37,7 +40,7 @@ HERE = os.path.dirname(os.path.realpath(__file__))
 # The repository this file belongs to: the root, or the work clone a session started in.
 ROOT = os.path.dirname(HERE)
 SCRIPTS = os.path.join(ROOT, 'workspace', 'scripts')
-RENAME_COMMANDS = ('done', 'closed', 'text')
+RENAME_COMMANDS = ('done', 'closed', 'text', 'works')
 
 
 def load(name, path):
