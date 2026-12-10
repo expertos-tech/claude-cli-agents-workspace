@@ -408,6 +408,7 @@
       "criticality": "medium",
       "criticalityInferred": true,
       "priority": "medium",
+      "target": "both",
       "ready": true,
       "type": "docs"
     },
