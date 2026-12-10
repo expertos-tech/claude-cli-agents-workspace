@@ -3067,7 +3067,7 @@
       "name": "scripts-given-repo-and-path",
       "path": "maintainers/requests/to-do/scripts-given-repo-and-path.md",
       "status": "to-do",
-      "summary": "every script of the product and the maintenance runs on the repository and the path it is given; the work clones and the git flow pairs on the product's scripts, guided by the owner",
+      "summary": "every script of the product and the maintenance runs on the repository and the path it is given; the maintenance's company-terms scan removed; the work clones and the git flow pairs on the product's scripts, guided by the owner",
       "keywords": [
         "scripts",
         "given path",
@@ -3077,7 +3077,7 @@
         "aiwp-cmds",
         "flow.sh",
         "aiwp-flow",
-        "by reference",
+        "terms scan removed",
         "inputs"
       ],
       "created": "2026-12-10",
@@ -3135,6 +3135,15 @@
         },
         {
           "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
           "profile": [
             "developer"
           ],
