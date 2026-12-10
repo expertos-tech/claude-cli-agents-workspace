@@ -781,6 +781,7 @@ test_root_fallback() {
 test_loaded_by_a_wrapper() {
   local dir="$BASE/loader"
   mkdir -p "$dir/root/.work/usage-log"
+  touch "$dir/root/.work/usage-log/on"
   printf '%s\n' 'import sys' 'if sys.argv[1] == "fail":' '    raise SystemExit("boom")' \
     'print("{\"decided\": \"" + sys.argv[1] + "\"}")' >"$dir/check.py"
   cat >"$dir/wrapper.sh" <<WRAPPER
@@ -801,6 +802,10 @@ WRAPPER
   has "a check that fails asks" '"permissionDecision":"ask"'
   has "with the wrapper's text around the cause" "the wrapper's guard could not judge this call (boom). Confirm only if the wrapper says so."
   lacks "never the product's text" "guard-bash could not evaluate"
+  OUT="$(cat "$dir/root/logs/usage/"*.jsonl 2>&1)"
+  has "the ask is in the usage log under the wrapper's name" '"guard":"guard-wrapper"'
+  OUT="$(ls -d "$dir/root/.work/cache/python" 2>&1)"; RC=$?
+  rc_is 0
   OUT="$(payload "terraform destroy" | guard_root="$dir/root" guard_script="$dir/check.py" guard_arg=pass \
     guard_what=x guard_confirm=y guard_log=z bash "$SCRIPT" 2>&1)"; RC=$?
   rc_is 0

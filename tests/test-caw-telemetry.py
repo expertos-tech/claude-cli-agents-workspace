@@ -448,6 +448,30 @@ class Environment(unittest.TestCase):
             data = json.loads(cli(root, 'env', '--json').stdout)
             self.assertEqual(data['OTEL_EXPORTER_OTLP_ENDPOINT'], 'http://127.0.0.1:14318')
 
+    def test_env_is_the_products(self):
+        """product-first-maintenance-rule AC-4 (P8): env prints what the product's usage-log.py otel_env returns, for
+        the receiver's keys only: a stub of the product changes the output."""
+        with tempfile.TemporaryDirectory() as tmp:
+            stub = os.path.join(tmp, 'usage-log.py')
+            with open(stub, 'w', encoding='utf-8') as out:
+                out.write(
+                    'def otel_env(endpoint):\n'
+                    '    keys = %r\n'
+                    "    values = {key: 'from-the-product' for key in keys}\n"
+                    "    values['OTEL_EXPORTER_OTLP_ENDPOINT'] = endpoint\n"
+                    "    values['NOT_A_RECEIVER_KEY'] = 'x'\n"
+                    '    return values\n' % (telemetry.ENV_KEYS,)
+                )
+            kept = telemetry.PRODUCT_USAGE_LOG
+            telemetry.PRODUCT_USAGE_LOG = stub
+            try:
+                lines = telemetry.env_lines(14999)
+            finally:
+                telemetry.PRODUCT_USAGE_LOG = kept
+        self.assertEqual(list(lines), list(telemetry.ENV_KEYS))
+        self.assertEqual(lines['OTEL_EXPORTER_OTLP_ENDPOINT'], 'http://127.0.0.1:14999')
+        self.assertEqual(lines['OTEL_LOGS_EXPORTER'], 'from-the-product')
+
     def test_help_and_usage_errors(self):
         """product-urgent-fixes BR-14 / AC-14: --help exits 0 with usage and examples; a bad port exits 2."""
         with tempfile.TemporaryDirectory() as root:
