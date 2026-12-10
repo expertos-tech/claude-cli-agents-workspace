@@ -116,8 +116,8 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
    the four layers.
 2. step2 (c394cdf): the optional field `target` (`both`, `product`, `maintenance`) of a plan and a request in
    `workspace/scripts/index.py` and `index.schema.json`, written by `add` and `set`, shown by `show`; its test
-   `test_target` in `workspace/scripts/tests/test_index.py`; `workspace/scripts/README.md`. Three merges of
-   `origin/developer` (072934b, 2bb198a, 6cf39dd) joined it with the fields `subject` and `criticalityInferred`; the help text
+   `test_target` in `workspace/scripts/tests/test_index.py`; `workspace/scripts/README.md`. Four merges of
+   `origin/developer` (072934b, 2bb198a, 6cf39dd, 0cd7f65) joined it with the fields `subject` and `criticalityInferred`; the help text
    of `set` re-wrapped to 120 columns after the first phase 1 failed on a line too long. The changelog entries were rewritten as the group
    "The product first, the maintenance by reference (minor)" of both changelogs, the form `developer` took meanwhile.
 3. step3: the survey of the duplicated scripts (an `architect` subagent, read only), shown to the owner pair by pair in
