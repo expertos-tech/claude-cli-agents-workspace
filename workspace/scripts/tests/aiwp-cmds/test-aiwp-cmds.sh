@@ -47,6 +47,8 @@ export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
 # The commits open and close make in custom/ carry [#automatic-agent-commit] only inside Claude Code.
 unset CLAUDECODE
+# The owner of a clone is the session of CLAUDE_CODE_SESSION_ID at open: a test names its session itself (as_session).
+unset CLAUDE_CODE_SESSION_ID
 FAILED=0
 COUNT=0
 OUT=""
@@ -137,6 +139,15 @@ run() {
 }
 
 clone() { echo "$R/.work/clones/$W/${1:-app}"; }
+as_session() { # session id, aiwp-cmds.sh arguments...: runs it as that Claude Code session would, the output in OUT
+  local id="$1"
+  shift
+  OUT="$(cd "$R" && CLAUDE_CODE_SESSION_ID="$id" bash "$R/scripts/aiwp-cmds.sh" "$@" 2>&1)"
+  RC=$?
+}
+stop_as() { # session id: the Stop hook of that session, its output in OUT
+  OUT="$(printf '{"stop_hook_active": false, "session_id": "%s"}' "$1" | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+}
 remote_sha() { git -C "$BASE/remote.$CURRENT.git" rev-parse -q --verify "refs/heads/$1" 2>/dev/null || echo none; }
 commit_in() { # clone, file, content: commits and returns the hook output in OUT
   printf '%s\n' "$3" >"$1/$2"
@@ -171,6 +182,55 @@ test_open_creates_a_pushed_clone() {
   has "(already open)"
   eq "a reused clone gets it back" "python3 -I -B '$R/scripts/index.py' merge-driver %O %A %B %P" \
     "$(git -C "$c" config merge.aiwp-index.driver)"
+}
+
+# product-urgent-fixes BR-19, AC-20: run goes through the execution record of the work branch (scripts/run-record.py,
+# copied in here; the other scenarios run with none, so run is there exactly what it was): the output and the exit code
+# as they are, the step in .work/logs/<id>/request-steps.json with the --level and --class it passes through, the
+# footer built from it; a value off the list of run-record.py is refused with 2, running nothing.
+test_run_goes_through_the_execution_record() {
+  fixture
+  cp "$(dirname "$SCRIPT")/run-record.py" "$R/scripts/"
+  run open "$W" app
+  rc_is 0
+  local c id record
+  c="$(clone)"
+  run run "$W/app" -- sh -c 'echo plain'
+  rc_is 0
+  eq "the output as it is" "plain" "$OUT"
+  id="$(head -n 1 "$c/.work-branch-hash" 2>/dev/null)"
+  [[ "$id" =~ ^[0-9a-f]{12}$ ]]; check "the identity of the branch: [$id]" $?
+  eq "its base" "base: developer" "$(sed -n 3p "$c/.work-branch-hash")"
+  eq "out of git" "" "$(git -C "$c" status --porcelain)"
+  run run "$W/app" --level 1 --class environment -- sh -c 'echo "Error: port 5432 busy"; exit 3'
+  rc_is 3
+  eq "the failure as it is" "Error: port 5432 busy" "$OUT"
+  run run "$W/app" --level 2 -- true
+  rc_is 0
+  record="$R/.work/logs/$id/request-steps.json"
+  eq "the steps with their level, class and signature" "- pass - -
+1 fail environment sh -c echo \"Error: port 5432 busy\"; exit 3: Error: port <n> busy
+2 pass - -" "$(python3 -I -c 'import json, sys
+for s in json.load(open(sys.argv[1], encoding="utf-8"))["steps"]:
+    print(s.get("level", "-"), s["result"], s.get("class", "-"), s.get("signature", "-"))
+' "$record" 2>&1)"
+  OUT="$(cd "$R" && python3 -I -B scripts/run-record.py footer --root . --work ".work/clones/$W" 2>&1)"
+  RC=$?
+  rc_is 0
+  has "level 1, the work: 1 run"
+  has "level 2, the matrix: 1 run"
+  has "not a test: 1 run"
+  has "Failures by class: environment 1"
+  run run "$W/app" --level 5 -- touch marker
+  rc_is 2
+  [ ! -e "$c/marker" ]; check "nothing ran" $?
+  run run "$W/app" --class -- true
+  rc_is 2
+  run run "$W/app" --verbose -- true
+  rc_is 2
+  has "usage: run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>..."
+  run run "$W/app" --level 1
+  rc_is 2
 }
 
 # W-16 of git-flow: open of a clone already open writes its hooks again and points its core.hooksPath at them (the
@@ -292,21 +352,74 @@ test_prepush_refuses_bases_env_files_and_secrets() {
 
 test_stop_check_blocks_once_while_a_commit_is_off_the_remote() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   eq "all pushed: silent" "" "$OUT"
   export SCAN_EXIT=3
   commit_in "$c" x.txt x
   unset SCAN_EXIT
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   has "$W/app"
-  OUT="$(echo '{"stop_hook_active": true}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  OUT="$(echo '{"stop_hook_active": true, "session_id": "s-one"}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
   eq "second stop in a row passes" "" "$OUT"
+  # Not JSON, or no session id: no session owns the clone, so nothing to block.
   OUT="$(echo 'not json' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  hasnt '"decision": "block"'
+}
+
+# product-urgent-fixes BR-1, BR-2 (AC-1, AC-2, AC-3): the Stop hook asks only the session that owns the clone; a
+# clone with no owner warns; a session that opens another one's clone again becomes its owner, and status shows it.
+test_stop_check_asks_only_the_owner_of_the_clone() {
+  fixture
+  as_session s-one open "$W" app
+  as_session s-two open "$W-b" app --branch feat/other-change
+  rc_is 0
+  local c1 c2
+  c1="$(clone)"
+  c2="$R/.work/clones/$W-b/app"
+  eq "open records the owner" "s-one" "$(git -C "$c1" config --get aiwp.session)"
+  export SCAN_EXIT=3
+  commit_in "$c1" one.txt one
+  commit_in "$c2" two.txt two
+  unset SCAN_EXIT
+  stop_as s-one
   has '"decision": "block"'
+  has "$W/app"
+  hasnt "$W-b/app"
+  stop_as s-two
+  has '"decision": "block"'
+  has "$W-b/app"
+  hasnt "$W/app[ .]"
+  stop_as s-three
+  eq "a session with no clone of its own is not asked" "" "$OUT"
+  # AC-3: s-three resumes the work of s-one (open again) and becomes its owner; s-one is asked no more.
+  as_session s-three open "$W" app
+  rc_is 0
+  has "(already open)"
+  stop_as s-three
+  has '"decision": "block"'
+  has "$W/app"
+  stop_as s-one
+  eq "the former owner is not asked" "" "$OUT"
+  run status "$W"
+  has "owner=s-three"
+  # A terminal opening it again leaves the owner as it is.
+  run open "$W" app
+  eq "a terminal keeps the owner" "s-three" "$(git -C "$c1" config --get aiwp.session)"
+  # AC-2: a clone with no owner (opened before the owner was recorded, or by a terminal) warns, never blocks.
+  git -C "$c1" config --unset aiwp.session
+  stop_as s-three
+  hasnt '"decision": "block"'
+  has '"systemMessage"'
+  has "no owning session: $W/app"
+  run status "$W"
+  has "owner=none"
+  # A session id that could break a path or a command is not recorded.
+  as_session 'x;rm' open "$W" app
+  eq "an invalid id is not recorded" "" "$(git -C "$c1" config --get aiwp.session || true)"
 }
 
 test_close_keeps_what_would_be_lost() {
@@ -1095,14 +1208,14 @@ test_prepush_scans_what_the_remote_lacks_not_the_local_tracking_refs() {
 
 test_close_and_stop_look_at_branches_stashes_and_extra_files() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
   export SCAN_EXIT=3
   commit_in "$c" a.txt a
   unset SCAN_EXIT
   git -C "$c" switch -q --detach HEAD~1
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   run close "$W"
   rc_is 1
@@ -1174,14 +1287,14 @@ test_prepush_scans_against_the_remote_being_pushed_to() {
 
 test_a_commit_on_a_detached_head_is_not_lost() {
   fixture
-  run open "$W" app
+  as_session s-one open "$W" app
   local c
   c="$(clone)"
   git -C "$c" switch -q --detach
   printf 'precious\n' >"$c/p.txt"
   git -C "$c" add p.txt
   git -C "$c" commit -q -m precious >/dev/null 2>&1
-  OUT="$(echo '{"stop_hook_active": false}' | bash "$R/scripts/aiwp-cmds.sh" _stop-check)"
+  stop_as s-one
   has '"decision": "block"'
   run close "$W"
   rc_is 1
@@ -2061,6 +2174,65 @@ test_merged_from_to_do_and_refusals() {
 }
 
 # index passes custom/ to scripts/index.py and adds nothing: the same output and exit code as the script (AC-7).
+# product-urgent-fixes BR-3: index set --step, a step record of /request, is committed at once in custom/ from HEAD
+# (its entry only, checked by index shape --step) and pushed; another session's change not committed in
+# requests/index.json stays on disk, out of the commit; the same record again commits nothing; a refusal commits
+# nothing.
+test_a_step_record_is_committed_at_once() {
+  fixture
+  cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  custom_remote
+  mkdir -p "$R/custom/requests/to-do"
+  printf '# r\n\n## 11. Steps and effort\n\n### step1: it\n' >"$R/custom/requests/to-do/r.md"
+  ixc add request r summary="the r request" ready=true \
+    'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", "status": "pending"}]' >/dev/null
+  git -C "$R/custom" add -- requests/index.json requests/to-do/r.md
+  git -C "$R/custom" commit -q -m "add r" -- requests/index.json requests/to-do/r.md
+  todo_request o
+  git -C "$R/custom" push -q origin main
+  ixc set o summary="changed by another session" >/dev/null
+  local before
+  before="$(custom_commits)"
+  export CLAUDECODE=1
+  AIWP_INDEX_NOW=2026-12-06T11:00:00Z run index set r --step step1 status=doing effort=xhigh
+  unset CLAUDECODE
+  rc_is 0
+  has "set: request:r step1 status, step1 effort"
+  has "shape: ok"
+  has "committed in custom/: $(git -C "$R/custom" rev-parse --short HEAD) chore(requests): step step1 of r"
+  has "pushed: custom/ main"
+  eq "one commit" "$((before + 1))" "$(custom_commits)"
+  eq "its entry only" "$(printf 'M\trequests/index.json')" "$(custom_paths)"
+  git -C "$R/custom" log -1 --format=%B | grep -qx -- '- status=doing'; check "the body names the change" $?
+  git -C "$R/custom" log -1 --format=%B | grep -qx '\[#automatic-agent-commit\]'; check "agent trailer" $?
+  eq "pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  eq "the step on disk" '"doing"' "$(ixc show request:r --json | python3 -I -c 'import json, sys; print(json.dumps(json.load(sys.stdin)["item"]["steps"][0]["status"]))')"
+  eq "the other session's change stays on disk" '"changed by another session"' "$(entry_field o summary)"
+  ! git -C "$R/custom" show HEAD:requests/index.json | grep -q 'changed by another session'; check "and out of the commit" $?
+  eq "only that change is left" " M requests/index.json" "$(git -C "$R/custom" status --porcelain)"
+  AIWP_INDEX_NOW=2026-12-06T12:00:00Z run index set r --step step1 status=doing
+  rc_is 0
+  eq "the same record commits nothing" "$((before + 1))" "$(custom_commits)"
+  # A record left unpushed (the remote unreachable) is a transition of the index: the next operation pushes it.
+  mv "$BASE/custom.$CURRENT.git" "$BASE/custom.$CURRENT.away"
+  AIWP_INDEX_NOW=2026-12-06T12:30:00Z run index set r --step step1 effort=high
+  rc_is 0
+  has "attention: the remote of custom/ could not be read"
+  mv "$BASE/custom.$CURRENT.away" "$BASE/custom.$CURRENT.git"
+  AIWP_INDEX_NOW=2026-12-06T13:00:00Z run index set r --step step1 status=done
+  rc_is 0
+  has "with a commit an earlier run left unpushed: $(git -C "$R/custom" rev-parse --short HEAD~1) chore(requests): step step1 of r"
+  eq "both pushed" "$(git -C "$R/custom" rev-parse HEAD)" "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+  local now
+  now="$(custom_commits)"
+  run index set r --step step9 status=done
+  rc_is 2
+  has "has no step step9"
+  eq "a refusal commits nothing" "$now" "$(custom_commits)"
+  run index set r --step
+  rc_is 2
+}
+
 test_index_is_the_script_on_custom() {
   fixture
   cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"

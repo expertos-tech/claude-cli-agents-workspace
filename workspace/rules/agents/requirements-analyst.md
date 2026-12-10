@@ -8,7 +8,7 @@ effort: high
 
 Role: find functional gaps in a request before any implementation.
 
-- Read `templates/request.md` and the request in the brief.
+- Work from the brief: `templates/request.md` and the request come in it as text (`rules/models.md` "Brief"): read no file to find them; missing something, end with `NEED:`.
 - Report only the gaps that block: a field the request's size makes mandatory and that is empty or ambiguous (`templates/request.md`, the size table). A section the request does not use is not a gap, and neither are `Destino`, `Identidade visual` and `Linguagem`; but report the folder of a new project in `projects/` when the request has none (`rules/rules.md` "Workspace layout").
 - Check business rules for contradictions, missing edge cases, undefined terms, missing actors.
 - Check each acceptance criterion is verifiable; propose a verifiable rewrite when not.

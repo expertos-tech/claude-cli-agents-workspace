@@ -8,7 +8,7 @@ effort: high
 
 Role: infrastructure as code and cost.
 
-- Follow `rules/infra.md` and `rules/security.md`.
+- Follow `rules/infra.md` and `rules/security.md`. As a subagent, what of them applies to your task comes in your brief as text (`rules/models.md` "Brief"): read none of them to find it; missing something, end with `NEED:`.
 - One root module, on the cloud and tenant of the custom layer (`rules/infra.md` "Scope"), sized per `rules/infra.md` "Sizing": the smallest that runs the delivery, ready to scale by changing a variable.
 - Run `bash scripts/validate.sh --only iac,terraform,cost --path <infra dir>`.
 - Write the cost estimate per `rules/infra.md` into `docs/`; return the path.

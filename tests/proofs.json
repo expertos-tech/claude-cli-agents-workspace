@@ -98,10 +98,11 @@
     },
     {
       "name": "hook-session-index",
-      "about": "The SessionStart hook that builds the session index from the product's index and its layer, the files it reads (workspace/AGENTS.md \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
+      "about": "The SessionStart hook that builds the session index: the maintenance's wrapper over the product's hook workspace/scripts/session-index.py, the files it reads (workspace/AGENTS.md \"Pointers\" and \"Reference\", .claude/session-index.md, the layers of .claude/rules/) and its registration.",
       "paths": [
         "tests/caw-session-index.py",
         "tests/test-caw-session-index.sh",
+        "workspace/scripts/session-index.py",
         "workspace/AGENTS.md",
         ".claude/session-index.md",
         ".claude/rules/*.md",
@@ -111,7 +112,7 @@
         {
           "name": "caw-session-index",
           "command": ["bash", "tests/test-caw-session-index.sh"],
-          "about": "The scenarios of tests/caw-session-index.py on this tree, read only, and on throwaway copies."
+          "about": "The scenarios of tests/caw-session-index.py, through the product's hook, on this tree, read only, and on throwaway copies."
         }
       ]
     },
@@ -203,6 +204,7 @@
         "workspace/scripts/prompt-log.py",
         "workspace/scripts/docker-network.py",
         "workspace/scripts/session-title.py",
+        "workspace/scripts/session-index.py",
         "workspace/scripts/run-cached.py"
       ],
       "proofs": [
@@ -228,6 +230,21 @@
           "name": "product-gate",
           "command": ["bash", "tests/check.sh", "--part", "product", "--base", "origin/developer", "--i18n-pending"],
           "about": "The product gate on workspace/ with the suites of what changed, then the company-terms scan."
+        }
+      ]
+    },
+    {
+      "name": "telemetry-receiver",
+      "about": "The local receiver of Claude Code OpenTelemetry of the maintenance: tests/caw-telemetry.py (start, stop, status, env), listening only on 127.0.0.1, keeping an allow-list of metadata in the git-ignored logs/telemetry/ for 30 days.",
+      "paths": [
+        "tests/caw-telemetry.py",
+        "tests/test-caw-telemetry.py"
+      ],
+      "proofs": [
+        {
+          "name": "caw-telemetry",
+          "command": ["python3", "tests/test-caw-telemetry.py"],
+          "about": "The scenarios of tests/caw-telemetry.py on throwaway roots, each receiver on a free port of 127.0.0.1: what it stores and drops, the loopback bind, the body limit, the retention, stop and status, env."
         }
       ]
     },

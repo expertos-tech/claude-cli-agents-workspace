@@ -32,3 +32,7 @@ lives in its own `agent_<MMDD>-<slug>` group and never touches it.
    `rollback`, nothing is published now. The reply never claims a stack that is not running.
 5. Reply: the branch and sha now running, each service with its address (`docker compose ps` of the stack, ports), the
    rollback tags written, and the rollback command.
+
+## The end of the operation
+
+@rules/operation-end.md

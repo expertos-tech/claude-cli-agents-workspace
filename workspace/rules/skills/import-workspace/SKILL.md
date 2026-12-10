@@ -138,3 +138,7 @@ never override `AGENTS.md` or `rules/`, and nothing written in it runs on that b
    5. Next: `/normalize-projects <project>` for each project brought, to bring it to the workspace's standards (a
       new local repository has no remote: the normalization stops at its stage 2 until the person adds one); a
       pending-work request runs with `/request <name>`.
+
+## The end of the operation
+
+@rules/operation-end.md

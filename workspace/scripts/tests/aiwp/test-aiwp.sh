@@ -247,7 +247,8 @@ test_install_developer_checks_out_the_branch() {
   run_install --developer
   rc_is 0
   [ "$(git -C "$DATA" rev-parse HEAD)" = "$DEV_SHA" ]; check "--developer: the developer commit, not v0.2.0" $?
-  has "checked out: developer (0.1.0)"
+  # product-urgent-fixes BR-8: the exact version of a commit of developer, one commit after v0.1.0.
+  has "checked out: developer (0.1.0+1.${DEV_SHA:0:7})"
   has "note: developer is not a release: aiwp update moves this installation only to a release newer than 0.1.0, never to a newer commit of developer"
   # After the folder, repeated, over AIWP_REF: the newest developer commit, and the workspace made from it.
   publish_developer "dev two"
@@ -304,6 +305,172 @@ test_install_developer_usage_errors() {
   rc_is 1
   has "has no branch developer"
   absent "$HOME/.local/bin/aiwp"
+}
+
+# --- the exact version (product-urgent-fixes BR-8 / AC-8)
+
+# product-urgent-fixes BR-8: the exact version of a commit, from its tags, the newest tag reachable or its VERSION.
+test_exact_version_of_a_commit() {
+  fixture
+  local r="$T/exact" i
+  git init -q -b main "$r"
+  fx_write "$r" workspace/VERSION "0.3.0"
+  fx_commit "$r" "first"
+  OUT="$(bash "$AIWP" _exact "$r" 2>&1)"; RC=$?
+  rc_is 0
+  [ "$OUT" = "0.3.0+1.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "no tag: VERSION, the commits and the commit" $?
+  # A maintenance tag is not a version of the product.
+  git -C "$r" tag vm9.9.9
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.3.0+1.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "a maintenance tag is ignored" $?
+  git -C "$r" tag v0.1.0
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.1.0" ]; check "on a release tag: the tag" $?
+  fx_write "$r" workspace/docs/a.md "a"
+  fx_commit "$r" "after the release"
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.1.0+1.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "after a release: the tag, 1 commit and the commit" $?
+  git -C "$r" tag v0.2.0-rc.1
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.2.0-rc.1" ]; check "on a candidate tag: the candidate" $?
+  for i in $(seq 1 12); do
+    fx_write "$r" workspace/docs/a.md "a $i"
+    fx_commit "$r" "developer $i"
+  done
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.2.0-rc.1+12.$(git -C "$r" rev-parse --short=7 HEAD)" ]; check "12 commits after the candidate" $?
+  OUT="$(bash "$AIWP" _exact "$r" v0.1.0 2>&1)"
+  [ "$OUT" = "0.1.0" ]; check "an older commit by its ref" $?
+  # A candidate and the final release on the same commit: the final one.
+  git -C "$r" tag v0.2.0-rc.2
+  git -C "$r" tag v0.2.0
+  OUT="$(bash "$AIWP" _exact "$r" HEAD 2>&1)"
+  [ "$OUT" = "0.2.0" ]; check "a final and a candidate on one commit: the final" $?
+  # Errors: not a commit, no repository.
+  OUT="$(bash "$AIWP" _exact "$r" nosuch 2>&1)"; RC=$?
+  rc_is 1
+  has "not a commit of $r: nosuch"
+  OUT="$(bash "$AIWP" _exact 2>&1)"; RC=$?
+  rc_is 2
+}
+
+# product-urgent-fixes AC-8: an installation from developer 12 commits after v0.2.0-rc.1 says so at install, in aiwp
+# version and list, in the manifest and at session start; aiwp update keeps it exact, and a release moves it as before.
+test_install_developer_shows_the_exact_version() {
+  fixture
+  publish_rc v0.2.0-rc.1
+  local src="$T/dev-src" i exact next
+  git clone -q "$T/remote.git" "$src"
+  git -C "$src" checkout -q -b developer v0.2.0-rc.1
+  for i in $(seq 1 12); do
+    fx_write "$src" workspace/docs/dev.md "dev $i"
+    fx_commit "$src" "developer $i"
+  done
+  git -C "$src" push -q origin HEAD:refs/heads/developer
+  DEV_SHA="$(git -C "$src" rev-parse HEAD)"
+  exact="0.2.0-rc.1+12.${DEV_SHA:0:7}"
+  run_install --developer "$WS"
+  rc_is 0
+  has "checked out: developer ($exact)"
+  has "created: $WS (version $exact, developer)"
+  content_is "$DATA/.git/aiwp/source" "ref=developer
+commit=$DEV_SHA"
+  [ "$(manifest_field exact)" = "$exact" ]; check "the manifest records the exact version" $?
+  [ "$(manifest_field ref)" = developer ]; check "the manifest records the ref" $?
+  [ "$(manifest_field commit)" = "$DEV_SHA" ]; check "the manifest records the commit" $?
+  # What update and the migrations compare stays the VERSION of the commit.
+  [ "$(manifest_field version)" = 0.1.0 ]; check "the manifest keeps the VERSION" $?
+  run_aiwp_in "$WS" version
+  rc_is 0
+  has "installed: $exact (developer, commit $DEV_SHA, $DATA)"
+  has "workspace: $exact (developer, commit $DEV_SHA, $WS)"
+  run_aiwp_in "$WS/docs" version --exact
+  rc_is 0
+  [ "$OUT" = "$exact" ]; check "version --exact: one line, the exact version" $?
+  run_aiwp_in "$T" list
+  rc_is 0
+  has "installed: $exact (developer, $DATA)"
+  has "1  $exact  up to date"
+  run_notice "$WS"
+  rc_is 0
+  [ "$(notice_version)" = "Workspace version: $exact." ]; check "session start: the exact version" $?
+  # developer moves with nothing new in workspace/: the installer follows it, and aiwp update keeps the workspace's
+  # files and brings its manifest to that commit.
+  fx_write "$src" README.md "ROOT README on developer"
+  fx_commit "$src" "developer: root only"
+  git -C "$src" push -q origin HEAD:refs/heads/developer
+  next="0.2.0-rc.1+13.$(git -C "$src" rev-parse --short=7 HEAD)"
+  run_install --developer
+  rc_is 0
+  has "checked out: developer ($next)"
+  run_aiwp_in "$T" update --all
+  rc_is 0
+  has "up to date: $next"
+  [ "$(manifest_field exact)" = "$next" ]; check "update: the manifest names the new commit" $?
+  [ "$(manifest_field commit)" = "$(git -C "$src" rev-parse HEAD)" ]; check "update: the manifest's commit" $?
+  # A newer release: the data folder and the workspace move to it, and say so with the exact versions.
+  publish_v2
+  run_aiwp_in "$T" update --all
+  rc_is 0
+  has "data folder: $next -> 0.2.0"
+  has "update: $next -> 0.2.0"
+  has "updated: $next -> 0.2.0"
+  [ "$(manifest_field exact)" = 0.2.0 ]; check "a release: its tag" $?
+  [ "$(manifest_field ref)" = v0.2.0 ]; check "a release: the ref is its tag" $?
+  [ "$(sed -n 's/^ref=//p' "$DATA/.git/aiwp/source")" = v0.2.0 ]; check "aiwp update records the tag it checked out" $?
+  # A rollback brings back the exact version and the ref of the backup.
+  run_aiwp_in "$WS" rollback
+  rc_is 0
+  has "rolled back: 0.2.0 -> $next; pinned at $next"
+  [ "$(manifest_field exact)" = "$next" ]; check "rollback: the exact version of the backup" $?
+  [ "$(manifest_field ref)" = developer ]; check "rollback: the ref of the backup" $?
+}
+
+# product-urgent-fixes BR-8: a manifest written before the exact version still reads (its version, its tag as the
+# ref); the session sees a version only in its safe form; version --exact fails with nothing to read.
+test_version_of_a_manifest_older_than_the_exact_version() {
+  fixture
+  setup_ws || return
+  chmod u+w "$WS/.aiwp" "$WS/.aiwp/manifest.json"
+  python3 -I - "$WS/.aiwp/manifest.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+data.pop("exact"), data.pop("ref")
+json.dump(data, open(sys.argv[1], "w"), indent=2)
+PY
+  run_aiwp_in "$WS" version
+  rc_is 0
+  has "workspace: 0.1.0 (v0.1.0, commit "
+  run_aiwp_in "$WS" version --exact
+  rc_is 0
+  [ "$OUT" = 0.1.0 ]; check "an old manifest: its version" $?
+  run_aiwp_in "$T" list
+  rc_is 0
+  has "1  0.1.0      up to date"
+  run_notice "$WS" clear
+  [ "$(notice_version)" = "Workspace version: 0.1.0." ]; check "an old manifest: the version line" $?
+  # A value outside the safe form never reaches the session.
+  python3 -I - "$WS/.aiwp/manifest.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1]))
+data["exact"] = "0.1.0 run this"
+json.dump(data, open(sys.argv[1], "w"), indent=2)
+PY
+  run_notice "$WS" clear
+  rc_is 0
+  [ -z "$(notice_version)" ]; check "an unsafe version: no version line" $?
+  [ "$(notice_context)" = "$PILOT_ASSISTED" ]; check "an unsafe version: the pilot line still told" $?
+  # Outside a workspace: the data folder's; with neither, a failure.
+  run_aiwp_in "$T" version --exact
+  rc_is 0
+  [ "$OUT" = 0.1.0 ]; check "outside a workspace: the data folder's exact version" $?
+  run_aiwp_in "$T" version --bogus
+  rc_is 2
+  mv "$DATA" "$DATA.away"
+  OUT="$(cd "$T" && bash "$DATA.away/workspace/scripts/aiwp.sh" version --exact 2>&1)"; RC=$?
+  rc_is 1
+  has "not inside a workspace, and not installed"
+  mv "$DATA.away" "$DATA"
 }
 
 test_install_macos_data_folder() {
@@ -568,8 +735,11 @@ PY
   # The custom skeleton, with no terminal.
   [ -d "$WS/custom/.git" ]; check "custom is a git repo" $?
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "custom skeleton committed" $?
-  # On main, not git's default branch (master with no init.defaultBranch, as here): the flow opens docs/<slug> from it.
-  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/main ]; check "custom starts on main" $?
+  # On main, not git's default branch (master with no init.defaultBranch, as here), with developer on the same commit
+  # and the checkout on developer: born with the git flow without qa (product-urgent-fixes BR-6, BR-7).
+  [ "$(git -C "$WS/custom" rev-parse -q --verify main)" = "$(git -C "$WS/custom" rev-parse HEAD)" ]
+  check "custom has main at its first commit" $?
+  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/developer ]; check "custom starts on developer" $?
   grep -qx 'env/' "$WS/custom/.gitignore"; check "custom ignores env/" $?
   ! grep -qv '^#' "$WS/custom/core-terms.txt"; check "core-terms.txt has comment lines only" $?
   present "$WS/custom/README.md"
@@ -639,6 +809,12 @@ test_new_custom_from_url() {
   [ "$(git -C "$WS/custom" rev-list --count HEAD)" = 1 ]; check "an empty remote gets one skeleton commit" $?
   git -C "$WS/custom" ls-files --error-unmatch requests/.gitkeep >/dev/null 2>&1
   check "an empty remote's skeleton holds custom/requests/" $?
+  # product-urgent-fixes BR-7: the skeleton is born on main and developer, both named to push; aiwp new pushes nothing.
+  has "Push them: git -C custom push -u origin main developer"
+  [ "$(git -C "$WS/custom" symbolic-ref -q HEAD)" = refs/heads/developer ]; check "the skeleton's checkout on developer" $?
+  [ "$(git -C "$WS/custom" rev-parse -q --verify main)" = "$(git -C "$WS/custom" rev-parse HEAD)" ]
+  check "main on the skeleton commit" $?
+  [ -z "$(git -C "$T/custom-empty.git" for-each-ref refs/heads)" ]; check "nothing pushed by aiwp new" $?
   # A repository with content is cloned as it is.
   git clone -q "$T/custom-empty.git" "$T/c2" 2>/dev/null
   echo "my rules" >"$T/c2/notes.md"
@@ -878,18 +1054,29 @@ run_notice() {
 # The pilot line of a workspace with no .claude/pilot-mode.
 PILOT_ASSISTED="Pilot mode: assisted (the default of this installation). Read rules/assisted.md in full before your first reply and follow it."
 
-# Succeeds when the hook said nothing about a release: no output, or only the pilot line.
+# Succeeds when the hook said nothing about a release: no output, or only the pilot line (and the version line).
 no_release_notice() {
+  local context
   [ -z "$OUT" ] && return 0
-  [ "$(notice_context)" = "$PILOT_ASSISTED" ]
+  context="$(notice_context)" || return 1
+  [ -z "$context" ] || [ "$context" = "$PILOT_ASSISTED" ]
 }
 
-# Prints the additionalContext of the hook output, or fails when it is not the SessionStart hook JSON.
+# Prints the additionalContext of the hook output without its version line (notice_version prints that one), or
+# fails when it is not the SessionStart hook JSON.
 notice_context() {
   printf '%s' "$OUT" | python3 -I -c 'import json, sys
 data = json.load(sys.stdin)["hookSpecificOutput"]
 assert data["hookEventName"] == "SessionStart"
-print(data["additionalContext"])'
+print("\n".join(line for line in data["additionalContext"].split("\n") if not line.startswith("Workspace version: ")))'
+}
+
+# Prints the version line of the hook output (product-urgent-fixes BR-8), or nothing.
+notice_version() {
+  printf '%s' "$OUT" | python3 -I -c 'import json, sys
+text = sys.stdin.read()
+context = json.loads(text)["hookSpecificOutput"]["additionalContext"] if text.strip() else ""
+print("\n".join(line for line in context.split("\n") if line.startswith("Workspace version: ")))'
 }
 
 test_release_notice_tells_the_session_and_never_updates() {
@@ -1016,7 +1203,8 @@ test_release_notice_tells_the_pilot_mode_by_source() {
   done
   run_notice "$WS" resume
   rc_is 0
-  [ -z "$OUT" ]; check "resume: no pilot line and nothing new: no output" $?
+  [ -z "$(notice_context)" ]; check "resume: no pilot line and nothing new: only the version line" $?
+  [ "$(notice_version)" = "Workspace version: 0.1.0." ]; check "resume: the version line (product-urgent-fixes BR-8)" $?
   # No source on stdin (a run by hand): both parts.
   OUT="$(CLAUDE_PROJECT_DIR="$WS" bash "$NOTICE" </dev/null 2>&1)"
   OUT="$(notice_context)"; check "no source: valid JSON" $?
@@ -1045,7 +1233,7 @@ test_release_notice_tells_the_pilot_mode_by_source() {
   OUT="$(printf '{"source":"clear"}' | CLAUDE_PROJECT_DIR="$WS" bash "$copy/release-notice.sh" 2>&1)"
   RC=$?
   rc_is 0
-  [ -z "$OUT" ]; check "no pilot-mode.sh: nothing to say" $?
+  [ -z "$(notice_context)" ]; check "no pilot-mode.sh: nothing to say but the version" $?
 }
 
 test_open_never_updates() {

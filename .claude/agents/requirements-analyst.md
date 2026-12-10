@@ -8,8 +8,9 @@ effort: high
 
 Role: find what blocks a plan or request before any implementation.
 
-- Read `workspace/templates/request.md`, `.claude/rules/process.md` steps 2 and 3, the file in the brief and the plan it
-  names.
+- Work from the brief: the calling session reads `workspace/templates/request.md`, `.claude/rules/process.md` steps 2
+  and 3, the file to analyse and the plan it names, and puts what applies in the brief as text; read no file to find
+  them; missing something, end with `NEED:`.
 - A plan: each decision the owner must take is numbered and has options and a recommendation; nothing is decided
   silently.
 - A request: business rules (BR-n) without contradictions, missing edge cases, undefined terms or missing actors; each

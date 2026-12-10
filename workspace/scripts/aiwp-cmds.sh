@@ -23,7 +23,9 @@ Commands:
         creates the branch (default feat/<slug of work>) from the commit the git flow gives it (below), installs the
         clone's git hooks (below), copies the repo's .env and local.settings.json files (never those of a repo inside
         it), and pushes the branch. Prints "path: <clone>". An existing clone of the same repo is reused (a clone
-        named by the last folder, as before 0.2.0, too). Every clone, new or reused, gets the merge driver of the
+        named by the last folder, as before 0.2.0, too). Inside a Claude Code session (CLAUDE_CODE_SESSION_ID), the
+        session becomes the clone's owner (aiwp.session), new or reused: a session that resumes another one's work
+        takes it over. Every clone, new or reused, gets the merge driver of the
         index in its own git config (merge.aiwp-index.driver: python3 -I -B scripts/index.py --help, "The merge
         driver"; unused where no .gitattributes names it). For a repo of projects/ it also prints its state
         (scripts/aiwp-project-state.sh): with no marker or out of date, an attention: line asks for authorization to
@@ -36,13 +38,17 @@ Commands:
         (scripts/custom-repos.sh check), an attention: line each; the work goes on either way.
         --branch <branch>: its type, base and start come from the git flow (python3 -I scripts/git-flow.py table),
         never from the caller: <type>/<kebab-slug> (feat/, fix/, docs/...) starts from the tip of developer of the
-        remote (no developer, before the repo adopts the flow: main, with an attention: line); fix-qa/<slug> from the
+        remote (no developer, before the repo adopts the flow: main, with an attention: line for a repo of
+        projects/; custom/, a POC or a tool with no developer yet starts from main with none); fix-qa/<slug> from the
         last version of qa, fix-main/<slug> from the last version of main (the newest tag reachable, else the tip),
         read from the remote only (a repo with no remote: its local branch): a repo whose remote lacks that branch, or
         cannot be read, is refused before any clone, and nothing is created for any repo of the call. The clone
         records the base (aiwp.base). A name the flow does not know, a slug or type that is a permanent branch
         (developer, qa, main, master), and the way-down names fix-qa-<sha>/ and fix-main-<sha>/ (created only by
-        the way down of /bugfix, bugfix down) are refused. A fix-qa/ or fix-main/ clone holds only its branch
+        the way down of /bugfix, bugfix down) are refused, and so is a type the kind of the repo lacks
+        (python3 -I scripts/git-flow.py kind <repo>: custom/, a POC and a tool have developer and main only, so a
+        fix-qa/ or fix-main/ branch of one is refused; its fix is an ordinary branch into developer, then /promote
+        main), before any clone. A fix-qa/ or fix-main/ clone holds only its branch
         locally; it reaches qa or main only through bugfix publish, never through the gate's merge.
         --request <name>: the request the work runs (/request), asked of the index of custom/ (scripts/index.py,
         bash scripts/aiwp-cmds.sh index): a name (with or without .md, or request:<name>), or its path
@@ -74,12 +80,22 @@ Commands:
         not pushed stops that push, nothing pushed, each named.
         --resume: a branch that already exists on the remote is checked out from it (the work goes on there), instead
         of being refused; a repo where it does not exist starts from the base, with an attention: line.
-  run <work>/<clone> -- <command>...
-        Runs the command with the clone as the current folder. Refuses a path outside .work/clones/.
+  run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>...
+        Runs the command with the clone as the current folder, through the execution record of the work branch
+        (scripts/run-record.py run): its output and its exit code as they are, its output also in
+        .work/logs/<id>/<first word>/<nnn>-<step>.log and its step (the command, its test level, start, duration,
+        result, the commit it ran on and, on a fail, its failure signature and class) in
+        .work/logs/<id>/request-steps.json; a clone with no identity gets one first. --level (1, 2, 3, 4 or production:
+        the test level of rules/quality.md "Test levels"; none: no test) and --class (code, environment, infrastructure,
+        unstable-test: the class of the failure it runs again for) go to run-record.py as they are, which refuses a
+        value off its list with 2. python3 -I -B scripts/run-record.py footer --root . --work .work/clones/<work>
+        prints the footer of the skills from it. Refuses a path outside .work/clones/.
   status [<work>]
         Per work that records a request: ".work/clones/<work>  request=custom/requests/doing/<name>" (with "(missing)"
         when that file is not there). Per clone: branch, base, commits ahead of the base, commits not on the remote,
-        files changed not committed; then one "copy:" line per Docker group of the clone (its agent_ group, by the
+        files changed not committed, and owner=<session id> (the Claude Code session whose open made the clone or
+        opened it again, the one the Stop hook asks for its push; none: opened from a terminal or before the owner was
+        recorded); then one "copy:" line per Docker group of the clone (its agent_ group, by the
         compose folder label or its override file): state, host ports and networks=<service>:edge|internal. Docker
         not reachable: one line "Docker: not reachable", same exit code. Then, when the clone has a playground (below),
         "playground: <work>/<clone> running|partial|stopped ports=<service>:<port>,...". Without <work>, last: the
@@ -209,9 +225,14 @@ Commands:
         --works-source 'aiwp-cmds.sh status', --works, the works of .work/clones/ that record a request, with their
         clones, as status reads them, and the session of each request and whether it runs (scripts/session-rename.py
         works), and --language, the "language" of the workspace's .claude/settings.local.json
-        (none: English labels; a --language of the call wins).
-        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop and archive commit and
-        push custom/.
+        (none: English labels; a --language of the call wins); and to set <name> --step <id> <field>=<value>..., a step record of /request (status, effort), which
+        is committed at once in custom/ and pushed ("chore(requests): step <id> of <name>"): made from HEAD of
+        custom/, never from its working tree, checked by index.py shape --step (only that step's fields and their
+        history entries), so no step record is left uncommitted to hold up a /merge of another session, and another
+        session's change not committed in requests/index.json stays as it is; prints "committed in custom/: <sha>
+        <title>". custom/ with no commit: written on disk only, as before.
+        Exit codes are its own. It writes files only; open --request, close --discard, merged, drop, archive and the
+        step records commit and push custom/.
   drop <name> [--reason <text>] [--by <name>]
         Drops a request in to-do or a plan in planning (/request --drop, /draft-prompt --drop), asking nothing: index
         drop moves its file and entry to custom/archive/dropped/, committed alone by path in custom/ ("chore(requests):
@@ -229,6 +250,14 @@ Commands:
         archive <n> requests and <m> plans"), pushed. Nothing old enough: "nothing to archive: nothing committed"
         (an archive an earlier run committed and did not push is pushed then).
         Refused, nothing changed: changes not committed in the indexes, requests/main/, plans/promoted/ or archive/.
+  custom-main [--refresh]
+        The read-only copy of main of custom/ the person's container stacks start from, so a stack never runs what
+        was not promoted (the checkout of custom/ stays on developer): .work/custom-main/, made again when missing or
+        at another commit than main of custom/, always with --refresh; /promote main custom and aiwp update make it
+        again. Prints "path: .work/custom-main" and "main: <sha>". A stack runs its compose files from
+        .work/custom-main/my-docker/<stack>/, with its filled .env and its data folder from the checkout,
+        custom/my-docker/<stack>/.env and custom/my-docker/<stack>/data/: bash scripts/custom-repos.sh main-copy
+        --help.
   gate, apply, developer, checkpoint, bring, bring-branch
         The only ways into projects/ besides promote, bugfix and qa: scripts/aiwp-gate.sh --help. gate merges a clone
         into the permanent branch its type gives (developer; qa or main for a way down of /bugfix); a fix-qa/ or
@@ -244,6 +273,10 @@ Commands:
         the final version and the dependencies made final, the full suites (proportional, consolidated), main by a
         fast-forward (a protected main: a pull request) and the final tag, then the cycle close of qa and developer:
         scripts/aiwp-flow.sh --help.
+  promote main [--plan] <target>... [--major <target>]...
+        <target>: custom, custom/pocs/<name>, custom/tools/<name> (the kind custom of the flow, no qa): from the tip
+        of developer straight to main, the version commit with the final version of its CHANGELOG.md, main and
+        developer moved and the final tag in one atomic push, no candidate: scripts/aiwp-flow.sh --help.
   bugfix plan <work> | bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]... | bugfix down <work>
         The fix of qa or main (/bugfix qa|main) of the fix-qa/ or fix-main/ clones of a work, after their gate's
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
@@ -281,7 +314,8 @@ Internal: _autopush <clone>, _precommit <clone>, _prepush <clone> <remote> (refs
 <base ref> (the gate's check of every commit that enters the base), _state-note <repo> (the state lines of open and the gate, a way
 down pending included; never fails), _custom-tag-note custom/<pocs|tools>/<name> (the versions with no tag of a POC
 or tool of its own, in open and the gate; never fails), _stop-check (Claude Code Stop hook JSON on stdin; blocks the end
-of a reply once while a clone has a commit, on a branch or a detached HEAD, not on the remote), _destroy-copies
+of a reply once while a clone the session owns has a commit, on a branch or a detached HEAD, not on the remote; a clone
+with no owner only warns, one of another session is skipped), _destroy-copies
 <work>[/<clone>] (destroys the copy groups and the playgrounds of a work or of one clone; the gate runs it after a
 merge).
 
@@ -899,6 +933,53 @@ resolve_request() {
   if [ "$status" = to-do ]; then echo "pending $name $scan"; else echo "doing $name -"; fi
 }
 
+# index set <name> --step <id> <field>=<value>...: a step record of /request committed at once in custom/ and pushed
+# (product-urgent-fixes BR-3), from HEAD's own state (index_head_set, checked by index.py shape --step), so the
+# working tree of custom/ never holds a step record that a /merge of another session would find; that session's own
+# change not committed stays as it is. Exit codes: index.py's for its refusals; 1 when the commit was refused.
+cmd_step_record() {
+  local args=("$@") name="" step="" i a msg out rc=0 line commit=""
+  for ((i = 1; i < ${#args[@]}; i++)); do
+    a="${args[i]}"
+    case "$a" in
+      --step)
+        step="${args[i + 1]:-}"
+        i=$((i + 1))
+        ;;
+      --step=*) step="${a#--step=}" ;;
+      -* | *=*) ;;
+      *) [ -n "$name" ] || name="${a#request:}" ;;
+    esac
+  done
+  [[ "$name" =~ $request_re ]] && [[ "$step" =~ $request_re ]] ||
+    die 2 "usage: index set <name> --step <id> <field>=<value>... (status=, effort=)"
+  # custom/ with no commit yet (a layer not under git): the record stays on disk, as before.
+  git -C "$custom_root" rev-parse -q --verify HEAD >/dev/null 2>&1 ||
+    exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
+  require_custom_index
+  msg="chore(requests): step $step of $name"$'\n'
+  for a in "${args[@]:1}"; do
+    case "$a" in *=*) msg+=$'\n'"- $a" ;; esac
+  done
+  [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
+  out="$(index_head_set "$custom_root" "$root/scripts/index.py" "$custom_root" "$msg" "request:$name --step $step" -- "$@")" || rc=$?
+  while IFS= read -r line; do
+    case "$line" in
+      "commit: "*) commit="${line#commit: }" ;;
+      *) [ -z "$line" ] || printf '%s\n' "$line" ;;
+    esac
+  done <<<"$out"
+  case "$rc" in
+    0) ;;
+    3) return 0 ;;
+    2) exit 2 ;;
+    *) die 1 "the step record of request:$name was not committed (above): nothing changed in custom/" ;;
+  esac
+  CUSTOM_OWN+=("$commit")
+  echo "committed in custom/: $(git -C "$custom_root" rev-parse --short "$commit") ${msg%%$'\n'*}"
+  push_custom
+}
+
 # Moves a request of to-do to doing once every clone is open: a request written by hand first committed as it is on
 # disk (its file and its entry), then the move alone (commit_move), each checked by index shape, then custom/ pushed.
 request_to_doing() {
@@ -973,6 +1054,11 @@ cmd_open() {
   out="$(flow check-create --by "$OPEN_BY" "$branch" 2>&1)" || die 2 "--branch: ${out#refused: }"
   base="$(flow base "$branch")" || die 1 "the git flow gave no base for $branch"
   case "$flow_kind" in fix-qa | fix-main) versioned=1 ;; esac
+  # The kind of each repo (python3 -I scripts/git-flow.py kind) gives the branch types it has: custom/, a POC or a
+  # tool has no qa, so a fix-qa/ or fix-main/ branch of one is refused before any clone.
+  for repo in "${repos[@]}"; do
+    out="$(flow check-create --by "$OPEN_BY" --kind "$(flow kind "$repo")" "$branch" 2>&1)" || die 1 "$repo: ${out#refused: }; nothing was created"
+  done
   if [ "$OPEN_BY" = flow ]; then
     case "$flow_kind" in
       fix-qa-down) upper=qa ;;
@@ -1014,6 +1100,8 @@ cmd_open() {
       [ "$out" = "$branch" ] || die 1 ".work/clones/$work/$name is open already on ${out:-another branch}, not $branch: use another <work>"
       # An old clone, or one whose hooks were removed, gets them back (scripts/lib/flow-hooks.sh).
       write_hooks "$clone"
+      # A session that opens a clone again (it resumes the work of another session) becomes its owner.
+      own_clone "$clone"
       echo "path: .work/clones/$work/$name (already open)"
       continue
     fi
@@ -1022,6 +1110,7 @@ cmd_open() {
     url="$(git -C "$src" remote get-url origin 2>/dev/null || true)"
     git -C "$clone" config aiwp.source "$src"
     git -C "$clone" config aiwp.branch "$branch"
+    own_clone "$clone"
     [ -z "$fix_work" ] || git -C "$clone" config aiwp.fix "$fix_work"
     # With no remote, origin is projects/<repo> itself: its branches are the clone's tracking refs.
     start_repo="$clone"
@@ -1046,14 +1135,15 @@ cmd_open() {
     else
       echo "attention: $repo has no remote; the branch is pushed to projects/$repo itself, not off the machine"
     fi
-    if ! out="$(flow start --repo "$start_repo" --remote "$start_remote" "$branch" 2>&1)"; then
+    if ! out="$(flow start --repo "$start_repo" --remote "$start_remote" --kind "$(flow kind "$repo")" "$branch" 2>&1)"; then
       drop_clone "$clone"
       die 1 "$repo: ${out#refused: }; nothing was created for $repo"
     fi
     read -r base start from <<<"$out"
     git -C "$clone" config aiwp.base "$base"
     case "$from" in
-      # custom/, its POCs and its tools never adopt the flow (they start from main): no attention for them.
+      # custom/, a POC or a tool with no developer yet (aiwp update adopts the flow there, creating it): its branch
+      # starts from main, as before the flow, with no attention.
       pre-adoption) [ "${repo%%/*}" = custom ] || echo "attention: $repo has no developer (the git flow is not adopted there yet): $branch starts from main, its base until then" ;;
       tag=*) echo "start: $branch starts from the last version of $base, ${from#tag=} ($(git -C "$clone" rev-parse --short "$start"))" ;;
       *) [ "$versioned" = 0 ] || echo "start: $branch starts from the tip of $base, which has no version tag yet ($(git -C "$clone" rev-parse --short "$start"))" ;;
@@ -1104,13 +1194,45 @@ cmd_open() {
 }
 
 # run: the command in the clone.
+# run: the command in the clone through the execution record of its work branch (scripts/run-record.py run --help):
+# its output and exit code as they are, its output also in a log and its step (with --level and --class, passed
+# through as they are) in .work/logs/<id>/request-steps.json. With no run-record.py, the command as it is.
 cmd_run() {
-  [ $# -ge 3 ] && [ "$2" = "--" ] || die 2 "usage: run <work>/<clone> -- <command>..."
-  local clone
-  clone="$(clone_path "$1")"
-  shift 2
+  local usage="usage: run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>..." target clone base record
+  local options=()
+  [ $# -ge 1 ] || die 2 "$usage"
+  target="$1"
+  shift
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    case "$1" in
+      --level | --class)
+        [ $# -ge 2 ] || die 2 "$usage"
+        options+=("$1" "$2")
+        shift 2
+        ;;
+      *) die 2 "$usage" ;;
+    esac
+  done
+  [ $# -ge 2 ] || die 2 "$usage"
+  shift
+  clone="$(clone_path "$target")"
   cd "$clone"
-  exec "$@"
+  record="$root/scripts/run-record.py"
+  [ -f "$record" ] || exec "$@"
+  if [ ! -f "$clone/.work-branch-hash" ]; then
+    base="$(git -C "$clone" config --local --get aiwp.base 2>/dev/null || true)"
+    python3 -I -B "$record" init --root "$root" --clone "$clone" --base "$base" >/dev/null 2>&1 || true
+  fi
+  exec python3 -I -B "$record" run --root "$root" --clone "$clone" --script "$1" ${options[@]+"${options[@]}"} -- "$@"
+}
+
+# The session that owns a clone: the Claude Code session whose open made it or opened it again, kept in the clone's own
+# configuration (aiwp.session), so parallel sessions share no file. Only the Stop hook of that session asks for its push.
+# Outside a session (a terminal: no CLAUDE_CODE_SESSION_ID) the owner stays as it is; a clone with none only warns.
+own_clone() {
+  local clone="$1" id="${CLAUDE_CODE_SESSION_ID:-}"
+  [[ "$id" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$ ]] || return 0
+  git -C "$clone" config aiwp.session "$id"
 }
 
 # Prints the commits of HEAD (detached included) and of the local branches that no remote-tracking ref of origin has (the tracking refs are the remote's own:
@@ -1122,13 +1244,14 @@ off_remote() {
 
 # Prints the status lines of one clone.
 clone_status() {
-  local clone="$1" branch base ahead off dirty
+  local clone="$1" branch base ahead off dirty owner
   branch="$(git -C "$clone" config --get aiwp.branch || echo '?')"
   base="$(git -C "$clone" config --get aiwp.base || echo '?')"
   ahead="$(git -C "$clone" rev-list --count "origin/$base..refs/heads/$branch" 2>/dev/null || echo '?')"
   off="$(off_remote "$clone" | grep -c . || true)"
   dirty="$(git -C "$clone" status --porcelain | wc -l | tr -d ' ')"
-  printf '%s  branch=%s base=%s ahead=%s not-pushed=%s uncommitted=%s\n' "${clone#"$root"/}" "$branch" "$base" "$ahead" "$off" "$dirty"
+  owner="$(git -C "$clone" config --local --get aiwp.session 2>/dev/null || echo none)"
+  printf '%s  branch=%s base=%s ahead=%s not-pushed=%s uncommitted=%s owner=%s\n' "${clone#"$root"/}" "$branch" "$base" "$ahead" "$off" "$dirty" "$owner"
 }
 
 # Runs scripts/agent-copy.py, the Docker work of the task copies.
@@ -2004,25 +2127,45 @@ compose_down() {
   (cd "$folder" && docker compose "$@" down)
 }
 
-# _stop-check: Claude Code Stop hook. Blocks the end of a reply once while a clone has commits not on its remote.
+# _stop-check: Claude Code Stop hook. Blocks the end of a reply once while a clone the session owns (aiwp.session, set by
+# open) has commits not on its remote; a clone of another session is not its business, and one with no owner (opened
+# before the owner was recorded, or from a terminal) only warns, never blocks.
 cmd_stop_check() {
-  local active clone stale=""
-  # A second stop in a row means the session already tried: let it end, so the hook never loops.
-  active="$(python3 -I -c 'import json, sys
+  local session clone owner own="" orphan=""
+  # A second stop in a row means the session already tried: let it end, so the hook never loops. The session id comes
+  # from the same JSON; none (or not JSON) owns no clone.
+  session="$(python3 -I -c 'import json, re, sys
 try:
-    print("yes" if json.load(sys.stdin).get("stop_hook_active") else "no")
+    data = json.load(sys.stdin)
 except ValueError:
-    print("no")')"
-  [ "$active" = no ] || exit 0
+    data = {}
+data = data if isinstance(data, dict) else {}
+sid = str(data.get("session_id") or "")
+if data.get("stop_hook_active"):
+    print("-active-")
+elif re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}", sid):
+    print(sid)')"
+  [ "$session" != -active- ] || exit 0
   for clone in "$work_root"/*/*/; do
     clone="${clone%/}"
     [ -d "$clone/.git" ] || continue
     git -C "$clone" config --get aiwp.branch >/dev/null 2>&1 || continue
-    [ -z "$(off_remote "$clone")" ] || stale+="${clone#"$work_root"/} "
+    [ -n "$(off_remote "$clone")" ] || continue
+    owner="$(git -C "$clone" config --local --get aiwp.session 2>/dev/null || true)"
+    if [ -z "$owner" ]; then
+      orphan+="${clone#"$work_root"/} "
+    elif [ -n "$session" ] && [ "$owner" = "$session" ]; then
+      own+="${clone#"$work_root"/} "
+    fi
   done
-  [ -n "$stale" ] || exit 0
-  python3 -I -c 'import json, sys; print(json.dumps({"decision": "block", "reason": sys.argv[1]}))' \
-    "Commits not on the remote in .work/clones: ${stale% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
+  if [ -n "$own" ]; then
+    python3 -I -c 'import json, sys; print(json.dumps({"decision": "block", "reason": sys.argv[1]}))' \
+      "Commits not on the remote in .work/clones: ${own% }. Run bash scripts/aiwp-cmds.sh push <work>/<clone> for each; if the push cannot run, tell the human why and stop."
+  elif [ -n "$orphan" ]; then
+    python3 -I -c 'import json, sys; print(json.dumps({"systemMessage": sys.argv[1]}))' \
+      "warning: commits not on the remote in .work/clones with no owning session: ${orphan% }. The session that works there pushes them (bash scripts/aiwp-cmds.sh push <work>/<clone>); opening the clone again makes a session its owner."
+  fi
+  exit 0
 }
 
 [ $# -ge 1 ] || { usage >&2; exit 2; }
@@ -2052,11 +2195,21 @@ case "$command" in
         --plan-command /new-request --works-source 'aiwp-cmds.sh status' status --works "$(works_json)" \
         ${language:+--language "$language"} "$@"
     fi
+    if [ "${1:-}" = set ]; then
+      for arg in "$@"; do
+        case "$arg" in --step | --step=*)
+          cmd_step_record "$@"
+          exit 0
+          ;;
+        esac
+      done
+    fi
     exec python3 -I -B "$root/scripts/index.py" --root "$custom_root" "$@"
     ;;
   merged) cmd_merged "$@" ;;
   drop) cmd_drop "$@" ;;
   archive) cmd_archive "$@" ;;
+  custom-main) exec bash "$root/scripts/custom-repos.sh" main-copy "$@" ;;
   _destroy-copies)
     # The copy groups and the playgrounds of a work (every clone) or of one clone: close and the gate's merge.
     [ $# -eq 1 ] || die 2 "usage: _destroy-copies <work>[/<clone>]"

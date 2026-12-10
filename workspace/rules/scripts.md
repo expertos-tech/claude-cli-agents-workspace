@@ -11,7 +11,7 @@ paths:
 - Before writing a shell command longer than one line: check `scripts/README.md`. If a script fits, use it.
 - A script that serves other tasks goes to `scripts/`: parametrized, with `--help`, and an entry in `scripts/README.md` written from its `--help`, not from a plan. A one-off runs inline and is never saved there.
 - An existing script that almost fits: evolve it with a new parameter, keep backward compatibility, update its README entry.
-- Workspace scripts run from the workspace root (`bash scripts/<name>.sh`) and never write in the core: their output goes to `custom/`, `projects/`, `.work/`, `tmp/` or `.history/`. A project's own scripts run in its clone (`bash scripts/aiwp-cmds.sh run <work>/<clone> -- <command>`).
+- Workspace scripts run from the workspace root (`bash scripts/<name>.sh`) and never write in the core: their output goes to `custom/`, `projects/`, `.work/`, `tmp/` or `.history/`. A project's own scripts run in its clone (`bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3] -- <command>`), through the execution record of the work branch, which keeps the command, its test level, duration, result and commit, and a failure's signature and class (`python3 -I -B scripts/run-record.py --help`).
 
 ## Writing a script
 

@@ -14,7 +14,8 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPTS="$(cd "$HERE/../.." && pwd)"
 BASE="$(cd "$(mktemp -d)" && pwd -P)"
-trap 'rm -rf "$BASE"' EXIT
+# The read-only copy of main of custom/ (.work/custom-main/) is made writable again before it goes.
+trap 'chmod -R u+w "$BASE" 2>/dev/null; rm -rf "$BASE"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
 # The pull-request route never runs the real gh: a test that needs it gives its own stub (AIWP_GH).

@@ -233,6 +233,7 @@ exec, docker run --network host) is not judged, nor a container that mounts its 
 names only ip, route, service or wg (common words) stays silent; podman and nerdctl keep their own networks, which the
 check does not read.
 This is a speed bump with the human's confirmation behind it, not a sandbox.
+With the usage log on (scripts/usage-log.py), each deny or ask is recorded there: the guard and the decision only.
 Workspace root: $CLAUDE_PROJECT_DIR, else the parent of this script's folder. The decision runs through
 scripts/run-cached.py, its bytecode in .work/cache/python/ of that root.
 Test seams: GUARD_BASH_DOCKER (docker binary), GUARD_BASH_VALIDATE (validate script), GUARD_BASH_NETWORK_CHECK (a
@@ -243,9 +244,26 @@ Example:
 USAGE
 }
 
+# Records a deny, an ask or a block of this guard in the usage log when its flag is on (scripts/usage-log.py,
+# product-urgent-fixes BR-10): the guard and the decision only, never what it judged; a failure of the log changes
+# nothing. $1: the decision JSON printed, or the decision itself.
+usage_note() {
+  local decision="$1"
+  case "$1" in
+    *'"permissionDecision": "deny"'* | *'"permissionDecision":"deny"'*) decision=deny ;;
+    *'"permissionDecision": "ask"'* | *'"permissionDecision":"ask"'*) decision=ask ;;
+    deny | ask | block) ;;
+    *) return 0 ;;
+  esac
+  [ -f "$root/.work/usage-log/on" ] || return 0
+  python3 -I -B "$here/run-cached.py" "$root" "$here/usage-log.py" guard "$root" guard-bash "$decision" \
+    </dev/null >/dev/null 2>&1 || true
+}
+
 # Prints the decision that hands the command to the human, with the cause.
 ask() {
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-bash could not evaluate the command (%s). Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform, does not delete a database, does not change the network of the machine and creates no Docker network."}}\n' "$1"
+  usage_note ask
 }
 
 case "${1:-}" in
@@ -277,3 +295,4 @@ if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "$here/guard-bash.py"
   exit 0
 fi
 [ -z "$result" ] || printf '%s\n' "$result"
+usage_note "$result"

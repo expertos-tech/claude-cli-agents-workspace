@@ -516,7 +516,7 @@ def readable(result):
             base = f'{result.get("remote", "origin")}/{DESTINATION}'
             lines.append(
                 f'    difference: {base}..{r["sha"][:12]} (git -C {r["path"]} diff --stat {base} {r["sha"][:12]}): '
-                'its proof, the build and the unit tests of what is new, what changed and what calls it'
+                'its build before the push; the test of the difference runs on the published candidate'
             )
     if result['stop']:
         lines.append('stop: the promotion stops before anything changes:')

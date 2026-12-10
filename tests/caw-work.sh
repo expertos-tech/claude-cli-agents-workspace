@@ -88,7 +88,7 @@ Commands:
         --resume: the branch already on the remote with no clone here is checked out from it (the work goes on
         there, nothing pushed) instead of being refused; not on the remote: it starts where the flow gives, with an
         attention: line.
-  run <work>[/<clone>] -- <command>...
+  run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>...
         Runs the command (no shell) with the clone as the current folder, only when it is on run's list; anything else
         is refused, running nothing, with "not on run's list: run it as a plain command (the permission mode
         decides)". The list:
@@ -116,7 +116,10 @@ Commands:
         .work/logs/<id>/<first word>/<nnn>-<step>.log at this root and its step (command, start, end, exit code, the
         commit and the session it ran on) in .work/logs/<id>/request-steps.json; python3 -I -B
         workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace lists them.
-        A record that cannot be written never stops the command.
+        A record that cannot be written never stops the command. --level and --class go to run-record.py run as they
+        are (its --help: the test level of the command, the class of the failure it runs again for; a value off its
+        list exits 2, running nothing); python3 -I -B workspace/scripts/run-record.py footer --root . --work
+        .work/clones/<work> prints the footer from the record.
         git merge (the flow merge of the maintenance: the base into the work branch) is refused first, merging
         nothing, when a path changed on either side since the merge base has the attribute merge=aiwp-index and the
         clone's merge.aiwp-index.driver is not configured (git would merge the index as plain text, with no error):
@@ -1467,12 +1470,24 @@ main()
 PY
 }
 
+# The options of run for the execution record (--level, --class), passed to run-record.py as they are: it checks them.
+record_opts=()
+
 # run: the command in the clone, with no shell, after the argument checks.
 cmd_run() {
-  if [ $# -lt 3 ] || [ "$2" != "--" ]; then die 2 "usage: run <work>[/<clone>] -- <command>..."; fi
-  local clone bad list
-  clone="$(clone_path "$1")"
-  shift 2
+  local usage="usage: run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..." target clone bad list
+  [ $# -ge 1 ] || die 2 "$usage"
+  target="$1"
+  shift
+  while [ $# -gt 0 ] && [ "$1" != "--" ]; do
+    case "$1" in
+      --level | --class) [ $# -ge 2 ] || die 2 "$usage"; record_opts+=("$1" "$2"); shift 2 ;;
+      *) die 2 "$usage" ;;
+    esac
+  done
+  [ $# -ge 2 ] || die 2 "$usage"
+  shift
+  clone="$(clone_path "$target")"
   bad="$(refused_args "$clone" "$@")" || die 1 "the argument check did not run"
   if [ -n "$bad" ]; then
     printf 'refused: nothing was run:\n%s\n' "$bad" >&2
@@ -1494,7 +1509,8 @@ cmd_run() {
   # request-steps.json, under .work/logs/ of this root. With no run-record.py at this root, the command as it is.
   [ -f "$record_py" ] || exec "$@"
   [ -f "$clone/.work-branch-hash" ] || record_init "$clone" >/dev/null
-  exec python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" -- "$@"
+  exec python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" \
+    ${record_opts[@]+"${record_opts[@]}"} -- "$@"
 }
 
 # Runs a command of run in the clone (its current folder) through the execution record, as cmd_run does, without
@@ -1507,7 +1523,8 @@ run_recorded() {
     return
   fi
   [ -f "$clone/.work-branch-hash" ] || record_init "$clone" >/dev/null
-  python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" -- "$@"
+  python3 -I -B "$record_py" run --root "$root" --clone "$clone" --script "$1" \
+    ${record_opts[@]+"${record_opts[@]}"} -- "$@"
 }
 
 # Runs a git merge of run in the clone (the flow merge of the maintenance: the base into the work branch, /caw-merge

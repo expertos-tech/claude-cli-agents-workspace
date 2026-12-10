@@ -30,7 +30,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | Product | Here |
 | --- | --- |
 | `bash scripts/aiwp-cmds.sh index <command>` of a lookup (`show`, `find`, `eligible`, `list`, `next`) | `bash tests/caw-work.sh index <command>` at the root: the product's script on `maintainers/` (`workspace/rules/index.md`, with `maintainers/` for `custom/`) |
-| `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, recorded in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
+| `bash scripts/aiwp-cmds.sh index set <name> --step <id> ...`, `index progress`, each record committed and pushed at once in the root checkout's `custom/` | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`: the index of the clone, committed there by path (`maintainers/requests/index.json`) with the stage's work |
 | `custom/requests/<status>/`, `custom/archive/` | `maintainers/requests/<status>/`, `maintainers/archive/` |
 | `bash scripts/aiwp-cmds.sh open <work> <repo>` | `bash tests/caw-work.sh open <type>/<slug>`: the clone `.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace`, its branch from `origin/developer`, its hooks, pushed |
 | `open ... --request <name>`, `--resume` | `bash tests/caw-work.sh start <name> --branch <type>/<slug>` first, then `bash tests/caw-work.sh open <type>/<slug> --request <name>` (`--resume` the same) |
@@ -83,7 +83,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - Prove each stage in the stage (`.claude/rules/process.md` step 4): the tests of its difference, and the proofs its
   request names for it, which are those of the areas it changes (`bash tests/check.sh --list`; an area it changes and
   the request does not name: its proofs too). Run each from the root through the execution record,
-  `bash tests/caw-work.sh run <work> -- <proof>`, which keeps the command, the commit and the result; and no other
+  `bash tests/caw-work.sh run <work> --level <n> -- <proof>` (the levels of `.claude/rules/process.md` step 5),
+  which keeps the command, its level, the commit and the result; and no other
   suite: never `tests/check.sh`, `/caw-check` or a suite of an area the stage did not change. `/caw-test-install` is
   the proof of the installer, a hook and `setup-claude.sh`. A stage does not close with a proof of an area it changed
   failing or missing; a proof run before a later commit of the same area runs again.
@@ -121,8 +122,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `maintainers/requests/to-do/`, recorded in the index, and moves it to `dev`.
 - Profiles: this session is the developer (`.claude/agents/developer.md`); the `Profile` column of a stage calls the
   `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
-  stage's effort. The effort ladder's counter is `.work/clones/<work>/attempts.json` of the root, kept by
-  `python3 -I -B workspace/scripts/attempts.py --root <repository root> <command> ...` (its `--help`).
+  stage's effort, and each gets the brief of `.claude/rules/models.md`. The rounds of the circuit breaker
+  (`workspace/rules/models.md` "Circuit breaker") are counted by the execution record: each run of a failing test
+  through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, whose footer shows them per failure.
 - End with the report of `.claude/rules/process.md` step 6.
 
 ### A request in progress

@@ -65,3 +65,14 @@ bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitu
 
 - It moves the plan's file and entry to `custom/archive/dropped/` in a commit of the move alone, then records the reason and the substitute in a second commit, and pushes `custom/` (`rules/git.md` "Requests"). Show its lines: where the file went and who referenced it.
 - A plan `promoted` is refused, with the reason it prints: it goes to the archive by `/archive`. Show the refusal; never work around it.
+
+## The end of the operation
+
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
+
+- `plan-add plan:<name>`, at the first save (step 5): `--root <clone>`, the sha of that commit, the clone's branch.
+- `drop plan:<name>` ("Drop"): `--root custom`, the sha of the commit of the move, the branch of `custom/` (`git -C custom branch --show-current`).
+
+The footer: `--work .work/clones/<work>`, the work of its clone of `custom/`; with none, `screen` or a drop: `--this-session`.
