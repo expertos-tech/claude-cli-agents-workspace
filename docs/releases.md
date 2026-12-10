@@ -11,7 +11,8 @@ The product and the maintenance of this repository are versioned apart, each wit
 
 Each series has its own rc counter. Every publication makes the maintenance's tag, since the root `CHANGELOG.md`
 records it; one that changes the product also makes the product's, and the root `CHANGELOG.md` records that
-publication under `### Product`. Both tags go in the publication's one atomic push. The installer reads only
+publication under `### Product` of its newest section. One tag per series per publication, on its newest version
+([The two changelogs](#the-two-changelogs)). Both tags go in the publication's one atomic push. The installer reads only
 `vX.Y.Z` ([Installers and tags](#installers-and-tags)).
 
 ## Branches
@@ -33,20 +34,33 @@ company-terms scan. In a Claude Code session, the root guard (`tests/caw-guard.s
 
 | File | What it records |
 | --- | --- |
-| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `tests/`, `maintainers/`, `i18n/`, `docs/`, the root `README.md`) in detail; a product change as one summary line under `### Product` |
+| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`, `i18n/`, the root `README.md`) in detail; a product change as one `- Product: ...` line per thing the product did, with a link to the product changelog |
 | `workspace/CHANGELOG.md` | The product: only a change to `workspace/` or `install.sh`, in detail, for someone who uses the workspace |
 
-Both follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Both follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
+with `Unreleased` in groups.
 
-- `/caw-merge` writes the entries under `## [Unreleased]`, with no version number.
-- Each version is computed by the product's engine from the entries of its changelog since the last final tag of its
-  series (`python3 -I workspace/scripts/flow-version.py next --prefix v`, `--prefix vm` for the root
-  `CHANGELOG.md`): at most a minor, a major only on the owner's explicit request. The maintenance's first version
-  continues the numbering the root `CHANGELOG.md` already has: `vm0.2.0`.
-- `/caw-promote qa` releases `Unreleased` as `[X.Y.Z-rc.N] - <date>` in each changelog it versions (the open cycle
-  renamed in place), and records in the root `CHANGELOG.md` the product's candidate when there is one;
-  `/caw-promote main` makes them final, `[X.Y.Z] - <date>`, writes `workspace/VERSION` with a product version, and
-  records the product's release. The sections of the root `CHANGELOG.md` carry the maintenance's version.
+- `/caw-merge` writes each change into a group of `## [Unreleased]`, with no version number: `### <title> (minor)`
+  or `### <title> (patch)`, one subject each (a capability, a flow, a command family, a tool), with the categories as
+  `####` inside. A group that adds, changes how someone uses, or removes a capability is a minor; fixes, hardening,
+  wording, docs and tests are a patch. Plans and requests write no entry: the index of `maintainers/` records them.
+- The two converge: a product change is a group of the same title, size and order in both; the product's holds the
+  detail, the root's lists what the product did (`- Product: ...`) and, when the maintenance took part, its `caw-`
+  references (`- Maintenance: ...`). A maintenance change alone is a group of the root only.
+- `/caw-promote qa` makes each group a version of its own, numbered by the product's engine from the oldest group up,
+  each bumped by its size from the version below it, starting from the last version of its series
+  (`python3 -I workspace/scripts/flow-version.py next --prefix v`, `--prefix vm` for the root `CHANGELOG.md`, lists
+  the version each group would get): from `0.1.0`, a minor, a patch and a minor become `0.2.0`, `0.2.1` and `0.3.0`.
+  A major only on the owner's explicit request. The maintenance's first version continues the numbering the root
+  `CHANGELOG.md` already has.
+- Each group becomes a section `[X.Y.Z-rc.N] - <date>` with its title in bold; only the newest is tagged, and the
+  lower ones say `Published within <tag>.`. A new candidate of the same cycle numbers its new groups above the ones
+  already in `qa`. The root `CHANGELOG.md` records the product's candidate in its newest section.
+- `/caw-promote main` makes every candidate section of the cycle final, `[X.Y.Z] - <date>`, tags the newest, writes
+  `workspace/VERSION` with the product's newest version, and records the product's release. `aiwp update` shows every
+  section between the version installed and the new one.
+- A fix of `qa` or `main` writes its `### Fixed` entries in the category form, never a group: `qa` joins them to its
+  newest candidate as the next `rc`, `main` makes them the patch of its newest final version.
 - A fix of something that entered the same version not yet in production is not a fix: it adds no `### Fixed` entry.
 - The promotion follows the owner's order: with no commit off the remote and nothing pending at the root, it promotes,
   the maintenance alone too.

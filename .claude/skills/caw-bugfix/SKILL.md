@@ -58,8 +58,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - Open: `bash tests/caw-work.sh open fix-qa/<slug>` (or `fix-main/<slug>`): the clone starts from the last version
   tag of `qa` or `main`, never from `developer` (`git-flow.py start`). The commits go on that branch (its pre-commit
   holds the base); its hooks push it after the terms scan.
-- The fix with a test that fails without it, and its entries under `## [Unreleased]`, `### Fixed`: in the root
-  `CHANGELOG.md` always, in `workspace/CHANGELOG.md` too for a fix of the product (no entry: nothing to publish). A doc it changes that has a translation: the translation in the fix.
+- The fix with a test that fails without it, and its entries under `## [Unreleased]`, `### Fixed`, in the category
+  form and never a group (`.claude/rules/docs.md` "Changelogs"): `qa` joins them to its newest candidate section as
+  the next `rc`, `main` makes them the patch of its newest final version. In the root `CHANGELOG.md` always, in `workspace/CHANGELOG.md` too for a fix of the product (no entry: nothing to publish). A doc it changes that has a translation: the translation in the fix.
 - The proofs of the areas the fix touches (`bash tests/check.sh --list`), each through
   `bash tests/caw-work.sh run <work> -- <proof>` as a stage runs them (`.claude/rules/process.md` step 4), never a
   suite of an area it does not touch; then the review as the product's step 6 (one `reviewer`, effort `high`, the
