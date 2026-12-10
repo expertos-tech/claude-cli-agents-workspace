@@ -3093,6 +3093,17 @@
       "path": "maintainers/requests/doing/session-names-plans.md",
       "status": "doing",
       "summary": "session names for plans and requests",
+      "keywords": [
+        "session name",
+        "rename",
+        "plan",
+        "new-request",
+        "draft-prompt",
+        "merge",
+        "session-rename",
+        "new-rq",
+        "plan-closed"
+      ],
       "created": "2026-12-07",
       "since": "2026-12-10",
       "history": [
@@ -3110,7 +3121,34 @@
         }
       ],
       "ready": true,
-      "plan": "session-names"
+      "type": "feat",
+      "after": [
+        {
+          "name": "session-rename-now",
+          "order": "required"
+        }
+      ],
+      "plan": "session-names",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
     },
     {
       "kind": "request",

@@ -1,9 +1,11 @@
 # Functional request: session names for plans and requests
 
+**Session:** rq-session-names | rq-plan-names
+
 This prompt is a development environment; our only concern is the security of the data.
 
-Size: feature. Design: `maintainers/plans/session-names.md` (the names and their life), with the
-rename trigger of `requests/qa/session-rename-now.md`. Runs after `session-rename-now` is on `developer`.
+The design is the plan `session-names` (the names and their life), with the rename trigger of the request
+`session-rename-now`.
 
 ## Requested
 
@@ -68,12 +70,23 @@ clone. One implementation in the product; the maintenance only maps it.
 - Any change to the names of `/request`, `/promote`, `/bugfix`, or to the rename trigger itself.
 - Updating the design plan `maintainers/plans/session-names.md` (a record of its time).
 
+## Depends on
+
+session-rename-now: the rename trigger and the `text` and `closed` commands of `session-rename.py` this one extends.
+
 ## 11. Steps and effort
 
-| Step | Profile | Effort | Why |
-| --- | --- | --- | --- |
-| 1. The product: the kinds `plan` and `new-rq` in `session-rename.py` and its tests, the "session name" lines of `draft-prompt`, `new-request` and `merge`, the docs that list the names | developer | high | product skills and the store a hook of the mandatory core reads |
-| 2. The maintenance: the mapping rows of `caw-draft-prompt`, `caw-new-request`, `caw-merge`, and a scenario in `tests/test-caw-session-name.py` | developer | medium | layers over step 1 |
+### step1: the product names plans and requests
+
+Why: product skills and the store a hook of the mandatory core reads. The kinds `plan` and `new-rq` in
+`session-rename.py` and its tests, the "session name" lines of `draft-prompt`, `new-request` and `merge`, the docs
+that list the names. Covers: BR-1 to BR-5, BR-7, AC-1 to AC-5. Proofs: `caw-session-name`, `product-gate`, and
+`test-install` when `session-title.py` changes.
+
+### step2: the maintenance maps them
+
+Why: layers over step 1. The mapping rows of `caw-draft-prompt`, `caw-new-request`, `caw-merge`, and a scenario in
+`tests/test-caw-session-name.py`. Covers: BR-6, AC-5, AC-6. Proofs: `caw-session-name`.
 
 The subagents of each step run with the step's effort, passed in the call.
 
