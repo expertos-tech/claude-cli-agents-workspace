@@ -4,16 +4,26 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
-### Changelog backlog numbered without a promotion (minor)
+### Changelog update (patch)
 
-#### Added
+#### Changed
+
+- Changelog last version updated to: 0.30.0.
+
+## [0.30.0] - 2026-12-10
+
+**Changelog backlog numbered without a promotion**.
+
+### Added
 
 - New `/changelog-update [<project>... | custom]` numbers the groups waiting in a changelog's `Unreleased` into dated
   versions, with no promotion or tag, in a work clone that `/merge` takes in.
 
-### Version of an installation from `developer` (patch)
+## [0.29.2] - 2026-12-10
 
-#### Fixed
+**Version of an installation from `developer`**.
+
+### Fixed
 
 - An installation from `developer` shows the newest version of the changelog, not the last tag (`0.29.1+N.<commit>`).
 

@@ -522,6 +522,40 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update-2026-12-10",
+      "path": "maintainers/requests/doing/changelog-update-2026-12-10.md",
+      "status": "doing",
+      "summary": "The Unreleased groups of both changelogs numbered into dated versions",
+      "keywords": [
+        "changelog",
+        "versions",
+        "changelog-update"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T18:28:19Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T18:28:19Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "criticality": "low",
+      "criticalityInferred": true,
+      "priority": "low",
+      "target": "both",
+      "ready": true,
+      "type": "docs"
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/dev/changelog-version-groups.md",
       "status": "dev",
