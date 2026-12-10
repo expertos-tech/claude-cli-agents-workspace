@@ -19,6 +19,33 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Changelogs in groups (minor)
+
+- Product: `scripts/flow-version.py` reads and releases an `Unreleased` in groups, each a version of its own (`next`,
+  `entry --group`, `check`), and the cycle close closes a grouped cycle. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-merge`, `/caw-promote`, `/caw-bugfix`, `tests/lib/flow.sh`, `tests/check.sh`,
+  `tests/flow-lab.sh`, `.claude/rules/docs.md`, `.claude/rules/review.md`, `.claude/rules/git.md`,
+  `docs/releases.md`.
+
+#### Added
+
+- Both changelogs keep `Unreleased` in groups of one subject, minor or patch, and converge: the product's holds the
+  detail; the root's lists what the product did (`- Product:`), the `caw-` references of the maintenance
+  (`- Maintenance:`), and details only what the maintenance did alone. The `Unreleased` of both was regrouped, the
+  git flow its oldest group, and plans and requests write no entry any more (the index of `maintainers/` records
+  them).
+- `/caw-promote qa` releases each group as a version of its own, one tag per series on the newest, the `version:` lines
+  naming the versions; it refuses a `workspace/migrations/X.Y.Z.md` named for a version no group gets. A fix of `qa`
+  or `main` still writes `### Fixed` in categories and joins the newest candidate or makes the patch of the newest
+  final.
+- The validations of `/caw-merge` (`bash tests/check.sh --merge`) check both changelogs in groups, naming the file and
+  the line; the promotions and fixes check them without requiring groups.
+- The flow rehearsal runs with grouped changelogs and checks the tags, the `Published within` lines, the fix of `qa`
+  joining the newest candidate, the migration refusal and the cycle close.
+- The review of `/caw-merge` also judges the groups: an entry in a group of another subject, a size its content
+  contradicts, product detail repeated in the root, a missing `caw-` reference.
+
 ### Flow of `custom/` without `qa` (minor)
 
 - Product: `custom/`, its POCs and its tools in the git flow without `qa`, promoted by `/promote main <target>`.

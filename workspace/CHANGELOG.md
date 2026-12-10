@@ -4,6 +4,25 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Changelogs in groups (minor)
+
+#### Added
+
+- `scripts/flow-version.py` reads an `## [Unreleased]` written in groups, `### <title> (minor)` or
+  `### <title> (patch)` with the categories as `####` inside, and releases each group as a version of its own:
+  numbered from the oldest group up, each bumped by its size from the version below it (a `Removed` or `BREAKING`
+  entry makes it at least a minor; a major only with `--major`), each a section `## [X.Y.Z-rc.N] - <date>` with its
+  title in bold, only the newest tagged and the lower ones saying `Published within <tag>.`; `to-final` makes every
+  candidate section of the cycle final. `next` lists the version each group would get, `entry --group <title> --size
+  minor|patch` writes into a group, and `check [--groups]` names each line out of the form (a mixed form, a `####`
+  outside a group, an unknown category). `to-rc` and `to-final` take `--prefix` for the `Published within` lines. The
+  cycle close of `/promote main` closes a grouped cycle whole.
+
+#### Changed
+
+- A `####` heading in an `Unreleased` written in categories is refused by the version engine, naming its line, so the
+  two forms never mix. A changelog in categories releases as before.
+
 ### Flow of `custom/` without `qa` (minor)
 
 #### Added
