@@ -2328,8 +2328,8 @@
     {
       "kind": "request",
       "name": "real-warnings-only",
-      "path": "maintainers/requests/to-do/real-warnings-only.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/real-warnings-only.md",
+      "status": "dev",
       "summary": "a warning is only what cannot be resolved, breaks a hard rule or breaks a flow; defined once in the product",
       "keywords": [
         "warning",
@@ -2378,6 +2378,12 @@
           "from": "doing",
           "to": "done",
           "step": "step2"
+        },
+        {
+          "at": "2026-12-10T00:44:11Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -2392,6 +2398,12 @@
       ],
       "notWith": [],
       "plan": "real-warnings-only",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "9b4630ac9a0e6fb44fc4618ba8ffbafb4b5cb776"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
