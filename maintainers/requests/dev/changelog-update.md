@@ -128,7 +128,8 @@ Why: the maintenance runs the product's skill and script with its two changelogs
   recognition (the condensed `- Product:` lines of the root) takes the date of the rewrite. The maintenance writes its
   request after the numbering, in the clone, from the versions written there.
 - Acceptance criteria: AC-1 proven (`test_changelog_update.py`, `Numbering`); AC-2 proven (`Check`: gap, repeat, major,
-  date, lost entry, each with its line); AC-3 proven (`test_the_mark_is_replaced_never_numbered`); AC-4 proven for the
+  date, lost entry, each by its reason, the lost entry with its line too; the script gives every one the line of its
+  version's heading); AC-3 proven (`test_the_mark_is_replaced_never_numbered`); AC-4 proven for the
   engine (exit 3, nothing written), the skill's "nothing opened" pending its first run; AC-5 pending: the question of
   `/caw-changelog-update` is skill text, proven by its first run; AC-6 pending: proven by the first `/merge` of a
   `docs/changelog-update-*` branch.
