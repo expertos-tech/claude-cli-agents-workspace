@@ -16,6 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- The pending panel of `/new-request --status` in the layout asked for: subject groups, two tables, inferred
+  criticality, running requests with their session, With you, Dead sessions and Next to run, straight from
+  `index status`; the index fields `subject` and `criticalityInferred` ([product changelog](workspace/CHANGELOG.md)).
+
 - The flow without `qa` for `custom/`, its POCs and its tools, with a read-only copy of `main` of `custom/` that
   `/my-docker` starts the stacks from; the exact version of an installation; the usage log with its local telemetry
   option; the footer, the operation report and `/bug-report`; the flow probe in the product; test levels, environment
@@ -135,6 +139,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   their closed forms at the merge of their clone ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
+
+- The request `session-numbering` (`maintainers/requests/to-do/session-numbering.md`): a new numbered session name
+  is the highest number among the numbered sessions open, plus one (`01` with none), counted by the name Claude Code's
+  registry shows, and the store follows a name changed outside; item 1 of the draft plan `product-use-fixes`
+  (`maintainers/plans/planning/product-use-fixes.md`) records the decision.
+- The request `status-panel-next-and-none` (`maintainers/requests/to-do/status-panel-next-and-none.md`): the
+  pending panel names the same next request as `index next`, and its empty lines agree with their section.
 
 - `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
   `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
@@ -465,6 +476,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   from a work clone in the main root's store; the request `session-names-plans`.
 
 ### Changed
+
+- `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
+  `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;
+  `maintainers/groups.json` holds the six subject groups of the panel, and every active request and plan has its
+  `subject` and, when none was written, an inferred criticality.
 
 - `tests/caw-session-index.py` is a thin wrapper over the product's `workspace/scripts/session-index.py`, with this
   repository's paths; `CLAUDE.md` "Layout" and `.claude/session-index.md` follow the product's `@` pointers through the

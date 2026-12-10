@@ -33,6 +33,14 @@ Commands (the session is the one of CLAUDE_CODE_SESSION_ID, which Claude Code se
                             first save of /draft-prompt (--kind plan) and /new-request (--kind new-rq), their text
                             the kebab slug of the file saved, a date in front left out; a session that runs a
                             request, a fix or a release keeps its name (exit 1: a side plan does not rename it)
+  works <json>              read only, no session id needed: the open works of index.py status --works (a JSON
+                            list of {"work", "request", "clones"}) printed back as JSON, each work given the session
+                            of its request: "session", the name of the session of the store whose request it is (a
+                            running one first, else the one written last; the name the registry shows for a running
+                            one), and "running", whether that session is in the registry (left out when the registry
+                            cannot be read); a work whose request no session of the store names gets neither. The
+                            wrappers of index status run it (scripts/aiwp-cmds.sh, the maintenance's tests/caw-work.sh
+                            through tests/caw-session-name.py)
 done and closed with --suffix take -02, -03... when a running session holds the name; without it, a held name records
 nothing and exits 3, so the skill asks the person first (close that session, or the suffix). A suffix a name takes, by
 any path (text, --suffix, the hook), becomes part of the session's words, so every next name keeps it:
@@ -57,6 +65,7 @@ Exit codes: 0 the name recorded, 1 it could not (no session id, no request in th
 2 a usage error, 3 the name is held by another running session (nothing recorded).
 Usage: python3 -I -B scripts/session-rename.py done|closed [--request <file>] [--suffix]
        | text [--kind rq|fix|plan|new-rq] <text>
+       python3 -I -B scripts/session-rename.py works <json>
 """
 
 import argparse
@@ -508,6 +517,39 @@ def request_life(root, argument):
     return ('rq', suggestions[0]) if suggestions else (None, None)
 
 
+def request_sessions(root):
+    """Returns {request name: (session name, running)} of the store: per request a session of the store ran, the
+    session in the registry first, else the one written last; its name the registry's for a running one, else the
+    store's (applied, else wanted); running None when the registry cannot be read."""
+    active = active_sessions()
+    best = {}
+    for session_id, state in all_states(root).items():
+        key = request_key(state.get('request'))
+        running = None if active is None else session_id in active
+        name = (active or {}).get(session_id) or state.get('applied') or state.get('wanted')
+        if not key or not valid_name(name):
+            continue
+        rank = (running is True, state.get('time', 0.0), session_id)
+        if key not in best or rank > best[key][0]:
+            best[key] = (rank, name, running)
+    return {key: (name, running) for key, (_rank, name, running) in best.items()}
+
+
+def works_sessions(root, works):
+    """Returns the open works given (index.py status --works), each with the session of its request and whether it
+    runs (request_sessions), never changing anything else of a work."""
+    found = request_sessions(root)
+    out = []
+    for work in works:
+        request = work.get('request') if isinstance(work, dict) else None
+        key = request_key(os.path.basename(request)) if isinstance(request, str) else None
+        if key in found:
+            name, running = found[key]
+            work = {**work, 'session': name, **({} if running is None else {'running': running})}
+        out.append(work)
+    return out
+
+
 def parse(argv):
     """Returns the parsed command line; a usage error exits 2."""
     parser = argparse.ArgumentParser(
@@ -537,6 +579,8 @@ def parse(argv):
     text = commands.add_parser('text', help='<kind>-<text normalized>, with -02, -03... when held')
     text.add_argument('--kind', choices=TEXT_KINDS, default='rq', help='the prefix (default: rq)')
     text.add_argument('text', nargs='+', help='the words of the name')
+    works = commands.add_parser('works', help='the open works of index status, each with the session of its request')
+    works.add_argument('works', help='a JSON list of {"work", "request", "clones"}')
     return parser.parse_args(argv)
 
 
@@ -575,6 +619,17 @@ def main(argv=None, root=None):
     """Entry point: records the wanted name and prints it; returns the exit code. root: the workspace, ROOT unless a
     test gives another one (never from the command line)."""
     args = parse(sys.argv[1:] if argv is None else argv)
+    if args.command == 'works':
+        try:
+            works = json.loads(args.works)
+        except ValueError as error:
+            print(f'session-rename: works needs a JSON list: {error}', file=sys.stderr)
+            return 2
+        if not isinstance(works, list):
+            print('session-rename: works needs a JSON list', file=sys.stderr)
+            return 2
+        print(json.dumps(works_sessions(os.path.abspath(ROOT if root is None else root), works)))
+        return 0
     session_id = os.environ.get('CLAUDE_CODE_SESSION_ID', '')
     if not valid_id(session_id):
         print(
