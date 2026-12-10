@@ -140,6 +140,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Added
 
+- The request `session-numbering` (`maintainers/requests/to-do/session-numbering.md`): a new numbered session name
+  is the highest number among the numbered sessions open, plus one (`01` with none), counted by the name Claude Code's
+  registry shows, and the store follows a name changed outside; item 1 of the draft plan `product-use-fixes`
+  (`maintainers/plans/planning/product-use-fixes.md`) records the decision.
+
 - `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
   `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
   (`tests/test-caw-telemetry.py`) and the area `telemetry-receiver` of `tests/proofs.json`.
