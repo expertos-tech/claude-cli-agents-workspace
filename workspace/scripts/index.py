@@ -81,13 +81,13 @@ Commands:
         A new item, status to-do (request) or planning (plan), created and since today, its creation in history. The
         file must already be <collection>/<status>/<name>.md, or --file (a file inside the data root) moves there.
   set <name> <field>=<value>... [--step <id>]
-        Changes planning and content fields: summary keywords focus subject criticality criticalityInferred
-        priority target (both, product or maintenance: where it is built), and for a request ready type round after
-        notWith branch plan repos steps, for a plan request; on an archived item only reason and by. subject is an id of the groups file (add and set refuse, writing nothing,
-        any other, or any subject with no valid groups file). criticalityInferred=true marks a criticality inferred
-        by its impact and effort, not given by the person (shown <level>*): refused on an item with no criticality
-        after the write; a criticality set without it in the same command removes it, criticality=null removes both,
-        criticalityInferred=false removes it.
+        Changes planning and content fields: summary keywords focus subject criticality criticalityInferred priority
+        target (both, product or maintenance: where it is built), and for a request ready type round after notWith
+        branch plan repos steps, for a plan request; on an archived item only reason and by. subject is an id of the
+        groups file (add and set refuse, writing nothing, any other, or any subject with no valid groups file).
+        criticalityInferred=true marks a criticality inferred by its impact and effort, not given by the person (shown
+        <level>*): refused on an item with no criticality after the write; a criticality set without it in the same
+        command removes it, criticality=null removes both, criticalityInferred=false removes it.
         by= on a dropped request also moves every after and notWith reference to it in requests/ to that item, as
         drop --by does (printed as "referenced by:"), so a drop can be the move alone and its reason and substitute a
         write of their own. status, path, since, history, kind, name and created are refused (move, drop and archive
