@@ -362,17 +362,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: the installer and `aiwp new` refuse a folder that is not empty with a highlighted block. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-#### Changed
-
-- `docs/getting-started.md`: installing the unreleased product with `install.sh --developer`, the installer taken
-  from `developer`.
-
 ### Installer and installation version (minor)
 
 - Product: `install.sh --developer`.
 - Product: the exact version of an installation (`aiwp.sh version --exact`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `docs/getting-started.md`.
+
+#### Changed
+
+- `docs/getting-started.md`: installing the unreleased product with `install.sh --developer`, the installer taken
+  from `developer`.
 
 ### Assisted mode (minor)
 
