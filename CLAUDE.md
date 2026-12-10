@@ -60,7 +60,9 @@ first line of its body is `@workspace/rules/skills/<name>/SKILL.md`, then `---` 
 product skill", "Mapping" and "CAW rules", which win. The maintenance rules with a product counterpart
 (`security`, `review`, `models`, `git`, `docs`, `scripts` of `.claude/rules/`) are layers the same way: the first line
 of the body is `@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`, then
-`---` and "Ignore from the product rule", "Mapping" and "CAW rules". The agents of the four profiles (`developer`,
+`---` and "Ignore from the product rule", "Mapping" and "CAW rules". In four layers, `caw-draft-prompt`,
+`caw-new-request`, `caw-request` and the rule `review`, the block "the product first, the maintenance by reference"
+comes after the `@` line and before `---`, identical in all four. The agents of the four profiles (`developer`,
 `architect`, `qa`, `reviewer` of `.claude/agents/`) are layers too: the first line of the body is
 `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read each one is the session index: the
 hook `tests/caw-session-index.py`, at the session start and after a compaction, builds it from the

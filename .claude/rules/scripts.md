@@ -46,5 +46,5 @@ The sections below win where they differ; its `paths:` do not limit it here.
   once (`.claude/rules/git.md` "Proofs"). A new check of the flow that needs git state runs there, never in a repository of its own; the scenarios that exist
   stay as they are.
 - A new script whose logic the product also needs lives in `workspace/scripts/`, with its tests in
-  `workspace/scripts/tests/`; the maintenance calls it with its own paths through a wrapper with no logic of its own,
-  never a copy. Temporary, until `maintainers/plans/scripts-no-copy.md` is requested: that request replaces this line.
+  `workspace/scripts/tests/`; how the maintenance calls it is item 5 of the block "the product first, the maintenance
+  by reference" (`.claude/rules/review.md`), written once there.
