@@ -90,6 +90,7 @@
           "to": "planning"
         }
       ],
+      "subject": "git-flow",
       "criticality": "high"
     },
     {
@@ -206,6 +207,7 @@
           "to": "planning"
         }
       ],
+      "subject": "projects",
       "criticality": "low"
     },
     {
@@ -272,6 +274,7 @@
           "to": "planning"
         }
       ],
+      "subject": "rules",
       "criticality": "low"
     },
     {
@@ -363,6 +366,7 @@
           "to": "planning"
         }
       ],
+      "subject": "rules",
       "criticality": "low",
       "priority": "low"
     },
@@ -418,6 +422,7 @@
           "to": "planning"
         }
       ],
+      "subject": "projects",
       "criticality": "medium",
       "priority": "medium"
     },
@@ -437,6 +442,7 @@
           "to": "planning"
         }
       ],
+      "subject": "environments",
       "criticality": "low"
     },
     {
@@ -614,6 +620,7 @@
           "to": "planning"
         }
       ],
+      "subject": "projects",
       "criticality": "low",
       "priority": "low"
     },
@@ -683,6 +690,7 @@
           "to": "planning"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "high"
     },
@@ -918,6 +926,7 @@
           "to": "planning"
         }
       ],
+      "subject": "rules",
       "criticality": "low",
       "priority": "medium"
     },
@@ -1022,6 +1031,7 @@
           "to": "planning"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "high"
     }

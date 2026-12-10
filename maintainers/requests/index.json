@@ -162,6 +162,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "environments",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "plan": "aiwp-remove"
@@ -358,6 +361,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "tools",
       "ready": false
     },
     {
@@ -446,6 +450,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "high",
       "ready": true,
@@ -527,6 +532,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 0,
       "after": [
@@ -613,6 +621,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -639,6 +650,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
       "ready": false,
       "round": 2
     },
@@ -718,6 +730,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -779,6 +794,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "notWith": [
@@ -1044,6 +1062,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "type": "test",
       "round": 1,
@@ -1236,6 +1257,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -1320,6 +1342,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "priority": "high",
       "ready": true,
       "round": 0,
@@ -1351,6 +1376,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "ready": false,
       "round": 1,
       "after": [
@@ -1376,6 +1402,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -1605,6 +1634,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
       "criticality": "medium",
       "priority": "medium",
       "ready": false,
@@ -1638,6 +1668,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -1836,6 +1869,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "environments",
       "ready": false,
       "round": 2,
       "after": [
@@ -1892,6 +1926,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
       "ready": false
     },
     {
@@ -1981,6 +2016,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -2051,6 +2087,7 @@
           "to": "doing"
         }
       ],
+      "subject": "rules",
       "criticality": "high",
       "priority": "high",
       "ready": true,
@@ -2233,6 +2270,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -2262,6 +2302,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "medium",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -2287,6 +2330,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
       "ready": false,
       "round": 2
     },
@@ -2346,6 +2390,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "medium",
       "priority": "medium",
       "ready": true,
@@ -2687,6 +2732,7 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "ready": false,
       "round": 0
     },
@@ -2796,6 +2842,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "plan": "session-names"
     },
@@ -2844,6 +2893,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "git-flow",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "notWith": [
@@ -2942,6 +2994,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "quality",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
@@ -2967,6 +3022,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "tools",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 2,
       "after": [
@@ -3110,6 +3168,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "projects",
+      "criticality": "low",
+      "criticalityInferred": true,
       "ready": true,
       "round": 1,
       "after": [
