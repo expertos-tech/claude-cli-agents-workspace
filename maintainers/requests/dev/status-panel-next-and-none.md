@@ -29,7 +29,8 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
 - Commits: `966bfdd` fix(scripts): the pending panel's Next to run is the request of index next, and its empty lines
   agree with their section; `5b10659`, `98c6e0b` merges of `origin/developer` (the start of `session-numbering`, then
   `changelog-version-groups`; no conflict); `4b6e5ee` the changelogs, the original entry of the panel in the group
-  `Requests index` adjusted.
+  `Requests index` adjusted; `95abec3` fix(scripts): test_order_group judges the one order of next, its requests
+  with their kind (the fix the qa of the merge named).
 - Decisions taken while running: one order function (`order_group`, the dependency order on the panel's key) serves
   `index next`, the panel's Requests table and Next to run; `index next` keeps its output, one line per group in
   group-name order, and Next to run offers, of the firsts it prints for every group, the first in that order (the
@@ -47,8 +48,12 @@ Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pendi
   `new-request` describe the one order (also the scripts README and `--help`).
 - Checks: `python3 -m unittest discover -s workspace/scripts/tests -p test_index.py` OK (133 tests);
   `bash workspace/scripts/validate.sh --only python` PASS and `--only markdown` PASS on the changed files;
-  `bash tests/check.sh --part product --base origin/developer --i18n-pending` PASS and `bash tests/test-caw-work.sh`
-  PASS (86 tests), both at `5b10659`, recorded. The merge's phase 1 (`bash tests/check.sh --merge --base
-  origin/developer --i18n-pending`) runs after this block and reads the record; its result is in the merge summary.
-- Warnings: none (the stage closed with none).
+  `bash tests/test-caw-work.sh` PASS (86 tests) at `5b10659`; `bash tests/check.sh --part product --base
+  origin/developer --i18n-pending` PASS at `5b10659` and again at `95abec3` (after the fix of the qa), all recorded.
+  The merge's phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) passed at `7ae1311` and
+  runs again after this block, reading the record; its last result is in the merge summary.
+- The merge: the qa of the merge (claude-opus-5-5, high) traced AC-1 to AC-3, found no BLOCKER and no WARNING and named
+  one fix, applied in `95abec3` (`test_order_group` gave its requests no `kind`, so it asserted the old order); the
+  review of `90626793eb8d..95abec3` (claude-opus-5-5, medium): APPROVED, no BLOCKER, WARNING or FIX.
+- Warnings: none (the stage and the merge closed with none).
 - Left: nothing.
