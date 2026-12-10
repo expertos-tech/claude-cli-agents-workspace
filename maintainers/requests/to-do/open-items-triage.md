@@ -29,10 +29,15 @@ and with complete index entries.
 - BR-5: `target` (`both`, `product` or `maintenance`) is filled only when the item's content shows it; otherwise it
   stays blank, never guessed: the plan's is asked by the session that turns it into a request, the request's by the
   session that runs it.
-- BR-6: The result is shown on screen, in the owner's language, as plain text: two tables, requests first and plans
-  second, with the columns `| Name | Summary | Status | Reason | Index |` (Index: the fields it fills, with their
-  values, `target` blank where BR-5 leaves it). Then the work stops until the owner answers, in one reply, per item or
-  for the whole table; no question per item, and nothing of `maintainers/` changes before that answer.
+- BR-6: The result is shown on screen, in the owner's language, as two Markdown tables that render as tables (never
+  inside a code block), requests first and plans second, each under its title with the count per status. Columns, at
+  least: `| # | Name | Summary | Status | Reason | Index |`. `#` is a short id unique on the screen (`R1`, `R2`... and
+  `P1`, `P2`...), by which the owner answers. Status carries a marker that tells the four apart at a glance (🟢 `KEEP`,
+  🟡 `UPDATE`, 🔴 `DISCARD`, 🔵 `MERGE → <id of the target>`), and the rows are sorted by status in that order, then
+  by name. Index: the fields it fills, with their values, `target` shown as `?` where BR-5 leaves it blank. More
+  columns or lines may be added when they help; none of these is left out. Then the work stops until the owner
+  answers, in one reply, per id or for the whole table; no question per item, and nothing of `maintainers/` changes
+  before that answer.
 - BR-7: After the answer: `KEEP` gets only BR-4; `UPDATE` rewrites the item to the current rules, keeping its
   objective and the decisions the owner already took (a request in the request format, a plan in its own language),
   then BR-4; `DISCARD` drops the item with its reason; `MERGE` brings into the target what the merged item holds and
@@ -42,9 +47,9 @@ and with complete index entries.
 
 ## 4. Acceptance criteria
 
-- AC-1: Given the index at the start, when the review ends, then the screen shows one row per request in `to-do` and
-  one per plan in `planning`, each with one of the four statuses, a reason with evidence and its index fields, and
-  `maintainers/` is unchanged.
+- AC-1: Given the index at the start, when the review ends, then the screen shows two rendered tables with one row
+  per request in `to-do` and one per plan in `planning`, each with its id, one of the four statuses with its marker, a
+  reason with evidence and its index fields, and `maintainers/` is unchanged.
 - AC-2: Given the decisions applied, then every request kept, updated or receiving a merge passes the request format
   check, the index has every field of BR-4 for each item kept, but a `target` left blank by BR-5, and the index check
   passes.
@@ -82,8 +87,8 @@ of `maintainers/`.
 
 - Open: requests with open decisions (`ready` false). Decided: reviewed like the rest; their open decisions are not
   answered here. Reason: they are open and have not run.
-- Open: where the index fields are shown. Decided: a fifth column `Index` in both tables. Reason: the owner decides
-  the fields in the same answer as the status.
+- Open: the layout of the tables beyond the owner's columns. Decided: the id column, the status markers and the
+  order of BR-6. Reason: the owner answers by id and finds each status at a glance.
 - Open: criticality and priority of this request. Decided: `medium`, inferred. Reason: an outdated backlog costs runs,
   it breaks nothing.
 - Open: acceptance criteria. Decided: AC-1 to AC-5, derived from the BRs. Reason: the ideas bring only the rules.
