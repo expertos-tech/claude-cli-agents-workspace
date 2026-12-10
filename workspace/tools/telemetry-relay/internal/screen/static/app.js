@@ -3,7 +3,9 @@
 "use strict";
 
 const POLL_MS = 2000;
-const START_COMMAND = "systemctl --user start telemetry-relay";
+// The command that starts the service again: the service sends it with each status (launchctl on macOS); the last
+// one received stays once the service stops answering.
+let startCommand = "systemctl --user start telemetry-relay";
 
 const byId = (id) => document.getElementById(id);
 let autostartState = "unknown";
@@ -157,7 +159,7 @@ function renderDestinations(destinations) {
 // renderService shows the state of the service and enables its actions.
 function renderService(running, startsAtLogin) {
   const state = byId("service-state");
-  state.textContent = running ? "running" : `stopped · start it with ${START_COMMAND}`;
+  state.textContent = running ? "running" : `stopped · start it with ${startCommand}`;
   state.className = `badge ${running ? "good" : "bad"}`;
   autostartState = startsAtLogin;
   const autostart = byId("service-autostart");
@@ -176,6 +178,10 @@ async function refresh() {
     const response = await fetch("/api/status", { cache: "no-store" });
     if (!response.ok) throw new Error(`status ${response.status}`);
     const data = await response.json();
+    if (data.service.startCommand) {
+      startCommand = data.service.startCommand;
+      byId("start-command").textContent = startCommand;
+    }
     renderService(data.service.running, data.service.startsAtLogin);
     renderDestinations(data.destinations);
     byId("updated").textContent = new Date().toLocaleTimeString();
@@ -188,13 +194,13 @@ async function refresh() {
 byId("stop-service").addEventListener("click", () => run(async () => {
   const ok = await confirmAction("Stop the service?",
     "The relay stops receiving and sending telemetry. It does not restart by itself: " +
-    `start it again with ${START_COMMAND}, or at the next login when the start at login is on.`, "Stop");
+    `start it again with ${startCommand}, or at the next login when the start at login is on.`, "Stop");
   if (!ok) return "";
   const data = await post("/api/service/stop", { confirm: true });
   stopped = true;
   renderService(false, autostartState);
   for (const button of byId("destination-actions").querySelectorAll("button")) button.disabled = true;
-  return `${data.message}. Start it again with ${START_COMMAND}.`;
+  return `${data.message}. Start it again with ${startCommand}.`;
 }));
 
 byId("toggle-autostart").addEventListener("click", () => run(async () => {

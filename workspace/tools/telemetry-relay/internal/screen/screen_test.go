@@ -106,7 +106,8 @@ func start(t *testing.T, retry config.Retry) *harness {
 	h.port = srv.Listener.Addr().(*net.TCPAddr).Port
 	srv.Config.Handler = screen.New(screen.Options{
 		Relay: r, Autostart: h.autostart, Port: h.port, Logger: quietLogger,
-		Stop: func() { once.Do(func() { close(h.stopped) }) },
+		Stop:         func() { once.Do(func() { close(h.stopped) }) },
+		StartCommand: "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aiworkspace.telemetry-relay.plist",
 	})
 	srv.Start()
 	h.url = srv.URL
@@ -165,6 +166,7 @@ type statusResponse struct {
 	Service struct {
 		Running       bool   `json:"running"`
 		StartsAtLogin string `json:"startsAtLogin"`
+		StartCommand  string `json:"startCommand"`
 	} `json:"service"`
 	Destinations []map[string]any `json:"destinations"`
 }
@@ -276,7 +278,8 @@ func TestStatusShowsARefusingDestination(t *testing.T) {
 		t.Fatalf("the status shows a header, the path or the telemetry: %s", raw)
 	}
 	s := h.status(t)
-	if !s.Service.Running || s.Service.StartsAtLogin != "on" {
+	if !s.Service.Running || s.Service.StartsAtLogin != "on" ||
+		s.Service.StartCommand != "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aiworkspace.telemetry-relay.plist" {
 		t.Fatalf("service: %+v", s.Service)
 	}
 

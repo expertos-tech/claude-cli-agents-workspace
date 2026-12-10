@@ -44,7 +44,8 @@ var (
 type Destination struct {
 	Name     string
 	Protocol string
-	// Endpoint is the base URL: http:// only for a loopback host, https:// otherwise. OTLP/HTTP appends
+	// Endpoint is the base URL: http:// only for a loopback host or an IP address of RELAY_PLAINTEXT_NETWORKS,
+	// https:// otherwise. OTLP/HTTP appends
 	// /v1/<signal>; gRPC uses its host and port.
 	Endpoint *url.URL
 	// Headers go with every request (HTTP headers or gRPC metadata), their ${VAR} already expanded.
@@ -68,6 +69,9 @@ type Config struct {
 	// AllowedNetworks are the networks, besides this machine's loopback, whose connections the OTLP receivers
 	// accept; empty, only this machine sends. It never applies to the screen.
 	AllowedNetworks []netip.Prefix
+	// PlaintextNetworks are the networks, besides the loopback host, where a destination may use plain http://:
+	// its host must be an IP address inside one of them, never a name. Empty, plain http:// is loopback only.
+	PlaintextNetworks []netip.Prefix
 	// UIListen is the address of the screen, the local page that shows the queues and runs the actions.
 	UIListen         string
 	StateDir         string
@@ -92,24 +96,31 @@ func (c Config) Names() []string {
 	return names
 }
 
-// Load builds the configuration from the environment lookup and the home folder. It reports every invalid value
-// at once, so a bad setting stops the service at startup.
+// Load builds the configuration from the environment lookup, with the env file of RELAY_ENV_FILE when it names one,
+// and the home folder. It reports every invalid value at once, so a bad setting stops the service at startup.
 func Load(getenv func(string) string, home string) (Config, error) {
 	if !filepath.IsAbs(home) {
 		return Config{}, errors.New("home folder must be an absolute path")
 	}
+	getenv, err := withEnvFile(getenv)
+	if err != nil {
+		return Config{}, err
+	}
 	r := &envReader{getenv: getenv}
-	networks, err := parseNetworks(getenv("RELAY_ALLOWED_NETWORKS"))
+	networks, err := parseNetworks("RELAY_ALLOWED_NETWORKS", getenv("RELAY_ALLOWED_NETWORKS"))
+	r.check(err)
+	plaintext, err := parseNetworks("RELAY_PLAINTEXT_NETWORKS", getenv("RELAY_PLAINTEXT_NETWORKS"))
 	r.check(err)
 	cfg := Config{
-		AllowedNetworks:  networks,
-		GRPCListen:       r.text("RELAY_GRPC_LISTEN", defaultGRPCListen),
-		HTTPListen:       r.text("RELAY_HTTP_LISTEN", defaultHTTPListen),
-		UIListen:         r.text("RELAY_UI_LISTEN", defaultUIListen),
-		StateDir:         r.text("RELAY_STATE_DIR", defaultStateDir(getenv, home)),
-		DestinationsFile: getenv("RELAY_DESTINATIONS_FILE"),
-		MaxBodyBytes:     r.positiveInt("RELAY_MAX_BODY_BYTES", 8*mebibyte),
-		ShutdownTimeout:  r.duration("RELAY_SHUTDOWN_TIMEOUT", 10*time.Second),
+		AllowedNetworks:   networks,
+		PlaintextNetworks: plaintext,
+		GRPCListen:        r.text("RELAY_GRPC_LISTEN", defaultGRPCListen),
+		HTTPListen:        r.text("RELAY_HTTP_LISTEN", defaultHTTPListen),
+		UIListen:          r.text("RELAY_UI_LISTEN", defaultUIListen),
+		StateDir:          r.text("RELAY_STATE_DIR", defaultStateDir(getenv, home)),
+		DestinationsFile:  getenv("RELAY_DESTINATIONS_FILE"),
+		MaxBodyBytes:      r.positiveInt("RELAY_MAX_BODY_BYTES", 8*mebibyte),
+		ShutdownTimeout:   r.duration("RELAY_SHUTDOWN_TIMEOUT", 10*time.Second),
 		Retry: Retry{
 			Initial:         r.duration("RELAY_RETRY_INITIAL", time.Second),
 			Max:             r.duration("RELAY_RETRY_MAX", 30*time.Second),
@@ -135,7 +146,7 @@ func Load(getenv func(string) string, home string) (Config, error) {
 	if cfg.DestinationsFile == "" || !filepath.IsAbs(cfg.DestinationsFile) {
 		r.check(errors.New("RELAY_DESTINATIONS_FILE: must be the absolute path of the destinations file"))
 	} else {
-		destinations, err := LoadDestinations(cfg.DestinationsFile, getenv)
+		destinations, err := LoadDestinations(cfg.DestinationsFile, getenv, plaintext)
 		r.check(err)
 		cfg.Destinations = destinations
 	}
@@ -158,8 +169,9 @@ type destinationEntry struct {
 	Timeout  string            `json:"timeout"`
 }
 
-// LoadDestinations reads and validates the destinations file; ${VAR} in a header value is read from getenv.
-func LoadDestinations(path string, getenv func(string) string) ([]Destination, error) {
+// LoadDestinations reads and validates the destinations file; ${VAR} in a header value is read from getenv, and
+// plain http:// is accepted for a loopback host or an IP address inside one of the plaintext networks.
+func LoadDestinations(path string, getenv func(string) string, plaintext []netip.Prefix) ([]Destination, error) {
 	raw, err := readSmallFile(path)
 	if err != nil {
 		return nil, fmt.Errorf("destinations file: %w", err)
@@ -180,7 +192,7 @@ func LoadDestinations(path string, getenv func(string) string) ([]Destination, e
 	seen := map[string]bool{}
 	destinations := make([]Destination, 0, len(file.Destinations))
 	for i, entry := range file.Destinations {
-		d, err := entry.validate(getenv)
+		d, err := entry.validate(getenv, plaintext)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("destination %d (%q): %w", i+1, entry.Name, err))
 			continue
@@ -199,7 +211,7 @@ func LoadDestinations(path string, getenv func(string) string) ([]Destination, e
 }
 
 // validate checks one entry and returns the destination it describes.
-func (e destinationEntry) validate(getenv func(string) string) (Destination, error) {
+func (e destinationEntry) validate(getenv func(string) string, plaintext []netip.Prefix) (Destination, error) {
 	var errs []error
 	if !namePattern.MatchString(e.Name) {
 		errs = append(errs, errors.New("name: lowercase letters, digits and -, at most 63"))
@@ -207,7 +219,7 @@ func (e destinationEntry) validate(getenv func(string) string) (Destination, err
 	if e.Protocol != ProtocolGRPC && e.Protocol != ProtocolHTTP {
 		errs = append(errs, errors.New(`protocol: must be "grpc" or "http"`))
 	}
-	endpoint, err := parseEndpoint(e.Endpoint, e.Protocol)
+	endpoint, err := parseEndpoint(e.Endpoint, e.Protocol, plaintext)
 	if err != nil {
 		errs = append(errs, err)
 	}
@@ -229,8 +241,9 @@ func (e destinationEntry) validate(getenv func(string) string) (Destination, err
 }
 
 // parseEndpoint accepts an absolute http(s) URL with no query or fragment. Plain http only reaches a loopback
-// host, so the telemetry never crosses a network unencrypted; gRPC also needs an explicit port and no path.
-func parseEndpoint(raw, protocol string) (*url.URL, error) {
+// host or an IP address of a plaintext network the person listed, so the telemetry crosses a network unencrypted
+// only where they allowed it; gRPC also needs an explicit port and no path.
+func parseEndpoint(raw, protocol string, plaintext []netip.Prefix) (*url.URL, error) {
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" || (u.Scheme != "http" && u.Scheme != "https") {
 		return nil, errors.New("endpoint: must be an absolute http:// or https:// URL")
@@ -238,8 +251,9 @@ func parseEndpoint(raw, protocol string) (*url.URL, error) {
 	if u.User != nil || u.RawQuery != "" || u.Fragment != "" {
 		return nil, errors.New("endpoint: no user, query or fragment; credentials go in headers")
 	}
-	if u.Scheme == "http" && !isLoopback(u.Hostname()) {
-		return nil, errors.New("endpoint: http:// only for a loopback host; use https://")
+	if u.Scheme == "http" && !isLoopback(u.Hostname()) && !inNetworks(u.Hostname(), plaintext) {
+		return nil, errors.New(
+			"endpoint: http:// only for a loopback host or an IP address of RELAY_PLAINTEXT_NETWORKS; use https://")
 	}
 	if protocol == ProtocolGRPC {
 		if u.Port() == "" {
@@ -260,6 +274,22 @@ func isLoopback(host string) bool {
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
+}
+
+// inNetworks reports whether host is an IP address inside one of the networks. A host name never matches: what it
+// resolves to can change after the start.
+func inNetworks(host string, networks []netip.Prefix) bool {
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return false
+	}
+	addr = addr.Unmap()
+	for _, network := range networks {
+		if network.Contains(addr) {
+			return true
+		}
+	}
+	return false
 }
 
 // expandHeaders validates the header names and replaces each ${VAR} with its value; an unset one is an error,
@@ -351,10 +381,11 @@ func sameListen(a, b string) bool {
 	return hostA == anyHost || hostB == anyHost
 }
 
-// parseNetworks reads RELAY_ALLOWED_NETWORKS: comma-separated CIDR networks (IPv4 or IPv6), spaces around each
-// one allowed. Blank is the empty list; an entry that is not a CIDR network, an empty one included, is an error.
-// An address with host bits, such as 192.168.0.42/24, stands for its network.
-func parseNetworks(raw string) ([]netip.Prefix, error) {
+// parseNetworks reads the setting key (RELAY_ALLOWED_NETWORKS, RELAY_PLAINTEXT_NETWORKS): comma-separated CIDR
+// networks (IPv4 or IPv6), spaces around each one allowed. Blank is the empty list; an entry that is not a CIDR
+// network, an empty one included, is an error naming key. An address with host bits, such as 192.168.0.42/24,
+// stands for its network.
+func parseNetworks(key, raw string) ([]netip.Prefix, error) {
 	if strings.TrimSpace(raw) == "" {
 		return nil, nil
 	}
@@ -370,8 +401,7 @@ func parseNetworks(raw string) ([]netip.Prefix, error) {
 		networks = append(networks, prefix.Masked())
 	}
 	if len(bad) > 0 {
-		return nil, fmt.Errorf("RELAY_ALLOWED_NETWORKS: not a CIDR network such as 192.168.0.0/24: %s",
-			strings.Join(bad, ", "))
+		return nil, fmt.Errorf("%s: not a CIDR network such as 192.168.0.0/24: %s", key, strings.Join(bad, ", "))
 	}
 	return networks, nil
 }

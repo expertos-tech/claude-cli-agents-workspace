@@ -2639,8 +2639,7 @@
       "type": "fix",
       "notWith": [
         "workspace-import-modules",
-        "my-docker-import",
-        "scripts-given-repo-and-path"
+        "my-docker-import"
       ],
       "plan": "product-import-improvements",
       "steps": [
@@ -3468,6 +3467,63 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "50fbdbeabada46cae834397fbeb667ed3547dcd5"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "relay-plaintext-networks-macos",
+      "path": "maintainers/requests/dev/relay-plaintext-networks-macos.md",
+      "status": "dev",
+      "summary": "telemetry-relay sends plain http:// to the local networks listed in RELAY_PLAINTEXT_NETWORKS, reads its env file itself, and installs on macOS (LaunchAgent, launcher app, launchctl controls)",
+      "keywords": [
+        "telemetry",
+        "relay",
+        "OTLP",
+        "plain http",
+        "CIDR",
+        "local network",
+        "macOS",
+        "launchd",
+        "LaunchAgent",
+        "env file"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T21:57:02Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T21:57:13Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "0db6ee8814e4a98818743a22915e2aa76c1f57e4"
         }
       ],
       "steps": [
