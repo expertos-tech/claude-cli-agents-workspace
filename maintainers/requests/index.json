@@ -289,6 +289,34 @@
     },
     {
       "kind": "request",
+      "name": "branch-final-proof",
+      "path": "maintainers/requests/to-do/branch-final-proof.md",
+      "status": "to-do",
+      "summary": "the proof of a branch: one final run of the tests of everything it changed, not the whole suite of the area",
+      "keywords": [
+        "proof",
+        "suite",
+        "test-caw-work",
+        "proofs.json",
+        "final test"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T03:35:06Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "quality",
+      "criticality": "medium",
+      "ready": true,
+      "type": "feat"
+    },
+    {
+      "kind": "request",
       "name": "caw-layers-missing-target",
       "path": "maintainers/requests/dev/caw-layers-missing-target.md",
       "status": "dev",
