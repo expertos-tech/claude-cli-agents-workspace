@@ -19,6 +19,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Telemetry relay (minor)
+
+- Product: plain `http://` to listed local networks and the macOS installation for the telemetry relay. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Changelog update (patch)
 
 #### Changed
