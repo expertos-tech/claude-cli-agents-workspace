@@ -274,6 +274,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
   way down; F-3, `workspace/rules/models.md`, `workspace/rules/quality.md` and `/caw-request` read the rounds and the
   levels from `footer --json`, the screen showing the attempts per test. The stale docstring of
   `test_ac20_the_footer_of_a_step` left as it is: changing it would rerun the product gate for a comment.
+- The return review (two `reviewer`, claude-opus-5-5, focused `high` and light `medium`): both APPROVED, B-1 and
+  the three FIX fixed, no regression; one FIX, `/caw-bugfix` named in the root changelog, applied.
 
 ### Deviations and decisions while running
 

@@ -117,7 +117,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: the flow probe (`scripts/flow-probe.py`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`, `/caw-merge`,
-  `/caw-promote`, `.claude/rules/process.md` step 6.
+  `/caw-promote`, `/caw-bugfix`, `.claude/rules/process.md` step 6.
 
 #### Added
 
@@ -135,8 +135,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 #### Changed
 
-- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge` and
-  `/caw-promote` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
+- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge`,
+  `/caw-promote` and `/caw-bugfix` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
   and the footer the tests. Found by two sessions with no context ending a `/merge` from the rules alone.
 
 ### Bytecode cache of the hooks (patch)
