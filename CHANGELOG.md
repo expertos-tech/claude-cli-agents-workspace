@@ -144,7 +144,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `scripts/request-format.py`.
 - Product: `aiwp-cmds.sh index status`, the views of `/new-request --status`.
 - Product: the pending panel of `/new-request --status` by subject group, with the index fields `subject` and
-  `criticalityInferred`.
+  `criticalityInferred`; its Next to run is the request of `index next`, which orders as the panel.
 - Product: `/request --status`, `--drop`, `/archive`.
 - Product: the request lifecycle moved through the index; a new `custom/` on `main`.
 - Product: fixes of the merge of `custom/` during a running request and of the requests a promotion moves. See

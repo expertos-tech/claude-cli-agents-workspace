@@ -122,12 +122,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
   group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
   ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
-  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
-  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
-  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
-  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
-  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
-  `/draft-prompt` write; `index find` matches the subject too.
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request as
+  `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on, what
+  is left to decide and by whom, or `no request`; then **With you** and **Dead sessions** (the resume and close
+  commands, never run), each saying none in the word that agrees with it in Portuguese and Spanish (`nenhuma sessão`,
+  `ninguna sesión`), and **Next to run**, the request `index next` gives across every group, whatever subject group it
+  sits in (`index next` orders by the same round, criticality, priority and dependency as the panel); only the active
+  items, with no count of the other statuses. Plans and requests take two index fields, `subject` (a group id, checked)
+  and `criticalityInferred`, which `/new-request` and `/draft-prompt` write; `index find` matches the subject too.
 
 #### Changed
 
