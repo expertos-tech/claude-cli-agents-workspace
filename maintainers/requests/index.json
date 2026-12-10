@@ -2034,8 +2034,8 @@
     {
       "kind": "request",
       "name": "product-first-maintenance-rule",
-      "path": "maintainers/requests/to-do/product-first-maintenance-rule.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/product-first-maintenance-rule.md",
+      "status": "doing",
       "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
@@ -2050,13 +2050,19 @@
         "by reference"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-10",
       "history": [
         {
           "at": "2026-12-08T22:18:48Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T00:42:42Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "high",
