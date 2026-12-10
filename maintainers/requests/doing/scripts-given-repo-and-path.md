@@ -294,6 +294,12 @@ Taken with the owner on 2026-12-10, step1, one point at a time (BR-3).
 - D-9, the criterion of every protection: the product in real use is the evidence, and Claude Code's auto mode judges
   what a rule leaves open; zero failures is not the goal. What must never be lost: no regression (BR-5), nothing
   deleted that must stay, and a revert always able to fix a serious mistake (history never rewritten, D-6).
+  A regression is losing anything that worked and was not asked: not part of a request, plan, flow or the person's own
+  ask (asked to add only a health-full endpoint, removing the existing health is one; a CSS fix for one layout bug
+  that changes the page's layout is one). Replacing script-a by script-b because this request says so, or deleting
+  script-a once script-b is validated and the owner asks, is not. So a library is never stricter than the script it
+  replaces where that one worked: the transition commit of `custom/` keeps requiring clean only the paths the move
+  writes, and never touches the person's other files.
 
 ## Authorizations
 
