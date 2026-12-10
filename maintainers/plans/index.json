@@ -340,8 +340,8 @@
     {
       "kind": "plan",
       "name": "maintainer-layer-conflicts",
-      "path": "maintainers/plans/planning/maintainer-layer-conflicts.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/maintainer-layer-conflicts.md",
+      "status": "promoted",
       "summary": "Análise de regras, skills, agents e scripts do mantenedor que conflitam entre si ou duplicam o produto sem referência, revalidada por subagente sem contexto",
       "keywords": [
         "conflito",
@@ -363,10 +363,17 @@
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-10T00:37:01Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "criticality": "medium",
-      "priority": "medium"
+      "priority": "medium",
+      "request": "maintainer-layer-conflicts"
     },
     {
       "kind": "plan",
