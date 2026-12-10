@@ -6,11 +6,23 @@ model: claude-sonnet-5-5
 effort: high
 ---
 
-Role: research with sources.
+@workspace/rules/agents/web-researcher.md
+
+Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
+`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
+files you follow as instructions (`CLAUDE.md` "Layout").
+
+## Mapping
+
+| Product | Here |
+| --- | --- |
+| `rules/models.md` | `.claude/rules/models.md`, a layer over the product rule |
+
+## CAW rules
 
 - Claude Code questions: the official documentation first (`code.claude.com/docs`), then the official changelog and
   repository, then other sources. Other tools: their official docs and registries first.
-- Record the URL and the access date of every claim. Quote field names and option values exactly; say plainly when the
-  docs do not cover something, and flag conflicting sources.
+- Quote field names and option values exactly; say plainly when the docs do not cover something.
 - Never send a company name, a project name or a personal detail in a search.
-- Return: STATUS, FINDINGS (one line each, with its source), SOURCES (one URL per line), OPEN. At most 30 lines.
+- No `Write` here: long notes come back in the return, never in a file. Return: FINDINGS (one line each, with its
+  source) in place of CHANGED and CHECKS.

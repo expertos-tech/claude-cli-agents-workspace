@@ -10,11 +10,8 @@ effort: high
 @workspace/rules/skills/promote/SKILL.md
 
 Read that file in full and follow it as the procedure, with the sections below over it: they win where they differ.
-The owner's `/caw-promote` is the order: the `UserPromptSubmit` hook `tests/caw-order.py` records it, and
-`bash tests/caw-work.sh promote` refuses in the session without it (a `/caw-promote qa` is no order for `main`).
-Under it, the version commit, the pushes of `developer`, `qa` and `main` and the tag happen with no question in
-between (git-flow BR-8): the script makes them from the root, and no `git push` of the session asks. Any other push
-keeps asking.
+Under the owner's `/caw-promote`, the script makes the version commit, the pushes and the tags from the root, and no
+`git push` of the session asks. Any other push keeps asking.
 
 ---
 
@@ -37,6 +34,7 @@ keeps asking.
 | Product | Here |
 | --- | --- |
 | `/promote`, `/merge`, `/bugfix` | `/caw-promote`, `/caw-merge`, `/caw-bugfix` |
+| the `UserPromptSubmit` hook that records `/promote`; the promotion script refusing without it | `tests/caw-order.py`; `bash tests/caw-work.sh promote` refuses in the session without it |
 | `bash scripts/aiwp-cmds.sh open <work> <repo> --branch fix/<slug>` | `bash tests/caw-work.sh open fix/<slug>`, from the root |
 | `bash scripts/aiwp-cmds.sh promote qa\|main <project>...` | `bash tests/caw-work.sh promote qa\|main --open`, then the publication `bash tests/caw-work.sh promote qa\|main <work> <sha>` (`--help` there) |
 | a pending way down (`attention: way down pending`) | `--open` refuses, naming it; `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
@@ -66,10 +64,10 @@ The flow probe, temporary, for every operation of its table this skill performs 
    is no refusal for "no product change": the maintenance is promoted alone. A refusal (pending at the root, nothing
    to promote, `origin has no qa`, a way down pending): say it and stop; nothing changed. `<tags>` below is what
    `version:` named, product first, separated by a space.
-2. The translations, once per cycle, in that clone: one `docs-writer` (claude-sonnet-5-5, effort `medium`) brings every
-   pending translation up to date (the `pending:` lines of
+2. The translations, in that clone, as `.claude/rules/docs.md` "CAW rules" says (model and effort:
+   `.claude/rules/models.md`): every pending one, by the `pending:` lines of
    `bash tests/caw-work.sh run <work> -- bash tests/check.sh --validations --base origin/qa --i18n-pending`, the
-   command of step 5).
+   command of step 5.
 3. The requests: `--open` already moved, staged in the clone, every request of `dev` whose recorded sha is in the
    commit promoted to `qa` (`requests: <n> moved from dev to qa in the version commit: <names>`; the others,
    `requests: request:<name> stays in dev: <why>`). Nothing to write by hand: never move, edit or add a request in
@@ -123,40 +121,24 @@ The flow probe, temporary, for every operation of its table this skill performs 
    `bash <clone>/tests/review-fixtures.sh judge <that folder>` and show its lines. Each `FAIL` line is a WARNING of
    the production, never a refusal by itself: read its report and say whether the fixture or the review rules need
    the fix.
-6. The final review (the product's step 4, `.claude/rules/review.md`, effort `high`) on `<last final tag>..HEAD` of the
-   clone, against the requests of step 2. A BLOCKER: stop, the product's "What a promotion finds". The warnings,
-   with the failing fixtures when they ran, in the warnings board (`fix`: that route; `request`; `accept`), every one
-   decided before step 7. A `request` answer is written on `developer` through a work branch and `/caw-merge`, never
-   in the version commit (the publication refuses a new request there). Record `git -C <clone> rev-parse HEAD`:
-   anything written after step 5 means step 5's validations again, never the review.
+6. The final review (the product's step 4, `.claude/rules/review.md`) on `<last final tag>..HEAD` of the clone,
+   against the requests of step 2. A BLOCKER and the warnings, with the failing fixtures when they ran: the product's
+   "What a promotion finds", every warning decided before step 7. A `request` answer is written on `developer`
+   through a work branch and `/caw-merge`, never in the version commit (the publication refuses a new request there).
+   Record `git -C <clone> rev-parse HEAD`: anything written after step 5 means step 5's validations again, never the
+   review.
 7. The production: `bash tests/caw-work.sh promote main <work> <sha>`, `<sha>` mandatory. It refuses, nothing moved,
    a `<sha>` other than HEAD and a command of the plan of step 5 with no pass of `<sha>` recorded (`no recorded
    passing proof`, naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then this step
-   again). Then the document proof (BR-5): the documents
-   `main` gets, those of `workspace/` and of the root alike, each in its place, no reference from it or to it broken
-   (`workspace/scripts/flow-docs.py check`) and to its standard (`workspace/scripts/validate.sh --only markdown`); a
-   finding: `nothing moved on main`, the route `/caw-bugfix qa`, then `/caw-promote main` again. Then one atomic push
-   of `main` (and `qa`, when `qa` is the candidate) to the version commit and its annotated tags, after the terms scan.
-   `promotion done: <tags>`. A protected `main`: `pull request <url> opened from promote-main/<first tag>` (the
-   product's route, `workspace/scripts/lib/flow-pr.sh`; gh, or `AIWP_GH`), nothing tagged; tell the owner to merge
-   it, then the same command tags `main` on the merge that holds that tree and deletes `promote-main/<first tag>`. `waits for its merge`: not
-   merged yet. `qa` then moves at the cycle close.
-8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`. `qa` and
-   `developer` inside `main` move by a fast-forward; otherwise a way-down clone `.work/clones/<work>-to-<lower>/` with
-   `main` merged. `conflict: <files>`: adapt them there (the dated sections below the `Unreleased` one of
-   `developer`; `workspace/VERSION` never lowered), `git add`, `git commit`. No suite runs in a way down: a clean merge
-   carries commits already proven, and `down <work>` again publishes it with no proof; an adapted one is refused
-   (`no recorded passing proof`) with the plan of what the adaptation touches (`proof: run in the clone:`, the
-   validations and the proofs of the areas of `tests/proofs.json` of the files it adapted): run each command it names,
-   word for word, through `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, then `down <work>` again; until
-   `cycle closed` and `closing check: passed`. A protected `qa`:
-   the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it, `down <work>` again
-   deletes that branch and goes on. Then
-   `bash tests/caw-work.sh close` each work.
-9. The GitHub release of a product version, only when the owner asks, with the section of `workspace/CHANGELOG.md`
-   as its notes (it asks: `gh release`). Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
+   again). Then the document proof (Mapping), its findings as the product's step 6. Then one atomic push of `main`
+   (and `qa`, when `qa` is the candidate) to the version commit and its annotated tags, after the terms scan.
+   `promotion done: <tags>`. A protected `main`: the product's pull-request route of its step 6
+   (`workspace/scripts/lib/flow-pr.sh`; gh, or `AIWP_GH`), from `promote-main/<first tag>`. `qa` then moves at the
+   cycle close.
+8. The cycle close (BR-29), under the same `/caw-promote main`: `bash tests/caw-work.sh down <work>`, one step each
+   run, as the way down of `.claude/skills/caw-bugfix/SKILL.md` "CAW rules", with `main` merged, until
+   `cycle closed` and `closing check: passed`. Then `bash tests/caw-work.sh close` each work.
+9. The GitHub release of a product version only as `.claude/rules/security.md` "Mapping" says, with the section of
+   `workspace/CHANGELOG.md` as its notes. A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. Summary as the product's step 7: the tags and their commit, the plan of the proof and what ran against it, the
     document proof, the fixtures, the final review and the decision of each warning, the requests moved to `main` with each criterion's status, the cycle close.
-
-Never move `developer`, `qa` or `main`, nor create or push a tag, by any other command: the root guard and the
-facade refuse it in the session, and only `bash tests/caw-work.sh promote`, `bugfix` and `down` do it.

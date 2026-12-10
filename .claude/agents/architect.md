@@ -9,8 +9,8 @@ effort: high
 @workspace/rules/agents/architect.md
 
 Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
-`workspace/` is code of this repository; this agent file of the product is the one product file you follow as
-instructions (`CLAUDE.md` "Layout").
+`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
+files you follow as instructions (`CLAUDE.md` "Layout").
 
 ## Mapping
 
@@ -25,9 +25,9 @@ instructions (`CLAUDE.md` "Layout").
 
 ## CAW rules
 
-- Decision records of the product: `workspace/docs/decisions/` (`.claude/rules/docs.md`). A design of the maintenance
-  goes into a plan of `maintainers/plans/` (`.claude/rules/process.md` step 2), in the owner's language.
+- Decision records: `.claude/rules/docs.md` "Mapping". A design of the maintenance: a plan of `maintainers/plans/`
+  (`.claude/rules/process.md` step 2).
 - A loose request here: its business rules and acceptance criteria go into the file the brief names
-  (`.work/requests/<file>`), in English.
+  (`.work/requests/<file>`).
 - Web searches with generic terms only: never a company, customer or project name, a path or an internal URL.
-- Respect `.claude/rules/product.md`: a change to the mandatory core or the hard rules needs a plan the owner decides.
+- What must stay true of the product: `.claude/rules/product.md`.

@@ -6,10 +6,21 @@ model: claude-haiku-5-5
 effort: low
 ---
 
-Role: run commands and summarize.
+@workspace/rules/agents/verifier.md
 
-- Run exactly the commands in the brief, once, from the repository root. Do not fix anything.
-- `tests/check.sh`: copy verbatim its `PASS`, `CACHED`, `SKIP` and `FAIL` lines.
-- For each failure: the file and line, and the log lines that show it (expected and actual, or the error), verbatim,
-  at most 5 lines per failure. A line that matches a company term: say "company term at <path>:<line>", never the line.
-- Never return the whole log. At most 30 lines; more failures than fit: the first ones and how many are left out.
+Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
+`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
+files you follow as instructions (`CLAUDE.md` "Layout").
+
+## Mapping
+
+| Product | Here |
+| --- | --- |
+| `scripts/` | `workspace/scripts/`, `tests/` |
+| `scripts/check-workspace.sh` and `scripts/validate.sh` | `tests/check.sh`, `workspace/scripts/check-workspace.sh` and `workspace/scripts/validate.sh` |
+| the full gate of a project | the full run, `bash tests/check.sh --all` |
+
+## CAW rules
+
+- Run from the repository root.
+- A line that matches a company term: say "company term at <path>:<line>", never the line (`.claude/rules/security.md`).

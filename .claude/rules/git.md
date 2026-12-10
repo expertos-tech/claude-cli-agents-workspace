@@ -60,11 +60,11 @@ The sections below win where they differ; its `paths:` do not limit it here.
 
 ### Remote
 
-- `developer` is the default branch and the base of every change; `qa` and `main` move only by the git flow, on the
-  owner's order: `/caw-promote qa|main` and `/caw-bugfix qa|main` (`bash tests/caw-work.sh promote`, `bugfix`,
-  `down`), which push from the root, after the company-terms scan, the branches and the annotated version tag in one
-  atomic push, with no prompt (git-flow BR-8). The promotion follows the owner's order: with no commit off the remote
-  and nothing pending at the root it promotes, the maintenance alone too (git-flow part 2, BR-12).
+- `developer` is the default branch and the base of every change. `qa` and `main` move as `workspace/rules/git.md`
+  "The flow" says; here `bash tests/caw-work.sh promote`, `bugfix` and `down` push from the root, after the
+  company-terms scan, the branches and the version tags in one atomic push (git-flow BR-8). The promotion follows the
+  owner's order: with no commit off the remote and nothing pending at the root it promotes, the maintenance alone too
+  (git-flow part 2, BR-12).
 - Every change is committed in a work clone, on its branch (`bash tests/caw-work.sh open`), plans and requests
   included (`/caw-draft-prompt`, `/caw-new-request`), and enters `developer` by `/caw-merge`. Nothing is committed at
   the root: on `developer` it takes only fast-forwards to what the remote holds (`/caw-merge` phase 2, the git flow's
@@ -91,17 +91,14 @@ The sections below win where they differ; its `paths:` do not limit it here.
   content 100% equal, and in the index only their entries' move fields); a plain fast-forward push (the remote moved
   meanwhile: fetched and made again once). Anything else is rolled back and refused with the reason, and nothing is
   pushed. Never by hand, and nothing on `qa` or `main`: a promotion moves its requests inside its version commit.
-- Never rewrite published history: no force push, no rebase or amend of a pushed commit, no moved or deleted tag.
-  Starting a request over is not a force push: `bash tests/caw-work.sh close <work> --discard --start-over` deletes
-  only that request's own work branch on the remote, with a lease on the sha the clone last pushed (someone pushed
-  there since: refused, nothing deleted), never `developer`, `qa`, `main` or a tag.
-- Tags only through the git flow, in two independent series, each with its own rc counter: the product's `vX.Y.Z`
-  (candidate `vX.Y.Z-rc.N`) and the maintenance's `vmX.Y.Z` (candidate `vmX.Y.Z-rc.N`), the version of the root
-  `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Candidates by `/caw-promote qa` and `/caw-bugfix qa`, finals by
-  `/caw-promote main` and `/caw-bugfix main`. Every publication makes the maintenance's tag, since the root
-  `CHANGELOG.md` records it; one that changes the product (`workspace/`, `install.sh`) also makes the product's, and
-  the root `CHANGELOG.md` records that publication under `### Product`; both tags go in its one atomic push.
-  Annotated, on the commit the checks judged, never moved, deleted or reused.
+- No rebase, amend or reset of a pushed commit, in a clone too: the product's clone bullet allows them, this
+  repository does not (published history, `workspace/rules/security.md` "Hard rules").
+- The version tags (`workspace/rules/git.md` "Authorization") come in two independent series, each with its own rc
+  counter: the product's `vX.Y.Z` (candidate `vX.Y.Z-rc.N`) and the maintenance's `vmX.Y.Z` (candidate
+  `vmX.Y.Z-rc.N`), the version of the root `CHANGELOG.md`; the installer reads only `vX.Y.Z`. Every publication makes
+  the maintenance's tag, since the root `CHANGELOG.md` records it; one that changes the product (`workspace/`,
+  `install.sh`) also makes the product's, and the root `CHANGELOG.md` records that publication under `### Product`;
+  both tags go in its one atomic push.
 
 ### Proofs
 
@@ -119,6 +116,6 @@ The sections below win where they differ; its `paths:` do not limit it here.
   mark (`bash tests/flow-lab.sh back <work> <mark>`, or `rehearse <work> --from <step>`) and run the step again
   there. Only a whole rehearsal is the proof: a run with `--from` or `--allow-suites` is never counted
   (`tests/proofs.json`), so the stage ends with one whole run.
-- Tests that build repositories live only here, in `tests/` and `workspace/scripts/tests/`, for a flow of the
-  maintenance or of the product; the scenarios of `tests/test-caw-work.sh` stay as they are, a tool of whoever changes
+- Tests that build repositories (`workspace/rules/git.md` "Testing git") live in `tests/` and
+  `workspace/scripts/tests/`; the scenarios of `tests/test-caw-work.sh` stay as they are, a tool of whoever changes
   `tests/caw-work.sh`.

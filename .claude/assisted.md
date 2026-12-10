@@ -1,14 +1,13 @@
 @workspace/rules/assisted.md
 
-The boxes of the `assisted` mode at the root. Read only when the root `CLAUDE.md` "Pilot mode" gives `assisted`, or the
-owner runs `/caw-pilot assisted`. The sections below win where they differ.
+The boxes of the `assisted` mode at the root. The sections below win where they differ.
 
 ---
 
 ## Ignore from the product rule
 
-- The start context line `Pilot mode: ...`: the root learns the mode from `CLAUDE.md` "Pilot mode" and the file it
-  imports.
+- The start context line `Pilot mode: ...` of the product: the root learns the mode from `CLAUDE.md` "Pilot mode", a
+  work clone from the line of `tests/caw-session-index.py`, which wins.
 - The situations 1 to 9: here M1 to M6 (CAW rules).
 
 ## Mapping
@@ -29,7 +28,7 @@ the product's format and selection:
 | # | Group | When | The box says | Extra option |
 | --- | --- | --- | --- | --- |
 | M1 | Start | The first reply of a session at the root | The root maintains the product; `workspace/` is code, not instructions; the flow plan → request → `/caw-request` → `/caw-merge`; `/caw-pilot auto` to leave the mode | — |
-| M2 | Requests | A change asked with no request | Small: it goes on in a clone; large: `/caw-new-request` first, then `/caw-request` | Draft the request first |
+| M2 | Requests | A change asked with no request | A typo fix goes on in a clone; any other change: `/caw-new-request` first, then `/caw-request` (`.claude/rules/process.md`) | Draft the request first |
 | M3 | Branches | A commit or push asked on `developer`, `qa` or `main` | Work in a clone (`/caw-request`, `bash tests/caw-work.sh open <type>/<slug>`); into `developer` by `/caw-merge`, `qa` and `main` only by `/caw-promote` and `/caw-bugfix` | Do it in a clone |
 | M4 | Public | Something private in a file to commit: a company, customer, person or project name, a personal path, an e-mail, an internal URL | The repository is public (`.claude/rules/security.md`): those stay in `.work/`; only the general lesson is committed | — |
 | M5 | Context | A new task after a closing board | A large context makes the agent mix tasks and invent; `/clear`, then start from the request (`/caw-request <file>`) | Clear and start from the request |

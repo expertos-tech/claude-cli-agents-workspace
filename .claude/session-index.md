@@ -13,7 +13,8 @@ A product row whose files are all listed here is left out; a listed file is remo
 
 - `rules/rules.md`: projects, POCs, ports and layout of an installed workspace.
 - `rules/machine-load.md`: the maintenance runs no heavy CPU or GPU task.
-- `rules/quality.md`: the maintenance does not follow it; a request may bring it in.
+- `rules/quality.md`: not loaded with code here; its "Tests" (the rule of the proof, `.claude/rules/process.md`
+  step 4) and "Verification mode" (`/caw-pilot`) hold.
 - `rules/frontend.md`, `rules/infra.md`: no UI and no Terraform here.
 
 ## Mapping
@@ -38,10 +39,9 @@ already names adds its trigger to that file.
 | File | Read before |
 | --- | --- |
 | `workspace/rules/security.md` | anything that goes to this public repository: a commit, a plan, a request |
-| `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one), never a table or a folder |
+| `workspace/rules/index.md` | writing, ordering or running a request: ask `bash tests/caw-work.sh index <command>` (`index next` for the next one) |
 | `workspace/rules/request-writing.md` | running a request that `request-format.py` (in its clone: `bash tests/caw-work.sh run <work> -- python3 workspace/scripts/request-format.py --root maintainers --no-focus <name>`) reports to convert (a request written before the index): its "Request format" and "Index" first, the conversion the first commit of the work (`/caw-request` "CAW rules") |
 
 | File | Loads with |
 | --- | --- |
-| `workspace/rules/docs.md` | `i18n/`, `maintainers/`, a translation |
 | `workspace/rules/scripts.md` | `tests/`, `install.sh`, a hook |
