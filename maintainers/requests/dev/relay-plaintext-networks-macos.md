@@ -282,7 +282,6 @@ copy of the script it is given and writing a bundle skeleton (`Contents/Info.pli
 
 ### Assumed decisions
 
-
 - **AD-1 The env file on macOS: read by the binary (`RELAY_ENV_FILE`), decided by the owner on 2026-12-10.** The
   launchd program stays the signed binary, which the Local Network permission attaches to (reports of macOS 15 show a
   shell script as an agent's program never getting that permission's prompt); credentials work and never enter the
