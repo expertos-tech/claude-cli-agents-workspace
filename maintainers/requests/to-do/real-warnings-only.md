@@ -45,6 +45,9 @@ maintenance through its layers.
   then each has the case and no `HIGH`, `MEDIUM` or `LOW` level.
 - AC-4: Given `workspace/` and `.claude/`, when searched for what a warning is, then the definition is found in one
   place and every other mention points to it, with no text that widens or contradicts it.
+- AC-5: Given the product's rules, when read, then before any question or warnings board the session reads the
+  original request and the answers already given again, and the report format of the `qa` and the `reviewer` has a
+  list of fixes apart from its warnings.
 
 ## 7. Out of scope
 
@@ -61,15 +64,15 @@ maintenance through its layers.
   reaches the board only in the three cases. Reason: one definition for every source.
 - Open: a company term in a public repository. Decided: case 1, asked once. Reason: only the owner knows whether a
   name may be public.
-- Open: acceptance criteria. Decided: AC-1 to AC-4, derived from the BRs. Reason: the plan brings only the rules.
+- Open: acceptance criteria. Decided: AC-1 to AC-5, derived from the BRs. Reason: the plan brings only the rules.
 
 ## 11. Steps and effort
 
 ### step1: the definition once, in the product
 
-Why: the rule lives in the product; it touches `workspace/rules/security.md` and the line between BLOCKER and
-WARNING, and `tests/review-fixtures/` when its judge reads the levels. Covers: BR-1 to BR-7, AC-1 to AC-4. Proofs:
-`bash tests/test-review-fixtures.sh` and `bash tests/test-caw-session-index.sh` (`workspace/AGENTS.md`).
+Why: the rule lives in the product; it touches `workspace/rules/security.md` and the WARNING side of the line between
+BLOCKER and WARNING, and `tests/review-fixtures/` when its judge reads the levels. Covers: BR-1 to BR-7, AC-1 to AC-5.
+Proofs: `bash tests/test-review-fixtures.sh` and `bash tests/test-caw-session-index.sh` (`workspace/AGENTS.md`).
 
 ### step2: the maintenance layers point to it
 
