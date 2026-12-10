@@ -433,6 +433,9 @@ class SessionRenameTests(unittest.TestCase):
         self.assertEqual(rename.all_states(self.root), {})
         self.assertEqual(rename.numbered_name({'ai-workspace-07', 'rq-a'}, 'ai-workspace-09'), 'ai-workspace-10')
         self.assertEqual(rename.with_suffix('a', {'a', 'a-02'}), 'a-03')
+        self.assertEqual(rename.numbered_name({'ai-workspace-08'}, (), set()), 'ai-workspace-01')
+        self.assertEqual(rename.numbered_name({'ai-workspace-02', 'ai-workspace-03'}, (), {'ai-workspace-01'}),
+                         'ai-workspace-04')  # fmt: skip
         self.assertFalse(rename.pid_alive('not a pid'))
         rename.forget_ended(self.root, None)
 

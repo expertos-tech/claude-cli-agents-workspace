@@ -146,7 +146,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `qa` (`.claude/agents/qa.md`) or the `architect` as the product skill says, each with an explicit model and the
   stage's effort, and each gets the brief of `.claude/rules/models.md`. The rounds of the circuit breaker
   (`workspace/rules/models.md` "Circuit breaker") are counted by the execution record: each run of a failing test
-  through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, whose footer shows them per failure.
+  through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, the record counting them per failure
+  (`run-record.py footer --json`, its `attempts`).
 - End with the report of `.claude/rules/process.md` step 6.
 
 ### A request in progress

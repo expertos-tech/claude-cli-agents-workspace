@@ -93,8 +93,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, and one `reviewer` (effort `medium`) on what the step
   changes beyond the fix; then `down <work>` again. A
   protected `qa`: the step opens `pull request <url> opened from bugfix-qa/<step>`; once the owner merges it,
-  `down <work>` again deletes that branch and goes on. Then
-  `bash tests/caw-work.sh close` each work.
+  `down <work>` again deletes that branch and goes on. Then the footer's command (the product's "The way down" step
+  3: `--work .work/clones/<work>` and one `--work .work/clones/<work>-to-<lower>` per way-down work), and only then
+  `bash tests/caw-work.sh close` each work: the close deletes the folders the footer reads.
 - `main` published with a product version: the GitHub release only when the owner asks (it asks: `gh release`), and
   a fresh `install.sh` picks up the `vX.Y.Z`.
 

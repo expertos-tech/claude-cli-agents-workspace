@@ -109,8 +109,8 @@ validations, and the proofs only of an area a `fix` changed.
   review's request is the owner's text and answers in the conversation that wrote them, quoted with where they came
   from. The session name: the product's step 10 of "Plans and requests" with the mapping (`plan-closed-<words>` or
   `new-rq-closed-<words>` in the session that wrote in the clone; no rename from another). Changelogs: no entry in
-  either: the index of `maintainers/` (its history and Execution blocks) is their record. The summary offers
-  `/caw-request <name>` for each request
+  either: the index of `maintainers/` (its history and Execution blocks) is their record. The closing board's
+  `➜ Next:` offers `/caw-request <name>` for each request
   it brought in.
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
   Say so and offer `/caw-bugfix` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
@@ -121,7 +121,7 @@ validations, and the proofs only of an area a `fix` changed.
   `/caw-new-request`, which open their clone themselves. The root takes only the fast-forward of phase 2 and the
   transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive).
 - Before step 1, at the root: `git fetch -q origin`, then whether a way down is pending (`origin/qa` not in
-  `origin/developer`, or `origin/main` not in `origin/qa`). Pending: the merge still runs, but say in the summary
+  `origin/developer`, or `origin/main` not in `origin/qa`). Pending: the merge still runs, but say in the closing board's `Pending:`
   that a fix of `qa` or `main` has not gone down yet, and that `/caw-bugfix` ends it
   (`bash tests/caw-work.sh down <its work>`).
 
@@ -142,7 +142,7 @@ run `merged` again after its commit, so `repos` records the new `HEAD`. `bash te
 merge moves nothing. It stays in `dev` until `/caw-promote qa` moves it to `qa` inside its version commit
 (`.claude/skills/caw-promote/SKILL.md`).
 
-The summary (the product's step 10) never offers a request in `doing` (its status in the index) as the
+The closing board (the product's step 10) never offers a request in `doing` (its status in the index) as the
 next one to run: it names it `<name> in progress: <work>`, the words `in progress:` in English (the `request=` line of
 `bash tests/caw-work.sh status`; none: the `stale:` line), with no `/caw-request` command
 (`.claude/rules/process.md` step 6).
@@ -178,7 +178,7 @@ Once, right after the merge that brings the git flow (`git-flow` BR-30, AC-11), 
 at the tip of `origin/main`, only when the remote has no `qa` yet (checked first; an existing `qa` is never moved), in
 a terminal outside Claude Code, at the root (the root guard refuses a push of `qa` from a session): the exact commands
 are in `docs/releases.md` "Adoption". Until then, `/caw-promote` refuses (`origin has no
-qa`). Say it in the summary of that merge.
+qa`). Say it under `Pending:` in the closing board of that merge.
 
 Never merge with a failing check or an open BLOCKER. Never move `developer` by any other command (but the transition
 commits of `bash tests/caw-work.sh`: start, put back, drop, archive; `.claude/rules/git.md` "Remote"), nor `qa`,

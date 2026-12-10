@@ -31,7 +31,7 @@ keeps asking.
 - The commit `chore(requests): promote <n> requests to qa|main` of `custom/` after the publication, and the
   criteria recorded in the "Execution" block committed in `custom/` (main's step 3): here the moves ride in the
   version commit, made by `--open` (index-json part 4, BR-5), and the version commit holds nothing else of
-  `maintainers/` (the publication refuses it): the criteria of main go in its summary.
+  `maintainers/` (the publication refuses it): the criteria of main go in its closing board, under `Requests:`.
 
 ## Mapping
 
@@ -90,10 +90,9 @@ The flow probe, temporary, for every operation of its table this skill performs 
 7. The integration (the product's step 8, `.claude/rules/review.md`): one `reviewer` (claude-opus-5-5, effort
    `medium`) on the range from the previous `origin/qa` to the candidate, its brief the requests moved to `qa` and the
    recorded pass of step 5. A BLOCKER: the candidate stands, the route `/caw-bugfix qa` from it. Each warning: the
-   warnings board, decided before the summary.
-8. Summary as the product's step 9: the tags and their commit, the translations, the validations run against the
-   plan, the review of the integration and the decision of each warning, the requests moved to `qa` and the ones
-   that stay in `dev`, with why.
+   warnings board, decided before the closing board.
+8. The closing board as the product's step 9, `PROMOTED: <tags> → qa (<sha>)`, adding in `Done:` the translations
+   and in `Verified:` the validations run against the plan.
 
 ### /caw-promote main
 
@@ -106,8 +105,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
    product's step 2); no answer, no production. `main holds commits ... lacks`: tell the owner; nothing moves.
 2. The covered requests (BR-39): the ones `--open` moved from `qa` to `main`, staged in the clone (its `requests:`
    lines: every request of `qa` whose recorded sha is in the candidate). Each is reviewed against its acceptance
-   criteria, each criterion's status (proven: how; pending: what is missing; failed: why) written in the summary of
-   step 10, never in the file: the version commit holds only their moves. A criterion `failed`, or a `dispute` the
+   criteria, each criterion's status (proven: how; pending: what is missing; failed: why) written in `Requests:` of the closing board
+   of step 10, never in the file: the version commit holds only their moves. A criterion `failed`, or a `dispute` the
    owner has not decided: stop (`bash tests/caw-work.sh close <work> --discard`; they stay in `qa`).
 3. The root `CHANGELOG.md`: `--open` already wrote, under `### Product` of its newest final section, the release of the
    product version (`Product vX.Y.Z released: ...`); nothing to write by hand.
@@ -162,8 +161,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
    `bash tests/caw-work.sh close` each work.
 9. The GitHub release of a product version, only when the owner asks, with every section of `workspace/CHANGELOG.md`
    this publication released (the tagged one and those `Published within` it) as its notes (it asks: `gh release`). Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
-10. Summary as the product's step 7: the tags and their commit, the plan of the proof and what ran against it, the
-    document proof, the fixtures, the final review and the decision of each warning, the requests moved to `main` with each criterion's status, the cycle close.
+10. The closing board as the product's step 7, `PROMOTED: <tags> → main (<sha>)`, adding in `Verified:` the fixtures
+    and in `Done:` the cycle close.
 
 Never move `developer`, `qa` or `main`, nor create or push a tag, by any other command: the root guard and the
 facade refuse it in the session, and only `bash tests/caw-work.sh promote`, `bugfix` and `down` do it.

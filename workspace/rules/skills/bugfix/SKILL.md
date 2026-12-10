@@ -33,14 +33,14 @@ Each step carries the published fix one branch down (`main` -> `qa`, then `qa` -
 
 1. `conflict: ... <files>`: adapt each file in that clone, keeping the fix and the newer work of the branch below (a version or a dependency never lowered), `git add`, `git commit` (the merge's own commit).
 2. The gate on the way-down clone: phase 1 (`gate <work>-to-<lower>/<clone> --test "<command>"`; the way down runs no new test, `rules/quality.md` "Tests": a clean merge, its build command only; a conflict adapted, the tests of what the adaptation touches), the review of what the step changes beyond the fix (a conflict adapted: one `reviewer`, effort `medium`; a clean merge: no review), then `bash scripts/aiwp-cmds.sh gate --merge <work>-to-<lower>/<clone> <sha>` under the same `/bugfix` (never a `/merge`). A protected `qa`: `pull request <url> opened from bugfix-qa/<step>`; tell the person to merge it (a merge commit, a fast-forward or a squash of the tree the gate judged), then the same `gate --merge` goes on.
-3. `bash scripts/aiwp-cmds.sh bugfix down <work>` again: the next step, until `closing check: passed` and `fix done` (the tag on the published commit, that commit in every branch below, no way down pending, no work branch left). Then `bash scripts/aiwp-cmds.sh close <work>` and each `close <work>-to-<lower>`.
+3. `bash scripts/aiwp-cmds.sh bugfix down <work>` again: the next step, until `closing check: passed` and `fix done` (the tag on the published commit, that commit in every branch below, no way down pending, no work branch left). Then the footer's command ("The end of the operation"), and only then `bash scripts/aiwp-cmds.sh close <work>` and each `close <work>-to-<lower>`: the closes delete the folders the footer reads.
 4. A state no step matches (`no longer holds`): stop and tell the person; never move a branch or a tag by hand.
 
 ## The end
 
 1. A request the fix ran: its `## Execution` block (as `/merge` step 8), written where the request is and committed by path in `custom/`. `/bugfix` moves no request and writes no tag into one (`rules/git.md` "Requests"): its status stays, and `bash scripts/aiwp-cmds.sh index show <name>` reads the tags from git.
-2. Right before the summary, the session name: `python3 -I -B scripts/session-rename.py closed` (the hook named the session `fix-<words>`; it becomes `fix-closed-<words>`; its exits as `rules/operation-end.md` "The session name" says).
-3. Summary: `fix done`, per repository its tag and commit, the tests and gates run, the reviews and the decision of each warning, each step of the way down with its conflicts and how they were adapted, the request whose Execution block was written. A `/bugfix qa` of what stopped a `/promote main` (`rules/skills/promote/SKILL.md` "What a promotion finds"): offer `/promote main` again, on the new candidate. A `/bugfix qa` of a defect the review of the integration of a `/promote qa` found (the same section): the new candidate ends it, and nothing else runs again.
+2. Right before the closing board, the session name: `python3 -I -B scripts/session-rename.py closed` (the hook named the session `fix-<words>`; it becomes `fix-closed-<words>`; its exits as `rules/operation-end.md` "The session name" says).
+3. The closing board of `rules/operation-end.md` "The closing board", `FIXED: <tags> → <qa|main> (<sha>)`, its labels by the table of that section (here: each step of the way down with its conflicts and how they were adapted in `Done:`). A `/bugfix qa` of what stopped a `/promote main` (`rules/skills/promote/SKILL.md` "What a promotion finds"): its `➜ Next:` offers `/promote main` again, on the new candidate. A `/bugfix qa` of a defect the review of the integration of a `/promote qa` found (the same section): the new candidate ends it, and nothing else runs again.
 
 Never move `developer`, `qa` or `main`, nor create a tag, by any other command: a fix and its way down only by `bash scripts/aiwp-cmds.sh bugfix` and the gate under `/bugfix`, a work branch only by `/merge`, a promotion only by `/promote`.
 
@@ -52,4 +52,4 @@ The flow probe, at the end of each operation below:
 
 - `bugfix request:<name>` (the request the fix ran; none: `bugfix work:<work>`), per repository, after the publication: `--root custom`, `--remote-at <the repository>`, the sha of its version commit, `--branch qa|main`, `--tag <its tag>`.
 
-The footer: `--work .work/clones/<work>`, the work of the fix.
+The footer: `--work .work/clones/<work>` and one `--work .work/clones/<work>-to-<lower>` per way-down work, run in step 3 of "The way down" before the closes.

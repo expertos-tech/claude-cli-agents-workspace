@@ -131,7 +131,7 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   clone opens, and never again while its stages run: a stage that stops leaves it there;
   `bash tests/caw-work.sh close <work> --discard` puts it back. There is no backlog: an idea is a request in `to-do`
   with `ready` false.
-- The closing board, the summary of `/caw-merge` and any "next request" line offer the request of
+- The closing board of a stage and of `/caw-merge` and any "next request" line offer the request of
   `bash tests/caw-work.sh index next`, never one in `doing` (`bash tests/caw-work.sh index list --status doing`):
   `Left` and `➜ Next` name each one `<name> in progress: <work>`, the work from its `request=` line of
   `bash tests/caw-work.sh status` (none: `<name> in progress: no open work`), the words `in progress:` in English like
@@ -148,19 +148,22 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
   closing board. `fix` is committed in the clone; `request` is a request in `to-do` (`ready=true`), recorded with
   `index add request` in the clone and committed there with its file. No warnings, the normal result: the closing board comes straight, `Warnings: none`.
-- End with the closing board, the last thing of the reply: it is the delivery report. Its labels stay as below; the
+- End with the closing board, the last thing of the reply with the footer of the execution record right below it, in
+  the same code block (`workspace/rules/operation-end.md` "The footer"): it is the delivery report. Its labels stay as below; the
   values are in the language of the conversation. A stage that cannot finish writes where it stopped into the request
   first (step 4), the decisions of the warnings board among them, and the board names it.
 
 ```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
 Done:       <what changed: commits (sha, title), branch pushed; the small fixes made>
-Verified:   <each proof of its areas and test of its difference, with its result; each skip named>
+Verified:   <the proofs of its areas and the tests of its difference: passed or failed, each in the footer; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>
 Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <sha>, W-3 request <file> | none>
 Request:    <its path, from index show> | .work/request.md | none
 ➜ Next: <the command to run, and where: /caw-merge from the clone, /caw-request <the name of index next>>[; <name> in progress: <work>, each request in doing]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<the rest of the footer, as printed, down to its closing rule line>
 ```
