@@ -55,6 +55,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
   path relative to the translation (`../../LICENSE`). Check every link you add resolves.
 - The root `docs/` documents the project: how to install and use it, contribute, maintain and promote it; the
   product's own guide stays in `workspace/docs/`. The root `README.md` stays short and links to `docs/`.
+
 ### Changelogs
 
 - Groups: `## [Unreleased]` holds groups of similar changes, newest on top, each `### <title> (minor)` or
