@@ -546,7 +546,10 @@ def wanted_of(args, root, session_id):
         words = words_of(' '.join(args.text))
         if args.kind in WRITING_KINDS:
             state = read_state(root, session_id) or {}
-            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words'):
+            # A life that ended (its closed name applied or wanted) runs no more: a side plan renames only a running one.
+            closed = end_name('closed', state.get('kind'), state.get('words'))
+            ended = closed in (state.get('applied'), state.get('wanted'))
+            if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words') and not ended:
                 kept = state.get('applied') or state.get('wanted') or state['kind']
                 return None, f'session-rename: this session runs a {state["kind"]} life ({kept}): it keeps its name', 1
             # The slug of a file saved: a date in front (yyyy-mm-dd-) is no word of the name.

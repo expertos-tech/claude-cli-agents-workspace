@@ -309,6 +309,12 @@ class SessionRenameTests(unittest.TestCase):
         self.known('me', applied='ai-workspace-01', kind='rq', request='a.md')
         self.assertEqual(self.run_main('text', '--kind', 'plan', 'export-csv')[0], 0)
         self.assertEqual(self.wanted(), 'plan-export-csv')
+        # A life that ended (its closed name applied or wanted) runs no more: a plan written after it names the session.
+        for kind, closed in (('rq', 'rq-closed-login-sso'), ('release', 'ai-workspace-closed-release-login-sso')):
+            for field in ('applied', 'wanted'):
+                self.known('me', **{field: closed}, kind=kind, words='login-sso', request='a.md')
+                self.assertEqual(self.run_main('text', '--kind', 'new-rq', 'export-csv')[0], 0, (kind, field))
+                self.assertEqual(self.wanted(), 'new-rq-export-csv')
 
     def test_the_merge_of_a_plan_or_a_request_closes_its_name(self):
         """AC-2, BR-4 of session-names-plans: closed of a plan- or new-rq- session records plan-closed-<words> or
