@@ -23,6 +23,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   the facade back adds it; before, a marker alone kept the facade off the session's `PATH` until Claude Code
   recreated the file.
 
+### Session numbering: fix (patch)
+
+#### Fixed
+
+- A new session no longer counts a number it does not see: `ai-workspace-NN` is one more than the highest numbered
+  session open, by the name Claude Code shows for each, and `ai-workspace-01` with none. Before, an old name the
+  workspace had given a session renamed since kept the count going (`ai-workspace-23` with two sessions open). A name
+  you or Claude Code give a session (`/rename`) is the one the workspace keeps for it from its next message.
+
 ### Changelogs in groups (minor)
 
 #### Added
@@ -36,6 +45,111 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   minor|patch` writes into a group, and `check [--groups]` names each line out of the form (a mixed form, a `####`
   outside a group, an unknown category). `to-rc` and `to-final` take `--prefix` for the `Published within` lines. The
   cycle close of `/promote main` closes a grouped cycle whole.
+
+### Session names of plans and the panel by subject (patch)
+
+#### Added
+
+- A session that writes a plan or a request is named after it: the first save of `/draft-prompt` names it
+  `plan-<words>` and that of `/new-request` `new-rq-<words>`, the words of the slug of the file saved (a date in front
+  left out; from a plan of the same session, `plan-` becomes `new-rq-`); `/merge` of their clone, in the session that
+  wrote there, gives `plan-closed-<words>` or `new-rq-closed-<words>`. Typing either command still names nothing.
+  `scripts/session-rename.py text` takes `--kind plan` and `--kind new-rq`, and `done` refuses those two kinds
+  (exit 1).
+- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
+  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
+  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request as
+  `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on, what
+  is left to decide and by whom, or `no request`; then **With you** and **Dead sessions** (the resume and close
+  commands, never run), each saying none in the word that agrees with it in Portuguese and Spanish (`nenhuma sessão`,
+  `ninguna sesión`), and **Next to run**, the request `index next` gives across every group, whatever subject group it
+  sits in (`index next` orders by the same round, criticality, priority and dependency as the panel); only the active
+  items, with no count of the other statuses. Plans and requests take two index fields, `subject` (a group id, checked)
+  and `criticalityInferred`, which `/new-request` and `/draft-prompt` write; `index find` matches the subject too.
+
+#### After updating
+
+- The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
+  `es`) and give each active plan and request its `subject` (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
+
+### Installation version and relay networks (patch)
+
+#### Added
+
+- The exact version of an installation, in `aiwp list`, `update` and `version`, at install (`checked out: <ref>
+  (<exact>)`) and at the session start (`Workspace version: <exact>.`): a release or candidate tag as it is; from
+  `developer` or another ref, the newest tag reachable, the commits after it and the commit (`0.2.0-rc.1+12.9cca36d`).
+  `bash scripts/aiwp.sh version --exact` prints only the version; the manifest records `exact` and `ref`.
+- `tools/telemetry-relay`: `RELAY_ALLOWED_NETWORKS`, a comma-separated list of CIDR networks (for example `192.168.0.0/24`), lets other machines of the local network send telemetry to the relay. Empty, the default, keeps the receivers on this machine only (`127.0.0.1`). Set, `RELAY_GRPC_LISTEN` and `RELAY_HTTP_LISTEN` may listen on `0.0.0.0`, and each connection is accepted only from this machine or from an address inside a listed network; any other is closed before any of its data is read, and the log names the refused address. The screen stays on `127.0.0.1` in every case. To use it: set the three values in `custom/env/telemetry-relay.env`, run `make install` again in `tools/telemetry-relay` (or `systemctl --user restart telemetry-relay`), and open the two ports in the machine's firewall if it has one; there is no encryption or authentication on entry, so list only networks you trust.
+
+### Rule adjustments: test levels, circuit breaker, messages and warnings (patch)
+
+#### Changed
+
+- Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
+  the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
+  production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
+  the push and tests the published candidate.
+- Environment limits (`rules/quality.md` "Environment limits"): a case the machine cannot run is recorded in the
+  project with the version it failed on, and skipped with that reason until the version changes.
+- The circuit breaker replaces the effort ladder (`rules/models.md`): two rounds on the same failure, then isolate it,
+  work on another front or ask you; a higher effort only by your choice. Subagent briefs carry their rules and
+  requirements as text (`rules/models.md` "Brief").
+- A message you send while a session works is answered first (`rules/rules.md`).
+- A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
+- `rules/security.md` "Hard rules": the closed list governs a refusal of what the person asked (a `deny`, a hook, the gate, a review that refuses the request itself); a BLOCKER of a review, which returns the agent's own work that does not yet do what was asked or does more, is defined by `rules/review.md` "Findings" alone, and `docs/overview.md` says the same. Before, the two rules disagreed on whether a correctness defect could stop a merge.
+
+### Fixes: requests index and `Stop` hook (patch)
+
+#### Fixed
+
+- A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
+  each step record at once.
+- `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
+- The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
+  owns the clone, and an unowned clone is a warning.
+
+### Usage log, footer and reports (minor)
+
+#### Added
+
+- The usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): one JSON line per session event in
+  `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
+  Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
+- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`), the
+  telemetry of the operation right below its closing board, in the person's language (`--language`), in three titled
+  blocks a person reads: each test in words with its result, attempts and time; each subagent with model, effort, task,
+  time, rounds and the time spent correcting; each script with how many times it ran and its time; and the work's time,
+  in tests, in subagents and in correction. It names only the records in its scope, and `--work` repeats (a fix and its
+  ways down). A subagent is recorded at its launch with its task and an id (`run-record.py agent --task --id`), at each
+  resume (`--round`) and at each report (`agent-end`), and its runs carry `CAW_AGENT_ID`;
+  `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
+  `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
+- `/merge`, `/promote` and `/bugfix` end with a closing board (`rules/operation-end.md` "The closing board"), in the
+  frame of a wave's, titled `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former
+  summaries, with the footer right below it; the footer runs before the `close` that deletes the folder it reads.
+- `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
+  and your core terms removed, for you to send; `--gather` puts a period's reports in one document by severity.
+- The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
+  index, the status, the file, the history, the remote and the commit, and shows one board line per item.
+
+#### Changed
+
+- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
+  skills point at.
+
+### Session index and pointers (minor)
+
+#### Added
+
+- The `@` pointer convention (`AGENTS.md` "Pointers") and a `SessionStart` hook (`scripts/session-index.py`) that gives
+  each session, and again after a compaction, the index of which rule to read before which task.
+
+#### After updating
+
+- The session index hook arrives by itself at the next session start (`setup-claude.sh`). The usage log stays off until
+  you turn it on.
 
 ### Flow of `custom/` without `qa` (minor)
 
@@ -60,24 +174,17 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   update, once they are committed. Then commit and `/promote main custom` the stacks of `custom/my-docker/` before
   `/my-docker` starts them.
 
-### Session index and pointers (minor)
-
-#### Added
-
-- The `@` pointer convention (`AGENTS.md` "Pointers") and a `SessionStart` hook (`scripts/session-index.py`) that gives
-  each session, and again after a compaction, the index of which rule to read before which task.
-
-#### After updating
-
-- The session index hook arrives by itself at the next session start (`setup-claude.sh`). The usage log stays off until
-  you turn it on.
-
 ### telemetry-relay (minor)
 
 #### Added
 
 - `tools/telemetry-relay`: a local OTLP relay for Linux, a `systemd --user` service with no Docker that starts at the login of the graphical session. It receives OTLP (gRPC on `127.0.0.1:24317`, HTTP on `127.0.0.1:24318`) and sends every item, as received and personal data included, to every destination listed in `custom/config/telemetry-relay/destinations.json` (OTLP gRPC or HTTP; credentials as `${VAR}` from `custom/env/telemetry-relay.env`; plain `http://` only to a loopback host). Each destination has its own queue in a SQLite file under `~/.local/state/telemetry-relay/`, so a slow or down destination never delays the others and nothing received is lost on a restart; what a destination keeps refusing for 5 minutes goes to its own dead letter, which never expires. A screen at `127.0.0.1:24319` shows each destination's queue, dead letter, health, last error, sent and failed counts, and lets you replay or discard a dead letter, clear a queue, stop the service and turn its start at login off or on (discard, clear and stop ask for a confirmation; only the screen's own page on the loopback host can act). A launcher in the applications menu opens the screen, or, with the service stopped, shows a notification with the command that starts it. To use it: list your destinations, then `make install` in `tools/telemetry-relay`, and point a source at the relay's ports; the `observability` tool and its ports do not change.
-- `tools/telemetry-relay`: `RELAY_ALLOWED_NETWORKS`, a comma-separated list of CIDR networks (for example `192.168.0.0/24`), lets other machines of the local network send telemetry to the relay. Empty, the default, keeps the receivers on this machine only (`127.0.0.1`). Set, `RELAY_GRPC_LISTEN` and `RELAY_HTTP_LISTEN` may listen on `0.0.0.0`, and each connection is accepted only from this machine or from an address inside a listed network; any other is closed before any of its data is read, and the log names the refused address. The screen stays on `127.0.0.1` in every case. To use it: set the three values in `custom/env/telemetry-relay.env`, run `make install` again in `tools/telemetry-relay` (or `systemctl --user restart telemetry-relay`), and open the two ports in the machine's firewall if it has one; there is no encryption or authentication on entry, so list only networks you trust.
+
+### Installer: a folder that is not empty (patch)
+
+#### Changed
+
+- The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
 
 ### My Docker stacks (minor)
 
@@ -90,38 +197,12 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - `aiwp update` adds `custom/my-docker/README.md` and, when missing, the line `my-docker/*/data/` to `custom/.gitignore`, both uncommitted: review and commit them in `custom/`. Containers of yours that live in another folder (a shared Postgres, Redis...) can move there as a stack, by the rules of that README.
 
-### Execution record, usage log and reports: fixes and adjustments (patch)
+### A change tested in its request (patch)
 
 #### Changed
 
-- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
-  skills point at.
-
-### Execution record, usage log and reports (minor)
-
-#### Added
-
-- `scripts/run-record.py`: the execution record of a work branch (`init`, `run`, `show`, `last`): the identity of the branch in `.work-branch-hash` of the clone, never committed, and each command run for it, with its log, its result, its time and the commit it ran on, under `.work/logs/<id>/`, written by the script, so a result is read from the record instead of being produced by running again.
-- `scripts/performance/request-time.py`: where the time of a request goes, per request session and in total (the main model, the subagents, the proofs, git, reading), and the proof runs repeated with nothing changed, read from the transcripts; only aggregates leave it, never a prompt, a file or a command text (`scripts/performance/README.md`).
-- The usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): one JSON line per session event in
-  `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
-  Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
-- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`), the
-  telemetry of the operation right below its closing board, in the person's language (`--language`), in three titled
-  blocks a person reads: each test in words with its result, attempts and time; each subagent with model, effort, task,
-  time, rounds and the time spent correcting; each script with how many times it ran and its time; and the work's time,
-  in tests, in subagents and in correction. It names only the records in its scope, and `--work` repeats (a fix and its
-  ways down). A subagent is recorded at its launch with its task and an id (`run-record.py agent --task --id`), at each
-  resume (`--round`) and at each report (`agent-end`), and its runs carry `CAW_AGENT_ID`;
-  `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
-  `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
-- `/merge`, `/promote` and `/bugfix` end with a closing board (`rules/operation-end.md` "The closing board"), in the
-  frame of a wave's, titled `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former
-  summaries, with the footer right below it; the footer runs before the `close` that deletes the folder it reads.
-- `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
-  and your core terms removed, for you to send; `--gather` puts a period's reports in one document by severity.
-- The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
-  index, the status, the file, the history, the remote and the commit, and shows one board line per item.
+- A change is tested in the request that makes it (`rules/quality.md` "Tests", `rules/request-writing.md`, `/new-request`, `/request`): each step runs the tests of what it changes and no other suite, and those tests stay as the tool of the next change to the same thing; running `/merge`, `/promote` or `/bugfix` is use, not development, and never runs a suite of something it does not change. What refuses is a guard or a deterministic validation, never a test run again.
+- `rules/git.md` "Testing git" and `rules/scripts.md`: a request that validates git, the flow or its rules does it in one temporary repository opened once, with return points by git's own commands, never a new repository per test; tests that build repositories belong to the maintenance of the workspace, and a script never tests itself at each call.
 
 ### Bytecode cache of the hooks (patch)
 
@@ -138,13 +219,12 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - The bytecode cache needs nothing from you: the hooks arrive through `run-cached.py` at the next session start (`setup-claude.sh`), the first hook call writes `.work/cache/python/`, and `aiwp update` empties it.
 
-### Requests index: fixes and adjustments (patch)
+### Execution record (minor)
 
-#### Fixed
+#### Added
 
-- A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
-  each step record at once.
-- `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
+- `scripts/run-record.py`: the execution record of a work branch (`init`, `run`, `show`, `last`): the identity of the branch in `.work-branch-hash` of the clone, never committed, and each command run for it, with its log, its result, its time and the commit it ran on, under `.work/logs/<id>/`, written by the script, so a result is read from the record instead of being produced by running again.
+- `scripts/performance/request-time.py`: where the time of a request goes, per request session and in total (the main model, the subagents, the proofs, git, reading), and the proof runs repeated with nothing changed, read from the transcripts; only aggregates leave it, never a prompt, a file or a command text (`scripts/performance/README.md`).
 
 ### Requests index (minor)
 
@@ -155,83 +235,99 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `scripts/request-format.py` (read only) names what a pending request still lacks of the format of the index (`rules/request-writing.md` "Request format" and "Index"): the session and security lines, no project, state or size line, the short form of an adjustment, the step headings with the same steps in the index, `Depends on`, and the index fields.
 - `index.json` merges by a git merge driver of its own (`aiwp-index`, configured by `setup-claude.sh` in `custom/` and by `open` in every clone): two works that changed the index merge field by field, a field changed two ways stops the merge naming it, and a clone with no driver is refused before merging.
 - `/request --status`, `--drop <name> --reason <text> [--by <name>]` and `/archive`; `/new-request --status` with its views (`--doing`, `--open`, `--done`, `--archive <days>`); `/new-request` writes each step with its model and effort in the index, and `/request` resumes at the first step not done.
-- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
-  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
-  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
-  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request as
-  `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on, what
-  is left to decide and by whom, or `no request`; then **With you** and **Dead sessions** (the resume and close
-  commands, never run), each saying none in the word that agrees with it in Portuguese and Spanish (`nenhuma sessão`,
-  `ninguna sesión`), and **Next to run**, the request `index next` gives across every group, whatever subject group it
-  sits in (`index next` orders by the same round, criticality, priority and dependency as the panel); only the active
-  items, with no count of the other statuses. Plans and requests take two index fields, `subject` (a group id, checked)
-  and `criticalityInferred`, which `/new-request` and `/draft-prompt` write; `index find` matches the subject too.
 
 #### Changed
 
 - The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
 - A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
 
-#### After updating
-
-- The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
-  `es`) and give each active plan and request its `subject` (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
-
-### Tests and proofs (minor)
+### The `.work/` folder (minor)
 
 #### Changed
 
-- Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
-  the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
-  production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
-  the push and tests the published candidate.
-- Environment limits (`rules/quality.md` "Environment limits"): a case the machine cannot run is recorded in the
-  project with the version it failed on, and skipped with that reason until the version changes.
-- The circuit breaker replaces the effort ladder (`rules/models.md`): two rounds on the same failure, then isolate it,
-  work on another front or ask you; a higher effort only by your choice. Subagent briefs carry their rules and
-  requirements as text (`rules/models.md` "Brief").
-- What a work session tests (`rules/quality.md` "Tests", `rules/review.md`, the `developer` profile): it compiles; the unit tests of what is new, what changed and what calls it, with coverage where a unit test is possible; what it did works and nothing that worked before was lost or broken; nothing changed beyond the request and your decisions, and the scope did not grow; no hypothetical, extremely rare error chased. No full suite closes a wave: the suite of the difference runs at `/merge`, with the review. `/promote qa` proves the difference from `developer` to `qa` once; the only full proof is `/promote main`'s.
-- A change is tested in the request that makes it (`rules/quality.md` "Tests", `rules/request-writing.md`, `/new-request`, `/request`): each step runs the tests of what it changes and no other suite, and those tests stay as the tool of the next change to the same thing; running `/merge`, `/promote` or `/bugfix` is use, not development, and never runs a suite of something it does not change. What refuses is a guard or a deterministic validation, never a test run again.
-- `rules/git.md` "Testing git" and `rules/scripts.md`: a request that validates git, the flow or its rules does it in one temporary repository opened once, with return points by git's own commands, never a new repository per test; tests that build repositories belong to the maintenance of the workspace, and a script never tests itself at each call.
+- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/`, and `tmp/` holds only what can be deleted at any time, even while something runs (`rules/rules.md` "Workspace layout"). Each folder of `.work/` is named for what it holds: the work clones in `.work/clones/`, the lock and log of each merge, promotion and fix in `.work/merges/`, the worktrees in `.work/worktrees/`, the default input of `/request` in `.work/request.md`, the analysis of `/normalize-projects` in `.work/normalize/`, the kept `.git` of a POC or tool put back in `.work/undone-repos/`, the checkout of `main` of `/docker-deploy` in `.work/deploy/`, the playgrounds in `.work/playgrounds/` and the test worktrees of a promotion or a fix in `.work/release-tests/`. `.work` joins the writable folders of an installed workspace, its `.gitignore` and the folders a session does not read as instructions; the guards, the git facade, `validate.sh` and the secret scan treat `.work/clones/` as they treated `tmp/work/`. `/import-workspace` finds the clones of an older workspace in either place.
 
-### Questions and messages (minor)
+#### After updating
+
+- `aiwp update` moves, once, `tmp/work/merges/` to `.work/merges/`, the rest of `tmp/work/` to `.work/clones/`, `tmp/worktrees/`, `tmp/request.md`, `tmp/normalize/` and `tmp/deploy/` to the same names in `.work/`, `tmp/custom-repos/undone/` to `.work/undone-repos/`, `tmp/playground/` to `.work/playgrounds/` and `tmp/flow/` to `.work/release-tests/` (`scripts/work-folder.py`): each clone's absolute `core.hooksPath` follows it and each worktree stays known to its repository, with its changes. It deletes nothing and never overwrites a path of `.work/`. A final stack of `main` or a playground running from the moved folder gets an `attention:` line: redeploy it with `/docker-deploy`, or close the playground and start it again. A session open inside a moved clone must be opened again from `.work/clones/`. From then on `tmp/` can be deleted at any time.
+
+### Plans and requests in a clone of `custom/` (minor)
+
+#### Changed
+
+- `/draft-prompt` and `/new-request` no longer commit or push in the checkout of `custom/`: before their first write they open a work clone of `custom/` (`aiwp-cmds.sh open <work> custom --branch docs/<slug>`), or reuse the one of the conversation (a `/new-request` from a draft plan works on the draft's branch), write and commit there by path, and the plan or request reaches `custom/` only through `/merge`. `/new-request`'s summary ends with `/merge`, then `/request <file>.md`; `/draft-prompt`'s with `/new-request` on the same branch, or `/merge` for the plan alone. `/merge` of such a clone (only `plans/` and `requests/` changed) runs with `--docs-only`, with no qa, no CHANGELOG entry and no request moved; `/request` says a request still in a clone is not merged yet.
+
+#### After updating
+
+- A plan or a request of `/draft-prompt` or `/new-request` now waits on its work branch: type `/merge` to bring it into `custom/`, then `/request <file>.md`.
+
+### Git flow (minor)
+
+#### Added
+
+- The git flow `developer` → `qa` → `main` in every repo of `projects/` (`rules/git.md` "The flow", decision record 0006): `developer` holds reviewed code in evolution, `qa` the candidate in homologation, `main` the version in production, and nothing is developed on `qa` or `main`. One table, `scripts/git-flow.json` (`python3 -I scripts/git-flow.py table`), gives each branch type its base and its one destination, by the prefix of its name: an ordinary branch (`feat/`, `fix/`, `docs/`...) from and into `developer`; `fix-qa/<slug>` from and into `qa`; `fix-main/<slug>` from and into `main`; the steps of a way down, `fix-main-<sha>/` into `qa` and `fix-qa-<sha>/` into `developer`, made only by the flow's scripts. `open` picks the base from the name; you never choose it. The workspace itself, `custom/`, a POC and a tool are outside the flow.
+- `/promote qa [<project>...]`: the last version of `developer` to `qa` as a release candidate `vX.Y.Z-rc.N` (`aiwp-cmds.sh promote`, `scripts/aiwp-flow.sh`). It lists the projects with something to promote, each repo with its versions, and asks all, choose or cancel, naming the ones left out; the projects they depend on join by a dependency graph read from each technology's own manifests (`scripts/flow-deps.py`), and a dependency unchanged since its version in use reuses its tag with no branch moved. Pending work on `developer` or an open BLOCKER of a request in `qa/` stops the whole promotion before anything changes, and a conflict between projects (an API, a contract, a shared configuration) is named with its effect and asked once. Per repo it makes the version commit `chore(release): <tag>` (`Unreleased` released as `[X.Y.Z-rc.N] - <date>`, a new candidate of the same cycle renaming that section in place; a project root repo also gets its version and "Components" table), runs the build and the unit tests of the difference on that exact commit, then pushes `developer`, `qa` by a fast-forward and the annotated tag in one atomic push, and moves to `custom/requests/qa/`, in the index, each request whose every repository the candidate holds. A repo whose `Unreleased` is empty is promoted too, as a patch with one entry per commit subject. It never deploys and deletes nothing; a session that publishes an application recreates its work branch at the tag for its own deploy mechanism.
+- `/promote main [<project>...]`: the homologated candidate of `qa` (its newest `rc` tag, which you confirm; what entered `qa` after it stays out) to production as the final `vX.Y.Z`. It makes the internal dependencies still in `rc` final, with their consumers' references and lockfiles updated; reviews every request of `qa/<project>/` it covers and records each acceptance criterion as proven, pending or failed before it moves to `custom/requests/main/` in the index; runs the final review once per project, in parallel, with effort `high`; writes the plan of the proof before running it (what this promotion can break, and the full suite and the full unit suite of each repo promoted and of the repos it affects, never of one neither changed nor affected); and proves the documents it promotes (`scripts/flow-docs.py`: each in its place by the conventions the repo already follows, no reference from or to it broken, its standard by `validate.sh --only markdown`; only what this promotion introduced blocks, older debt is reported). Every suite runs and the results are consolidated; then `main` moves by a fast-forward with the annotated tag, in one atomic push, and the cycle closes by itself on `qa` and `developer` (the same `[X.Y.Z]` section with exactly the published entries, later ones back under `Unreleased`). A project root repo gets its "Production versions" table in its `README.md`. The first production of a repo whose `main` holds code never homologated ends with `main` equal to the homologated candidate plus its version commit, proven by a comparison of trees, with no history rewritten. A protected `main` gets a pull request from `promote-main/<tag>`; the same `/promote main` tags it once merged and deletes that branch.
+- A finding of a promotion stops it before the branch moves: nothing moves on `qa` or `main` and no tag is made. Each finding goes to the warnings board (fix, a `ready` request, or accept; a BLOCKER, a failing test or suite included, is fixed with no question), and the summary names its route and the rerun: a finding of `/promote qa` is fixed by the normal flow (a `fix/<slug>` clone from `developer` and `/merge`), one of `/promote main` by `/bugfix qa`; then the same `/promote` again, which goes on from where it stopped. The review of `/promote main` also asks whether a document it promotes conflicts with another one.
+- `/bugfix qa|main [<description> | <request file>]`: a fix of homologation or production from the last version of `qa` or `main`, in every repo of `projects/` the fix touches, as one unit (`fix-qa/<slug>` or `fix-main/<slug>` of the same name in each, published in dependency order). It goes through the gate and a review against its destination (a change unrelated to the defect is a BLOCKER), then is published with its version and tag: in `qa` the next candidate of the cycle (`v1.1.0-rc.1` → `v1.1.0-rc.2`, whose homologation starts again), in `main` the patch `vX.Y.(Z+1)`. Then the way down, one reviewed step at a time and carrying only the fix: `main` → `qa` → `developer`, or `qa` → `developer`, each step from the tip of the branch below (`aiwp-cmds.sh bugfix down <work>`), its section below the newer ones so the development version never goes back; the fix ends only when its last step is merged. A protected `main` or `qa` gets a pull request, and its branch leaves the remote once merged; the way down accepts a squash merge.
+- Versions by a script (`scripts/flow-version.py`): the next version comes from the entries of `Unreleased`, at most a minor; a `Removed` or breaking entry proposes a minor with a note, and a major only when you ask for it for that repo (`--major <repo>`). It reads every tag prefix a repo has used, never reuses a number, keeps CRLF and a BOM. A published tag is never moved, overwritten, deleted or reused: a new publication of the same candidate gets a new `rc.N`.
+- The locks of the flow, inside a Claude Code session only: creation (the base comes from the branch name), commit (a `pre-commit` hook checks the branch against the base the clone recorded) and merge (the gate refuses a branch that carries a commit of another permanent branch, by sha and by content: a cherry-pick or a squash of it). A git facade first on the session's `PATH` (`scripts/facade/git`, through `CLAUDE_ENV_FILE`), the flow guard of `guard-bash` (`scripts/guard_flow.py`) and a new write hook (`scripts/guard-write.sh`, on `Write`, `Edit` and `NotebookEdit`) refuse any move of `developer`, `qa`, `main` or a tag outside the flow's scripts, in `projects/`, the workspace and the clones: `--no-verify`, a hooks path or a global hooks setting, a write inside a `.git` folder, a git subcommand no lock judges (`send-pack`, `http-push`...). A clone's `pre-push` lets a session push only its own branch. Outside Claude Code nothing of it applies, and there is no release of the locks inside a session, a `!` command included: an exceptional operation runs in a terminal outside Claude Code. `rules/security.md` gains the hard rules of a move outside the flow and of passing its locks, and says what they cannot stop (the same operating-system user; the remote's protection is the last line).
+- One operation at a time per repo: the gate, a promotion and a fix take the lock of the repo (`tmp/work/merges/<repo>/`, `scripts/lib/flow-lock.sh`) and keep a log of each step; a second one is refused, naming the first. Every step reads the state first and goes on from where one stopped, so `/merge`, `/promote` and `/bugfix` resume after an interruption with no tag duplicated or version changed twice. Phase 2 of the gate records the shas, deletes the work branch from the remote (the normalization branch too) and ends with a closing check: every commit on the remote, nothing pending, untracked files included.
+- `/promote` and `/bugfix` are your orders, like `/merge`: the `UserPromptSubmit` hook records each one you type with its environment, the scripts refuse inside a session without it, and a `/promote qa` is no order for `main`. Under the order, every branch, commit, merge, push and tag of the operation runs with no question in between; you deploy from the tag the flow returns.
+- `bash scripts/aiwp-cmds.sh qa <repo> [--at <revision>] [--create]`: the adoption of `qa`, read only first (where `qa` lands and why: the code published in QA found by reading its candidate tags and branches, else the tip of `main`), then created on the remote once you confirm, with `main` never moved; a fix on `main` that never reached `developer` is recorded as a way down pending for your `/bugfix`. `aiwp-project-state.sh` gains the field `down`, and the session warns when a way down is pending; it blocks no merge.
+- Each POC of `custom/pocs/` and each tool of `custom/tools/` is a git repository of its own on `main`, with the history of its folder, ignored by `custom/` through a line of its `.gitignore` (`scripts/custom-repos.sh plan|apply|undo|check|tag`): it never gets `developer`, `qa` or the promotions, and each published version has its tag. `init-repo.sh` creates a new POC or tool that way, `/import-workspace` makes each POC and tool it brings one, and work on one opens its own clone (`aiwp-cmds.sh open <work> custom/pocs/<name>`), taken into its `main` by the gate.
+- `/promote main` ends its checks with a final review of everything since the last final tag, widened to what the reviewer judges necessary, with the three questions of every merge review (what was asked against what was done, what went beyond the request, what existed and was lost) against every request it covers, and the `CHANGELOG.md`. An unexplained change or loss stops the production.
+
+#### Changed
+
+- `/merge` takes no parameter: it takes the work of the session's clone into the one destination its branch type gives (an ordinary branch into `developer`), never promotes and never deploys; a `fix-qa/`, `fix-main/` or way-down clone is `/bugfix`'s, and a clone opened by the older flow is refused by the gate with the way out (`close <work> --discard`, then open again). The closing board of a wave offers `/merge` only.
+- `/normalize-projects` no longer releases `main`: after the merge into `developer` it creates `qa` on the remote (`migrations/0.2.0.md`), and production is your `/promote qa`, then `/promote main`. A project marked `0.1.0` gets the adoption of `qa` with no new analysis.
+- `CHANGELOG.md` keeps `## [Unreleased]` with no number during development, and only the flow's scripts write the version sections (`rules/docs.md`): a candidate `[X.Y.Z-rc.N]` by `/promote qa` and `/bugfix qa`, the final `[X.Y.Z]` by `/promote main`, a patch by `/bugfix main`. A project root repo gets the table of its repos' versions at each promotion; a plain folder of repos only the version of each repo, and there is no version of the whole workspace.
+- `rules/docs.md`: the workspace's layout and documentation standard hold for the product and its maintenance; a project that defines its own conventions keeps them, and the layout is never imposed on an external or imported project.
+
+#### Removed
+
+- `aiwp-cmds.sh release`: `main` and its tag move only by `/promote main` and `/bugfix main`. `guard-bash` no longer asks before a release, since there is none to ask about.
+
+#### After updating
+
+- A project's `CHANGELOG.md`: a numbered `## [X.Y.Z] - Unreleased` header is read as `## [Unreleased]`, which the next `/merge` writes; nothing to do by hand.
+- The git flow, per project: run `/normalize-projects` on each project of `projects/` (`migrations/0.2.0.md`). It shows where `qa` lands in each repo and why (`bash scripts/aiwp-cmds.sh qa <repo>`); confirm it, or name the commit your QA environment runs (`--at <revision>`), and it creates `qa` on the remote, never moving `main`. A way down it names as pending goes down through your `/bugfix`. Optionally, protect `qa` and `main` on your git server: a protected `qa` makes `/promote qa` stop with nothing moved, a protected `main` makes `/promote main` open a pull request.
+- From then on: `/merge` with no parameter; `/promote qa`, then `/promote main`, to take a version to production; `/bugfix main` (or `/bugfix qa`) for a fix of production (or of homologation). A work clone opened before the update on a branch of the old flow is refused by the gate: `bash scripts/aiwp-cmds.sh close <work> --discard` (its commits stay on the remote branch), then open it again, bringing only its own changes.
+- Your POCs and tools: `/normalize-projects` runs `bash scripts/custom-repos.sh plan` once per workspace; after you confirm, `apply` makes each folder of `custom/pocs/` and `custom/tools/` a repository of its own with its history, ignored by `custom/`, and pushes nothing: give each one a remote of its own if you want it off the machine, and commit and push `custom/`. `bash scripts/custom-repos.sh check` names each version with no tag (`tag` makes it); `undo` puts a folder back.
+- The git facade, the flow guard and the write hook arrive by themselves at the next session start (`setup-claude.sh`); `aiwp-cmds.sh open` gives a clone opened before the update the hooks of the flow.
+
+### What a work session tests (patch)
+
+#### Changed
+
+- What a work session tests (`rules/quality.md` "Tests", `rules/review.md`, the `developer` profile): it compiles; the unit tests of what is new, what changed and what calls it, with coverage where a unit test is possible; what it did works and nothing that worked before was lost or broken; nothing changed beyond the request and your decisions, and the scope did not grow; no hypothetical, extremely rare error chased. No full suite closes a wave: the suite of the difference runs at `/merge`, with the review. `/promote qa` proves the difference from `developer` to `qa` once; the only full proof is `/promote main`'s.
+
+### Question format (minor)
 
 #### Added
 
 - Every question Claude asks you with `AskUserQuestion` follows one decision format: Problem identified, Example (a real case: data, a file, a command, a value), Alternatives (at least two, each followed by its Result), Recommendation and Decision (ending in `?`), at most one line of context before them, the titles in English, Portuguese or Spanish and the text in your language; the first option is the recommended one, labeled `(Recommended)`, and the Recommendation starts with its name. The hook `scripts/ask-question-format.py` gives Claude the template at the session start (startup, resume, clear, compact, fork), a short reminder at each prompt, and refuses a question out of the format with the reason and the template, so Claude writes it again. The boxes of the `assisted` mode, the checkbox selections of `/run-tools` (header `Tools`) and `/import-workspace` (header `Round`) and the link question of `/import-workspace` (header `Link`) pass as they are. Any error of the hook lets the question through. It is registered only in the workspace's `.claude/settings.json`, never in `~/.claude`; when it is also installed at another scope, each moment acts once per session. `rules/security.md` says such a gate on the form of Claude's questions is no validator: it refuses nothing you asked.
 
-#### Changed
-
-- A message you send while a session works is answered first (`rules/rules.md`).
-
 #### After updating
 
 - The question format: the hook's three entries arrive by themselves at the next session start (`setup-claude.sh`).
-
-### Session names: fixes and adjustments (patch)
-
-#### Fixed
-
-- A new session no longer counts a number it does not see: `ai-workspace-NN` is one more than the highest numbered
-  session open, by the name Claude Code shows for each, and `ai-workspace-01` with none. Before, an old name the
-  workspace had given a session renamed since kept the count going (`ai-workspace-23` with two sessions open). A name
-  you or Claude Code give a session (`/rename`) is the one the workspace keeps for it from its next message.
 
 ### Session names (minor)
 
 #### Added
 
 - Session names that follow the life of a request: a new session is named `ai-workspace-NN` at once (after `/clear`, at its first prompt; `resume` and `compact` keep the name); `/request` names it `rq-<words>` from the request's new line `**Session:** rq-<a>-<b> | rq-<c>-<d>` (written by `/new-request`; without it, the first words of the file name), the first suggestion no open session holds, else the second, else Claude asks you for a new name; its closing board renames it `rq-done-<words>`, `/merge` into `developer` `rq-closed-<words>` (the words of the request that enters), `/promote qa|main [<project>]` `ai-workspace-release-<project>` while it runs (no project: `ai-workspace-release-qa` or `-main`) and `ai-workspace-closed-release-<project>` at its end, and `/bugfix` `fix-<words>`, `fix-done-<words>`, `fix-closed-<words>`. A name another open Claude Code session of the machine holds is never given, whatever folder it was opened in (another workspace included); `/bugfix` gives `fix-done-<words>` right before its publication; an end name held by a finished session still open first asks you to close it, or to take the suffix `02`. `/rename-workspace <text>` names the session `rq-<text>` (lowercase, no accents, words joined by hyphens; `-02`, `-03`... when taken), opens nothing, and offers a branch of the same name. Claude Code's `/rename` stays yours: the next rename of the workspace applies over it. `session-title.py` also runs at the session start; `scripts/session-rename.py` records the rename the skills ask for, allowed with no prompt, and the skill then launches a background subagent (Haiku, effort low, "Rename trigger, just say Ok") whose end fires the hook: the new name shows in a few seconds, with no message from you. Replaces the `<project>-<n>` names of `/request`.
-- A session that writes a plan or a request is named after it: the first save of `/draft-prompt` names it
-  `plan-<words>` and that of `/new-request` `new-rq-<words>`, the words of the slug of the file saved (a date in front
-  left out; from a plan of the same session, `plan-` becomes `new-rq-`); `/merge` of their clone, in the session that
-  wrote there, gives `plan-closed-<words>` or `new-rq-closed-<words>`. Typing either command still names nothing.
-  `scripts/session-rename.py text` takes `--kind plan` and `--kind new-rq`, and `done` refuses those two kinds
-  (exit 1).
 
 #### After updating
 
 - Session names: the hook's new `SessionStart` entry and the allow rule of `scripts/session-rename.py` arrive by themselves at the next session start (`setup-claude.sh`). A session open during the update gets a numbered name at its next prompt; a request written before has no `**Session:**` line, so its words come from its file name.
+
+### Product gate: failures summed up at the end (patch)
+
+#### Changed
+
+- `scripts/check-workspace.sh` repeats each missing and each failed suite at the end of its output, so the last lines of a failure still name them.
 
 ### Profiles and QA (minor)
 
@@ -264,36 +360,23 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - Docker's address pools: run `aiwp network` in a terminal; on a conflict, `aiwp network --fix` (it asks for your administrator password when Docker's configuration is under `/etc/docker/`). With no Docker installed, run the installer again to install it.
 
-### Plans and request writing (minor)
+### Request writing and plans (minor)
 
 #### Added
 
 - `/draft-prompt [screen] [text | file]` organizes a loose text (a dictated message, a transcript, notes typed in a hurry) into a plan in your language: fillers and repetitions out, a self-correction keeps its last version, points grouped by subject, names and paths verbatim, nothing added; three sections (context, instructions, and a final guidance that asks the next agent to evaluate, ask, research with generic terms and propose improvements, then lists the gaps as questions). It saves it in `custom/plans/`, committed and pushed there, with a criticality (`high`, `medium`, `low`) and a row in "Pending, by priority" of `custom/plans/README.md`, and shows a short summary with its place in that order; `screen` only prints the plan, ready to copy. A clear request of a line or two goes straight to `/new-request`, and a text too vague to organize gets its questions first. The rules of organizing live in the section "Organize" of `rules/request-writing.md`.
 - `/new-request` takes a loose text, organized first by the same rules with no plan saved, or a plan of `/draft-prompt`: then it evaluates the plan, researches it with generic terms and proposes numbered improvements (`I-1`, `I-2`...), each one in the request only if you accept it by its number, and at delivery the plan's status line names the request and its row leaves "Pending, by priority". It shows a summary instead of the whole request (the file, the size, the objective, a line per business rule, what the criteria cover, every assumed decision, the improvements, the open questions, the authorizations, the steps with their effort); the whole request only when you ask for it. `rules/request-writing.md` calls the request a request: "prompt" now names only what `/draft-prompt` writes.
+- Requests and documents Claude writes to a file are saved in English, and plans (`custom/plans/`) in your language. Whatever Claude shows you is in your language, whatever its source (a plan, a request, a document, a rule, a summary, a board); code and configuration are shown exactly as they are, comments and docstrings shown for reading in your language, and a block to copy into a file, a diff, a patch or a command's output verbatim, explained around it.
 
 #### Changed
 
-- `/draft-prompt` and `/new-request` no longer commit or push in the checkout of `custom/`: before their first write they open a work clone of `custom/` (`aiwp-cmds.sh open <work> custom --branch docs/<slug>`), or reuse the one of the conversation (a `/new-request` from a draft plan works on the draft's branch), write and commit there by path, and the plan or request reaches `custom/` only through `/merge`. `/new-request`'s summary ends with `/merge`, then `/request <file>.md`; `/draft-prompt`'s with `/new-request` on the same branch, or `/merge` for the plan alone. `/merge` of such a clone (only `plans/` and `requests/` changed) runs with `--docs-only`, with no qa, no CHANGELOG entry and no request moved; `/request` says a request still in a clone is not merged yet.
+- `/prompt` and `/draft-prompt` are renamed `/request` and `/new-request` (`rules/request-writing.md`); `/request` opens the work clone before the first change to a project or POC, and its default file is `tmp/request.md`. Requests live in `custom/requests/` instead of `custom/prompts/`.
 
-#### After updating
-
-- A plan or a request of `/draft-prompt` or `/new-request` now waits on its work branch: type `/merge` to bring it into `custom/`, then `/request <file>.md`.
-
-### Installer and installation version: fixes and adjustments (patch)
-
-#### Changed
-
-- The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
-
-### Installer and installation version (minor)
+### Installer: `--developer` (patch)
 
 #### Added
 
 - `install.sh --developer` installs the unreleased product: it checks out the newest commit of the branch `developer` instead of the newest release tag (it wins over `AIWP_REF`), alone or with the workspace folder, in either order, also under `curl ... | bash -s -- --developer <folder>`; an installer older than 0.2.0 does not know the option, so take the installer itself from `developer` (`.../developer/install.sh`) to test before the release. It says the installation is not a release: `aiwp update` moves it only to a release newer than its `workspace/VERSION`, never to a newer commit of `developer`; run the installer with `--developer` again to follow `developer`, or without it to go back to the newest release. `install.sh <folder> --help` now prints the help instead of a usage error.
-- The exact version of an installation, in `aiwp list`, `update` and `version`, at install (`checked out: <ref>
-  (<exact>)`) and at the session start (`Workspace version: <exact>.`): a release or candidate tag as it is; from
-  `developer` or another ref, the newest tag reachable, the commits after it and the commit (`0.2.0-rc.1+12.9cca36d`).
-  `bash scripts/aiwp.sh version --exact` prints only the version; the manifest records `exact` and `ref`.
 
 ### Assisted mode (minor)
 
@@ -305,11 +388,12 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - The `assisted` mode: a workspace that already has a project or a prompt log is updated to `auto`, so you see no boxes; run `/pilot assisted` to try them. A workspace with neither starts in `assisted`.
 
-### Import of an older workspace: fixes and adjustments (patch)
+### Request lifecycle (minor)
 
-#### Changed
+#### Added
 
-- `aiwp-cmds.sh bring` only reads its source folder (no optional lock; its fsmonitor, filters and signature checks never run), accepts an empty folder at the destination (the checkout of a parent repo that tracks the new one as a gitlink), and from a folder with missing objects brings every complete branch and tag, naming the others, instead of failing.
+- A request lifecycle in `custom/requests/`, one folder per status, each move made through the index (`rules/index.md`): `to-do/` pending (state `idea` or `ready`), `doing/` while in progress, `dev/` once `/merge` takes it into `developer` (with an "Execution" block: what was done, decisions, deviations, the status of each acceptance criterion), `qa/` once in homologation (`/promote qa`), `main/` once in production; `/promote main` validates every request it covers against the code and records the status of each acceptance criterion; a `/bugfix` moves no request, and its Execution block is written where the request is. A new custom layer (`aiwp new`, an empty remote too) starts with `requests/` in its first commit, and its `README.md` names each of its folders.
+- A request in progress: `/request <file>` moves it to `custom/requests/doing/` once its clone is open (`aiwp-cmds.sh open --request <file>`, a rename committed by path in `custom/` and pushed), so no closing board, `/merge` summary or "next request" line offers it again: they name it `<file>.md in progress: <work>`. A request you wrote by hand and did not commit is scanned for secrets first and committed as it is; a secret, or a scan that cannot run (no Docker), refuses before anything is created. Running `/request` on a request in `doing/` shows its work folder, branch, last commit, files not committed, commits not on the remote and its `## Stopped` section, then asks: resume (the clone of that branch, or a new one from the remote branch, `open --resume`) or start over (`close <work> --discard --start-over`: the work folder and its remote work branches deleted, each with a lease on its last pushed sha, then a new clone of the same branch). `close <work> --discard` puts the request back in `custom/requests/`; `/merge` moves it from `doing/` to `qa/<project>/`; `aiwp-cmds.sh status` names the request of each work and lists a file of `doing/` no work records as `stale`; `/request` on a request in `doing/` also names its session. `close` now refuses an unknown option (exit 2).
 
 ### Import of an older workspace (minor)
 
@@ -317,6 +401,20 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - `/import-workspace <folder>` brings the work of an older workspace of yours, never changing it and never running anything of it, and never its rules; it loses nothing and never shows a secret. Every folder is accounted for: `scripts/workspace-import.py` finds code by its files (manifests, a `Dockerfile` or compose file, the extensions of code such as `.py`, `.tf`, `.sh`), a project made of parts is one candidate, a folder of documents only is judged from its tree (nothing opened), and the plan puts every top folder in one bucket (brought, the older workspace's own, scratch, left behind with the reason). The candidates go through three rounds of checkboxes, POCs, then tools, then projects; what no round takes is left behind, and after the plan you adjust it in your own words ("X is a tool", "leave Y", another name) before you confirm. What is taken is copied whole, as it is: a repository with its `.git` (every branch, tag and stash), its uncommitted, untracked and ignored files, its worktrees and work clones, into `projects/<name>` (worktrees and work clones under `projects/.imported/`); a folder with no repository of its own, with every repository and worktree inside it, becomes a local repository in `projects/<name>` with its history split from the older workspace's repository, or goes to `custom/pocs/<name>` or `custom/tools/<name>` with its history added under it. In a copy, the git hooks and every setting that runs a command (`core.fsmonitor`, filters, `core.sshCommand`...) are disabled and named, a submodule's, a bare repository's and a nested repository's too, and the copy stands alone (an `alternates` resolved; a separate git folder made the copy's own); every link stays a link: pointed at its copy when what it names is copied, else asked, one question per place (bring it into the workspace, the recommendation; keep it; remove it), each one listed in the plan and the pending-work request with its target before and after, and no write of the import ever follows a link out of the workspace; a remote that is a local path is kept and named; a last check fails the step when anything of a copy could still run or reach the older workspace. Only what gitleaks finds safe is committed: a `.env`, a key, an ignored file, a build folder or a flagged file stays in the working tree, uncommitted, in `.git/info/exclude` (of every repository of a copy), and the plan names it before `apply`; one a repository already tracked stays tracked and is named; no value is printed. A history with gitleaks findings comes whole into a local project (named in its pending-work request), and onto local refs `refs/imports/...` in `custom/`, which no branch push carries. One pending-work request per project says what came to review (uncommitted changes, stashes, worktrees, unpushed branches, disabled settings, findings), and the backlog becomes requests in state `idea` with their text unchanged, about any project, POC or tool taken. The state is kept in `custom/migrations/import-<date>.json`; Claude only answers what needs judgement, you confirm the plan before `apply`, which resumes after a failure. It handles a workspace moved to another folder and a copy with missing objects (named). The import commits `custom/` and pushes nothing.
 - `aiwp-cmds.sh bring-branch <folder> <repo> <ref> <branch>` fetches one commit of a worktree or work clone outside the workspace into a project as a new local branch, never touching either checkout and never pushing; it also takes the own git folder of a moved worktree, and refuses a ref with a missing object.
+
+#### Changed
+
+- `aiwp-cmds.sh bring` only reads its source folder (no optional lock; its fsmonitor, filters and signature checks never run), accepts an empty folder at the destination (the checkout of a parent repo that tracks the new one as a gitlink), and from a folder with missing objects brings every complete branch and tag, naming the others, instead of failing.
+
+### Preferred language (minor)
+
+#### Added
+
+- Your preferred language of communication: `aiwp new` asks it once on the terminal, right after the custom layer, by its English name (`portuguese`, `spanish`: English letters, spaces, hyphens and parentheses, at most 40; anything else is asked again), and writes it as the Claude Code setting `language` in `.claude/settings.local.json` of the workspace, keeping that file's other keys. Claude replies in it in every session, even when it runs a request file written in English; with none set (an empty answer, an install with no terminal), in the language you write in. `aiwp update` and `setup-claude.sh` never ask it and never change that file.
+
+#### After updating
+
+- Your preferred language: an existing workspace is not asked. Add `"language": "<its English name>"` (for example `"portuguese"`) to its `.claude/settings.local.json` to have Claude reply in it; change that key to switch.
 
 ### Single-agent mode (minor)
 
@@ -332,17 +430,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - A link `~/.local/bin/single-claude` you made for the single-agent mode is removed by `aiwp update`; a copy or a link elsewhere is yours to delete.
 
-### Languages (minor)
-
-#### Added
-
-- Requests and documents Claude writes to a file are saved in English, and plans (`custom/plans/`) in your language. Whatever Claude shows you is in your language, whatever its source (a plan, a request, a document, a rule, a summary, a board); code and configuration are shown exactly as they are, comments and docstrings shown for reading in your language, and a block to copy into a file, a diff, a patch or a command's output verbatim, explained around it.
-- Your preferred language of communication: `aiwp new` asks it once on the terminal, right after the custom layer, by its English name (`portuguese`, `spanish`: English letters, spaces, hyphens and parentheses, at most 40; anything else is asked again), and writes it as the Claude Code setting `language` in `.claude/settings.local.json` of the workspace, keeping that file's other keys. Claude replies in it in every session, even when it runs a request file written in English; with none set (an empty answer, an install with no terminal), in the language you write in. `aiwp update` and `setup-claude.sh` never ask it and never change that file.
-
-#### After updating
-
-- Your preferred language: an existing workspace is not asked. Add `"language": "<its English name>"` (for example `"portuguese"`) to its `.claude/settings.local.json` to have Claude reply in it; change that key to switch.
-
 ### Hard rules and warnings (minor)
 
 #### Added
@@ -352,15 +439,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### Changed
 
 - The gate's phase 1 refuses only failing tests, secrets (gitleaks and, moved from `vuln`, trivy's secret scanner), env files in the commits, checks that change tracked files, the scope rules of a normalization and the merge lock of the git flow; any other failing check of `validate.sh` (lint, `vuln`, `iac`, coverage, terraform...) is a warning in the "Warnings" section of the audit file, listed by `/merge`. `guard-bash` no longer asks before `aiwp-cmds.sh deploy`, `checkpoint`, `developer --create`, `qa --create` and `gate --untested`: it prints a warning and your permission mode decides. A line it refuses with "Run it alone" shows the warnings of its other commands with the refusal, as a question does (a `deploy` beside a `checkpoint`, for example).
-- A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
-- `rules/security.md` "Hard rules": the closed list governs a refusal of what the person asked (a `deny`, a hook, the gate, a review that refuses the request itself); a BLOCKER of a review, which returns the agent's own work that does not yet do what was asked or does more, is defined by `rules/review.md` "Findings" alone, and `docs/overview.md` says the same. Before, the two rules disagreed on whether a correctness defect could stop a merge.
-
-### Work in clones and the merge: fixes and adjustments (patch)
-
-#### Fixed
-
-- The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
-  owns the clone, and an unowned clone is a warning.
 
 ### Work in clones and the merge (minor)
 
@@ -400,13 +478,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - Your own rules: `git -C custom mv rules my-rules`, then commit and push `custom/`. Until then `custom/rules/` is still read, with a warning at every session start.
 
-### Local tools: fixes and adjustments (patch)
-
-#### Changed
-
-- Azurite without `AZURITE_ACCOUNT_KEY` exits at start with the reason, and the console never starts; the check moved from Compose into the container, so a tool without its key no longer stops the others of the group.
-- The tools' networks keep their names (`observability`, `login-simulator`, `safe-browsing-simulator`), so other stacks still attach to them as external.
-- `measure.py` says to start observability with `bash scripts/run-tools.sh up observability`.
+### Container consoles: fixes (patch)
 
 #### Fixed
 
@@ -423,21 +495,20 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### Changed
 
 - The login and Safe Browsing simulators read their file from the custom layer by default (`custom/config/login-simulator/config.json`, `custom/config/safe-browsing-simulator/threats.json`) instead of the example; without it they do not start, and a missing file is never created as a folder. The example still runs with `LOGIN_SIMULATOR_CONFIG=./config/config.json` or `SAFE_BROWSING_THREATS=./config/threats.json`.
+- Azurite without `AZURITE_ACCOUNT_KEY` exits at start with the reason, and the console never starts; the check moved from Compose into the container, so a tool without its key no longer stops the others of the group.
+- The tools' networks keep their names (`observability`, `login-simulator`, `safe-browsing-simulator`), so other stacks still attach to them as external.
+- `measure.py` says to start observability with `bash scripts/run-tools.sh up observability`.
 
 #### After updating
 
 - The local tools: put the real files of the simulators in `custom/config/login-simulator/config.json` and `custom/config/safe-browsing-simulator/threats.json` (unless `custom/env/<tool>.env` already points to another file), then run `/run-tools`. A tool still running in its own compose project moves into `claude-cli-agents-tools` at its first start: Azurite's volume `azurite-console_azurite-data` is copied to `claude-cli-agents-tools_azurite-data` and the old one kept until you confirm its deletion. When a project's stack is attached to a tool's network (`login-simulator`, for example), `/run-tools` names it and changes nothing: stop that stack, run `/run-tools` again, and the stack attaches again at its next start.
 
-### Request lifecycle (minor)
-
-#### Added
-
-- A request lifecycle in `custom/requests/`, one folder per status, each move made through the index (`rules/index.md`): `to-do/` pending (state `idea` or `ready`), `doing/` while in progress, `dev/` once `/merge` takes it into `developer` (with an "Execution" block: what was done, decisions, deviations, the status of each acceptance criterion), `qa/` once in homologation (`/promote qa`), `main/` once in production; `/promote main` validates every request it covers against the code and records the status of each acceptance criterion; a `/bugfix` moves no request, and its Execution block is written where the request is. A new custom layer (`aiwp new`, an empty remote too) starts with `requests/` in its first commit, and its `README.md` names each of its folders.
-- A request in progress: `/request <file>` moves it to `custom/requests/doing/` once its clone is open (`aiwp-cmds.sh open --request <file>`, a rename committed by path in `custom/` and pushed), so no closing board, `/merge` summary or "next request" line offers it again: they name it `<file>.md in progress: <work>`. A request you wrote by hand and did not commit is scanned for secrets first and committed as it is; a secret, or a scan that cannot run (no Docker), refuses before anything is created. Running `/request` on a request in `doing/` shows its work folder, branch, last commit, files not committed, commits not on the remote and its `## Stopped` section, then asks: resume (the clone of that branch, or a new one from the remote branch, `open --resume`) or start over (`close <work> --discard --start-over`: the work folder and its remote work branches deleted, each with a lease on its last pushed sha, then a new clone of the same branch). `close <work> --discard` puts the request back in `custom/requests/`; `/merge` moves it from `doing/` to `qa/<project>/`; `aiwp-cmds.sh status` names the request of each work and lists a file of `doing/` no work records as `stale`; `/request` on a request in `doing/` also names its session. `close` now refuses an unknown option (exit 2).
+### Workspace layout and the backlog (minor)
 
 #### Changed
 
-- `/prompt` and `/draft-prompt` are renamed `/request` and `/new-request` (`rules/request-writing.md`); `/request` opens the work clone before the first change to a project or POC, and its default file is `tmp/request.md`. Requests live in `custom/requests/` instead of `custom/prompts/`.
+- Any project layout: a folder of `projects/` at any depth may be a repo, inside another repo too; no tool refuses a layout. A clone of a nested repo is named after its path with each `/` as `--` (`billing--billing-api`).
+- The prompt log moves to `logs/prompts/` at the workspace root (a new writable folder), never versioned; `prompt-log.py sync --scan` removes any secret from it. Its sources move to `custom/config/prompt-log/sources.json`.
 
 #### Removed
 
@@ -447,19 +518,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - Your custom layer, in this order: `git -C custom mv prompts requests` (the requests and their archive move together); move `custom/requests/log/sources.json` to `custom/config/prompt-log/sources.json`; copy the rest of `custom/requests/log/` to `logs/prompts/` and remove it from `custom/` (`git -C custom rm -r requests/log`); turn each file of `custom/backlog/` into a request in `custom/requests/` with `**State:** idea`; commit and push `custom/`.
 
-### Workspace layout (minor)
-
-#### Changed
-
-- What exists nowhere else, or what something running uses, lives in a new git-ignored `.work/`, and `tmp/` holds only what can be deleted at any time, even while something runs (`rules/rules.md` "Workspace layout"). Each folder of `.work/` is named for what it holds: the work clones in `.work/clones/`, the lock and log of each merge, promotion and fix in `.work/merges/`, the worktrees in `.work/worktrees/`, the default input of `/request` in `.work/request.md`, the analysis of `/normalize-projects` in `.work/normalize/`, the kept `.git` of a POC or tool put back in `.work/undone-repos/`, the checkout of `main` of `/docker-deploy` in `.work/deploy/`, the playgrounds in `.work/playgrounds/` and the test worktrees of a promotion or a fix in `.work/release-tests/`. `.work` joins the writable folders of an installed workspace, its `.gitignore` and the folders a session does not read as instructions; the guards, the git facade, `validate.sh` and the secret scan treat `.work/clones/` as they treated `tmp/work/`. `/import-workspace` finds the clones of an older workspace in either place.
-- Any project layout: a folder of `projects/` at any depth may be a repo, inside another repo too; no tool refuses a layout. A clone of a nested repo is named after its path with each `/` as `--` (`billing--billing-api`).
-- The prompt log moves to `logs/prompts/` at the workspace root (a new writable folder), never versioned; `prompt-log.py sync --scan` removes any secret from it. Its sources move to `custom/config/prompt-log/sources.json`.
-
-#### After updating
-
-- `aiwp update` moves, once, `tmp/work/merges/` to `.work/merges/`, the rest of `tmp/work/` to `.work/clones/`, `tmp/worktrees/`, `tmp/request.md`, `tmp/normalize/` and `tmp/deploy/` to the same names in `.work/`, `tmp/custom-repos/undone/` to `.work/undone-repos/`, `tmp/playground/` to `.work/playgrounds/` and `tmp/flow/` to `.work/release-tests/` (`scripts/work-folder.py`): each clone's absolute `core.hooksPath` follows it and each worktree stays known to its repository, with its changes. It deletes nothing and never overwrites a path of `.work/`. A final stack of `main` or a playground running from the moved folder gets an `attention:` line: redeploy it with `/docker-deploy`, or close the playground and start it again. A session open inside a moved clone must be opened again from `.work/clones/`. From then on `tmp/` can be deleted at any time.
-
-### Product gate (patch)
+### Product gate: pending translations (patch)
 
 #### Added
 
@@ -468,45 +527,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### Changed
 
 - The gate of the product repository (`scripts/check-workspace.sh`, a maintenance tool) requires a `pt-BR` and an `es` translation of every `README.md` of the repository and of every page of its root `docs/`, besides the product's documents.
-- `scripts/check-workspace.sh` repeats each missing and each failed suite at the end of its output, so the last lines of a failure still name them.
 
-### Git flow (minor)
+### Changelog written by `/merge` (minor)
 
 #### Added
 
 - `/merge` writes the entries of what enters into the project's `CHANGELOG.md` at every merge, under `## [Unreleased]` with no number: the version is set by `/promote` or `/bugfix`, never by `/merge`. A fix of something that entered the same `Unreleased` adjusts its entry instead of adding a "Fixed" one (`rules/docs.md`).
-- The git flow `developer` → `qa` → `main` in every repo of `projects/` (`rules/git.md` "The flow", decision record 0006): `developer` holds reviewed code in evolution, `qa` the candidate in homologation, `main` the version in production, and nothing is developed on `qa` or `main`. One table, `scripts/git-flow.json` (`python3 -I scripts/git-flow.py table`), gives each branch type its base and its one destination, by the prefix of its name: an ordinary branch (`feat/`, `fix/`, `docs/`...) from and into `developer`; `fix-qa/<slug>` from and into `qa`; `fix-main/<slug>` from and into `main`; the steps of a way down, `fix-main-<sha>/` into `qa` and `fix-qa-<sha>/` into `developer`, made only by the flow's scripts. `open` picks the base from the name; you never choose it. The workspace itself, `custom/`, a POC and a tool are outside the flow.
-- `/promote qa [<project>...]`: the last version of `developer` to `qa` as a release candidate `vX.Y.Z-rc.N` (`aiwp-cmds.sh promote`, `scripts/aiwp-flow.sh`). It lists the projects with something to promote, each repo with its versions, and asks all, choose or cancel, naming the ones left out; the projects they depend on join by a dependency graph read from each technology's own manifests (`scripts/flow-deps.py`), and a dependency unchanged since its version in use reuses its tag with no branch moved. Pending work on `developer` or an open BLOCKER of a request in `qa/` stops the whole promotion before anything changes, and a conflict between projects (an API, a contract, a shared configuration) is named with its effect and asked once. Per repo it makes the version commit `chore(release): <tag>` (`Unreleased` released as `[X.Y.Z-rc.N] - <date>`, a new candidate of the same cycle renaming that section in place; a project root repo also gets its version and "Components" table), runs the build and the unit tests of the difference on that exact commit, then pushes `developer`, `qa` by a fast-forward and the annotated tag in one atomic push, and moves to `custom/requests/qa/`, in the index, each request whose every repository the candidate holds. A repo whose `Unreleased` is empty is promoted too, as a patch with one entry per commit subject. It never deploys and deletes nothing; a session that publishes an application recreates its work branch at the tag for its own deploy mechanism.
-- `/promote main [<project>...]`: the homologated candidate of `qa` (its newest `rc` tag, which you confirm; what entered `qa` after it stays out) to production as the final `vX.Y.Z`. It makes the internal dependencies still in `rc` final, with their consumers' references and lockfiles updated; reviews every request of `qa/<project>/` it covers and records each acceptance criterion as proven, pending or failed before it moves to `custom/requests/main/` in the index; runs the final review once per project, in parallel, with effort `high`; writes the plan of the proof before running it (what this promotion can break, and the full suite and the full unit suite of each repo promoted and of the repos it affects, never of one neither changed nor affected); and proves the documents it promotes (`scripts/flow-docs.py`: each in its place by the conventions the repo already follows, no reference from or to it broken, its standard by `validate.sh --only markdown`; only what this promotion introduced blocks, older debt is reported). Every suite runs and the results are consolidated; then `main` moves by a fast-forward with the annotated tag, in one atomic push, and the cycle closes by itself on `qa` and `developer` (the same `[X.Y.Z]` section with exactly the published entries, later ones back under `Unreleased`). A project root repo gets its "Production versions" table in its `README.md`. The first production of a repo whose `main` holds code never homologated ends with `main` equal to the homologated candidate plus its version commit, proven by a comparison of trees, with no history rewritten. A protected `main` gets a pull request from `promote-main/<tag>`; the same `/promote main` tags it once merged and deletes that branch.
-- A finding of a promotion stops it before the branch moves: nothing moves on `qa` or `main` and no tag is made. Each finding goes to the warnings board (fix, a `ready` request, or accept; a BLOCKER, a failing test or suite included, is fixed with no question), and the summary names its route and the rerun: a finding of `/promote qa` is fixed by the normal flow (a `fix/<slug>` clone from `developer` and `/merge`), one of `/promote main` by `/bugfix qa`; then the same `/promote` again, which goes on from where it stopped. The review of `/promote main` also asks whether a document it promotes conflicts with another one.
-- `/bugfix qa|main [<description> | <request file>]`: a fix of homologation or production from the last version of `qa` or `main`, in every repo of `projects/` the fix touches, as one unit (`fix-qa/<slug>` or `fix-main/<slug>` of the same name in each, published in dependency order). It goes through the gate and a review against its destination (a change unrelated to the defect is a BLOCKER), then is published with its version and tag: in `qa` the next candidate of the cycle (`v1.1.0-rc.1` → `v1.1.0-rc.2`, whose homologation starts again), in `main` the patch `vX.Y.(Z+1)`. Then the way down, one reviewed step at a time and carrying only the fix: `main` → `qa` → `developer`, or `qa` → `developer`, each step from the tip of the branch below (`aiwp-cmds.sh bugfix down <work>`), its section below the newer ones so the development version never goes back; the fix ends only when its last step is merged. A protected `main` or `qa` gets a pull request, and its branch leaves the remote once merged; the way down accepts a squash merge.
-- Versions by a script (`scripts/flow-version.py`): the next version comes from the entries of `Unreleased`, at most a minor; a `Removed` or breaking entry proposes a minor with a note, and a major only when you ask for it for that repo (`--major <repo>`). It reads every tag prefix a repo has used, never reuses a number, keeps CRLF and a BOM. A published tag is never moved, overwritten, deleted or reused: a new publication of the same candidate gets a new `rc.N`.
-- The locks of the flow, inside a Claude Code session only: creation (the base comes from the branch name), commit (a `pre-commit` hook checks the branch against the base the clone recorded) and merge (the gate refuses a branch that carries a commit of another permanent branch, by sha and by content: a cherry-pick or a squash of it). A git facade first on the session's `PATH` (`scripts/facade/git`, through `CLAUDE_ENV_FILE`), the flow guard of `guard-bash` (`scripts/guard_flow.py`) and a new write hook (`scripts/guard-write.sh`, on `Write`, `Edit` and `NotebookEdit`) refuse any move of `developer`, `qa`, `main` or a tag outside the flow's scripts, in `projects/`, the workspace and the clones: `--no-verify`, a hooks path or a global hooks setting, a write inside a `.git` folder, a git subcommand no lock judges (`send-pack`, `http-push`...). A clone's `pre-push` lets a session push only its own branch. Outside Claude Code nothing of it applies, and there is no release of the locks inside a session, a `!` command included: an exceptional operation runs in a terminal outside Claude Code. `rules/security.md` gains the hard rules of a move outside the flow and of passing its locks, and says what they cannot stop (the same operating-system user; the remote's protection is the last line).
-- One operation at a time per repo: the gate, a promotion and a fix take the lock of the repo (`tmp/work/merges/<repo>/`, `scripts/lib/flow-lock.sh`) and keep a log of each step; a second one is refused, naming the first. Every step reads the state first and goes on from where one stopped, so `/merge`, `/promote` and `/bugfix` resume after an interruption with no tag duplicated or version changed twice. Phase 2 of the gate records the shas, deletes the work branch from the remote (the normalization branch too) and ends with a closing check: every commit on the remote, nothing pending, untracked files included.
-- `/promote` and `/bugfix` are your orders, like `/merge`: the `UserPromptSubmit` hook records each one you type with its environment, the scripts refuse inside a session without it, and a `/promote qa` is no order for `main`. Under the order, every branch, commit, merge, push and tag of the operation runs with no question in between; you deploy from the tag the flow returns.
-- `bash scripts/aiwp-cmds.sh qa <repo> [--at <revision>] [--create]`: the adoption of `qa`, read only first (where `qa` lands and why: the code published in QA found by reading its candidate tags and branches, else the tip of `main`), then created on the remote once you confirm, with `main` never moved; a fix on `main` that never reached `developer` is recorded as a way down pending for your `/bugfix`. `aiwp-project-state.sh` gains the field `down`, and the session warns when a way down is pending; it blocks no merge.
-- Each POC of `custom/pocs/` and each tool of `custom/tools/` is a git repository of its own on `main`, with the history of its folder, ignored by `custom/` through a line of its `.gitignore` (`scripts/custom-repos.sh plan|apply|undo|check|tag`): it never gets `developer`, `qa` or the promotions, and each published version has its tag. `init-repo.sh` creates a new POC or tool that way, `/import-workspace` makes each POC and tool it brings one, and work on one opens its own clone (`aiwp-cmds.sh open <work> custom/pocs/<name>`), taken into its `main` by the gate.
-- `/promote main` ends its checks with a final review of everything since the last final tag, widened to what the reviewer judges necessary, with the three questions of every merge review (what was asked against what was done, what went beyond the request, what existed and was lost) against every request it covers, and the `CHANGELOG.md`. An unexplained change or loss stops the production.
 
 #### Changed
 
 - `/commit`, the implementer and the docs writer no longer write `CHANGELOG.md`; `/merge` does. `/commit` stages the paths before committing them, written out in the command, never in a shell variable.
-- `/merge` takes no parameter: it takes the work of the session's clone into the one destination its branch type gives (an ordinary branch into `developer`), never promotes and never deploys; a `fix-qa/`, `fix-main/` or way-down clone is `/bugfix`'s, and a clone opened by the older flow is refused by the gate with the way out (`close <work> --discard`, then open again). The closing board of a wave offers `/merge` only.
-- `/normalize-projects` no longer releases `main`: after the merge into `developer` it creates `qa` on the remote (`migrations/0.2.0.md`), and production is your `/promote qa`, then `/promote main`. A project marked `0.1.0` gets the adoption of `qa` with no new analysis.
-- `CHANGELOG.md` keeps `## [Unreleased]` with no number during development, and only the flow's scripts write the version sections (`rules/docs.md`): a candidate `[X.Y.Z-rc.N]` by `/promote qa` and `/bugfix qa`, the final `[X.Y.Z]` by `/promote main`, a patch by `/bugfix main`. A project root repo gets the table of its repos' versions at each promotion; a plain folder of repos only the version of each repo, and there is no version of the whole workspace.
-- `rules/docs.md`: the workspace's layout and documentation standard hold for the product and its maintenance; a project that defines its own conventions keeps them, and the layout is never imposed on an external or imported project.
-
-#### Removed
-
-- `aiwp-cmds.sh release`: `main` and its tag move only by `/promote main` and `/bugfix main`. `guard-bash` no longer asks before a release, since there is none to ask about.
-
-#### After updating
-
-- A project's `CHANGELOG.md`: a numbered `## [X.Y.Z] - Unreleased` header is read as `## [Unreleased]`, which the next `/merge` writes; nothing to do by hand.
-- The git flow, per project: run `/normalize-projects` on each project of `projects/` (`migrations/0.2.0.md`). It shows where `qa` lands in each repo and why (`bash scripts/aiwp-cmds.sh qa <repo>`); confirm it, or name the commit your QA environment runs (`--at <revision>`), and it creates `qa` on the remote, never moving `main`. A way down it names as pending goes down through your `/bugfix`. Optionally, protect `qa` and `main` on your git server: a protected `qa` makes `/promote qa` stop with nothing moved, a protected `main` makes `/promote main` open a pull request.
-- From then on: `/merge` with no parameter; `/promote qa`, then `/promote main`, to take a version to production; `/bugfix main` (or `/bugfix qa`) for a fix of production (or of homologation). A work clone opened before the update on a branch of the old flow is refused by the gate: `bash scripts/aiwp-cmds.sh close <work> --discard` (its commits stay on the remote branch), then open it again, bringing only its own changes.
-- Your POCs and tools: `/normalize-projects` runs `bash scripts/custom-repos.sh plan` once per workspace; after you confirm, `apply` makes each folder of `custom/pocs/` and `custom/tools/` a repository of its own with its history, ignored by `custom/`, and pushes nothing: give each one a remote of its own if you want it off the machine, and commit and push `custom/`. `bash scripts/custom-repos.sh check` names each version with no tag (`tag` makes it); `undo` puts a folder back.
-- The git facade, the flow guard and the write hook arrive by themselves at the next session start (`setup-claude.sh`); `aiwp-cmds.sh open` gives a clone opened before the update the hooks of the flow.
 
 ## [0.1.0] - 2026-11-16
 
