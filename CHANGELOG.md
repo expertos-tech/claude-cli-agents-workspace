@@ -93,6 +93,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
   after `aiwp update`.
 
+### Execution record, usage log and reports: fixes and adjustments (patch)
+
+- Product: `rules/operation-end.md`, one rule for the end of an operation. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+#### Changed
+
+- `.claude/flow-probe.md` keeps only the maintenance's difference over the product's flow probe
+  (`workspace/scripts/flow-probe.py`).
+- `bash tests/caw-work.sh run` takes `--level 1|2|3|4|production` and `--class <class>` for the execution record.
+
 ### Execution record, usage log and reports (minor)
 
 - Product: `scripts/run-record.py`, the execution record of a work branch.
@@ -100,8 +111,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: the usage log (`scripts/usage-log.py`), off by default, with its local telemetry option.
 - Product: the footer of every skill that changes state and the operation report (`scripts/operation-report.py`).
 - Product: `/bug-report`.
-- Product: the flow probe (`scripts/flow-probe.py`).
-- Product: `rules/operation-end.md`, one rule for the end of an operation. See
+- Product: the flow probe (`scripts/flow-probe.py`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`.
 
@@ -119,12 +129,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `run` records each command (its log, result, time and commit) under `.work/logs/<id>/` of the root, through the
   product's `run-record.py`.
 
-#### Changed
-
-- `.claude/flow-probe.md` keeps only the maintenance's difference over the product's flow probe
-  (`workspace/scripts/flow-probe.py`).
-- `bash tests/caw-work.sh run` takes `--level 1|2|3|4|production` and `--class <class>` for the execution record.
-
 ### Bytecode cache of the hooks (patch)
 
 - Product: `scripts/run-cached.py`: the hooks' bytecode in `.work/cache/python/`, protected by the guards and the `deny`
@@ -137,6 +141,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `.work/cache/python/` of the checkout; the root guard and the `deny` rules refuse a session's write of
   `.work/cache/`, and `tests/test-install.sh` checks the cache of a test installation (AC-12 of part 1).
 
+### Requests index: fixes and adjustments (patch)
+
+- Product: the request lifecycle moved through the index; a new `custom/` on `main`.
+- Product: fixes of the merge of `custom/` during a running request and of the requests a promotion moves. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+#### Changed
+
+- The maintenance moves its requests through the index: `bash tests/caw-work.sh start`, `close --discard`, the merge
+  (`doing` to `dev` in the work branch) and `/caw-promote` (`dev` to `qa`, `qa` to `main` in the version commit);
+  `bash tests/caw-work.sh index ...` wraps the product's script; `tests/check.sh` runs the index check and the
+  migration's scenarios (`caw-migrate-index`); the layers, rules and READMEs ask the index.
+
 ### Requests index (minor)
 
 - Product: `scripts/index.py`, one `index.json` per collection of `custom/`, a folder per status (`rules/index.md`).
@@ -145,9 +162,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `aiwp-cmds.sh index status`, the views of `/new-request --status`.
 - Product: the pending panel of `/new-request --status` by subject group, with the index fields `subject` and
   `criticalityInferred`.
-- Product: `/request --status`, `--drop`, `/archive`.
-- Product: the request lifecycle moved through the index; a new `custom/` on `main`.
-- Product: fixes of the merge of `custom/` during a running request and of the requests a promotion moves. See
+- Product: `/request --status`, `--drop`, `/archive`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-work.sh index`, `start`, `drop` and `archive`, `/caw-archive`, `/caw-request`,
   `/caw-new-request --status`, `tests/caw-migrate-index.py`.
@@ -166,18 +181,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `bash tests/caw-work.sh drop <name>` and `archive`, transition commits of the index on `developer` like `start`,
   and the skill `/caw-archive [--plans | --requests] [--days N]`: the requests in production and the plans promoted
   for more than N days (default 7) listed, then moved to `maintainers/archive/` in one transition commit.
-
 - `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
   `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;
   `maintainers/groups.json` holds the six subject groups of the panel, and every active request and plan has its
   `subject` and, when none was written, an inferred criticality.
-
-#### Changed
-
-- The maintenance moves its requests through the index: `bash tests/caw-work.sh start`, `close --discard`, the merge
-  (`doing` to `dev` in the work branch) and `/caw-promote` (`dev` to `qa`, `qa` to `main` in the version commit);
-  `bash tests/caw-work.sh index ...` wraps the product's script; `tests/check.sh` runs the index check and the
-  migration's scenarios (`caw-migrate-index`); the layers, rules and READMEs ask the index.
 
 ### Tests and proofs (minor)
 
@@ -248,10 +255,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   (`--base origin/developer --i18n-pending`), not the strict `--all`, which fails on translations left for
   `/caw-promote qa`.
 
+### Questions and messages: fixes and adjustments (patch)
+
+- Product: a message sent while a session works is answered first (`rules/rules.md`). See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Questions and messages (minor)
 
-- Product: the decision format of every `AskUserQuestion` (`scripts/ask-question-format.py`).
-- Product: a message sent while a session works is answered first (`rules/rules.md`). See
+- Product: the decision format of every `AskUserQuestion` (`scripts/ask-question-format.py`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-ask-question-format.py`.
 
@@ -350,18 +361,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   root gets only the start and put-back commits of `tests/caw-work.sh`. The message of a commit in a clone moves
   from `.git/CAW_COMMIT_MSG`, which `caw-work.sh run` refuses, to the clone's `tmp/caw-commit-msg.txt`.
 
-### Installer and installation version (minor)
+### Installer and installation version: fixes and adjustments (patch)
 
-- Product: `install.sh --developer`.
-- Product: the exact version of an installation (`aiwp.sh version --exact`).
 - Product: the installer and `aiwp new` refuse a folder that is not empty with a highlighted block. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `docs/getting-started.md`.
 
 #### Changed
 
 - `docs/getting-started.md`: installing the unreleased product with `install.sh --developer`, the installer taken
   from `developer`.
+
+### Installer and installation version (minor)
+
+- Product: `install.sh --developer`.
+- Product: the exact version of an installation (`aiwp.sh version --exact`). See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `docs/getting-started.md`.
 
 ### Assisted mode (minor)
 
@@ -381,10 +396,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   clone, where Claude Code skips that import, gets the mode from `tests/caw-session-index.py`, which reads the root's
   file. The request `assisted-mode`, proven in real sessions of a test installation and at the root.
 
+### Import of an older workspace: fixes and adjustments (patch)
+
+- Product: `aiwp-cmds.sh bring` with a read-only source. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Import of an older workspace (minor)
 
 - Product: `/import-workspace` (`scripts/workspace-import.py`).
-- Product: `aiwp-cmds.sh bring-branch`, and `bring` with a read-only source. See
+- Product: `aiwp-cmds.sh bring-branch`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
 ### Single-agent mode (minor)
@@ -426,11 +446,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The review fixtures `f12` (a branch started on a base its name does not give) and `f13` (the flow's locks passed
   from inside a session), both expected BLOCKER.
 
-### Hard rules and warnings (minor)
+### Hard rules and warnings: fixes and adjustments (patch)
 
-- Product: hard rules and warnings (`rules/security.md`, decision record 0005).
 - Product: the gate's phase 1 refuses only failing tests and secrets; `guard-bash` warns instead of asking.
 - Product: a warning is only one of three cases (`rules/security.md` "Warnings"). See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+#### Changed
+
+- `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
+  definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
+  a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+
+### Hard rules and warnings (minor)
+
+- Product: hard rules and warnings (`rules/security.md`, decision record 0005). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `.claude/rules/security.md`, `.claude/rules/review.md`, `.claude/rules/process.md`,
   `tests/caw-work.sh push --accept-terms`.
@@ -442,21 +472,28 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `bash tests/caw-work.sh push <work> --accept-terms` (an ask prompt: the owner's confirmation) records it in a
   private file next to the terms list and pushes; `check.sh` repo-terms honours it, and a new term warns again.
 
+### Work in clones and the merge: fixes and adjustments (patch)
+
+- Product: the merge review by three questions.
+- Product: `rules/git.md` "Waves" ends by offering `/merge`; `guard-bash` asks before deleting Grafana's data.
+- Product: the `Stop` hook asks only the session that owns a clone. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 #### Changed
 
-- `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
-  definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
-  a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+- A merge into `developer` checks and reviews only the difference that enters, by the three questions, with effort
+  `medium` (`high` into `main`), the owner's authorizations in the brief, and a return review after the fixes of its
+  BLOCKERs; a WARNING never blocks and goes to the warnings board, where the owner decides each one before the merge goes on.
+  No independent review runs during the stages of a request, hooks and security included; a stage with warnings ends
+  with the warnings board, and the closing board lists the owner's decisions.
 
 ### Work in clones and the merge (minor)
 
 - Product: work in a clone with no question (`guard-bash`, the allow rules of `setup-claude.sh`, decision record 0004).
 - Product: a Docker copy per task (`aiwp-cmds.sh up`) and `/docker-deploy`.
 - Product: the merge only on the person's order, and the closing board.
-- Product: the merge review by three questions and the return review.
-- Product: `rules/git.md` "Waves" ends by offering `/merge`; `guard-bash` asks before deleting Grafana's data.
-- Product: a test seed recommended (`rules/quality.md`).
-- Product: the `Stop` hook asks only the session that owns a clone. See
+- Product: the return review.
+- Product: a test seed recommended (`rules/quality.md`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `tests/caw-work.sh`, `/caw-merge`, `/caw-request`, `/caw-commit`, `/caw-test-install`.
 
@@ -477,11 +514,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - `/caw-request` works in a clone on a work branch under `tmp/work/`, and finds a bare file name in
   `maintainers/requests/`, then `tmp/requests/`, then `tmp/`.
-- A merge into `developer` checks and reviews only the difference that enters, by the three questions, with effort
-  `medium` (`high` into `main`), the owner's authorizations in the brief, and a return review after the fixes of its
-  BLOCKERs; a WARNING never blocks and goes to the warnings board, where the owner decides each one before the merge goes on.
-  No independent review runs during the stages of a request, hooks and security included; a stage with warnings ends
-  with the warnings board, and the closing board lists the owner's decisions.
 - `/caw-request` and `/caw-merge` no longer push the work branch by hand: the clone's hooks do; `/caw-commit` stages
   before it commits by path, with the paths written out.
 - Maintenance work ends with a closing board (`.claude/rules/process.md` step 6), like the product's: what was done,
@@ -497,11 +529,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `custom/rules-config.json` and `custom/my-rules/` (`scripts/rules-config.py`, decision record 0003).
 - Product: `/rules`. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
+### Local tools: fixes and adjustments (patch)
+
+- Product: Azurite without its key exits at start with the reason; the tools keep their network names; `measure.py`
+  names the command that starts observability.
+- Product: the container consoles animate a Compose group; their `make check` fails on a high `npm audit` finding. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ### Local tools (minor)
 
 - Product: `/run-tools` (`scripts/run-tools.sh`) and `tools/compose.yaml`.
-- Product: the simulators and Azurite read their configuration from `custom/`.
-- Product: the container consoles animate a Compose group; their `make check` fails on a high `npm audit` finding. See
+- Product: the simulators read their configuration from `custom/`. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `docs/features.md`.
 
