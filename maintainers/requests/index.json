@@ -2242,7 +2242,7 @@
       "repos": [
         {
           "name": "claude-cli-agents-workspace",
-          "sha": "071f21ec150aa1fb820405e8dd2ea4cd3e5a5117"
+          "sha": "4227471430ec47a75dd4cc80ccf129a370d2cb1a"
         }
       ],
       "steps": [

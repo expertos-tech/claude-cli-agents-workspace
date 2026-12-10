@@ -414,7 +414,12 @@ checkout's data folder; compose from the copy, `--env-file` from the checkout; a
 promoted). The conflicts of `rules/rules.md` and `aiwp.sh` kept both sides (`17cd667`). Before phase 1, `origin/developer` had moved again (`status-panel-layout`,
 `relay-network-sources`): its merge (`071f21e`) kept both sides of the help of `index status` and `index set --step`
 (`aiwp-cmds.sh`, `index.py`, `scripts/README.md`) and of `docs/usage.md` (the route of a request of `custom/` alone and
-the panel of `/new-request --status`).
+the panel of `/new-request --status`). From then on, by the owner's order, the merge ran on the scripts of this
+branch, not the root's: each test through this branch's `run-record.py` with its level, and its own new scripts used on
+this work's real data. The footer (`run-record.py footer --work`), which the branch's `/merge` ends with, printed 500
+lines for this work: 427 commands that are no test (git, the index, a lint) listed one by one and counted as failed
+attempts. Fixed in `4227471`: a command with no level is only counted ("not a test") and is no attempt or class, as BR-19
+asks of the failing tests; `--json` still lists every run; the footer of this work, 19 lines.
 
 Deviations: `test-install` runs only in a terminal outside Claude Code: in a session the git facade refuses the tag of
 its throwaway repository under the clone (`in_clone` of `guard_flow.py`).
@@ -464,10 +469,14 @@ in a terminal; the suites of `my-docker` and `custom-repos` pass on the AC-16 ch
 `origin/developer`, `bash tests/check.sh --part product --base origin/developer --i18n-pending` failed once on
 `219779f` (the adoption warning test expected only its own change in `custom/`, where `aiwp update` now also writes
 `custom/my-docker/`), fixed in `8ed5db9`, then passed on `8ed5db9`, and again after the fixes of the merge's findings,
-on the clean tree that holds this block, with `tests/test-review-fixtures.sh` after `rules/security.md` changed. Phase 1
-of this merge
-(`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this block, with
-the test installation run again by the owner after the merge.
+on the clean tree that holds this block, with `tests/test-review-fixtures.sh` after `rules/security.md` changed. After the second merge of
+`origin/developer` (`071f21e`, help text and docs only, against the merge git makes itself): level 1, the tests of what
+it resolved, `test_index.py`, `test-aiwp-cmds.sh --only` `test_usage`, `test_a_step_record_is_committed_at_once` and
+`test_index_status_passes_the_names_and_the_works`, and the lint of `index.py` and `aiwp-cmds.sh`, pass; after the
+footer fix, `test_run_record.py` and the lint and coverage of its files pass; level 3, `bash tests/test-caw-work.sh`
+(86 tests) and `bash tests/check.sh --part product --base origin/developer --i18n-pending` pass on `4227471`. Phase 1
+of this merge (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit that holds this
+block, with the test installation run again by the owner.
 
 Findings of the merge: the qa found AC-18 unmet in the operation report (BLOCKER, fixed in `b41254c`); the review
 found BR-5 unmet for a container stack at the gate of `custom/` (BLOCKER, fixed in `d3a8cd8`, `940b9e8`) and six
