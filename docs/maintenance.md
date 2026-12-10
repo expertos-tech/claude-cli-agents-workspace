@@ -107,7 +107,7 @@ before which to read it. A row the product index gains reaches the maintenance w
 The maintenance skills carry the prefix `caw-`, so they do not collide with the product's skills of the same purpose
 (`/merge`, `/commit`, `/request`...). They live in `.claude/skills/`.
 
-`/caw-merge`, `/caw-promote`, `/caw-bugfix`, `/caw-request`, `/caw-commit`, `/caw-draft-prompt`, `/caw-new-request` and `/caw-archive` are layers over the product skill of the same
+`/caw-merge`, `/caw-promote`, `/caw-bugfix`, `/caw-request`, `/caw-commit`, `/caw-draft-prompt`, `/caw-new-request`, `/caw-archive` and `/caw-changelog-update` are layers over the product skill of the same
 purpose, so a change of flow in the product reaches them by itself: the first line of the body names the product skill
 (`@workspace/rules/skills/<name>/SKILL.md`, read in full as the procedure), then three sections win over it: "Ignore
 from the product skill", "Mapping" (the product's mechanics to this repository's: `aiwp-cmds.sh` to plain git, the gate
@@ -124,6 +124,7 @@ counterpart and are complete skills.
 | `/caw-new-request` | `[plan \| request] [ideas \| path] \| --status [...]` | Turns ideas, or a draft plan of `/caw-draft-prompt`, into a plan or a request recorded in the index, written and committed in a `docs/<slug>` work clone for `/caw-merge`, asking only what has no best alternative; a summary on screen; `--status` lists what exists, from the index |
 | `/caw-request` | `[name \| path] \| --status \| --drop <name> [reason] [--by <name>]` | Runs a request written in a file: a bare name is asked of the index (in progress: resume or start over), else looked up in `.work/requests/`, then `.work/notes/`; no argument reads `.work/request.md`; `--status` shows what the session is doing; `--drop` drops a request in `to-do` |
 | `/caw-archive` | `[--plans \| --requests] [--days N]` | Moves the requests in `main` and the plans `promoted` for more than N days (default 7) to `maintainers/archive/`, in one transition commit on `developer` |
+| `/caw-changelog-update` | `[product \| maintainer]` | Numbers the groups of `Unreleased` of the product's changelog, the maintainer's or both into dated versions, each in its own series, with no promotion or tag: a `docs/changelog-update-<date>` clone with its request born in `doing`, then `/caw-merge` |
 | `/caw-test-install` | `[--keep]` | Installs a disposable workspace from the current tree under `tmp/test-install/` and exercises hooks and scripts: the proof of the installer, the product's hooks and `setup-claude.sh`, or a tool the owner asks for |
 | `/caw-merge` | none | Takes the work of the session into `developer` through the gates and both changelogs (each change in its group of `Unreleased`), and moves the request to `dev` |
 | `/caw-promote` | `qa \| main` | `qa`: the last version of `developer` to `qa` as the candidates `vmX.Y.Z-rc.N` and, when the product changed, `vX.Y.Z-rc.N`; `main`: the homologated candidate to production as `vmX.Y.Z` (and `vX.Y.Z`), the requests of `qa` to `main` in its version commit, then the cycle close ([releases](releases.md)) |
