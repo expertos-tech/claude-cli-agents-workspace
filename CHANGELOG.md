@@ -19,19 +19,29 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Changelog backlog numbered without a promotion (minor)
+### Changelog update (patch)
+
+#### Changed
+
+- Changelog last version updated to: 0.32.0.
+
+## [0.32.0] - 2026-12-10
+
+**Changelog backlog numbered without a promotion**.
 
 - Product: new `/changelog-update` numbers the backlog of a changelog into dated versions with no promotion or tag. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 - Maintenance: `/caw-changelog-update [product|maintainer]` numbers the product's changelog, the root's or both, each
   in its own series, and `/caw-merge` takes it in with no entry of its own.
 
-### Version of an installation from `developer` (patch)
+## [0.31.2] - 2026-12-10
+
+**Version of an installation from `developer`**.
 
 - Product: an installation from `developer` shows the newest version of the changelog. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
 
-#### Fixed
+### Fixed
 
 - Getting started says how to follow `developer`: the installer with `--developer`, then `aiwp update`.
 
