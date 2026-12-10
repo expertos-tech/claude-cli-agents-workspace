@@ -339,6 +339,14 @@ Done, by step (branch `fix/relay-plaintext-networks-macos`):
 - `dfd9a3e` `docs(changelog): unreleased entries`: `workspace/CHANGELOG.md` and the root `CHANGELOG.md`.
 - `bc347b6` `test(telemetry-relay): the allowed networks alone never allow a plain http:// destination`: the case of
   AC-3 the first commit did not test.
+- After the qa of the merge: `65d9be1` `test(telemetry-relay): the plist values, the order of signing and loading, a
+  failing bootstrap and the controls serve gives`: `macos/test-install.sh` checks the value of each key of the plist,
+  the modes of the plist and the binary, the binary signed after its copy, the app signed, then registered, before
+  the load, a failing `bootstrap` stopping the install, every XML escape, the `launchctl print` of the app and a
+  failing `lsregister -u` at the uninstall; `serve` takes the system and the service manager's runner from package
+  variables (`goos`, `runManager`), so `TestServeDrivesTheServiceManagerOfTheSystem` reads the status and the stop
+  of both systems through `serve`; `TestLaunchdStopDoesNotHoldTheRequest`; the 1 MiB limit of `RELAY_ENV_FILE`.
+  `0ac0ab6` explains the `ls -ld` of the test to shellcheck.
 
 Decisions taken while running:
 
@@ -351,6 +359,10 @@ Decisions taken while running:
 - `bootstrap` right after `bootout` at install, with no wait; the exact `print-disabled` output and the refusal of a
   bootstrap with the start at login off are not provable on Linux: AC-14 covers them on a Mac, and the README tells to
   run `launchctl enable` first in that case.
+
+- A variable of the environment wins over the env file when it is set and not empty: the configuration reads the
+  environment through a lookup that cannot tell an unset variable from an empty one (the qa's W-1); the LaunchAgent
+  sets only the two paths, so nothing of the file is hidden by it.
 
 Deviations: none from the business rules as rewritten by the owner's decision. The request's "Stop the service fails on
 macOS" did not hold in the code (the stop is the process's own exit, status 0, which `KeepAlive {SuccessfulExit:
@@ -368,16 +380,19 @@ Acceptance criteria:
 - AC-4: `.env.example`, the README (step 1, step 6, "How to test") and the comment of `Destination.Endpoint` name the
   setting; `make check` passes (below).
 - AC-5: proven by `macos/test-install.sh`, scenario "make" (`make -n` with `UNAME_S` Darwin, Linux and FreeBSD).
-- AC-6: proven by `macos/test-install.sh`, scenarios "install" (a failing `bootout`) and "reinstall".
+- AC-6: proven by `macos/test-install.sh`, scenarios "install" (a failing `bootout`; each value of the plist, its mode
+  and the binary's, the binary signed after its copy) and "reinstall"; BR-9's failing `bootstrap` by its scenario.
 - AC-7: proven by `macos/test-install.sh` (the plist's environment holds exactly the two paths, never the token or a
   setting of the env file; a path with a space and `&` escaped) and `TestLoadEnvFile`.
-- AC-8: proven by `macos/test-install.sh`, scenario "app" and the default address with no loopback `RELAY_UI_LISTEN`
-  or no env file.
+- AC-8: proven by `macos/test-install.sh`, scenario "app" (the app signed, then registered, before the load) and the
+  default address with no loopback `RELAY_UI_LISTEN` or no env file.
 - AC-9: proven by `macos/test-install.sh`, scenarios "foreign" and "missing" (each tool, `lsregister`, the binary and
   the destinations file).
 - AC-10: proven by `macos/test-install.sh`, scenarios "uninstall" and "uninstall foreign".
 - AC-11: proven by `TestLaunchdEnabled`, `TestLaunchdSetEnabled`, `TestLaunchdStop` and `TestCommand`.
-- AC-12: proven by `TestServiceControls` (darwin and linux, `bootout` failing too) and the screen's
+- AC-12: proven by `TestServiceControls` (darwin and linux, `bootout` failing too),
+  `TestServeDrivesTheServiceManagerOfTheSystem` (the status and the stop through `serve`, both systems),
+  `TestLaunchdStopDoesNotHoldTheRequest` and the screen's
   `TestStatusShowsARefusingDestination` (`startCommand`); the existing tests of `internal/autostart`,
   `internal/screen`, `linux/test-launcher.sh` and `linux/test-install.sh` pass unchanged.
 - AC-13: the README and `.env.example` hold each point of BR-14, the Local Network paragraph with `no route to host`
@@ -387,16 +402,28 @@ Acceptance criteria:
 Checks seen in this work:
 
 - `make check` in `workspace/tools/telemetry-relay` (gofmt, vet, build, the Go tests, `bash -n` of `linux/*.sh` and
-  `macos/*.sh`, the launcher test and both installer tests) and `go test -race -count=1 ./...`: pass on `bc347b6`;
+  `macos/*.sh`, the launcher test and both installer tests): pass on `65d9be1`, and `macos/test-install.sh` again on
+  `0ac0ab6`; `go test -race -count=1 ./...`: pass on `bc347b6`, and on `65d9be1` for `cmd`, `internal/config` and
+  `internal/autostart`;
   `GOOS=darwin go vet ./...`: pass on `6ff2e94`. Plain runs: the execution record does not take `go` or `make`.
 - Two mutants of `macos/install-relay.sh` (no `Assets.car` removal, no `launchctl enable`) and one of the Makefile (no
-  platform refusal) failed `macos/test-install.sh`, then were reverted.
+  platform refusal) failed `macos/test-install.sh`, then were reverted; after the qa's round, each change its report
+  named as passing (the plist's `RunAtLoad` and `SuccessfulExit`, its mode 0666, the binary's 0777, `codesign` before
+  the copy, `lsregister` before `codesign`, `bootstrap ... || true`, the `<` escape dropped, `StartCommand` or the
+  stop of the controls left out of `serve`, `serve` fixed on linux, the `go` of the macOS stop dropped) failed its
+  test, then was reverted.
 - shellcheck of `macos/` through `bash workspace/scripts/validate.sh --path tools/telemetry-relay/macos --only shell`,
-  recorded: pass on `6ff2e94`.
+  recorded: pass on `0ac0ab6`.
 - The proof of the area `product-scripts`, `bash tests/check.sh --part product --base origin/developer
   --i18n-pending`, recorded: pass on `6ff2e94`; phase 1 of the merge reads it again for the later commits.
 - Phase 1 of the merge, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, runs after this block,
   on the commit that holds it; its result and the review's are in the summary of the merge.
+
+The merge review: the qa (effort high) found five BLOCKERs, rules its tests would let break with no wrong
+behavior (the plist's values and modes, the order of copy and signing, the order of signing and registering, a
+failing bootstrap, the controls `serve` gives the screen), all fixed above with tests; of its seven WARNINGs, W-2 to
+W-6 were fixed with tests, W-1 is the decision above, W-7 (no test of the page's script: the tool has no JavaScript
+test setup) needs nothing. The reviewer's result is in the summary of the merge.
 
 Warnings: none.
 
