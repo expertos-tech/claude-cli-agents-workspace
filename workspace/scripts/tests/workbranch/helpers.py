@@ -9,7 +9,9 @@ import tempfile
 import unittest
 
 # The product's scripts the libraries are given as paths (never found by the libraries themselves).
-SCRIPTS = os.environ.get('WORKBRANCH_SCRIPTS') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SCRIPTS = os.environ.get('WORKBRANCH_SCRIPTS') or os.path.dirname(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+)
 LIB = os.environ.get('WORKBRANCH_LIB') or SCRIPTS
 GIT_FLOW = os.path.join(SCRIPTS, 'git-flow.py')
 GUARD_BASH = os.path.join(SCRIPTS, 'guard-bash.py')

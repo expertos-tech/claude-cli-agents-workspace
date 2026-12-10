@@ -3,6 +3,7 @@
 import os
 import re
 import subprocess
+import sys
 
 EXIT_OK, EXIT_REFUSED, EXIT_USAGE = 0, 1, 2
 ZERO = re.compile(r'^0+$')
@@ -68,3 +69,25 @@ def inside(child, parent):
     """Whether the physical path child is parent itself or lies under it (both resolved, never by prefix only)."""
     child, parent = os.path.realpath(child), os.path.realpath(parent)
     return child == parent or child.startswith(parent.rstrip(os.sep) + os.sep)
+
+
+def flow(git_flow, *args, timeout=120):
+    """Asks the git flow (python3 -I -B <git_flow> <args>, git_flow the path of git-flow.py given by the caller).
+    Returns (exit code, stdout stripped, the reason: stderr less its "refused: " or "error: " prefix); a flow that
+    cannot run is exit 1 with the reason."""
+    try:
+        done = subprocess.run(
+            [sys.executable, '-I', '-B', git_flow, *args],
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            stdin=subprocess.DEVNULL,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return EXIT_REFUSED, '', f'the git flow could not run: {error}'
+    reason = done.stderr.strip()
+    for prefix in ('refused: ', 'error: '):
+        if reason.startswith(prefix):
+            reason = reason[len(prefix) :]
+    return done.returncode, done.stdout.strip(), reason or f'git-flow.py exit {done.returncode}'

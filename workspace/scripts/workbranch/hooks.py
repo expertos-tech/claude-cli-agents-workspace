@@ -1,0 +1,126 @@
+"""The git hooks of a work branch path and what each one does.
+
+install writes pre-commit, post-commit, post-merge, post-rewrite and pre-push into the path's own <git dir>/hooks as
+one-line bash scripts that exec a command the caller gives (an argv) with the hook name, the path
+($(git rev-parse --show-toplevel)) and git's own arguments, and points core.hooksPath of the path's own
+configuration file there, so a hooks path set elsewhere is never used. That command calls the handlers below.
+
+The handlers take locks as a parameter: whether the flow locks of a session apply is the caller's decision, never
+tested here. The force refusal and the checks of what leaves hold with or without them.
+"""
+
+import os
+import shlex
+
+from . import common, leave, push, record
+
+HOOKS = {
+    'pre-commit': 'the commit lock of the git flow',
+    'post-commit': 'pushes the work branch after each commit',
+    'post-merge': 'pushes the work branch after a merge or a pull',
+    'post-rewrite': 'pushes the work branch at the end of a rebase',
+    'pre-push': 'refuses a force and, in a session, any ref but the own branch; checks what leaves',
+}
+
+
+def install(path, command):
+    """Writes the hooks of the work branch path, each exec'ing command (an argv list) with the hook name, the path and
+    git's arguments, and sets core.hooksPath of the path's own configuration file to that folder. Returns the folder.
+    Raises common.Usage for an empty command, common.Refused when the path is no repository."""
+    if not command or not all(isinstance(part, str) and part for part in command):
+        raise common.Usage('the hook command is a non-empty argv list')
+    gitdir = common.out(path, 'rev-parse', '--absolute-git-dir')
+    folder = os.path.join(gitdir, 'hooks')
+    os.makedirs(folder, exist_ok=True)
+    quoted = ' '.join(shlex.quote(part) for part in command)
+    for name, what in HOOKS.items():
+        target = os.path.join(folder, name)
+        with open(target, 'w', encoding='utf-8') as handle:
+            handle.write(f'#!/usr/bin/env bash\n# Written by workbranch.hooks.install: {what}.\n'
+                         f'exec {quoted} {name} "$(git rev-parse --show-toplevel)" "$@"\n')  # fmt: skip
+        os.chmod(target, 0o755)
+    # The path's own configuration file, by its path and from outside any repository (as lib/flow-hooks.sh does):
+    # only ever the value <git dir>/hooks.
+    config = os.path.join(gitdir, 'config')
+    if common.out(os.sep, 'config', '--file', config, '--get-all', 'core.hooksPath', check=False) != folder:
+        common.git(os.sep, 'config', '--file', config, '--replace-all', 'core.hooksPath', folder)
+    return folder
+
+
+def rebasing(path):
+    """The branch a rebase in progress at path works on (refs/heads/<name>), or None when no rebase runs."""
+    for name in ('rebase-merge/head-name', 'rebase-apply/head-name'):
+        file = common.out(path, 'rev-parse', '--git-path', name)
+        if not os.path.isabs(file):
+            file = os.path.join(path, file)
+        if os.path.isfile(file):
+            with open(file, encoding='utf-8') as handle:
+                return handle.readline().strip() or None
+    return None
+
+
+def pre_commit(path, git_flow, locks):
+    """The pre-commit hook: with locks, a commit goes only on the path's own branch (a rebase of it, HEAD detached,
+    included), and git-flow.py check-commit accepts that branch on the recorded base. Without locks it allows at once.
+    Raises common.Refused with the reason."""
+    if not locks:
+        return
+    rec = record.read(path)
+    branch = rec['branch']
+    if not rec['base']:
+        raise common.Refused(f'{branch} records no base: commit in a work branch path made by open')
+    current = common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).stdout.strip() or rebasing(path)
+    if current != f'refs/heads/{branch}':
+        shown = current[len('refs/heads/') :] if current and current.startswith('refs/heads/') else current
+        raise common.Refused(
+            f'a commit in this path goes only on {branch}, its own branch, never on {shown or "a detached HEAD"}: '
+            f'git switch {branch}; other work is another work branch'
+        )
+    code, _, why = common.flow(git_flow, 'check-commit', '--repo', path, branch, rec['base'])
+    if code != 0:
+        raise common.Refused(why)
+
+
+def post(path, remote, git_flow, rewrite=None):
+    """The post-commit, post-merge and post-rewrite hooks (rewrite: post-rewrite's argument, amend or rebase): pushes
+    the work branch, skipping the amend's post-rewrite (its post-commit pushed it) and the commits inside a rebase
+    (its post-rewrite pushes at the end). Never fails the commit: returns the text of what happened, or None when it
+    skipped."""
+    if rewrite == 'amend':
+        return None
+    if common.git(path, 'symbolic-ref', '-q', 'HEAD', check=False).returncode != 0:
+        return None
+    if rewrite != 'rebase' and rebasing(path):
+        return None
+    try:
+        sha = push.push(path, remote, git_flow)
+    except common.Refused as error:
+        return str(error)
+    return f'pushed {record.branch_of(path)} {sha[:12]}'
+
+
+def pre_push(path, remote, lines, git_flow, locks):
+    """The pre-push hook: lines are git's "<local ref> <local sha> <remote ref> <remote sha>", all read first. Each
+    ref is asked to git-flow.py check-push (never a force; with locks, only the own branch), then what leaves is
+    judged (leave.check, with the record's checks and scanner). Raises common.Refused with the reason."""
+    lines = [line.split() for line in lines if line.strip()]
+    if any(len(parts) != 4 for parts in lines):
+        raise common.Refused('a ref line of the push is not "<local ref> <local sha> <remote ref> <remote sha>"')
+    try:
+        rec = record.read(path)
+    except common.Refused:
+        if locks:
+            raise
+        rec = {'branch': '-', 'leave': None, 'scanner': None}
+    flags = ['--locks'] if locks else []
+    for _, local_sha, remote_ref, remote_sha in lines:
+        code, _, why = common.flow(
+            git_flow, 'check-push', '--repo', path, *flags, rec['branch'], remote_ref, remote_sha, local_sha
+        )
+        if code != 0:
+            raise common.Refused(why)
+    checks = rec['leave'] if isinstance(rec['leave'], list) else list(leave.CHECKS)
+    for _, local_sha, _, _ in lines:
+        problems = leave.check(path, remote, local_sha, checks, rec['scanner'])
+        if problems:
+            raise common.Refused('\n'.join(problems))

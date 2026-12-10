@@ -1,0 +1,353 @@
+"""Tests of workbranch.transition: the commit of a move of the index and its push, in both layouts: the data root a
+folder of the repository (MaintenanceLayoutTest) and the data root the repository itself (ProductLayoutTest). The
+cases are the transition scenarios of the base (tests/test-caw-work.sh: start, moved, rolled back). Invented data only
+(billing-api)."""
+
+import json
+import os
+import stat
+import subprocess
+import sys
+
+import helpers
+from helpers import git
+from workbranch import common, transition
+
+NOW = '2026-12-06T10:00:00Z'
+
+
+class TransitionCases:
+    """The scenarios, run by each layout; DATA is the data root relative to the repository."""
+
+    DATA = None
+
+    def setUp(self):
+        """A repository on developer with a bare origin, whose data root holds the requests sample and other in
+        to-do, committed and pushed."""
+        super().setUp()
+        self.src, self.origin = self.repo()
+        self.data = self.src if self.DATA == '.' else os.path.join(self.src, self.DATA)
+        self.prefix = '' if self.DATA == '.' else self.DATA + '/'
+        for name in ('sample', 'other'):
+            path = os.path.join(self.data, 'requests', 'to-do', f'{name}.md')
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, 'w', encoding='utf-8') as handle:
+                handle.write(f'# {name} of billing-api\n')
+            self.ix('add', 'request', name, f'summary=The {name} request', 'ready=true')
+        git(self.src, 'add', '-A')
+        git(self.src, 'commit', '-q', '-m', 'requests')
+        git(self.src, 'push', '-q', 'origin', 'developer')
+        self.said = []
+
+    def ix(self, *args, root=None):
+        """Runs index.py on the data root (or root) with a fixed clock; returns its CompletedProcess."""
+        return subprocess.run(
+            [sys.executable, '-I', '-B', helpers.INDEX_PY, '--root', root or self.data, *args],
+            capture_output=True,
+            text=True,
+            check=False,
+            env=dict(os.environ, AIWP_INDEX_NOW=NOW),
+        )
+
+    def status_of(self, root, name):
+        """The status of request:name in the index of a data root."""
+        done = self.ix('show', f'request:{name}', '--json', root=root)
+        return json.loads(done.stdout)['item']['status']
+
+    def remote_status(self, name):
+        """The status of request:name in the index of origin's developer."""
+        text = git(self.origin, 'show', f'developer:{self.prefix}requests/index.json')
+        return next(i['status'] for i in json.loads(text)['items'] if i['name'] == name)
+
+    def remote(self):
+        """The sha of developer on origin."""
+        return git(self.origin, 'rev-parse', 'developer')
+
+    def start(self, name='sample'):
+        """The operation of start: request:name moved to doing by index.py."""
+
+        def operation(move):
+            """Moves the request to doing and names the shape of its commit."""
+            move.items = [f'request:{name}']
+            done = self.ix('move', f'request:{name}', 'doing')
+            if done.returncode != 0:
+                raise common.Refused(done.stderr.strip())
+            move.shape = [f'request:{name}', '--to', 'doing']
+
+        return operation
+
+    def in_to_do(self, name='sample'):
+        """The checks of start: request:name in to-do in the remote's index."""
+
+        def checks(copy):
+            """The problems read on the copy of the remote's data root."""
+            status = self.status_of(copy, name)
+            return [] if status == 'to-do' else [f'request:{name} is in {status} on the remote']
+
+        return checks
+
+    def run_start(self, name='sample', **kwargs):
+        """transition.commit of the start of request:name, the attention lines into self.said."""
+        kwargs.setdefault('checks', self.in_to_do(name))
+        return transition.commit(
+            self.src,
+            self.DATA,
+            'developer',
+            'origin',
+            f'chore(requests): start {name}',
+            self.start(name),
+            helpers.INDEX_PY,
+            say=self.said.append,
+            **kwargs,
+        )
+
+    def hook_file(self, name, text):
+        """Writes an executable git hook of the repository."""
+        path = os.path.join(self.src, '.git', 'hooks', name)
+        with open(path, 'w', encoding='utf-8') as handle:
+            handle.write(text)
+        os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
+
+    def other_merge(self):
+        """A merge commit on developer of the repository, not on origin, as another operation makes; nothing moves."""
+        side = git(self.src, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'feature of another session')
+        return git(self.src, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-p', side, '-m', 'Merge feature')
+
+    def assert_unchanged(self, remote, head):
+        """origin's developer and the repository's HEAD where they were, the request in to-do, the repository clean."""
+        self.assertEqual(self.remote(), remote)
+        self.assertEqual(git(self.src, 'rev-parse', 'HEAD'), head)
+        self.assertEqual(self.remote_status('sample'), 'to-do')
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'to-do', 'sample.md')))
+        self.assertFalse(os.path.exists(os.path.join(self.data, 'requests', 'doing')))
+
+    def test_start_commits_the_move_and_pushes(self):
+        """One commit on origin's developer: the rename and the index, the body and the marker; then a second start
+        is refused by its checks."""
+        before = self.remote()
+        got = self.run_start(body='- in progress on the branch feat/invoice-total', agent_marker=True)
+        self.assertEqual(got['sha'], self.remote())
+        self.assertEqual(got['title'], 'chore(requests): start sample')
+        self.assertFalse(got['redone'])
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        changes = git(self.origin, 'diff', '--name-status', '-M100%', 'developer^', 'developer').splitlines()
+        self.assertEqual(
+            sorted(changes),
+            [
+                f'M\t{self.prefix}requests/index.json',
+                f'R100\t{self.prefix}requests/to-do/sample.md\t{self.prefix}requests/doing/sample.md',
+            ],
+        )
+        message = git(self.origin, 'log', '-1', '--format=%B', 'developer')
+        self.assertTrue(message.startswith('chore(requests): start sample\n\n- in progress on the branch'))
+        self.assertTrue(message.endswith('\n\n' + transition.MARKER))
+        self.assertEqual(self.remote_status('sample'), 'doing')
+        self.assertEqual(self.remote_status('other'), 'to-do')
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), self.remote())
+        self.assertEqual(git(self.src, 'status', '--porcelain'), '')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn('request:sample is in doing on the remote', str(caught.exception))
+        self.assertIn('nothing was committed or pushed', str(caught.exception))
+
+    def test_no_marker_without_an_agent(self):
+        """agent_marker false: the message is the title alone."""
+        self.run_start()
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%B', 'developer'), 'chore(requests): start sample')
+
+    def test_nothing_to_move(self):
+        """An operation that finds nothing to move: None, nothing committed or pushed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+
+        def nothing(move):
+            """Finds nothing to move."""
+            move.nothing = True
+
+        got = transition.commit(
+            self.src, self.DATA, 'developer', 'origin', 'chore(archive): archive', nothing, helpers.INDEX_PY
+        )
+        self.assertIsNone(got)
+        self.assert_unchanged(before, head)
+
+    def test_a_check_problem_refuses(self):
+        """A problem of the caller's checks: refused with it, nothing changed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(checks=lambda copy: ['not eligible: request:sample'])
+        self.assertIn('not eligible: request:sample', str(caught.exception))
+        self.assert_unchanged(before, head)
+
+    def test_the_repository_refused(self):
+        """A file not committed (kept), a local commit, another branch: refused, nothing changed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        loose = os.path.join(self.src, 'loose.txt')
+        with open(loose, 'w', encoding='utf-8') as handle:
+            handle.write('x\n')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn('1 file(s) not committed in the repository', str(caught.exception))
+        self.assertTrue(os.path.isfile(loose))
+        self.assert_unchanged(before, head)
+        os.remove(loose)
+        head = self.commit(self.src, 'local.txt', 'x\n', 'chore: local')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn('developer has 1 commit(s) not on origin/developer', str(caught.exception))
+        self.assert_unchanged(before, head)
+        git(self.src, 'switch', '-q', '-c', 'feat/elsewhere')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn('the repository is on feat/elsewhere, not developer', str(caught.exception))
+
+    def test_the_operation_refused(self):
+        """The index script refuses the move: rolled back, nothing committed or pushed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start('missing', checks=None)
+        self.assertIn('was refused by the operation: rolled back', str(caught.exception))
+        self.assert_unchanged(before, head)
+        self.assertEqual(git(self.src, 'status', '--porcelain'), '')
+
+    def test_a_commit_besides_the_move_is_rolled_back(self):
+        """A pre-commit hook that slips another file in: refused by shape, rolled back, nothing pushed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        self.hook_file('pre-commit', '#!/usr/bin/env bash\nprintf "extra\\n" >extra.txt\ngit add extra.txt\n')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        message = str(caught.exception)
+        self.assertIn('the commit is not only chore(requests): start sample: rolled back, nothing was pushed', message)
+        self.assertIn('FAIL shape: extra.txt: changed by the commit, and not a file of this operation', message)
+        self.assert_unchanged(before, head)
+        self.assertEqual(git(self.src, 'status', '--porcelain'), '')
+        self.assertFalse(os.path.exists(os.path.join(self.src, 'extra.txt')))
+
+    def pre_push_moving(self, always):
+        """A pre-push hook that pushes another commit to origin's developer first: once, or every time."""
+        other = os.path.join(self.base, 'other')
+        git(self.base, 'clone', '-q', self.origin, other)
+        git(other, 'switch', '-q', 'developer')
+        flag = os.path.join(self.base, 'moved.flag')
+        once = '' if always else f'[ -e "{flag}" ] && exit 0\n'
+        self.hook_file(
+            'pre-push',
+            '#!/usr/bin/env bash\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n'
+            f'{once}touch "{flag}"\n'
+            f'git -C "{other}" fetch -q origin\n'
+            f'git -C "{other}" reset -q --hard origin/developer\n'
+            f'git -C "{other}" commit -q --allow-empty -m "moved elsewhere"\n'
+            f'git -C "{other}" push -q origin HEAD:refs/heads/developer\n',
+        )
+
+    def test_the_remote_moved_once_made_again(self):
+        """origin's developer moved during the push: fast-forwarded, made again once, pushed on top."""
+        self.pre_push_moving(always=False)
+        got = self.run_start()
+        self.assertTrue(got['redone'])
+        self.assertIn(
+            'origin/developer moved during the push: developer fast-forwarded to it; checking and committing again, '
+            'once',
+            self.said,
+        )
+        self.assertEqual(self.remote(), got['sha'])
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%s', 'developer^'), 'moved elsewhere')
+        self.assertEqual(self.remote_status('sample'), 'doing')
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), self.remote())
+
+    def test_the_remote_moved_twice_refused(self):
+        """Moved again on the second push: refused, rolled back, nothing of the start anywhere."""
+        self.pre_push_moving(always=True)
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn(
+            'origin/developer moved again during the push: rolled back; nothing was pushed', str(caught.exception)
+        )
+        moved = self.remote()
+        self.assertEqual(git(self.origin, 'log', '-1', '--format=%s', 'developer'), 'moved elsewhere')
+        self.assertEqual(self.remote_status('sample'), 'to-do')
+        self.assertEqual(git(self.src, 'rev-list', f'{moved}..HEAD'), '')
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'to-do', 'sample.md')))
+        self.assertEqual(git(self.src, 'status', '--porcelain'), '')
+
+    def test_moved_before_the_commit(self):
+        """HEAD moved by another operation after the checks, or after the move was written: refused, the other
+        commit kept, only the operation's files undone, a file it did not write named and kept."""
+        before, dev = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        x = self.other_merge()
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(hook=lambda m: m == 'AFTER_CHECKS' and git(self.src, 'merge', '-q', '--ff-only', x))
+        self.assertIn('another operation is moving the repository', str(caught.exception))
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), x)
+        git(self.src, 'reset', '-q', '--hard', dev)
+        notes = os.path.join(self.data, 'requests', 'to-do', 'notes-of-another.md')
+
+        def moving(moment):
+            """After the operation: developer fast-forwarded and a file of another written."""
+            if moment == 'AFTER_OPERATION':
+                git(self.src, 'merge', '-q', '--ff-only', x)
+                with open(notes, 'w', encoding='utf-8') as handle:
+                    handle.write('notes\n')
+
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(hook=moving)
+        self.assertIn('rolled back; nothing was committed or pushed', str(caught.exception))
+        self.assertEqual(self.remote(), before)
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), x)
+        self.assertTrue(any('only the files of this operation' in line for line in self.said))
+        self.assertIn(f'  {self.prefix}requests/to-do/notes-of-another.md', self.said)
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'to-do', 'sample.md')))
+        self.assertFalse(os.path.exists(os.path.join(self.data, 'requests', 'doing')))
+        self.assertEqual(self.status_of(self.data, 'sample'), 'to-do')
+        self.assertEqual(
+            git(self.src, 'status', '--porcelain', '-uall'), f'?? {self.prefix}requests/to-do/notes-of-another.md'
+        )
+
+    def test_moved_at_the_commit_undoes_only_its_commit(self):
+        """HEAD moved right before the commit: the commit made on the other is undone, the other kept."""
+        before = self.remote()
+        x = self.other_merge()
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(hook=lambda m: m == 'BEFORE_COMMIT' and git(self.src, 'merge', '-q', '--ff-only', x))
+        message = str(caught.exception)
+        self.assertIn('its commit was undone; nothing was pushed', message)
+        self.assertIn(f'the commit was made on {x[:12]}, not on origin/developer', message)
+        self.assertEqual(self.remote(), before)
+        self.assertEqual(git(self.src, 'rev-parse', 'developer'), x)
+        self.assertEqual(git(self.src, 'status', '--porcelain'), '')
+
+    def test_the_push_sends_only_its_commit(self):
+        """A commit landing on developer during the push: only the operation's commit is pushed, the other stays."""
+        before = self.remote()
+
+        def landing(moment):
+            """At the push: another commit on top of developer."""
+            if moment == 'AT_PUSH':
+                top = git(self.src, 'commit-tree', 'HEAD^{tree}', '-p', 'HEAD', '-m', 'landed during the push')
+                git(self.src, 'update-ref', 'refs/heads/developer', top)
+
+        got = self.run_start(hook=landing)
+        self.assertEqual(self.remote(), got['sha'])
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        self.assertEqual(git(self.src, 'log', '-1', '--format=%s', 'developer'), 'landed during the push')
+        self.assertTrue(any('moved during the push (another operation)' in line for line in self.said))
+
+    def test_a_wrong_place_is_usage(self):
+        """A data root outside the repository, or a repository that is no top: usage."""
+        with self.assertRaises(common.Usage):
+            transition.commit(self.src, self.base, 'developer', 'origin', 't', self.start(), helpers.INDEX_PY)
+        os.makedirs(os.path.join(self.src, 'sub'), exist_ok=True)
+        with self.assertRaises(common.Usage):
+            transition.commit(
+                os.path.join(self.src, 'sub'), '.', 'developer', 'origin', 't', self.start(), helpers.INDEX_PY
+            )
+
+
+class MaintenanceLayoutTest(TransitionCases, helpers.RepoCase):
+    """The data root a folder of the repository it is committed in."""
+
+    DATA = 'maintainers'
+
+
+class ProductLayoutTest(TransitionCases, helpers.RepoCase):
+    """The data root the repository itself."""
+
+    DATA = '.'

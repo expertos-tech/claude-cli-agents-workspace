@@ -1,0 +1,97 @@
+"""What may not leave the machine in a push from a work branch path.
+
+What leaves is every commit of the sha pushed that the remote does not have, read with git ls-remote of that remote
+(never the local tracking refs, which may be stale or copied from elsewhere). Two checks judge those commits:
+
+- env-files  a commit that adds, changes or renames to a local env file (.env, local.settings.json), merges included.
+- secrets    the secret scan: a command (argv) run with the path and the range "<sha> --not <sha>...": exit 0 none,
+             1 a secret found, anything else (or no command) the scan did not run, so nothing leaves.
+"""
+
+import re
+import subprocess
+
+from . import common
+
+CHECKS = ('env-files', 'secrets')
+ENV_FILE = re.compile(r'(^|/)(\.env|local\.settings\.json)$')
+SCAN_TIMEOUT = 300
+LS_REMOTE_TIMEOUT = 60
+
+
+def remote_known(path, remote):
+    """The shas of the branches the remote holds that this path has as commits (git ls-remote <remote>). Raises
+    common.Refused when the remote cannot be read."""
+    done = common.git(path, 'ls-remote', remote, 'refs/heads/*', check=False, timeout=LS_REMOTE_TIMEOUT)
+    if done.returncode != 0:
+        raise common.Refused('the remote cannot be read to know what is already there')
+    known = []
+    for line in done.stdout.splitlines():
+        sha = line.split('\t', 1)[0].strip()
+        if sha and sha not in known and common.rev(path, sha):
+            known.append(sha)
+    return known
+
+
+def env_files(path, revs):
+    """The local env files the commits of revs add, change or rename to (merges against each parent), sorted."""
+    names = common.out(path, '-c', 'core.quotePath=false', 'log', '--format=', '--name-only', '-m', '--no-renames',
+                       '--diff-filter=d', *revs)  # fmt: skip
+    return sorted({name for name in names.splitlines() if ENV_FILE.search(name)})
+
+
+def scan(path, revs, scanner):
+    """Runs the secret scan on the range; returns None when it found nothing, else the problem (a secret found, or the
+    scan did not run), with what the scanner printed."""
+    if not scanner:
+        return 'the secret scan did not run: no scanner command was given'
+    try:
+        done = subprocess.run(
+            [*scanner, path, ' '.join(revs)],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=SCAN_TIMEOUT,
+            check=False,
+        )
+    except (OSError, subprocess.TimeoutExpired) as error:
+        return f'the secret scan did not run ({error})'
+    said = (done.stdout + done.stderr).strip()
+    said = f':\n{said}' if said else ''
+    if done.returncode == 0:
+        return None
+    if done.returncode == 1:
+        return f'a secret in the commits that would leave; rewrite the commits not pushed yet without it{said}'
+    return f'the secret scan did not run (exit {done.returncode}){said}'
+
+
+def check(path, remote, local_sha, checks=CHECKS, scanner=None):
+    """Judges what pushing local_sha to remote sends from the work branch path. checks is a subset of CHECKS; scanner
+    the argv of the secret scan. Returns the problems, one text each: empty, it may leave. Raises common.Usage for a
+    check that is not one of CHECKS."""
+    unknown = [name for name in checks if name not in CHECKS]
+    if unknown:
+        raise common.Usage(f'not a check of what leaves: {", ".join(unknown)} (one of {", ".join(CHECKS)})')
+    if not checks or common.ZERO.match(local_sha):
+        return []
+    try:
+        known = remote_known(path, remote)
+    except common.Refused as error:
+        return [str(error)]
+    revs = [local_sha, *(['--not', *known] if known else [])]
+    done = common.git(path, 'rev-list', '--count', *revs, check=False)
+    if done.returncode != 0:
+        return [f'the commits of {local_sha[:12]} cannot be read']
+    if int(done.stdout.strip() or 0) == 0:
+        return []
+    problems = []
+    if 'env-files' in checks:
+        found = env_files(path, revs)
+        if found:
+            problems.append('these commits carry a local env file: ' + ', '.join(found) +
+                            '; rewrite the commits not pushed yet without it')  # fmt: skip
+    if 'secrets' in checks:
+        problem = scan(path, revs, scanner)
+        if problem:
+            problems.append(problem)
+    return problems

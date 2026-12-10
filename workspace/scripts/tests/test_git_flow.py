@@ -637,6 +637,62 @@ class TestCheckRef(Base):
             self.assertEqual(code, gf.EXIT_USAGE, argv)
 
 
+class TestCheckPush(Base):
+    """One ref of a push from a work branch path: never a force; with --locks, only its own branch."""
+
+    def push(self, *argv, locks=True):
+        """The argv of check-push on the fake repository, --locks when asked."""
+        return ['check-push', '--repo', '.', *(['--locks'] if locks else []), *argv]
+
+    def test_the_own_branch_creation_fast_forward_and_deletion_pass(self):
+        """Created, moved forward, deleted: with the locks and without."""
+        work = self.repo.chain(self.dev, 2)
+        for locks in (True, False):
+            self.assertEqual(self.answer(*self.push('feat/x', 'refs/heads/feat/x', ZERO, work[0], locks=locks)),
+                             'ok: refs/heads/feat/x')  # fmt: skip
+            self.assertIn('ok:', self.answer(*self.push('feat/x', 'refs/heads/feat/x', work[0], work[1], locks=locks)))
+            self.assertIn('ok:', self.answer(*self.push('feat/x', 'refs/heads/feat/x', work[1], ZERO, locks=locks)))
+
+    def test_a_force_is_always_refused(self):
+        """An old commit not in what is sent, or one the repository lacks: with the locks and without."""
+        side = self.repo.commit(self.root)
+        for locks in (True, False):
+            self.assert_refused(self.push('feat/x', 'refs/heads/feat/x', self.dev, side, locks=locks),
+                                'that is a force push', f'git reset --soft {self.dev[:12]}')  # fmt: skip
+            self.assert_refused(self.push('feat/x', 'refs/heads/feat/x', ONE, self.dev, locks=locks), 'force push')
+        self.assert_refused(self.push('feat/x', 'refs/tags/v1.0.0', self.dev, side, locks=False), 'force push')
+
+    def test_the_locks_refuse_any_ref_but_the_own_branch(self):
+        """A permanent branch, a tag, another work branch, a ref outside refs/heads/."""
+        work = self.repo.commit(self.dev)
+        self.assert_refused(self.push('feat/x', 'refs/heads/developer', self.dev, work), 'developer is a permanent')
+        self.assert_refused(self.push('feat/x', 'refs/tags/v1.0.0', ZERO, work), 'created only by the flow')
+        self.assert_refused(self.push('feat/x', 'refs/heads/feat/y', ZERO, work), 'only its own branch feat/x',
+                            'never refs/heads/feat/y')  # fmt: skip
+        self.assert_refused(self.push('feat/x', 'refs/heads/feat/y', work, ZERO), 'only its own branch')
+        self.assert_refused(self.push('feat/x', 'refs/notes/commits', ZERO, work), 'never refs/notes/commits')
+
+    def test_the_locks_refuse_an_own_branch_of_no_work_type(self):
+        """A permanent own branch, or a name of no type, sends nothing."""
+        work = self.repo.commit(self.dev)
+        self.assert_refused(self.push('developer', 'refs/heads/developer', self.dev, work), 'permanent')
+        self.assert_refused(self.push('Feat/x', 'refs/heads/Feat/x', ZERO, work), 'matches no branch type')
+
+    def test_without_locks_any_ref_that_is_no_force_passes(self):
+        """Outside a session the ref locks step aside; the force does not."""
+        work = self.repo.commit(self.dev)
+        self.assertIn('ok:', self.answer(*self.push('feat/x', 'refs/heads/developer', self.dev, work, locks=False)))
+        self.assertIn('ok:', self.answer(*self.push('feat/x', 'refs/tags/v9.0.0', ZERO, work, locks=False)))
+
+    def test_usage_errors(self):
+        """A short ref name, a sha that is not hex, a missing argument, a move with no --repo."""
+        for argv in (['feat/x', 'feat/x', ZERO, ONE], ['feat/x', 'refs/heads/feat/x', 'xyz', ONE],
+                     ['feat/x', 'refs/heads/feat/x', ONE], ['feat/x', 'refs/heads/feat/x', ONE, TWO]):  # fmt: skip
+            code, _, err = self.run_main('check-push', *argv)
+            self.assertEqual(code, gf.EXIT_USAGE, argv)
+        self.assertIn('needs --repo', err)
+
+
 class TestTable(Base):
     """The readable table."""
 

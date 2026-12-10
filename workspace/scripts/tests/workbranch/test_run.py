@@ -1,0 +1,182 @@
+"""Tests of workbranch.run: a command run in a work branch path through the execution record. Invented data only."""
+
+import glob
+import json
+import os
+import tempfile
+
+import helpers
+from helpers import git
+from workbranch import common, record, run
+
+SESSION = 'session-a'
+
+
+class RunCase(helpers.RepoCase):
+    """A main root, the session's own work branch path (feat/invoice-total) and one on developer."""
+
+    def setUp(self):
+        """Builds the source, the main root and the paths."""
+        super().setUp()
+        self.source, _ = self.repo()
+        self.main = os.path.join(self.base, 'main-root')
+        os.makedirs(self.main)
+        self.own = self.work_path('own', 'feat/invoice-total', SESSION)
+        self.permanent = self.work_path('permanent', 'developer', SESSION)
+
+    def work_path(self, name, branch, session):
+        """A clone of the source holding only the branch given, its record naming the session and base developer."""
+        path = os.path.join(self.base, 'clones', name, 'billing-api')
+        git(self.base, 'clone', '-q', self.source, path)
+        if branch != 'developer':
+            git(path, 'switch', '-q', '-c', branch)
+        for other in git(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').splitlines():
+            if other != branch:
+                git(path, 'branch', '-q', '-D', other)
+        record.write(path, base='developer', session=session)
+        return path
+
+    def output(self):
+        """A temporary file to take the run's output, read back by read()."""
+        handle = tempfile.TemporaryFile(mode='w+', dir=self.base)
+        self.addCleanup(handle.close)
+        return handle
+
+    @staticmethod
+    def read(handle):
+        """The text written to a temporary file."""
+        handle.flush()
+        handle.seek(0)
+        return handle.read()
+
+    def run_in(self, path, argv, **kwargs):
+        """Runs argv in the path through run.run with the product's scripts; returns (exit code, stdout, stderr)."""
+        out, err = self.output(), self.output()
+        kwargs.setdefault('session', SESSION)
+        code = run.run(
+            path, argv, branch_paths=[self.own, self.permanent], main_root=self.main, run_record=helpers.RUN_RECORD,
+            git_flow=helpers.GIT_FLOW, guard_bash=helpers.GUARD_BASH, index_py=helpers.INDEX_PY,
+            index_driver_lib=helpers.INDEX_DRIVER_LIB, stdout=out, stderr=err, **kwargs,
+        )  # fmt: skip
+        return code, self.read(out), self.read(err)
+
+    def steps(self):
+        """The steps of the execution records written under the main root."""
+        found = []
+        for name in glob.glob(os.path.join(self.main, '.work', 'logs', '*', 'request-steps.json')):
+            with open(name, encoding='utf-8') as handle:
+                found += json.load(handle)['steps']
+        return found
+
+
+class RunTest(RunCase):
+    """The three outcomes of the judge, as run gives them."""
+
+    def test_the_exit_code_and_output_pass_through_and_the_step_is_recorded(self):
+        """A command that stays runs through the record: its output and exit code as they are, a step under the
+        main root, the record started with the base of the work branch."""
+        argv = ['python3', '-c', "print('billing-api ok'); raise SystemExit(3)"]
+        code, out, _ = self.run_in(self.own, argv, level=1)
+        self.assertEqual(code, 3)
+        self.assertIn('billing-api ok', out)
+        steps = self.steps()
+        self.assertEqual(len(steps), 1)
+        self.assertEqual((steps[0]['command'], steps[0]['exit_code'], steps[0]['level']), (argv, 3, 1))
+        with open(os.path.join(self.own, '.work-branch-hash'), encoding='utf-8') as handle:
+            self.assertIn('base: developer', handle.read())
+
+    def test_a_permanent_branch_is_denied(self):
+        """A path on developer is denied, nothing run nor recorded."""
+        with self.assertRaises(run.Denied) as caught:
+            self.run_in(self.permanent, ['touch', 'x'])
+        self.assertIn('on developer, a permanent branch', str(caught.exception))
+        self.assertIn(f'This session works on feat/invoice-total at {self.own}', str(caught.exception))
+        self.assertFalse(os.path.exists(os.path.join(self.permanent, 'x')))
+        self.assertEqual(self.steps(), [])
+
+    def test_another_sessions_path_is_denied(self):
+        """The own path seen from another session is denied."""
+        with self.assertRaises(run.Denied):
+            self.run_in(self.own, ['true'], session='session-b')
+
+    def test_a_path_outside_is_denied(self):
+        """A command naming a path outside the own path is denied."""
+        with self.assertRaises(run.Denied) as caught:
+            self.run_in(self.own, ['cat', '/etc/hosts'])
+        self.assertIn('/etc/hosts is outside', str(caught.exception))
+
+    def test_a_remote_is_refused_with_the_recorded_alternative(self):
+        """npm publish asks: nothing run, the exact command through the execution record given."""
+        with self.assertRaises(run.Asked) as caught:
+            self.run_in(self.own, ['npm', 'publish'], level=2)
+        main = os.path.realpath(self.main)
+        want = ['python3', '-I', '-B', helpers.RUN_RECORD, 'run', '--root', main, '--clone', self.own]
+        self.assertEqual(caught.exception.command, [*want, '--level', '2', '--', 'npm', 'publish'])
+        self.assertIn('--clone', str(caught.exception))
+        self.assertEqual(self.steps(), [])
+
+    def test_no_recorded_session_runs_with_a_warning(self):
+        """A path whose record names no session runs, warning about it."""
+        record.write(self.own, session=None)
+        code, out, err = self.run_in(self.own, ['echo', 'billing-api'])
+        self.assertEqual((code, out.strip()), (0, 'billing-api'))
+        self.assertIn('warning:', err)
+        self.assertIn('records no session', err)
+
+    def test_a_folder_inside_the_path_is_a_usage_error(self):
+        """run takes the work branch path itself."""
+        os.makedirs(os.path.join(self.own, 'src'))
+        with self.assertRaises(common.Usage):
+            self.run_in(os.path.join(self.own, 'src'), ['true'])
+
+
+class MergeTest(RunCase):
+    """A git merge keeps the protection of the index."""
+
+    def setUp(self):
+        """The source declares an index merged by the index's driver, then changes it on developer after the own
+        path was cloned."""
+        super().setUp()
+        with open(os.path.join(self.own, '.gitattributes'), 'w', encoding='utf-8') as handle:
+            handle.write('index.json merge=aiwp-index\ndata/requests/index.json merge=aiwp-index\n')
+        self.commit(self.own, 'notes.md', 'billing-api\n')
+
+    def change_developer(self, name, text):
+        """Commits a file on developer of the source and fetches it into the own path."""
+        git(self.source, 'switch', '-q', 'developer')
+        self.commit(self.source, name, text)
+        git(self.own, 'fetch', '-q', 'origin')
+
+    def test_an_index_change_with_no_driver_is_refused(self):
+        """An index.json changed on developer, no driver configured: refused before, nothing merged."""
+        self.change_developer('index.json', '{}\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_in(self.own, ['git', 'merge', '--no-edit', 'origin/developer'])
+        self.assertIn('merge.aiwp-index.driver is not configured', str(caught.exception))
+        self.assertEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+
+    def test_a_merge_with_the_driver_runs_and_checks_the_changed_index(self):
+        """With the driver configured the merge runs; an index it brought that fails index.py check is refused
+        after it, the merge standing."""
+        git(self.own, 'config', 'merge.aiwp-index.driver', 'false')
+        self.change_developer('data/requests/index.json', 'not json\n')
+        head = git(self.own, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_in(self.own, ['git', 'merge', '--no-edit', '-m', 'merge developer', 'origin/developer'])
+        self.assertIn('index check failed after the merge', str(caught.exception))
+        self.assertNotEqual(git(self.own, 'rev-parse', 'HEAD'), head)
+
+    def test_a_merge_with_no_index_change_runs(self):
+        """A merge that brings no index runs through the record and returns its exit code."""
+        self.change_developer('README.md', '# billing-api v2\n')
+        code, _, _ = self.run_in(self.own, ['git', 'merge', '--no-edit', 'origin/developer'])
+        self.assertEqual(code, 0)
+        with open(os.path.join(self.own, 'README.md'), encoding='utf-8') as handle:
+            self.assertEqual(handle.read(), '# billing-api v2\n')
+        self.assertEqual(len(self.steps()), 1)
+
+    def test_merge_revs(self):
+        """The revisions of a merge leave out its options and the value of -m or --message."""
+        self.assertEqual(run.merge_revs(['--no-edit', '-m', 'x', 'origin/developer']), ['origin/developer'])
+        self.assertEqual(run.merge_revs(['--message', 'x', '-mfoo', 'a', 'b']), ['a', 'b'])

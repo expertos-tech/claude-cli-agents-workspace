@@ -1,0 +1,177 @@
+"""Tests of workbranch.place: the judge of place, on work branch paths with their record. Invented data only."""
+
+import os
+
+import helpers
+from helpers import git
+from workbranch import place, record
+
+SESSION = 'session-a'
+
+
+class PlaceCase(helpers.RepoCase):
+    """Work branch paths cloned from one source: the session's own (feat/invoice-total), another session's, one on
+    developer, and one with no recorded session."""
+
+    def setUp(self):
+        """Builds the source and the paths."""
+        super().setUp()
+        self.source, _ = self.repo()
+        self.clones = os.path.join(self.base, 'clones')
+        self.own = self.work_path('own', 'feat/invoice-total', SESSION)
+        self.other = self.work_path('other', 'feat/refund', 'session-b')
+        self.permanent = self.work_path('permanent', 'developer', SESSION)
+        self.loose = self.work_path('loose', 'feat/export', None)
+        self.paths = [self.own, self.other, self.permanent, self.loose]
+        for name in ('src/app.py', 'src/b.py', 'f'):
+            full = os.path.join(self.own, name)
+            os.makedirs(os.path.dirname(full), exist_ok=True)
+            with open(full, 'w', encoding='utf-8') as handle:
+                handle.write('x\n')
+        os.makedirs(os.path.join(self.base, 'outside'))
+        os.symlink(os.path.join(self.base, 'outside'), os.path.join(self.own, 'link'))
+
+    def work_path(self, name, branch, session):
+        """A clone of the source holding only the branch given, its record naming the session (None: none)."""
+        path = os.path.join(self.clones, name, 'billing-api')
+        git(self.base, 'clone', '-q', self.source, path)
+        if branch != 'developer':
+            git(path, 'switch', '-q', '-c', branch)
+        for other in git(path, 'for-each-ref', '--format=%(refname:short)', 'refs/heads').splitlines():
+            if other != branch:
+                git(path, 'branch', '-q', '-D', other)
+        record.write(path, base='developer', session=session)
+        return path
+
+    def judge(self, line, cwd=None, session=SESSION):
+        """The verdict of a line run from cwd (the own path by default)."""
+        return place.judge(line, cwd or self.own, None, self.paths, session, helpers.GIT_FLOW, helpers.GUARD_BASH)
+
+
+class OwnerTest(PlaceCase):
+    """owner_of and own_path_of."""
+
+    def test_owner_of_maps_a_folder_to_its_path(self):
+        """A folder inside a path belongs to it; one outside every path to none."""
+        self.assertEqual(place.owner_of(os.path.join(self.own, 'src'), self.paths), self.own)
+        self.assertIsNone(place.owner_of(self.clones, self.paths))
+        self.assertIsNone(place.owner_of(None, self.paths))
+        self.assertIsNone(place.owner_of('/x/$HOME', self.paths))
+
+    def test_owner_of_takes_the_deepest_path(self):
+        """A path nested in another belongs to the inner one."""
+        inner = os.path.join(self.own, 'src')
+        self.assertEqual(place.owner_of(os.path.join(inner, 'app.py'), [self.own, inner]), inner)
+
+    def test_own_path_of_the_session(self):
+        """The path whose record names the session; none for an unknown session or none given."""
+        self.assertEqual(place.own_path_of(SESSION, [self.other, self.own]), self.own)
+        self.assertIsNone(place.own_path_of('session-z', self.paths))
+        self.assertIsNone(place.own_path_of(None, self.paths))
+
+
+class RunTest(PlaceCase):
+    """Lines that stay in the session's own path and reach no remote system run with no question."""
+
+    def test_lines_that_stay_run(self):
+        """The cases the Bash guard already allows in a clone run here too."""
+        for line in (
+            'pytest -x', 'npm test', "sed -i 's/a/b/' src/app.py", 'echo x > notes.txt',
+            "cat <<'EOF' > src/new.py\nprint(1)\nEOF", 'npm install', 'pip install -r requirements.txt', 'uv sync',
+            'go mod download', 'mvn -q package', 'dotnet restore', 'git add -A && git commit -m x',
+            'git status 2>&1 | tail -3', 'make test > /dev/null 2>&1', 'rm -rf build', 'ls src/*.py',
+            'cd src && pytest ../tests', 'python3 -m pytest -q --junitxml=reports/out.xml',
+            'npx playwright test --base-url=http://localhost:3000', 'git log --oneline -5',
+            'mkdir -p src/a && touch src/a/b.py', 'cp src/app.py src/c.py', 'rm -f ./*.pyc',
+            'git commit -m "fix: read a/b paths, see docs"', 'npm test &', 'python3 -c "print(1)"',
+            'perl -pi -e "s/a/b/" f', 'for n in 1 2; do npm test; done', 'git merge origin/developer',
+        ):  # fmt: skip
+            verdict = self.judge(line)
+            self.assertEqual(verdict.outcome, place.RUN, (line, verdict.reason))
+            self.assertEqual((verdict.place, verdict.branch), (self.own, 'feat/invoice-total'))
+            self.assertEqual(verdict.warnings, ())
+
+    def test_from_a_folder_inside_the_path(self):
+        """A line from a subfolder belongs to the path holding it."""
+        self.assertEqual(self.judge('pytest ../tests', os.path.join(self.own, 'src')).outcome, place.RUN)
+
+    def test_no_recorded_session_runs_with_a_warning(self):
+        """A path whose record names no session runs, with a warning naming it."""
+        verdict = self.judge('npm test', self.loose)
+        self.assertEqual(verdict.outcome, place.RUN, verdict.reason)
+        self.assertEqual(len(verdict.warnings), 1)
+        self.assertIn('records no session', verdict.warnings[0])
+
+    def test_a_terminal_checks_no_owner(self):
+        """With no session (a terminal), another session's path is not refused for its owner."""
+        self.assertEqual(self.judge('npm test', self.other, session=None).outcome, place.RUN)
+
+
+class DenyTest(PlaceCase):
+    """The wrong place is denied, naming the path, its branch and where the session's own branch is."""
+
+    def assert_denied(self, line, cwd=None, *words):
+        """The line is denied, the reason holding each word and the MUST NOT line."""
+        verdict = self.judge(line, cwd)
+        self.assertEqual(verdict.outcome, place.DENY, (line, verdict.reason))
+        self.assertIn('You MUST NOT run this command there.', verdict.reason)
+        for word in words:
+            self.assertIn(word, verdict.reason, line)
+        return verdict
+
+    def test_a_permanent_branch(self):
+        """A path on developer is denied, saying where the session works."""
+        verdict = self.assert_denied('npm test', self.permanent, 'on developer, a permanent branch')
+        self.assertIn(f'This session works on feat/invoice-total at {self.own}.', verdict.reason)
+        self.assertTrue(verdict.reason.startswith(f'denied: {self.permanent} is on developer'))
+
+    def test_another_sessions_path(self):
+        """A path whose record names another session is denied."""
+        self.assert_denied('npm test', self.other, 'feat/refund, the work branch of another session')
+
+    def test_no_work_branch_path(self):
+        """A folder in no work branch path is denied."""
+        self.assert_denied('npm test', self.clones, 'is in no work branch path')
+
+    def test_a_path_with_two_branches(self):
+        """A path of the list that holds two local branches is no work branch path."""
+        git(self.loose, 'branch', 'feat/second')
+        self.assert_denied('npm test', self.loose, 'is no work branch path')
+
+    def test_paths_outside_the_own_path(self):
+        """A command that names, redirects to or moves to a path outside the own path is denied."""
+        for line, word in (
+            ('cat /etc/hosts', '/etc/hosts is outside the work branch path'), ('cd ../../other/billing-api && make',
+            f'{self.other} is in {self.other}, on feat/refund, another work branch'),
+            ('cd ../../permanent/billing-api && make', 'on developer, a permanent branch'),
+            ('rm -rf ~/x', 'is outside'), ('cp f ../../other/billing-api/f', 'on feat/refund'),
+            ('cat link/secret', 'outside'), ('echo x > link/y', 'outside'), ('make DESTDIR=/opt install', '/opt'),
+            ('dd if=f of=/etc/x', '/etc/x'), ('tar xf a.tar -C ..', 'outside'), ('cd .. && ls', 'outside'),
+            ('cd && ls', 'outside'), ('npm test; cd ../../other/billing-api && npm test', 'feat/refund'),
+            ('env -C /etc ls', '/etc'), ('cat < /etc/passwd', '/etc/passwd'), ('make 2> ../log.txt', 'outside'),
+            ('> /etc/x', '/etc/x'), ('exec 3>/etc/x', '/etc/x'),
+            ('git -C ../../other/billing-api status', 'feat/refund'),
+            ('sudo cat x; cat /etc/hosts', '/etc/hosts'),
+        ):  # fmt: skip
+            self.assert_denied(line, None, word, 'This session works on feat/invoice-total')
+
+
+class AskTest(PlaceCase):
+    """The right place, but a remote system or what the judge cannot tell: the permission mode judges it."""
+
+    def test_remote_and_unclear_lines_ask(self):
+        """A remote, a global install, a wrapper it cannot follow, a variable, code or a local secret file asks."""
+        for line in (
+            'npm publish', 'git push', 'git push origin HEAD', 'ssh host ls', 'scp f host:/x',
+            'curl -s https://example.com', 'twine upload dist/x.whl', 'cargo publish', 'mvn deploy', 'gh pr list',
+            'git remote add o x', 'git config core.hooksPath x', 'uv run aws s3 ls', 'docker ps', 'psql -c "select 1"',
+            'npm install -g x', 'pip install --user x', 'go install x@latest', 'npm config set registry x',
+            'cat $HOME/.ssh/id_rsa', 'cd "$X" && make', 'echo a | xargs rm', 'sudo make install', 'rm -rf .',
+            'ln -s /etc x', 'cat {a,../../x}', 'ls .*', 'ls ../*', 'git clone file:///etc/r y',
+            'python3 -c "import os; os.remove(\'/etc/x\')"', 'git commit -m "see ../../notes"', 'cat .env',
+            'cat .git/config', 'gcc -o/etc/x a.c', 'bash -c "ls \'x"', 'cat "a\x00b"',
+        ):  # fmt: skip
+            verdict = self.judge(line)
+            self.assertEqual(verdict.outcome, place.ASK, (line, verdict.reason))
+            self.assertTrue(verdict.reason, line)
+            self.assertEqual(verdict.place, self.own)

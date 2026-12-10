@@ -13,6 +13,7 @@ Usage: python3 -I scripts/git-flow.py type <branch>
        python3 -I scripts/git-flow.py check-commit --repo <path> [--remote <name>] <branch> <recorded-base>
        python3 -I scripts/git-flow.py check-merge --repo <path> [--remote <name>] <branch> <destination>
        python3 -I scripts/git-flow.py check-ref <ref> <old-sha> <new-sha>
+       python3 -I scripts/git-flow.py check-push [--repo <path>] [--locks] <own-branch> <ref> <old-sha> <new-sha>
        python3 -I scripts/git-flow.py table
        python3 -I scripts/git-flow.py session
        python3 -I scripts/git-flow.py --help
@@ -73,6 +74,14 @@ check-ref <ref> <old-sha> <new-sha>
                      A direct move of a ref (all zeros: none): creating, moving or deleting a permanent branch is
                      refused; creating a tag is refused (only the flow tags); moving or deleting a tag is always
                      refused (a published tag never moves). Any other branch or ref is allowed.
+check-push <own-branch> <ref> <old-sha> <new-sha>
+                     One ref of a push from a work branch path, as its pre-push hook gets it (<old-sha> what the
+                     remote holds, <new-sha> what is sent; all zeros: none). A force is always refused: <old-sha> and
+                     <new-sha> both given and <old-sha> not an ancestor of <new-sha>, or a commit --repo does not hold
+                     (--repo is needed to judge such a move). With --locks (the flow locks of a session) also every
+                     ref check-ref refuses, and any ref but refs/heads/<own-branch>, whose deletion passes; the own
+                     branch must be a work branch of the flow (a type, never permanent). Without --locks <own-branch>
+                     is not judged.
 table                Prints the table of the flow in Markdown, for rules and skills to cite.
 session              Whether the caller comes from a Claude Code session, the one test the git facade and the hooks
                      of the clones share: CLAUDECODE is set, or a process above the caller (its parent, the parent of
@@ -612,12 +621,16 @@ def cmd_check_merge(flow, args):
     return EXIT_OK
 
 
-def cmd_check_ref(flow, args):
-    """Checks a direct move of a ref."""
-    ref, old, new = args.ref, args.old_sha, args.new_sha
+def ref_move(command, ref, old, new):
+    """Checks the form of a ref move (a full ref name, two hex shas); returns (old is none, new is none)."""
     if not ref.startswith('refs/') or not SHA_RE.fullmatch(old) or not SHA_RE.fullmatch(new):
-        raise Usage('check-ref <ref> <old-sha> <new-sha>: a full ref name (refs/...) and two hex shas (zeros: none)')
-    old_none, new_none = set(old) == {'0'}, set(new) == {'0'}
+        raise Usage(f'{command} <ref> <old-sha> <new-sha>: a full ref name (refs/...) and two hex shas (zeros: none)')
+    return set(old) == {'0'}, set(new) == {'0'}
+
+
+def judge_ref(flow, ref, old, new):
+    """Raises Refused for a direct move of a ref the flow never allows: a permanent branch, a tag."""
+    old_none, new_none = ref_move('check-ref', ref, old, new)
     if ref.startswith('refs/heads/') and ref[len('refs/heads/') :] in flow.reserved:
         name = ref[len('refs/heads/') :]
         raise Refused(f'{name} is a permanent branch: only /merge, /promote and /bugfix move it; work on a branch of '
@@ -629,6 +642,35 @@ def cmd_check_ref(flow, args):
                           f'gets a new version')  # fmt: skip
         if not new_none:
             raise Refused(f'a tag ({tag}) is created only by the flow: /promote and /bugfix tag the versions')
+
+
+def cmd_check_ref(flow, args):
+    """Checks a direct move of a ref."""
+    judge_ref(flow, args.ref, args.old_sha, args.new_sha)
+    print(f'ok: {args.ref}')
+    return EXIT_OK
+
+
+def cmd_check_push(flow, args):
+    """Checks one ref of a push from a work branch path: never a force; with --locks, only its own branch."""
+    ref, old, new, own = args.ref, args.old_sha, args.new_sha, args.own_branch
+    old_none, new_none = ref_move('check-push', ref, old, new)
+    if args.locks:
+        judge_ref(flow, ref, old, new)
+        work_branch(flow, own, 'nothing leaves a work branch path whose own branch it is')
+        if ref != f'refs/heads/{own}':
+            raise Refused(f'a work branch path pushes only its own branch {own}, never {ref}; other work is another '
+                          f'work branch')  # fmt: skip
+    if not old_none and not new_none:
+        if args.repo is None:
+            raise Usage(f'check-push needs --repo to judge a move of {ref}')
+        git = Git(args.repo)
+        held, sent = git.commit(old), git.commit(new)
+        if held is None or sent is None or not git.is_ancestor(held, sent):
+            raise Refused(f'{ref} on the remote ({short(old)}) is not in what this push sends: that is a force push, '
+                          f'which a work branch never does; to keep the change, commit it on top of what is pushed: '
+                          f'git reset --soft {short(old)}, then git commit (a commit the remote has and this path '
+                          f'lacks: git fetch, then merge it)')  # fmt: skip
     print(f'ok: {ref}')
     return EXIT_OK
 
@@ -800,6 +842,11 @@ def parse_args(argv):
     ref = commands.add_parser('check-ref', add_help=False)
     for positional in ('ref', 'old_sha', 'new_sha'):
         ref.add_argument(positional)
+    push = commands.add_parser('check-push', add_help=False)
+    push.add_argument('--repo')
+    push.add_argument('--locks', action='store_true')
+    for positional in ('own_branch', 'ref', 'old_sha', 'new_sha'):
+        push.add_argument(positional)
     return parser.parse_args(argv)
 
 
@@ -812,6 +859,7 @@ COMMANDS = {
     'check-commit': cmd_check_commit,
     'check-merge': cmd_check_merge,
     'check-ref': cmd_check_ref,
+    'check-push': cmd_check_push,
     'table': cmd_table,
 }
 
