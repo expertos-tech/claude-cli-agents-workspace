@@ -135,6 +135,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   defined once in `workspace/rules/security.md` "Warnings"; a small defect in scope is fixed, a `FIX` in the reports
   of the qa and the reviewer, and each warning names its case instead of a risk level
   ([product changelog](workspace/CHANGELOG.md)).
+- The session names `plan-<words>` and `new-rq-<words>` at the first save of `/draft-prompt` and `/new-request`, and
+  their closed forms at the merge of their clone ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
@@ -462,6 +464,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   throwaway copy with a local remote (`reference.sh`).
 - The plan `maintenance-speed` (the final plan of the investigation, saved in Portuguese) and `request-speed`, and the
   requests `request-speed`, `maintenance-speed-part-1` and `maintenance-speed-part-2`.
+- `/caw-draft-prompt`, `/caw-new-request` and `/caw-merge` map the product's `plan-` and `new-rq-` session names to
+  `tests/caw-session-name.py text --kind plan|new-rq` and `closed`, and `tests/test-caw-session-name.py` proves them
+  from a work clone in the main root's store; the request `session-names-plans`.
 
 ### Changed
 

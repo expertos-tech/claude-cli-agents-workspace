@@ -38,6 +38,7 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `/request <file>`, `/request` | `/caw-request <name>`, `/caw-request` |
 | a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
 | `/merge` | `/caw-merge` |
+| `python3 -I -B scripts/session-rename.py text --kind new-rq <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind new-rq <kebab-name>`, from the root: the request's name, in the one store of the main root |
 | the user | the owner |
 
 ## CAW rules

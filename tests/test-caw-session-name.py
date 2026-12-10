@@ -203,6 +203,26 @@ class MaintenanceNamesTests(unittest.TestCase):
         note = self.fire(self.main, 'r2', '/caw-request login.md')['hookSpecificOutput']['additionalContext']
         self.assertIn("`python3 -I -B tests/caw-session-name.py text --kind rq '<the answer>'`", note)
 
+    def test_a_plan_written_in_a_clone_names_the_session_to_its_merge(self):
+        """AC-6, BR-6 of session-names-plans: text --kind plan then closed, run from a work clone, record plan-<words>
+        and plan-closed-<words> in the main root's store, which the hook of the clone applies; --kind new-rq the
+        same."""
+        self.session('c1', 'caw-01', self.clone)
+        done = self.run_wrapper(self.clone, ['text', '--kind', 'plan', 'login-sso'], session_id='c1')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c1')['wanted'], 'plan-login-sso')
+        self.assertIsNone(self.stored(self.clone, 'c1'))
+        self.assertEqual(self.name(self.clone, 'c1', 'ok', title='caw-01'), 'plan-login-sso')
+        self.session('c1', 'plan-login-sso', self.clone)
+        done = self.run_wrapper(self.clone, ['closed'], session_id='c1')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c1')['wanted'], 'plan-closed-login-sso')
+        done = self.run_wrapper(self.clone, ['text', '--kind', 'new-rq', 'login-sso'], session_id='c2')
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(self.stored(self.main, 'c2')['wanted'], 'new-rq-login-sso')
+        self.assertEqual(self.run_wrapper(self.clone, ['closed'], session_id='c2').returncode, 0)
+        self.assertEqual(self.stored(self.main, 'c2')['wanted'], 'new-rq-closed-login-sso')
+
     def test_promote_and_bugfix_name_the_session(self):
         """AC-3, BR-4: /caw-promote qa is caw-release-qa, its end caw-closed-release-qa; /caw-bugfix main with a
         description is fix-<words>, its board fix-done-, its end fix-closed-."""

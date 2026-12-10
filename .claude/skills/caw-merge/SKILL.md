@@ -50,6 +50,7 @@ the owner to type `/caw-merge` alone.
 | the qa of the merge, "code with business rules or their tests" | the `qa` (`.claude/agents/qa.md`) when the range changes scripts, hooks, the installer or their tests (`workspace/scripts/`, `tests/`, `install.sh`); rules, skills and docs only: no qa. No Docker copy, Bruno or screens |
 | a request with no file | the loose request's `.work/requests/<file>`, written as `maintainers/requests/to-do/<name>.md` with its Execution block and recorded with `index.py add request <name>`, committed; then `merged <work> --request <name>` |
 | `python3 -I -B scripts/session-rename.py closed --request <the request file, now in custom/requests/qa/<project>/>` | `python3 -I -B tests/caw-session-name.py closed --request <name>.md`, from the root after phase 2 (a bare name is found through the index of `maintainers/`, else in `maintainers/requests/`, `doing/` and `qa/` until `maintainers/` is indexed); `rq-closed-<words>` |
+| `python3 -I -B scripts/session-rename.py closed` of a clone of plans and requests, in the session that wrote there | `python3 -I -B tests/caw-session-name.py closed`, from the root after phase 2: `plan-closed-<words>` or `new-rq-closed-<words>` |
 
 ## CAW rules
 
@@ -106,7 +107,9 @@ validations, and the proofs only of an area a `fix` changed.
   ran"; no Execution block, no `merged` and nothing moved to `dev`: the requests it brings stay in `to-do`, as
   `/caw-new-request` recorded them in the index, so `/caw-request <name>` takes them after the merge; no qa; the
   review's request is the owner's text and answers in the conversation that wrote them, quoted with where they came
-  from. Changelogs: no entry in `workspace/CHANGELOG.md`, and one line in the root `CHANGELOG.md` under `### Added` (a
+  from. The session name: the product's step 10 of "Plans and requests" with the mapping (`plan-closed-<words>` or
+  `new-rq-closed-<words>` in the session that wrote in the clone; no rename from another). Changelogs: no entry in
+  `workspace/CHANGELOG.md`, and one line in the root `CHANGELOG.md` under `### Added` (a
   plan or a request added) or `### Changed`, naming the files. The summary offers `/caw-request <name>` for each request
   it brought in.
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.

@@ -3137,9 +3137,20 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/doing/session-names-plans.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/session-names-plans.md",
+      "status": "dev",
       "summary": "session names for plans and requests",
+      "keywords": [
+        "session name",
+        "rename",
+        "plan",
+        "new-request",
+        "draft-prompt",
+        "merge",
+        "session-rename",
+        "new-rq",
+        "plan-closed"
+      ],
       "created": "2026-12-07",
       "since": "2026-12-10",
       "history": [
@@ -3154,13 +3165,80 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T01:06:06Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T01:24:37Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:24:37Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:34:40Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T01:34:59Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
       "criticality": "low",
       "criticalityInferred": true,
       "ready": true,
-      "plan": "session-names"
+      "type": "feat",
+      "after": [
+        {
+          "name": "session-rename-now",
+          "order": "required"
+        }
+      ],
+      "plan": "session-names",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "ddc1d19a71f791c99c8ff79c27bbd75c5fc6043b"
+        }
+      ],
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "done"
+        }
+      ]
     },
     {
       "kind": "request",
