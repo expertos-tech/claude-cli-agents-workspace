@@ -143,6 +143,9 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
 ### Deviations
 
 - BR-5 decided only for P4, P5 and P8; the other pairs went to a request of their own by the owner's decision.
+- P5 brought only the product into line with the maintenance's behavior (nothing written while the git facade is
+  missing); the maintenance keeps its own `cmd_session_env` of `tests/caw-guard.py`, now in the inventory of
+  `scripts-given-repo-and-path` (found by the review of the merge).
 
 ### Acceptance criteria
 
@@ -154,7 +157,8 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
   and a recommendation; the decisions are above.
 - AC-4: proven for P4, P5 and P8: `tests/caw-guard.sh` gives the same decisions and ask text as before
   (`bash tests/test-caw-guard.sh`), `caw-telemetry.py env --port 14999` prints the same seven lines
-  (`python3 tests/test-caw-telemetry.py`), and `setup-claude.sh` differs only by the owner's decision (P5).
+  (`python3 tests/test-caw-telemetry.py`), and `setup-claude.sh` differs only by the owner's decision (P5); for P5
+  the maintenance does not call the product's script yet (Deviations).
   The delegation itself: P4 by `test_usage` of `tests/test-caw-guard.sh` (the product script missing) and
   `test_loaded_by_a_wrapper` of `test-guard-bash.sh`; P8 by `test_env_is_the_products` (a stub of the product).
 
@@ -168,6 +172,10 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
   merge of `origin/developer`.
 - Phase 1: `bash tests/check.sh --merge --base origin/developer --i18n-pending` on the sha this merge judges; the
   proofs it reads or runs are those of its run.
+
+- qa of the merge (`qa`, claude-opus-5-5, high): no BLOCKER or WARNING; its two test-only FIXes applied (7a0d19b).
+  Review (`reviewer`, claude-opus-5-5, medium): APPROVED, one FIX applied (the P5 wording above and its entry in the
+  inventory of `scripts-given-repo-and-path`).
 
 ### Warnings
 
