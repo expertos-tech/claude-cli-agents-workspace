@@ -491,20 +491,22 @@ install_user_mod fable-alert "Fable alert" "$root/tools/fable-alert/plugin"
 
 # The session's environment (BR-6 of git-flow): Claude Code sources CLAUDE_ENV_FILE before every command of the
 # session, ! commands included, and recreates it on startup, clear and resume. Appends, once per file, the git facade
-# first on PATH, which only a session has. A missing facade warns.
+# first on PATH, which only a session has. A missing facade warns and writes nothing, so a later run with the facade
+# back still adds it (a marker alone would keep it out until Claude Code recreates the file).
 write_session_env() {
   local file="${CLAUDE_ENV_FILE:-}" facade marker="# aiwp: the git flow of the session (scripts/setup-claude.sh)"
   [ -n "$file" ] && [ "$check" -eq 0 ] || return 0
-  ! grep -qxF "$marker" "$file" 2>/dev/null || return 0
   facade="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)/facade"
+  if [ ! -x "$facade/git" ]; then
+    echo "warning: the git facade is missing ($facade/git): the session's git runs without it" >&2
+    return 0
+  fi
+  ! grep -qxF "$marker" "$file" 2>/dev/null || return 0
   {
     printf '%s\n' "$marker"
-    if [ -x "$facade/git" ]; then
-      # shellcheck disable=SC2016  # $PATH is expanded by the session's shell when it sources the file
-      printf 'case ":$PATH:" in *:%q:*) ;; *) export PATH=%q:"$PATH" ;; esac\n' "$facade" "$facade"
-    fi
+    # shellcheck disable=SC2016  # $PATH is expanded by the session's shell when it sources the file
+    printf 'case ":$PATH:" in *:%q:*) ;; *) export PATH=%q:"$PATH" ;; esac\n' "$facade" "$facade"
   } >>"$file" || { echo "warning: could not write the session environment to CLAUDE_ENV_FILE ($file)" >&2; return 0; }
-  [ -x "$facade/git" ] || echo "warning: the git facade is missing ($facade/git): the session's git runs without it" >&2
 }
 
 write_session_env

@@ -4,6 +4,25 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### The product first, the maintenance by reference (minor)
+
+#### Added
+
+- An optional `target` field on a plan and a request of the index (`both`, `product` or `maintenance`: where it is
+  built), written by `index add` and `index set`, shown by `index show` (`--json` too); any other value is refused.
+  Nothing to do after updating.
+
+#### Changed
+
+- `scripts/guard-bash.sh` can be sourced by another script that sets its check, the text of its question, its cache
+  root and its name in the usage log; run as the hook, it never reads them, so it decides as before.
+
+#### Fixed
+
+- The session environment of `setup-claude.sh` writes nothing while the git facade is missing, so a later start with
+  the facade back adds it; before, a marker alone kept the facade off the session's `PATH` until Claude Code
+  recreated the file.
+
 ### Changelogs in groups (minor)
 
 #### Added

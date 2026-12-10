@@ -2442,8 +2442,8 @@
     {
       "kind": "request",
       "name": "product-first-maintenance-rule",
-      "path": "maintainers/requests/doing/product-first-maintenance-rule.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/product-first-maintenance-rule.md",
+      "status": "dev",
       "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
@@ -2471,6 +2471,54 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-10T00:43:16Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T00:44:03Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-10T00:44:03Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:29:03Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-10T01:32:14Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-10T02:52:54Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-10T03:02:56Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -2479,6 +2527,12 @@
       "ready": true,
       "type": "fix",
       "plan": "scripts-no-copy",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "b748e43052c42fb608f8f9d139ea6bb3506dfefd"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -2487,7 +2541,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -2496,7 +2550,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step3",
@@ -2506,7 +2560,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },
@@ -3409,6 +3463,103 @@
         {
           "name": "claude-cli-agents-workspace",
           "sha": "7c194bf4eb0da4d77683d56000816dfa4c9e405a"
+        }
+      ]
+    },
+    {
+      "kind": "request",
+      "name": "scripts-given-repo-and-path",
+      "path": "maintainers/requests/doing/scripts-given-repo-and-path.md",
+      "status": "doing",
+      "summary": "every script of the product and the maintenance runs on the repository and the path it is given; the maintenance's company-terms scan removed; the work clones and the git flow pairs on the product's scripts, guided by the owner",
+      "keywords": [
+        "scripts",
+        "given path",
+        "repository",
+        "no copy",
+        "caw-work",
+        "aiwp-cmds",
+        "flow.sh",
+        "aiwp-flow",
+        "terms scan removed",
+        "inputs"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:16:04Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T04:42:05Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "product-first-maintenance-rule",
+          "order": "required"
+        }
+      ],
+      "notWith": [
+        "maintainer-layer-conflicts"
+      ],
+      "plan": "scripts-no-copy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step5",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
         }
       ]
     },

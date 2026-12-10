@@ -61,6 +61,7 @@ Examples: python3 -I -B tests/caw-telemetry.py start --background
 import argparse
 import datetime
 import http.server
+import importlib.util
 import json
 import math
 import os
@@ -74,6 +75,10 @@ import time
 import zlib
 
 HOST = '127.0.0.1'
+# The product's usage log, whose otel_env holds the environment a session sends its telemetry with.
+PRODUCT_USAGE_LOG = os.path.join(
+    os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'workspace', 'scripts', 'usage-log.py'
+)
 DEFAULT_PORT = 14318
 DEFAULT_MAX_BODY = 1048576
 MAX_MAX_BODY = 67108864
@@ -726,16 +731,12 @@ def cmd_status(root, args):
 
 
 def env_lines(port):
-    """The environment an installed workspace's session needs to send to the receiver on port, as a dict."""
-    values = {
-        'CLAUDE_CODE_ENABLE_TELEMETRY': '1',
-        'OTEL_LOGS_EXPORTER': 'otlp',
-        'OTEL_METRICS_EXPORTER': 'otlp',
-        'OTEL_EXPORTER_OTLP_PROTOCOL': 'http/json',
-        'OTEL_EXPORTER_OTLP_ENDPOINT': f'http://{HOST}:{port}',
-        'OTEL_LOG_USER_PROMPTS': '0',
-        'OTEL_LOG_TOOL_DETAILS': '0',
-    }
+    """The environment an installed workspace's session needs to send to the receiver on port, as a dict: the
+    product's own, usage-log.py otel_env, the one place it is written."""
+    spec = importlib.util.spec_from_file_location('caw_usage_log', PRODUCT_USAGE_LOG)
+    usage_log = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(usage_log)
+    values = usage_log.otel_env(f'http://{HOST}:{port}')
     return {key: values[key] for key in ENV_KEYS}
 
 

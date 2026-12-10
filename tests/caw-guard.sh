@@ -1,8 +1,12 @@
 #!/usr/bin/env bash
 # The PreToolUse hooks of the root guard, as .claude/settings.json registers them: python3 -I -B tests/caw-guard.py bash
 # or write, whose decision (deny, ask, or nothing) it prints as is; when the guard cannot judge (no python3, input it
-# cannot read, an internal error, out of time), it asks, never a silent pass. The logic is the product's, read by
-# tests/caw-guard.py (workspace/scripts/guard-bash.py, guard_flow.py).
+# cannot read, an internal error, out of time), it asks, never a silent pass. A wrapper with no logic of its own: it
+# sources the product's hook command, workspace/scripts/guard-bash.sh, with its check (tests/caw-guard.py <bash|write>,
+# run through the product's run-cached.py, its bytecode in .work/cache/python/ of this checkout), its ask text and its
+# name in the usage log; the decision logic is the product's too, read by tests/caw-guard.py (guard-bash.py,
+# guard_flow.py).
+# shellcheck source-path=SCRIPTDIR/..
 set -uo pipefail
 
 usage() {
@@ -20,9 +24,9 @@ Example:
 USAGE
 }
 
-# Prints the decision that hands the call to the owner, with the cause.
-ask() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"the root guard (tests/caw-guard.py) could not judge this call (%s). Confirm only if it moves no permanent branch or tag, skips no hook and writes nothing inside a .git folder."}}\n' "$1"
+# The ask when the product's hook command itself is missing: the one case it cannot answer.
+missing() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"the root guard could not judge this call (%s is missing). Confirm only if it moves no permanent branch or tag, skips no hook and writes nothing inside a .git folder."}}\n' "$1"
 }
 
 case "${1:-}" in
@@ -32,20 +36,18 @@ case "${1:-}" in
 esac
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if ! command -v python3 >/dev/null 2>&1; then
+product="$here/../workspace/scripts/guard-bash.sh"
+if [ ! -f "$product" ]; then
   [ -t 0 ] || cat >/dev/null
-  ask "python3 missing"
+  missing "workspace/scripts/guard-bash.sh"
   exit 0
 fi
-if ! errfile="$(mktemp 2>/dev/null)"; then
-  [ -t 0 ] || cat >/dev/null
-  ask "mktemp failed"
-  exit 0
-fi
-trap 'rm -f "$errfile"' EXIT
-# The script runs through the product's run-cached.py, its bytecode kept in .work/cache/python/ of this checkout.
-if ! result="$(python3 -I -B "$here/../workspace/scripts/run-cached.py" "$here/.." "$here/caw-guard.py" "$1" 2>"$errfile")"; then
-  ask "$(head -c 80 "$errfile" | tr -cd 'A-Za-z0-9_ ' || true)"
-  exit 0
-fi
-[ -z "$result" ] || printf '%s\n' "$result"
+guard_root="$(cd "$here/.." && pwd)"
+guard_script="$here/caw-guard.py"
+guard_arg="$1"
+guard_what="the root guard (tests/caw-guard.py) could not judge this call"
+guard_confirm="Confirm only if it moves no permanent branch or tag, skips no hook and writes nothing inside a .git folder."
+guard_log="guard-$1"
+set --
+# shellcheck source=workspace/scripts/guard-bash.sh
+. "$product"

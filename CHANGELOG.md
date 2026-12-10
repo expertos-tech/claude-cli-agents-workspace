@@ -19,6 +19,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### The product first, the maintenance by reference (minor)
+
+- Product: an optional `target` field of a plan and a request in the index. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Product: `scripts/guard-bash.sh` that a wrapper can source with its own check and text.
+- Product: the session environment of `setup-claude.sh` that waits for the git facade.
+- Maintenance: `/caw-draft-prompt`, `/caw-new-request`, `/caw-request`, `.claude/rules/review.md`,
+  `.claude/rules/scripts.md`, `CLAUDE.md`, `tests/caw-guard.sh`, `tests/caw-telemetry.py`.
+
+#### Added
+
+- The maintenance's mandatory rule "the product first, the maintenance by reference", right after the `@` line of
+  `/caw-draft-prompt`, `/caw-new-request`, `/caw-request` and `.claude/rules/review.md`: every improvement is built in
+  the product, its target in the index, the product's tests first; it replaces the temporary line of
+  `.claude/rules/scripts.md`, and `CLAUDE.md` "Layout" names the four layers.
+
+#### Changed
+
+- `tests/caw-guard.sh` sources the product's `workspace/scripts/guard-bash.sh` with the root guard's check and text,
+  with no logic of its own; `tests/caw-telemetry.py env` prints the product's `otel_env`.
+
 ### Changelogs in groups (minor)
 
 - Product: `scripts/flow-version.py` reads and releases an `Unreleased` in groups, each a version of its own (`next`,

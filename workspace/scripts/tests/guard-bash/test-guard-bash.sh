@@ -46,6 +46,8 @@
 #      not isolated -> ask; a container with no com.aiwp.copy.safe=true label (up warned about its service) -> ask;
 #      compose up of the own group -> left to the permission mode
 #      .............................................. test_docker_group, test_protected_folders
+#  D34 sourced by a wrapper (the maintenance's tests/caw-guard.sh): its check, ask text, cache root and usage-log name;
+#      run as the hook, guard_* variables in the environment are never read ......... test_loaded_by_a_wrapper
 #  D30 real Docker (skipped when it does not answer): a volume of the own group -> allow, another -> ask; with
 #      alpine:3.20 present, exec into a container on an internal network -> allow, once also on an edge one -> ask;
 #      the Docker network check first (guard --point test): blocked -> skipped and the suite fails .. test_real_docker
@@ -776,6 +778,40 @@ test_root_fallback() {
   silent "CLAUDE_PROJECT_DIR names the root: the same repo is then outside it"
 }
 
+test_loaded_by_a_wrapper() {
+  local dir="$BASE/loader"
+  mkdir -p "$dir/root/.work/usage-log"
+  touch "$dir/root/.work/usage-log/on"
+  printf '%s\n' 'import sys' 'if sys.argv[1] == "fail":' '    raise SystemExit("boom")' \
+    'print("{\"decided\": \"" + sys.argv[1] + "\"}")' >"$dir/check.py"
+  cat >"$dir/wrapper.sh" <<WRAPPER
+guard_root="$dir/root"
+guard_script="$dir/check.py"
+guard_arg="\$1"
+guard_what="the wrapper's guard could not judge this call"
+guard_confirm="Confirm only if the wrapper says so."
+guard_log="guard-wrapper"
+set --
+. "$SCRIPT"
+WRAPPER
+  OUT="$(payload "git status" | bash "$dir/wrapper.sh" pass 2>&1)"; RC=$?
+  rc_is 0
+  has "the wrapper's check decides, with its argument" '{"decided": "pass"}'
+  OUT="$(payload "git status" | bash "$dir/wrapper.sh" fail 2>&1)"; RC=$?
+  rc_is 0
+  has "a check that fails asks" '"permissionDecision":"ask"'
+  has "with the wrapper's text around the cause" "the wrapper's guard could not judge this call (boom). Confirm only if the wrapper says so."
+  lacks "never the product's text" "guard-bash could not evaluate"
+  OUT="$(cat "$dir/root/logs/usage/"*.jsonl 2>&1)"
+  has "the ask is in the usage log under the wrapper's name" '"guard":"guard-wrapper"'
+  OUT="$(ls -d "$dir/root/.work/cache/python" 2>&1)"; RC=$?
+  rc_is 0
+  OUT="$(payload "terraform destroy" | guard_root="$dir/root" guard_script="$dir/check.py" guard_arg=pass \
+    guard_what=x guard_confirm=y guard_log=z bash "$SCRIPT" 2>&1)"; RC=$?
+  rc_is 0
+  has "run as the hook, the environment's guard_* are not read" "terraform changes cloud resources"
+}
+
 test_commit_local_secret_denied() {
   local root top
   root="$(new_root secret)"
@@ -1076,6 +1112,7 @@ test_isolated_python
 test_root_fallback
 test_commit_local_secret_denied
 test_mktemp_failure_asks
+test_loaded_by_a_wrapper
 test_commit_scan
 test_reviewed_spellings
 test_installed_core_denied

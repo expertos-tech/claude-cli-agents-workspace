@@ -256,13 +256,13 @@ usage_note() {
     *) return 0 ;;
   esac
   [ -f "$root/.work/usage-log/on" ] || return 0
-  python3 -I -B "$here/run-cached.py" "$root" "$here/usage-log.py" guard "$root" guard-bash "$decision" \
+  python3 -I -B "$here/run-cached.py" "$root" "$here/usage-log.py" guard "$root" "$log_name" "$decision" \
     </dev/null >/dev/null 2>&1 || true
 }
 
 # Prints the decision that hands the command to the human, with the cause.
 ask() {
-  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"guard-bash could not evaluate the command (%s). Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform, does not delete a database, does not change the network of the machine and creates no Docker network."}}\n' "$1"
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s (%s). %s"}}\n' "$ask_what" "$1" "$ask_confirm"
   usage_note ask
 }
 
@@ -274,6 +274,21 @@ esac
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="${CLAUDE_PROJECT_DIR:-$(cd "$here/.." && pwd)}"
+check=("$here/guard-bash.py" "$root")
+ask_what="guard-bash could not evaluate the command"
+ask_confirm="Confirm only if it does not write to projects/ or the core, does not change the permissions of the core, does not apply Terraform, does not delete a database, does not change the network of the machine and creates no Docker network."
+log_name="guard-bash"
+# The maintenance's tests/caw-guard.sh sources this file, with no arguments, after setting guard_root (the root of its
+# cache and usage log), guard_script and guard_arg (its check and the one argument it takes), guard_what and
+# guard_confirm (the text of the ask around its cause) and guard_log (its name in the usage log); run as the hook, they
+# are never read.
+if [ "${BASH_SOURCE[0]}" != "$0" ]; then
+  root="${guard_root:?}"
+  check=("${guard_script:?}" "${guard_arg:?}")
+  ask_what="${guard_what:?}"
+  ask_confirm="${guard_confirm:?}"
+  log_name="${guard_log:?}"
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   # Reads the input to the end, so the caller's write does not fail on a closed pipe.
@@ -290,7 +305,7 @@ fi
 trap 'rm -f "$errfile"' EXIT
 # stdout carries only the decision; stderr (the exception type name, or python noise on success) stays apart.
 # The script runs through scripts/run-cached.py, its bytecode kept in .work/cache/python/ of the workspace root.
-if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "$here/guard-bash.py" "$root" 2>"$errfile")"; then
+if ! result="$(python3 -I -B "$here/run-cached.py" "$root" "${check[@]}" 2>"$errfile")"; then
   ask "$(head -c 80 "$errfile" | tr -cd 'A-Za-z0-9_ ' || true)"
   exit 0
 fi

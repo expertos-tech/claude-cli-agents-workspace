@@ -61,7 +61,9 @@ first line of its body is `@workspace/rules/skills/<name>/SKILL.md`, then `---` 
 product skill", "Mapping" and "CAW rules", which win. The maintenance rules with a product counterpart (`security`,
 `review`, `models`, `git`, `docs`, `scripts` of `.claude/rules/`) are layers the same way: the first line of the body is
 `@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`, then `---` and
-"Ignore from the product rule", "Mapping" and "CAW rules". Every agent of `.claude/agents/` with a product counterpart
+"Ignore from the product rule", "Mapping" and "CAW rules". In four layers, `caw-draft-prompt`, `caw-new-request`,
+`caw-request` and the rule `review`, the block "the product first, the maintenance by reference" comes after the `@`
+line and before `---`, identical in all four. Every agent of `.claude/agents/` with a product counterpart
 (`workspace/rules/agents/<name>.md`; the four profiles `developer`, `architect`, `qa`, `reviewer` among them) is a layer
 too: the first line of the body is `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read
 each one is the session index: the product's hook `workspace/scripts/session-index.py`, which
@@ -69,8 +71,8 @@ each one is the session index: the product's hook `workspace/scripts/session-ind
 from the product's index (`workspace/AGENTS.md` "Reference") with the layer `.claude/session-index.md` over it. The
 pointer is the product's (`workspace/AGENTS.md` "Pointers"), with the difference of that layer's "Pointers": here a
 pointer is a line in this file or in a rule, skill or agent of `.claude/`, its path relative to the root; in a product
-file this session follows through a layer, a pointer of the product's convention, its path relative to `workspace/`;
-an `@` in any other file of `workspace/` is not one. The layers of skills, of rules, of agents, of the index and of the
+file this session follows through a layer, a pointer of the product's convention, its path relative to `workspace/`; an
+`@` in any other file of `workspace/` is not one. The layers of skills, of rules, of agents, of the index and of the
 boxes (`.claude/assisted.md`, "Pilot mode") are the only cases where this session follows a product file as
 instructions; nothing else of `workspace/` is read as instructions, and `tests/check.sh` checks every layer.
 

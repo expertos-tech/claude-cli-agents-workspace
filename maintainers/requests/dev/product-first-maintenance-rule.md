@@ -105,3 +105,82 @@ AC-3, AC-4. The plan `scripts-no-copy` is its design reference. Proof: the proof
 - Open: the target of `both` for item 3. Decided: the second question also follows `Both`. Reason: both include the maintenance.
 - Open: the effort of step3. Decided: `high`. Reason: a pair may be a hook or the guard, whose floor is `high`.
 - Open: acceptance criteria. Decided: AC-1 to AC-4, derived from the BRs. Reason: the ideas bring only the rules.
+
+## Execution — 2026-12-10, merged into developer at the sha of this merge
+
+### Done, by step
+
+1. step1 (258fdf3): the block "the product first, the maintenance by reference", identical, right after the `@` line
+   of `.claude/skills/caw-draft-prompt/SKILL.md`, `caw-new-request`, `caw-request` and `.claude/rules/review.md`; the
+   temporary wrapper line of `.claude/rules/scripts.md` now points at item 5 of the block; `CLAUDE.md` "Layout" names
+   the four layers.
+2. step2 (c394cdf): the optional field `target` (`both`, `product`, `maintenance`) of a plan and a request in
+   `workspace/scripts/index.py` and `index.schema.json`, written by `add` and `set`, shown by `show`; its test
+   `test_target` in `workspace/scripts/tests/test_index.py`; `workspace/scripts/README.md`. Five merges of
+   `origin/developer` (072934b, 2bb198a, 6cf39dd, 0cd7f65, 0998d4b) joined it with the fields `subject` and `criticalityInferred`; the help text
+   of `set` re-wrapped to 120 columns after the first phase 1 failed on a line too long. The changelog entries were rewritten as the group
+   "The product first, the maintenance by reference (minor)" of both changelogs, the form `developer` took meanwhile.
+3. step3: the survey of the duplicated scripts (an `architect` subagent, read only), shown to the owner pair by pair in
+   plain text. Done here: P4 (4a58887) `workspace/scripts/guard-bash.sh` reads, only when sourced, its check, ask
+   text, cache root and usage-log name, and `tests/caw-guard.sh` sources it with no logic of its own; P5 (a5324cc)
+   `setup-claude.sh` writes nothing to `CLAUDE_ENV_FILE` while the git facade is missing; P8 (d15deb2)
+   `tests/caw-telemetry.py env` prints the product's `otel_env`. The request `scripts-given-repo-and-path`
+   (8767d9b, 04ebfe4) holds the rest. Two FIXes of the qa of the merge, tests only: `test_loaded_by_a_wrapper`
+   also asserts the usage-log name and the cache root a wrapper gives, and `test_env_is_the_products` proves that
+   `caw-telemetry.py env` prints what the product's `otel_env` returns.
+
+### Decisions taken while running
+
+- Pairs, the owner's decisions: P1 (`tests/caw-work.sh` × `aiwp-cmds.sh`) and P2 (`tests/lib/flow.sh` ×
+  `aiwp-flow.sh` and `lib/flow-*.sh`): merge both, in the request `scripts-given-repo-and-path`, guided by the owner;
+  P3 (the company-terms scan): removed from the maintenance completely, in that request (step2), the product's check
+  kept; P4, P5, P8: done here; P6 (the 7 lines of `caw-guard.py` copied from `flow_verdict`): in that request's
+  inventory; P7 (the choice of the proofs of a difference): out, a plan of its own.
+- The owner's rule, new: a script runs on the repository and the path it is given, never on what it infers from where
+  it lives or from a fixed name; it is BR-1 of `scripts-given-repo-and-path`.
+- The target of this request: `both`, as the request assumed.
+
+### Deviations
+
+- BR-5 decided only for P4, P5 and P8; the other pairs went to a request of their own by the owner's decision.
+- P5 brought only the product into line with the maintenance's behavior (nothing written while the git facade is
+  missing); the maintenance keeps its own `cmd_session_env` of `tests/caw-guard.py`, now in the inventory of
+  `scripts-given-repo-and-path` (found by the review of the merge).
+
+### Acceptance criteria
+
+- AC-1: proven: the four bodies start with their `@workspace/...` line followed by the block, identical in all four
+  (compared by script), and the layer check passes.
+- AC-2: proven by `test_target`: `set request:<name> target=both` shows `both` in `show --json`; `target=other` is
+  refused with nothing written.
+- AC-3: proven for the decided pairs: each pair was shown in text with what each script does, examples, the options
+  and a recommendation; the decisions are above.
+- AC-4: proven for P4, P5 and P8: `tests/caw-guard.sh` gives the same decisions and ask text as before
+  (`bash tests/test-caw-guard.sh`), `caw-telemetry.py env --port 14999` prints the same seven lines
+  (`python3 tests/test-caw-telemetry.py`), and `setup-claude.sh` differs only by the owner's decision (P5); for P5
+  the maintenance does not call the product's script yet (Deviations).
+  The delegation itself: P4 by `test_usage` of `tests/test-caw-guard.sh` (the product script missing) and
+  `test_loaded_by_a_wrapper` of `test-guard-bash.sh`; P8 by `test_env_is_the_products` (a stub of the product).
+
+### Checks
+
+- Recorded proofs (execution record of the clone): `bash tests/test-caw-session-index.sh` ok (25),
+  `bash tests/test-review-fixtures.sh` ok (55), `bash tests/check.sh --part product --base origin/developer
+  --i18n-pending` pass (on d15deb2), `bash tests/test-caw-work.sh` ok (86), `bash tests/test-caw-guard.sh` ok (15),
+  `python3 tests/test-caw-telemetry.py` ok (20), `bash tests/test-install.sh` pass (run by the owner in a terminal:
+  the session's git facade refuses the tag it makes); `python3 -m unittest ... test_index.py` ok (103) after the last
+  merge of `origin/developer`.
+- Phase 1: `bash tests/check.sh --merge --base origin/developer --i18n-pending` on the sha this merge judges; the
+  proofs it reads or runs are those of its run.
+
+- qa of the merge (`qa`, claude-opus-5-5, high): no BLOCKER or WARNING; its two test-only FIXes applied (7a0d19b).
+  Review (`reviewer`, claude-opus-5-5, medium): APPROVED, one FIX applied (the P5 wording above and its entry in the
+  inventory of `scripts-given-repo-and-path`).
+
+### Warnings
+
+- none.
+
+### Left
+
+- Nothing of this request. Next: `scripts-given-repo-and-path`.
