@@ -356,7 +356,8 @@ Internal: _autopush <clone> [<post-rewrite kind>], _prepush <clone> <remote> (th
 Environment: AIWP_WORKSPACE (publish: the installed workspace the tools' configuration comes from); CAW_TEST_INSTALL
 replaces bash tests/test-install.sh in publish (tests; it gets the clone as its argument); CLAUDE_CODE_SESSION_ID (the
 session whose order promote, bugfix and down read); CAW_TEST_HOOK_AFTER_CHECKS, _AFTER_OPERATION, _BEFORE_COMMIT,
-_BEFORE_PUSH (tests only: a command run at that moment of a transition commit, as another operation moving the root).
+_BEFORE_PUSH, _AT_PUSH (tests only: a command run at that moment of a transition commit, as another operation moving
+the root; _AT_PUSH after the last check of HEAD, right before git push).
 
 Exit codes: 0 ok; 1 refused or failed; 2 usage error.
 
@@ -806,15 +807,17 @@ archive_problems() {
   :
 }
 
-# The operations: each writes its move at the root through the index script and sets TRANSITION_SHAPE (the items and
-# options of index.py shape), and TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing
-# to move sets TRANSITION_NONE. Each returns 1 when the script refused.
+# The operations: each writes its move at the root through the index script and sets TRANSITION_ITEMS (the items it
+# moves, as soon as it knows them: transition_paths), TRANSITION_SHAPE (the items and options of index.py shape), and
+# TRANSITION_TITLE and TRANSITION_BODY when it names them itself; archive with nothing to move sets TRANSITION_NONE. Each returns 1 when the script refused.
 start_move() {
+  TRANSITION_ITEMS=("request:$T_NAME")
   ix "$root/$data_dir" move "request:$T_NAME" doing || return 1
   TRANSITION_SHAPE=("request:$T_NAME" --to doing)
 }
 
 put_back_move() {
+  TRANSITION_ITEMS=("request:$T_NAME")
   ix "$root/$data_dir" move "request:$T_NAME" to-do || return 1
   TRANSITION_SHAPE=("request:$T_NAME" --to to-do)
 }
@@ -823,6 +826,7 @@ drop_move() {
   local entry kind name
   entry="$(item_entry "$root/$data_dir" "$T_SPEC")" || { echo "$entry" >&2; return 1; }
   read -r kind name _ <<<"$entry"
+  TRANSITION_ITEMS=("$kind:$name")
   ix "$root/$data_dir" drop "$kind:$name" || return 1
   TRANSITION_SHAPE=("$kind:$name" --to dropped)
   TRANSITION_BODY="- $kind:$name -> $data_dir/archive/dropped/$name.md; its reason and substitute, if any, go in a work branch"
@@ -844,12 +848,35 @@ archive_move() {
       *) continue ;;
     esac
     items+=("$item")
+    TRANSITION_ITEMS+=("$item")
     body+="- $item -> $rel"$'\n'
   done < <(printf '%s\n' "$out" | grep '^archived: ')
   [ "${#items[@]}" -gt 0 ] || { echo "index.py archive named nothing it archived" >&2; return 1; }
   TRANSITION_SHAPE=("${items[@]}" --to archived)
   TRANSITION_TITLE="chore(archive): archive $n_requests requests and $n_plans plans"
   TRANSITION_BODY="${body%$'\n'}"
+}
+
+# Prints, one per line, the files under maintainers/ the operation wrote, relative to the root (the paths
+# rollback_transition undoes when another operation moved developer): of each item of TRANSITION_ITEMS, its file in
+# the index of <base> and in the root's, and the index.json of the collections of those files. Read right after the
+# operation, before anything else can move the root.
+transition_paths() {
+  local base="$1" tmp="" spec data entry path
+  [ "${#TRANSITION_ITEMS[@]}" -gt 0 ] || return 0
+  tmp="$(remote_data "$base")" || tmp=""
+  for spec in "${TRANSITION_ITEMS[@]}"; do
+    for data in ${tmp:+"$tmp/$data_dir"} "$root/$data_dir"; do
+      [ -d "$data" ] || continue
+      entry="$(item_entry "$data" "$spec" 2>/dev/null)" || continue
+      read -r _ _ _ path <<<"$entry"
+      case "$path" in "$data_dir"/*/*) ;; *) continue ;; esac
+      printf '%s\n' "$path"
+      path="${path#"$data_dir"/}"
+      printf '%s\n' "$data_dir/${path%%/*}/index.json"
+    done
+  done | LC_ALL=C sort -u
+  [ -z "$tmp" ] || rm -rf "${tmp:?}"
 }
 
 # Prints the folders under maintainers/ at the root, one per line, sorted.
@@ -859,7 +886,8 @@ data_folders() {
 
 # Test-only seam of the races of a transition commit (tests/test-caw-work.sh, BR-7 and BR-8 of the request
 # operation-end-fixes): when the environment sets CAW_TEST_HOOK_<moment> (AFTER_CHECKS, AFTER_OPERATION,
-# BEFORE_COMMIT, BEFORE_PUSH), its command runs there, with bash -c in the root, as another operation moving the root
+# BEFORE_COMMIT, BEFORE_PUSH, AT_PUSH: after the last check of HEAD, right before git push, where git has not yet
+# resolved what it pushes), its command runs there, with bash -c in the root, as another operation moving the root
 # would (a /caw-merge phase 2). Nothing but the tests sets it; its result is ignored: the checks after it judge.
 test_hook() {
   local var="CAW_TEST_HOOK_$1"
@@ -881,11 +909,11 @@ head_moved() {
 # --hard after it); with nothing of it committed and HEAD still <base>, to <base>. A folder under maintainers/ the move
 # made and left empty goes (<folders>: data_folders before it). With "all", what the operation wrote and did not commit
 # goes too (staged first, so the reset removes a file it created). HEAD anywhere else (another operation moved
-# developer): developer stays where that one put it, never reset past its commit; only the files of maintainers/ are
-# put back as HEAD has them (unstaged, checked out, the untracked removed), and it returns 1, saying so.
+# developer): developer stays where that one put it, never reset past its commit; only <own> (transition_paths: the
+# files the operation wrote, one per line) are put back as HEAD has them (unstaged, checked out, or removed when HEAD
+# has none); anything else changed under maintainers/ stays as it is, named; it returns 1, saying so.
 rollback_transition() {
-  local base="$1" before="$2" mode="${3:-}" made="${4:-}" head target="" d rc=0
-  [ "$mode" != all ] || git -C "$root" add -A -- "$data_dir" 2>/dev/null || true
+  local base="$1" before="$2" mode="${3:-}" made="${4:-}" own="${5:-}" head target="" d p left rc=0
   head="$(git -C "$root" rev-parse -q --verify HEAD || true)"
   if [ -n "$made" ] && [ "$head" = "$made" ]; then
     target="$(git -C "$root" rev-parse -q --verify "$made^" || true)"
@@ -893,12 +921,24 @@ rollback_transition() {
     target="$base"
   fi
   if [ -n "$target" ] && git -C "$root" update-ref -m "caw-work: roll back a transition commit" HEAD "$target" "$head" 2>/dev/null; then
+    [ "$mode" != all ] || git -C "$root" add -A -- "$data_dir" 2>/dev/null || true
     git -C "$root" reset -q --hard HEAD
   else
-    git -C "$root" reset -q -- "$data_dir" 2>/dev/null || true
-    git -C "$root" checkout -q HEAD -- "$data_dir" 2>/dev/null || true
-    git -C "$root" clean -fdq -- "$data_dir" 2>/dev/null || true
+    while IFS= read -r p; do
+      [ -n "$p" ] || continue
+      git -C "$root" reset -q -- "$p" 2>/dev/null || true
+      if git -C "$root" cat-file -e "HEAD:$p" 2>/dev/null; then
+        git -C "$root" checkout -q HEAD -- "$p" 2>/dev/null || true
+      else
+        rm -f -- "${root:?}/$p"
+      fi
+    done <<<"$own"
     echo "attention: the root's developer was moved by another operation: it stays where that one put it; only the files of this operation under $data_dir/ were undone" >&2
+    left="$(git -C "$root" status --porcelain -uall -- "$data_dir" 2>/dev/null | cut -c4-)"
+    [ -z "$left" ] || {
+      echo "attention: these files under $data_dir/ were not written by this operation and stay as they are (something else wrote them):" >&2
+      printf '%s\n' "$left" | sed 's/^/  /' >&2
+    }
     rc=1
   fi
   find "$root/$data_dir" -depth -type d -empty 2>/dev/null | while IFS= read -r d; do
@@ -933,7 +973,7 @@ refuse_lines() {
 # only that operation: rolled back (rollback_transition: only what it wrote) and refused. origin/developer moved
 # during the push: rolled back, developer fast-forwarded to it, and everything made again, once.
 transition_commit() {
-  local title="$1" body="$2" checks="$3" operation="$4" msg problems base made attempt tmp folders
+  local title="$1" body="$2" checks="$3" operation="$4" msg problems base made attempt tmp folders paths
   for attempt in 1 2; do
     fetch_root || die 1 "could not fetch origin at the root: nothing was committed or pushed"
     base="$(git -C "$root" rev-parse -q --verify refs/remotes/origin/developer || true)"
@@ -955,28 +995,31 @@ transition_commit() {
     fi
     folders="$(data_folders)"
     TRANSITION_SHAPE=()
+    TRANSITION_ITEMS=()
     TRANSITION_NONE=0
     TRANSITION_TITLE="$title"
     TRANSITION_BODY="$body"
     if ! "$operation"; then
-      rollback_transition "$base" "$folders" all || true
+      paths="$(transition_paths "$base" || true)"
+      rollback_transition "$base" "$folders" all "" "$paths" || true
       die 1 "$title was refused by the index script (above): rolled back; nothing was committed or pushed"
     fi
     [ "$TRANSITION_NONE" -eq 0 ] || return 0
+    paths="$(transition_paths "$base" || true)"
     msg="$TRANSITION_TITLE"
     [ -z "$TRANSITION_BODY" ] || msg+=$'\n\n'"$TRANSITION_BODY"
     [ -z "${CLAUDECODE:-}" ] || msg+=$'\n\n[#automatic-agent-commit]'
     test_hook AFTER_OPERATION
     problems="$(head_moved "$base")"
     if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" all || true
+      rollback_transition "$base" "$folders" all "" "$paths" || true
       refuse_lines "$TRANSITION_TITLE: rolled back; nothing was committed or pushed" "$problems"
       exit 1
     fi
     test_hook BEFORE_COMMIT
     if ! git -C "$root" add -A -- "$data_dir" || ! git -C "$root" commit -q -m "$msg"; then
       problems="$(head_moved "$base")"
-      rollback_transition "$base" "$folders" all || true
+      rollback_transition "$base" "$folders" all "" "$paths" || true
       if [ -n "$problems" ]; then
         refuse_lines "$TRANSITION_TITLE: the commit failed; rolled back; nothing was committed or pushed" "$problems"
         exit 1
@@ -986,13 +1029,13 @@ transition_commit() {
     made="$(git -C "$root" rev-parse HEAD)"
     if [ "$(git -C "$root" rev-list --parents -n 1 "$made")" != "$made $base" ]; then
       problems="the commit was made on $(git -C "$root" rev-parse --short "$made^" 2>/dev/null || echo 'no parent'), not on origin/developer ${base:0:12}: the root's developer moved during this operation; another operation is moving the root; run it again once it ends"
-      rollback_transition "$base" "$folders" "" "$made" || true
+      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
       refuse_lines "$TRANSITION_TITLE: its commit was undone; nothing was pushed" "$problems"
       exit 1
     fi
     problems="$(transition_problems "$base" "$made")"
     if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" "" "$made" || true
+      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
       refuse_lines "the commit is not only $TRANSITION_TITLE: rolled back, nothing was pushed" "$problems"
       [ -z "$(git -C "$root" status --porcelain)" ] ||
         echo "attention: the root holds files that were not there before (git status): something else wrote them during the commit (a git hook?); nothing deletes them" >&2
@@ -1001,17 +1044,18 @@ transition_commit() {
     test_hook BEFORE_PUSH
     problems="$(head_moved "$made")"
     if [ -n "$problems" ]; then
-      rollback_transition "$base" "$folders" "" "$made" || true
+      rollback_transition "$base" "$folders" "" "$made" "$paths" || true
       refuse_lines "$TRANSITION_TITLE: its commit was undone; nothing was pushed" "$problems"
       exit 1
     fi
+    test_hook AT_PUSH
     if with_timeout 120 git -C "$root" push -q origin "$made:refs/heads/developer"; then
       echo "pushed: developer $(git -C "$root" rev-parse --short "$made") $TRANSITION_TITLE"
       [ -z "$(head_moved "$made")" ] ||
         echo "attention: the root's developer moved during the push (another operation): only $(git -C "$root" rev-parse --short "$made") was pushed; developer stays where that one put it" >&2
       return 0
     fi
-    rollback_transition "$base" "$folders" "" "$made" ||
+    rollback_transition "$base" "$folders" "" "$made" "$paths" ||
       die 1 "the push of developer failed and the root's developer moved meanwhile: another operation is moving the root; nothing was pushed; run it again once it ends"
     fetch_root || die 1 "the push of developer failed and origin cannot be fetched: rolled back; nothing was pushed"
     [ "$(git -C "$root" rev-parse refs/remotes/origin/developer)" != "$base" ] ||
