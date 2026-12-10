@@ -2104,8 +2104,8 @@
     {
       "kind": "request",
       "name": "product-first-maintenance-rule",
-      "path": "maintainers/requests/doing/product-first-maintenance-rule.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/product-first-maintenance-rule.md",
+      "status": "dev",
       "summary": "the maintenance rule of product first and maintenance by reference, a target field in the index, and the duplicate scripts between maintenance and product decided with the owner",
       "keywords": [
         "product first",
@@ -2175,6 +2175,12 @@
           "from": "doing",
           "to": "done",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-10T03:02:56Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "rules",
@@ -2183,6 +2189,12 @@
       "ready": true,
       "type": "fix",
       "plan": "scripts-no-copy",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "f187072346dcd0ecc2eff9ece4f736e051e23d34"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
