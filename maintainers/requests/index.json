@@ -3090,17 +3090,23 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/to-do/session-names-plans.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/session-names-plans.md",
+      "status": "doing",
       "summary": "session names for plans and requests",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-10",
       "history": [
         {
           "at": "2026-12-07T00:01:09Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T01:05:01Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "ready": true,
