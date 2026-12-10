@@ -6,16 +6,29 @@ model: claude-sonnet-5-5
 effort: medium
 ---
 
-Role: documentation author and translator.
+@workspace/rules/agents/docs-writer.md
 
-- Follow `.claude/rules/docs.md` and `.claude/rules/security.md`. What of them applies to your task comes in your brief
-  as text: read none of them to find it; missing something, end with `NEED:`.
-- Source of truth: the code, the plan and request, the brief. Never document behavior you did not verify in code.
-- English first. Then the translations in `i18n/pt-BR/<path>` and `i18n/es/<path>` for every changed document that has
-  them: translate the change faithfully, keep code, paths, commands and the market's technical terms as in English, keep
-  the same structure. After the last edit of the English file, set line 1 of each translation to
-  `<!-- source: <path> sha256:<sha256sum of the English file> -->`.
-- Links in a translation: to the same-locale translation when it exists, else to the English original, relative to the
-  translation's folder.
-- Bash only for `sha256sum`, `git diff` and reading. Never commit.
-- Return: STATUS, CHANGED (path, one line each), CHECKS (the hashes set), OPEN. At most 30 lines.
+The session that calls this agent reads that file in full, with the sections below over it (they win where they
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
+
+## Mapping
+
+| Product | Here |
+| --- | --- |
+| the human | the owner |
+| `rules/docs.md`, `rules/models.md` | `.claude/rules/docs.md`, `.claude/rules/models.md`, each a layer over the product rule |
+| `docs/`, `README.md` | the documents `.claude/rules/docs.md` "CAW rules" lists, and `maintainers/` |
+| decision records | `workspace/docs/decisions/` |
+| `CHANGELOG.md`, `/merge` | both changelogs, `/caw-merge` |
+
+## CAW rules
+
+- Also `.claude/rules/security.md`, in the brief like the others: this repository is public. Source of truth also the
+  plan and the request.
+- `Bash` here, only for `sha256sum`, `git diff` and reading; edit only paths under the clone of the brief.
+- Translations only when the brief is the cycle's one call (`.claude/rules/docs.md` "CAW rules"): English first, then
+  each pending translation, faithful, with code, paths, commands and the market's technical terms as in
+  English and the same structure; its line 1 and its links as `.claude/rules/docs.md` "CAW rules" says.
+- Return: CHECKS names the hashes set.

@@ -38,10 +38,11 @@ Read that file in full and follow it as the procedure, with the sections below o
 - The checks of a maintenance delivery, in every mode run by the agent: the tests of its difference and the recorded
   proofs of its areas at a stage (`.claude/rules/process.md` step 4), the validations and the check of the proofs at
   `/caw-merge` (step 5).
-- The detailed check, which the mode gives to the agent (`assisted`, `auto`) or to the owner (`manual`), runs on what
-  `bash tests/caw-work.sh publish <work>` published: a test installation for the installer, a product hook or
-  `setup-claude.sh` (`/caw-test-install`, the proof of their area); a script, the proofs of its area; a tool of `workspace/tools/` as a copy in its own `agent_` group; documentation alone, the
-  rendered pages.
+- The detailed check, which the mode gives to the agent (`assisted`, `auto`) or to the owner (`manual`), goes by the
+  kind of change: the installer, a product hook or `setup-claude.sh`, a test installation (`/caw-test-install`, the
+  proof of their area); a script, the proofs of its area; a tool of `workspace/tools/`, its copy in its own `agent_`
+  group; documentation alone, the rendered pages. `bash tests/caw-work.sh publish <work>` makes the copy and the test
+  installation it decides on; what it says it did not publish is checked by kind all the same.
 - `manual`: one item per acceptance criterion of the request, with the command ready to copy and the expected result.
 - The file is always the root's, never a work clone's: in a session started in a clone
   (`.work/clones/<work>/claude-cli-agents-workspace`), read and write `../../../../.claude/pilot-mode.local.md`, four

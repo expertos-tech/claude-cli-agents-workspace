@@ -63,8 +63,11 @@ Commands:
         doing/; --branch names the branch in its body). Then: open <type>/<slug> --request <name>.
   open <type>/<slug> [--request <name>] [--resume]
         <type>: feat fix docs refactor test chore perf build ci style, or fix-qa and fix-main (a fix of qa or main,
-        /caw-bugfix); <slug>: kebab-case. Refuses a permanent branch (developer, qa, main, as the name or the slug),
-        a way-down branch (fix-qa-<sha>/, fix-main-<sha>/: only down makes one) and the name of a tag, here or on the
+        /caw-bugfix); <slug>: kebab-case. The product's flow is asked first, always (python3 -I
+        workspace/scripts/git-flow.py check-create --by open, as aiwp-cmds.sh open does), and its reason is shown:
+        it refuses a permanent branch (developer, qa, main, as the name or the slug), a way-down branch (fix-qa-<sha>/,
+        fix-main-<sha>/: only down makes one) and a name of no type of the flow; then the type must be one of the
+        list above (the maintenance's filter on top of the flow's). Refused too: the name of a tag, here or on the
         remote. Clones this repository (git clone --local, its hooks folder set there) into
         .work/clones/<today>-<slug>/claude-cli-agents-workspace, points its origin at this repository's origin, fetches
         its branches and tags, creates the branch from the commit the flow gives its type (git-flow.py start: the tip of
@@ -104,7 +107,8 @@ Commands:
           -O for grep, no --output anywhere). fetch names a remote of the clone (git remote), never a path or URL;
           config only reads (--get, --get-all, --list, -l). Never git push: the hooks push, and push below;
         - a script file of the clone: bash <file> [args], sh <file> [args], python3 <file> [args], with no option
-          before the file; python3 -m pytest|unittest [args];
+          before the file but, for python3, -I and -B (alone or as -IB, -BI: python3 -I -B <file> [args], as the
+          rules run Python); python3 [-I] [-B] -m pytest|unittest [args]; any other option is refused;
         - the tools shellcheck shfmt ruff markdownlint-cli2 sha256sum wc diff cat head tail ls grep find mkdir touch cp
           mv rm chmod (no sed: edit with the editor or a script file); find with no -exec, -execdir, -ok, -okdir,
           -delete or -fprint*; rm, mv and chmod -R never on the clone itself.
@@ -165,10 +169,13 @@ Commands:
           workspace/scripts/agent-copy.py, as aiwp-cmds.sh up). Its configuration is read from the
           installed workspace: AIWP_WORKSPACE (default $HOME/Development/ai-workspace), its custom/env/<tool>.env and,
           through AIWP_CUSTOM_DIR, its custom/config/. A tool with no compose.yaml has nothing to publish.
-        - the installer, a hook, a script or a rule (install.sh, tests/test-install.sh, workspace/scripts/,
-          workspace/rules/, workspace/AGENTS.md, workspace/CLAUDE.md, .claude/): a test installation,
-          bash tests/test-install.sh in the clone (its output in .work/clones/<work>/agent-test-install.log).
-        - anything else alone (documentation, translations, maintainers/, tests/check.sh): "nothing to publish".
+        - a path of the area installer of the clone's tests/proofs.json (python3 -I -B tests/proofs.py areas
+          <path>: install.sh, tests/test-install.sh, setup-claude.sh, aiwp.sh, the scripts the product's hooks
+          call, its settings and manifest, workspace/.gitignore): a test installation, bash tests/test-install.sh in
+          the clone (its output in .work/clones/<work>/agent-test-install.log). A map that cannot be read: exit 1,
+          nothing published.
+        - anything else alone (documentation, translations, maintainers/, .claude/, which never reaches an
+          installation, a product rule, a script no hook calls, tests/check.sh): "nothing to publish".
         Prints each copy's ports and addresses and where the test installation is. Exit 1 when one failed.
   close <work> [--discard [--start-over]]
         Fetches origin and refuses, listing what would be lost, when the work folder holds something that is not a clone
@@ -223,7 +230,9 @@ and object, the atomic push, the merge lock, the closing check). Each publicatio
 this session when it runs in a Claude Code session (the UserPromptSubmit hook tests/caw-order.py records each
 /caw-promote and /caw-bugfix the owner types in .history/merge-orders/; an order for qa is none for main, and one that
 ended in a publication is spent), takes the lock of this repository (.work/merges/), scans what leaves for company
-terms (a term stops it), and pushes from the root, never forced: the branches and the annotated tag in one atomic
+terms (a term the owner has not kept is a WARNING, never the term printed, and the command stops, nothing moved, until
+the owner rewords it or keeps it: the same command again with --accept-terms, recorded in the accepted list of push
+--accept-terms), and pushes from the root, never forced: the branches and the annotated tag in one atomic
 push, the tag checked first (never moved or reused). Then the root's local branches and tag follow, and the closing
 check runs. Outside a session nothing asks for an order.
 Two tag series (git-flow part 2, BR-10, BR-11), each with its own rc counter (flow-version.py --prefix): the product's
@@ -262,7 +271,7 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         request:<name> stays in dev: <why>" for the others. The session completes the version commit there, one
         commit "chore(release): <tags>", then runs the command of the plan through run (above), which records its
         pass.
-  promote qa|main <work> <sha>
+  promote qa|main <work> <sha> [--accept-terms]
         The publication of that clone: HEAD is "chore(release): <tags>" with nothing left uncommitted, it is <sha>,
         the commit the proof judged, and each command of the plan of its proof has a pass of <sha> recorded by run
         (a command with none is named with the run to make; anything else: refused, nothing moved). qa: developer
@@ -290,13 +299,13 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
         validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
         never a suite because it exists. The session runs it through run on the version commit.
-  bugfix <work> <tags>
+  bugfix <work> <tags> [--accept-terms]
         The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
         of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
         permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
         remote. Then "next: ... down <work>".
-  down <work>
+  down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
         upper one fast-forwards to it; any other gets a way-down clone, .work/clones/<work>-to-<lower>/ on
@@ -399,15 +408,21 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 script="$root/tests/$(basename "${BASH_SOURCE[0]}")"
 work_root="$root/.work/clones"
 clone_dir=claude-cli-agents-workspace
-work_re='^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$'
-# A work branch: an ordinary type, a fix of qa or main (open), or a step of a way down (down); open takes only the first
-# two (python3 -I workspace/scripts/git-flow.py check-create --by open), and the flow decides each one's base.
+# A work branch: an ordinary type, a fix of qa or main (open), or a step of a way down (down); the flow decides which
+# one open may create (python3 -I workspace/scripts/git-flow.py check-create --by open, always asked) and each one's
+# base; ordinary_re is only the maintenance's filter of the types on top of it (the product's commit types plus style).
 branch_re='^(feat|fix|docs|refactor|test|chore|perf|build|ci|style|fix-qa|fix-main|fix-qa-[0-9a-f]{7,40}|fix-main-[0-9a-f]{7,40})/[a-z0-9]+(-[a-z0-9]+)*$'
 ordinary_re='^(feat|fix|docs|refactor|test|chore|perf|build|ci|style|fix-qa|fix-main)/[a-z0-9]+(-[a-z0-9]+)*$'
 zero_re='^0+$'
 requests=maintainers/requests
 # The name of a request file of maintainers/requests/: one file, no folder.
 request_re='^[A-Za-z0-9][A-Za-z0-9._-]*$'
+
+# Succeeds when a name is a work name, <yyyy-mm-dd>-<kebab-slug>: the product's pattern (workspace/scripts/guard-bash.py
+# WORK_NAME), asked through tests/lib/caw_common.py work-name (flow_common, tests/lib/flow.sh), never a copy.
+is_work_name() {
+  flow_common work-name "$1"
+}
 
 # Prints an error and exits with the given code.
 die() {
@@ -482,7 +497,7 @@ clone_path() {
   work="${given%%/*}"
   name="$clone_dir"
   [ "$work" = "$given" ] || name="${given#*/}"
-  [[ "$work" =~ $work_re ]] || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $given"
+  is_work_name "$work" || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $given"
   [[ "$name" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die 2 "<clone> must be a folder name of .work/clones/<work>/: $given"
   path="$work_root/$work/$name"
   [ "$(cd "$path" 2>/dev/null && pwd -P)" = "$path" ] || die 1 "not found: .work/clones/$work/$name"
@@ -1324,13 +1339,13 @@ cmd_open() {
     shift
   done
   [ -n "$branch" ] || die 2 "$usage_line"
-  ! is_permanent "$branch" || die 2 "refused: $branch is never a work branch"
-  if [[ ! "$branch" =~ $ordinary_re ]]; then
-    why="$(flow check-create --by open "$branch" 2>&1 >/dev/null)" || die 2 "refused: ${why#refused: }"
+  # The creation lock is the product's flow, always asked, as aiwp-cmds.sh open does (git-flow.py check-create --by
+  # open: a permanent branch or slug, a way-down branch, a name of no type); its reason is shown.
+  why="$(flow check-create --by open "$branch" 2>&1 >/dev/null)" || die 2 "refused: ${why#refused: }"
+  # The maintenance's own filter on top: the product's commit types plus style (.claude/rules/git.md "Commits").
+  [[ "$branch" =~ $ordinary_re ]] ||
     die 2 "<type>/<slug> must be one of feat fix docs refactor test chore perf build ci style fix-qa fix-main, a / and a kebab-case slug: $branch"
-  fi
   slug="${branch#*/}"
-  ! is_permanent "$slug" || die 2 "refused: $branch would read as the base $slug"
   # The request by its file in doing/ (<name>.md): the record of the work and the checks below read that path.
   if [ -n "$request" ]; then
     request="$(request_name "$request")" || exit 2
@@ -1430,6 +1445,9 @@ TOOLS = {
     "shellcheck", "shfmt", "ruff", "markdownlint-cli2", "sha256sum", "wc", "diff", "cat", "head", "tail", "ls", "grep",
     "find", "mkdir", "touch", "cp", "mv", "rm", "chmod",
 }
+# The options python3 may take before its script file or -m: isolated mode and no bytecode files (.claude/rules/
+# scripts.md: Python runs with python3 -I); any other (-c, -E, -S, -X, -W, a group such as -IS) is refused.
+PYTHON_OPTIONS = {"-I", "-B", "-IB", "-BI"}
 FIND_ACTIONS = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
 # The git subcommands of run and, for each, the options it may take, matched exactly (git accepts abbreviated long
 # options and grouped short flags, so nothing is matched by prefix): long flags, long options with a value (--opt=value
@@ -1550,11 +1568,15 @@ def git_reason(args, remotes):
 
 def script_reason(clone, gitdirs, name, args):
     """Return why bash/sh/python3 is refused: it runs only a script file of the clone (python3: or -m pytest or
-    unittest), with no interpreter option before it."""
+    unittest), with no interpreter option before it but, for python3, -I and -B (-IB, -BI), as the rules run Python."""
+    before = "with only -I or -B before it" if name == "python3" else "with no option before it"
+    if name == "python3":
+        while args and args[0] in PYTHON_OPTIONS:
+            args = args[1:]
     if name == "python3" and len(args) >= 2 and args[0] == "-m":
         return "" if args[1] in ("pytest", "unittest") else "python3 -m: only pytest or unittest"
     if not args or args[0].startswith("-"):
-        return f"{name} runs a script file of the clone, with no option before it"
+        return f"{name} runs a script file of the clone, {before}"
     path = resolve(clone, args[0])
     if path_reason(clone, gitdirs, args[0]) or not os.path.isfile(path):
         return f"{args[0]} is not a script file of the clone"
@@ -1819,19 +1841,37 @@ publish_install() {
   return "$rc"
 }
 
-# publish: by what the clone changed against origin/developer, a tool copy, a test installation, or nothing.
+# Succeeds when one of the paths is of the area installer of the clone's map of proofs (tests/proofs.json, asked through
+# python3 -I -B tests/proofs.py areas: "<path>: <area>, <area>...", or no-proof, or unmapped, one line per path).
+# Exits 1 when the map cannot be read: publish then publishes nothing.
+installer_changed() {
+  local clone="$1" out rc=0 line areas count=0
+  shift
+  [ $# -gt 0 ] || return 1
+  out="$(python3 -I -B "$root/tests/proofs.py" --root "$clone" areas "$@" 2>&1)" || rc=$?
+  # Exit 1 is also a path in no area (unmapped): a line per path still came; anything else is a map not read.
+  if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ]; then count="$(printf '%s\n' "$out" | grep -c ': ' || true)"; fi
+  [ "$count" -eq $# ] || die 1 "the map of proofs (tests/proofs.json of the clone) could not be read: ${out:-exit $rc}"
+  while IFS= read -r line; do
+    areas="${line##*: }"
+    case ", $areas, " in *", installer, "*) return 0 ;; esac
+  done <<<"$out"
+  return 1
+}
+
+# publish: by what the clone changed against origin/developer, a tool copy, a test installation (a path of the area
+# installer of tests/proofs.json), or nothing.
 cmd_publish() {
   [ $# -eq 1 ] || die 2 "usage: publish <work>[/<clone>]"
-  local clone work path install=0 tools=() tool seen=" " rc=0
+  local clone work path install=0 tools=() tool seen=" " rc=0 paths=()
   case "$1" in --help | -h) usage; return 0 ;; esac
   clone="$(clone_path "$1")"
   work="$(basename "$(dirname "$clone")")"
   fetch_origin "$clone" || echo "attention: origin not fetched: compared with origin/developer as of the last fetch"
   while IFS= read -r path; do
     [ -n "$path" ] || continue
+    paths+=("$path")
     case "$path" in
-      install.sh | tests/test-install.sh | workspace/scripts/* | workspace/rules/* | workspace/AGENTS.md | workspace/CLAUDE.md | .claude/*)
-        install=1 ;;
       workspace/tools/*/*.md | workspace/tools/*/docs/*) ;;
       workspace/tools/*/*)
         tool="${path#workspace/tools/}"
@@ -1843,8 +1883,9 @@ cmd_publish() {
     git -C "$clone" diff --name-only refs/remotes/origin/developer --
     git -C "$clone" ls-files --others --exclude-standard
   )
+  if [ "${#paths[@]}" -gt 0 ] && installer_changed "$clone" "${paths[@]}"; then install=1; fi
   if [ "${#tools[@]}" -eq 0 ] && [ "$install" -eq 0 ]; then
-    echo "nothing to publish: no tool, installer, hook, script or rule changed"
+    echo "nothing to publish: no tool and no path of the area installer (tests/proofs.json) changed"
     return 0
   fi
   for tool in ${tools[@]+"${tools[@]}"}; do
@@ -1860,7 +1901,7 @@ cmd_status() {
   local work clone rel found=0 works=()
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
   if [ $# -ge 1 ]; then
-    [[ "$1" =~ $work_re ]] || die 2 "usage: status [<work>]"
+    is_work_name "$1" || die 2 "usage: status [<work>]"
     works=("$work_root/$1")
   else
     works=("$work_root"/*)
@@ -1934,7 +1975,7 @@ cmd_close() {
     esac
     shift
   done
-  [[ "$work" =~ $work_re ]] || die 2 "$usage_line"
+  is_work_name "$work" || die 2 "$usage_line"
   [ "$start_over" -eq 0 ] || [ "$discard" -eq 1 ] || die 2 "--start-over goes with --discard: close <work> --discard --start-over"
   [ -d "$work_root/$work" ] || die 1 "not found: .work/clones/$work"
   if [ "$discard" -eq 0 ]; then

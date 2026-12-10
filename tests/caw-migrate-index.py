@@ -146,7 +146,9 @@ START_SUBJECT_RE = re.compile(r'^chore\(requests\): start \S+ in (\S+)$')
 PART_RE = re.compile(r'^(.+)-part-([0-9]+)$')
 DATE_RE = re.compile(r'[0-9]{4}-[0-9]{2}-[0-9]{2}')
 ORDERS = ('required', 'suggested')
-DELIVERED = ('dev', 'qa', 'main')
+# The statuses of a delivered request: those of the product's index that satisfy a required after (ix.SATISFIED), but
+# archived, which is no folder of a request.
+DELIVERED = tuple(status for status in ix.SATISFIED if status in ix.STATUSES['request'])
 
 
 class Refused(Exception):
@@ -369,7 +371,7 @@ def migrate_entry(ctx, kind, name, status, created_at, moved_at, fields):
 def order_suggestion(dependent_status, target_status, required_hint):
     """The order suggested for a dependency: suggested when it is already broken (the dependent started or was
     delivered while the other is not delivered), else required when its text says so, else suggested."""
-    if dependent_status != 'to-do' and target_status not in (*DELIVERED, 'archived'):
+    if dependent_status != 'to-do' and target_status not in ix.SATISFIED:
         return 'suggested'
     return 'required' if required_hint else 'suggested'
 

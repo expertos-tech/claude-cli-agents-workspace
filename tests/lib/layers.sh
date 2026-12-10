@@ -98,15 +98,16 @@ check_rule_layers() {
   return "$bad"
 }
 
-# The agents of the profiles (workspace/rules/models.md "Profiles"): each one of .claude/agents/ must be a layer over
-# its product agent.
+# The agents of the profiles (workspace/rules/models.md "Profiles"): the maintenance must have each one, as a layer
+# over its product agent, whenever the product has it. The product's other agents may have no maintenance file.
 CAW_PROFILE_AGENTS="developer architect qa reviewer"
 
-# Checks the maintenance agents of <repo> that are layers over a product agent. An agent .claude/agents/<name>.md whose
-# body starts with "@<path>" is a layer: the path must be exactly workspace/rules/agents/<name>.md (no ".."), that
-# file must exist, and the body must hold the sections "Mapping" and "CAW rules". A profile agent
-# ($CAW_PROFILE_AGENTS) with a product counterpart and no "@" line fails: it must be a layer; one whose product
-# counterpart exists and whose layer is missing fails too. Another agent with no "@" line passes untouched.
+# Checks the maintenance agents of <repo> that are layers over a product agent (CLAUDE.md "Layout"). An agent
+# .claude/agents/<name>.md whose body starts with "@<path>" is a layer: the path must be exactly
+# workspace/rules/agents/<name>.md (no ".."), that file must exist, and the body must hold the sections "Mapping" and
+# "CAW rules". Any agent with a product counterpart workspace/rules/agents/<name>.md and no "@" line fails: it must be
+# a layer. A profile agent ($CAW_PROFILE_AGENTS) whose product counterpart exists and whose layer is missing fails
+# too. An agent with neither a pointer nor a counterpart passes untouched.
 check_agent_layers() {
   local repo="$1" file name label product body first target bad=0
   for file in "$repo"/.claude/agents/*.md; do
@@ -117,7 +118,7 @@ check_agent_layers() {
     body="$(layer_body "$file")"
     first="$(layer_first_line <<<"$body")"
     if [ "${first:0:1}" != "@" ]; then
-      if [[ " $CAW_PROFILE_AGENTS " == *" $name "* ]] && [ -f "$repo/$product" ]; then
+      if [ -f "$repo/$product" ]; then
         echo "  $label: must be a layer: the first line of its body must be @$product"
         bad=1
       fi

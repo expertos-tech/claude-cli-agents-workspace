@@ -13,6 +13,10 @@
 # (dev -> qa, qa -> main) in its version commit, never in a commit of their own (index-json part 4, BR-5).
 
 FLOW_LIBS_LOADED=0
+# The owner keeps the company terms of what a publication sends (--accept-terms of promote, bugfix and down; flow_scan)
+# and the command to run again after a warning, set by each command.
+FLOW_ACCEPT_TERMS=0
+FLOW_COMMAND=""
 
 # Loads the product's libraries of the flow, once.
 flow_libs() {
@@ -32,29 +36,27 @@ flow_version() {
   python3 -I "$root/workspace/scripts/flow-version.py" "$@"
 }
 
+# The shared helpers of the maintenance (tests/lib/caw_common.py --help): <command> [<args>...].
+flow_common() {
+  python3 -I -B "$root/tests/lib/caw_common.py" "$@"
+}
+
 # Prints the root that keeps the owner's orders: the main root when this repository is a work clone of it (a session
-# started in a clone), else this root (tests/caw-order.py writes there).
+# started in a clone), else this root (tests/caw-order.py writes there); the one rule of tests/lib/caw_common.py.
 order_root() {
-  local work dot_work main
-  work="$(dirname "$root")"
-  dot_work="$(dirname "$(dirname "$work")")"
-  main="$(dirname "$dot_work")"
-  if [ "$(basename "$root")" = "$clone_dir" ] && [ "$(basename "$(dirname "$work")")" = clones ] &&
-    [ "$(basename "$dot_work")" = .work ] && [ -f "$main/tests/caw-work.sh" ]; then
-    echo "$main"
-  else
-    echo "$root"
-  fi
+  flow_common main-root "$root"
 }
 
 # The owner's order, in a session only (outside it, nothing to check: BR-6): the product's flow_order_require on the
-# orders of order_root, its words those of the maintenance (/caw-promote, /caw-bugfix). Sets FLOW_ORDER_FILE.
+# orders of order_root, its words those of the maintenance (/caw-promote, /caw-bugfix; tests/lib/caw_common.py
+# product-commands, the rule of the root guard's reasons too). Sets FLOW_ORDER_FILE.
 flow_require_order() {
-  local kind="$1" target="$2" out
+  local kind="$1" target="$2" out orders
   FLOW_ORDER_FILE=""
   flow_locks_apply || return 0
-  out="$( (flow_order_require "$(order_root)" "$kind" "$target" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
-    printf '%s\n' "$out" | sed -E 's#(^|[^a-z/-])/(promote|bugfix|merge)#\1/caw-\2#g' >&2
+  orders="$(order_root)" || die 1 "the root of the owner's orders cannot be told (tests/lib/caw_common.py, above); nothing moved"
+  out="$( (flow_order_require "$orders" "$kind" "$target" && printf 'FILE=%s\n' "$FLOW_ORDER_FILE") 2>&1)" || {
+    printf '%s\n' "$out" | flow_common product-commands >&2
     exit 1
   }
   FLOW_ORDER_FILE="$(printf '%s\n' "$out" | sed -n 's/^FILE=//p' | tail -n 1)"
@@ -547,12 +549,20 @@ cmd_promote() {
   case "$target" in
     --help | -h) usage; return 0 ;;
     qa | main) ;;
-    *) die 2 "usage: promote qa|main --open | promote qa|main <work> <sha>" ;;
+    *) die 2 "usage: promote qa|main --open | promote qa|main <work> <sha> [--accept-terms]" ;;
   esac
-  { [ $# -eq 2 ] && [ "$2" = --open ]; } || { [ $# -eq 3 ] && [ "$2" != --open ] && [ -n "$3" ]; } ||
-    die 2 "usage: promote $target --open | promote $target <work> <sha> (<sha>: the commit the proof judged)"
+  if [ $# -eq 4 ] && [ "$4" = --accept-terms ]; then
+    FLOW_ACCEPT_TERMS=1
+    set -- "$1" "$2" "$3"
+  fi
+  { [ $# -eq 2 ] && [ "$2" = --open ] && [ "$FLOW_ACCEPT_TERMS" = 0 ]; } ||
+    { [ $# -eq 3 ] && [ "$2" != --open ] && [ "$2" != --accept-terms ] && [ -n "$3" ] && [ "$3" != --accept-terms ]; } ||
+    die 2 "usage: promote $target --open | promote $target <work> <sha> [--accept-terms] (<sha>: the commit the proof judged)"
   flow_libs
-  if [ "$2" = --open ]; then promote_open "$target"; else promote_publish "$target" "$2" "$3"; fi
+  if [ "$2" = --open ]; then promote_open "$target"; else
+    FLOW_COMMAND="promote $target $2 $3"
+    promote_publish "$target" "$2" "$3"
+  fi
 }
 
 # Opens the promotion clone (see usage). qa: a product tag only when workspace/ or install.sh changed since qa, the
@@ -696,13 +706,51 @@ flow_take_to_root() {
   git -C "$root" cat-file -e "$sha^{commit}" 2>/dev/null || die 1 "the root does not hold ${sha:0:12}; nothing moved"
 }
 
-# The company-terms scan of what a push of <sha> sends (this repository is public): a term stops it, for the owner.
+# Reads the output of scan_leaving on stdin and prints it with each matching line (<label>:<line>:<text>,
+# tests/lib/terms.sh terms_scan) as one WARNING line that names the place and never the term (.claude/rules/security.md
+# "What never goes in"); <kept> 1: the owner kept them (--accept-terms), so each is said as kept. The push's own
+# warning (push --accept-terms) is left out: this command's route replaces it.
+flow_scan_say() {
+  local kept="$1" line where
+  local what="this repository is public: once published, anyone can read it"
+  local route="keep it: bash tests/caw-work.sh $FLOW_COMMAND --accept-terms (the owner confirms; that term is not asked again), or rewrite the commit in the clone without it, then run bash tests/caw-work.sh $FLOW_COMMAND again"
+  while IFS= read -r line; do
+    case "$line" in
+      "WARNING: a company term in what this push would send"*) continue ;;
+      "caw-work: "* | "SKIP "* | "") printf '%s\n' "$line"; continue ;;
+    esac
+    if [[ "$line" =~ ^([0-9a-f]{12}):message:([0-9]+): ]]; then
+      where="${BASH_REMATCH[1]}:message:${BASH_REMATCH[2]} (the commit message)"
+    elif [[ "$line" =~ ^([0-9a-f]{12}):([^:]+):([0-9]+): ]]; then
+      where="${BASH_REMATCH[1]}:${BASH_REMATCH[2]}:${BASH_REMATCH[3]}"
+    elif [[ "$line" =~ ^path:[0-9]+:([0-9a-f]{12})\  ]]; then
+      where="${BASH_REMATCH[1]} (the path of a file it adds or changes)"
+    elif [[ "$line" =~ ^identity:[0-9]+:([0-9a-f]+)\  ]]; then
+      where="${BASH_REMATCH[1]} (its author or committer)"
+    else
+      where="what leaves (a line of the scan)"
+    fi
+    if [ "$kept" = 1 ]; then
+      printf 'company term at %s: kept by the owner (--accept-terms)\n' "$where"
+    else
+      printf 'WARNING: company term at %s — %s — %s\n' "$where" "$what" "$route"
+    fi
+  done
+}
+
+# The company-terms scan of what a push of <sha> sends (this repository is public): a company term is a warning, never a
+# refusal (.claude/rules/security.md "What never goes in"). A term the owner kept (the accepted list of the terms list,
+# which push --accept-terms and this command's --accept-terms record; tests/lib/terms.sh) is not reported; one not
+# kept yet prints its WARNING line (flow_scan_say) and stops the command, nothing moved, until the owner keeps it
+# (FLOW_COMMAND again with --accept-terms) or rewrites it. With FLOW_ACCEPT_TERMS 1 the terms that match are recorded
+# as kept and the command goes on.
 flow_scan() {
-  local clone="$1" sha="$2" rc=0
-  scan_leaving "$clone" origin "$sha" || rc=$?
+  local clone="$1" sha="$2" rc=0 out
+  out="$(scan_leaving "$clone" origin "$sha" "$FLOW_ACCEPT_TERMS" 2>&1)" || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out" | flow_scan_say "$([ "$rc" = 0 ] && echo "$FLOW_ACCEPT_TERMS" || echo 0)" >&2
   case "$rc" in
     0) return 0 ;;
-    3) die 1 "NOT moved: a company term in what leaves (above); the owner decides (rewrite the commit in the clone, then run this again)" ;;
+    3) die 1 "NOT moved, waiting for the owner (a warning, not an error): keep the term with bash tests/caw-work.sh $FLOW_COMMAND --accept-terms, or rewrite the commit in the clone and run this again" ;;
     *) die 1 "NOT moved: the terms scan refused (above)" ;;
   esac
 }
@@ -973,8 +1021,13 @@ promote_publish() {
 # bugfix <work> --version: the version files of the fix prepared in its clone; bugfix <work> <tag>...: its publication.
 cmd_bugfix() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
-  [ $# -ge 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>..."
-  [ "$2" != --version ] || [ $# -eq 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>..."
+  if [ $# -ge 3 ] && [ "${!#}" = --accept-terms ]; then
+    FLOW_ACCEPT_TERMS=1
+    set -- "${@:1:$#-1}"
+  fi
+  [ $# -ge 2 ] || die 2 "usage: bugfix <work> --version | bugfix <work> <tag>... [--accept-terms]"
+  { [ "$2" != --version ] || { [ $# -eq 2 ] && [ "$FLOW_ACCEPT_TERMS" = 0 ]; }; } ||
+    die 2 "usage: bugfix <work> --version | bugfix <work> <tag>... [--accept-terms]"
   flow_libs
   local clone branch kind dest work="$1"
   clone="$(clone_path "$1")"
@@ -985,7 +1038,10 @@ cmd_bugfix() {
     *) die 1 "$branch is no fix of qa or main (fix-qa/<slug>, fix-main/<slug>): /caw-merge takes it" ;;
   esac
   shift
-  if [ "$1" = --version ]; then bugfix_version "$clone" "$dest"; else bugfix_publish "$work" "$clone" "$branch" "$dest" "$*"; fi
+  if [ "$1" = --version ]; then bugfix_version "$clone" "$dest"; else
+    FLOW_COMMAND="bugfix $work $*"
+    bugfix_publish "$work" "$clone" "$branch" "$dest" "$*"
+  fi
 }
 
 # The patch tag of the newest final version of a series main holds: patch_tag <clone> <v|vm>; for a series with no
@@ -1124,8 +1180,13 @@ bugfix_publish() {
 # publishes: a clean merge with no proof, an adapted one once the proof of what the adaptation touches is recorded.
 cmd_down() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
-  [ $# -eq 1 ] || die 2 "usage: down <work>"
-  [[ "$1" =~ $work_re ]] || die 2 "usage: down <work>"
+  if [ $# -eq 2 ] && [ "$2" = --accept-terms ]; then
+    FLOW_ACCEPT_TERMS=1
+    set -- "$1"
+  fi
+  [ $# -eq 1 ] || die 2 "usage: down <work> [--accept-terms]"
+  flow_common work-name "$1" || die 2 "usage: down <work> [--accept-terms]"
+  FLOW_COMMAND="down $1"
   flow_libs
   local work="$1" origin kind="" pairs upper lower up low rc
   origin="$work_root/$work/$clone_dir"

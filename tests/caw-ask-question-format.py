@@ -2,12 +2,14 @@
 
 The hook is the product's, workspace/scripts/ask-question-format.py of the tree holding this script. The maintainer
 chooses once where it runs, and the choice lives in .claude/ask-question-format.local of the repository root (git
-ignores it; a session started in a work clone, <root>/.work/clones/<work>/claude-cli-agents-workspace, reads and writes
-the main root's):
+ignores it; a session started in a work clone, <root>/.work/clones/<work>/claude-cli-agents-workspace as
+tests/lib/caw_common.py tells it, reads and writes the main root's):
   root     sessions started in this repository and its work clones: this script runs the product hook;
   global   the user settings of the machine ($CLAUDE_CONFIG_DIR, else ~/.claude): a copy of the hook in hooks/ (a
-           different file already there is kept once as hooks/ask-question-format.py.bak) and its three
-           registrations in settings.json, every other key kept (a backup settings.json.bak.ask-question-format is
+           different file already there is kept once as hooks/ask-question-format.py.bak) and its
+           registrations in settings.json, read from the product's workspace/rules/agents/settings.json (each event,
+           matcher, mode and timeout as the product registers it, only the command's path the copy's), every other
+           key kept (a backup settings.json.bak.ask-question-format is
            written once, and only when a registration is added); this script then stays quiet at the root, so each
            moment acts once.
 
@@ -33,7 +35,7 @@ Examples:
 import importlib.util
 import json
 import os
-import re
+import shlex
 import sys
 import tempfile
 
@@ -42,15 +44,11 @@ CHOICES = ('root', 'global')
 PRODUCT_HOOK = os.path.join('workspace', 'scripts', 'ask-question-format.py')
 HOOK_NAME = 'ask-question-format.py'
 BACKUP_SUFFIX = '.bak.ask-question-format'
-CLONE_NAME = 'claude-cli-agents-workspace'
-WORK_NAME = re.compile(r'^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$')
+COMMON = os.path.join('tests', 'lib', 'caw_common.py')
+# The product's registrations of the hook (an installed workspace's settings), read for the user settings.
+PRODUCT_SETTINGS = os.path.join('workspace', 'rules', 'agents', 'settings.json')
 GLOBAL_COMMAND = 'python3 -I -B "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/ask-question-format.py" '
-# Event, matcher (None: no matcher) and the hook mode of each registration in the user settings.
-REGISTRATIONS = [
-    ('SessionStart', 'startup|resume|clear|compact|fork', 'context'),
-    ('UserPromptSubmit', None, 'remind'),
-    ('PreToolUse', 'AskUserQuestion', 'check'),
-]
+MODES = ('context', 'remind', 'check')
 MAX_READ = 1_000_000
 
 ASK = """Question format of AskUserQuestion (tests/caw-ask-question-format.py): this clone has not chosen where the \
@@ -88,19 +86,12 @@ def script_root():
 
 
 def main_root(root):
-    """The main root of a work clone <main>/.work/clones/<work>/claude-cli-agents-workspace, else <root> itself."""
-    work = os.path.dirname(root)
-    work_dir = os.path.dirname(work)
-    dot_work = os.path.dirname(work_dir)
-    main = os.path.dirname(dot_work)
-    shaped = (
-        os.path.basename(root) == CLONE_NAME
-        and WORK_NAME.match(os.path.basename(work))
-        and os.path.basename(work_dir) == 'clones'
-        and os.path.basename(dot_work) == '.work'
-        and os.path.isfile(os.path.join(main, 'CLAUDE.md'))
-    )
-    return main if shaped else root
+    """The main root of a work clone, else <root> itself: the one rule of tests/lib/caw_common.py of the tree
+    <root>."""
+    spec = importlib.util.spec_from_file_location('caw_common', os.path.join(root, COMMON))
+    common = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(common)
+    return common.main_root(root)
 
 
 def choice_path(root):
@@ -215,8 +206,33 @@ def registered(entries, name):
     return False
 
 
-def register(settings_path):
-    """Adds the three registrations to the user settings, keeping every other key; returns the events added."""
+def registrations(root):
+    """The product's registrations of the hook, from workspace/rules/agents/settings.json of the tree <root>: one
+    (event, matcher or None, the entry's hook with its command for the user settings' copy) per command that runs
+    ask-question-format.py, its mode the command's last word; only the command's path changes. ValueError when the
+    settings hold none, or a mode off context, remind, check."""
+    path = os.path.join(root, PRODUCT_SETTINGS)
+    with open(path, encoding='utf-8') as handle:
+        data = json.loads(handle.read(MAX_READ))
+    found = []
+    for event, entries in ((data.get('hooks') or {}) if isinstance(data, dict) else {}).items():
+        for entry in entries if isinstance(entries, list) else []:
+            for hook in (entry.get('hooks') or []) if isinstance(entry, dict) else []:
+                command = hook.get('command') if isinstance(hook, dict) else None
+                if not isinstance(command, str) or f'/{HOOK_NAME}' not in command:
+                    continue
+                words = shlex.split(command)
+                if not words or words[-1] not in MODES:
+                    raise ValueError(f'{PRODUCT_SETTINGS}: a registration of {HOOK_NAME} with no mode: {command}')
+                found.append((event, entry.get('matcher'), {**hook, 'command': GLOBAL_COMMAND + words[-1]}))
+    if not found:
+        raise ValueError(f'{PRODUCT_SETTINGS} registers no {HOOK_NAME}')
+    return found
+
+
+def register(settings_path, found):
+    """Adds the registrations <found> (registrations) to the user settings, keeping every other key; returns the
+    events added."""
     path = os.path.realpath(settings_path)
     data = {}
     mode = 0o600
@@ -230,13 +246,13 @@ def register(settings_path):
     if not isinstance(hooks, dict):
         raise ValueError(f'"hooks" of {settings_path} is not a JSON object')
     added = []
-    for event, matcher, hook_mode in REGISTRATIONS:
+    for event, matcher, hook in found:
         entries = hooks.setdefault(event, [])
         if not isinstance(entries, list):
             raise ValueError(f'"hooks.{event}" of {settings_path} is not a list')
         if registered(entries, HOOK_NAME):
             continue
-        entry = {'hooks': [{'type': 'command', 'command': GLOBAL_COMMAND + hook_mode, 'timeout': 10}]}
+        entry = {'hooks': [hook]}
         if matcher:
             entry = {'matcher': matcher, **entry}
         entries.append(entry)
@@ -257,6 +273,7 @@ def install_global(root, environ, out):
     config = config_dir(environ)
     if not config:
         raise OSError('neither CLAUDE_CONFIG_DIR nor HOME is set')
+    found = registrations(root)
     with open(os.path.join(root, PRODUCT_HOOK), 'rb') as src:
         code = src.read()
     hooks_dir = os.path.join(config, 'hooks')
@@ -276,7 +293,7 @@ def install_global(root, environ, out):
     else:
         out.write(f'up to date: {target}\n')
     settings = os.path.join(config, 'settings.json')
-    added = register(settings)
+    added = register(settings, found)
     out.write(f'registered in {settings}: {", ".join(added)}\n' if added else f'already registered: {settings}\n')
 
 
@@ -314,12 +331,16 @@ def main(argv, environ=None, root=None, out=None):
             return 0
         return 0
     if command == 'show' and len(argv) == 1:
-        out.write(f'choice: {read_choice(root) or "none"} ({choice_path(root)})\n')
+        try:
+            out.write(f'choice: {read_choice(root) or "none"} ({choice_path(root)})\n')
+        except Exception as error:  # noqa: BLE001 - the helper or the product cannot be loaded: say so
+            print(f'error: the main root cannot be told ({type(error).__name__})', file=sys.stderr)
+            return 1
         return 0
     if command == 'set' and len(argv) == 2 and argv[1] in CHOICES:
         try:
             set_choice(argv[1], root, environ, out)
-        except (OSError, ValueError, UnicodeDecodeError) as error:
+        except (OSError, ValueError, UnicodeDecodeError, ImportError, AttributeError) as error:
             print(f'error: {error}; nothing recorded', file=sys.stderr)
             return 1
         return 0

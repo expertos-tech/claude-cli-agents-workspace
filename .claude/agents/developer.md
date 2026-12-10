@@ -9,9 +9,9 @@ effort: high
 @workspace/rules/agents/developer.md
 
 The session that calls this agent reads that file in full, with the sections below over it (they win where they
-differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code of
-this repository; this agent file of the product is the one product file the brief carries as instructions (`CLAUDE.md`
-"Layout").
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
 
 ## Mapping
 
@@ -26,11 +26,7 @@ this repository; this agent file of the product is the one product file the brie
 
 ## CAW rules
 
-- Scripts and hooks follow `.claude/rules/scripts.md`; a hook, the installer or `setup-claude.sh`: `/caw-test-install` is
-  named in `OPEN` for the orchestrator. Never run the product's hooks or `setup-claude.sh` inside `workspace/`.
-- The proof of a stage is the tests of what changed and the proofs of the areas it changed (`.claude/rules/process.md`
-  step 4; `bash tests/check.sh --list`), plus markdownlint on the changed Markdown; run what the brief names, each from
-  the root as `bash tests/caw-work.sh run <work> -- <proof>` so it is recorded. No other suite: never
-  `tests/check.sh` or a suite of an area the stage did not change.
-- Public repository: no company term, personal path or secret in what you write (`.claude/rules/security.md`).
-- Never commit, merge or push: the session does, in the clone.
+- Scripts and hooks follow `.claude/rules/scripts.md`; a hook, the installer or `setup-claude.sh`:
+  `/caw-test-install` is named in `OPEN` for the orchestrator.
+- Before returning: the proofs of a stage as `.claude/rules/process.md` step 4 says, those the brief names, plus
+  markdownlint on the changed Markdown.

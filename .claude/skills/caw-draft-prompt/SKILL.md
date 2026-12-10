@@ -31,7 +31,8 @@ Read that file in full and follow it as the procedure, with the sections below o
 | `bash scripts/aiwp-cmds.sh drop plan:<name> [--reason "<reason>"] [--by <substitute>]` | `bash tests/caw-work.sh drop plan:<name>` at the root, then the reason and the substitute in a work clone (CAW rules) |
 | `rules/request-writing.md` | `workspace/rules/request-writing.md` |
 | `/new-request <file>`, `/archive` | `/caw-new-request <file>`, `/caw-archive` |
-| a work clone of `custom/` on a work branch, its commit and push | a clone of `bash tests/caw-work.sh open docs/<slug>`, committed by path, pushed by its hooks (CAW rules) |
+| a work clone of `custom/` on a work branch (`bash scripts/aiwp-cmds.sh open <work> custom --branch docs/<kebab-slug>`) | a clone of `bash tests/caw-work.sh open docs/<slug>`, from the root, the slug in kebab-case from the subject; written by the clone's absolute path, never at the root (`.claude/rules/git.md` "Remote") |
+| `git -C <clone> add -- <paths>`, then `git -C <clone> commit -F <message file> -- <paths>`, pushed by the clone's hooks | the message in the clone's `tmp/caw-commit-msg.txt`, then `bash tests/caw-work.sh run <work> -- git add -- <paths>` and `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths (the plan, `maintainers/plans/index.json`) written out; the hooks push after the company-terms scan |
 | `/merge` | `/caw-merge` |
 | `python3 -I -B scripts/session-rename.py text --kind plan <kebab-slug>` of "The session name" | `python3 -I -B tests/caw-session-name.py text --kind plan <kebab-name>`, from the root: the plan's name, in the one store of the main root |
 | the person | the owner |
@@ -43,31 +44,14 @@ The flow probe, temporary, for every operation of its table this skill performs 
 @.claude/flow-probe.md
 
 - Ask the index for the pending plans and requests of the subject (`bash tests/caw-work.sh index find <words>`, then
-  `index show <name>` and only the file it gives), never listing a folder of `maintainers/`: one this plan depends on,
-  or one of the same subject, is named among the gaps.
-- The plan is saved in the owner's language (`CLAUDE.md` "Language"), its `summary` and `keywords` too; no status
-  line: its status, criticality and priority live only in the index.
-- Public text: no company names, no customer or project names, no personal paths, no internal URLs
-  (`.claude/rules/security.md`).
-- Never written at the root (`.claude/rules/git.md` "Remote"). Before the first write, `screen` aside, open a work
-  clone: `bash tests/caw-work.sh open docs/<slug>`, the slug in kebab-case from the subject, and write only there, by
-  the clone's absolute path. A later change in the same conversation reuses that clone.
-- Commit each save, every later change too, by path in the clone: the plan and `maintainers/plans/index.json`, a
-  `docs(plans): ...` message (`.claude/rules/git.md`) in the clone's `tmp/caw-commit-msg.txt`, then
-  `bash tests/caw-work.sh run <work> -- git add -- <paths>` and
-  `bash tests/caw-work.sh run <work> -- git commit -F tmp/caw-commit-msg.txt -- <paths>`, the paths written out. The
-  clone's hooks push the branch after the company-terms scan; a refused push is reported, never worked around. No
-  suite here: it runs at `/caw-merge`.
+  `index show <name>` and only the file it gives): one this plan depends on, or one of the same subject, is named
+  among the gaps.
 - The summary's `File:` line is the plan's path in the clone, and it ends with
-  `➜ Next: /caw-new-request <the plan's path in the clone>, on the same branch; then /caw-merge from the clone`. A
-  request runs (`/caw-request`) only once `/caw-merge` took it into `developer`.
+  `➜ Next: /caw-new-request <the plan's path in the clone>, on the same branch; then /caw-merge from the clone`.
 
 ### Drop
 
-`--drop <name> [reason] [--by <name>]`: at the root, alone, `bash tests/caw-work.sh drop plan:<name>`, the transition
-commit of the move alone, pushed to `developer` within its checks (`.claude/rules/git.md` "Remote"); refused (a plan
-`promoted`, which `/caw-archive` takes; one not on `origin/developer` yet): show its reasons, never work around them.
-A reason or a substitute given: then a clone opened after the drop, `bash tests/caw-work.sh open docs/drop-<name>`,
-where `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index set plan:<name> reason=<text> by=<substitute>`
-records them, committed by path (`maintainers/archive/index.json`) in a `chore(plans): ...` commit, and
-`➜ Next: /caw-merge from the clone`. Neither given: nothing more.
+`--drop <name> [reason] [--by <name>]`: as `--drop` of `.claude/skills/caw-request/SKILL.md` "CAW rules", with
+`plan:<name>` for the name (`bash tests/caw-work.sh drop plan:<name>`, then `index set plan:<name> ...`), only
+`maintainers/archive/index.json` committed, and a `chore(plans): ...` commit. It refuses also a plan `promoted`, which
+`/caw-archive` takes, and one not on `origin/developer` yet.

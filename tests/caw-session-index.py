@@ -8,10 +8,10 @@ one line the product has no counterpart for. The profile: the index workspace/AG
 product index", "Mapping", "CAW index" and "Pointers") and the layer .claude/rules/<name>.md of each product rule
 workspace/rules/<name>.md.
 
-The line of its own: in a work clone (<root>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace) the context
-ends with the pilot mode line, read from the main root's .claude/pilot-mode.local.md (missing, a link or another value:
-assisted): Claude Code skips the import of CLAUDE.md "Pilot mode" in a session started there. main_root_of_clone()
-also serves tests/caw-session-name.py.
+The line of its own: in a work clone (<root>/.work/clones/<work>/claude-cli-agents-workspace, the shape
+tests/lib/caw_common.py tells) the context ends with the pilot mode line, read from the main root's
+.claude/pilot-mode.local.md (missing, a link or another value: assisted): Claude Code skips the import of CLAUDE.md
+"Pilot mode" in a session started there. main_root_of_clone() also serves tests/caw-session-name.py.
 
 A hook must never break a session start: any failure still exits 0 with a context that says why and points at both
 files. Only a usage error of the flags exits 2.
@@ -26,10 +26,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRODUCT_HOOK = os.path.join('workspace', 'scripts', 'session-index.py')
+COMMON = os.path.join(os.path.dirname(os.path.realpath(__file__)), 'lib', 'caw_common.py')
 # The pilot mode of a session started in a work clone (CLAUDE.md "Pilot mode"): the main root's file, which
 # /caw-pilot writes, holding the line Pilot mode: `<mode>`.
-CLONE_NAME = 'claude-cli-agents-workspace'
-WORK_NAME = re.compile(r'^\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*$')
 PILOT_FILE = '.claude/pilot-mode.local.md'
 PILOT_VALUE = re.compile(r'^Pilot mode: `(auto|assisted)`\.?\s*$', re.MULTILINE)
 MAX_PILOT_READ = 4096
@@ -67,19 +66,12 @@ def profile(hook):
 
 
 def main_root_of_clone(root):
-    """Returns the repository root that holds <root> when <root> is a work clone,
-    <main>/.work/clones/<yyyy-mm-dd>-<slug>/claude-cli-agents-workspace (tests/caw-work.sh), else None."""
-    work = os.path.dirname(root)
-    work_dir = os.path.dirname(work)
-    dot_work = os.path.dirname(work_dir)
-    shaped = (
-        os.path.basename(root) == CLONE_NAME
-        and WORK_NAME.match(os.path.basename(work))
-        and os.path.basename(work_dir) == 'clones'
-        and os.path.basename(dot_work) == '.work'
-    )
-    main = os.path.dirname(dot_work)
-    return main if shaped and os.path.isfile(os.path.join(main, 'CLAUDE.md')) else None
+    """Returns the repository root that holds <root> when <root> is a work clone, else None: the one rule of
+    tests/lib/caw_common.py."""
+    spec = importlib.util.spec_from_file_location('caw_common', COMMON)
+    common = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(common)
+    return common.main_root_of_clone(root)
 
 
 def pilot_line(root):

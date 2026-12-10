@@ -38,10 +38,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 @.claude/flow-probe.md
 
-- The archive is one of the closed list of transition commits on `developer` (`.claude/rules/git.md` "Remote",
-  `.claude/rules/security.md`): `bash tests/caw-work.sh archive` makes it and pushes it, only within its checks (the
-  root on `developer`, nothing uncommitted, equal to `origin/developer` after a fetch; the commit of the move alone).
-  Refused: show every reason it prints; the owner fixes the cause and runs `/caw-archive` again. Never move a file,
-  edit an `index.json`, commit or push by hand.
+- The archive is one of the transition commits on `developer`: `bash tests/caw-work.sh archive` makes it and pushes
+  it, only within the checks of `.claude/rules/git.md` "Remote". Refused: show every reason it prints; the owner
+  fixes the cause and runs `/caw-archive` again. Never move a file, edit an `index.json`, commit or push by hand.
 - Its `pushed: developer <sha> <title>` line is shown as printed; a push refused twice rolls the commit back: say
   that nothing was archived.

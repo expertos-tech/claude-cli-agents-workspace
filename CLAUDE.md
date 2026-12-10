@@ -58,22 +58,21 @@ not the import, which Claude Code skips outside the folder the session started i
 Maintenance skills carry the prefix `caw-` (`/caw-merge`, `/caw-request`...), so they never mix with the product's
 skills in `workspace/rules/skills/` (`/merge`, `/request`...). One with a product counterpart is a layer over it: the
 first line of its body is `@workspace/rules/skills/<name>/SKILL.md`, then `---` and the sections "Ignore from the
-product skill", "Mapping" and "CAW rules", which win. The maintenance rules with a product counterpart
-(`security`, `review`, `models`, `git`, `docs`, `scripts` of `.claude/rules/`) are layers the same way: the first line
-of the body is `@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`, then
-`---` and "Ignore from the product rule", "Mapping" and "CAW rules". The agents of the four profiles (`developer`,
-`architect`, `qa`, `reviewer` of `.claude/agents/`) are layers too: the first line of the body is
-`@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read each one is the session index: the
-product's hook `workspace/scripts/session-index.py`, which `tests/caw-session-index.py` calls with this repository's
-paths at the session start and after a compaction, builds it from the product's index (`workspace/AGENTS.md`
-"Reference") with the layer `.claude/session-index.md` over it. The pointer is the product's (`workspace/AGENTS.md`
-"Pointers"), with the difference of that layer's "Pointers": here a pointer is a line in this file or in a rule,
-skill or agent of `.claude/`, its path relative to the root; in a product file this session follows through a layer, a
-pointer of the product's convention, its path relative to `workspace/`; an `@` in any other file of `workspace/` is not
-one. The layers of
-skills, of rules, of agents, of the index and of the boxes (`.claude/assisted.md`, "Pilot mode") are the only cases where this
-session follows a product file as instructions; nothing else of `workspace/` is read as instructions, and
-`tests/check.sh` checks every layer.
+product skill", "Mapping" and "CAW rules", which win. The maintenance rules with a product counterpart (`security`,
+`review`, `models`, `git`, `docs`, `scripts` of `.claude/rules/`) are layers the same way: the first line of the body is
+`@workspace/rules/<name>.md`, read in full with the layer whenever it applies, whatever its `paths:`, then `---` and
+"Ignore from the product rule", "Mapping" and "CAW rules". Every agent of `.claude/agents/` with a product counterpart
+(`workspace/rules/agents/<name>.md`; the four profiles `developer`, `architect`, `qa`, `reviewer` among them) is a layer
+too: the first line of the body is `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read
+each one is the session index: the product's hook `workspace/scripts/session-index.py`, which
+`tests/caw-session-index.py` calls with this repository's paths at the session start and after a compaction, builds it
+from the product's index (`workspace/AGENTS.md` "Reference") with the layer `.claude/session-index.md` over it. The
+pointer is the product's (`workspace/AGENTS.md` "Pointers"), with the difference of that layer's "Pointers": here a
+pointer is a line in this file or in a rule, skill or agent of `.claude/`, its path relative to the root; in a product
+file this session follows through a layer, a pointer of the product's convention, its path relative to `workspace/`;
+an `@` in any other file of `workspace/` is not one. The layers of skills, of rules, of agents, of the index and of the
+boxes (`.claude/assisted.md`, "Pilot mode") are the only cases where this session follows a product file as
+instructions; nothing else of `workspace/` is read as instructions, and `tests/check.sh` checks every layer.
 
 `.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
 the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked
@@ -88,49 +87,48 @@ project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's
 Detail in `.claude/rules/process.md`.
 
 1. **Evaluate** the product and, read-only, its real use: an installed workspace, transcripts, the prompt log,
-   measurements. Findings that name a company, customer or project stay in the git-ignored `.work/` or the owner's
-   custom layer, never in this repository.
+   measurements; what a finding may bring into this repository: `.claude/rules/security.md` "What never goes in".
 2. **Plan** in `maintainers/plans/`: options, a recommendation and numbered decisions for the owner. A plan the owner
    approves in a session is recorded at once as a request in `to-do`. What exists and what runs next: ask
    `bash tests/caw-work.sh index next` (`workspace/rules/index.md`), never a table or a folder.
-3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages with
-   effort (`/caw-new-request`). Plans and requests are written and committed in a work clone (`docs/<slug>`, opened
-   by `/caw-draft-prompt` and `/caw-new-request`) and enter `developer` by `/caw-merge`; a request runs only once
-   there.
+3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, stages
+   (their effort in the index) (`/caw-new-request`). Plans and requests are committed in a work clone like any change
+   (`.claude/rules/git.md` "Remote"); a request runs only once it is on `developer`.
 4. **Execute** in stages with subagents (`/caw-request`, which works in a clone on a work branch under `.work/clones/`,
    opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
-   clone, and `/caw-merge` refuses with no clone), always with explicit model and effort (high for hooks, the installer, security and risky actions), in parallel only on
-   disjoint paths. The agent tests the difference of its stage and runs the proofs of the areas it changed, recorded
-   (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge`
-   (`.claude/rules/review.md`), and only a hard rule (`.claude/rules/security.md`) refuses; a warning is only one of the three cases of
+   clone, but for the git-ignored `logs/` of the root, where the temporary flow probe appends its log
+   (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
+   `.claude/rules/models.md`. The agent tests the difference of its stage and runs the proofs of the areas it changed,
+   recorded (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge` (`.claude/rules/review.md`),
+   which returns only a BLOCKER of `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a
+   hard rule (`.claude/rules/security.md`); a warning is only one of the three cases of
    `workspace/rules/security.md` "Warnings".
 5. **Prove** in the request that makes the change: each stage runs the proofs of the areas it changes
-   (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof
-   of the installer, a hook and `setup-claude.sh`. Running `/caw-merge`, `/caw-promote` or `/caw-bugfix` is use, not
-   development: `/caw-merge` runs `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the
-   deterministic validations of what changed and the check of the recorded proofs, with the review; a promotion, a
-   fix and a way down run the validations, never a suite or a test installation. The full run
-   (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks for.
-6. **Close**: commits per the convention below (`/caw-commit`), only in a clone, whose work branch is pushed at each
-   commit; nothing is committed at the root but the transition commits of `bash tests/caw-work.sh` (start, put back,
-   drop, archive); `/caw-merge` takes the work into `developer` (the default branch) and writes the two changelogs:
-   the root `CHANGELOG.md` for every change, `workspace/CHANGELOG.md` for a product change (`workspace/`,
-   `install.sh`). Other pushes only when the owner asks, each request covering that push only. The product (`vX.Y.Z`) and the maintenance
-   (`vmX.Y.Z`, the root `CHANGELOG.md`) are versioned by the git flow developer -> qa -> main, on the owner's order:
+   (`tests/proofs.json`), through `bash tests/caw-work.sh run`, which records them; `/caw-test-install` is the proof of
+   the installer, a hook and `setup-claude.sh`. Running `/caw-merge`, `/caw-promote` or `/caw-bugfix` is use
+   (`workspace/rules/quality.md` "Tests"): `/caw-merge` runs
+   `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the deterministic validations of what changed
+   and the check of the recorded proofs, with the review; a promotion, a fix and a way down run the validations, never
+   a suite or a test installation. The full run (`bash tests/check.sh --all`, `/caw-check`) is a tool the owner asks
+   for.
+6. **Close**: commits per "Commits" below (`/caw-commit`), in a work clone; `/caw-merge` takes the work into
+   `developer` (the default branch) and writes the two changelogs: the root `CHANGELOG.md` for every change,
+   `workspace/CHANGELOG.md` for a product change (`workspace/`, `install.sh`). The product (`vX.Y.Z`) and the
+   maintenance (`vmX.Y.Z`) are versioned by the git flow developer -> qa -> main, on the owner's order:
    `/caw-promote qa` (the candidates `-rc.N`), `/caw-promote main` (the finals, then the cycle close), `/caw-bugfix
-   qa|main` (a fix from the last version, then its way down); the product's tag only when the product changed; under
-   that order their pushes and tags ask nothing (`docs/releases.md`).
+   qa|main` (a fix from the last version, then its way down) (`docs/releases.md`). What is committed where, the pushes
+   and the tags: `.claude/rules/git.md` "Remote".
 
 ## The trail and the prompts
 
 - In a work clone the agent asks nothing: `Edit(/.work/clones/**)` and `bash tests/caw-work.sh` are allowed, commands run
   through `bash tests/caw-work.sh run <work> -- <command>` (it refuses a path outside the clone), and the clone's hooks
-  push its branch after the company-terms scan. Leaving the trail falls back to the active permission mode.
+  push its branch (`.claude/rules/git.md` "Remote"). Leaving the trail falls back to the active permission mode.
 - A prompt shows one thing: run everything allowed first; what needs authorization runs alone, in its own call, after
-  one line saying what it asks. The one prompt of a task is the push of `developer` by `/caw-merge`.
+  one line saying what it asks. The one prompt of a task is the push of `developer` by `/caw-merge`
+  (`.claude/rules/git.md` "Remote").
 
 ## Commits
 
-Conventional Commits in English (`type(scope): subject`), one logical change per commit. When an agent commits, the
-body ends with the line `[#automatic-agent-commit]`. No `Co-Authored-By` trailer and no generated-with line in commits
-or pull requests; `.claude/settings.json` turns Claude Code's attribution off here. Detail in `.claude/rules/git.md`.
+`workspace/rules/git.md` "Commits" with the layer `.claude/rules/git.md`; `.claude/settings.json` turns Claude Code's
+attribution off here.
