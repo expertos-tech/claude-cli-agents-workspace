@@ -59,13 +59,18 @@ Commands:
         that runs it through the record, for the permission mode to judge.
   status [<work>]
         Per work that records a request: "<works>/<work>  request=<file>" ("(missing)" when gone). Per clone:
-        "<path>  branch= base= ahead= not-pushed= uncommitted= owner=". Without <work>, last: one "stale: <file>"
-        line per file of requests/doing/ no work records.
+        "<path>  branch= base= ahead= not-pushed= uncommitted= owner=", then its Docker copy groups ("  copy: <group>
+        <state> ports=<ports>", agent-copy.py list; "Docker: not reachable" once) and its playground ("  playground:
+        ...", playground.py status). Without <work>, last: the playgrounds of <playgrounds>/final/, then one "stale:
+        <file>" line per file of requests/doing/ no work records.
   push <work>/<clone>
         Pushes the branch now, never forced, with the checks of what leaves.
   close <work> [--discard [--start-over]]
         Deletes <works>/<work>/ when no clone would lose anything (files not committed, a stash, commits off the
-        remote, its branch not in <remote>/<base>) and the folder holds only clones and the work's own files.
+        remote, its branch not in <base> of the repository it was cloned from) and the folder holds only clones and
+        the work's own files. Before the folder goes, the Docker copy groups of its clones are destroyed (agent-copy.py
+        destroy: only agent_ groups, by their compose project label) and its playgrounds stopped and deleted
+        (playground.py stop --delete); one that stays is an attention line, and the folder goes anyway.
         --discard deletes anyway and puts the request back in to-do ("chore(requests): put back <name>");
         --start-over first deletes each work branch on its remote (with the lease of the sha it pushed last), keeps
         the request in doing and marks its "## Stopped" section.
@@ -113,6 +118,11 @@ SCRIPT_KEYS = ('git_flow', 'guard_bash', 'run_record', 'index', 'index_driver', 
                'compose', 'gitleaks_config')  # fmt: skip
 # The scripts of the notes open prints, each optional in a profile (absent or null: no such note).
 NOTE_KEYS = ('project_state', 'custom_repos')
+# The scripts of the Docker copies and the playgrounds of status and close, each optional in a profile (absent or
+# null: none of those lines or actions), with the profile's playgrounds folder.
+DOCKER_KEYS = ('agent_copy', 'playground')
+OVERRIDE_GROUP = re.compile(r'^name: "(agent_[0-9a-z_-]*)"$')
+DOCKER_DOWN = 3
 STATE_TIMEOUT = 20
 TAGS_TIMEOUT = 30
 ARCHIVE_README = """\
@@ -195,8 +205,12 @@ class Layout:
             self.clean = str(data_root['clean'])
             self.scripts = {key: self.path(data['scripts'][key]) for key in SCRIPT_KEYS}
             self.scripts.update(
-                {key: self.path(data['scripts'][key]) if data['scripts'].get(key) else None for key in NOTE_KEYS}
+                {
+                    key: self.path(data['scripts'][key]) if data['scripts'].get(key) else None
+                    for key in NOTE_KEYS + DOCKER_KEYS
+                }
             )
+            self.playgrounds = self.path(data['playgrounds']) if data.get('playgrounds') else None
             self.hooks_cwd = self.path(data['hooks_cwd'])
             self.work_files = [str(pattern) for pattern in data['work_files']]
             self.gate_record = str(data['gate_record'])
@@ -1001,7 +1015,7 @@ def cmd_status(layout, args):
     if len(args) > 1:
         die(2, 'usage: status [<work>]')
     folders = [os.path.join(layout.works, args[0])] if args else work_folders(layout)
-    found = False
+    found, seen = False, {}
     for folder in folders:
         if not os.path.isdir(folder):
             continue
@@ -1012,14 +1026,137 @@ def cmd_status(layout, args):
         for clone in clones_of(folder):
             found = True
             say(clone_line(layout, clone))
+            lines = copies_status(layout, clone, seen)
+            if layout.playgrounds:
+                place = os.path.join(layout.playgrounds, os.path.basename(folder), os.path.basename(clone))
+                lines += playground_status(layout, place, '  ')
+            for line in lines:
+                say(line)
     if not found:
         say(f'no clone under {layout.rel(layout.works)}/{args[0] if args else ""}')
     if args:
         return 0
+    final = os.path.join(layout.playgrounds, 'final') if layout.playgrounds else None
+    for name in sorted(os.listdir(final)) if final and os.path.isdir(final) else []:
+        if os.path.isdir(os.path.join(final, name)):
+            for line in playground_status(layout, os.path.join(final, name), ''):
+                say(line)
     for rel in link.stale(layout.works, os.path.join(layout.data_root, 'requests', 'doing'), layout.doing_prefix()):
         say(f'stale: {rel} (no open work records it: {layout.run_command} {os.path.basename(rel)} resumes it or '
             f'starts over)')  # fmt: skip
     return 0
+
+
+# The Docker copies and the playgrounds of a work: their scripts (agent-copy.py, playground.py) do the work and hold
+# the safety; here only the glue that names what to give them.
+
+
+def copy_override(clone):
+    """The override file of a clone's Docker copy: agent-<clone>.compose.yaml beside it, in its work folder."""
+    return os.path.join(os.path.dirname(clone), f'agent-{os.path.basename(clone)}.compose.yaml')
+
+
+def override_group(file):
+    """The copy group an override file records (its first line name: "agent_..."), or None."""
+    try:
+        with open(file, encoding='utf-8') as handle:
+            for line in handle:
+                found = OVERRIDE_GROUP.match(line.rstrip('\n'))
+                if found:
+                    return found.group(1)
+    except OSError:
+        return None
+    return None
+
+
+def docker_found():
+    """Whether a docker command is on PATH."""
+    return shutil.which('docker') is not None
+
+
+def script_run(layout, key, args, capture=True):
+    """Runs the profile's Python script of key (python3 -I) with args from the root; returns (exit code, stdout).
+    Not captured: its output goes to this process's stdout, its stderr with it."""
+    sys.stdout.flush()
+    command = [sys.executable, '-I', layout.scripts[key], *args]
+    if capture:
+        done = subprocess.run(command, cwd=layout.root, capture_output=True, text=True, stdin=subprocess.DEVNULL,
+                              check=False)  # fmt: skip
+        return done.returncode, done.stdout
+    done = subprocess.run(command, cwd=layout.root, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=False)
+    return done.returncode, ''
+
+
+def copies_status(layout, clone, seen):
+    """The "copy:" lines of a clone (agent-copy.py list of its groups: under it, and its override file's). Docker not
+    reachable: "Docker: not reachable", once per run (seen['down'] records it)."""
+    if not layout.scripts['agent_copy'] or seen.get('down'):
+        return []
+    args = ['list', '--under', clone]
+    group = override_group(copy_override(clone))
+    if group:
+        args += ['--group', group]
+    code, out = script_run(layout, 'agent_copy', args) if docker_found() else (DOCKER_DOWN, '')
+    if code == DOCKER_DOWN:
+        seen['down'] = True
+        return ['Docker: not reachable']
+    if code != 0:
+        return ['  copy: the groups could not be listed']
+    lines = []
+    for line in out.splitlines():
+        group, state, ports = (line.split('\t', 2) + ['', ''])[:3]
+        if group:
+            lines.append(f'  copy: {group} {state} ports={ports}')
+    return lines
+
+
+def playground_status(layout, folder, indent):
+    """The "playground:" line of a playground folder (playground.py status) after indent, when the folder has one."""
+    if not layout.scripts['playground'] or not os.path.isfile(os.path.join(folder, 'playground.json')):
+        return []
+    code, out = script_run(layout, 'playground', ['status', '--root', layout.root, '--folder', folder])
+    line = out.rstrip('\n') if code == 0 else f'playground: {layout.rel(folder)}: its state cannot be read'
+    return [f'{indent}{line}']
+
+
+def destroy_copies(layout, clones):
+    """Destroys the copy groups of the clones (each override file's group and --under the clone) through agent-copy.py
+    destroy, which touches only agent_ groups by their compose project label. Returns False when one could not be
+    destroyed or Docker is not reachable."""
+    if not layout.scripts['agent_copy']:
+        return True
+    args = []
+    for clone in clones:
+        group = override_group(copy_override(clone))
+        args += [group] if group else []
+        args += ['--under', clone]
+    if not args:
+        return True
+    if not docker_found():
+        say('Docker: not reachable: no copy destroyed')
+        return False
+    return script_run(layout, 'agent_copy', ['destroy', *args], capture=False)[0] == 0
+
+
+def destroy_playgrounds(layout, work):
+    """Stops and deletes the playgrounds of a work (<playgrounds>/<work>/<clone>/, playground.py stop --delete), then
+    its folder when empty. Returns False when one could not be stopped or deleted."""
+    if not layout.scripts['playground'] or not layout.playgrounds:
+        return True
+    base = os.path.join(layout.playgrounds, work)
+    if not os.path.isdir(base):
+        return True
+    done = True
+    for name in sorted(os.listdir(base)):
+        folder = os.path.join(base, name)
+        if os.path.isdir(folder):
+            args = ['stop', '--root', layout.root, '--folder', folder, '--delete']
+            done = script_run(layout, 'playground', args, capture=False)[0] == 0 and done
+    try:
+        os.rmdir(base)
+    except OSError:
+        pass
+    return done
 
 
 def cmd_push(layout, args):
@@ -1105,6 +1242,11 @@ def cmd_close(layout, args):
                 failed = True
         if failed:
             die(1, f'refused: a remote work branch of {shown} stays (above); the folder is kept')
+    if clones and not destroy_copies(layout, clones):
+        say(f'attention: a copy group of {shown} was not destroyed (above); the folder goes anyway')
+    if not destroy_playgrounds(layout, work):
+        say(f'attention: a playground of {layout.rel(os.path.join(layout.playgrounds, work))} was not destroyed '
+            f'(above); the folder goes anyway')  # fmt: skip
     if not life.remove_folder(folder):
         die(1, f'{shown} could not be deleted in full')
     say(f'closed: {shown}')

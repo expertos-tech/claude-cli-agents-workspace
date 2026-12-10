@@ -84,6 +84,7 @@ fixture() {
   cp "$SCRIPT_DIR/lib/index-driver.sh" "$R/scripts/lib/"
   cp "$SCRIPT_DIR/git-flow.py" "$SCRIPT_DIR/git-flow.json" "$SCRIPT_DIR/guard-bash.py" "$SCRIPT_DIR/guard_flow.py" "$R/scripts/"
   cp "$SCRIPT_DIR/index.py" "$SCRIPT_DIR/index.schema.json" "$R/scripts/"
+  cp "$SCRIPT_DIR/agent-copy.py" "$R/scripts/"
   git init -q --bare -b main "$BASE/remote.$CURRENT.git"
   git init -q -b main "$R/projects/app"
   printf '.env\n' >"$R/projects/app/.gitignore"
@@ -553,6 +554,186 @@ STUB
   has "attention: custom/pocs/demo 0.2.0, a published version with no tag; the work goes on"
   hasnt "something else"
   hasnt "is on workspace version"
+}
+
+# Fake docker on PATH: records every call in DOCKER_LOG. The state it answers from lives in $STUB: containers/<project>
+# (one line: the compose folder; the container is c-<project>, running, web 80/tcp on host port 61500), mounts/<project>
+# (the source of one bind of that container),
+# res/<kind>.<project> (the lines of docker <kind> ls for that label), config.json (docker compose config --format json).
+docker_stub() {
+  STUB="$BASE/stub.$CURRENT"
+  rm -rf "$STUB"
+  mkdir -p "$BASE/bin" "$STUB/containers" "$STUB/res" "$STUB/mounts"
+  export STUB
+  cat >"$BASE/bin/docker" <<'STUB'
+#!/usr/bin/env bash
+echo "docker $*" >>"$DOCKER_LOG"
+label="com.docker.compose.project"
+case "$*" in
+  "version "*) [ -z "${DOCKER_DOWN:-}" ] || exit 1; echo 28.0 ;;
+  "ps -aq --filter label=$label="*) p="${4##*=}"; [ ! -f "$STUB/containers/$p" ] || echo "c-$p" ;;
+  "ps -aq --filter label=$label" | "ps -aq") for f in "$STUB"/containers/*; do [ -f "$f" ] && echo "c-${f##*/}"; done ;;
+  "ps --format "*) [ -z "${BUSY:-}" ] || echo "0.0.0.0:$BUSY->80/tcp" ;;
+  "inspect -f "*) echo "app-web sha256:aaa" ;;
+  "inspect "*)
+    shift
+    sep=""
+    printf '['
+    for id in "$@"; do
+      p="${id#c-}"
+      mounts="[]"
+      [ ! -f "$STUB/mounts/$p" ] || mounts="[{\"Source\":\"$(cat "$STUB/mounts/$p")\"}]"
+      printf '%s{"Id":"%s","Name":"/%s-web-1","Config":{"Labels":{"%s":"%s","%s.working_dir":"%s","com.docker.compose.service":"web"}},"State":{"Running":true},"NetworkSettings":{"Ports":{"80/tcp":[{"HostIp":"0.0.0.0","HostPort":"61500"}]}},"Mounts":%s}' \
+        "$sep" "$id" "$p" "$label" "$p" "$label" "$(cat "$STUB/containers/$p")" "$mounts"
+      sep=","
+    done
+    printf ']\n'
+    ;;
+  "network ls --filter label=$label="* | "volume ls --filter label=$label="* | "image ls --filter label=$label="*)
+    kind="${1}"
+    p="${4#label="$label"=}"
+    [ ! -f "$STUB/res/$kind.$p" ] || cat "$STUB/res/$kind.$p"
+    ;;
+  "image ls --format "*) printf 'rollback-20260101-000001\nrollback-20260102-000001\nrollback-20260103-000001\nrollback-20260104-000001\npublished-20260105-000001-abc1234\nlatest\n' ;;
+  "image inspect app-web:rollback-latest") [ -z "${NO_ROLLBACK:-}" ]; exit ;;
+  compose*" config --format json"* | compose*" config --no-path-resolution --format json"*) cat "$STUB/config.json" ;;
+  compose*" config --images"*) echo app-web ;;
+  compose*" ps -aq"*) [ -n "${STACK_DOWN:-}" ] || echo c1 ;;
+  compose*" up -d --build"*)
+    echo "cwd $PWD" >>"$DOCKER_LOG"
+    [ -z "${UP_STATE:-}" ] || cp "$UP_STATE" "$FAKE_DOCKER_STATE"
+    for a in "$@"; do case "$a" in *.binds.compose.yaml) cp "$a" "$STUB/binds.yaml" ;; esac; done
+    [ -z "${UP_FAILS:-}" ] || exit 1
+    ;;
+esac
+exit 0
+STUB
+  chmod +x "$BASE/bin/docker"
+  export DOCKER_LOG="$BASE/docker.$CURRENT.log"
+  : >"$DOCKER_LOG"
+  unset DOCKER_DOWN BUSY STACK_DOWN NO_ROLLBACK UP_FAILS
+}
+
+dock() { # work-branch.py with the docker stub first on PATH; output in OUT
+  OUT="$(cd "$R" && PATH="$BASE/bin:$PATH" entry "$@" 2>&1)"
+  RC=$?
+}
+
+test_status_lists_the_groups_of_each_clone() {
+  fixture
+  docker_stub
+  run open "$W" app
+  clone >"$STUB/containers/agent_1116-sample-change"
+  echo /elsewhere >"$STUB/containers/agent_0101-other"
+  dock status
+  rc_is 0
+  has "copy: agent_1116-sample-change running 1/1 ports=web:80->61500"
+  hasnt "agent_0101-other"
+  printf 'name: "agent_1116-sample-change--app"\n' >"$R/.work/clones/$W/agent-app.compose.yaml"
+  dock status "$W"
+  has "copy: agent_1116-sample-change--app down ports=-"
+  DOCKER_DOWN=1 dock status
+  rc_is 0
+  has "Docker: not reachable"
+  [ "$(printf '%s\n' "$OUT" | grep -c 'Docker: not reachable')" -eq 1 ]; check "said once" $?
+}
+
+test_close_destroys_only_the_copy_groups_by_label() {
+  fixture
+  docker_stub
+  run open "$W" app
+  local g=agent_1116-sample-change
+  clone >"$STUB/containers/$g"
+  # A project that is not a copy, started by hand in the clone: never touched.
+  clone >"$STUB/containers/app"
+  echo "${g}_default" >"$STUB/res/network.$g"
+  echo "${g}_data" >"$STUB/res/volume.$g"
+  printf 'sha256:bbb %s-web:latest\nsha256:ccc other-name:latest\nsha256:ddd <none>:<none>\n' "$g" >"$STUB/res/image.$g"
+  echo "app_data" >"$STUB/res/volume.app"
+  dock close "$W" --discard
+  rc_is 0
+  has "destroyed: $g (1 containers, 1 networks, 1 volumes, 2 images)"
+  has "kept: app (not a copy group)"
+  has "kept: other-name:latest"
+  grep -qx "docker rm -f c-$g" "$DOCKER_LOG"; check "containers by label" $?
+  grep -qx "docker network rm ${g}_default" "$DOCKER_LOG"; check "networks" $?
+  grep -qx "docker volume rm -f ${g}_data" "$DOCKER_LOG"; check "volumes" $?
+  grep -qx "docker image rm $g-web:latest" "$DOCKER_LOG"; check "built image" $?
+  grep -qx "docker image rm sha256:ddd" "$DOCKER_LOG"; check "untagged image of the group" $?
+  grep -q 'other-name\|c-app\|app_data\|label=com.docker.compose.project=app ' "$DOCKER_LOG" &&
+    ! grep -q 'rm .*\(other-name\|c-app\|app_data\)' "$DOCKER_LOG"; check "another project removed" $?
+  [ ! -e "$R/.work/clones/$W" ]; check "folder closed" $?
+}
+
+test_a_name_that_is_not_a_copy_group_is_never_destroyed() {
+  fixture
+  docker_stub
+  echo /x >"$STUB/containers/app"
+  echo "app_data" >"$STUB/res/volume.app"
+  local name
+  for name in app agent_1116 agent_11-x AGENT_1116-x agent_1116-X agent_1116--x/.. claude-cli-agents-tools; do
+    OUT="$(PATH="$BASE/bin:$PATH" python3 -I "$R/scripts/agent-copy.py" destroy "$name" 2>&1)"
+    RC=$?
+    rc_is 1
+    has "refused: $name is not a copy group"
+  done
+  ! grep -q '^docker \(rm\|network rm\|volume rm\|image rm\)' "$DOCKER_LOG"; check "nothing removed" $?
+  OUT="$(PATH="$BASE/bin:$PATH" python3 -I "$R/scripts/agent-copy.py" destroy agent_1116-x 2>&1)"
+  RC=$?
+  rc_is 0
+  has "nothing to destroy: agent_1116-x"
+  OUT="$(DOCKER_DOWN=1 PATH="$BASE/bin:$PATH" python3 -I "$R/scripts/agent-copy.py" destroy agent_1116-x 2>&1)"
+  RC=$?
+  rc_is 1
+  has "Docker: not reachable: nothing destroyed"
+}
+
+# Regression of the port: status prints the playground of each clone (.work/playgrounds/<work>/<clone>, indented) and,
+# with no work given, those of .work/playgrounds/final/ before the stale requests; close stops and deletes the work's
+# playgrounds (playground.py stop --delete), and one that stays is an attention line, the folder going anyway. A stub
+# stands in for scripts/playground.py, which the fixture does not copy.
+test_status_and_close_of_the_playgrounds() {
+  fixture
+  run open "$W" app
+  cat >"$R/scripts/playground.py" <<'STUB'
+import os, shutil, sys
+args = sys.argv[1:]
+folder = args[args.index('--folder') + 1]
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'playground.log'), 'a', encoding='utf-8') as log:
+    log.write(' '.join(args[:1] + [os.path.basename(folder)] + args[-1:]) + '\n')
+if args[0] == 'status':
+    if os.path.exists(os.path.join(folder, 'broken')):
+        sys.exit(1)
+    print(f'playground: {os.path.basename(folder)} running on 127.0.0.1:61600')
+elif args[0] == 'stop':
+    if os.path.exists(os.path.join(folder, 'stuck')):
+        print(f'could not stop {os.path.basename(folder)}')
+        sys.exit(1)
+    shutil.rmtree(folder)
+STUB
+  mkdir -p "$R/.work/playgrounds/$W/app" "$R/.work/playgrounds/final/billing--api" "$R/.work/playgrounds/final/web"
+  touch "$R/.work/playgrounds/$W/app/playground.json" "$R/.work/playgrounds/final/billing--api/playground.json"
+  touch "$R/.work/playgrounds/final/web/playground.json" "$R/.work/playgrounds/final/web/broken"
+  run status
+  rc_is 0
+  has ".work/clones/$W/app  branch=feat/sample-change"
+  has "
+  playground: app running on 127.0.0.1:61600"
+  has "
+playground: billing--api running on 127.0.0.1:61600
+playground: .work/playgrounds/final/web: its state cannot be read"
+  run status "$W"
+  hasnt "billing--api"
+  mkdir -p "$R/.work/playgrounds/$W/api"
+  touch "$R/.work/playgrounds/$W/api/stuck"
+  run close "$W"
+  rc_is 0
+  has "could not stop api"
+  has "attention: a playground of .work/playgrounds/$W was not destroyed (above); the folder goes anyway"
+  has "closed: .work/clones/$W"
+  [ ! -e "$R/.work/playgrounds/$W/app" ]; check "the clone's playground deleted" $?
+  [ -d "$R/.work/playgrounds/$W/api" ]; check "the stuck one stays" $?
+  [ -d "$R/.work/playgrounds/final/web" ]; check "the final playgrounds untouched" $?
 }
 
 test_run_and_status() {
