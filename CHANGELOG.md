@@ -281,6 +281,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
 
+### Session names: fixes and adjustments (patch)
+
+- Product: the number of a new numbered session counts only the numbered sessions open, by the name Claude Code
+  shows. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `caw-NN` the same way, through `tests/caw-session-name.py`.
+
 ### Session names (minor)
 
 - Product: session names that follow the life of a request (`session-title.py`, `scripts/session-rename.py`).

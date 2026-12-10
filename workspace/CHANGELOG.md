@@ -189,6 +189,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - The question format: the hook's three entries arrive by themselves at the next session start (`setup-claude.sh`).
 
+### Session names: fixes and adjustments (patch)
+
+#### Fixed
+
+- A new session no longer counts a number it does not see: `ai-workspace-NN` is one more than the highest numbered
+  session open, by the name Claude Code shows for each, and `ai-workspace-01` with none. Before, an old name the
+  workspace had given a session renamed since kept the count going (`ai-workspace-23` with two sessions open). A name
+  you or Claude Code give a session (`/rename`) is the one the workspace keeps for it from its next message.
+
 ### Session names (minor)
 
 #### Added

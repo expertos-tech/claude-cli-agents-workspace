@@ -56,7 +56,11 @@ held and the person has not given a name), "request": the file name of its reque
 under the lock .history/session-names/.lock. The running sessions are Claude Code's registry of running sessions
 (one file per session in ~/.claude/sessions/, or $CLAUDE_CONFIG_DIR/sessions/: every one with a live process, opened
 in any folder), plus the names of this store for the sessions the registry does not show yet (written in the
-last two minutes; with no registry at all, in the last 12 hours).
+last two minutes; with no registry at all, in the last 12 hours). The number of a new numbered name counts only the
+names the registry shows for the running sessions, plus the names of this store it does not show yet (written in the
+last two minutes, or of a session the registry shows with no name): a name a session no longer has never keeps the
+count going, and none open gives 01. The hook makes the store follow a title changed outside it (/rename, Claude
+Code), so it keeps no older name for that session.
 The request of a bare name (here and in the hook): the entry of the index of custom/ (scripts/index.py next to this
 script, run as python3 -I -B with a deadline), never a folder tried; no index, an unknown name, a failed or late run of
 the script: no request, and the name comes from the bare name alone.
@@ -288,20 +292,37 @@ def all_states(root):
     return states
 
 
+def store_names(root, session_id, keep):
+    """Returns the names (applied or wanted) the store keeps for the other sessions whose state keep(session id, age
+    in seconds) accepts."""
+    now = time.time()
+    names = set()
+    for key, state in all_states(root).items():
+        if key != session_id and keep(key, now - state.get('time', 0.0)):
+            names |= {state.get('applied'), state.get('wanted')} - {None, NUMBERED_WANTED}
+    return names
+
+
 def running_names(root, session_id, active=None):
     """Returns the names held by the other running sessions of the machine: their names in the registry, plus the
     names (applied or wanted) of the store for the sessions in the registry or written in the last GRACE_SECONDS
     (with no registry: CLAIM_TTL_SECONDS). active: the registry already read, else it is read here."""
     active = active_sessions() if active is None else active
-    now = time.time()
-    names = {name for key, name in (active or {}).items() if key != session_id and name}
-    for key, state in all_states(root).items():
-        if key == session_id:
-            continue
-        age = now - state.get('time', 0.0)
-        if (key in active or age < GRACE_SECONDS) if active is not None else age < CLAIM_TTL_SECONDS:
-            names |= {state.get('applied'), state.get('wanted')} - {None, NUMBERED_WANTED}
-    return names
+    if active is None:
+        return store_names(root, session_id, lambda _key, age: age < CLAIM_TTL_SECONDS)
+    names = {name for key, name in active.items() if key != session_id and name}
+    return names | store_names(root, session_id, lambda key, age: key in active or age < GRACE_SECONDS)
+
+
+def numbered_names(root, session_id, active):
+    """Returns the names that count for the number of a new <numbered>-NN: for each other running session the
+    registry shows with a name, that name, never an older one the store keeps for it; the names of the store only
+    while the registry does not show them yet (written in the last GRACE_SECONDS, or of a running session the registry
+    shows with no name). With no registry (active None): the names running_names gives."""
+    if active is None:
+        return running_names(root, session_id, None)
+    names = {name for key, name in active.items() if key != session_id and name}
+    return names | store_names(root, session_id, lambda key, age: age < GRACE_SECONDS or active.get(key) == '')
 
 
 def forget_ended(root, active):
@@ -316,14 +337,19 @@ def forget_ended(root, active):
                 os.remove(os.path.join(store_folder(root), key + '.json'))
 
 
-def numbered_name(taken, previous=()):
+def numbered_name(taken, previous=(), counted=None):
     """Returns <numbered>-NN of the profile (ai-workspace-NN in an installed workspace): NN one more than the highest
-    among the names taken and the names this session had before (previous: one name or several), so a /clear never
-    gives back the same one; two digits, three after 99."""
+    among the names counted (numbered_names; None: the names taken) and the names this session had before (previous:
+    one name or several), so a /clear never gives back the same one, 01 with none; then the next number while a name
+    taken (running_names) holds it, so it is never the name of another running session. Two digits, three after 99."""
     previous = [previous] if isinstance(previous, str) else [name for name in previous or () if name]
     numbered = PROFILE.numbered_pattern()
-    numbers = {int(found.group(1)) for found in map(numbered.fullmatch, [*taken, *previous]) if found}
-    return f'{PROFILE.numbered}-{max(numbers, default=0) + 1:02d}'
+    counted = taken if counted is None else counted
+    numbers = {int(found.group(1)) for found in map(numbered.fullmatch, [*counted, *previous]) if found}
+    number = max(numbers, default=0) + 1
+    while f'{PROFILE.numbered}-{number:02d}' in taken:
+        number += 1
+    return f'{PROFILE.numbered}-{number:02d}'
 
 
 def with_suffix(name, taken):
