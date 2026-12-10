@@ -3113,6 +3113,71 @@ class Panel(Base):
             'FAIL inferred: request:billing-api: criticalityInferred is true with no criticality',
         ])  # fmt: skip
 
+    def names(self, out, title):
+        """The file names of the Path cells of a table, in its order."""
+        return [r[3].rsplit('/', 1)[-1] for r in self.table(out, title)]
+
+    def test_free_requests_by_round_then_priority(self):
+        """BR-11: at the same criticality a request with a round comes before one with none, a lower round first;
+        at the same round, a priority none counts as medium: after high, before low."""
+        self.put(entry('request', 'a-no-round', 'to-do', ready=True, criticality='medium'),
+                 entry('request', 'b-round-two', 'to-do', ready=True, criticality='medium', round=2),
+                 entry('request', 'c-low', 'to-do', ready=True, criticality='medium', round=1, priority='low'),
+                 entry('request', 'd-none', 'to-do', ready=True, criticality='medium', round=1),
+                 entry('request', 'e-high', 'to-do', ready=True, criticality='medium', round=1,
+                       priority='high'))  # fmt: skip
+        self.assertEqual(self.names(self.status(), 'Requests (group -)'),
+                         ['e-high.md', 'd-none.md', 'c-low.md', 'b-round-two.md', 'a-no-round.md'])  # fmt: skip
+
+    def test_blocked_never_before_what_it_depends_on(self):
+        """BR-11: in the blocked table a request of higher criticality with an after (suggested or required) on a
+        blocked item of the same table comes after it."""
+        for order in ('suggested', 'required'):
+            with self.subTest(order=order):
+                self.tmp.cleanup()
+                self.setUp()
+                self.put(entry('request', 'acme-sso', 'to-do', ready=order == 'required', criticality='high',
+                               after=[{'name': 'billing-api', 'order': order}]),
+                         entry('request', 'billing-api', 'to-do', criticality='low'))  # fmt: skip
+                out = self.status()
+                self.assertNotIn('**Requests (group -)**', out)
+                self.assertEqual(self.names(out, 'Blocked and pending without a request (group -)'),
+                                 ['billing-api.md', 'acme-sso.md'])  # fmt: skip
+
+    def test_a_running_request_with_every_step_done(self):
+        """BR-13: a request in doing whose steps are all done says every step done in its Path cell, in English and
+        in Portuguese."""
+        done = [{**s, 'status': 'done'} for s in STEPS]
+        self.put(entry('request', 'invoice-export', 'doing', branch='feat/invoice-export', steps=done))
+        works = json.dumps([{'work': '2026-12-09-invoice-export', 'request': 'invoice-export', 'clones': [],
+                             'session': 'rq-invoice-export', 'running': True}])  # fmt: skip
+        row = self.table(self.status(works=works), 'Requests (group -)')[0]
+        self.assertEqual(row[3], 'invoice-export running: session rq-invoice-export, every step done, branch '
+                                 'feat/invoice-export')  # fmt: skip
+        self.assertIn('| invoice-export em execução: sessão rq-invoice-export, todos os steps concluídos, branch '
+                      'feat/invoice-export |', self.status('--language', 'portuguese', works=works))  # fmt: skip
+
+    def test_summary_tail_of_a_missing_after_and_of_two(self):
+        """BR-14: an after naming no request shows (not found); two afters are joined by a comma and a space, each
+        with its status."""
+        self.put(entry('request', 'acme-sso', 'dev'),
+                 entry('request', 'invoice-export', 'to-do', ready=True, summary='Export invoices',
+                       after=[{'name': 'billing-api', 'order': 'suggested'},
+                              {'name': 'acme-sso', 'order': 'suggested'}]))  # fmt: skip
+        self.assertIn('| maintainers/requests/to-do/invoice-export.md | Export invoices — depends on billing-api (not '
+                      'found), acme-sso (dev) |', self.status())  # fmt: skip
+
+    def test_next_plan_ties_by_group_order_then_name(self):
+        """BR-19: two plans of the highest criticality: the one of the earlier group of the groups file, whatever
+        its name; in the same group, by name."""
+        self.groups()
+        self.put(entry('plan', 'a-tools-plan', 'planning', criticality='high', subject='tools'),
+                 entry('plan', 'z-flow-plan', 'planning', criticality='high', subject='flow'),
+                 entry('plan', 'm-flow-plan', 'planning', criticality='high', subject='flow'),
+                 entry('plan', 'b-flow-plan', 'planning', criticality='medium', subject='flow'))  # fmt: skip
+        self.assertTrue(self.status().endswith('\n- Plan: `/new-request m-flow-plan` turns it into a request (or '
+                                               'the architect)\n'))  # fmt: skip
+
 
 if __name__ == '__main__':
     unittest.main()
