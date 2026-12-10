@@ -3192,6 +3192,48 @@
     },
     {
       "kind": "request",
+      "name": "session-numbering",
+      "path": "maintainers/requests/to-do/session-numbering.md",
+      "status": "to-do",
+      "summary": "the numbered session name counts only the numbered sessions open, by the name the registry shows; none open gives 01",
+      "keywords": [
+        "session name",
+        "numbering",
+        "caw-NN",
+        "ai-workspace-NN",
+        "registry",
+        "store",
+        "rename",
+        "numbered"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:15:38Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "session-rename-now",
       "path": "maintainers/requests/dev/session-rename-now.md",
       "status": "dev",
