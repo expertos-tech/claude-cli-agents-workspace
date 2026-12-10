@@ -120,8 +120,9 @@ production yet, `vX.Y.Z`.
 7. The cycle close: `bash tests/caw-work.sh down <work>` takes the final commit into `qa` and `developer`, one step at a
    time (a fast-forward, or a way-down clone with `main` merged; a clean merge needs no proof, an adapted one the
    proof of what the adaptation touches), until `cycle closed`.
-8. The GitHub release only when the owner asks, with the product changelog section as its notes; a check that a fresh
-   installation picks up the new tag.
+8. The GitHub release only when the owner asks, with every section of the product changelog this publication
+   released (the tagged one and those `Published within` it) as its notes; a check that a fresh installation picks up
+   the new tag.
 
 ## /caw-bugfix
 
