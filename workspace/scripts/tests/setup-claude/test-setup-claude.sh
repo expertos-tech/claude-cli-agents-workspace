@@ -807,7 +807,8 @@ test_session_env_with_check_or_without_the_variable_writes_nothing() {
   has "warning: could not write the session environment to CLAUDE_ENV_FILE"
 }
 
-# A copy of the script with no facade next to it: the marker only, the PATH untouched, with a warning.
+# A copy of the script with no facade next to it: nothing written, with a warning; the facade back, the next run adds
+# the marker and the PATH line.
 test_session_env_without_the_facade_warns() {
   fixture
   local file="$BASE/env.sh"
@@ -818,8 +819,15 @@ test_session_env_without_the_facade_warns() {
   RC=$?
   rc_is 0
   has "warning: the git facade is missing"
-  same "$(grep -c . "$file")" 1 "the marker only"
-  same "$(grep -c 'PATH' "$file")" 0 "no PATH line"
+  same "$(grep -c . "$file")" 0 "nothing written"
+  mkdir -p "$BASE/bin/facade"
+  cp "$(dirname "$SCRIPT")/facade/git" "$BASE/bin/facade/git"
+  chmod 755 "$BASE/bin/facade/git"
+  OUT="$(HOME="$BASE/home" CLAUDE_ENV_FILE="$file" bash "$BASE/bin/setup-claude.sh" --root "$BASE/root" 2>&1)"
+  RC=$?
+  rc_is 0
+  same "$(grep -c . "$file")" 2 "the facade back: the marker and the PATH line"
+  same "$(grep -c "$BASE/bin/facade" "$file")" 1 "the PATH line names the facade"
   rm -rf "${BASE:?}/bin"
 }
 
