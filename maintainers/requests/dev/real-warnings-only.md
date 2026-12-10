@@ -97,7 +97,8 @@ Proofs: `bash tests/test-review-fixtures.sh` (`.claude/rules/security.md`, `.cla
   maintenance): `.claude/rules/process.md`, `.claude/rules/security.md` (a company term is case 1, asked once),
   `.claude/rules/review.md`, `.claude/agents/reviewer.md` (a personal path is a `FIX`) and `CLAUDE.md` (255853c); a
   leftover sentence of `docs/usage.md` and the step records (80e1ddb). `origin/developer` merged in (e9d6c95).
-  Changelogs (9b4630a).
+  Changelogs (9b4630a). The FIX of the merge review: `docs/maintenance.md` "Findings" and "Company terms" point to
+  the one definition (36cdd19).
 - **Decisions:** the assumed decisions of the request hold as written; the owner's order to run it now, with the
   overlap with `product-urgent-fixes` resolved by whichever of the two merges second.
 - **Deviations:** no `start`, so the request never went through `doing`.
@@ -111,5 +112,7 @@ Proofs: `bash tests/test-review-fixtures.sh` (`.claude/rules/security.md`, `.cla
 - **Checks:** `bash tests/test-review-fixtures.sh` passed (55 checks) on 64d65d0 and 255853c;
   `bash tests/test-caw-session-index.sh` passed (21 tests) on 64d65d0 and 255853c, both through the execution record;
   phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs on the commit of this block.
+- **Review:** `reviewer` (effort medium) APPROVED, no finding; one FIX, applied (`docs/maintenance.md`). No qa: the
+  range changes rules, documents and the review fixtures' notes only.
 - **Warnings:** none.
 - **Left:** nothing.
