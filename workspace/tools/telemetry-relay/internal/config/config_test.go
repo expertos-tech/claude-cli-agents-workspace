@@ -365,6 +365,14 @@ func TestLoadPlaintextNetworks(t *testing.T) {
 			t.Fatalf("%q names the other setting: %v", bad, err)
 		}
 	}
+	// The allowed networks of the receivers never allow a plain http:// destination.
+	_, err = Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE": writeFile(t, plaintextDestinations("192.168.0.112")),
+		"RELAY_ALLOWED_NETWORKS":  "192.168.0.0/24",
+	}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), refusal) {
+		t.Fatalf("allowed networks alone: got %v", err)
+	}
 	// The plaintext networks never open the receivers: 0.0.0.0 still needs RELAY_ALLOWED_NETWORKS.
 	_, err = Load(env(map[string]string{
 		"RELAY_DESTINATIONS_FILE":  writeFile(t, plaintextDestinations("192.168.0.112")),
