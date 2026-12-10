@@ -43,7 +43,8 @@ and with complete index entries.
 - BR-7: After the answer: `KEEP` gets only BR-4; `UPDATE` rewrites the item to the current rules, keeping its
   objective and the decisions the owner already took (a request in the request format, a plan in its own language),
   then BR-4; `DISCARD` drops the item with its reason; `MERGE` brings into the target what the merged item holds and
-  the target lacks, then drops the merged item with its reason and the target as its substitute.
+  the target lacks, then drops the merged item with its reason and the target as its substitute, every `after` and
+  `notWith` that named the merged item then naming the target.
 - BR-8: An item whose status changed between the table and the answer (started, dropped elsewhere) is left as it is
   and named in the closing report.
 
@@ -53,8 +54,8 @@ and with complete index entries.
   per request in `to-do` and one per plan in `planning`, each with its id, one of the four statuses with its marker,
   its target or `?`, a reason with evidence and its index fields, and `maintainers/` is unchanged.
 - AC-2: Given the decisions applied, then every request kept, updated or receiving a merge passes the request format
-  check, the index has every field of BR-4 for each item kept, its `target` the one the owner's answer settled (blank
-  only where it stayed `?`), and the index check passes.
+  check, the index has every field of BR-4 for each item kept, updated or receiving a merge, its `target` the one the
+  owner's answer settled (blank only where it stayed `?`), and the index check passes.
 - AC-3: Given an item the owner discards, when the decisions are applied, then it is in the archive as dropped, with
   its reason.
 - AC-4: Given item A merged into B, when the decisions are applied, then B holds the rules, criteria and decisions of
