@@ -98,3 +98,12 @@ tag e não decide o tamanho de nenhum grupo (o tamanho vem do `(minor|patch)` qu
 - A regra `rules/docs.md` "CHANGELOG.md" ganha uma linha que aponta a exceção desta skill, para as regras não se
   contradizerem.
 - O `aiwp.sh` já lê a seção numerada mais nova; nenhuma mudança nele.
+
+## Respostas do dono (2026-12-10)
+
+- **D-1:** aceito: `/changelog-update [<projeto>... | custom]` no produto.
+- **D-2:** a skill deixa no `Unreleased` um item `Changelog last version updated to: X.Y.Z` (a versão mais nova que
+  ela escreveu), num grupo `### Changelog update (patch)`; o `/promote qa` continua como hoje.
+- **D-3:** não: o `/merge` da branch da skill não escreve entrada.
+- **D-4:** aceito: `changelog-update-<data>`, nascido em `doing` no clone.
+- Escolhida a opção A (o script pequeno do produto). Request: `changelog-update`.

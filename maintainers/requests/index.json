@@ -426,6 +426,56 @@
     },
     {
       "kind": "request",
+      "name": "changelog-update",
+      "path": "maintainers/requests/to-do/changelog-update.md",
+      "status": "to-do",
+      "summary": "/changelog-update numbers the Unreleased groups of a changelog into dated versions in the normal flow, with no promotion",
+      "keywords": [
+        "changelog",
+        "versions",
+        "backlog",
+        "changelog-update",
+        "skill"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:32:21Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "plan": "changelog-update",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "changelog-version-groups",
       "path": "maintainers/requests/dev/changelog-version-groups.md",
       "status": "dev",
