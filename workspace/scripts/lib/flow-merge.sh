@@ -29,11 +29,12 @@ flow_shown() {
 
 # Prints the destination of a clone's branch, the one its type gives (git-flow.py base; before the adoption, main of a
 # repo with no developer), and refuses unless it is the base the clone recorded (aiwp.base): a clone opened by an older
-# flow (a fix/ branch of a hotfix, based on main) gets the way out.
+# flow (a fix/ branch of a hotfix, based on main) gets the way out. <kind>: the kind of the source repo (git-flow.py
+# kind; default project), whose branch types are the only ones it takes.
 flow_destination() {
-  local src="$1" branch="$2" base="$3" work="$4" dest remote=""
+  local src="$1" branch="$2" base="$3" work="$4" kind="${5:-project}" dest remote=""
   flow_has_remote "$src" && remote=origin
-  dest="$(flow_cli base --repo "$src" --remote "$remote" "$branch" 2>&1)" || { flow_fail "refused: ${dest#refused: }"; return 1; }
+  dest="$(flow_cli base --repo "$src" --remote "$remote" --kind "$kind" "$branch" 2>&1)" || { flow_fail "refused: ${dest#refused: }"; return 1; }
   if [ "$dest" != "$base" ]; then
     flow_fail "refused: $branch enters $dest (python3 -I scripts/git-flow.py table), but this clone was opened from $base by an older flow: close it (bash scripts/aiwp-cmds.sh close $work --discard; its commits stay on the remote branch) and open it again (bash scripts/aiwp-cmds.sh open), bringing only its own changes; nothing changed"
     return 1

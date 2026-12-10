@@ -5,8 +5,9 @@
 # its log, which the resumption of an unfinished operation reads.
 #
 # The folder of a repository: .work/merges/<repo>/ of the workspace, <repo> its path under projects/ with each /
-# written -- (billing/billing-api -> billing--billing-api), or the folder name of a repository outside projects/
-# (custom). The lock is the folder .lock/ there, made by mkdir (one holder at a time, on every system), with a file
+# written -- (billing/billing-api -> billing--billing-api); a POC or tool of custom/ its path from the root the same way
+# (custom/pocs/cache-test -> custom--pocs--cache-test), so it never shares the folder of a project of the same name;
+# else the folder name of a repository outside projects/ (custom). The lock is the folder .lock/ there, made by mkdir (one holder at a time, on every system), with a file
 # owner: "pid=<pid> session=<id or -> operation=<what> branch=<branch> since=<UTC time>". A second operation on the
 # same repository is refused, naming the one that runs; a lock whose process is gone (killed, a crash) is taken over,
 # and said, by one operation only when several find it at once (flow_take_over). The log of an operation:
@@ -21,11 +22,13 @@ FLOW_LOCK=""
 FLOW_LOG=""
 
 # Prints the key of a repository (a physical path) under .work/merges/ of the workspace root: its path under
-# projects/ with each / written --, else its folder name.
+# projects/ with each / written --; a repository below custom/ (a POC or tool), its path from the root the same way;
+# else its folder name.
 flow_repo_key() {
   local root="$1" src="$2" rel
   case "$src/" in
     "$root/projects/"*) rel="${src#"$root"/projects/}" ;;
+    "$root/custom/"?*) rel="${src#"$root"/}" ;;
     *) rel="${src##*/}" ;;
   esac
   printf '%s\n' "${rel//\//--}"

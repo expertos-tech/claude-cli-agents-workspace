@@ -11,19 +11,19 @@ You own and maintain this project. A session opened at this root changes the pro
 - `claudeMdExcludes` patterns match absolute paths. The committed patterns assume the clone folder is named
   `claude-cli-agents-workspace`. In a clone with another name, add the same patterns with your clone's absolute path
   (for example `/abs/path/to/clone/workspace/**`) to `.claude/settings.local.json`, which git ignores.
-- No product hook runs here but the question format and the session names; the hooks of the root are the session
-  index ("Layout"), the session names `tests/caw-session-name.py` (the product's naming with this repository's profile:
-  `caw-NN`, `rq-<words>` of `/caw-request`, `caw-release-<environment>` of `/caw-promote`, `fix-<words>` of
-  `/caw-bugfix`; one store at the main root for the root and its clones), the
-  language question ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
+- No product hook runs here but the question format, the session names and the session index; the hooks of the root are
+  the session index ("Layout"), the session names `tests/caw-session-name.py` (the product's naming with this
+  repository's profile: `caw-NN`, `rq-<words>` of `/caw-request`, `caw-release-<environment>` of `/caw-promote`,
+  `fix-<words>` of `/caw-bugfix`; one store at the main root for the root and its clones), the language question
+  ("Language"), `tests/caw-ask-question-format.py`, which asks once per clone whether the product's
   `workspace/scripts/ask-question-format.py` runs at this root or in the user settings of the machine (`global`), and at
   the root runs it, and the root guard of the git flow: `tests/caw-guard.sh` before each Bash call and each write (it
-  refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder,
-  and what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on
-  the session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read
-  the product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`) with this
-  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a
-  test installation (`/caw-test-install`).
+  refuses a move of `qa`, `main` or a tag outside `/caw-promote` and `/caw-bugfix`, a write inside a `.git` folder, and
+  what skips the hooks of a clone), `tests/caw-guard.py session-env` (the git facade `tests/facade/git` first on the
+  session's PATH) and `tests/caw-order.py` (it records the owner's `/caw-promote` and `/caw-bugfix`). They read the
+  product's logic (`workspace/scripts/guard-bash.py`, `guard_flow.py`, `session-title.py`, `session-index.py`) with this
+  repository's paths. Never run `workspace/scripts/setup-claude.sh` inside `workspace/`; exercise hooks in a test
+  installation (`/caw-test-install`).
 
 ## Language
 
@@ -63,13 +63,15 @@ product skill", "Mapping" and "CAW rules", which win. The maintenance rules with
 "Ignore from the product rule", "Mapping" and "CAW rules". Every agent of `.claude/agents/` with a product counterpart
 (`workspace/rules/agents/<name>.md`; the four profiles `developer`, `architect`, `qa`, `reviewer` among them) is a layer
 too: the first line of the body is `@workspace/rules/agents/<name>.md`, then "Mapping" and "CAW rules". When to read
-each one is the session index: the hook `tests/caw-session-index.py`, at the session start and after a compaction,
-builds it from the product's index (`workspace/AGENTS.md` "Reference") with the layer `.claude/session-index.md` over
-it. The same hook defines the pointer: a line holding only `@<path>`, in this file or a rule, skill or agent of
-`.claude/`, names a file to read in full from the root when the file holding it applies; an `@` anywhere else, a file of
-`workspace/` included, is not one. The layers of skills, of rules, of agents, of the index and of the boxes
-(`.claude/assisted.md`, "Pilot mode") are the only cases where this session follows a product file as instructions;
-nothing else of `workspace/` is read as instructions, and `tests/check.sh` checks every layer.
+each one is the session index: the product's hook `workspace/scripts/session-index.py`, which
+`tests/caw-session-index.py` calls with this repository's paths at the session start and after a compaction, builds it
+from the product's index (`workspace/AGENTS.md` "Reference") with the layer `.claude/session-index.md` over it. The
+pointer is the product's (`workspace/AGENTS.md` "Pointers"), with the difference of that layer's "Pointers": here a
+pointer is a line in this file or in a rule, skill or agent of `.claude/`, its path relative to the root; in a product
+file this session follows through a layer, a pointer of the product's convention, its path relative to `workspace/`;
+an `@` in any other file of `workspace/` is not one. The layers of skills, of rules, of agents, of the index and of the
+boxes (`.claude/assisted.md`, "Pilot mode") are the only cases where this session follows a product file as
+instructions; nothing else of `workspace/` is read as instructions, and `tests/check.sh` checks every layer.
 
 `.claude/` (settings with the root hooks, the session index, the boxes; `rules/`, `skills/`, `agents/`), `tests/` (`check.sh`; `test-install.sh` arrives with
 the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked

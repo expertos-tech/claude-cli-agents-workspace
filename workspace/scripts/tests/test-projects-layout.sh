@@ -130,13 +130,15 @@ test_init_one_level() {
   expect "poc" 0 "created: custom/pocs/pc/README.md"
   expect_path "poc folder in the custom layer" yes custom/pocs/pc/README.md
   expect_path "no poc in tools" no tools/pc
-  # W-12 of git-flow: a POC and a tool are repos of their own (custom-repos.sh apply): main with a first commit,
+  # W-12 of git-flow: a POC and a tool are repos of their own (custom-repos.sh apply): a first commit on main and developer,
   # ignored by custom/ through their line, committed by path.
   expect "poc, a repo of its own" 0 "converted: custom/pocs/pc"
   local item
   for item in pocs/pc tools/tl; do
     expect_path "$item: its own repo" yes "custom/$item/.git"
-    expect_same "$item: on main" main "$(git -C "$R/custom/$item" symbolic-ref --short HEAD)"
+    # product-urgent-fixes BR-7: born with developer on main, checked out.
+    expect_same "$item: on developer" developer "$(git -C "$R/custom/$item" symbolic-ref --short HEAD)"
+    expect_same "$item: main on the same commit" "$(git -C "$R/custom/$item" rev-parse HEAD)" "$(git -C "$R/custom/$item" rev-parse main)"
     expect_same "$item: one first commit" 1 "$(git -C "$R/custom/$item" rev-list --count HEAD)"
     expect_same "$item: its files committed" "" "$(git -C "$R/custom/$item" status --porcelain)"
     expect_same "$item: its line committed in custom/" "/$item/" "$(git -C "$R/custom" show HEAD:.gitignore | grep -xF "/$item/")"

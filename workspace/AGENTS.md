@@ -65,16 +65,21 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 - A change to `AGENTS.md`, `rules/`, the hooks or a tool: never made here. The workspace's own rules change through `/rules`, on the human's request. Otherwise write the proposal, with what it adds or removes for every later session, as a dated line in `custom/docs/lessons.md`, and tell the human.
 - A lesson (a failure, rework or correction caused by how the work was done): add one dated line to `custom/docs/lessons.md`. That file is not loaded in sessions; the human reviews it and decides what becomes a hook or a rule.
 
+## Pointers
+
+A line that holds only `@<path>`, in `AGENTS.md`, `CLAUDE.md`, a rule, a skill or an agent (of the core or of `custom/my-rules/`), points at a file to read in full, its path relative to the workspace root, when the file holding the line applies: a rule before the task "Reference" names for it, a skill before its task; the file holding the line wins where they differ. In an agent's definition, the session that calls the agent reads the file and puts it in the brief. An `@` inside a sentence or a code block is not a pointer, nor a package (`@types/node`), a handle or a decorator. A rule that needs the text of another one points at it this way, never copies it.
+
 ## Reference
 
-Read one of these only when the task needs it.
+Read one of these only when the task needs it. The session start and each compaction give this list again, with this section "Pointers" and your own rules of `custom/my-rules/` (`scripts/session-index.py`).
 
 | File | Read before |
 | --- | --- |
 | `rules/git.md` | opening a clone, a commit, the gate, a promotion or a fix of `qa` or `main`, a Terraform apply, or closing a wave |
 | `rules/review.md` | the review of the gate, or doing one |
 | `rules/security.md` | deciding whether a finding or a check is a refusal or a warning ("Hard rules", "Warnings") |
-| `rules/models.md` | delegating to a subagent; a fix that failed twice ("Effort ladder") |
+| `rules/models.md` | delegating to a subagent and writing its brief ("Brief"); a failure that two rounds did not fix ("Circuit breaker") |
+| `rules/operation-end.md` | ending an operation of a skill: the session name, the operation report, the flow probe and the footer (a skill that points at it with `@`) |
 | `rules/rules.md` | creating, bringing in or normalizing a project or POC, choosing a port, a layout or a technology |
 | `rules/machine-load.md` | a task heavy on CPU or GPU (graphics, 3D rendering) |
 | `templates/request.md`, `rules/request-writing.md` | writing a functional request |

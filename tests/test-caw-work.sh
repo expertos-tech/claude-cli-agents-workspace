@@ -1120,6 +1120,20 @@ test_open_and_run_keep_the_execution_record() {
   git -C "$R" check-ignore -q ".work/logs/$id/request-steps.json"
   check ".work/ is out of git at the root" $?
   eq "no exclude line at the root where .gitignore ignores .work/" "0" "$(grep -cx '/.work/' "$R/.git/info/exclude")"
+  # product-urgent-fixes BR-19: --level and --class pass through to the record as they are; a value off its list or
+  # another option: 2, nothing run or recorded.
+  run run "$W" --level 1 --class environment -- bash step.sh
+  rc_is 3
+  eq "the level and the class" "7 1 environment" "$(python3 -I -c 'import json, sys
+s = json.load(open(sys.argv[1], encoding="utf-8"))["steps"][-1]
+print(s["n"], s.get("level"), s.get("class"))' "$logs/request-steps.json" 2>&1)"
+  run run "$W" --level 7 -- bash step.sh
+  rc_is 2
+  run run "$W" --bogus -- bash step.sh
+  rc_is 2
+  has "usage: run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..."
+  eq "nothing more recorded" "7" "$(python3 -I -c 'import json, sys
+print(len(json.load(open(sys.argv[1], encoding="utf-8"))["steps"]))' "$logs/request-steps.json" 2>&1)"
   [ -z "$session_was" ] || export CLAUDE_CODE_SESSION_ID="$session_id"
 }
 
@@ -3696,7 +3710,7 @@ test_usage() {
   rc_is 0
   has "Usage: bash tests/caw-work.sh"
   has "open <type>/<slug>"
-  has "run <work>[/<clone>] -- <command>..."
+  has "run <work>[/<clone>] [--level 1|2|3|4|production] [--class <class>] -- <command>..."
   has "push <work>[/<clone>] [--accept-terms]"
   has "start <name> [--branch <type>/<slug>]"
   has "open <type>/<slug> [--request <name>] [--resume]"

@@ -341,8 +341,8 @@ class TestPlan(unittest.TestCase):
             self.assertIn('    components: c', out)
             tip = 'D' * 12
             self.assertIn(
-                f'    difference: origin/qa..{tip} (git -C projects/acme diff --stat origin/qa {tip}): its proof,'
-                ' the build and the unit tests of what is new, what changed and what calls it',
+                f'    difference: origin/qa..{tip} (git -C projects/acme diff --stat origin/qa {tip}): its build'
+                ' before the push; the test of the difference runs on the published candidate',
                 out,
             )
             self.assertNotIn('projects/b diff', out)

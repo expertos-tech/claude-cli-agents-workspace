@@ -16,6 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- The flow without `qa` for `custom/`, its POCs and its tools, with a read-only copy of `main` of `custom/` that
+  `/my-docker` starts the stacks from; the exact version of an installation; the usage log with its local telemetry
+  option; the footer, the operation report and `/bug-report`; the flow probe in the product; test levels, environment
+  limits, the circuit breaker and subagent briefs; the `@` pointer convention with a session index hook; one rule for
+  the end of an operation; fixes of the `Stop` hook, of the merge of `custom/` and of the requests a promotion moves
+  ([product changelog](workspace/CHANGELOG.md)).
+
 - `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
   that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
   not empty at install ([product changelog](workspace/CHANGELOG.md)).
@@ -126,6 +133,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
+
+- `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
+  `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
+  (`tests/test-caw-telemetry.py`) and the area `telemetry-receiver` of `tests/proofs.json`.
 
 - The request `maintainer-layer-conflicts` (`maintainers/requests/to-do/maintainer-layer-conflicts.md`), from its
   plan, now promoted (`maintainers/plans/promoted/maintainer-layer-conflicts.md`): find the pieces of the maintenance
@@ -449,6 +460,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   requests `request-speed`, `maintenance-speed-part-1` and `maintenance-speed-part-2`.
 
 ### Changed
+
+- `tests/caw-session-index.py` is a thin wrapper over the product's `workspace/scripts/session-index.py`, with this
+  repository's paths; `CLAUDE.md` "Layout" and `.claude/session-index.md` follow the product's `@` pointers through the
+  layers, and the area `hook-session-index` covers the product's script.
+- `.claude/flow-probe.md` keeps only the maintenance's difference over the product's flow probe
+  (`workspace/scripts/flow-probe.py`).
+- `bash tests/caw-work.sh run` takes `--level 1|2|3|4|production` and `--class <class>` for the execution record.
+- `/caw-promote qa` runs the review of the integration on the published candidate (a BLOCKER takes `/caw-bugfix qa`);
+  `.claude/rules/process.md`, `.claude/rules/models.md`, `.claude/rules/review.md`, `/caw-request` and `/caw-merge`
+  follow the product's test levels, circuit breaker and briefs; the agents of `.claude/agents/` leave the reading of
+  their rules to the session that calls them.
+- `docs/maintenance.md`, `docs/hooks.md`, `docs/getting-started.md`, `docs/commands-and-updates.md`,
+  `docs/releases.md` and `docs/repository.md` describe the receiver, the session index, the exact version and the
+  integration review.
+- The request `product-urgent-fixes` moves to `dev` with its Execution block.
 
 - `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
   after `aiwp update`.

@@ -81,7 +81,8 @@ pushed only by `bash tests/caw-work.sh`; everything else goes in a work branch a
 `process.md` and `product.md` of `.claude/rules/` hold only maintenance rules. `security.md`, `review.md`, `models.md`,
 `git.md`, `docs.md` and `scripts.md` are layers over the product rule of the same name in `workspace/rules/`, which
 stays the one source: the first line of the body points at it (`@workspace/rules/<name>.md`: read in full from the
-root, whatever its `paths:`, as the session index defines a line that holds only `@<path>`), and three sections win
+root, whatever its `paths:`, as the product's convention of a line that holds only `@<path>` (`workspace/AGENTS.md`
+"Pointers") reads here, with the difference of `.claude/session-index.md` "Pointers"), and three sections win
 over it: "Ignore from the product
 rule", "Mapping" (the product's names to this repository's: the human to the owner, `/merge` to `/caw-merge`,
 `custom/requests/` to `maintainers/requests/`) and "CAW rules" (what only this repository does: its rows of hard
@@ -91,11 +92,13 @@ no copy to update. The product file is read rather than imported: `claudeMdExclu
 counterpart that is not a layer, a layer whose product rule is gone, and a layer that lacks a section.
 
 When to read each rule is the session index. The product keeps its own index in `workspace/AGENTS.md` "Reference"
-("read `rules/git.md` before a commit..."), loaded in every session of an installed workspace. Here a SessionStart
-hook, `tests/caw-session-index.py`, runs at the start of a session and after each compaction: it reads that section,
-applies `.claude/session-index.md` (the rules the maintenance leaves out, such as `quality.md`; the words that map,
-such as the gate to `/caw-merge`; the rows only this repository has) and gives the session a short list, one line per
-rule, with the task before which to read it. A row the product index gains reaches the maintenance with no change here.
+("read `rules/git.md` before a commit..."), loaded in every session of an installed workspace, and its SessionStart
+hook `workspace/scripts/session-index.py` gives it again, with the convention of the pointers, at the start of a
+session and after each compaction. Here the same hook runs through a thin wrapper, `tests/caw-session-index.py`, that
+gives it this repository's paths: it reads that section, applies `.claude/session-index.md` (the rules the
+maintenance leaves out, such as `quality.md`; the words that map, such as the gate to `/caw-merge`; the rows only this
+repository has; the difference of its pointers) and gives the session a short list, one line per rule, with the task
+before which to read it. A row the product index gains reaches the maintenance with no change here.
 
 ## Skills
 
@@ -142,13 +145,13 @@ session, or the better way where there is one. `/caw-pilot auto` writes `auto` t
 ## Subagents
 
 Every subagent call states its model and its effort; a call that would inherit them is a mistake. Effort `high` for
-hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer`, `high` for a fix of `qa` or `main` and the final review of a production).
+hooks, the installer, security and risky actions (`.claude/rules/models.md`); a review's effort follows its base (`medium` into `developer` and for the integration of `/caw-promote qa`, `high` for a fix of `qa` or `main` and the final review of a production).
 
 | Task | Agent | Model | Effort |
 | --- | --- | --- | --- |
 | Gaps of a plan or request | `requirements-analyst` | claude-opus-5-5 | high |
-| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer`, high for a fix and a production ([reviews](#reviews)) |
-| Implementation of a stage; the ladder's step for an item that failed twice | `developer` | claude-opus-5-5 | the stage's, `high` on the ladder |
+| Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer` and for the integration of a candidate, high for a fix and a production ([reviews](#reviews)) |
+| Implementation of a stage | `developer` | claude-opus-5-5 | the stage's; a higher one only when the owner chooses it at the circuit breaker |
 | Testing with no context: the proofs of the areas changed against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
 | A design, a definition left open, the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
@@ -203,9 +206,11 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 
 - **Three questions:** what was asked against what was done, what went beyond the request, what existed and was lost.
 - **Merge into `developer`:** only the difference that enters; what is already on `developer` was reviewed.
+- **The integration of `/caw-promote qa`:** on the published candidate, the range from the previous `qa`; a defect goes
+  to `/caw-bugfix qa`.
 - **A fix of `qa` or `main`:** the fix against its base; **the final review of `/caw-promote main`:** everything since
   the last final tag, widened as needed ([releases](releases.md)).
-- **Effort by base:** `medium` into `developer`, `high` for a fix and a production; a range too large for one context is split in
+- **Effort by base:** `medium` into `developer` and for the integration, `high` for a fix and a production; a range too large for one context is split in
   parts, each to its own reviewer, in parallel. There is no independent review of a stage.
 - **Findings:** a BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk a
   mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. A WARNING
@@ -218,6 +223,44 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
   the terms list and pushes.
 
 It never merges with a failing check or an open BLOCKER, and never rewrites `developer`, `qa` or `main`.
+
+## Local telemetry receiver
+
+An optional source of real use: `tests/caw-telemetry.py` receives the Claude Code OpenTelemetry of the sessions of an
+installed workspace on the same machine. The default sources of the usage log stay the hooks and the transcripts, with
+no service running; the receiver runs only when you start it.
+
+```bash
+python3 -I -B tests/caw-telemetry.py start --background   # listens on 127.0.0.1:14318 (--port, 0 for a free one)
+python3 -I -B tests/caw-telemetry.py status
+python3 -I -B tests/caw-telemetry.py env                  # the variables a sending session needs
+python3 -I -B tests/caw-telemetry.py stop
+```
+
+- **Local only:** it listens on `127.0.0.1` and refuses any other bind address, so another machine cannot reach it;
+  it also refuses a request from a web page (an `Origin` header or another `Host`). It sends nothing anywhere.
+- **Protocol:** OTLP over HTTP with JSON, `POST /v1/logs` and `POST /v1/metrics`; a body over `--max-body` (1 MiB by
+  default), also once inflated from gzip, is refused.
+- **Metadata only:** an allow-list of attribute keys: the event or metric name, the time, the session id, the tool
+  name, success, the duration, the model, the token counts, the cost and the token type. The prompt, the tool input,
+  parameters and output, file content, commands, error texts and the account are never written.
+- **Where:** one JSON line per record in `logs/telemetry/<yyyy-mm-dd>.jsonl` of the main root (git-ignored; from a
+  work clone too), files mode 600; the days older than 30 are removed at the start and at the first record of each new
+  day.
+- **Sending:** `env` prints the variables of a sending session: `CLAUDE_CODE_ENABLE_TELEMETRY=1`, the `otlp` logs and
+  metrics exporters, `OTEL_EXPORTER_OTLP_PROTOCOL=http/json`, the endpoint on `127.0.0.1` and its port, and
+  `OTEL_LOG_USER_PROMPTS=0` and `OTEL_LOG_TOOL_DETAILS=0`. The product's usage-log flag sets the same seven lines in
+  the installed workspace, which holds the contract itself (an installation has no `tests/`). The product's
+  observability stack (`workspace/tools/observability/`) is a separate destination, with its own settings in
+  `~/.claude/settings.json`; while `--otel` is on, the workspace's own `.claude/settings.local.json` wins for its
+  sessions.
+- **A test installation:** with the receiver running, in the installed workspace (a test installation of
+  `/caw-test-install`, under `tmp/`) run `python3 -I -B scripts/usage-log.py on --otel` (or
+  `on --otel http://127.0.0.1:<port>` for another port of `env`), then open a new Claude Code session there: a session
+  already running keeps its environment. `status` there shows the endpoint; `off`, or `on` without `--otel`, takes
+  back only the keys it added to `.claude/settings.local.json`. An endpoint that is not `127.0.0.1` or `localhost` is
+  refused.
+- **Proof:** `python3 tests/test-caw-telemetry.py` (the area `telemetry-receiver` of `bash tests/check.sh --list`).
 
 ## Public repository
 

@@ -203,5 +203,57 @@ class InProcessTests(Folder):
         run.assert_called_once_with(self.script, ['a'])
 
 
+class UsageLogTests(Folder):
+    """product-urgent-fixes BR-10: the runner times a hook for the usage log when its flag is on."""
+
+    def flag(self):
+        """Turns the usage log of the folder on."""
+        os.makedirs(os.path.join(self.root, '.work', 'usage-log'))
+        Path(self.root, '.work', 'usage-log', 'on').write_text('on\n', encoding='utf-8')
+
+    def test_hook_timer_needs_the_flag_and_a_pipe(self):
+        """No flag, a file or terminal on stdin, usage-log.py itself or a stdin that cannot be read: no timing."""
+        self.assertIsNone(rc.hook_timer(self.root, self.script))
+        self.flag()
+        fifo = mock.Mock(st_mode=0o010600)
+        regular = mock.Mock(st_mode=0o100600)
+        with mock.patch.object(rc.os, 'fstat', return_value=fifo):
+            self.assertIsNotNone(rc.hook_timer(self.root, self.script))
+            self.assertIsNone(rc.hook_timer(self.root, '/x/usage-log.py'))
+        with mock.patch.object(rc.os, 'fstat', return_value=regular):
+            self.assertIsNone(rc.hook_timer(self.root, self.script))
+        with mock.patch.object(rc.os, 'fstat', side_effect=OSError(9, 'Bad file descriptor')):
+            self.assertIsNone(rc.hook_timer(self.root, self.script))
+
+    def test_timed_records_the_exit_code(self):
+        """A timed run records its exit code: returned, by SystemExit (None, a number, a text) or 1 when it raises;
+        a failing log changes nothing."""
+        self.assertEqual((rc.exit_code(None), rc.exit_code(4), rc.exit_code('bad')), (0, 4, 1))
+        with (
+            mock.patch.object(rc, 'hook_timer', return_value=1.0),
+            mock.patch.object(rc, 'note_hook') as note,
+        ):
+            with mock.patch.object(rc, 'run', return_value=0):
+                self.assertEqual(rc.timed(self.root, self.script, ['check']), 0)
+            with mock.patch.object(rc, 'run', side_effect=SystemExit(3)), self.assertRaises(SystemExit):
+                rc.timed(self.root, self.script, [])
+            with mock.patch.object(rc, 'run', side_effect=RuntimeError('x')), self.assertRaises(RuntimeError):
+                rc.timed(self.root, self.script, [])
+        self.assertEqual([c.args[4] for c in note.call_args_list], [0, 3, 1])
+        with mock.patch.object(rc, 'hook_timer', return_value=None), mock.patch.object(rc, 'run', return_value=5):
+            self.assertEqual(rc.timed(self.root, self.script, []), 5)
+        with mock.patch.object(rc.importlib.util, 'spec_from_file_location', side_effect=OSError('gone')):
+            rc.note_hook(self.root, self.script, [], 1.0, 0)
+
+    def test_note_hook_writes_the_event(self):
+        """With the flag on, note_hook appends one hook event through usage-log.py next to the runner."""
+        self.flag()
+        rc.note_hook(self.root, self.script, ['check'], rc.time.monotonic(), 0)
+        folder = os.path.join(self.root, 'logs', 'usage')
+        lines = Path(folder, os.listdir(folder)[0]).read_text(encoding='ascii').splitlines()
+        self.assertEqual(len(lines), 1)
+        self.assertIn('"hook":"tool.py","step":"check"', lines[0])
+
+
 if __name__ == '__main__':
     unittest.main()

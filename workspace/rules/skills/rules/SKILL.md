@@ -70,3 +70,7 @@ nothing asked: say the copy is ready to edit. Then "After a change".
    `rules` (`rules/git.md` "Commits"), and push `custom/`.
 3. Say that this session keeps the rules it opened with: the change reaches the sessions opened from now on, and an
    open one only when it is closed and opened again.
+
+## The end of the operation
+
+@rules/operation-end.md

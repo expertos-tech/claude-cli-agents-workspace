@@ -451,6 +451,100 @@ test_update_moves_the_work_clones_and_worktrees_to_dot_work() {
   hasnt "moved:"
 }
 
+# --- update: the custom layer adopts the git flow without qa (scripts/custom-repos.sh adopt, product-urgent-fixes)
+
+# Publishes release $1 on the test's remote, after main, with the real scripts/custom-repos.sh and its library.
+publish_adopt() {
+  local version="$1" src="$T/src-$1"
+  rm -rf "$src"
+  git clone -q "$T/remote.git" "$src" && git -C "$src" checkout -q main || return 1
+  mkdir -p "$src/workspace/scripts/lib"
+  cp "$HERE/../../custom-repos.sh" "$src/workspace/scripts/custom-repos.sh"
+  cp "$HERE/../../lib/projects.sh" "$src/workspace/scripts/lib/projects.sh"
+  printf '%s\n' "$version" >"$src/workspace/VERSION"
+  printf '# Changelog\n\n## [%s] - 2026-12-08\n\n- The flow without qa in custom/.\n' "$version" >"$src/workspace/CHANGELOG.md"
+  fx_commit "$src" "release $version"
+  git -C "$src" tag "v$version"
+  git -C "$src" push -q origin main "v$version"
+}
+
+# product-urgent-fixes AC-7, BR-6, BR-7: a workspace whose custom/ is only on main (with a remote) and holds a POC of
+# its own on main: aiwp update creates developer equal to main in both, pushes the one of custom/, moves both checkouts
+# to developer and makes the read-only copy of main in .work/custom-main/; main never moves; the next update finds
+# nothing to adopt and says nothing about it.
+test_update_adopts_developer_in_custom() {
+  fixture
+  setup_ws || return
+  local c="$WS/custom" poc="$WS/custom/pocs/cache-test" main_c main_p
+  # The state before the adoption: custom/ on main only, a remote with main, a POC of its own on main.
+  git -C "$c" switch -q main
+  git -C "$c" branch -q -D developer
+  printf '/pocs/cache-test/\n' >>"$c/.gitignore"
+  fx_commit "$c" "chore: the POC of its own"
+  git init -q --bare -b main "$T/custom-remote.git"
+  git -C "$c" remote add origin "$T/custom-remote.git"
+  git -C "$c" push -q origin main
+  git init -q -b main "$poc"
+  fx_write "$poc" README.md "# cache-test"
+  fx_commit "$poc" "feat: cache-test"
+  main_c="$(git -C "$c" rev-parse main)"
+  main_p="$(git -C "$poc" rev-parse main)"
+  publish_adopt 0.1.1 || { check "publish v0.1.1" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "updated: 0.1.0 -> 0.1.1"
+  has "developer: custom, created from main"
+  has "pushed: custom developer"
+  has "custom/: the checkout is on developer now (it was on main)"
+  has "developer: custom/pocs/cache-test, created from main"
+  has "copy of main: custom/ at"
+  hasnt "warning: the git flow without qa"
+  [ "$(git -C "$c" rev-parse developer)" = "$main_c" ]; check "developer of custom/ equals main" $?
+  [ "$(git -C "$c" rev-parse main)" = "$main_c" ]; check "main of custom/ did not move" $?
+  [ "$(git -C "$c" symbolic-ref -q --short HEAD)" = developer ]; check "the checkout of custom/ on developer" $?
+  [ "$(git -C "$T/custom-remote.git" rev-parse -q --verify developer)" = "$main_c" ]; check "developer on the remote" $?
+  [ "$(git -C "$poc" rev-parse developer)" = "$main_p" ]; check "developer of the POC equals main" $?
+  [ "$(git -C "$poc" symbolic-ref -q --short HEAD)" = developer ]; check "the checkout of the POC on developer" $?
+  content_is "$WS/.work/custom-main/.aiwp-commit" "$main_c"
+  present "$WS/.work/custom-main/README.md"
+  # The next update (nothing to update, nothing to adopt): no line about the adoption.
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  hasnt "developer:"
+  hasnt "copy of main:"
+  hasnt "the checkout is on developer"
+  hasnt "warning: the git flow without qa"
+}
+
+# product-urgent-fixes BR-7: what the adoption cannot do is a warning, never a failed update: custom/ on main with a
+# tracked change stays as it is, named with the command, and the next update adopts it once committed.
+test_update_adoption_failure_is_a_warning() {
+  fixture
+  setup_ws || return
+  local c="$WS/custom"
+  git -C "$c" switch -q main
+  git -C "$c" branch -q -D developer
+  printf 'mine\n' >>"$c/README.md"
+  publish_adopt 0.1.1 || { check "publish v0.1.1" 1; return; }
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "updated: 0.1.0 -> 0.1.1"
+  has "attention: custom/ has changes not committed on main"
+  has "warning: the git flow without qa is not fully adopted in custom/ (above); the next aiwp update tries again"
+  [ "$(git -C "$c" symbolic-ref -q --short HEAD)" = main ]; check "custom/ left on main" $?
+  [ -z "$(git -C "$c" branch --list developer)" ]; check "no developer while the change is there" $?
+  [ "$(git -C "$c" status --porcelain -- README.md)" = " M README.md" ]; check "the change kept" $?
+  fx_commit "$c" "docs: mine"
+  age_cache
+  run_aiwp_in "$WS" update "$WS"
+  rc_is 0
+  has "custom/: the checkout is on developer now"
+  hasnt "warning: the git flow without qa"
+}
+
 test_crash_mid_update_is_undone_by_the_next_run() {
   fixture
   setup_ws || return

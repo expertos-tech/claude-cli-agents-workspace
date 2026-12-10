@@ -18,3 +18,7 @@ Follow `rules/git.md`. This request authorizes commits only: no new branch, no m
 5. Read the selected diff for keys, tokens, credentials and `.env`. A finding: stop and report.
 6. Write the message of `rules/git.md` "Commits" to a temporary file. Stage by path and commit by the same paths, written out (never in a shell variable): `git -C <checkout> add -- <paths>`, then `git -C <checkout> commit -F <file> -- <paths>`. A refusal (the clone's pre-push scan, or the `guard-bash` hook in `custom/`) is reported, never worked around.
 7. Reply in the language of the conversation: per repo, `<hash> <title>`, what was left and why.
+
+## The end of the operation
+
+@rules/operation-end.md

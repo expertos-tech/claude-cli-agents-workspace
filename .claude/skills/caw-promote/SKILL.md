@@ -20,10 +20,11 @@ Under the owner's `/caw-promote`, the script makes the version commit, the pushe
 - Projects, repositories, the dependency graph, the conflicts between projects, `--plan`, `--rc`, `--lock`,
   `--major`, the project root repo's tables and the deploy of step 9: here one repository and one product, so no
   project question, no plan and no deploy.
-- `bash scripts/aiwp-cmds.sh promote ... --test`, the build and unit tests of `qa` and the full suites of `main`: here
-  no suite and no test installation runs at a promotion (`.claude/rules/process.md` step 5): each area was proven by
-  the request that changed it; the session runs the validations of the plan in the promotion clone before its
-  publication ("CAW rules").
+- `bash scripts/aiwp-cmds.sh promote ... --test`, the build of `qa`, the complete test of the difference in a
+  worktree of the candidate (step 8 of "The promotion") and the full suites of `main`: here no suite and no test
+  installation runs at a promotion (`.claude/rules/process.md` step 5): each area was proven by the request that
+  changed it; the session runs the validations of the plan in the promotion clone before its publication, on the
+  version commit that becomes the candidate ("CAW rules"). The review of the integration of step 8 holds here.
 - The commit `chore(requests): promote <n> requests to qa|main` of `custom/` after the publication, and the
   criteria recorded in the "Execution" block committed in `custom/` (main's step 3): here the moves ride in the
   version commit, made by `--open` (index-json part 4, BR-5), and the version commit holds nothing else of
@@ -84,8 +85,12 @@ The flow probe, temporary, for every operation of its table this skill performs 
    naming each `bash tests/caw-work.sh run <work> -- <command>` to make: run it, then publish again). One atomic push of `developer` and `qa` to the
    version commit and its annotated tags, after the terms scan; `promotion done: <tags>` and the closing check. A
    refusal names what to settle; never move a branch or a tag by hand. Then `bash tests/caw-work.sh close <work>`.
-7. Summary as the product's step 8: the tags and their commit, the translations, the validations run against the
-   plan, the requests moved to `qa` and the ones that stay in `dev`, with why.
+7. The integration (the product's step 8): the review of `.claude/rules/review.md` "CAW rules" on the published
+   candidate, its brief with the recorded pass of step 5. A BLOCKER: the candidate stands, the route `/caw-bugfix qa`
+   from it. Each warning: the warnings board, decided before the summary.
+8. Summary as the product's step 9: the tags and their commit, the translations, the validations run against the
+   plan, the review of the integration and the decision of each warning, the requests moved to `qa` and the ones
+   that stay in `dev`, with why.
 
 ### /caw-promote main
 

@@ -154,3 +154,7 @@ build or parse command, then a push of `custom/`.
    gaps; what is pending (a step that stopped). The next step of the flow is the person's: `/promote qa`.
 2. Last, the security alerts: one line each, file, line and type, never the value, with the recommendation to rotate
    the secret and remove it from the history. None: say "no security alert".
+
+## The end of the operation
+
+@rules/operation-end.md

@@ -8,9 +8,10 @@ effort: high
 
 @workspace/rules/agents/web-researcher.md
 
-Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
-`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
-files you follow as instructions (`CLAUDE.md` "Layout").
+The session that calls this agent reads that file in full, with the sections below over it (they win where they
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
 
 ## Mapping
 

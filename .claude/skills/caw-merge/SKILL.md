@@ -22,7 +22,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
   its `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top). So its checks
   name the proofs it read from the record or ran and the validations of the runs before it; the closing check goes
   only in the summary.
-- Step 3's full test command of the project: here no suite runs because the merge happens (`.claude/rules/process.md`
+- Step 3's test command of the project: here no suite runs because the merge happens (`.claude/rules/process.md`
   step 5); phase 1 is the validations and the check of the recorded proofs (Mapping).
 - "Which work" through `aiwp-cmds.sh status` and `git-flow.py base`: here "Where the session is", below; the
   destination is always `developer`.
@@ -37,7 +37,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
 | `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
-| the full test command and gate phase 1 | `bash tests/caw-work.sh run <work> -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference, then the check of the proofs, each proof of an area the difference touches read from the execution record of the clone, and one missing run there, alone, and recorded (`bash tests/check.sh --help`). Never a suite or the test installation because they exist: the installer's area calls the test installation as its proof, through that check. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
+| the test command of step 3 and gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference, then the check of the proofs, each proof of an area the difference touches read from the execution record of the clone, and one missing run there, alone, and recorded (`bash tests/check.sh --help`). Never a suite or the test installation because they exist: the installer's area calls the test installation as its proof, through that check. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
 | gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer`; the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`, then, alone in its call, `git push origin developer` |
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |

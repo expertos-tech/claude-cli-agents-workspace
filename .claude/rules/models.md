@@ -27,6 +27,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 ## CAW rules
 
 - Every subagent call states its model and its effort. A call that would inherit them is a mistake.
+- The brief of the product's "Brief" holds here: the calling session reads, once per profile, the agent's layer of
+  `.claude/agents/`, the product's agent file it points at and the layers of `.claude/rules/` that apply, and writes
+  into the brief, as text, only what applies to the task: the rules of the maintenance's layer win over the
+  product's there, as they do for the session.
 - Effort `high` for hooks, the installer, security and risky actions; the effort of the stage otherwise.
 - The rows of this repository, over the product's rows of the same agent:
 

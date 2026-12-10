@@ -1519,6 +1519,30 @@ class Shape(Base):
         self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
         self.refused('r', expect='to-do -> main is not an allowed transition')
 
+    def test_dev_to_main_for_a_request_of_custom_alone(self):
+        """product-urgent-fixes BR-3 (step3 defect): a request whose repos are all of the kind custom of the git flow
+        (a POC, a tool) has no qa: move, shape --to main and check take it from dev straight to main; a request with a
+        project in its repos is refused that move, by move and by shape."""
+        self.ok('move', 'r', 'dev')
+        self.ok('move', 'o', 'dev')
+        poc = '{"name": "custom/pocs/cache-test", "sha": "3f9c2e1"}'
+        self.ok('set', 'r', f'repos=[{poc}, {{"name": "custom", "sha": "4a1b2c3"}}]')
+        self.ok('set', 'o', f'repos=[{poc}, {{"name": "billing-api", "sha": "5d2e7f0"}}]')
+        self.commit('merged r and o')
+        self.assertEqual(ix.promotion_branch(self.item('requests', 'r')), 'main')
+        self.assertEqual(ix.promotion_branch(self.item('requests', 'o')), 'qa')
+        self.assertIn('moved: request:r dev -> main', self.ok('move', 'r', 'main'))
+        self.commit('promote r')
+        code, out = self.shape('request:r', '--to', 'main')
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.ok('check'), 'OK\n')
+        code, out, _err = self.ix('move', 'o', 'main')
+        self.assertEqual(code, 1, out)
+        with mock.patch.object(ix, 'direct_request', return_value=True):
+            self.ok('move', 'o', 'main')
+        self.commit('promote o by hand')
+        self.refused('request:o', '--to', 'main', expect='request:o: dev -> main is not an allowed transition')
+
     def test_set_fields_and_no_status_change(self):
         """--set lets the fields named change, with the move or alone; a status field changed with no move: named."""
         self.ok('move', 'r', 'dev')
@@ -1669,6 +1693,37 @@ class Promotions(Base):
         self.assertTrue(ix.reach_of([{'state': 'outside'}, {'state': 'in'}]))
         for argv in (('reached', 'prod'), ('reached', 'qa', '--at', 'x'), ('reached', 'qa', '--workspace', '/no/such')):
             self.assertEqual(self.ix(*argv)[0], 2, argv)
+
+    def test_reached_main_from_dev_for_a_request_of_custom_alone(self):
+        """product-urgent-fixes BR-3 (step3 defect): a POC of its own (developer and main, no qa) holds a request of
+        custom/ alone in dev until its sha is in main, then reached main names it; reached qa names it as having no qa;
+        a request with the POC and a project waits for qa, the POC outside, as before."""
+        poc = self.base / 'custom' / 'pocs' / 'cache-test'
+        poc.mkdir(parents=True)
+
+        def run(*args):
+            """Runs git in the POC; returns its stdout."""
+            done = subprocess.run([self.git_bin, '-C', str(poc), *args], check=True, capture_output=True, text=True,
+                                  env=self.env)  # fmt: skip
+            return done.stdout.strip()
+
+        run('init', '-q', '-b', 'main')
+        run('commit', '-q', '--allow-empty', '-m', 'first')
+        run('switch', '-q', '-c', 'developer')
+        run('commit', '-q', '--allow-empty', '-m', 'feat: cache hit')
+        hit = run('rev-parse', 'HEAD')
+        self.put(entry('request', 'hit', 'dev', repos=[{'name': 'custom/pocs/cache-test', 'sha': hit}]),
+                 entry('request', 'mixed', 'dev', repos=[{'name': 'custom/pocs/cache-test', 'sha': hit},
+                                                         {'name': 'acme/api', 'sha': self.sha}]))  # fmt: skip
+        self.assertEqual(self.ok('reached', 'qa'), 'request:hit  stays: no qa, its repositories of custom/ go to main\n'
+                                                   'request:mixed  stays: acme/api (not in qa yet)\n')  # fmt: skip
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  stays: custom/pocs/cache-test (not in main yet)\n')
+        self.assertIn('missing: custom/pocs/cache-test (not in main yet): it stays in dev until every one is in main\n',
+                      self.ok('show', 'hit'))  # fmt: skip
+        run('update-ref', 'refs/heads/main', hit)
+        self.assertEqual(self.ok('reached', 'main'), 'request:hit  reached main\n')
+        self.git('update-ref', 'refs/heads/qa', self.sha)
+        self.assertIn('request:mixed  reached qa\n', self.ok('reached', 'qa'))
 
 
 class MiniGit:
@@ -1940,6 +1995,64 @@ class WithoutGit(Base):
         self.assertIn('has 2 parents', self.shape('r')[1])
         self.mini.refs['refs/heads/developer'] = 'f' * 40
         self.assertEqual(self.shape('r')[0], 2)
+
+    def test_shape_step(self):
+        """product-urgent-fixes BR-3: a step record alone (set --step) is ok; another field, another step, a field of
+        the step that is not status or effort, a history entry that is not the step's, a change with no entry, its
+        file changed and no change at all: each named; --step with another option or a second name: usage."""
+        self.write('maintainers/requests/to-do/r.md', '## 11. Steps and effort\n### step1: a\n### step2: b\n')
+        self.ok('add', 'request', 'r', 'summary=r', 'ready=true',
+                'steps=[{"id": "step1", "profile": ["developer"], "model": "m", "effort": "high", '
+                '"status": "pending"}, {"id": "step2", "profile": ["developer"], "model": "m", "effort": "low", '
+                '"status": "pending"}]')  # fmt: skip
+        base = self.snap()
+        self.ok('set', 'r', '--step', 'step1', 'status=doing', 'effort=xhigh')
+        recorded = self.tree()
+        self.snap()
+        code, out = self.shape('r', '--step', 'step1')
+        self.assertEqual(code, 0, out)
+        self.assertIn('shape: ok', out)
+        self.assertIn('step step1 changed, not step step2', self.shape('r', '--step', 'step2')[1])
+        index = 'maintainers/requests/index.json'
+
+        def changed(edit):
+            """The recorded tree with the entry of r edited."""
+            data = json.loads(recorded[index][1])
+            edit(next(item for item in data['items'] if item['name'] == 'r'))
+            return {**recorded, index: ('100644', json.dumps(data).encode())}
+
+        cases = [
+            (changed(lambda item: item.update(summary='x')), 'field summary changed'),
+            (changed(lambda item: item['steps'][1].update(status='done')), 'step step2 changed, not step step1'),
+            (changed(lambda item: item['steps'][0].update(model='other')), 'field model of step step1 changed'),
+            (
+                changed(lambda item: item['history'].append({'at': NOW, 'event': 'status', 'from': 'a', 'to': 'b'})),
+                'not an entry of step step1',
+            ),
+            (changed(lambda item: item['history'].pop()), 'the change of effort of step step1 has no history entry'),
+            (
+                changed(lambda item: item['steps'][0].update(effort='high')),
+                'history records a change of effort of step step1 the step does not hold',
+            ),
+            (
+                {**recorded, 'maintainers/requests/to-do/r.md': ('100644', b'# edited\n')},
+                'its file maintainers/requests/to-do/r.md changed',
+            ),
+        ]
+        for tree, expect in cases:
+            with self.subTest(expect=expect):
+                self.mini.commit(tree, base)
+                code, out = self.shape('r', '--step', 'step1')
+                self.assertEqual(code, 1, out)
+                self.assertIn(expect, out)
+        self.mini.commit({**self.mini.commits[base]['tree'], 'maintainers/x.md': ('100644', b'x\n')}, base)
+        code, out = self.shape('r', '--step', 'step1')
+        self.assertEqual(code, 1, out)
+        self.assertIn('history must keep its entries and gain those of the step record', out)
+        self.assertIn('maintainers/x.md: changed by the commit', out)
+        for argv in (('r', '--step', 'step1', '--to', 'doing'), ('r', 'x', '--step', 'step1')):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.shape(*argv)[0], 2)
 
 
 LEGEND = '🔵 in progress · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality'

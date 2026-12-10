@@ -51,8 +51,8 @@ promote_tools() {
   local f
   mkdir -p "$R/scripts/lib"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-flow.sh" "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$SCRIPTS/index.py" \
-    "$SCRIPTS/index.schema.json" "$R/scripts/"
-  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs; do
+    "$SCRIPTS/index.schema.json" "$SCRIPTS/custom-repos.sh" "$R/scripts/"
+  for f in flow-projects flow-deps flow-version flow-promote flow-production flow-refs flow-bugfix flow-adopt flow-docs flow-direct; do
     cp "$SCRIPTS/$f.py" "$R/scripts/"
   done
   # The stub of scripts/validate.sh (the standard of the documents of /promote main): it records each call and the
@@ -81,7 +81,7 @@ if [ "$bad" = 1 ]; then echo "FAIL markdown"; exit 1; fi
 echo "PASS markdown"
 STUB
   for f in projects flow-hooks flow-merge flow-lock flow-close flow-tag flow-pr flow-production flow-cycle flow-commit flow-order flow-bugfix \
-    flow-down flow-adopt index-driver; do
+    flow-down flow-adopt flow-direct index-driver; do
     cp "$SCRIPTS/lib/$f.sh" "$R/scripts/lib/"
   done
 }
@@ -200,7 +200,7 @@ promote_left_developer() { # repo, tag
   printf '%s\n' "$v"
 }
 
-# AC-5: two projects, one of them depending on an unchanged SDK: only the build and unit tests ran, on the commit that
+# AC-5: two projects, one of them depending on an unchanged SDK: only the builds given ran, on the commit that
 # was tagged; each changed repo has its rc section and its tag on its qa commit; the SDK reuses its tag and none of its
 # branches moved; the project root repo gets its version with the Components table; the output names fixed commits.
 test_promote_qa_two_projects_and_an_unchanged_sdk() {
@@ -253,7 +253,7 @@ test_promote_qa_two_projects_and_an_unchanged_sdk() {
   check "acme: the Components table" $?
   rshow acme qa CHANGELOG.md | grep -q '^- Components: billing-api 1.1.0-rc.1.$'
   check "acme: its entry" $?
-  # Only the build and unit tests given ran, each once, on the commit that was then tagged.
+  # Only the builds given ran, each once, on the commit that was then tagged.
   eq "the tests ran on the tagged commits" "$(printf '%s\n' "$api" "$web" | sort)" "$(sort "$BASE/tests.$CURRENT.log")"
   [ ! -e "$R/.work/release-tests/acme--billing-api" ]
   check "the worktree of the tests is gone" $?
@@ -474,10 +474,10 @@ test_promote_qa_refuses_a_tag_on_another_commit() {
   promote_order
   promote qa globex
   rc_is 2
-  has "--test <repo>=<command> (or --untested <repo> when it has none) for: projects/globex/shop-web; nothing changed"
+  has "--test <repo>=<its build command> (or --untested <repo> when it has none) for: projects/globex/shop-web; nothing changed"
   promote qa globex --test "globex/shop-web=false"
   rc_is 1
-  has "the build and unit tests of projects/globex/shop-web failed"
+  has "the build of projects/globex/shop-web failed"
   has "nothing moved on qa and nothing is tagged: fix it by the normal flow, a fix/<slug> clone opened from developer"
   has "and /merge, then /promote qa again (it goes on from where it stopped)"
   eq "nothing moved after a failing test" "$before" "$(rrefs globex/shop-web)"

@@ -1,6 +1,6 @@
 ---
 name: developer
-description: "The developer profile of this repository: implement a stage of a request of maintainers/requests/ (the product in workspace/, tests/, the maintenance), with its tests; the ladder's subagent at high. Never commits."
+description: "The developer profile of this repository: implement a stage of a request of maintainers/requests/ (the product in workspace/, tests/, the maintenance), with its tests. Never commits."
 tools: Read, Grep, Glob, Write, Edit, Bash
 model: claude-opus-5-5
 effort: high
@@ -8,9 +8,10 @@ effort: high
 
 @workspace/rules/agents/developer.md
 
-Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
-`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
-files you follow as instructions (`CLAUDE.md` "Layout").
+The session that calls this agent reads that file in full, with the sections below over it (they win where they
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
 
 ## Mapping
 

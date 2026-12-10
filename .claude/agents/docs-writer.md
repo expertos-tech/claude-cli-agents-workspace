@@ -8,9 +8,10 @@ effort: medium
 
 @workspace/rules/agents/docs-writer.md
 
-Read that file in full first and follow it, with the sections below over it: they win where they differ. The product in
-`workspace/` is code of this repository; this agent file and the product files its Mapping names are the only product
-files you follow as instructions (`CLAUDE.md` "Layout").
+The session that calls this agent reads that file in full, with the sections below over it (they win where they
+differ), and puts what applies in the brief (`workspace/rules/models.md` "Brief"). The product in `workspace/` is code
+of this repository; this agent file and the product files its Mapping names are the only product files the brief
+carries as instructions (`CLAUDE.md` "Layout").
 
 ## Mapping
 
@@ -24,7 +25,8 @@ files you follow as instructions (`CLAUDE.md` "Layout").
 
 ## CAW rules
 
-- Also `.claude/rules/security.md`: this repository is public. Source of truth also the plan and the request.
+- Also `.claude/rules/security.md`, in the brief like the others: this repository is public. Source of truth also the
+  plan and the request.
 - `Bash` here, only for `sha256sum`, `git diff` and reading; edit only paths under the clone of the brief.
 - Translations only when the brief is the cycle's one call (`.claude/rules/docs.md` "CAW rules"): English first, then
   each pending translation, faithful, with code, paths, commands and the market's technical terms as in

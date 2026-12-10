@@ -16,7 +16,9 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       Phase 1, checks. The destination is the one the type of the branch gives (python3 -I scripts/git-flow.py base:
       developer for <type>/<slug>, qa for fix-qa/<slug>, main for fix-main/<slug>, before the adoption main), never
       chosen here; a clone whose recorded base (aiwp.base) is not it, opened by an older flow, is refused with the way
-      out (close <work> --discard, then open again: its commits stay on the remote branch). In the source repo
+      out (close <work> --discard, then open again: its commits stay on the remote branch). The kind of the source
+      repo (git-flow.py kind) gives the types it takes: custom/, a POC or a tool with developer enters developer, never
+      main, and main moves only by /promote main <target>. In the source repo
       (projects/<repo>, clean, and on the destination, or on developer when the destination is qa or main): fast-forward
       the destination to the remote. Prints the state of the project (scripts/aiwp-project-state.sh): with no marker,
       out of date or a way down pending, an attention: line, never a failure. The merge lock, before anything changes:
@@ -27,7 +29,16 @@ gate <work>/<clone> [--test "<command>" | --docs-only | --untested]
       is not configured: git would merge it as plain text; the message names the configuration and aiwp-cmds.sh open,
       which writes it; then index.py check on the data root of each such index the branch brings in, a failure
       refuses: python3 -I -B scripts/index.py --help, "The merge driver"); run the
-      full test command (--test, required unless every changed file is documentation and --docs-only is given); run
+      full test command (--test, required unless every changed file is documentation and --docs-only is given; a
+      POC or tool of custom/: the command of its README "How to test"); a clone of custom/ itself with no --test runs
+      the tests of what changed by kind instead: an index of requests, plans or the archive, its index.py check (the
+      one above); the rules configuration (rules-config.json, my-rules/, rules/), the build of
+      scripts/rules-config.py on the clone, each of its warnings a WARNING (an invalid configuration never fails it);
+      a container stack (a file of my-docker/<stack>/, its folder still holding a compose.yaml),
+      scripts/my-docker.py check on the clone: its variables against its .env.example, docker compose config with it,
+      and the rule of a stack (host paths inside its folder, written relative; name: my-docker-<stack>), a failure
+      refuses like a failing test, no docker on the machine a WARNING that it was not tested;
+      a path of no such kind, none; run
       scripts/validate.sh --path <clone>: first its secrets check alone (gitleaks and trivy's secret scanner; a
       failure refuses: a secret, or a tracked .env or local.settings.json, is a hard rule, rules/security.md), then
       every other check (--skip secrets; vuln is then the vulnerability scanner only), whose failures are warnings,
@@ -447,6 +458,69 @@ validate_warn() {
   done
 }
 
+# The tests of what changed in a clone of custom/ itself, which has no test command of its own (BR-5 of
+# product-urgent-fixes), by the kind of each changed path: an index of requests, plans or the archive, its index.py check
+# (done in step 2 on every index the branch brings in: index_check_changed); the rules configuration
+# (rules-config.json, my-rules/, or rules/, its former name), the build of scripts/rules-config.py on the clone, whose
+# warnings (an invalid configuration never fails it, by design) are WARNING lines, never a refusal; a container stack
+# (any file of my-docker/<stack>/ whose folder still holds a compose.yaml; a deleted stack is skipped),
+# scripts/my-docker.py check on the clone: its compose configuration against its .env.example, its validation and the
+# contract of its rule (custom/my-docker/README.md), whose failure refuses like a failing test; with no docker on this
+# machine, a WARNING that the stack was not tested. A path of no such kind needs no check here.
+custom_checks() {
+  local clone="$1" range="$2" paths ws out line rc s n=0
+  local -a stacks=()
+  paths="$(git -C "$clone" diff --name-only "$range")"
+  if printf '%s\n' "$paths" | grep -qE '(^|/)index\.json$'; then
+    echo "tests: the index of what changed: index.py check passed in step 2"
+    n=$((n + 1))
+  fi
+  if printf '%s\n' "$paths" | grep -qE '^(rules-config\.json$|my-rules/|rules/)'; then
+    # rules-config.py reads <root>/custom/ and the core <root>/rules/: a temporary root holds both, the clone as custom.
+    ws="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-gate-rules.XXXXXX")"
+    ln -s "$root/rules" "$ws/rules"
+    ln -s "$root/AGENTS.md" "$ws/AGENTS.md"
+    ln -s "$clone" "$ws/custom"
+    out="$(python3 -I -B "$root/scripts/rules-config.py" build --root "$ws" --out "$ws/out" 2>&1 >/dev/null)" || {
+      rm -rf "$ws"
+      die 1 "the check of the rules configuration could not run (python3 -I -B scripts/rules-config.py build): ${out%%$'\n'*}"
+    }
+    rm -rf "$ws"
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      WARNINGS="$WARNINGS""WARNING: the rules configuration — ${line#warning: } — fix it in the clone or accept it at /merge"$'\n'
+    done <<<"$out"
+    echo "tests: the rules configuration (scripts/rules-config.py build): $(if [ -n "$out" ]; then echo "warnings, listed below"; else echo passed; fi)"
+    n=$((n + 1))
+  fi
+  while IFS= read -r s; do
+    if [ -n "$s" ] && [ -f "$clone/my-docker/$s/compose.yaml" ]; then stacks+=("$s"); fi
+  done < <(printf '%s\n' "$paths" | sed -n 's#^my-docker/\([^/][^/]*\)/.*#\1#p' | sort -u)
+  if [ "${#stacks[@]}" -gt 0 ]; then
+    rc=0
+    out="$(python3 -I -B "$root/scripts/my-docker.py" "$root" check "$clone" "${stacks[@]}" 2>&1)" || rc=$?
+    [ -z "$out" ] || printf '%s\n' "$out"
+    case "$rc:$out" in
+      "0:skip: docker not found"*)
+        line="WARNING: the container stacks ${stacks[*]} of my-docker/ — not tested: docker is not on this machine"
+        WARNINGS="$WARNINGS$line — run the gate again where docker is, or accept it at /merge"$'\n'
+        echo "tests: the stacks of my-docker/ (scripts/my-docker.py check): not tested, listed below"
+        ;;
+      0:*) echo "tests: the stacks of my-docker/ (scripts/my-docker.py check: ${stacks[*]}): passed" ;;
+      1:*)
+        die 1 "the container stack check failed (above): fix the stack in the clone (the rules:" \
+          "custom/my-docker/README.md), commit, and run the gate again"
+        ;;
+      *)
+        die 1 "the check of the container stacks could not run (python3 -I -B scripts/my-docker.py check," \
+          "exit $rc): ${out%%$'\n'*}"
+        ;;
+    esac
+    n=$((n + 1))
+  fi
+  [ "$n" -gt 0 ] || echo "SKIP tests: custom/ has no test command, and no index, rules configuration or container stack changed"
+}
+
 # Prints the <repo> argument of aiwp-cmds.sh open for a source repo: its path relative to projects/, or custom,
 # custom/pocs/<name>, custom/tools/<name>.
 open_arg() {
@@ -459,7 +533,7 @@ open_arg() {
 # gate phase 1: checks and audit.
 cmd_gate_check() {
   local given="$1" test_cmd="$2" docs_flag="$3" untested="$4" clone src base branch work name sha range report record
-  local in_custom
+  local in_custom repo_kind
   local base_sha normalization=0 files dest home
   clone="$(clone_path "$given")"
   src="$(git -C "$clone" config --get aiwp.source)"
@@ -472,7 +546,8 @@ cmd_gate_check() {
   [ -z "$(git -C "$clone" status --porcelain)" ] || die 1 "the clone has changes not committed: commit them first"
   [ "$(git -C "$clone" symbolic-ref -q --short HEAD)" = "$branch" ] || die 1 "the clone is not on $branch"
   load_flow_libs
-  dest="$(flow_destination "$src" "$branch" "$base" "$work")" || exit 1
+  repo_kind="$(flow_cli kind "$(open_arg "$src")")" || die 1 "the git flow gave no kind for $(shown "$src")"
+  dest="$(flow_destination "$src" "$branch" "$base" "$work" "$repo_kind")" || exit 1
   home="$(flow_checkout_home "$src" "$dest")"
   require_clean_on "$src" "$home"
   if [ "$home" = "$dest" ]; then
@@ -520,8 +595,11 @@ cmd_gate_check() {
     echo "SKIP tests: documentation only"
   elif [ "$untested" = 1 ]; then
     echo "SKIP tests: the person chose to go on with the normalization untested"
+  elif [ -z "$test_cmd" ] && [ "$src" = "$root/custom" ]; then
+    # custom/ itself has no test command: the checks of what changed, by kind (custom_checks).
+    custom_checks "$clone" "$range"
   else
-    [ -n "$test_cmd" ] || die 2 "--test \"<full test command of the project>\" is required (its README, \"How to test\")"
+    [ -n "$test_cmd" ] || die 2 "--test \"<full test command of the project>\" is required (its README, \"How to test\"; a POC or tool of custom/: the command of its README \"How to test\")"
     # Below a shell of its own, which waits for it, so the tests are never a child of this script: the git facade
     # takes only the flow's own processes for the flow (scripts/guard_flow.py flow_owned).
     # shellcheck disable=SC2016  # the inner shell expands its own argument
@@ -719,7 +797,7 @@ cmd_gate_merge() {
     *) require_merge_order "$work" "$name" ;;
   esac
   record="$work_root/$work/.gate-$name"
-  dest="$(flow_destination "$src" "$branch" "$base" "$work")" || exit 1
+  dest="$(flow_destination "$src" "$branch" "$base" "$work" "$(flow_cli kind "$(open_arg "$src")")")" || exit 1
   flow_lock "$root" "$src" "merge into $dest" "$branch" || exit 1
   trap 'flow_unlock' EXIT
   if [ ! -f "$record" ]; then

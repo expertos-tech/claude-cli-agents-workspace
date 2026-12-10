@@ -420,6 +420,34 @@
     },
     {
       "kind": "request",
+      "name": "dedupe-rule-sentences",
+      "path": "maintainers/requests/to-do/dedupe-rule-sentences.md",
+      "status": "to-do",
+      "summary": "the product rules state each sentence once: the Docker network box, the commit of a move in custom/, the brief line of the agents",
+      "keywords": [
+        "duplicate rules",
+        "pointers",
+        "docker network box",
+        "agents brief",
+        "dedupe"
+      ],
+      "created": "2026-12-09",
+      "since": "2026-12-09",
+      "history": [
+        {
+          "at": "2026-12-09T15:12:48Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "low",
+      "priority": "low",
+      "ready": true,
+      "type": "fix"
+    },
+    {
+      "kind": "request",
       "name": "deliver-ready-software",
       "path": "maintainers/requests/to-do/deliver-ready-software.md",
       "status": "to-do",
@@ -2130,8 +2158,8 @@
     {
       "kind": "request",
       "name": "product-urgent-fixes",
-      "path": "maintainers/requests/doing/product-urgent-fixes.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/product-urgent-fixes.md",
+      "status": "dev",
       "summary": "Urgent product fixes from real use: Stop hook, custom/ merge, flow without qa for custom/, version from developer, usage log, flow probe, test levels, environment limits, subagent brief, footer, investigation circuit breaker, @ pointer convention, no contradicting rules",
       "keywords": [
         "stop hook",
@@ -2146,7 +2174,7 @@
         "pointer"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-09",
       "history": [
         {
           "at": "2026-12-08T14:21:08Z",
@@ -2159,6 +2187,152 @@
           "event": "status",
           "from": "to-do",
           "to": "doing"
+        },
+        {
+          "at": "2026-12-08T20:43:47Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:12:55Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step1"
+        },
+        {
+          "at": "2026-12-08T21:15:15Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T21:19:42Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step2"
+        },
+        {
+          "at": "2026-12-08T21:19:53Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:01:01Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
+        },
+        {
+          "at": "2026-12-08T22:01:10Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-08T22:12:25Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step4"
+        },
+        {
+          "at": "2026-12-08T22:12:42Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-08T22:17:35Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step7"
+        },
+        {
+          "at": "2026-12-08T22:17:36Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step8"
+        },
+        {
+          "at": "2026-12-08T22:29:12Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-08T22:36:45Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step5"
+        },
+        {
+          "at": "2026-12-08T22:36:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step7"
+        },
+        {
+          "at": "2026-12-08T22:36:46Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step8"
+        },
+        {
+          "at": "2026-12-08T22:49:53Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step6"
+        },
+        {
+          "at": "2026-12-08T22:50:43Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step9"
+        },
+        {
+          "at": "2026-12-08T22:50:43Z",
+          "event": "step",
+          "from": "pending",
+          "to": "doing",
+          "step": "step10"
+        },
+        {
+          "at": "2026-12-08T23:03:14Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step9"
+        },
+        {
+          "at": "2026-12-08T23:03:15Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step10"
+        },
+        {
+          "at": "2026-12-09T14:59:28Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "criticality": "high",
@@ -2175,6 +2349,12 @@
         "index-json-revalidate"
       ],
       "plan": "product-urgent-fixes",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "d873249b0e8ebb48da5f9b80cb15305407c36a3a"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
@@ -2183,7 +2363,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step2",
@@ -2192,7 +2372,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step3",
@@ -2201,7 +2381,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step4",
@@ -2210,7 +2390,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step5",
@@ -2219,7 +2399,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step6",
@@ -2228,7 +2408,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step7",
@@ -2237,7 +2417,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step8",
@@ -2246,7 +2426,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step9",
@@ -2255,7 +2435,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "medium",
-          "status": "pending"
+          "status": "done"
         },
         {
           "id": "step10",
@@ -2264,7 +2444,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "pending"
+          "status": "done"
         }
       ]
     },
@@ -2931,17 +3111,23 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/to-do/session-names-plans.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/session-names-plans.md",
+      "status": "doing",
       "summary": "session names for plans and requests",
       "created": "2026-12-07",
-      "since": "2026-12-07",
+      "since": "2026-12-10",
       "history": [
         {
           "at": "2026-12-07T00:01:09Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T01:05:01Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "ready": true,

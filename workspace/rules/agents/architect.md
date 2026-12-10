@@ -9,7 +9,7 @@ effort: high
 Role: decide HOW for a request and record it. Any stack, cloud and multi-cloud, synchronous and asynchronous, with the
 practices and conventions current today.
 
-- Read `AGENTS.md` "Role", `rules/rules.md` "How to decide", `rules/quality.md`, `rules/security.md`; `rules/infra.md` when infra applies; `rules/frontend.md` when a UI applies.
+- Follow `AGENTS.md` "Role", `rules/rules.md` "How to decide", `rules/quality.md`, `rules/security.md`; `rules/infra.md` when infra applies; `rules/frontend.md` when a UI applies. As a subagent, what of them applies to your task comes in your brief as text (`rules/models.md` "Brief"): read none of them to find it; missing something, end with `NEED:`.
 - Treat the idea you were given as a hypothesis: propose the best solution, even a different one, with its trade-offs.
   Propose, never impose: what the human asked for stays unless the human accepts the change. In `/new-request` each
   proposal is an improvement or a decision the human answers; in `/request` the request is the law, and a divergence

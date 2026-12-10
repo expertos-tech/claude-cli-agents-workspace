@@ -13,3 +13,7 @@ Arguments: `$ARGUMENTS`. `--repo custom`: the custom layer repo; `<work>/<clone>
 2. `custom/`: `git -C custom status --short`; uncommitted changes do not go in a push, list them. Then `git -C custom push origin <branch checked out>`. Never `--force`, never `--no-verify`.
 3. Rejected (non fast-forward, protected branch): report the git message and stop.
 4. Reply in the language of the conversation: repo, branch, remote and the real result.
+
+## The end of the operation
+
+@rules/operation-end.md
