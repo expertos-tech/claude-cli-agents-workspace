@@ -2639,8 +2639,7 @@
       "type": "fix",
       "notWith": [
         "workspace-import-modules",
-        "my-docker-import",
-        "scripts-given-repo-and-path"
+        "my-docker-import"
       ],
       "plan": "product-import-improvements",
       "steps": [
