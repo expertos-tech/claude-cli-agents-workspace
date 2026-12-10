@@ -109,3 +109,59 @@ The subagents of each step run with the step's effort, passed in the call.
   change.
 - Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs, by unit tests, the maintenance's scenarios and
   the skill texts. Reason: the rename trigger is already proven in real sessions.
+
+## Execution
+
+Merged into `developer` by `/caw-merge` on 2026-12-09, from `feat/session-names-plans`.
+
+### Done
+
+- 99e0a7f `docs(requests): session-names-plans in the format of the index`: the session line, the "Depends on"
+  section (`session-rename-now`, required), the steps as `### step<n>:` headings with their proofs, and in the index
+  `type`, `keywords`, `after` and `steps`.
+- step1, fe5ac57 `feat(scripts): session names plan- and new-rq- and their closed forms`: `session-rename.py text`
+  takes `--kind plan` and `--kind new-rq` (a date in front of the slug left out, a leading `plan-` or `new-rq-`
+  stripped), `closed` gives `plan-closed-` and `new-rq-closed-`, `done` refuses those two kinds (exit 1); the store
+  keeps them (`KINDS`); the docstrings of `session-rename.py` and `session-title.py` and `workspace/scripts/README.md`
+  list the new names; unit tests in `test_session_rename.py` and an end-to-end hook test in `test_session_title.py`.
+- step1, 38812d4 `feat(skills): draft-prompt, new-request and merge name their sessions`: a "The session name" section
+  in `draft-prompt` and `new-request` (the first save, `text --kind plan|new-rq <kebab-slug>`, the trigger at exit 0
+  only), `merge` step 10 of "Plans and requests" and its table (`closed` alone in the session that wrote in the
+  clone; exit 3, the question of `rules/operation-end.md`); `workspace/docs/usage.md` and `docs/hooks.md`.
+- step2, c674d77 `feat(maintenance): caw-draft-prompt, caw-new-request and caw-merge map the plan and new-rq names`:
+  the mapping rows to `tests/caw-session-name.py`, its usage and docstring, and the scenario of AC-6 in
+  `tests/test-caw-session-name.py`.
+- c13236c, 214287f: the step records; 932f210 `docs(changelog): unreleased entries`.
+
+### Deviations and decisions while running
+
+- The root `developer` held 41 commits of the merge of `product-urgent-fixes` not on `origin/developer`, so `start`
+  refused; at the owner's order ("faça agora, é um pedido do humano") the session pushed `developer`
+  (`4495c3d..1c75607`, a fast-forward to the commit the work branch of that merge already held), then `start` passed.
+- A slug that starts with the kind's own prefix (`plan-export-csv` with `--kind plan`) loses it, as `rq-` and `fix-`
+  already did, so the name never reads `plan-plan-...`.
+
+### Acceptance criteria
+
+- AC-1: proven: `test_a_plan_or_a_request_written_names_the_session` (exit 0, `plan-login-sso`, `new-rq-login-sso`)
+  and `test_a_plan_and_a_request_written_name_the_session_to_their_merge` (the hook applies them at its next firing).
+- AC-2: proven: `test_the_merge_of_a_plan_or_a_request_closes_its_name` (closed, exit 3 held with nothing recorded,
+  `--suffix` gives `-02`, for both kinds).
+- AC-3: proven: `test_a_plan_or_new_rq_store_file_is_read_back`.
+- AC-4: proven: the existing `test_other_prompts_are_left_alone`, unchanged, and the typed `/draft-prompt` and
+  `/new-request` of the end-to-end hook test.
+- AC-5: by the skill texts of `draft-prompt`, `new-request`, `merge` and the three `caw-` layers.
+- AC-6: proven: `test_a_plan_written_in_a_clone_names_the_session_to_its_merge` of `tests/test-caw-session-name.py`.
+
+### Warnings
+
+- None in the stages.
+
+### Checks
+
+- Recorded in the execution record of the clone: `python3 tests/test-caw-session-name.py` pass on 38812d4 and on
+  c674d77 (11 tests); `bash tests/check.sh --part product --base origin/developer --i18n-pending` (the product gate)
+  pass on 38812d4; `bash tests/test-install.sh` pass on 932f210, run by the owner in a terminal (inside the session
+  the git facade refuses the tag of its throwaway repository); `bash tests/check.sh --validations --base
+  origin/developer --i18n-pending` pass on 932f210.
+- Phase 1 and the review: below, once they ran.

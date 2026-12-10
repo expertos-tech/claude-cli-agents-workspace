@@ -3090,8 +3090,8 @@
     {
       "kind": "request",
       "name": "session-names-plans",
-      "path": "maintainers/requests/doing/session-names-plans.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/session-names-plans.md",
+      "status": "dev",
       "summary": "session names for plans and requests",
       "keywords": [
         "session name",
@@ -3146,6 +3146,12 @@
           "from": "doing",
           "to": "done",
           "step": "step1"
+        },
+        {
+          "at": "2026-12-10T01:34:59Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "ready": true,
@@ -3157,6 +3163,12 @@
         }
       ],
       "plan": "session-names",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "214287f941a0ec174acb5ecbcd2fe617e64182bb"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
