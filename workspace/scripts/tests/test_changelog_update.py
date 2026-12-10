@@ -15,6 +15,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location('changelog_update', SCRIPTS / 'changelog-update.py')
@@ -265,6 +266,149 @@ class Check(unittest.TestCase):
     def test_nothing_numbered(self):
         """A file compared with itself after a numbering: nothing was numbered."""
         self.assertTrue(cu.check_texts(self.text, self.text)[0])
+
+
+LOG = (
+    '\x002026-12-02\n'
+    'diff --git a/CHANGELOG.md b/CHANGELOG.md\n'
+    '+++ b/CHANGELOG.md\n'
+    '@@ -5,0 +6,3 @@\n'
+    '+### Invoice export (minor)\n'
+    '+- Export of invoices as CSV files with their headers and totals.\n'
+    '+- Credit notes\n'
+    '+  in the export.\n'
+    '\x002026-12-06\n'
+    '--- a/CHANGELOG.md\n'
+    '@@ -6,1 +6,1 @@\n'
+    '-- Export of invoices as CSV files with their headers and totals.\n'
+    '+- Export of invoices as CSV files with headers and totals.\n'
+    '-- Credit notes\n'
+    '-  in the export.\n'
+    '+- Credit notes in the export, with tax.\n'
+    '+- Something new and unrelated.\n'
+)
+
+
+class FakeGit:
+    """A gf.Git with canned answers: (code, output) per first argument after the options."""
+
+    answers = {}
+
+    def __init__(self, repo):
+        """Refuses a repository the answers do not know, as gf.Git does."""
+        self.repo = repo
+        if repo == 'not-a-repo':
+            raise cu.Usage(f'--repo is not a git repository: {repo}')
+
+    def run(self, *args, data=None):
+        """The canned answer of the git command."""
+        name = next(a for a in args if not a.startswith('--'))
+        return self.answers.get(name, (1, ''))
+
+
+class History(unittest.TestCase):
+    """The dates of the history and the reads of git, with a fake git."""
+
+    def setUp(self):
+        """Replaces gf.Git with the fake one."""
+        patcher = mock.patch.object(cu.gf, 'Git', FakeGit)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        FakeGit.answers = {'log': (0, LOG), 'rev-parse': (0, os.getcwd() + '\n')}
+
+    def test_dates_and_rewrites(self):
+        """A line keeps the date it entered; a rewrite keeps the date of the entry it rewrote; another is new."""
+        dates = cu.added_dates('.', 'HEAD', 'CHANGELOG.md')
+        self.assertEqual(dates['### Invoice export (minor)'], '2026-12-02')
+        self.assertEqual(dates['- Export of invoices as CSV files with headers and totals.'], '2026-12-02')
+        self.assertEqual(dates['- Credit notes in the export, with tax.'], '2026-12-02')
+        self.assertEqual(dates['- Something new and unrelated.'], '2026-12-06')
+
+    def test_git_log_fails(self):
+        """A git log that fails is a refusal."""
+        FakeGit.answers['log'] = (128, '')
+        with self.assertRaises(cu.Refused):
+            cu.added_dates('.', 'nope', 'CHANGELOG.md')
+
+    def test_words_and_joined(self):
+        """The words of 4 letters or more; an entry joined with its continuation lines."""
+        self.assertEqual(cu.words('- The CSV of an Invoice export.'), {'invoice', 'export'})
+        self.assertEqual(cu.joined(['- One', '  two', '### Head', '  three']),
+                         [['- One', '- One two'], ['### Head', '### Head'], ['  three', '  three']])  # fmt: skip
+
+    def test_resolve(self):
+        """A path inside the repository, relative or absolute; one outside refused; a repository git refuses."""
+        top = os.getcwd()
+        self.assertEqual(cu.resolve(top, 'CHANGELOG.md'), (os.path.join(top, 'CHANGELOG.md'), 'CHANGELOG.md'))
+        self.assertEqual(cu.resolve(top, os.path.join(top, 'a', 'CHANGELOG.md'))[1], 'a/CHANGELOG.md')
+        with self.assertRaises(cu.Usage):
+            cu.resolve(top, '/etc/hosts')
+        FakeGit.answers['rev-parse'] = (128, '')
+        with self.assertRaises(cu.Usage):
+            cu.resolve(top, 'CHANGELOG.md')
+
+    def test_shown(self):
+        """The file at a revision as bytes decoded, its line ends kept; a missing one refused; git that cannot run."""
+        done = subprocess.CompletedProcess([], 0, stdout=b'a\r\nb\n', stderr=b'')
+        with mock.patch.object(cu.subprocess, 'run', return_value=done):
+            self.assertEqual(cu.shown('.', 'HEAD', 'CHANGELOG.md'), 'a\r\nb\n')
+        done = subprocess.CompletedProcess([], 128, stdout=b'', stderr=b'')
+        with mock.patch.object(cu.subprocess, 'run', return_value=done), self.assertRaises(cu.Refused):
+            cu.shown('.', 'HEAD', 'CHANGELOG.md')
+        with mock.patch.object(cu.subprocess, 'run', side_effect=OSError('no git')), self.assertRaises(cu.Refused):
+            cu.shown('.', 'HEAD', 'CHANGELOG.md')
+
+
+class CommandLine(unittest.TestCase):
+    """main with the reads of git replaced: number, --write, --at, --json, check, the exits."""
+
+    def setUp(self):
+        """A folder with the backlog of AC-1; resolve, the dates and the file at a revision replaced."""
+        self.folder = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.path = os.path.join(self.folder, 'CHANGELOG.md')
+        Path(self.path).write_text(BACKLOG, encoding='utf-8')
+        for name, value in (('resolve', lambda repo, changelog: (self.path, 'CHANGELOG.md')),
+                            ('added_dates', lambda repo, ref, rel: DATES),
+                            ('shown', lambda repo, ref, rel: BACKLOG)):  # fmt: skip
+            patcher = mock.patch.object(cu, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def test_number_read_only_then_written_then_checked(self):
+        """Read only by default; --write writes; check passes; --json of check; then nothing to number."""
+        code, out, _ = run('number', '--repo', self.folder, '--today', '2026-12-10', 'CHANGELOG.md')
+        self.assertEqual(code, 0)
+        self.assertIn('0.30.0  2026-12-02  minor  Invoice export  (3 entries)', out)
+        self.assertIn('CHANGELOG.md: read only, from 0.29.1 to 0.30.2', out)
+        self.assertEqual(Path(self.path).read_text(encoding='utf-8'), BACKLOG)
+        code, out, _ = run('number', '--repo', self.folder, '--at', 'origin/developer', '--json', 'CHANGELOG.md')
+        self.assertEqual((code, json.loads(out)['changelog']), (0, 'CHANGELOG.md'))
+        self.assertEqual(run('number', '--repo', self.folder, '--write', 'CHANGELOG.md')[0], 0)
+        code, out, _ = run('check', '--repo', self.folder, 'CHANGELOG.md')
+        self.assertEqual((code, out.strip()), (0, 'CHANGELOG.md: ok (3 versions, 0.30.0 to 0.30.2)'))
+        code, out, _ = run('check', '--repo', self.folder, '--json', 'CHANGELOG.md')
+        self.assertEqual(json.loads(out)['problems'], [])
+        code, out, _ = run('number', '--repo', self.folder, 'CHANGELOG.md')
+        self.assertEqual(code, cu.EXIT_NOTHING)
+        self.assertIn('nothing written', out)
+
+    def test_check_finds_problems(self):
+        """check prints each problem with its line and exits 1."""
+        Path(self.path).write_text(BACKLOG.replace('## [Unreleased]', '## [0.30.0] - 2026-12-01'), encoding='utf-8')
+        code, out, _ = run('check', '--repo', self.folder, 'CHANGELOG.md')
+        self.assertEqual(code, cu.EXIT_REFUSED)
+        self.assertIn('CHANGELOG.md:1: no ## [Unreleased] section', out)
+
+    def test_refused_and_usage(self):
+        """A category form refused; a bad date, a bad option and --at with --write are usage errors."""
+        Path(self.path).write_text(HEAD + '### Fixed\n\n- A fix.\n', encoding='utf-8')
+        code, _, err = run('number', '--repo', self.folder, 'CHANGELOG.md')
+        self.assertEqual(code, cu.EXIT_REFUSED)
+        self.assertIn('category form', err)
+        self.assertEqual(run('number', '--repo', self.folder, '--today', '2026-13-40', 'CHANGELOG.md')[0], 2)
+        self.assertEqual(run('number', '--bad', 'CHANGELOG.md')[0], cu.EXIT_USAGE)
+        self.assertEqual(run('number', '--repo', self.folder, '--at', 'HEAD', '--write', 'CHANGELOG.md')[0], 2)
 
 
 @unittest.skipUnless(shutil.which('git'), 'git is not installed')
