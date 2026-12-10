@@ -2131,6 +2131,13 @@
           "from": "pending",
           "to": "doing",
           "step": "step3"
+        },
+        {
+          "at": "2026-12-10T02:52:54Z",
+          "event": "step",
+          "from": "doing",
+          "to": "done",
+          "step": "step3"
         }
       ],
       "criticality": "high",
@@ -2165,7 +2172,7 @@
           ],
           "model": "claude-opus-5-5",
           "effort": "high",
-          "status": "doing"
+          "status": "done"
         }
       ]
     },
