@@ -15,6 +15,7 @@ The owner's words (pt-BR, verbatim), typed with `/caw-request` on 2026-12-09:
 > vamos primeiro dividir em grupos semelhantes de alteração, coisas grandes aumenta o minor, coisas menores o path.
 >
 > produto e mantenedor devem convergir, mas as alterações que são as mesmas para protudo e mantenedor devem:
+>
 > - produto: detalhes
 > - mantenedor: apenas listar o que foi feito no produto, e citar as referencias caw-.
 >   - detalhes no mantenedor apenas coisas que foram feitas exclusivamente nele
@@ -64,7 +65,7 @@ only tag so far is `v0.1.0`; `workspace/migrations/0.2.0.md` is named for the ve
 - BR-3: The format of `Unreleased` in group mode, read by the engine: `## [Unreleased]`, then per group a heading
   `### <title> (minor)` or `### <title> (patch)`, and under it the Keep a Changelog categories as `#### Added`,
   `#### Changed`, `#### Removed`, `#### Fixed`, `#### Security`, `#### Deprecated` and the product's
-  `#### After updating`. A `###` heading under `Unreleased` that does not end in ` (minor)` or ` (patch)` is a
+  `#### After updating`. A `###` heading under `Unreleased` that does not end in `(minor)` or `(patch)` is a
   category (the current form, still valid for the projects of the product and for a fix clone); an `Unreleased`
   mixing both forms is refused by the engine with the reason.
 - BR-4: `/caw-merge` writes each change into its group in both changelogs (BR-1 to BR-3), choosing the group and its
@@ -197,7 +198,6 @@ only tag so far is `v0.1.0`; `workspace/migrations/0.2.0.md` is named for the ve
 - Merging the two tag series into one, or changing the installer's reading of `vX.Y.Z`.
 - Translating the changelogs (they are not translated); the translations of the changed `docs/` pages wait for
   `/caw-promote qa`, as always.
-
 
 ## 11. Steps and effort
 
