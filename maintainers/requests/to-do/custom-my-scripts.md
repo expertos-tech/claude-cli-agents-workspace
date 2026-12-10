@@ -6,7 +6,7 @@ This prompt is a development environment; our only concern is the security of th
 
 ## 1. Objective
 
-The custom layer has a place for rules (`custom/my-rules/`), containers (`custom/my-docker/`), POCs and tools, but none
+The custom layer has a place for rules (`custom/my-rules/`), containers (`custom/my-dockers/`), POCs and tools, but none
 for the person's own loose scripts, and nothing tells the person which parts of the workspace they may reuse. Give
 the product a folder `custom/my-scripts/` for scripts that are free or associated with the person's rules, with a
 `README.md` that describes the folder and, under "Workspace shared libs", how to compose a script with the package
@@ -95,7 +95,7 @@ AC-6.
 
 ## Assumed decisions
 
-- Open: the form of the folder. Decided: a plain folder of `custom/`, like `custom/my-docker/`. Reason: a 30-line
+- Open: the form of the folder. Decided: a plain folder of `custom/`, like `custom/my-dockers/`. Reason: a 30-line
   script needs no repository; `custom/tools/` already covers that case.
 - Open: what the product writes in it. Decided: only the `README.md`. Reason: the structure is the person's.
 - Open: the shared libs of the list. Decided: only the package `scripts/workbranch/`. Reason: the owner's
