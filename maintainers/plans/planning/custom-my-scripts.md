@@ -135,9 +135,17 @@ Ready parts of the workspace to compose your scripts. The full list, with what e
   `guard-bash`, como qualquer comando.
 - **A-6**: criticidade baixa, prioridade baixa: nada quebra hoje sem a pasta.
 
+## Decisões tomadas
+
+- **D-1 (decidida em 2026-12-10): do checkout de `custom/`, em `developer`.** Uma regra chama
+  `custom/my-scripts/<file>`; o que entrou por `/merge` já pode rodar, sem promoção.
+
 ## Decisões em aberto
 
-- **D-1**: de onde um script de `my-scripts/` roda.
+D-2 e D-3 esperam uma lista de regras que o owner traz de outra sessão, que está melhorando os scripts gerais do
+produto; se a lista não as responder, voltam como pergunta.
+
+- **D-1** (as opções, mantidas para referência): de onde um script de `my-scripts/` roda.
   - Do checkout de `custom/` (em `developer`) (recomendado): o que entrou por `/merge` já pode ser chamado por uma
     regra; o caminho da regra é `custom/my-scripts/<file>`, o mesmo da escrita.
   - Da cópia somente leitura de `main` (`.work/custom-main/my-scripts/`), como as stacks de `my-docker/`: só roda o
