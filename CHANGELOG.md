@@ -16,6 +16,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- The pending panel of `/new-request --status` in the layout asked for: subject groups, two tables, inferred
+  criticality, running requests with their session, With you, Dead sessions and Next to run, straight from
+  `index status`; the index fields `subject` and `criticalityInferred` ([product changelog](workspace/CHANGELOG.md)).
+
 - The flow without `qa` for `custom/`, its POCs and its tools, with a read-only copy of `main` of `custom/` that
   `/my-docker` starts the stacks from; the exact version of an installation; the usage log with its local telemetry
   option; the footer, the operation report and `/bug-report`; the flow probe in the product; test levels, environment
@@ -465,6 +469,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   from a work clone in the main root's store; the request `session-names-plans`.
 
 ### Changed
+
+- `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
+  `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;
+  `maintainers/groups.json` holds the six subject groups of the panel, and every active request and plan has its
+  `subject` and, when none was written, an inferred criticality.
 
 - `tests/caw-session-index.py` is a thin wrapper over the product's `workspace/scripts/session-index.py`, with this
   repository's paths; `CLAUDE.md` "Layout" and `.claude/session-index.md` follow the product's `@` pointers through the

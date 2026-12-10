@@ -107,6 +107,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Changed
 
+- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
+  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
+  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
+  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
+  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
+  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
+  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
+  `/draft-prompt` write; `index find` matches the subject too.
 - Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
   the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
   production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
@@ -173,6 +182,8 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### After updating
 
+- The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
+  `es`) and give each active plan and request its `subject` (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
 - `aiwp update` puts `custom/` and each POC and tool repository on `developer` (made from `main`, pushed where there is a
   remote) and makes `.work/custom-main/`; a repository with changes not committed on `main` is adopted at the next
   update, once they are committed. Then commit and `/promote main custom` the stacks of `custom/my-docker/` before
