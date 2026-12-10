@@ -42,15 +42,20 @@ and about 29 fixes of the maintenance never reached the product. The owner calls
   infers, the input that replaces it and the owner's decision.
 - AC-2: Given a script changed, when it runs from another folder with its inputs given, then it works on what it was
   given; no line of it derives a location from its own folder or a fixed name, but a default the owner accepted.
-- AC-3: Given `tests/caw-work.sh` after step3, when it runs the same input as before, then it calls
-  `workspace/scripts/aiwp-cmds.sh` and gives the same result, but the differences the owner decided; each maintenance
-  rule that entered the product has a scenario in the product's tests.
-- AC-4: Given a maintenance clone after step3, when a commit that carries `config/.env` is pushed, or a push names
-  another work branch, then the push is refused.
-- AC-5: Given a maintenance clone after step2, when a commit is pushed, then no company-terms scan runs and no line
-  about it prints; no maintenance script, rule, skill or document names the scan.
-- AC-6: Given `tests/lib/flow.sh` after step4, when the flow rehearsal runs, then it passes with the publication on
+- AC-3: Given the maintenance's new entry after step3, when the scenarios of `tests/test-caw-work.sh` of the work
+  branch run against it, then they give the result they give against `tests/caw-work.sh`, but the differences the
+  owner decided (D-3, D-7, D-8), each scenario that changes named with its decision; it calls the product's
+  libraries, and each maintenance rule that entered the product has a scenario in the product's tests.
+- AC-4: Given a maintenance work branch after step3, when a commit that carries `config/.env` is pushed, or a push
+  names another work branch, then the push is refused.
+- AC-5: Given a maintenance work branch after step4, when a commit is pushed, then no company-terms scan runs and no
+  line about it prints; no maintenance script, rule, skill or document names the scan.
+- AC-6: Given `tests/lib/flow.sh` after step5, when the flow rehearsal runs, then it passes with the publication on
   the product's scripts; a fix published while an earlier way down is pending is refused.
+- AC-7: Given the product's new entry after step2, when the scenarios of
+  `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh` of the work branch run against it, then they give the result
+  they give against `workspace/scripts/aiwp-cmds.sh`, but the differences the owner decided, each named; each new
+  library, copied to a folder outside the workspace and given its parameters, runs on what it was given.
 
 ## 7. Out of scope
 
@@ -236,9 +241,9 @@ No finding: `ask-question-format.py` (its shared temp marker on purpose), `docke
 
 | Script | Lines | Infers | Input |
 | --- | --- | --- | --- |
-| `caw-work.sh` | 407-409, 410/648, 417/647/2458/2462, 465-466/2174, 478-489/709-711/1373; after 407: `developer` 53, `origin` 83, `caw.` 18 | root, clone name, data root `maintainers`, base `caw.base \|\| developer`, remote | P1 (step3) |
-| `lib/flow.sh` | 26-41 (from `caw-work.sh`), 120/453/475/492-536, 145-147/586/968/973/1206/1247, 184/669-674/1313, 69-80 | data root, base, prefix `caw.`, remote | P2 (step4) |
-| `caw-guard.py` | 58-59, 119, 132, 186-208, 239, 275 | root, prefix `(aiwp\|caw)`, base `developer` free at the root, the body of `flow_verdict` again (P6), the merge-orders path again, `tmp/` | P6 (step5) |
+| `caw-work.sh` | 407-409, 410/648, 417/647/2458/2462, 465-466/2174, 478-489/709-711/1373; after 407: `developer` 53, `origin` 83, `caw.` 18 | root, clone name, data root `maintainers`, base `caw.base \|\| developer`, remote | P1 (steps 2 to 4) |
+| `lib/flow.sh` | 26-41 (from `caw-work.sh`), 120/453/475/492-536, 145-147/586/968/973/1206/1247, 184/669-674/1313, 69-80 | data root, base, prefix `caw.`, remote | P2 (step5) |
+| `caw-guard.py` | 58-59, 119, 132, 186-208, 239, 275 | root, prefix `(aiwp\|caw)`, base `developer` free at the root, the body of `flow_verdict` again (P6), the merge-orders path again, `tmp/` | P6 (step6) |
 | `caw-guard.sh`, `facade/git`, `caw-order.py`, `caw-session-name.py`, `caw-session-index.py`, `caw-ask-question-format.py` | 45; 31; 20-45; 43/70-74/78/89; 27/108; 83-85/321 | root from the folder; `maintainers` and `.history/session-names` in the profile | root by `CLAUDE_PROJECT_DIR`; the profile gives the data root |
 | `lib/caw_common.py`, `caw-telemetry.py`, `proofs.py` | 37-38/54-68; 128-140/145; 84-85/417-420/578 | clone name, the marker `tests/caw-work.sh`; its own looser main-root test; `logs/telemetry`; `caw.base` | one main-root test (the product's `WORK_NAME`); logs; prefix |
 | `check.sh` | 221, 265-271, 389/394 | root, `maintainers`, the product's `workspace/custom/` | root, data root |
@@ -270,7 +275,7 @@ Taken with the owner on 2026-12-10, step1, one point at a time (BR-3).
   local env files, the secret scan); the push; running a command in the branch's path with the execution record; the
   link of a work and its request; the transition commit of the index in the repository that holds the data root. The
   index is already `workspace/scripts/index.py --root`. Out of these: Docker, deploy, playground, and the flow's
-  publications (P2, step4).
+  publications (P2, step5).
 - D-5, the language: Python (standard library, `python3 -I`), testable per function and portable; in bash only the
   one-line git hooks.
 - D-6, never a force: a commit not pushed yet may be amended or rebased; a pushed one never. When the flow would need
@@ -285,7 +290,7 @@ Taken with the owner on 2026-12-10, step1, one point at a time (BR-3).
   through `workspace/scripts/run-record.py run`, which the permission mode judges and which is still recorded. The
   maintenance's closed list (`tests/caw-work.sh:1436`) goes. The session that owns a work branch is recorded at open.
 - D-8, the secret scan: gitleaks at push on both sides, as the product does; Docker down refuses the push and the
-  commit stays in the path. The maintenance's company-terms scan goes in step2 (BR-6).
+  commit stays in the path. The maintenance's company-terms scan goes in step4 (BR-6).
 - D-9, the criterion of every protection: the product in real use is the evidence, and Claude Code's auto mode judges
   what a rule leaves open; zero failures is not the goal. What must never be lost: no regression (BR-5), nothing
   deleted that must stay, and a revert always able to fix a serious mistake (history never rewritten, D-6).
@@ -308,34 +313,57 @@ Taken with the owner on 2026-12-10, step1, one point at a time (BR-3).
 
 ## 11. Steps and effort
 
+The order the owner decided on 2026-12-10: the work branches of both sides synced first (steps 2 to 4), on the
+decisions D-1 to D-9; each later step starts by showing the owner its pair (BR-3).
+
 ### step1: inventory of every script that infers a location, decided with the owner
 
 Why: the changes stand on it and on the owner's direction. Covers: BR-1, BR-2, BR-3, AC-1. Proofs: none (it changes
 only this request).
 
-### step2: the maintenance's company-terms scan removed
+### step2: the work branches synced, the product's libraries and entry
 
-Why: a protection taken away, before P1 makes `tests/caw-work.sh` smaller. Covers: BR-6, AC-5. Proofs:
-`bash tests/test-caw-work.sh`, `python3 tests/test-proofs.py`, `bash tests/test-check.sh` and the planted defects
+Why: the product first (BR-4): the libraries of the work branch, one per responsibility of D-4, under
+`workspace/scripts/workbranch/`, each taking what it works on as parameters (D-2), in Python (D-5), in the order
+place and record, then life, hooks, leave and push, then run, then link and transition; `git-flow.py` gains its push
+check (only the own branch, never a force, D-6); then the product's new thin entry, which maps the workspace's
+layout to their parameters, shown to the owner once the libraries are in (the owner, 2026-12-10: the libraries
+first, the script that calls them after). `workspace/scripts/aiwp-cmds.sh` is not changed (D-1). Covers:
+BR-1, BR-4, BR-5, AC-2, AC-7. Proofs: the unit tests of each library, `bash tests/check.sh --part product --base
+origin/developer --i18n-pending`, the work-branch scenarios of `workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh`
+against the new entry and, since `git-flow.py` changes, the flow's proofs (`.claude/rules/git.md` "Proofs": the flow
+rehearsal, `python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py`,
+`bash tests/test-caw-guard.sh`).
+
+### step3: the work branches synced, the maintenance's entry
+
+Why: the maintenance on the product's libraries, with its own differences only: the source is the root itself, the
+data root `maintainers/`, the transition committed on the root's `developer`. The new thin entry
+`tests/caw-work-branch.py`; `tests/caw-work.sh` is not changed (D-1). Covers: BR-1, BR-4, BR-5, AC-2, AC-3, AC-4.
+Proofs: the work-branch scenarios of `bash tests/test-caw-work.sh` against the new entry, and the proofs of each area
+it changes, as `bash tests/check.sh --list` prints them.
+
+### step4: the switch to the new entries
+
+Why: the skills, rules, hooks and documents of both sides call the new entries; the work-branch commands leave
+`workspace/scripts/aiwp-cmds.sh` and `tests/caw-work.sh` (what is out of D-4 stays there until its own step: Docker,
+deploy, playground, the flow's publications); with them the maintenance's company-terms scan goes (BR-6:
+`tests/lib/terms.sh`, `repo-terms` of `tests/check.sh` and the list it writes, `push --accept-terms`, and every
+mention). Covers: BR-5, BR-6, AC-5. Proofs: those of each area it changes, as `bash tests/check.sh --list` prints them,
+the product's first, among them `python3 tests/test-proofs.py`, `bash tests/test-check.sh` and the planted defects
 (`python3 tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --proof 'bash tests/check.sh
---merge --base origin/developer --i18n-pending'`).
+--merge --base origin/developer --i18n-pending'`); `bash tests/test-install.sh` (`/caw-test-install`) when it changes
+a hook or a path of the installer.
 
-### step3: P1, the work clones on the product's script
-
-Why: the largest pair, the clone hooks and the pre-push. Covers: BR-1, BR-3, BR-4, BR-5, AC-2, AC-3, AC-4. Proofs:
-`bash tests/check.sh --part product --base origin/developer --i18n-pending` first, then `bash tests/test-caw-work.sh`;
-when `workspace/scripts/lib/flow-*.sh` changes, the flow rehearsal (`bash tests/flow-lab.sh rehearse <work>`),
-`python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py` and `bash tests/test-caw-guard.sh`.
-
-### step4: P2, the git flow publications on the product's scripts
+### step5: P2, the git flow publications on the product's scripts
 
 Why: publication, tags and the hard rules of the flow. Covers: BR-1, BR-3, BR-4, BR-5, AC-2, AC-6. Proofs:
 `bash tests/check.sh --part product --base origin/developer --i18n-pending` first, then the flow rehearsal
 (`bash tests/flow-lab.sh rehearse <work>`), `python3 -m unittest discover -s workspace/scripts/tests -p
 test_guard_flow.py`, `bash tests/test-caw-guard.sh` and `bash tests/test-caw-work.sh`.
 
-### step5: the other scripts of the inventory, P5 and P6 among them
+### step6: the other scripts of the inventory, P5 and P6 among them
 
-Why: the rule end to end, in the order the owner decided in step1. Covers: BR-1, BR-3, BR-5, AC-2. Proofs: those of
+Why: the rule end to end, each pair shown to the owner first (BR-3). Covers: BR-1, BR-3, BR-5, AC-2. Proofs: those of
 each area it changes, as `bash tests/check.sh --list` prints them, the product's first; `bash tests/test-install.sh`
 (`/caw-test-install`) when it changes a path of the installer.
