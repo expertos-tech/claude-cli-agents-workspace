@@ -345,6 +345,8 @@ from `to-do` to `dev` here.
   to scan; the option is taken only last); `4bade6a`, `/caw-promote` step 9 states again that a fresh installation
   picks up the version (the merge `94b45bc` had brought back "Check that", undoing S-15); `d5892e8`, the changelog
   entries of the layers in the existing group `Maintenance layers (minor)`.
+- `c9076be` merged `origin/developer` a third time (`status-panel-next-and-none`, `changelog-patch-groups`), with no
+  conflict; the entries of this request stay in their minor groups, each a change of use (a rule, an output).
 
 Decisions taken while running: from the owner's message after step3's first run, the new rules of the test levels
 held for what was left (level 2 once per area at the end of the stage, 15 minutes at most); the one result that broke
