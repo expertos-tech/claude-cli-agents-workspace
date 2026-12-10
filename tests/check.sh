@@ -20,6 +20,12 @@ PASS, SKIP or FAIL; every one runs, whatever failed before it:
   proof-map    every changed path is in an area of tests/proofs.json or among its paths with no proof
                (python3 -I -B tests/proofs.py unmapped --base <ref>); a path in neither is named and fails;
   caw-layers   the check of the layers (step 3 below), not its scenarios;
+  changelogs   the Unreleased of CHANGELOG.md and workspace/CHANGELOG.md (python3 -I
+               workspace/scripts/flow-version.py check, its --help): --merge into developer adds --groups (the group
+               form kept there: "### <title> (minor|patch)" with "####" categories); --validations (promotions, fixes,
+               ways down) and --merge on a fix branch (fix-qa/<slug>, fix-main/<slug>), whose clone writes the
+               category form (### Fixed), do not. Each problem is named "<file>:<line>: <reason>" (a group without a
+               size, a mixed form, an unknown category) and fails;
   outside      the changed files outside workspace/ (the root, .claude/, tests/, maintainers/, docs/, i18n/): each
                *.json parses; then workspace/scripts/validate.sh, the product's pinned images and configuration, judges a
                copy of them made under the git-ignored workspace/tmp/ and removed after (validate.sh judges only
@@ -486,6 +492,41 @@ outside_lint() {
   return "$bad"
 }
 
+# The Unreleased of both changelogs (see usage, "changelogs"): workspace/scripts/flow-version.py check on each that
+# exists, with --groups in a merge into developer (a fix branch aside). A problem sets failed.
+changelogs_check() {
+  local f out branch bad=0 flag=() files=()
+  if [ "$mode" = merge ]; then
+    branch="$(git -C "$repo" symbolic-ref -q --short HEAD 2>/dev/null || true)"
+    case "$branch" in fix-*) ;; *) flag=(--groups) ;; esac
+  fi
+  for f in CHANGELOG.md workspace/CHANGELOG.md; do
+    [ ! -f "$repo/$f" ] || files+=("$f")
+  done
+  if [ "${#files[@]}" -eq 0 ]; then
+    echo "SKIP changelogs: no CHANGELOG.md"
+    return 0
+  fi
+  if [ ! -f "$repo/workspace/scripts/flow-version.py" ]; then
+    echo "FAIL changelogs: workspace/scripts/flow-version.py not found"
+    failed=1
+    return 0
+  fi
+  for f in "${files[@]}"; do
+    if ! out="$(cd "$repo" && python3 -I workspace/scripts/flow-version.py check ${flag[@]+"${flag[@]}"} "$f" 2>&1)"; then
+      printf '%s\n' "$out" | sed 's/^/  /'
+      bad=1
+    fi
+  done
+  if [ "$bad" -eq 0 ]; then
+    echo "PASS changelogs (${files[*]}${flag[*]:+: groups})"
+  else
+    echo "FAIL changelogs: the Unreleased above (python3 -I workspace/scripts/flow-version.py check${flag[*]:+ ${flag[*]}}):" \
+      "groups \"### <title> (minor)\" or \"(patch)\" with \"####\" categories, every entry in one (.claude/rules/docs.md \"Changelogs\")"
+    failed=1
+  fi
+}
+
 # The validations of the difference since the merge base of HEAD and $base (see usage), no suite; a failure sets
 # failed. Exits 2 when $base has no merge base with HEAD.
 validations() {
@@ -509,6 +550,7 @@ validations() {
       "hold the work folder's entries (CLAUDE.md, tests/lib/layers.sh)"
     failed=1
   fi
+  changelogs_check
   outside_list="$(mktemp)"
   outside_out="$(mktemp)"
   {

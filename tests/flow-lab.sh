@@ -21,7 +21,9 @@ the calling clone; run inside a work clone, <work> must be that clone's own work
                 tree of the branch under change (the tree of the folder this script is in: tracked and untracked
                 files, git-ignored ones aside), so the lab runs the flow scripts being changed. tests/check.sh,
                 tests/test-install.sh and every tests/test-*.sh there are stubs that record their call in
-                proof.log and pass (they fail while proof.fail exists): a plan of the proof stays cheap.
+                proof.log and pass (they fail while proof.fail exists): a plan of the proof stays cheap. The
+                Unreleased of CHANGELOG.md and workspace/CHANGELOG.md is emptied there, so the versions the
+                rehearsal checks come from its own groups alone.
   remote.git/   the local bare remote: developer, qa and main at that first commit, the product's v0.1.0 on it (the
                 maintenance has no vm tag yet: its first is vm0.2.0, as in this repository).
   root/.work/clones/<day>-lab-change/claude-cli-agents-workspace
@@ -57,28 +59,38 @@ Commands:
         outside a work clone, a usage error. A point is marked before each step (its name) and before each
         publication (<step>-publish). The steps:
           candidate   refusals: promote main with no candidate in qa, promote qa with qa equal to developer; a change
-                      of the product and the maintenance (workspace/, tests/, both changelogs) merged into developer;
-                      refusal: something pending at the root; promote qa --open (v0.2.0-rc.1, vm0.2.0-rc.1, the
-                      changelogs released as them); the version commit; refusals: no order, a sha the proof did not
+                      of the product and the maintenance (workspace/, tests/, both changelogs in groups: a minor and
+                      a patch, the same in both) merged into developer, with a migration named for no group;
+                      refusals: something pending at the root, the migration (BR-10: the file and each group with its
+                      version named, nothing created), then the migration renamed for its group; promote qa --open
+                      (v0.2.1-rc.1, vm0.2.1-rc.1: each group a section, 0.2.0 and 0.2.1, the lower one "Published
+                      within" the tag, the record of the product's candidate in the newest section of the root's);
+                      the version commit; refusals: no order, a sha the proof did not
                       judge, no recorded pass of the plan, a failing proof records nothing; the plan proved through
                       tests/caw-work.sh run; the publication (one push, both tags annotated on it, the closing
                       check); back to candidate-publish (the refs of the root, the remote and each clone, the caw.*
                       config, .history/ with the orders and the check ledger, .work/merges/ and .work-branch-hash as
                       marked), the same publication again (the same commit and tags); refusal: the same publication
-                      again (the order spent).
-          second      a second change; the second candidate (v0.2.0-rc.2, vm0.2.0-rc.2, renamed in place); a company
-                      term in what leaves: a warning (its place, never the term, and the route to keep it), nothing
-                      moved; the publication with --accept-terms (the owner keeps the term: recorded next to the terms
-                      list, said as kept, the term never printed).
-          production  later work on developer with no changelog entry; refusals: promote qa with nothing to release,
-                      promote main while its clone is open; promote main (v0.2.0, vm0.2.0, workspace/VERSION); refusal:
-                      no recorded pass; the publication (the document proof among it); the cycle close down to
-                      developer (a way-down clone, its merge, its publication).
+                      again (the order spent). Each publication pushes one tag per series, on its newest version.
+          second      a second change, two new groups; the second candidate (v0.3.0-rc.1, vm0.3.0-rc.1: 0.2.2 and
+                      0.3.0 numbered above the cycle in qa, whose sections stay); a company term in what
+                      leaves: a warning (its place, never the term, and the route to keep it), nothing moved; the
+                      publication with --accept-terms (the owner keeps the term: recorded next to the terms list,
+                      said as kept, the term never printed); then a fix of qa in that cycle (### Fixed, the category
+                      form): it joins the top candidate as its next rc (v0.3.0-rc.2, vm0.3.0-rc.2, renamed in place,
+                      the "Published within" lines of the cycle naming it), published, its way down.
+          production  later work on developer with no changelog entry; refusal: promote qa with nothing to release;
+                      a later group of the maintenance on developer; refusal: promote main while its clone is open;
+                      promote main (v0.3.0, vm0.3.0, workspace/VERSION; every candidate section of the cycle final,
+                      the lower ones "Published within" the final tag); refusal: no recorded pass; the publication
+                      (the document proof among it); the cycle close down to developer (a way-down clone, its
+                      changelog conflict adapted as the session would, by the product's close_text: the published
+                      sections, the later group kept under Unreleased; its proof, its publication).
           fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (the candidates
-                      v0.2.1-rc.1, vm0.2.1-rc.1: a patch of each series; the plan of its proof: the check of a
+                      v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; the plan of its proof: the check of a
                       merge); refusals: tags other than those printed, no order, no recorded pass of its plan; the
                       plan proved through tests/caw-work.sh run; the publication; its way down.
-          fix-main    a fix of main: bugfix --version (the patches v0.2.2, vm0.2.2: 0.2.1 is a candidate of qa
+          fix-main    a fix of main: bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is a candidate of qa
                       already); its proof as above; the publication; its ways down
                       main -> qa -> developer (a changelog conflict adapted as the session would: a union of both
                       sides; refused with no recorded pass of the plan of the adaptation, its validations, then
@@ -284,6 +296,31 @@ has() { case "$OUT" in *"$1"*) ok "says [$1]" ;; *) fail "the output lacks [$1]"
 hasnt() { case "$OUT" in *"$1"*) fail "the output holds [$1]" ;; *) ok "does not say [$1]" ;; esac; }
 eq() { if [ "$2" = "$3" ]; then ok "$1"; else fail "$1: expected [$2], got [$3]"; fi; }
 absent() { if [ ! -e "$1" ]; then ok "nothing left: ${1#"$LAB"/}"; else fail "left behind: ${1#"$LAB"/}"; fi; }
+# The lines of the section <label> of a changelog (its heading "## [<label>]" aside), up to the next section.
+section_of() { # file label
+  awk -v h="## [$2]" 'index($0, h) == 1 { on = 1; next } on && /^## \[/ { exit } on' "$1"
+}
+# Checks that the section <label> of a changelog holds the line <text>.
+in_section() { # what file label text
+  if section_of "$2" "$3" | grep -qxF -- "$4"; then ok "$1"; else OUT="$(section_of "$2" "$3")"; fail "$1: [$3] lacks [$4]"; fi
+}
+# Checks that the first line of the section <label> of a changelog is its group's title in bold, as a sentence.
+titled() { # file label title
+  eq "[$2] of ${1#"$LAB"/} opens with its title" "**$3**." "$(section_of "$1" "$2" | awk 'NF { print; exit }')"
+}
+# Checks that a publication's tags are one per series (v, vm), and that no tag names a lower version of it.
+one_tag_per_series() { # tags lower-versions (X.Y.Z, space separated; their -rc.N or final tag must not exist)
+  local t v n=0 m=0 rcn=""
+  for t in $1; do
+    case "$t" in vm*) m=$((m + 1)) ;; v*) n=$((n + 1)) ;; esac
+    case "$t" in *-rc.*) rcn="-rc.${t##*-rc.}" ;; esac
+  done
+  [ "$n" -le 1 ] && [ "$m" -le 1 ]
+  check "one tag per series: $1" $?
+  for v in $2; do
+    eq "no tag on the lower version $v" "none none" "$(remote_sha "refs/tags/v$v$rcn") $(remote_sha "refs/tags/vm$v$rcn")"
+  done
+}
 
 # 0 when a command runs a suite or a test installation: tests/test-install.sh; tests/check.sh but its validations
 # (--validations), the check of the recorded proofs of a merge (--merge: a suite there only when a proof of an area
@@ -550,6 +587,12 @@ cmd_back() {
 
 # --- open, close, status ---------------------------------------------------------------------------------------------
 
+# Empties the Unreleased of a changelog of the lab (its heading kept, the sections below as they are).
+empty_unreleased() { # file
+  awk '/^## \[Unreleased\]/ { print; print ""; skip = 1; next } skip && /^## \[/ { skip = 0 } !skip' "$1" >"$1.flow-lab" &&
+    mv "$1.flow-lab" "$1"
+}
+
 cmd_open() {
   local list f sha branch name
   [ ! -e "$LAB" ] || die 1 "the lab is open already: ${LAB#"$MAIN"/} (rehearse reuses it; close removes it)"
@@ -576,6 +619,9 @@ printf '%s\t%s\t%s\n' "\$(date -u +%Y-%m-%dT%H:%M:%SZ)" '$name' "\$*" >>'$LAB/pr
 [ ! -e '$LAB/proof.fail' ]
 STUB
     chmod 755 "$f"
+  done
+  for f in "$LR/CHANGELOG.md" "$LR/workspace/CHANGELOG.md"; do
+    [ ! -f "$f" ] || empty_unreleased "$f" || die 1 "could not empty the Unreleased of ${f#"$LR"/}"
   done
   sha="$(git -C "$SELF" rev-parse --short=12 HEAD 2>/dev/null || echo none)"
   branch="$(git -C "$SELF" rev-parse --abbrev-ref HEAD 2>/dev/null || echo none)"
@@ -633,9 +679,11 @@ cmd_status() {
 # --- The rehearsal -----------------------------------------------------------------------------------------------------
 
 # A change in the work clone, merged into developer as /caw-merge does: <label> <product 0|1> <maintenance 0|1>
-# <changelog entries 0|1>.
+# <groups>: 0 for no changelog entry, else the groups it writes, "<title>:<minor|patch>" separated by commas, oldest
+# first, as /caw-merge writes them: the product's in workspace/CHANGELOG.md, the same group in the root's with a
+# "Product:" line, and the maintenance's entries in the root's.
 change() {
-  local label="$1" product="$2" maint="$3" entries="$4" C
+  local label="$1" product="$2" maint="$3" groups="$4" C group title size
   C="$(work_clone)" || fail "the work clone of the lab is missing"
   sg "$C" fetch -q origin
   rc_is 0 "the work clone fetches"
@@ -643,20 +691,30 @@ change() {
     sg "$C" merge -q --no-edit -m "Merge origin/developer into $LAB_BRANCH" refs/remotes/origin/developer
     rc_is 0 "the work clone takes developer"
   fi
-  if [ "$product" = 1 ]; then
-    printf '%s\n' "$label" >>"$C/workspace/flow-lab-change.txt"
-    if [ "$entries" = 1 ]; then
-      cl_entry "$C" workspace/CHANGELOG.md Added "Flow lab: $label."
-      cl_entry "$C" CHANGELOG.md Product "Flow lab: $label."
-    fi
-  fi
-  if [ "$maint" = 1 ]; then
-    printf '%s\n' "$label" >>"$C/tests/flow-lab-change.txt"
-    [ "$entries" = 0 ] || cl_entry "$C" CHANGELOG.md Added "Flow lab, the maintenance: $label."
+  [ "$product" = 0 ] || printf '%s\n' "$label" >>"$C/workspace/flow-lab-change.txt"
+  [ "$maint" = 0 ] || printf '%s\n' "$label" >>"$C/tests/flow-lab-change.txt"
+  if [ "$groups" != 0 ]; then
+    while IFS= read -r group; do
+      [ -n "$group" ] || continue
+      title="${group%:*}"
+      size="${group##*:}"
+      if [ "$product" = 1 ]; then
+        cl_group "$C" workspace/CHANGELOG.md "$title" "$size" Added "Flow lab: $label, $title."
+        cl_group "$C" CHANGELOG.md "$title" "$size" "" "Product: flow lab, $label, $title."
+      fi
+      [ "$maint" = 0 ] || cl_group "$C" CHANGELOG.md "$title" "$size" Added "Flow lab, the maintenance: $label, $title."
+    done <<<"${groups//,/$'\n'}"
   fi
   sg "$C" add -A
   sg "$C" commit -q -m "feat: flow lab, $label"
   rc_is 0 "the change is committed in the work clone"
+  merge_work "$label"
+}
+# The work branch, pushed by the hooks of the work clone, merged into developer at the lab root and pushed: the
+# owner's /caw-merge, which is not rehearsed here.
+merge_work() { # label
+  local label="$1" C
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
   eq "the hooks pushed the work branch" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "refs/heads/$LAB_BRANCH")"
   # The owner's /caw-merge, which is not rehearsed here: the work branch merged into developer at the root, pushed.
   LASTCMD="the merge of $LAB_BRANCH into developer at the lab root"
@@ -666,6 +724,20 @@ change() {
   RC=$?
   rc_is 0 "$label merged into developer"
 }
+# An entry into a group of an Unreleased in group form (flow-version.py entry --group): <category> "" for a summary
+# line.
+cl_group() { # dir file title size category text
+  local args=(entry --group "$3" --size "$4" --text "$6")
+  [ -z "$5" ] || args+=(--category "$5")
+  if python3 -I "$LR/workspace/scripts/flow-version.py" "${args[@]}" "$1/$2" >"$1/$2.lab" 2>>"$LAB/rehearse.log" &&
+    mv "$1/$2.lab" "$1/$2"; then
+    return 0
+  fi
+  rm -f "$1/$2.lab"
+  LASTCMD="flow-version.py entry --group $3 $2"
+  fail "the group entry of $2 could not be written"
+}
+# An entry under a category of Unreleased (flow-version.py entry --category): the category form of a fix clone.
 cl_entry() { # dir file category text
   if python3 -I "$LR/workspace/scripts/flow-version.py" entry --category "$3" --text "$4" "$1/$2" >"$1/$2.lab" 2>>"$LAB/rehearse.log" &&
     mv "$1/$2.lab" "$1/$2"; then
@@ -866,7 +938,11 @@ way_down() { # work ending
         ok "down $work: a conflict in $files ($dwork)"
         for f in $files; do
           case "$f" in CHANGELOG.md | */CHANGELOG.md) ;; *) fail "a conflict outside the changelogs: $f" ;; esac
-          adapt_union "$LR/.work/clones/$dwork/$CLONE" "$f"
+          if [ "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.flow || true)" = promote-main ]; then
+            adapt_close "$LR/.work/clones/$dwork/$CLONE" "$f" "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.tag)"
+          else
+            adapt_union "$LR/.work/clones/$dwork/$CLONE" "$f"
+          fi
         done
         sg "$LR/.work/clones/$dwork/$CLONE" commit -q --no-edit
         rc_is 0 "the adapted way down is committed (and pushed by its hooks)"
@@ -879,6 +955,38 @@ way_down() { # work ending
   if [ "$EXPECT" -eq 1 ]; then
     eq "AC-6: no suite ran in the way down of $work" "$before" "$(suite_calls)"
   fi
+}
+# Adapts a conflicted changelog of a cycle close as the session would: the lower branch's own changelog (its side of
+# the merge) with the candidate sections of the cycle replaced by the published final sections (the side of main), the
+# later groups kept under Unreleased: the product's close_text (workspace/scripts/flow-production.py), with the version
+# of the file's series among the tags of the production.
+adapt_close() { # clone file tags
+  local d="$1" f="$2" t version="" tag
+  for tag in $3; do
+    case "$f:$tag" in
+      CHANGELOG.md:vm*) version="${tag#vm}" ;;
+      workspace/CHANGELOG.md:vm*) ;;
+      workspace/CHANGELOG.md:v*) version="${tag#v}" ;;
+    esac
+  done
+  [ -n "$version" ] || fail "no version of the production for $f in [$3]"
+  t="$(mktemp -d)"
+  { git -C "$d" show ":2:$f" >"$t/ours" && git -C "$d" show ":3:$f" >"$t/theirs"; } || fail "the sides of $f could not be read"
+  LASTCMD="close_text of $f, $version (workspace/scripts/flow-production.py)"
+  OUT="$(python3 -I -c '
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("flow_production", sys.argv[1])
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+own, published = (open(p, encoding="utf-8", newline="").read() for p in sys.argv[2:4])
+with open(sys.argv[5], "w", encoding="utf-8", newline="") as out:
+    out.write(module.close_text(own, published, sys.argv[4]))
+' "$LR/workspace/scripts/flow-production.py" "$t/ours" "$t/theirs" "$version" "$d/$f" 2>&1)"
+  RC=$?
+  rm -rf "$t"
+  rc_is 0 "$f closed as the production published it ($version)"
+  sg "$d" add -- "$f"
+  rc_is 0 "$f adapted"
 }
 # Adapts a conflicted changelog of a clone as the session would: both sides kept, the lower branch's first.
 adapt_union() { # clone file
@@ -894,7 +1002,7 @@ adapt_union() { # clone file
 }
 
 step_candidate() {
-  local C before after published first
+  local C before after published first dev
   cw promote main --open
   rc_is 1 "promote main with no candidate in qa is refused"
   has "qa holds no candidate"
@@ -903,22 +1011,46 @@ step_candidate() {
   rc_is 1 "promote qa with qa equal to developer is refused"
   has "nothing to promote: qa is developer"
   absent "$LR/.work/clones/$TODAY-promote-qa"
-  change "candidate 1" 1 1 1
+  # Two groups, the same in both changelogs (a minor, then a patch on top), and a migration named for no group.
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
+  mkdir -p "$C/workspace/migrations"
+  printf '# Migration 0.9.0\n\nThe flow lab.\n' >"$C/workspace/migrations/0.9.0.md"
+  change "candidate 1" 1 1 "Lab flow:minor,Lab notes:patch"
   : >"$LR/flow-lab-pending.txt"
   cw promote qa --open
   rm -f "$LR/flow-lab-pending.txt"
   rc_is 1 "promote qa with a file pending at the root is refused"
   has "pending at the root"
   absent "$LR/.work/clones/$TODAY-promote-qa"
+  # BR-10 (AC-6 of changelog-version-groups): a migration added since the last final product tag, named for a version
+  # no group gets: refused, nothing created; renamed for the version of its group, the promotion goes on.
+  dev="$(remote_sha developer)"
+  cw promote qa --open
+  rc_is 1 "BR-10: a migration named for a version no group gets is refused"
+  has "workspace/migrations/0.9.0.md named for a version no group of this publication gets"
+  has "(workspace/CHANGELOG.md: 0.2.1 Lab notes; 0.2.0 Lab flow)"
+  has "nothing was created"
+  absent "$LR/.work/clones/$TODAY-promote-qa"
+  eq "BR-10: developer unchanged" "$dev" "$(remote_sha developer)"
+  sg "$C" mv workspace/migrations/0.9.0.md workspace/migrations/0.2.1.md
+  sg "$C" commit -q -m "fix: flow lab, the migration named for its group"
+  rc_is 0 "the migration renamed for the version of its group"
+  merge_work "the migration renamed"
   open_promotion qa
-  has "version: v0.2.0-rc.1, the product's candidate"
-  has "version: vm0.2.0-rc.1, the maintenance's candidate"
-  grep -q '^## \[0.2.0-rc.1\] - ' "$PC/workspace/CHANGELOG.md"
-  check "workspace/CHANGELOG.md released as 0.2.0-rc.1" $?
-  grep -q '^## \[0.2.0-rc.1\] - ' "$PC/CHANGELOG.md"
-  check "CHANGELOG.md released as 0.2.0-rc.1" $?
-  grep -q '^- Product v0.2.0-rc.1 published in qa' "$PC/CHANGELOG.md"
-  check "CHANGELOG.md records the product's candidate" $?
+  has "version: v0.2.1-rc.1, the product's candidate (workspace/CHANGELOG.md released as 2 versions, 0.2.0 to 0.2.1;"
+  has "version: vm0.2.1-rc.1, the maintenance's candidate"
+  has "(CHANGELOG.md released as 2 versions, 0.2.0 to 0.2.1)"
+  if [ -f "$PC/workspace/migrations/0.2.1.md" ]; then ok "BR-10: the migration of 0.2.1 goes with it"; else fail "BR-10: no migration 0.2.1"; fi
+  eq "one tag per series, on the newest version" "v0.2.1-rc.1 vm0.2.1-rc.1" "$(git -C "$PC" config --get caw.tag)"
+  titled "$PC/workspace/CHANGELOG.md" 0.2.1-rc.1 "Lab notes"
+  titled "$PC/workspace/CHANGELOG.md" 0.2.0-rc.1 "Lab flow"
+  in_section "the lower product section is published within the tag" "$PC/workspace/CHANGELOG.md" 0.2.0-rc.1 \
+    "Published within v0.2.1-rc.1."
+  titled "$PC/CHANGELOG.md" 0.2.1-rc.1 "Lab notes"
+  in_section "the lower maintenance section is published within the tag" "$PC/CHANGELOG.md" 0.2.0-rc.1 \
+    "Published within vm0.2.1-rc.1."
+  in_section "CHANGELOG.md records the product's candidate in its newest section" "$PC/CHANGELOG.md" 0.2.1-rc.1 \
+    "- Product v0.2.1-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
   version_commit "$PC"
   publication_refusals qa
   prove
@@ -926,6 +1058,7 @@ step_candidate() {
   before="$(lab_state)"
   published="$PUBLISHED"
   publish_promotion qa developer qa
+  one_tag_per_series "$(git -C "$PC" config --get caw.tag)" 0.2.0
   first="$(remote_published)"
   # Back to the point before the publication: the lab as marked, then the same promotion published again.
   LASTCMD="bash tests/flow-lab.sh back <work> candidate-publish"
@@ -954,13 +1087,24 @@ step_candidate() {
 }
 
 step_second() {
-  local term="$LR/.work/clones/$TODAY-promote-qa/$CLONE/flow-lab-term.txt" sha
-  change "candidate 2" 1 1 1
+  local term="$LR/.work/clones/$TODAY-promote-qa/$CLONE/flow-lab-term.txt" sha f
+  # Two new groups of the same cycle: numbered above the candidates already in qa (0.2.1): a patch 0.2.2, a minor
+  # 0.3.0.
+  change "candidate 2" 1 1 "Lab second:patch,Lab more:minor"
   open_promotion qa
-  has "version: v0.2.0-rc.2, the product's candidate"
-  has "version: vm0.2.0-rc.2, the maintenance's candidate"
-  grep -q '^## \[0.2.0-rc.2\] - ' "$PC/workspace/CHANGELOG.md" && ! grep -q '^## \[0.2.0-rc.1\]' "$PC/workspace/CHANGELOG.md"
-  check "the cycle in QA renamed in place: 0.2.0-rc.2, no 0.2.0-rc.1 section" $?
+  has "version: v0.3.0-rc.1, the product's candidate (workspace/CHANGELOG.md released as 2 versions, 0.2.2 to 0.3.0;"
+  has "version: vm0.3.0-rc.1, the maintenance's candidate"
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    titled "$PC/$f" 0.3.0-rc.1 "Lab more"
+    titled "$PC/$f" 0.2.2-rc.1 "Lab second"
+    titled "$PC/$f" 0.2.1-rc.1 "Lab notes"
+  done
+  in_section "the new lower product section is published within the new tag" "$PC/workspace/CHANGELOG.md" 0.2.2-rc.1 \
+    "Published within v0.3.0-rc.1."
+  in_section "the cycle's sections stay as published" "$PC/workspace/CHANGELOG.md" 0.2.0-rc.1 \
+    "Published within v0.2.1-rc.1."
+  in_section "CHANGELOG.md records the second product candidate in its newest section" "$PC/CHANGELOG.md" 0.3.0-rc.1 \
+    "- Product v0.3.0-rc.1 published in qa: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
   # A term kept by an earlier run of this step is the owner's answer of that run, not of this one.
   rm -f "$LAB/terms.txt.accepted"
   printf '%s\n' "$TERM_WORD" >"$term"
@@ -976,7 +1120,7 @@ step_second() {
   hasnt "$TERM_WORD"
   hasnt "push $PW --accept-terms"
   eq "a term: developer unchanged" "$sha" "$(remote_sha developer)"
-  eq "a term: no tag" none "$(remote_sha refs/tags/vm0.2.0-rc.2)"
+  eq "a term: no tag" none "$(remote_sha refs/tags/vm0.3.0-rc.1)"
   cmd_mark second-publish
   # The owner keeps it: the same command with --accept-terms (the settings ask the owner first).
   rm -f "$LAB/terms.txt.accepted"
@@ -986,24 +1130,62 @@ step_second() {
   hasnt "$TERM_WORD"
   grep -qxF "$TERM_WORD" "$LAB/terms.txt.accepted"
   check "the kept term is recorded next to the terms list" $?
+  one_tag_per_series "$(git -C "$PC" config --get caw.tag)" 0.2.2
   close_clone "$PW"
+  # A fix of qa in the open cycle: its ### Fixed (the category form of a fix clone) joins the top candidate as its
+  # next rc, renamed in place, the "Published within" lines of the cycle naming it.
+  open_fix qa flow-lab-cycle
+  fix_commit "the cycle fix" 1
+  cw bugfix "$FW" --version
+  rc_is 0 "bugfix --version of qa in the open cycle"
+  has "version: v0.3.0-rc.2, the product's"
+  has "version: vm0.3.0-rc.2, the maintenance's"
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    ! grep -q '^## \[0.3.0-rc.1\]' "$FC/$f"
+    check "$f: the top candidate renamed in place, no [0.3.0-rc.1]" $?
+    titled "$FC/$f" 0.3.0-rc.2 "Lab more"
+    in_section "$f: the fix joins the top candidate" "$FC/$f" 0.3.0-rc.2 "- Flow lab: the cycle fix."
+  done
+  in_section "the lower product section now names the next rc" "$FC/workspace/CHANGELOG.md" 0.2.2-rc.1 \
+    "Published within v0.3.0-rc.2."
+  in_section "the lower maintenance section now names the next rc" "$FC/CHANGELOG.md" 0.2.2-rc.1 \
+    "Published within vm0.3.0-rc.2."
+  publish_fix qa second-fix-publish
+  way_down "$FW" "fix done"
+  git -C "$RM" merge-base --is-ancestor qa developer
+  check "developer holds the fix of qa" $?
+  [ ! -d "$LR/.work/clones/$FW-to-developer" ] || close_clone "$FW-to-developer"
+  close_clone "$FW"
 }
 
 step_production() {
-  local M sha
+  local M sha f log
   change "later work" 1 0 0
   cw promote qa --open
   rc_is 1 "promote qa with a product change and nothing to release is refused"
   has "nothing to release"
   absent "$LR/.work/clones/$TODAY-promote-qa"
+  # A later group of the maintenance on developer: the cycle close keeps it under Unreleased.
+  change "later group" 0 1 "Lab later:minor"
   open_promotion main
   M="$PC"
-  has "version: v0.2.0, the production of v0.2.0-rc.2"
-  has "version: vm0.2.0, the production of vm0.2.0-rc.2"
+  has "version: v0.3.0, the production of v0.3.0-rc.2"
+  has "version: vm0.3.0, the production of vm0.3.0-rc.2"
   has "proof: the documents from main"
-  eq "workspace/VERSION" 0.2.0 "$(cat "$M/workspace/VERSION")"
-  grep -q '^## \[0.2.0\] - ' "$M/workspace/CHANGELOG.md" && grep -q '^## \[0.2.0\] - ' "$M/CHANGELOG.md"
-  check "both changelogs made final as 0.2.0" $?
+  eq "workspace/VERSION" 0.3.0 "$(cat "$M/workspace/VERSION")"
+  eq "one tag per series, on the newest version" "v0.3.0 vm0.3.0" "$(git -C "$M" config --get caw.tag)"
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    ! grep -q '^## \[[0-9.]*-rc\.' "$M/$f"
+    check "$f: every candidate section of the cycle made final" $?
+    titled "$M/$f" 0.3.0 "Lab more"
+    titled "$M/$f" 0.2.0 "Lab flow"
+  done
+  in_section "the lower product sections are published within the final tag" "$M/workspace/CHANGELOG.md" 0.2.1 \
+    "Published within v0.3.0."
+  in_section "the lower maintenance sections are published within the final tag" "$M/CHANGELOG.md" 0.2.0 \
+    "Published within vm0.3.0."
+  in_section "CHANGELOG.md records the product's release in its newest section" "$M/CHANGELOG.md" 0.3.0 \
+    "- Product v0.3.0 released: see [workspace/CHANGELOG.md](workspace/CHANGELOG.md)."
   cw promote main --open
   rc_is 1 "promote main while its clone is open is refused"
   has "is open already"
@@ -1014,10 +1196,20 @@ step_production() {
   publish_promotion main main qa
   has "documents: main"
   has "next: the cycle close"
+  one_tag_per_series "$(git -C "$M" config --get caw.tag)" "0.2.0 0.2.1 0.2.2"
   sha="$(git -C "$M" rev-parse HEAD)"
   way_down "$PW" "cycle closed"
   git -C "$RM" merge-base --is-ancestor "$sha" developer
   check "developer holds the production" $?
+  # The cycle close: qa and developer hold exactly the published sections, the later group back under Unreleased.
+  log="$LAB/developer-CHANGELOG.md"
+  git -C "$RM" show developer:CHANGELOG.md >"$log"
+  in_section "the cycle close keeps the later group under Unreleased" "$log" Unreleased "### Lab later (minor)"
+  eq "the cycle close: developer holds the published sections" "$(git -C "$RM" show "$sha:CHANGELOG.md" | sed '1,/^## \[0.3.0\]/d')" \
+    "$(sed '1,/^## \[0.3.0\]/d' "$log")"
+  eq "the cycle close: qa holds the published changelogs" "$(git -C "$RM" show "$sha:CHANGELOG.md")" \
+    "$(git -C "$RM" show qa:CHANGELOG.md)"
+  rm -f "$log"
   close_clone "$TODAY-promote-main-to-developer"
   close_clone "$PW"
 }
@@ -1042,7 +1234,7 @@ fix_commit() { # label entries
   sg "$FC" commit -q -m "fix: flow lab, $1"
   rc_is 0 "the fix is committed"
 }
-publish_fix() { # dest
+publish_fix() { # dest [point]
   local tag sha t tags
   version_commit "$FC"
   tag="$(git -C "$FC" config --get caw.tag)"
@@ -1056,13 +1248,14 @@ publish_fix() { # dest
   has "/caw-bugfix"
   write_order bugfix "$1"
   prove_fix "$1" "$sha"
-  cmd_mark "$STEP-publish"
+  cmd_mark "${2:-$STEP-publish}"
   cw bugfix "$FW" "${tags[@]}"
   rc_is 0 "bugfix publishes $tag"
   PUBLISHED="${PUBLISHED:+$PUBLISHED, }$tag"
   has "published: $1 at"
   eq "$1 on the remote" "$sha" "$(remote_sha "refs/heads/$1")"
   for t in $tag; do eq "$t on the commit" "$sha" "$(remote_sha "refs/tags/$t")"; done
+  one_tag_per_series "$tag" ""
   eq "the fix branch left the remote" none "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
 }
 
@@ -1102,8 +1295,8 @@ step_fix_qa() {
   fix_commit "the qa fix, with its entries" 1
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
-  has "version: v0.2.1-rc.1, the product's"
-  has "version: vm0.2.1-rc.1, the maintenance's"
+  has "version: v0.3.1-rc.1, the product's"
+  has "version: vm0.3.1-rc.1, the maintenance's"
   case "$(git -C "$FC" config --get caw.tag)" in *-rc.*) ok "a fix of qa makes candidates" ;; *) fail "a fix of qa made no candidate" ;; esac
   publish_fix qa
   way_down "$FW" "fix done"
@@ -1118,9 +1311,9 @@ step_fix_main() {
   fix_commit "the main fix" 1
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
-  has "version: v0.2.2, the product's"
-  has "version: vm0.2.2, the maintenance's"
-  eq "workspace/VERSION" 0.2.2 "$(cat "$FC/workspace/VERSION")"
+  has "version: v0.3.2, the product's"
+  has "version: vm0.3.2, the maintenance's"
+  eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"
   publish_fix main
   way_down "$FW" "fix done"
   git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer

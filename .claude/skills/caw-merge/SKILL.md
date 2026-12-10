@@ -99,8 +99,8 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
 - A clone of plans and requests: a `docs/<slug>` clone that `/caw-draft-prompt` or `/caw-new-request` opened, whose
   range (`origin/developer..HEAD`, its merges of `developer` aside) changes only `maintainers/plans/` and
   `maintainers/requests/` (their `index.json` included). The product's "Plans and requests" with the mapping, over "The
-  request to dev" and "The two changelogs" below, but for step 2: no entry in `workspace/CHANGELOG.md`, and one line in
-  the root `CHANGELOG.md` under `### Added` (a plan or a request added) or `### Changed`, naming the files.
+  request to dev" and "The two changelogs" below; its step 2 holds for both changelogs: the index of `maintainers/` is
+  their record.
 - A clone on `fix-qa/`, `fix-main/` or a way-down branch (`fix-qa-<sha>/`, `fix-main-<sha>/`): never merged here.
   Say so and offer `/caw-bugfix` (a way down goes on by `bash tests/caw-work.sh down <work>` under it).
 - No clone (none opened in this conversation, and the session not started in one): refuse, commit and push nothing, and
@@ -123,13 +123,26 @@ records the new `HEAD`.
 
 ### The two changelogs
 
-The product's step 2, in two changelogs:
+The product's step 2, in two changelogs, in the groups of `.claude/rules/docs.md` "Changelogs" (`### <title>
+(minor|patch)` under `## [Unreleased]`, no version number, the categories as `####` inside):
 
+- Each change goes into its group: the group of the same subject already in `Unreleased`, else a new one on top. The
+  merge chooses the group and its size and never writes a number; a patch group that takes a big change grows to
+  minor. A fix of what entered the same `Unreleased` adjusts the original entry inside its group, never a `Fixed`
+  entry.
 - **Product**, `workspace/CHANGELOG.md`: only a change to `workspace/` or `install.sh`, in detail, for someone who uses
   the workspace, with what they must do after updating, if anything.
-- **Repository**, `CHANGELOG.md` at the root: every change. A change of the maintenance (`CLAUDE.md`, `.claude/`,
-  `tests/`, `maintainers/`, `i18n/`, `docs/`, the root `README.md`) in detail, under its type; a product change as
-  one summary line under `### Product`; a clone of plans and requests, its one line ("Where the session is").
+- **Repository**, `CHANGELOG.md` at the root: every change, in the same groups as the product's (same title, size and
+  order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` summary line
+  per thing the product did (its name and a few words, no detail), the last one ending with a link to
+  `workspace/CHANGELOG.md`; then, when the maintenance took part, one `- Maintenance: ...` line citing its `caw-`
+  references (the `/caw-*` skills, the `tests/caw-*` scripts, the `.claude/` layers through which the maintenance uses
+  the change). Detail only for what the maintenance did alone, in its own group or as `####` categories after those
+  lines.
+- A clone of plans and requests writes none ("Where the session is").
+- Written by hand from the diff, or through `python3 -I workspace/scripts/flow-version.py entry --group "<title>"
+  --size minor|patch [--category <name>] --text "<entry>" <file>`. The validations of phase 1 refuse an `Unreleased`
+  out of the group form, with the file and the line.
 
 ### The adoption of the flow
 

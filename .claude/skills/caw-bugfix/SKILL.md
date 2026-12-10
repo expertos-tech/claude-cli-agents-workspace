@@ -53,7 +53,11 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `install.sh`, and then the root `CHANGELOG.md` records that publication under `### Product`. So a fix of the
   maintenance alone (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`...) in `qa` or `main` is a `/caw-bugfix` too, with
   only `vmX.Y.Z-rc.N` or `vmX.Y.Z`.
-- The fix with a test that fails without it. A doc it changes that has a translation: the translation in the fix.
+- The fix with a test that fails without it, and its entries under `## [Unreleased]`, `### Fixed`, in the category
+  form and never a group (`.claude/rules/docs.md` "Changelogs"): `qa` joins them to its newest candidate section as
+  the next `rc`, `main` makes them the patch of its newest final version. In the root `CHANGELOG.md` always, in
+  `workspace/CHANGELOG.md` too for a fix of the product (no entry: nothing to publish). A doc it changes that has a
+  translation: the translation in the fix.
 - The tests of the product's step 4: the proofs of the areas the fix touches, as a stage runs them
   (`.claude/rules/process.md` step 4). The review of its step 6 on the range `origin/<qa or main>..HEAD`.
 - The version: `bash tests/caw-work.sh bugfix <work> --version` releases the changelogs as the next candidates
