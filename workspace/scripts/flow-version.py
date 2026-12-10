@@ -46,7 +46,8 @@ changelog's final and candidate sections), and each group bumps from the version
 X.Y.(Z+1) (from 0.1.0: minor 0.2.0, patch 0.2.1, minor 0.3.0). A group with Removed or a BREAKING entry is a minor at
 least, with the note of a breaking change; with --major the bottom group is X+1.0.0. The top group is the candidate.
 Released, each group is a standard section "## [<version><marker>N] - <date>", newest first, with the rc number N of
-the top label: its title in bold ("**<title>**"), for every section but the top one "Published within
+the top label: its title in bold, as a sentence ("**<title>**.", so a Markdown lint never takes it for a heading;
+"**<title>**", as first written, is read too), for every section but the top one "Published within
 <prefix><top label>.", its summary, then its categories as "### <category>" again; no size marker. --prefix (to-rc,
 to-final; default the prefix of the final template of scripts/git-flow.json "versions", v) is the one of those lines.
 
@@ -90,7 +91,8 @@ to-final    The candidate section of X.Y.Z becomes "## [X.Y.Z] - <date>", Unrele
             each but the top one saying "Published within <prefix>X.Y.Z.".
 entry       Adds the list item "- <entry>" as the last one of the category (### <name>) of a section: Unreleased (added
             on top when missing), or the section of --section <label>; the category is added first in the section
-            when it has none. The same item already in that section: the text unchanged (already done). Refused on an
+            when it has none (last in a released group, whose bold title stays first). The same item already in that
+            section: the text unchanged (already done). Refused on an
             Unreleased in group form. --group <title> --size minor|patch: into that group of an Unreleased in group
             form (or empty), created on top when missing; a patch group given minor grows, never shrinks; without
             --category a summary entry (after the other summaries, before the categories), with it the last one of
@@ -169,7 +171,7 @@ BREAKING_NOTE = (
 GROUP_RE = re.compile(r'### +(?P<title>.+?) +\((?P<size>minor|patch)\) *')
 MAJOR_GROUP_RE = re.compile(r'### +.+? +\(major\) *')
 SUBCATEGORY_RE = re.compile(r'#### +(?P<name>.+?) *')
-TITLE_RE = re.compile(r'\*\*(?P<title>.+?)\*\* *')
+TITLE_RE = re.compile(r'\*\*(?P<title>.+?)\*\*\.? *')
 PUBLISHED_RE = re.compile(r'Published within (?P<tag>\S+?)\. *')
 GROUP_CATEGORIES = KEEP_ORDER + ('After updating', 'Product')
 SIZES = ('minor', 'patch')
@@ -556,7 +558,8 @@ def trimmed(lines, newline):
 
 
 def grouped_title(lines):
-    """The title of a released group section (its first line "**<title>**"), or None."""
+    """The title of a released group section (its first line "**<title>**.", or "**<title>**" as first written), or
+    None."""
     first = next((line.rstrip('\r\n') for line in lines if line.strip()), '')
     match = TITLE_RE.fullmatch(first)
     return match['title'] if match else None
@@ -588,7 +591,7 @@ def group_section(group, label, date, within, newline):
     """The lines of the released section of a group: the heading, the title in bold, "Published within <tag>." when
     within is given (every section of a publication but its top one), the summary, then each category as "###"."""
     nl = newline
-    out = [heading(label, date, nl), nl, f'**{group.title}**{nl}', nl]
+    out = [heading(label, date, nl), nl, f'**{group.title}**.{nl}', nl]
     if within:
         out += [f'Published within {within}.{nl}', nl]
     summary = trimmed(group.summary, nl)
@@ -639,7 +642,7 @@ def merged_body(newer, older, newline, title=None):
     order = [n for n in KEEP_ORDER if n in merged] + [n for n in merged if n not in KEEP_ORDER]
     lines = [newline]
     if title is not None:
-        lines += [f'**{title}**{newline}', newline]
+        lines += [f'**{title}**.{newline}', newline]
         order = [n for n in order if not n] + [n for n in order if n]
     for name in order:
         if name:
@@ -845,8 +848,9 @@ def to_final(text, version, date, prefix='v'):
 
 def add_entry(text, category, entry, label=None):
     """The changelog with the list item "- <entry>" last in the category of a section (Unreleased, added on top when
-    missing; or the section of label), the category added first in the section when it has none; returns (text,
-    note). The same item already in that section: the text unchanged."""
+    missing; or the section of label), the category added first in the section when it has none (last in a released
+    group, whose bold title stays first); returns (text, note). The same item already in that section: the text
+    unchanged."""
     if not category.strip() or '\n' in category or '\r' in category:
         raise Usage('--category must be one line, not empty')
     if not entry.strip() or '\n' in entry or '\r' in entry:
@@ -866,7 +870,13 @@ def add_entry(text, category, entry, label=None):
         return log.bom + ''.join(log.lines), f'already done: the entry is in {where}'
     found = ((i, CATEGORY_RE.fullmatch(log.lines[i].rstrip('\r\n'))) for i in body)
     heading = next((i for i, match in found if match and match['name'] == category), None)
-    if heading is None:
+    if heading is None and label is not None and grouped_title(log.body(section)) is not None:
+        # A released group (its title in bold first): the new category goes last, so the title stays first.
+        last = max((i for i in body if log.lines[i].strip()), default=section.start)
+        at, new = last + 1, [nl, f'### {category}{nl}', nl, item + nl]
+        if not log.lines[last].endswith(('\n', '\r')):
+            new.insert(0, nl)
+    elif heading is None:
         at, new = section.start + 1, [nl, f'### {category}{nl}', nl, item + nl]
         if at >= len(log.lines) or log.lines[at].strip():
             new.append(nl)

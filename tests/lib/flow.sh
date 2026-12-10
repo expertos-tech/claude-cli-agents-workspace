@@ -330,6 +330,72 @@ next_candidate() {
   printf '%s\n' "$out" | awk '$1 == "candidate" { print $2; exit }'
 }
 
+# The versions the groups of an Unreleased in group form get (flow-version.py next --json, its "groups"), newest
+# first, one "<X.Y.Z> <title>" per line: next_groups <clone> <v|vm> <changelog file|->. Nothing for a category form,
+# or when next refuses (next_candidate says why).
+next_groups() {
+  { flow_version next --json --prefix "$2" --repo "$1" --changelog "$3" 2>/dev/null || true; } |
+    python3 -I -c '
+import json, sys
+try:
+    data = json.load(sys.stdin)
+except ValueError:
+    data = {}
+for group in data.get("groups", []):
+    print(group["version"], group["title"])
+'
+}
+
+# How a changelog was released, for a "version:" line: "released as <n> versions, <lowest> to <highest>" for groups
+# (next_groups), else "released as [<label>]". released_as <groups> <label>.
+released_as() {
+  local n
+  n="$(printf '%s\n' "$1" | awk 'NF { n++ } END { print n + 0 }')"
+  if [ "$n" -gt 1 ]; then
+    echo "released as $n versions, $(printf '%s\n' "$1" | awk 'NF { v = $1 } END { print v }') to ${1%% *}"
+  else
+    echo "released as [$2]"
+  fi
+}
+
+# The X.Y.Z of a tag of a series: release_version <tag> <v|vm>.
+release_version() {
+  local v="${1#"$2"}"
+  printf '%s\n' "${v%-rc.*}"
+}
+
+# The X.Y.Z of each candidate section of a changelog (flow-version.py parse --json), one per line: the versions the
+# cycle in qa already published. candidate_versions <changelog file|->.
+candidate_versions() {
+  { flow_version parse --json "$1" 2>/dev/null || true; } | python3 -I -c '
+import json, sys
+try:
+    sections = json.load(sys.stdin)
+except ValueError:
+    sections = []
+for section in sections:
+    if section.get("kind") == "candidate" and section.get("version"):
+        print(section["version"])
+'
+}
+
+# BR-10 of changelog-version-groups: each file workspace/migrations/X.Y.Z.md added since the last final product tag
+# <start> holds (none: since the first commit) is named for a version this publication gives a group of the product's
+# changelog. <versions>: the "<X.Y.Z> <title>" lines of next_groups, or the candidate's X.Y.Z alone (a category form).
+# Prints, one per line, each file named for another version; nothing when they hold.
+migration_problems() { # clone, start, versions
+  local clone="$1" start="$2" versions="$3" last from f v
+  last="$(series_tag "$clone" "$start" "$PRODUCT_SERIES" final)"
+  from="${last:-$(git -C "$clone" hash-object -t tree /dev/null)}"
+  git -C "$clone" -c core.quotePath=false diff --name-only --no-renames --diff-filter=A "$from" "$start" -- \
+    workspace/migrations/ | while IFS= read -r f; do
+    v="${f##*/}"
+    v="${v%.md}"
+    [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || continue
+    printf '%s\n' "$versions" | awk -v v="$v" '$1 == v { found = 1 } END { exit !found }' || printf '%s\n' "$f"
+  done
+}
+
 # The root CHANGELOG.md of a clone without the records product_entry writes: the maintenance's own entries.
 own_entries() {
   local record='^- Product v[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)? (published in qa|released): '
@@ -493,7 +559,8 @@ cmd_promote() {
 # maintenance's tag always; main: the final of the newest maintenance candidate of qa, and of the product's when one
 # of its candidates there is not final yet.
 promote_open() {
-  local target="$1" work clone start final moved today ptag="" mtag="" prc="" mrc="" tags pbase mbase
+  local target="$1" work clone start final moved today ptag="" mtag="" prc="" mrc="" tags pbase mbase pgroups=""
+  local mgroups="" versions bad cycle
   today="$(date +%Y-%m-%d)"
   work="$today-promote-$target"
   clone="$work_root/$work/$clone_dir"
@@ -513,6 +580,16 @@ promote_open() {
     if [ "$(changed_count "$clone" refs/remotes/origin/qa "$start" "${PRODUCT_PATHS[@]}")" -gt 0 ]; then
       ptag="$(git -C "$clone" show "$start:workspace/CHANGELOG.md" | next_candidate "$clone" "$PRODUCT_SERIES" - 2>&1)" ||
         flow_abandon "$clone" "the product changed since qa (workspace/, install.sh), but workspace/CHANGELOG.md has nothing to release ($ptag): /caw-merge writes its entries"
+      pgroups="$(git -C "$clone" show "$start:workspace/CHANGELOG.md" | next_groups "$clone" "$PRODUCT_SERIES" -)"
+      versions="$pgroups"
+      [ -n "$versions" ] || versions="$(release_version "$ptag" "$PRODUCT_SERIES")"
+      # The versions the cycle in qa already published (a second candidate): their migrations went with them.
+      cycle="$(git -C "$clone" show "$start:workspace/CHANGELOG.md" | candidate_versions -)"
+      [ -z "$cycle" ] || versions="$versions"$'\n'"$(printf '%s\n' "$cycle" | sed 's/$/ (in qa)/')"
+      bad="$(migration_problems "$clone" "$start" "$versions")" || flow_abandon "$clone" "the files of workspace/migrations/ could not be read"
+      if [ -n "$bad" ]; then
+        flow_abandon "$clone" "$(printf '%s\n' "$bad" | paste -sd ' ' - | sed 's/ /, /g') named for a version no group of this publication gets (workspace/CHANGELOG.md: $(printf '%s\n' "$versions" | paste -sd ';' - | sed 's/;/; /g')): name each migration for the version of its group"
+      fi
     fi
   else
     mrc="$(series_tag "$clone" refs/remotes/origin/qa "$MAINTENANCE_SERIES" rc)"
@@ -536,27 +613,42 @@ promote_open() {
     git -C "$clone" branch -q -D "$final"
   done
   if [ "$target" = qa ]; then
+    # Each group of a changelog in group form becomes a version of its own, the top one the tag (flow-version.py
+    # to-rc, --prefix the series of its "Published within" lines).
     if [ -n "$ptag" ]; then
-      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
-        flow_abandon "$clone" "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" \
+        --prefix "$PRODUCT_SERIES" || flow_abandon "$clone" "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
     fi
     # The maintenance's candidate from its own entries, before the record of the product's candidate is written.
+    mgroups="$(own_entries "$clone" | next_groups "$clone" "$MAINTENANCE_SERIES" -)"
     mtag="$(maintenance_candidate "$clone" "$ptag" Product)" ||
       flow_abandon "$clone" "nothing to promote: CHANGELOG.md has nothing to release ($mtag)"
-    if [ -n "$ptag" ]; then
-      flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
-        flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
+    if [ -n "$mgroups" ]; then
+      # Groups: released first; the record of the product's candidate goes into the newest section, never into a
+      # group (flow-version.py entry refuses a grouped Unreleased).
+      flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
+        --prefix "$MAINTENANCE_SERIES" || flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
+      if [ -n "$ptag" ]; then
+        flow_rewrite "$clone" CHANGELOG.md entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" \
+          --text "$(product_entry "$ptag")" || flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
+      fi
+    else
+      if [ -n "$ptag" ]; then
+        flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
+          flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
+      fi
+      flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
+        --prefix "$MAINTENANCE_SERIES" || flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
     fi
-    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
-      flow_abandon "$clone" "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
   else
+    # Every candidate section of the cycle made final (a grouped one: the lower ones "Published within" the tag).
     if [ -n "$ptag" ]; then
-      flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
-        flow_abandon "$clone" "workspace/CHANGELOG.md could not make $prc final"
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "${ptag#"$PRODUCT_SERIES"}" --date "$today" \
+        --prefix "$PRODUCT_SERIES" || flow_abandon "$clone" "workspace/CHANGELOG.md could not make $prc final"
       printf '%s\n' "${ptag#"$PRODUCT_SERIES"}" >"$clone/workspace/VERSION"
     fi
-    flow_rewrite "$clone" CHANGELOG.md to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
-      flow_abandon "$clone" "CHANGELOG.md could not make $mrc final"
+    flow_rewrite "$clone" CHANGELOG.md to-final --version "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
+      --prefix "$MAINTENANCE_SERIES" || flow_abandon "$clone" "CHANGELOG.md could not make $mrc final"
     if [ -n "$ptag" ]; then
       flow_rewrite "$clone" CHANGELOG.md entry --category Product --section "${mtag#"$MAINTENANCE_SERIES"}" \
         --text "$(product_entry "$ptag")" || flow_abandon "$clone" "CHANGELOG.md could not record $ptag"
@@ -574,20 +666,20 @@ promote_open() {
   copy_language "$clone"
   if [ "$target" = qa ]; then
     if [ -n "$ptag" ]; then
-      echo "version: $ptag, the product's candidate (workspace/CHANGELOG.md released as [${ptag#"$PRODUCT_SERIES"}]; CHANGELOG.md records it)"
+      echo "version: $ptag, the product's candidate (workspace/CHANGELOG.md $(released_as "$pgroups" "${ptag#"$PRODUCT_SERIES"}"); CHANGELOG.md records it)"
     else
       echo "version: no product version: workspace/ and install.sh unchanged since qa"
     fi
-    echo "version: $mtag, the maintenance's candidate of developer at ${start:0:12} (CHANGELOG.md released as [${mtag#"$MAINTENANCE_SERIES"}])"
+    echo "version: $mtag, the maintenance's candidate of developer at ${start:0:12} (CHANGELOG.md $(released_as "$mgroups" "${mtag#"$MAINTENANCE_SERIES"}"))"
     pbase=refs/remotes/origin/qa
     mbase=refs/remotes/origin/qa
   else
     if [ -n "$ptag" ]; then
-      echo "version: $ptag, the production of $prc (workspace/CHANGELOG.md made final, workspace/VERSION ${ptag#"$PRODUCT_SERIES"}; CHANGELOG.md records it)"
+      echo "version: $ptag, the production of $prc (workspace/CHANGELOG.md made final, every candidate section of the cycle up to [${ptag#"$PRODUCT_SERIES"}], workspace/VERSION ${ptag#"$PRODUCT_SERIES"}; CHANGELOG.md records it)"
     else
       echo "version: no product version: qa holds no product candidate not in production"
     fi
-    echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final as [${mtag#"$MAINTENANCE_SERIES"}])"
+    echo "version: $mtag, the production of $mrc at ${start:0:12} (CHANGELOG.md made final, every candidate section of the cycle up to [${mtag#"$MAINTENANCE_SERIES"}])"
     pbase="$(series_tag "$clone" refs/remotes/origin/main "$PRODUCT_SERIES" final)"
     mbase="$(series_tag "$clone" refs/remotes/origin/main "$MAINTENANCE_SERIES" final)"
   fi
@@ -936,8 +1028,8 @@ bugfix_version() {
     if [ "$product" = 1 ]; then
       ptag="$(next_candidate "$clone" "$PRODUCT_SERIES" "$clone/workspace/CHANGELOG.md" 2>&1)" ||
         die 1 "no product version for the fix: $ptag (its entry goes under ## [Unreleased], ### Fixed of workspace/CHANGELOG.md)"
-      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" ||
-        die 1 "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
+      flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "${ptag#"$PRODUCT_SERIES"}" --date "$today" \
+        --prefix "$PRODUCT_SERIES" || die 1 "workspace/CHANGELOG.md could not take ${ptag#"$PRODUCT_SERIES"}"
     fi
     # The maintenance's candidate from its own entries, before the record of the product's candidate is written: a fix
     # is a patch (or the next rc of the cycle in QA); a fix of the product alone counts its record as a fix.
@@ -945,16 +1037,16 @@ bugfix_version() {
       die 1 "no version for the fix: $mtag (its entry goes under ## [Unreleased], ### Fixed of CHANGELOG.md)"
     [ -z "$ptag" ] || flow_rewrite "$clone" CHANGELOG.md entry --category Product --text "$(product_entry "$ptag")" ||
       die 1 "CHANGELOG.md could not record $ptag"
-    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" ||
-      die 1 "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
+    flow_rewrite "$clone" CHANGELOG.md to-rc --label "${mtag#"$MAINTENANCE_SERIES"}" --date "$today" \
+      --prefix "$MAINTENANCE_SERIES" || die 1 "CHANGELOG.md could not take ${mtag#"$MAINTENANCE_SERIES"}"
   else
     if [ "$product" = 1 ]; then
       ptag="$(patch_tag "$clone" "$PRODUCT_SERIES")"
       [ -n "$ptag" ] || die 1 "main holds no final product version: nothing to fix there"
       ! git -C "$clone" rev-parse -q --verify "refs/tags/$ptag" >/dev/null || die 1 "$ptag exists already: tell the owner"
       file="${ptag#"$PRODUCT_SERIES"}"
-      if ! flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" ||
-        ! flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "$file" --date "$today"; then
+      if ! flow_rewrite "$clone" workspace/CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" --prefix "$PRODUCT_SERIES" ||
+        ! flow_rewrite "$clone" workspace/CHANGELOG.md to-final --version "$file" --date "$today" --prefix "$PRODUCT_SERIES"; then
         die 1 "workspace/CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
       fi
       printf '%s\n' "$file" >"$clone/workspace/VERSION"
@@ -964,8 +1056,8 @@ bugfix_version() {
     [ -n "$mtag" ] || die 1 "no final version of the maintenance on main nor in CHANGELOG.md: nothing to fix there"
     ! git -C "$clone" rev-parse -q --verify "refs/tags/$mtag" >/dev/null || die 1 "$mtag exists already: tell the owner"
     file="${mtag#"$MAINTENANCE_SERIES"}"
-    if ! flow_rewrite "$clone" CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" ||
-      ! flow_rewrite "$clone" CHANGELOG.md to-final --version "$file" --date "$today"; then
+    if ! flow_rewrite "$clone" CHANGELOG.md to-rc --label "$file-rc.1" --date "$today" --prefix "$MAINTENANCE_SERIES" ||
+      ! flow_rewrite "$clone" CHANGELOG.md to-final --version "$file" --date "$today" --prefix "$MAINTENANCE_SERIES"; then
       die 1 "CHANGELOG.md could not take $file (its entry goes under ## [Unreleased], ### Fixed)"
     fi
   fi
