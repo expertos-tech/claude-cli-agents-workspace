@@ -3408,8 +3408,8 @@
     {
       "kind": "request",
       "name": "scripts-given-repo-and-path",
-      "path": "maintainers/requests/to-do/scripts-given-repo-and-path.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/scripts-given-repo-and-path.md",
+      "status": "doing",
       "summary": "every script of the product and the maintenance runs on the repository and the path it is given; the maintenance's company-terms scan removed; the work clones and the git flow pairs on the product's scripts, guided by the owner",
       "keywords": [
         "scripts",
@@ -3431,6 +3431,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T04:42:05Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "high",
