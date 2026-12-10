@@ -24,8 +24,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): one JSON line per session event in
   `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
   Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
-- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`): runs per
-  test level with their durations (the commands that are no test only counted), attempts per failing test, failures by class, subagents with model and effort;
+- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`), the
+  telemetry of the operation right below its closing board, in the person's language (`--language`), in three titled
+  blocks a person reads: each test in words with its result, attempts and time; each subagent with model, effort, task,
+  time, rounds and the time spent correcting; each script with how many times it ran and its time; and the work's time,
+  in tests, in subagents and in correction. It names only the records in its scope, and `--work` repeats (a fix and its
+  ways down). A subagent is recorded at its launch with its task and an id (`run-record.py agent --task --id`), at each
+  resume (`--round`) and at each report (`agent-end`), and its runs carry `CAW_AGENT_ID`;
   `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
   `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
 - `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
@@ -127,7 +132,9 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   requirements as text (`rules/models.md` "Brief").
 - A message you send while a session works is answered first (`rules/rules.md`).
 - The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
-  skills point at.
+  skills point at. `/merge`, `/promote` and `/bugfix` end with a closing board in the frame of a wave's, titled
+  `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former summaries, with the
+  footer right below it; the footer runs before the `close` that deletes the folder it reads.
 
 - The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
 - The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.

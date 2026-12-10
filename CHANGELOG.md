@@ -16,6 +16,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `/merge`, `/promote` and `/bugfix` end with a closing board (`MERGED`, `PROMOTED`, `FIXED`, `STOPPED`), with the
+  footer right below it as the telemetry of the operation: tests, subagents with their rounds and correction time,
+  scripts and times, in three titled blocks in the person's language; the footer names only the records in its scope
+  ([product changelog](workspace/CHANGELOG.md)).
+
 - The pending panel of `/new-request --status` in the layout asked for: subject groups, two tables, inferred
   criticality, running requests with their session, With you, Dead sessions and Next to run, straight from
   `index status`; the index fields `subject` and `criticalityInferred` ([product changelog](workspace/CHANGELOG.md)).
@@ -624,6 +629,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Fixed
 
+- The transition commits of `tests/caw-work.sh` (start, put back, drop, archive) read their base from
+  `origin/developer` right after the fetch, check HEAD before the commit and before the push, push only their own
+  commit (`<sha>:refs/heads/developer`) and roll back only that commit: a start that ran while another session's
+  `/caw-merge` fast-forwarded the root published that merge with it. Hook points `CAW_TEST_HOOK_*` inject the race
+  in the scenarios.
+- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge` and
+  `/caw-promote` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
+  and the footer the tests. Found by two sessions with no context ending a `/merge` from the rules alone.
 - `tests/test-caw-guard.sh` drops every git facade folder from the PATH it inherits: in a session started at the
   root, the root's facade first on PATH made the facade nesting scenario find the real git before the test's
   wrapper, so the suite failed there. A new scenario proves the facade skips other facade folders on PATH (another
