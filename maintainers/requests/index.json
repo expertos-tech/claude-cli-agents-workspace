@@ -427,8 +427,8 @@
     {
       "kind": "request",
       "name": "changelog-update",
-      "path": "maintainers/requests/to-do/changelog-update.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/changelog-update.md",
+      "status": "doing",
       "summary": "/changelog-update numbers the Unreleased groups of a changelog into dated versions in the normal flow, with no promotion",
       "keywords": [
         "changelog",
@@ -445,6 +445,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T17:05:30Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "criticality": "medium",
