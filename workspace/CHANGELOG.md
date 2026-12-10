@@ -71,6 +71,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - `aiwp update` adds `custom/my-docker/README.md` and, when missing, the line `my-docker/*/data/` to `custom/.gitignore`, both uncommitted: review and commit them in `custom/`. Containers of yours that live in another folder (a shared Postgres, Redis...) can move there as a stack, by the rules of that README.
 
+### Execution record, usage log and reports: fixes and adjustments (patch)
+
+#### Changed
+
+- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
+  skills point at.
+
 ### Execution record, usage log and reports (minor)
 
 #### Added
@@ -89,11 +96,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
   index, the status, the file, the history, the remote and the commit, and shows one board line per item.
 
-#### Changed
-
-- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
-  skills point at.
-
 ### Bytecode cache of the hooks (patch)
 
 #### Added
@@ -109,6 +111,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - The bytecode cache needs nothing from you: the hooks arrive through `run-cached.py` at the next session start (`setup-claude.sh`), the first hook call writes `.work/cache/python/`, and `aiwp update` empties it.
 
+### Requests index: fixes and adjustments (patch)
+
+#### Fixed
+
+- A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
+  each step record at once.
+- `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
+
 ### Requests index (minor)
 
 #### Added
@@ -118,27 +128,22 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `scripts/request-format.py` (read only) names what a pending request still lacks of the format of the index (`rules/request-writing.md` "Request format" and "Index"): the session and security lines, no project, state or size line, the short form of an adjustment, the step headings with the same steps in the index, `Depends on`, and the index fields.
 - `index.json` merges by a git merge driver of its own (`aiwp-index`, configured by `setup-claude.sh` in `custom/` and by `open` in every clone): two works that changed the index merge field by field, a field changed two ways stops the merge naming it, and a clone with no driver is refused before merging.
 - `/request --status`, `--drop <name> --reason <text> [--by <name>]` and `/archive`; `/new-request --status` with its views (`--doing`, `--open`, `--done`, `--archive <days>`); `/new-request` writes each step with its model and effort in the index, and `/request` resumes at the first step not done.
-
 - `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
   group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
   ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
-  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
-  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
-  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
-  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
-  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
-  `/draft-prompt` write; `index find` matches the subject too.
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request as
+  `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on, what
+  is left to decide and by whom, or `no request`; then **With you** and **Dead sessions** (the resume and close
+  commands, never run), each saying none in the word that agrees with it in Portuguese and Spanish (`nenhuma sessão`,
+  `ninguna sesión`), and **Next to run**, the request `index next` gives across every group, whatever subject group it
+  sits in (`index next` orders by the same round, criticality, priority and dependency as the panel); only the active
+  items, with no count of the other statuses. Plans and requests take two index fields, `subject` (a group id, checked)
+  and `criticalityInferred`, which `/new-request` and `/draft-prompt` write; `index find` matches the subject too.
 
 #### Changed
 
 - The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
 - A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
-
-#### Fixed
-
-- A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
-  each step record at once.
-- `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
 
 #### After updating
 
@@ -181,7 +186,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### Added
 
 - Session names that follow the life of a request: a new session is named `ai-workspace-NN` at once (after `/clear`, at its first prompt; `resume` and `compact` keep the name); `/request` names it `rq-<words>` from the request's new line `**Session:** rq-<a>-<b> | rq-<c>-<d>` (written by `/new-request`; without it, the first words of the file name), the first suggestion no open session holds, else the second, else Claude asks you for a new name; its closing board renames it `rq-done-<words>`, `/merge` into `developer` `rq-closed-<words>` (the words of the request that enters), `/promote qa|main [<project>]` `ai-workspace-release-<project>` while it runs (no project: `ai-workspace-release-qa` or `-main`) and `ai-workspace-closed-release-<project>` at its end, and `/bugfix` `fix-<words>`, `fix-done-<words>`, `fix-closed-<words>`. A name another open Claude Code session of the machine holds is never given, whatever folder it was opened in (another workspace included); `/bugfix` gives `fix-done-<words>` right before its publication; an end name held by a finished session still open first asks you to close it, or to take the suffix `02`. `/rename-workspace <text>` names the session `rq-<text>` (lowercase, no accents, words joined by hyphens; `-02`, `-03`... when taken), opens nothing, and offers a branch of the same name. Claude Code's `/rename` stays yours: the next rename of the workspace applies over it. `session-title.py` also runs at the session start; `scripts/session-rename.py` records the rename the skills ask for, allowed with no prompt, and the skill then launches a background subagent (Haiku, effort low, "Rename trigger, just say Ok") whose end fires the hook: the new name shows in a few seconds, with no message from you. Replaces the `<project>-<n>` names of `/request`.
-
 - A session that writes a plan or a request is named after it: the first save of `/draft-prompt` names it
   `plan-<words>` and that of `/new-request` `new-rq-<words>`, the words of the slug of the file saved (a date in front
   left out; from a plan of the same session, `plan-` becomes `new-rq-`); `/merge` of their clone, in the session that
@@ -239,6 +243,12 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - A plan or a request of `/draft-prompt` or `/new-request` now waits on its work branch: type `/merge` to bring it into `custom/`, then `/request <file>.md`.
 
+### Installer and installation version: fixes and adjustments (patch)
+
+#### Changed
+
+- The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
+
 ### Installer and installation version (minor)
 
 #### Added
@@ -248,10 +258,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   (<exact>)`) and at the session start (`Workspace version: <exact>.`): a release or candidate tag as it is; from
   `developer` or another ref, the newest tag reachable, the commits after it and the commit (`0.2.0-rc.1+12.9cca36d`).
   `bash scripts/aiwp.sh version --exact` prints only the version; the manifest records `exact` and `ref`.
-
-#### Changed
-
-- The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
 
 ### Assisted mode (minor)
 
@@ -263,16 +269,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - The `assisted` mode: a workspace that already has a project or a prompt log is updated to `auto`, so you see no boxes; run `/pilot assisted` to try them. A workspace with neither starts in `assisted`.
 
+### Import of an older workspace: fixes and adjustments (patch)
+
+#### Changed
+
+- `aiwp-cmds.sh bring` only reads its source folder (no optional lock; its fsmonitor, filters and signature checks never run), accepts an empty folder at the destination (the checkout of a parent repo that tracks the new one as a gitlink), and from a folder with missing objects brings every complete branch and tag, naming the others, instead of failing.
+
 ### Import of an older workspace (minor)
 
 #### Added
 
 - `/import-workspace <folder>` brings the work of an older workspace of yours, never changing it and never running anything of it, and never its rules; it loses nothing and never shows a secret. Every folder is accounted for: `scripts/workspace-import.py` finds code by its files (manifests, a `Dockerfile` or compose file, the extensions of code such as `.py`, `.tf`, `.sh`), a project made of parts is one candidate, a folder of documents only is judged from its tree (nothing opened), and the plan puts every top folder in one bucket (brought, the older workspace's own, scratch, left behind with the reason). The candidates go through three rounds of checkboxes, POCs, then tools, then projects; what no round takes is left behind, and after the plan you adjust it in your own words ("X is a tool", "leave Y", another name) before you confirm. What is taken is copied whole, as it is: a repository with its `.git` (every branch, tag and stash), its uncommitted, untracked and ignored files, its worktrees and work clones, into `projects/<name>` (worktrees and work clones under `projects/.imported/`); a folder with no repository of its own, with every repository and worktree inside it, becomes a local repository in `projects/<name>` with its history split from the older workspace's repository, or goes to `custom/pocs/<name>` or `custom/tools/<name>` with its history added under it. In a copy, the git hooks and every setting that runs a command (`core.fsmonitor`, filters, `core.sshCommand`...) are disabled and named, a submodule's, a bare repository's and a nested repository's too, and the copy stands alone (an `alternates` resolved; a separate git folder made the copy's own); every link stays a link: pointed at its copy when what it names is copied, else asked, one question per place (bring it into the workspace, the recommendation; keep it; remove it), each one listed in the plan and the pending-work request with its target before and after, and no write of the import ever follows a link out of the workspace; a remote that is a local path is kept and named; a last check fails the step when anything of a copy could still run or reach the older workspace. Only what gitleaks finds safe is committed: a `.env`, a key, an ignored file, a build folder or a flagged file stays in the working tree, uncommitted, in `.git/info/exclude` (of every repository of a copy), and the plan names it before `apply`; one a repository already tracked stays tracked and is named; no value is printed. A history with gitleaks findings comes whole into a local project (named in its pending-work request), and onto local refs `refs/imports/...` in `custom/`, which no branch push carries. One pending-work request per project says what came to review (uncommitted changes, stashes, worktrees, unpushed branches, disabled settings, findings), and the backlog becomes requests in state `idea` with their text unchanged, about any project, POC or tool taken. The state is kept in `custom/migrations/import-<date>.json`; Claude only answers what needs judgement, you confirm the plan before `apply`, which resumes after a failure. It handles a workspace moved to another folder and a copy with missing objects (named). The import commits `custom/` and pushes nothing.
 - `aiwp-cmds.sh bring-branch <folder> <repo> <ref> <branch>` fetches one commit of a worktree or work clone outside the workspace into a project as a new local branch, never touching either checkout and never pushing; it also takes the own git folder of a moved worktree, and refuses a ref with a missing object.
-
-#### Changed
-
-- `aiwp-cmds.sh bring` only reads its source folder (no optional lock; its fsmonitor, filters and signature checks never run), accepts an empty folder at the destination (the checkout of a parent repo that tracks the new one as a gitlink), and from a folder with missing objects brings every complete branch and tag, naming the others, instead of failing.
 
 ### Single-agent mode (minor)
 
@@ -311,6 +319,13 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
 - `rules/security.md` "Hard rules": the closed list governs a refusal of what the person asked (a `deny`, a hook, the gate, a review that refuses the request itself); a BLOCKER of a review, which returns the agent's own work that does not yet do what was asked or does more, is defined by `rules/review.md` "Findings" alone, and `docs/overview.md` says the same. Before, the two rules disagreed on whether a correctness defect could stop a merge.
 
+### Work in clones and the merge: fixes and adjustments (patch)
+
+#### Fixed
+
+- The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
+  owns the clone, and an unowned clone is a warning.
+
 ### Work in clones and the merge (minor)
 
 #### Added
@@ -327,11 +342,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The merge review asks three questions at every merge: what was asked against what was done, what went beyond the request, what existed and was lost. Into `developer` it reads only the difference that enters, with effort `medium`; a `/bugfix` its fix against its destination, with effort `high`; `/promote main` everything since the last final tag, with effort `high` (`/promote qa` runs none: what it promotes was reviewed at its merges); a changed script is reviewed by its difference. It is the only independent review of a request (none runs during its waves), its brief carries what you authorized, and it reports BLOCKER only for a hard rule, a correctness defect, a change outside the request, a risk a mistake reaches or a proof the request requires now; the rest is a WARNING that never stops the merge.
 - `rules/git.md` "Waves" no longer sends a part through the gate on its own; `/request` and `/normalize-projects` end by offering `/merge` for you to type.
 - `guard-bash` asks before deleting, moving or emptying Grafana's data (`tools/observability/.data`), and refuses changes to the session variables and to the `/merge` records.
-
-#### Fixed
-
-- The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
-  owns the clone, and an unowned clone is a warning.
 
 #### After updating
 
@@ -354,6 +364,19 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - Your own rules: `git -C custom mv rules my-rules`, then commit and push `custom/`. Until then `custom/rules/` is still read, with a warning at every session start.
 
+### Local tools: fixes and adjustments (patch)
+
+#### Changed
+
+- Azurite without `AZURITE_ACCOUNT_KEY` exits at start with the reason, and the console never starts; the check moved from Compose into the container, so a tool without its key no longer stops the others of the group.
+- The tools' networks keep their names (`observability`, `login-simulator`, `safe-browsing-simulator`), so other stacks still attach to them as external.
+- `measure.py` says to start observability with `bash scripts/run-tools.sh up observability`.
+
+#### Fixed
+
+- The container consoles (`tools/container-console-docker-ce`, `tools/container-console-colima`): a Compose project group opened and closed in a single frame, with its chevron swapped for another, so a click looked like nothing happened. Its chevron now rotates (right when closed, down when open) and its rows grow and shrink in height in about 200 ms; a closed group's rows stay out of the tab order and the accessibility tree. Only a click animates: the first render, the filter and the rows the live view adds or removes change at once. The chevron of the jobs panel rotates too. The menu switch is now "Animations" and turns off this motion as well as that of the data, like the system's reduced motion. Rebuild an installed console (`make install`) to get it.
+- The container consoles: `make check` passed while `npm audit --audit-level=high` reported a high vulnerability, because only the type check run after it decided the result. It now fails on such a finding.
+
 ### Local tools (minor)
 
 #### Added
@@ -364,14 +387,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### Changed
 
 - The login and Safe Browsing simulators read their file from the custom layer by default (`custom/config/login-simulator/config.json`, `custom/config/safe-browsing-simulator/threats.json`) instead of the example; without it they do not start, and a missing file is never created as a folder. The example still runs with `LOGIN_SIMULATOR_CONFIG=./config/config.json` or `SAFE_BROWSING_THREATS=./config/threats.json`.
-- Azurite without `AZURITE_ACCOUNT_KEY` exits at start with the reason, and the console never starts; the check moved from Compose into the container, so a tool without its key no longer stops the others of the group.
-- The tools' networks keep their names (`observability`, `login-simulator`, `safe-browsing-simulator`), so other stacks still attach to them as external.
-- `measure.py` says to start observability with `bash scripts/run-tools.sh up observability`.
-
-#### Fixed
-
-- The container consoles (`tools/container-console-docker-ce`, `tools/container-console-colima`): a Compose project group opened and closed in a single frame, with its chevron swapped for another, so a click looked like nothing happened. Its chevron now rotates (right when closed, down when open) and its rows grow and shrink in height in about 200 ms; a closed group's rows stay out of the tab order and the accessibility tree. Only a click animates: the first render, the filter and the rows the live view adds or removes change at once. The chevron of the jobs panel rotates too. The menu switch is now "Animations" and turns off this motion as well as that of the data, like the system's reduced motion. Rebuild an installed console (`make install`) to get it.
-- The container consoles: `make check` passed while `npm audit --audit-level=high` reported a high vulnerability, because only the type check run after it decided the result. It now fails on such a finding.
 
 #### After updating
 
