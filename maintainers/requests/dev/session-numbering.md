@@ -81,9 +81,10 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numberi
   while a wanted name waits). The docstrings, `workspace/scripts/README.md` and `workspace/docs/usage.md` say the new
   rule. Tests: AC-1 to AC-4 and the skip and the `/clear` cases in `test_session_title.py`, `numbered_name` in
   `test_session_rename.py`, `caw-01` and the followed title through the wrapper in `tests/test-caw-session-name.py`.
-- 12d5237 `chore(requests): session-numbering step1 done`; 42d740e, a merge of `developer`; f578609
-  `docs(changelog): unreleased entries`, the original entries of the group "Session names" adjusted in both
-  changelogs (a fix of what entered the same `Unreleased`).
+- 12d5237 `chore(requests): session-numbering step1 done`; 42d740e and 655e6fd, merges of `developer`; the
+  changelogs: a patch group "Session names: fixes and adjustments" right above the group "Session names" in both (the
+  owner's form of 33cc362 for a fix that keeps the same use), in place of the first adjustment of the original entries
+  in f578609, which the second merge of `developer` had doubled in `workspace/CHANGELOG.md`.
 
 ### Deviations and decisions while running
 
@@ -107,11 +108,17 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numberi
 ### Warnings
 
 - None in the stage.
+- The qa at the merge (claude-opus-5-5, high, read only): APPROVED, no finding; AC-1 to AC-4 each traced to a test that
+  fails when its rule breaks, and the regressions of `resume`, `compact`, `fork`, a wanted name and the other names
+  pass.
 
 ### Checks
 
-- Recorded in the execution record of the clone, on 2d10e10: `python3 -m unittest discover -s workspace/scripts/tests
-  -p test_session_*.py` (115 OK), `python3 tests/test-caw-session-name.py` (13 OK), `bash tests/check.sh --part
-  product --base origin/developer --i18n-pending` (pass), `bash tests/test-install.sh` (pass, run by the owner in a
-  terminal through `bash tests/caw-work.sh run`). The phase 1 of `/caw-merge` runs on the commit that holds this
-  block, the one phase 2 merges.
+- Recorded in the execution record of the clone: during the stage, on the changes before 2d10e10 was committed,
+  `python3 -m unittest discover -s workspace/scripts/tests -p test_session_*.py` (115 OK), `python3
+  tests/test-caw-session-name.py` (13 OK) and `bash tests/check.sh --part product --base origin/developer
+  --i18n-pending` (pass); on 2d10e10, `bash tests/test-install.sh` (pass, run by the owner in a terminal through `bash
+  tests/caw-work.sh run`).
+- Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, passed on bd65dd2 and ran there again
+  `caw-session-name` and `product-gate` (both pass), since their earlier passes were recorded before the commit. The
+  last phase 1 runs on the commit that holds this block, the one phase 2 merges.
