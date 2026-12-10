@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Maintenance layers over the product (patch)
+
+#### Changed
+
+- `CLAUDE.md`, `.claude/rules/`, `.claude/skills/caw-*`, `.claude/agents/`, `.claude/session-index.md` and `.claude/assisted.md` keep only their difference over the product: they point at it where they restated it and settle the places where they contradicted each other; `docs-writer`, `requirements-analyst`, `script-engineer`, `verifier` and `web-researcher` become layers over the product's agents, and `tests/lib/layers.sh` requires a layer of every agent with a product counterpart.
+- `tests/lib/caw_common.py` finds the main root of a clone, the merge orders and the work name once for every script; `tests/caw-guard.py`, `tests/lib/flow.sh`, `tests/flow-lab.sh`, `tests/caw-session-index.py`, `tests/caw-ask-question-format.py`, `tests/proofs.py` and `tests/caw-migrate-index.py` read the product's constants and modules instead of copies. `bash tests/caw-work.sh publish` reads the installer's area from `tests/proofs.json`, `run` accepts `python3 -I -B`, and `open` always asks the product's flow (`check-create`).
+
 ### Changelogs in groups (minor)
 
 - Product: `scripts/flow-version.py` reads and releases an `Unreleased` in groups, each a version of its own (`next`,
@@ -241,6 +248,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lab), `review.md` (a BLOCKER's fix runs the validations and the proofs of its areas only), `docs.md`,
   `docs/maintenance.md`, `docs/contributing.md`, `docs/releases.md`, `docs/translations.md`, `CLAUDE.md` and
   `.claude/assisted.md` say the same.
+- The planted-defects proof of the `gate` area runs four defects at a time (`--jobs 4`), within the 15 minutes of a level 2 run.
 
 #### Fixed
 
@@ -430,10 +438,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Product: hard rules and warnings (`rules/security.md`, decision record 0005).
 - Product: the gate's phase 1 refuses only failing tests and secrets; `guard-bash` warns instead of asking.
-- Product: a warning is only one of three cases (`rules/security.md` "Warnings"). See
-  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `.claude/rules/security.md`, `.claude/rules/review.md`, `.claude/rules/process.md`,
-  `tests/caw-work.sh push --accept-terms`.
+- Product: a warning is only one of three cases (`rules/security.md` "Warnings").
+- Product: the closed list refuses what the person asked, and a review BLOCKER, which returns the agent's work, is
+  `rules/review.md`'s alone. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `.claude/rules/security.md`, `.claude/rules/review.md`, `.claude/rules/process.md`, `CLAUDE.md`,
+  `tests/caw-work.sh push --accept-terms`, `promote`, `bugfix` and `down --accept-terms`, `tests/check.sh`.
 
 #### Added
 
@@ -447,6 +456,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
   definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
   a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+- A company term found by `tests/check.sh` (`repo-terms`) or by the flow's scan of `/caw-promote` and `/caw-bugfix` (`bash tests/caw-work.sh promote`, `bugfix`, `down`) is a warning the owner keeps with `--accept-terms`, no longer a refusal; `/caw-check` and `/caw-merge` say so. `CLAUDE.md` step 4 tells what the review returns (a BLOCKER of `workspace/rules/review.md`) apart from what refuses the owner's order.
 
 ### Work in clones and the merge (minor)
 
