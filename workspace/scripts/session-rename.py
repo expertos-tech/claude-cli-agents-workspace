@@ -546,7 +546,7 @@ def wanted_of(args, root, session_id):
         words = words_of(' '.join(args.text))
         if args.kind in WRITING_KINDS:
             state = read_state(root, session_id) or {}
-            # A life that ended (its closed name applied or wanted) runs no more: a side plan renames only a running one.
+            # A life that ended (its closed name applied or wanted) runs no more: only a running one keeps its name.
             closed = end_name('closed', state.get('kind'), state.get('words'))
             ended = closed in (state.get('applied'), state.get('wanted'))
             if state.get('kind') not in (None, *WRITING_KINDS) and state.get('words') and not ended:
