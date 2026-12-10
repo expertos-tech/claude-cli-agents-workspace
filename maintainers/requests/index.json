@@ -3485,8 +3485,8 @@
     {
       "kind": "request",
       "name": "relay-plaintext-networks-macos",
-      "path": "maintainers/requests/to-do/relay-plaintext-networks-macos.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/relay-plaintext-networks-macos.md",
+      "status": "dev",
       "summary": "telemetry-relay sends plain http:// to the local networks listed in RELAY_PLAINTEXT_NETWORKS, reads its env file itself, and installs on macOS (LaunchAgent, launcher app, launchctl controls)",
       "keywords": [
         "telemetry",
@@ -3508,6 +3508,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T21:57:13Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -3515,6 +3521,12 @@
       "target": "product",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "36b2509218719eb3f40c9711b677f7e9ec49d8b2"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
