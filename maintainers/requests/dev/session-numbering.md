@@ -111,6 +111,8 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numberi
 - The qa at the merge (claude-opus-5-5, high, read only): APPROVED, no finding; AC-1 to AC-4 each traced to a test that
   fails when its rule breaks, and the regressions of `resume`, `compact`, `fork`, a wanted name and the other names
   pass.
+- The review (reviewer, claude-opus-5-5, medium, on 13ff5da): APPROVED, no BLOCKER, no WARNING, no FIX; every change
+  of the range a consequence of BR-1 to BR-3 or of the merge, nothing lost. No warnings board.
 
 ### Checks
 
@@ -120,5 +122,6 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numberi
   --i18n-pending` (pass); on 2d10e10, `bash tests/test-install.sh` (pass, run by the owner in a terminal through `bash
   tests/caw-work.sh run`).
 - Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, passed on bd65dd2 and ran there again
-  `caw-session-name` and `product-gate` (both pass), since their earlier passes were recorded before the commit. The
-  last phase 1 runs on the commit that holds this block, the one phase 2 merges.
+  `caw-session-name` and `product-gate` (both pass), since their earlier passes were recorded before the commit; it
+  passed again on 13ff5da, after the second merge of `developer`, reading those passes. The last phase 1 runs on the
+  commit that holds this block, the one phase 2 merges.
