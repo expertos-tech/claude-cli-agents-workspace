@@ -1,0 +1,100 @@
+# Functional request: POCs and tools in one repository per type
+
+**Session:** rq-pocs-tools | rq-type-repos
+
+This prompt is a development environment; our only concern is the security of the data.
+
+It builds item 1, its first bullet, of the plan `product-import-improvements` (a lesson of the real use of an installed
+workspace), with its improvement I-1.
+
+## 1. Objective
+
+Today each POC of `custom/pocs/` and each tool of `custom/tools/` is a git repository of its own. The person's model is
+two repositories, one for `custom/pocs/` and one for `custom/tools/`, each item a folder inside. Change the rule, the
+creation of an item, the work on it, the gate, the promotion, the update of an installed workspace and
+`/import-workspace` to that model.
+
+## 3. Business rules
+
+- BR-1: `custom/pocs/` is one git repository and `custom/tools/` another, each holding one folder per item; `custom/`
+  ignores both folders as a whole. A POC that `custom/pocs/.gitignore` excludes stays outside the workspace, as today.
+- BR-2: Each type repository follows the flow without `qa` of the custom layer: `developer` and `main`, a work branch,
+  the merge into `developer`, the promotion straight to `main`. It is born with `developer` and `main` and no remote
+  (assumed decision); the person gives it a remote, as with `custom/`.
+- BR-3: Creating a POC or tool adds its folder to the repository of its type; the first item of a type creates that
+  repository. Working on an item opens a clone of its type's repository.
+- BR-4: The gate of a type repository runs the test of each item the difference touches (the "How to test" of its
+  README); a difference in several items is no refusal (I-1).
+- BR-5: Each item keeps its own version and changelog. The promotion of a type repository releases every item changed
+  since its last tag, each with the tag `<item>/vX.Y.Z`; an item with no change gets no tag. The target of the
+  promotion is the type; an item named as the target promotes its type's repository, and the confirmation lists every
+  item it releases (assumed decision).
+- BR-6: The update of an installed workspace brings it to this model from whatever it has: folders still tracked by
+  `custom/`, and repositories per item made before. Each item keeps its whole history, and its tags become
+  `<item>/<tag>`. Nothing is deleted: an older repository per item stays on disk and on its remote, and the update
+  shows the ready command the person runs to remove it. A step that fails leaves everything as it was.
+- BR-7: `/import-workspace` brings the POCs and tools of an older workspace into the repositories of their types, with
+  the history it brings today.
+- BR-8: Every rule, document and help of the product that states one repository per POC or tool states the new model,
+  in the same change.
+
+## 4. Acceptance criteria
+
+- AC-1: Given a workspace with no POC, when the person creates two POCs, then `custom/pocs/` is one repository with
+  both folders on `developer`, and `custom/` ignores `custom/pocs/`.
+- AC-2: Given a work that changes two POCs, when it is merged, then the gate runs the test of each one, and a failing
+  test of either one refuses the merge.
+- AC-3: Given two POCs changed on `developer` and a third unchanged, when the type repository is promoted, then `main`
+  moves, the two changed get `<item>/vX.Y.Z` with their changelogs made final, and the third gets no tag.
+- AC-4: Given a workspace with one POC tracked by `custom/` and one tool that is a repository of its own, with commits
+  and the tag `v0.1.0`, when the update runs, then both are in the repository of their type with all their commits,
+  the tag is `<tool>/v0.1.0`, the older repository is still there, and the update printed the command that removes it.
+- AC-5: Given the update stopped at any step, when it runs again, then it ends in the same state as a run with no stop,
+  and nothing was lost.
+- AC-6: Given an older workspace with a POC and a tool, when `/import-workspace` applies, then both land in the
+  repositories of their types.
+
+## 7. Out of scope
+
+- The history of a POC or tool that lived inside the older workspace's repository, imported today as one commit (plan
+  `product-import-improvements`, item 5).
+- The project index `custom/my-projects/index.json` and the other items of that plan.
+- A `qa` branch or release candidates for POCs and tools.
+- Creating a remote on a git server.
+
+## 11. Steps and effort
+
+### step1: POCs and tools created and worked on in the repository of their type
+
+Why: the model itself, usable alone by a new workspace. Covers: BR-1, BR-2, BR-3, BR-4, BR-8, AC-1, AC-2.
+Proofs: the product gate (`bash tests/check.sh --part product --base origin/developer --i18n-pending`); for the kind of
+repository of the flow, the flow rehearsal, the unit tests of the flow guard and the root guard (`.claude/rules/git.md`
+"Proofs").
+
+### step2: the promotion of a type repository, one tag per item changed
+
+Why: the release of an item, checkable on its own once the repository exists. Covers: BR-5, AC-3.
+Proofs: the flow rehearsal, the unit tests of the flow guard and the root guard (`.claude/rules/git.md` "Proofs"); the
+product gate.
+
+### step3: an installed workspace brought to the model by its update
+
+Why: the migration, with its own risk to the person's history. Covers: BR-6, AC-4, AC-5.
+Proofs: the product gate; the test installation (`bash tests/test-install.sh`, run by the owner in a terminal).
+
+### step4: /import-workspace into the repositories of the types
+
+Why: the import, separate from the creation. Covers: BR-7, AC-6.
+Proofs: the product gate.
+
+## Assumed decisions
+
+- Open: the remote of each type repository. Decided: born with no remote; the person adds one, as with `custom/`.
+  Reason: the workspace never creates a remote, and its name is the person's.
+- Open: the target of the promotion. Decided: the type; an item named promotes its type's repository, listing every
+  item released. Reason: one `main` per repository.
+- Open: acceptance criteria. Decided: AC-1 to AC-6, derived from the BRs. Reason: the ideas bring only the rules.
+
+## At the end
+
+Commit each step in the work clone.

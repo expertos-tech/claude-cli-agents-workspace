@@ -2518,6 +2518,86 @@
     },
     {
       "kind": "request",
+      "name": "pocs-tools-type-repos",
+      "path": "maintainers/requests/to-do/pocs-tools-type-repos.md",
+      "status": "to-do",
+      "summary": "POCs and tools in one repository per type (custom/pocs, custom/tools), a tag per item, the update and the import brought to it",
+      "keywords": [
+        "pocs",
+        "tools",
+        "repository per type",
+        "custom/pocs",
+        "custom/tools",
+        "custom-repos",
+        "item tag",
+        "monorepo",
+        "migration",
+        "import-workspace"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T18:15:00Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "subject": "projects",
+      "criticality": "medium",
+      "criticalityInferred": true,
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "fix",
+      "notWith": [
+        "workspace-import-modules",
+        "my-docker-import",
+        "scripts-given-repo-and-path"
+      ],
+      "plan": "product-import-improvements",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "preferred-language",
       "path": "maintainers/requests/dev/preferred-language.md",
       "status": "dev",
