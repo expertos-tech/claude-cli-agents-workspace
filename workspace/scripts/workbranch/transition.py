@@ -6,13 +6,14 @@ pushes it by a plain fast-forward, never forced. The data root is a folder of th
 in it) or the repository itself (data_root '.'). Everything comes as a parameter: the repository, the data root, the
 branch, the remote, the title and body, the checks, the operation and the path of index.py.
 
-The order (commit): fetch; the checks of the repository (on <branch>, nothing uncommitted in it, equal to
-<remote>/<branch>, an index there) and the caller's checks, on a copy of the remote's data root; then the operation
-writes the move, the data root is committed (only what the operation wrote: the repository was clean), HEAD checked
-before the commit, after it (one commit on the base) and before the push; the commit checked by index.py shape (that
-move and nothing else); then the push of that commit by its sha. Anything wrong: rolled back (only what the operation
-wrote, never a commit it did not make) and refused. <remote>/<branch> moved during the push and still holding the
-base: <branch> is fast-forwarded to it and everything is made again, once.
+The order (commit): fetch; the checks of the repository (on <branch>, equal to <remote>/<branch>, an index there,
+and nothing uncommitted: in the whole repository with clean='repo', in what the move writes with clean='own') and the
+caller's checks, on a copy of the remote's data root; then the operation writes the move, and only the paths it wrote
+(its own paths) are committed, HEAD checked before the commit, after it (one commit on the base) and before the push;
+the commit checked by index.py shape (that move and nothing else); then the push of that commit by its sha. Anything
+wrong: rolled back (only its own paths put back, never a commit it did not make, never git reset --hard) and refused.
+<remote>/<branch> moved during the push and still holding the base: <branch> is fast-forwarded to it and everything is
+made again, once. A file the person left uncommitted outside the own paths is never staged, committed or touched.
 
 Test seam: the parameter hook of commit, a callable hook(moment) run at AFTER_CHECKS, AFTER_OPERATION, BEFORE_COMMIT,
 BEFORE_PUSH and AT_PUSH (after the last check of HEAD, before git push), as another operation moving the repository
@@ -30,6 +31,7 @@ from . import common
 
 MARKER = '[#automatic-agent-commit]'
 MOMENTS = ('AFTER_CHECKS', 'AFTER_OPERATION', 'BEFORE_COMMIT', 'BEFORE_PUSH', 'AT_PUSH')
+CLEAN = ('repo', 'own')
 
 
 class Move:
@@ -130,18 +132,24 @@ def has_index(repo, base, rel):
     return False
 
 
-def repo_problems(repo, rel, branch, remote, base):
+def repo_problems(repo, rel, branch, remote, base, clean='repo'):
     """Why the repository cannot make a transition commit on base (the sha of <remote>/<branch> read right after the
-    fetch), one line each: HEAD not on branch, a file not committed, branch not equal to base, no index at base."""
+    fetch), one line each: HEAD not on branch, a file not committed (clean 'repo': any in the repository; 'own': an
+    index.json of the data root, the files of the items being judged after the operation), branch not equal to base,
+    no index at base."""
     problems = []
     head = common.out(repo, 'symbolic-ref', '-q', '--short', 'HEAD', check=False) or 'a detached HEAD'
     if head != branch:
         problems.append(f'the repository is on {head}, not {branch}')
-    dirty = [line for line in common.git(repo, 'status', '--porcelain').stdout.splitlines() if line]
-    if dirty:
-        problems.append(
-            f'{len(dirty)} file(s) not committed in the repository (git status): commit or remove them first'
-        )
+    if clean == 'repo':
+        dirty = [line for line in common.git(repo, 'status', '--porcelain').stdout.splitlines() if line]
+        if dirty:
+            problems.append(
+                f'{len(dirty)} file(s) not committed in the repository (git status): commit or remove them first'
+            )
+    else:
+        for path in index_files(status_map(repo), rel):
+            problems.append(f"{path} has changes not committed (another session's?): commit it by path first")
     if base is None:
         problems.append(f'{remote} has no {branch}')
         return problems
@@ -212,13 +220,93 @@ def data_folders(data):
     return found
 
 
-def rollback(repo, rel, branch, base, before, every, made, own, say):
-    """Takes the repository back to before the operation, undoing only what it wrote. HEAD at made (the commit it
-    made): branch goes back to its parent (a compare-and-swap of HEAD, then git reset --hard); nothing committed and
-    HEAD still base: back to base. every: what the operation wrote and did not commit goes too (staged first, so the
-    reset removes a file it created). HEAD anywhere else (another operation moved branch): branch stays where that one
-    put it; only own (own_paths) are put back as HEAD has them, anything else changed under the data root is named
-    through say, and it returns False. A folder under the data root not in before (data_folders) and left empty goes.
+def status_map(repo):
+    """{path: its two status letters} of every path git status shows (untracked files one by one, no renames: both
+    paths of a rename), relative to the repository."""
+    raw = common.git(repo, 'status', '--porcelain', '-z', '-uall', '--no-renames').stdout
+    return {entry[3:]: entry[:2] for entry in raw.split('\0') if len(entry) > 3}
+
+
+def under(path, rel):
+    """Whether a path relative to the repository lies under the data root rel."""
+    return rel == '.' or path.startswith(prefix_of(rel))
+
+
+def index_files(status, rel):
+    """The index.json files of the data root (<data root>/<collection>/index.json) among the paths of a status_map."""
+    prefix = prefix_of(rel)
+    return sorted(
+        p for p in status if p.startswith(prefix) and p.endswith('/index.json') and '/' not in p[len(prefix) : -11]
+    )
+
+
+class Before:
+    """The repository right before the operation: folders (data_folders), status (status_map) and saved (the bytes and
+    mode of each file under the data root the status shows, None for one it shows deleted), so a rollback puts back
+    exactly what the person had."""
+
+    def __init__(self, repo, rel):
+        """Reads the folders, the status and the files of the data root it shows."""
+        self.folders = data_folders(os.path.join(repo, rel) if rel != '.' else repo)
+        self.status = status_map(repo)
+        self.saved = {}
+        for path in self.status:
+            if not under(path, rel):
+                continue
+            full = os.path.join(repo, path)
+            if os.path.isfile(full) and not os.path.islink(full):
+                with open(full, 'rb') as handle:
+                    self.saved[path] = (handle.read(), os.stat(full).st_mode)
+            elif not os.path.lexists(full):
+                self.saved[path] = None
+
+    def put_back(self, repo, path):
+        """Writes the file at path as it was before the operation (removed when it was absent); False when it was
+        neither a file nor absent (left as it is)."""
+        if path not in self.saved:
+            return False
+        full = os.path.join(repo, path)
+        kept = self.saved[path]
+        if kept is None:
+            if os.path.isfile(full) or os.path.islink(full):
+                os.remove(full)
+            return True
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, 'wb') as handle:
+            handle.write(kept[0])
+        os.chmod(full, kept[1] & 0o7777)
+        return True
+
+
+def written(repo, rel, before, items, index_py, base, name):
+    """The own paths of the operation, relative to the repository, sorted: the files of its items and the index.json of
+    their collections (own_paths, read on the remote's copy and in the repository), and every path under the data root
+    whose status changed since before (a file the operation added, an archive README...)."""
+    now = status_map(repo)
+    changed = {p for p in set(now) | set(before.status) if under(p, rel) and now.get(p) != before.status.get(p)}
+    return sorted(set(_own(repo, rel, base, name, items, index_py)) | changed)
+
+
+def restore(repo, source, path):
+    """Puts a path back, in the index and the working tree, as the commit source holds it: removed when it holds none
+    (or source is None)."""
+    if source and common.git(repo, 'cat-file', '-e', f'{source}:{path}', check=False).returncode == 0:
+        common.git(repo, 'checkout', '-q', source, '--', path, check=False)
+        return
+    common.git(repo, 'rm', '-q', '--cached', '--ignore-unmatch', '--', path, check=False)
+    full = os.path.join(repo, path)
+    if os.path.isfile(full) or os.path.islink(full):
+        os.remove(full)
+
+
+def rollback(repo, rel, branch, base, before, made, own, say):
+    """Takes the repository back to before the operation, undoing only what it wrote, never with git reset --hard.
+    HEAD at made (the commit it made): branch goes back to its parent; nothing committed and HEAD still base: it stays
+    on base (both a compare-and-swap of HEAD). Then each own path (and each path of made) is put back as that commit
+    holds it, but a path the person had changed before the operation (before), which gets the person's bytes back.
+    HEAD anywhere else (another operation moved branch): branch stays where that one put it; the own paths are put back
+    as HEAD holds them, anything else changed under the data root since before is named through say, and it returns
+    False. A folder under the data root not in before and left empty goes. Nothing outside those paths is touched.
     Returns True when the repository is back where it was."""
     data = os.path.join(repo, rel) if rel != '.' else repo
     head = common.rev(repo, 'HEAD')
@@ -234,35 +322,34 @@ def rollback(repo, rel, branch, base, before, every, made, own, say):
         ).returncode
         == 0
     )
-    if moved:
-        if every:
-            common.git(repo, 'add', '-A', '--', rel, check=False)
-        common.git(repo, 'reset', '-q', '--hard', 'HEAD', check=False)
-    else:
-        for path in own:
-            common.git(repo, 'reset', '-q', '--', path, check=False)
-            if common.git(repo, 'cat-file', '-e', f'HEAD:{path}', check=False).returncode == 0:
-                common.git(repo, 'checkout', '-q', 'HEAD', '--', path, check=False)
-            else:
-                try:
-                    os.remove(os.path.join(repo, path))
-                except FileNotFoundError:
-                    pass
+    source = target if moved else head
+    paths = set(own)
+    if moved and made:
+        names = common.git(repo, 'diff', '--name-only', '-z', '--no-renames', target, made, check=False).stdout
+        paths |= {p for p in names.split('\0') if p}
+    for path in sorted(paths):
+        if path in before.status:
+            if made:
+                common.git(repo, 'reset', '-q', source or 'HEAD', '--', path, check=False)
+            before.put_back(repo, path)
+        else:
+            restore(repo, source, path)
+    if not moved:
         where = 'the repository' if rel == '.' else f'{rel}/'
         say(
             f'attention: {branch} was moved by another operation: it stays where that one put it; only the files of '
             f'this operation under {where} were undone'
         )
-        status = common.git(repo, 'status', '--porcelain', '-uall', '--', rel, check=False).stdout
-        left = [line[3:] for line in status.splitlines() if line]
+        now = status_map(repo)
+        left = sorted(p for p in now if under(p, rel) and p not in paths and now.get(p) != before.status.get(p))
         if left:
             say(
                 f'attention: these files under {where} were not written by this operation and stay as they are '
                 '(something else wrote them):'
             )
-            for line in left:
-                say(f'  {line}')
-    for folder in sorted(data_folders(data) - before, key=lambda p: p.count(os.sep), reverse=True):
+            for path in left:
+                say(f'  {path}')
+    for folder in sorted(data_folders(data) - before.folders, key=lambda p: p.count(os.sep), reverse=True):
         try:
             os.rmdir(folder)
         except OSError:
@@ -309,6 +396,7 @@ def commit(
     agent_marker=False,
     say=None,
     hook=None,
+    clean='repo',
 ):
     """Makes one transition commit of the data root on branch of repo, on <remote>/<branch>, and pushes it.
 
@@ -318,11 +406,15 @@ def commit(
     data root (removed after), called only when the remote has one; operation(move): writes the move and fills the
     Move given (items first, then shape; nothing=True for nothing to move), raising common.Refused when the index
     script refused; index_py: the path of index.py (shape and show); say(line): the attention and progress lines
-    (default: stderr); hook: the test seam (module docstring).
+    (default: stderr); hook: the test seam (module docstring); clean: 'repo' (nothing uncommitted in the whole
+    repository) or 'own' (nothing uncommitted in what the move writes: the index.json files before the operation, the
+    files of its items after it, a refusal then putting the person's version back).
 
     Returns None when there was nothing to move, else {'sha', 'title', 'items', 'redone'}. Raises common.Refused with
     every reason, the repository rolled back to where it was and nothing pushed; common.Usage for a wrong place."""
     say = say or (lambda line: print(line, file=sys.stderr))
+    if clean not in CLEAN:
+        raise common.Usage(f'clean is one of {", ".join(CLEAN)}: {clean}')
     top, rel = locate(repo, data_root)
     data = os.path.join(top, rel) if rel != '.' else top
     name = os.path.basename(data)
@@ -332,7 +424,7 @@ def commit(
         base = common.rev(top, tracking)
         tmp, copy = remote_copy(top, base, rel, name)
         try:
-            problems = repo_problems(top, rel, branch, remote, base)
+            problems = repo_problems(top, rel, branch, remote, base, clean)
             if copy is not None and checks is not None:
                 problems += list(checks(copy) or [])
         finally:
@@ -343,32 +435,40 @@ def commit(
         problem = head_moved(top, branch, base)
         if problem:
             raise refusal(f'{title}: nothing was committed or pushed', [problem])
-        before = data_folders(data)
+        before = Before(top, rel)
         move = Move(title, body)
         try:
             operation(move)
         except common.Refused as exc:
-            own = _own(top, rel, base, name, move.items, index_py)
-            rollback(top, rel, branch, base, before, True, None, own, say)
+            own = written(top, rel, before, move.items, index_py, base, name)
+            rollback(top, rel, branch, base, before, None, own, say)
             raise refusal(
                 f'{title} was refused by the operation: rolled back; nothing was committed or pushed', [exc]
             ) from exc
         if move.nothing:
             return None
-        own = _own(top, rel, base, name, move.items, index_py)
+        own = written(top, rel, before, move.items, index_py, base, name)
         if not move.shape:
-            rollback(top, rel, branch, base, before, True, None, own, say)
+            rollback(top, rel, branch, base, before, None, own, say)
             raise common.Refused(f'{move.title}: the operation named no shape: rolled back; nothing was committed')
+        dirty = [p for p in own if p in before.status]
+        if dirty:
+            rollback(top, rel, branch, base, before, None, own, say)
+            raise refusal(
+                f"{move.title}: files of this move had changes not committed (another session's?), kept as they "
+                'were; commit them by path first; nothing was committed or pushed',
+                dirty,
+            )
         _hook(hook, 'AFTER_OPERATION')
         problem = head_moved(top, branch, base)
         if problem:
-            rollback(top, rel, branch, base, before, True, None, own, say)
+            rollback(top, rel, branch, base, before, None, own, say)
             raise refusal(f'{move.title}: rolled back; nothing was committed or pushed', [problem])
         _hook(hook, 'BEFORE_COMMIT')
-        made = _commit(top, rel, move.message(agent_marker))
+        made = _commit(top, own, move.message(agent_marker))
         if made is None:
             problem = head_moved(top, branch, base)
-            rollback(top, rel, branch, base, before, True, None, own, say)
+            rollback(top, rel, branch, base, before, None, own, say)
             if problem:
                 raise refusal(
                     f'{move.title}: the commit failed; rolled back; nothing was committed or pushed', [problem]
@@ -381,12 +481,12 @@ def commit(
                 f'{base[:12]}: {branch} moved during this operation; another operation is moving the repository; '
                 'run it again once it ends'
             )
-            rollback(top, rel, branch, base, before, False, made, own, say)
+            rollback(top, rel, branch, base, before, made, own, say)
             raise refusal(f'{move.title}: its commit was undone; nothing was pushed', [problem])
         problems = shape_problems(top, rel, base, made, move.shape, index_py)
         if problems:
-            rollback(top, rel, branch, base, before, False, made, own, say)
-            if common.out(top, 'status', '--porcelain', check=False):
+            rollback(top, rel, branch, base, before, made, own, say)
+            if status_map(top) != before.status:
                 say(
                     'attention: the repository holds files that were not there before (git status): something else '
                     'wrote them during the commit (a git hook?); nothing deletes them'
@@ -395,7 +495,7 @@ def commit(
         _hook(hook, 'BEFORE_PUSH')
         problem = head_moved(top, branch, made)
         if problem:
-            rollback(top, rel, branch, base, before, False, made, own, say)
+            rollback(top, rel, branch, base, before, made, own, say)
             raise refusal(f'{move.title}: its commit was undone; nothing was pushed', [problem])
         _hook(hook, 'AT_PUSH')
         pushed, why = _push(top, remote, made, branch)
@@ -406,7 +506,7 @@ def commit(
                     f'{branch} stays where that one put it'
                 )
             return {'sha': made, 'title': move.title, 'items': list(move.items), 'redone': attempt == 2}
-        if not rollback(top, rel, branch, base, before, False, made, own, say):
+        if not rollback(top, rel, branch, base, before, made, own, say):
             raise common.Refused(
                 f'the push of {branch} failed and {branch} moved meanwhile: another operation is moving the '
                 'repository; nothing was pushed; run it again once it ends'
@@ -463,11 +563,18 @@ def _own(repo, rel, base, name, items, index_py):
             shutil.rmtree(tmp, ignore_errors=True)
 
 
-def _commit(repo, rel, message):
-    """Stages the data root and commits it with the message; the new HEAD, or None when git refused."""
-    if common.git(repo, 'add', '-A', '--', rel, check=False).returncode != 0:
+def _commit(repo, own, message):
+    """Stages the own paths and commits them alone (git commit --only), whatever else the index holds; the new HEAD,
+    or None when git refused. A path neither on disk nor in HEAD is left out."""
+    paths = [
+        p
+        for p in own
+        if os.path.lexists(os.path.join(repo, p))
+        or common.git(repo, 'cat-file', '-e', f'HEAD:{p}', check=False).returncode == 0
+    ]
+    if not paths or common.git(repo, 'add', '-A', '--', *paths, check=False).returncode != 0:
         return None
-    if common.git(repo, 'commit', '-q', '-m', message, check=False).returncode != 0:
+    if common.git(repo, 'commit', '-q', '-m', message, '--only', '--', *paths, check=False).returncode != 0:
         return None
     return common.rev(repo, 'HEAD')
 

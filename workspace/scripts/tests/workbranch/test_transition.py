@@ -330,6 +330,121 @@ class TransitionCases:
         self.assertEqual(git(self.src, 'log', '-1', '--format=%s', 'developer'), 'landed during the push')
         self.assertTrue(any('moved during the push (another operation)' in line for line in self.said))
 
+    def person_edits(self):
+        """The person's uncommitted work, unrelated to the move: a rule file of the data root (committed and pushed
+        first) and README.md edited, a new draft under the data root and a loose file outside it (beside it in the
+        product layout) never added. Returns {path: bytes} of the four."""
+        self.commit(self.src, f'{self.prefix}my-rules/billing.md', '# billing rules\n', 'chore: rules')
+        git(self.src, 'push', '-q', 'origin', 'developer')
+        edits = {
+            f'{self.prefix}my-rules/billing.md': b'# billing rules\nedited by the person\n',
+            'README.md': b'# billing-api\nedited by the person\n',
+            f'{self.prefix}my-rules/draft.md': b'# a draft\n',
+            'loose.txt': b'loose\n',
+        }
+        for path, text in edits.items():
+            with open(os.path.join(self.src, path), 'wb') as handle:
+                handle.write(text)
+        return edits
+
+    def assert_kept(self, edits):
+        """Each of the person's files byte for byte as it was, still uncommitted: the edited ones modified and not
+        staged, the new ones untracked."""
+        status = transition.status_map(self.src)
+        for path, text in edits.items():
+            with open(os.path.join(self.src, path), 'rb') as handle:
+                self.assertEqual(handle.read(), text, path)
+            self.assertEqual(status.get(path), '??' if path.endswith(('draft.md', 'loose.txt')) else ' M', path)
+        self.assertEqual(git(self.src, 'cat-file', '-p', f'HEAD:{self.prefix}my-rules/billing.md'), '# billing rules')
+
+    def test_own_keeps_the_person_files_on_the_happy_path(self):
+        """clean='own': the move is committed and pushed alone; the person's files stay as they were, uncommitted."""
+        edits = self.person_edits()
+        before = self.remote()
+        got = self.run_start(clean='own')
+        self.assertEqual(self.remote(), got['sha'])
+        self.assertEqual(git(self.origin, 'rev-parse', 'developer^'), before)
+        changes = git(self.origin, 'diff', '--name-status', '-M100%', 'developer^', 'developer').splitlines()
+        self.assertEqual(
+            sorted(changes),
+            [
+                f'M\t{self.prefix}requests/index.json',
+                f'R100\t{self.prefix}requests/to-do/sample.md\t{self.prefix}requests/doing/sample.md',
+            ],
+        )
+        self.assert_kept(edits)
+
+    def test_own_keeps_the_person_files_on_a_refusal(self):
+        """clean='own': a check refusal, the shape rollback and the moved-twice rollback leave the person's files."""
+        edits = self.person_edits()
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused):
+            self.run_start(clean='own', checks=lambda copy: ['not eligible: request:sample'])
+        self.assert_unchanged(before, head)
+        self.assert_kept(edits)
+        self.hook_file('pre-commit', '#!/usr/bin/env bash\nprintf "extra\\n" >extra.txt\ngit add extra.txt\n')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(clean='own')
+        self.assertIn('FAIL shape: extra.txt', str(caught.exception))
+        self.assert_unchanged(before, head)
+        self.assert_kept(edits)
+        self.assertFalse(os.path.exists(os.path.join(self.src, 'extra.txt')))
+        os.remove(os.path.join(self.src, '.git', 'hooks', 'pre-commit'))
+        self.pre_push_moving(always=True)
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(clean='own')
+        self.assertIn('moved again during the push: rolled back', str(caught.exception))
+        self.assertEqual(git(self.src, 'rev-list', f'{self.remote()}..HEAD'), '')
+        self.assertEqual(self.remote_status('sample'), 'to-do')
+        self.assertTrue(os.path.isfile(os.path.join(self.data, 'requests', 'to-do', 'sample.md')))
+        self.assert_kept(edits)
+
+    def test_own_refuses_a_dirty_index_and_keeps_it(self):
+        """clean='own': an index.json edited by hand is refused before the operation, the edit kept."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        index = os.path.join(self.data, 'requests', 'index.json')
+        with open(index, 'ab') as handle:
+            handle.write(b'\n')
+        with open(index, 'rb') as handle:
+            edited = handle.read()
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(clean='own')
+        self.assertIn(f'{self.prefix}requests/index.json has changes not committed', str(caught.exception))
+        self.assert_unchanged(before, head)
+        with open(index, 'rb') as handle:
+            self.assertEqual(handle.read(), edited)
+
+    def test_own_refuses_a_dirty_item_and_keeps_it(self):
+        """clean='own': the request's own file edited by hand: refused after the operation, its move undone and the
+        person's version back where it was, nothing committed."""
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        path = os.path.join(self.data, 'requests', 'to-do', 'sample.md')
+        with open(path, 'ab') as handle:
+            handle.write(b'edited by the person\n')
+        with open(path, 'rb') as handle:
+            edited = handle.read()
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start(clean='own')
+        self.assertIn('files of this move had changes not committed', str(caught.exception))
+        self.assertIn(f'{self.prefix}requests/to-do/sample.md', str(caught.exception))
+        self.assert_unchanged(before, head)
+        with open(path, 'rb') as handle:
+            self.assertEqual(handle.read(), edited)
+        self.assertEqual(self.status_of(self.data, 'sample'), 'to-do')
+        self.assertEqual(transition.status_map(self.src), {f'{self.prefix}requests/to-do/sample.md': ' M'})
+
+    def test_repo_refuses_the_person_files(self):
+        """clean='repo' (the default): the person's uncommitted files refuse it, and stay as they were."""
+        edits = self.person_edits()
+        before, head = self.remote(), git(self.src, 'rev-parse', 'HEAD')
+        with self.assertRaises(common.Refused) as caught:
+            self.run_start()
+        self.assertIn('4 file(s) not committed in the repository', str(caught.exception))
+        self.assert_unchanged(before, head)
+        self.assert_kept(edits)
+        with self.assertRaises(common.Usage):
+            self.run_start(clean='none')
+
     def test_a_wrong_place_is_usage(self):
         """A data root outside the repository, or a repository that is no top: usage."""
         with self.assertRaises(common.Usage):
