@@ -84,7 +84,7 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	r := relay.New(st, cfg.Destinations, exporters, cfg.Retry, logger, time.Now)
 	grpcServer := receiver.NewGRPCServer(r, cfg.MaxBodyBytes, logger)
 	httpServer := newHTTPServer(receiver.NewHTTPHandler(r, cfg.MaxBodyBytes, logger))
-	controls := serviceControls(runtime.GOOS, os.Getuid(), nil, cancel, logger)
+	controls := serviceControls(goos, os.Getuid(), runManager, cancel, logger)
 	uiServer := newHTTPServer(screen.New(screen.Options{
 		Relay:        r,
 		Autostart:    controls.autostart,
@@ -116,6 +116,13 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	logger.Info("service stopped")
 	return serveErr
 }
+
+// goos and runManager choose the service manager the screen drives: the system the binary runs on and the real
+// systemctl or launchctl (nil); the tests put others in their place.
+var (
+	goos       = runtime.GOOS
+	runManager autostart.Runner
+)
 
 // controls are what the screen runs on the service manager of the system: the start at login, the stop and the
 // command that starts the service again.

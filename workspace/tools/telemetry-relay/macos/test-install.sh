@@ -8,6 +8,7 @@ script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 tool_dir="$(dirname "$script_dir")"
 bash_path="$(command -v bash)"
 env_path="$(command -v env)"
+cksum_path="$(command -v cksum)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 
@@ -29,6 +30,7 @@ write_fake() {
   {
     echo "#!$bash_path"
     echo "echo \"\$*\" >>\"$tmp/log/$name.log\""
+    echo "echo \"$name \$*\" >>\"$tmp/log/all.log\""
     printf '%s\n' "$extra"
   } >"$path"
   chmod 0755 "$path"
@@ -44,9 +46,12 @@ setup() {
   for tool in bash perl grep sed tail mkdir chmod dirname rm cp mv id mktemp cat; do
     ln -s "$(command -v "$tool")" "$tmp/bin/$tool"
   done
-  # launchctl bootout fails when $tmp/fail-bootout exists: the service is not loaded.
-  write_fake launchctl "$tmp/bin/launchctl" "[[ \"\$1\" != bootout || ! -e \"$tmp/fail-bootout\" ]]"
-  write_fake codesign "$tmp/bin/codesign"
+  # launchctl bootout fails when $tmp/fail-bootout exists (the service is not loaded), bootstrap when
+  # $tmp/fail-bootstrap does.
+  write_fake launchctl "$tmp/bin/launchctl" "[[ \"\$1\" != bootout || ! -e \"$tmp/fail-bootout\" ]] || exit 1
+[[ \"\$1\" != bootstrap || ! -e \"$tmp/fail-bootstrap\" ]] || { echo 'Bootstrap failed: 5' >&2; exit 5; }"
+  # codesign also records the content of the file it signs: the binary must be in place first.
+  write_fake codesign "$tmp/bin/codesign" "[[ ! -f \"\${@: -1}\" ]] || $cksum_path <\"\${@: -1}\" >>\"$tmp/log/signed.log\""
   write_fake plutil "$tmp/bin/plutil"
   # osacompile -o <app> <script>: keeps the script and writes the skeleton of an applet bundle.
   write_fake osacompile "$tmp/bin/osacompile" "cp \"\$3\" \"$tmp/compiled.applescript\"
@@ -57,7 +62,8 @@ echo icon >\"\$2/Contents/Resources/applet.icns\""
   # sips ... --out <file> and iconutil ... -o <file> <iconset>: write their output file.
   write_fake sips "$tmp/bin/sips" "echo png >\"\${@: -1}\""
   write_fake iconutil "$tmp/bin/iconutil" "echo icns >\"\$4\""
-  write_fake lsregister "$tmp/lsregister"
+  # lsregister fails when $tmp/fail-lsregister exists.
+  write_fake lsregister "$tmp/lsregister" "[[ ! -e \"$tmp/fail-lsregister\" ]]"
   home="$tmp/home"
   workspace="$tmp/$workspace_name"
   mkdir -p "$home" "$workspace/custom/config/telemetry-relay" "$workspace/custom/env"
@@ -98,6 +104,23 @@ has() {
   grep -qF -- "$2" "$1" 2>/dev/null || fail "$3: $1 lacks '$2'"
 }
 
+# Fails unless the line after <key>$2</key> of the plist is $3, trimmed.
+key_value() {
+  local got
+  got="$(grep -A1 -F "<key>$2</key>" "$1" 2>/dev/null | tail -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//' || true)"
+  [[ "$got" == "$3" ]] || fail "$4: <key>$2</key> holds '$got', want '$3'"
+}
+
+# Prints the permissions of a file as ls shows them (-rw-r--r--): portable to Linux and macOS.
+mode() {
+  ls -ld "$1" 2>/dev/null | cut -c1-10 || true
+}
+
+# Prints the line number of the first call of the log of all calls that is exactly $1, or nothing.
+call_line() {
+  grep -nxF -- "$1" "$tmp/log/all.log" 2>/dev/null | head -n 1 | cut -d: -f1 || true
+}
+
 # Fails when the file holds the text.
 lacks() {
   ! grep -qF -- "$2" "$1" 2>/dev/null || fail "$3: $1 holds '$2'"
@@ -128,9 +151,22 @@ touch "$tmp/fail-bootout"
 run_script install-relay.sh
 [[ "$status" == 0 ]] || fail "install: exit $status: $(cat "$tmp/out")"
 cmp -s "$binary" "$binary_target" || fail "install: the binary was not installed"
-[[ -x "$binary_target" && ! -e "$binary_target.new" ]] || fail "install: the binary is not executable, or .new left"
+[[ "$(mode "$binary_target")" == "-rwxr-xr-x" && ! -e "$binary_target.new" ]] ||
+  fail "install: the binary is $(mode "$binary_target"), want -rwxr-xr-x, or .new left"
 [[ "$(called codesign | head -n 1)" == "-f -s - --identifier $LABEL $binary_target" ]] ||
   fail "install: the binary was not signed with its identifier: $(called codesign)"
+[[ "$(head -n 1 "$tmp/log/signed.log" 2>/dev/null)" == "$(cksum <"$binary")" ]] ||
+  fail "install: codesign did not sign the copied binary: it ran before the copy"
+[[ "$(mode "$plist")" == "-rw-r--r--" ]] || fail "install: the plist is $(mode "$plist"), want -rw-r--r--"
+key_value "$plist" Label "<string>$LABEL</string>" "install"
+key_value "$plist" RunAtLoad "<true/>" "install"
+key_value "$plist" KeepAlive "<dict>" "install"
+key_value "$plist" SuccessfulExit "<false/>" "install"
+key_value "$plist" ThrottleInterval "<integer>5</integer>" "install"
+key_value "$plist" StandardOutPath "<string>$log_file</string>" "install"
+key_value "$plist" StandardErrorPath "<string>$log_file</string>" "install"
+key_value "$plist" ProgramArguments "<array>" "install"
+[[ "$(grep -c '<string>' "$plist" 2>/dev/null || true)" == 6 ]] || fail "install: the plist holds other strings than the expected six"
 for text in "<!-- $MARKER" "<string>$LABEL</string>" "<string>$binary_target</string>" \
   "<key>RELAY_DESTINATIONS_FILE</key>" "<string>$destinations</string>" "<key>RELAY_ENV_FILE</key>" \
   "<string>$env_file</string>" "<key>RunAtLoad</key>" "<key>SuccessfulExit</key>" "<integer>5</integer>" \
@@ -150,6 +186,7 @@ grep -qF "launchctl kickstart -k gui/\$(id -u)/$LABEL" "$tmp/out" || fail "insta
 compiled="$tmp/compiled.applescript"
 [[ "$(called osacompile)" == "-o $app "*"/open.applescript" ]] || fail "install: osacompile called as $(called osacompile)"
 for text in "property serviceLabel : \"$LABEL\"" "http://127.0.0.1:25319/" "state = running" "open location" \
+  "do shell script \"/bin/launchctl print gui/\$(/usr/bin/id -u)/\" & serviceLabel" \
   "display notification" "launchctl bootstrap gui/\$(id -u) ~/Library/LaunchAgents/$LABEL.plist"; do
   has "$compiled" "$text" "app"
 done
@@ -164,6 +201,11 @@ grep -qxF -- "-remove CFBundleIconName $app/Contents/Info.plist" <<<"$(called pl
 has "$app/Contents/Resources/installed-by-telemetry-relay" "$MARKER" "app"
 [[ "$(called codesign | tail -n 1)" == "-f -s - $app" ]] || fail "app: not signed: $(called codesign)"
 [[ "$(called lsregister)" == "-f $app" ]] || fail "app: not registered: $(called lsregister)"
+signed_app="$(call_line "codesign -f -s - $app")"
+registered="$(call_line "lsregister -f $app")"
+bootout="$(call_line "launchctl bootout gui/$uid/$LABEL")"
+[[ -n "$signed_app" && -n "$registered" && -n "$bootout" && "$signed_app" -lt "$registered" &&
+  "$registered" -lt "$bootout" ]] || fail "app: not signed, then registered, before the load: $(cat "$tmp/log/all.log")"
 
 # Install again: safe, the files it wrote are overwritten.
 run_script install-relay.sh
@@ -178,12 +220,22 @@ for content in "RELAY_UI_LISTEN=0.0.0.0:25319" ""; do
   has "$tmp/compiled.applescript" "http://127.0.0.1:24319/" "address '$content'"
 done
 
-# A workspace path with a space and & installs, the paths XML-escaped in the plist.
-setup "work space & co"
+# A workspace path with a space, &, <, > and a double quote installs, the paths XML-escaped in the plist.
+setup 'work space & <co> "x"'
 run_script install-relay.sh
 [[ "$status" == 0 ]] || fail "escaped path: exit $status: $(cat "$tmp/out")"
-has "$plist" "<string>$tmp/work space &amp; co/custom/env/telemetry-relay.env</string>" "escaped path"
-lacks "$plist" "& co" "escaped path"
+has "$plist" "<string>$tmp/work space &amp; &lt;co&gt; &quot;x&quot;/custom/env/telemetry-relay.env</string>" \
+  "escaped path"
+for text in "& <co>" '"x"'; do
+  lacks "$plist" "$text" "escaped path"
+done
+
+# A failing bootstrap stops the install with launchctl's message.
+setup
+touch "$tmp/fail-bootstrap"
+run_script install-relay.sh
+[[ "$status" != 0 ]] || fail "failing bootstrap: the install exited 0"
+grep -qF "Bootstrap failed: 5" "$tmp/out" || fail "failing bootstrap: message '$(cat "$tmp/out")'"
 
 # A LaunchAgent or an app without the marker is refused and kept as it was, before anything is written.
 for target in plist app; do
@@ -234,7 +286,7 @@ mkdir -p "$home/.local/state/telemetry-relay"
 echo queue >"$home/.local/state/telemetry-relay/relay.db"
 echo log >"$log_file"
 rm -f "$tmp/log/"*
-touch "$tmp/fail-bootout"
+touch "$tmp/fail-bootout" "$tmp/fail-lsregister"
 run_script uninstall-relay.sh
 [[ "$status" == 0 ]] || fail "uninstall: exit $status: $(cat "$tmp/out")"
 [[ "$(called launchctl)" == "bootout gui/$uid/$LABEL" ]] || fail "uninstall: launchctl calls: $(called launchctl)"

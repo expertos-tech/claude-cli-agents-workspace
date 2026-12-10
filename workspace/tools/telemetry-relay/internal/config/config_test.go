@@ -451,6 +451,7 @@ func TestLoadEnvFile(t *testing.T) {
 		"bad line":  writeEnvFile(t, "BACKUP_TOKEN=secret-value\nsecret-value-without-key\n"),
 		"bad key":   writeEnvFile(t, "RELAY_OK=1\n\n9KEY=secret-value\n"),
 		"no equals": writeEnvFile(t, "export\n"),
+		"too large": writeEnvFile(t, "BACKUP_TOKEN=secret-value\n"+strings.Repeat("# padding\n", 110000)),
 	} {
 		values["RELAY_ENV_FILE"] = path
 		_, err := Load(env(values), "/home/someone")

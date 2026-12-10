@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -10,6 +11,7 @@ import (
 	"net/http"
 	"net/netip"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -425,6 +427,7 @@ func waitLog(log *syncBuffer, text string) bool {
 // recordingRunner answers like the service manager would, and records the calls.
 type recordingRunner struct {
 	mu    sync.Mutex
+	out   string
 	err   error
 	calls []string
 }
@@ -433,7 +436,7 @@ func (f *recordingRunner) run(_ context.Context, args ...string) (string, error)
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.calls = append(f.calls, strings.Join(args, " "))
-	return "", f.err
+	return f.out, f.err
 }
 
 func (f *recordingRunner) recorded() string {
@@ -487,5 +490,113 @@ func TestServiceControls(t *testing.T) {
 	if err := c.autostart.SetEnabled(context.Background(), true); err != nil ||
 		f.recorded() != "enable telemetry-relay.service" {
 		t.Fatalf("linux autostart: %v %q", err, f.recorded())
+	}
+}
+
+// postStop asks the screen of r to stop the service, as its page does, and waits for serve to return nil.
+func postStop(t *testing.T, r running) {
+	t.Helper()
+	origin := "http://127.0.0.1:" + strconv.Itoa(r.uiPort)
+	req, err := http.NewRequest(http.MethodPost, origin+"/api/service/stop", strings.NewReader(`{"confirm": true}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Origin", origin)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = io.Copy(io.Discard, resp.Body)
+	_ = resp.Body.Close()
+	if resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("stop: %d, want 202", resp.StatusCode)
+	}
+	select {
+	case err := <-r.result:
+		if err != nil {
+			t.Fatalf("serve returned %v after the stop, want nil", err)
+		}
+	case <-time.After(waitFor):
+		t.Fatal("serve did not return after the stop")
+	}
+}
+
+// AC-12 (BR-13): serve gives the screen the controls of the system it runs on: its status answers their start at
+// login and start command, and its stop runs launchctl bootout on macOS and no command on Linux, then ends serve.
+func TestServeDrivesTheServiceManagerOfTheSystem(t *testing.T) {
+	savedGOOS, savedRun := goos, runManager
+	t.Cleanup(func() { goos, runManager = savedGOOS, savedRun })
+	uid := os.Getuid()
+	cases := []struct {
+		goos, startCommand, calls string
+	}{
+		{"linux", "systemctl --user start telemetry-relay", "is-enabled telemetry-relay.service"},
+		{"darwin", "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aiworkspace.telemetry-relay.plist",
+			"print-disabled gui/" + strconv.Itoa(uid) + ";bootout gui/" + strconv.Itoa(uid) +
+				"/com.aiworkspace.telemetry-relay"},
+	}
+	for _, c := range cases {
+		f := &recordingRunner{out: "enabled\n"}
+		goos, runManager = c.goos, f.run
+		r := startServe(t)
+		resp, err := http.Get("http://127.0.0.1:" + strconv.Itoa(r.uiPort) + "/api/status")
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(resp.Body)
+		_ = resp.Body.Close()
+		var status struct {
+			Service struct {
+				StartsAtLogin string `json:"startsAtLogin"`
+				StartCommand  string `json:"startCommand"`
+			} `json:"service"`
+		}
+		if err := json.Unmarshal(raw, &status); err != nil {
+			t.Fatalf("%s: %v %s", c.goos, err, raw)
+		}
+		if status.Service.StartCommand != c.startCommand || status.Service.StartsAtLogin != "on" {
+			t.Fatalf("%s: status %+v", c.goos, status.Service)
+		}
+		postStop(t, r)
+		deadline := time.Now().Add(waitFor)
+		for f.recorded() != c.calls && time.Now().Before(deadline) {
+			time.Sleep(10 * time.Millisecond)
+		}
+		if got := f.recorded(); got != c.calls {
+			t.Fatalf("%s: calls %q, want %q", c.goos, got, c.calls)
+		}
+	}
+}
+
+// BR-13: the stop on macOS never holds the stop request: it returns while launchctl bootout still runs, and ends the
+// service once bootout answers.
+func TestLaunchdStopDoesNotHoldTheRequest(t *testing.T) {
+	release := make(chan struct{})
+	blocking := func(_ context.Context, _ ...string) (string, error) {
+		<-release
+		return "", nil
+	}
+	cancelled := make(chan struct{})
+	c := serviceControls("darwin", 501, blocking, func() { close(cancelled) },
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	returned := make(chan struct{})
+	go func() { c.stop(); close(returned) }()
+	select {
+	case <-returned:
+	case <-time.After(time.Second):
+		close(release)
+		t.Fatal("the stop waited for launchctl bootout")
+	}
+	select {
+	case <-cancelled:
+		t.Fatal("the service ended before launchctl bootout answered")
+	default:
+	}
+	close(release)
+	select {
+	case <-cancelled:
+	case <-time.After(waitFor):
+		t.Fatal("the service did not end after launchctl bootout")
 	}
 }
