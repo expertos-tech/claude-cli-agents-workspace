@@ -113,11 +113,6 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Requests index: fixes and adjustments (patch)
 
-#### Changed
-
-- The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
-- A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
-
 #### Fixed
 
 - A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
@@ -143,6 +138,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
   `/draft-prompt` write; `index find` matches the subject too.
 
+#### Changed
+
+- The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
+- A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
+
 #### After updating
 
 - The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
@@ -165,17 +165,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A change is tested in the request that makes it (`rules/quality.md` "Tests", `rules/request-writing.md`, `/new-request`, `/request`): each step runs the tests of what it changes and no other suite, and those tests stay as the tool of the next change to the same thing; running `/merge`, `/promote` or `/bugfix` is use, not development, and never runs a suite of something it does not change. What refuses is a guard or a deterministic validation, never a test run again.
 - `rules/git.md` "Testing git" and `rules/scripts.md`: a request that validates git, the flow or its rules does it in one temporary repository opened once, with return points by git's own commands, never a new repository per test; tests that build repositories belong to the maintenance of the workspace, and a script never tests itself at each call.
 
-### Questions and messages: fixes and adjustments (patch)
-
-#### Changed
-
-- A message you send while a session works is answered first (`rules/rules.md`).
-
 ### Questions and messages (minor)
 
 #### Added
 
 - Every question Claude asks you with `AskUserQuestion` follows one decision format: Problem identified, Example (a real case: data, a file, a command, a value), Alternatives (at least two, each followed by its Result), Recommendation and Decision (ending in `?`), at most one line of context before them, the titles in English, Portuguese or Spanish and the text in your language; the first option is the recommended one, labeled `(Recommended)`, and the Recommendation starts with its name. The hook `scripts/ask-question-format.py` gives Claude the template at the session start (startup, resume, clear, compact, fork), a short reminder at each prompt, and refuses a question out of the format with the reason and the template, so Claude writes it again. The boxes of the `assisted` mode, the checkbox selections of `/run-tools` (header `Tools`) and `/import-workspace` (header `Round`) and the link question of `/import-workspace` (header `Link`) pass as they are. Any error of the hook lets the question through. It is registered only in the workspace's `.claude/settings.json`, never in `~/.claude`; when it is also installed at another scope, each moment acts once per session. `rules/security.md` says such a gate on the form of Claude's questions is no validator: it refuses nothing you asked.
+
+#### Changed
+
+- A message you send while a session works is answered first (`rules/rules.md`).
 
 #### After updating
 
@@ -307,26 +305,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 - Your preferred language: an existing workspace is not asked. Add `"language": "<its English name>"` (for example `"portuguese"`) to its `.claude/settings.local.json` to have Claude reply in it; change that key to switch.
 
-### Hard rules and warnings: fixes and adjustments (patch)
-
-#### Changed
-
-- The gate's phase 1 refuses only failing tests, secrets (gitleaks and, moved from `vuln`, trivy's secret scanner), env files in the commits, checks that change tracked files, the scope rules of a normalization and the merge lock of the git flow; any other failing check of `validate.sh` (lint, `vuln`, `iac`, coverage, terraform...) is a warning in the "Warnings" section of the audit file, listed by `/merge`. `guard-bash` no longer asks before `aiwp-cmds.sh deploy`, `checkpoint`, `developer --create`, `qa --create` and `gate --untested`: it prints a warning and your permission mode decides. A line it refuses with "Run it alone" shows the warnings of its other commands with the refusal, as a question does (a `deploy` beside a `checkpoint`, for example).
-- A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
-
 ### Hard rules and warnings (minor)
 
 #### Added
 
 - Hard rules and warnings (`rules/security.md`, decision record 0005): the hooks, the gate and the reviews refuse only a closed list (a secret committed, pushed or read; published history rewritten or a remote repository deleted; a git write in `projects/` or any write in the core outside the gate, Terraform outside `apply`; a merge without your order; a database or Grafana's data deleted without your confirmation; an irreversible change nobody asked for). Everything else is a warning, gathered and shown once, numbered (`W-1`, `W-2`...), each with what was seen, why it may be a problem, its risk (`HIGH`: it can reach the public or production, or lose data; `MEDIUM`: rework or a broken flow later; `LOW`: hygiene or quality) and a suggestion: in a warnings board that ends a wave before its closing board, and in `/merge` before it merges; both wait until you answer `fix`, `request` or `accept` for each, and the closing board's `Warnings:` line and the request's Execution block record your decisions. Also when `/new-request` writes a request, which records what you keep as "Authorizations" so no hook, check or review asks or reports it again.
 
-### Work in clones and the merge: fixes and adjustments (patch)
-
 #### Changed
 
-- The merge review asks three questions at every merge: what was asked against what was done, what went beyond the request, what existed and was lost. Into `developer` it reads only the difference that enters, with effort `medium`; a `/bugfix` its fix against its destination, with effort `high`; `/promote main` everything since the last final tag, with effort `high` (`/promote qa` runs none: what it promotes was reviewed at its merges); a changed script is reviewed by its difference. It is the only independent review of a request (none runs during its waves), its brief carries what you authorized, and it reports BLOCKER only for a hard rule, a correctness defect, a change outside the request, a risk a mistake reaches or a proof the request requires now; the rest is a WARNING that never stops the merge.
-- `rules/git.md` "Waves" no longer sends a part through the gate on its own; `/request` and `/normalize-projects` end by offering `/merge` for you to type.
-- `guard-bash` asks before deleting, moving or emptying Grafana's data (`tools/observability/.data`), and refuses changes to the session variables and to the `/merge` records.
+- The gate's phase 1 refuses only failing tests, secrets (gitleaks and, moved from `vuln`, trivy's secret scanner), env files in the commits, checks that change tracked files, the scope rules of a normalization and the merge lock of the git flow; any other failing check of `validate.sh` (lint, `vuln`, `iac`, coverage, terraform...) is a warning in the "Warnings" section of the audit file, listed by `/merge`. `guard-bash` no longer asks before `aiwp-cmds.sh deploy`, `checkpoint`, `developer --create`, `qa --create` and `gate --untested`: it prints a warning and your permission mode decides. A line it refuses with "Run it alone" shows the warnings of its other commands with the refusal, as a question does (a `deploy` beside a `checkpoint`, for example).
+- A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
+
+### Work in clones and the merge: fixes and adjustments (patch)
 
 #### Fixed
 
@@ -343,6 +333,12 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The merge only on your order: `/merge` cannot be invoked by Claude; the `UserPromptSubmit` hook records each `/merge` you type (valid for 12 hours; `/merge` takes no parameter, and one typed with an argument is no order), and `gate --merge` refuses without one. A task ends with its tests passing, its copy published, and a closing board with the copy's addresses, one test item per acceptance criterion and the two ways out: `/merge` when approved, `close --discard` when not.
 - The return review: after the fixes of a review's findings, one review focused on them (effort `high`) and one light on the whole range for regressions (effort `medium`), in parallel; a class of finding that comes back changes the approach of the fix, and a third round with a BLOCKER open stops and asks you.
 - `rules/quality.md` strongly recommends a test seed to a project with a database, and `/normalize-projects` reports its absence.
+
+#### Changed
+
+- The merge review asks three questions at every merge: what was asked against what was done, what went beyond the request, what existed and was lost. Into `developer` it reads only the difference that enters, with effort `medium`; a `/bugfix` its fix against its destination, with effort `high`; `/promote main` everything since the last final tag, with effort `high` (`/promote qa` runs none: what it promotes was reviewed at its merges); a changed script is reviewed by its difference. It is the only independent review of a request (none runs during its waves), its brief carries what you authorized, and it reports BLOCKER only for a hard rule, a correctness defect, a change outside the request, a risk a mistake reaches or a proof the request requires now; the rest is a WARNING that never stops the merge.
+- `rules/git.md` "Waves" no longer sends a part through the gate on its own; `/request` and `/normalize-projects` end by offering `/merge` for you to type.
+- `guard-bash` asks before deleting, moving or emptying Grafana's data (`tools/observability/.data`), and refuses changes to the session variables and to the `/merge` records.
 
 #### After updating
 
