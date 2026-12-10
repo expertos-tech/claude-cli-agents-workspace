@@ -120,6 +120,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
   a menu launcher, and an opt-in list of local networks allowed to send to it (`RELAY_ALLOWED_NETWORKS`)
   ([product changelog](workspace/CHANGELOG.md)).
+- A warning is only one of three cases (what the session cannot resolve, a hard rule, a request that breaks a flow),
+  defined once in `workspace/rules/security.md` "Warnings"; a small defect in scope is fixed, a `FIX` in the reports
+  of the qa and the reviewer, and each warning names its case instead of a risk level
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
@@ -557,6 +561,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lab), `review.md` (a BLOCKER's fix runs the validations and the proofs of its areas only), `docs.md`,
   `docs/maintenance.md`, `docs/contributing.md`, `docs/releases.md`, `docs/translations.md`, `CLAUDE.md` and
   `.claude/assisted.md` say the same.
+- `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
+  definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
+  a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+- `real-warnings-only` ran alongside `product-urgent-fixes` by the owner's order: its `notWith` left the index.
 
 ### Removed
 
