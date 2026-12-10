@@ -265,9 +265,15 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
   an area at the end of a branch, one final run of the tests of everything it changed).
 - 21d7389, 249ed43, e1d70a5: merges of `origin/developer` (conflicts in the merge skill and the `caw-merge` and
   `caw-promote` layers, the developer's text kept with "summary" read as the closing board; the root changelog taken
-  from `developer`, now in groups, with this work's entries in the groups "Execution record, usage log and reports:
-  fixes and adjustments" and "Work in clones and the merge: fixes and adjustments"); 2fe5271 `docs(changelog):
-  unreleased entries`.
+  from `developer`, now in groups); 2fe5271 `docs(changelog): unreleased entries`. The merge e1d70a5 also put back,
+  with no conflict shown, 13 older entries of `workspace/CHANGELOG.md` that `developer` had regrouped.
+- From the review at the merge (claude-opus-5-5, medium; CHANGES REQUESTED, one BLOCKER, three FIX): B-1, the 13
+  duplicated entries: `workspace/CHANGELOG.md` rebuilt from `developer` with only this work's two entries, both in
+  "Execution record, usage log and reports (minor)"; F-1, the root's `Product:` lines in that same group, with the
+  maintenance's `#### Changed` (the `STAGE CLOSED` board); F-2, `/caw-bugfix` runs the footer before the closes of the
+  way down; F-3, `workspace/rules/models.md`, `workspace/rules/quality.md` and `/caw-request` read the rounds and the
+  levels from `footer --json`, the screen showing the attempts per test. The stale docstring of
+  `test_ac20_the_footer_of_a_step` left as it is: changing it would rerun the product gate for a comment.
 
 ### Deviations and decisions while running
 
@@ -297,7 +303,7 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
 
 ### Warnings
 
-- None in the stages. The qa at the merge: no WARNING. No warnings board.
+- None in the stages. The qa and the review at the merge: no WARNING. No warnings board.
 
 ### Checks
 
