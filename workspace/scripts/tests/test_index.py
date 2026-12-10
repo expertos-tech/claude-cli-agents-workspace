@@ -2946,6 +2946,7 @@ class Panel(Base):
         self.assertIn('\nsubject: flow\n', self.ok('show', 'x'))
         self.assertEqual(json.loads(self.ok('show', 'x', '--json'))['item']['subject'], 'flow')
         self.assertEqual(json.loads(self.ok('list', '--json'))[0]['subject'], 'flow')
+        self.assertIn('request:x', self.ok('find', 'flow'))
         before = self.raw('requests')
         code, _out, err = self.ix('set', 'x', 'subject=nope')
         self.assertEqual(code, 1)

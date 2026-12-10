@@ -61,7 +61,8 @@ Commands:
         "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
         repositories that do not hold it yet (reached). --json adds "repos": [{name, sha, tag, state}].
   find <word>... [--archive]
-        The items whose name, summary and keywords hold every word (case aside), in the line format of list. No hit:
+        The items whose name, summary, subject and keywords hold every word (case aside), in the line format of list.
+        No hit:
         says so in one line, then searches the content of the indexed files and prints each item whose file holds
         every word, with its first line holding one of them.
   next [<group>] [--all] [--json]
@@ -1193,7 +1194,7 @@ def cmd_show(ctx, opts, args):
 
 
 def cmd_find(ctx, opts, args):
-    """Prints the items whose name, summary and keywords hold every word; else searches their files."""
+    """Prints the items whose name, summary, subject and keywords hold every word; else searches their files."""
     state = load_state(ctx)
     words = [w.casefold() for w in args]
     colls = COLLECTIONS if '--archive' in opts else tuple(ACTIVE.values())
@@ -1204,7 +1205,8 @@ def cmd_find(ctx, opts, args):
     hits = []
     for item in scope:
         keywords = item.get('keywords') if isinstance(item.get('keywords'), list) else []
-        text = ' '.join([str(item.get('name', '')), str(item.get('summary', ''))] + [str(k) for k in keywords])
+        text = ' '.join([str(item.get('name', '')), str(item.get('summary', '')), str(item.get('subject', ''))]
+                        + [str(k) for k in keywords])
         if all(w in text.casefold() for w in words):
             hits.append(item)
     if hits:
