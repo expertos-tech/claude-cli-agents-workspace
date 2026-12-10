@@ -55,8 +55,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Question 1, at every merge, not only at the final review of `/caw-promote main`: also an Execution block the code contradicts, and a changelog
   entry with no change behind it, or a change a user would notice with no entry.
 - The changelogs' groups (`.claude/rules/docs.md` "Changelogs"), at every merge, within question 1: an entry in a
-  group of another subject, a size its content contradicts (a new capability marked `patch`), product detail repeated
-  in the root `CHANGELOG.md`, a missing `caw-` reference where the maintenance took part.
+  group of another subject, a size its content contradicts (a new capability marked `patch`), an entry that is a log
+  instead of a functional summary (a list of files, business rules in detail, how it was built), product detail
+  repeated in the root `CHANGELOG.md`, a missing `- Maintenance:` line where the maintenance took part.
 - A BLOCKER: fix it, run the validations again and, when the fix changes an area, the proofs of that area only, then
   the return review.
 - A security BLOCKER counts only when a second clean-context review confirms it from the code.

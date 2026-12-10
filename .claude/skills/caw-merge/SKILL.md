@@ -130,15 +130,16 @@ The product's step 2, in two changelogs, in the groups of `.claude/rules/docs.md
   merge chooses the group and its size and never writes a number; a patch group that takes a big change grows to
   minor. A fix of what entered the same `Unreleased` adjusts the original entry inside its group, never a `Fixed`
   entry.
-- **Product**, `workspace/CHANGELOG.md`: only a change to `workspace/` or `install.sh`, in detail, for someone who uses
-  the workspace, with what they must do after updating, if anything.
+- Every entry is a functional summary (`workspace/rules/docs.md` "CHANGELOG.md"): what changed for its reader, in one
+  short sentence, never a list of files or business rules in detail.
+- **Product**, `workspace/CHANGELOG.md`: only a change to `workspace/` or `install.sh`, for someone who uses the
+  workspace, with what they must do after updating, if anything.
 - **Repository**, `CHANGELOG.md` at the root: every change, in the same groups as the product's (same title, size and
-  order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` summary line
-  per thing the product did (its name and a few words, no detail), the last one ending with a link to
-  `workspace/CHANGELOG.md`; then, when the maintenance took part, one `- Maintenance: ...` line citing its `caw-`
-  references (the `/caw-*` skills, the `tests/caw-*` scripts, the `.claude/` layers through which the maintenance uses
-  the change). Detail only for what the maintenance did alone, in its own group or as `####` categories after those
-  lines.
+  order) plus groups of the maintenance alone. In a group the product took part in: one `- Product: ...` line per entry
+  of the product's group, the same change in a few words, the last one ending with a link to
+  `workspace/CHANGELOG.md`; then, when the maintenance took part, one `- Maintenance: ...` line saying what changed
+  for whoever maintains it, naming the `/caw-*` command used. Categories only for what the maintenance did alone, in
+  its own group or as `####` categories after those lines.
 - A clone of plans and requests writes none ("Where the session is").
 - Written by hand from the diff, or through `python3 -I workspace/scripts/flow-version.py entry --group "<title>"
   --size minor|patch [--category <name>] --text "<entry>" <file>`. The validations of phase 1 refuse an `Unreleased`

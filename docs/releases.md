@@ -34,8 +34,11 @@ company-terms scan. In a Claude Code session, the root guard (`tests/caw-guard.s
 
 | File | What it records |
 | --- | --- |
-| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`, `i18n/`, the root `README.md`) in detail; a product change as one `- Product: ...` line per thing the product did, with a link to the product changelog |
-| `workspace/CHANGELOG.md` | The product: only a change to `workspace/` or `install.sh`, in detail, for someone who uses the workspace |
+| `CHANGELOG.md` (root) | The repository: every change. A maintenance change (`CLAUDE.md`, `.claude/`, `tests/`, `docs/`, `i18n/`, the root `README.md`) as its own entries; a product change as one `- Product: ...` line per thing the product did, with a link to the product changelog |
+| `workspace/CHANGELOG.md` | The product: only a change to `workspace/` or `install.sh`, for someone who uses the workspace |
+
+Every entry of both is a functional summary: what changed for its reader, in one short sentence, never a list of
+files or business rules in detail.
 
 Both follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html),
 with `Unreleased` in groups.
