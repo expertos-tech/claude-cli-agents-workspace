@@ -714,8 +714,8 @@
     {
       "kind": "plan",
       "name": "real-warnings-only",
-      "path": "maintainers/plans/planning/real-warnings-only.md",
-      "status": "planning",
+      "path": "maintainers/plans/promoted/real-warnings-only.md",
+      "status": "promoted",
       "summary": "Warning só de verdade: sem loop de confirmações nem warnings óbvios em alterações simples",
       "keywords": [
         "warning",
@@ -730,17 +730,24 @@
         "revisão"
       ],
       "created": "2026-12-08",
-      "since": "2026-12-08",
+      "since": "2026-12-10",
       "history": [
         {
           "at": "2026-12-08T22:48:47Z",
           "event": "status",
           "from": null,
           "to": "planning"
+        },
+        {
+          "at": "2026-12-10T00:10:08Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
         }
       ],
       "criticality": "medium",
-      "priority": "medium"
+      "priority": "medium",
+      "request": "real-warnings-only"
     },
     {
       "kind": "plan",

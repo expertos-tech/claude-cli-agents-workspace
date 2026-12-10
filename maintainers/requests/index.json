@@ -2321,6 +2321,68 @@
     },
     {
       "kind": "request",
+      "name": "real-warnings-only",
+      "path": "maintainers/requests/to-do/real-warnings-only.md",
+      "status": "to-do",
+      "summary": "a warning is only what cannot be resolved, breaks a hard rule or breaks a flow; defined once in the product",
+      "keywords": [
+        "warning",
+        "warnings board",
+        "confirmation",
+        "repeated question",
+        "hypothetical",
+        "hard rule",
+        "flow",
+        "review findings",
+        "duplicate rule"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T00:10:08Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "ready": true,
+      "type": "fix",
+      "after": [
+        {
+          "name": "product-urgent-fixes",
+          "order": "suggested"
+        }
+      ],
+      "notWith": [
+        "product-urgent-fixes"
+      ],
+      "plan": "real-warnings-only",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "medium",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "relay-network-sources",
       "path": "maintainers/requests/dev/relay-network-sources.md",
       "status": "dev",
