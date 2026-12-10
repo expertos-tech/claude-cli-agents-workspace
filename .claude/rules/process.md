@@ -148,7 +148,8 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
   closing board. `fix` is committed in the clone; `request` is a request in `to-do` (`ready=true`), recorded with
   `index add request` in the clone and committed there with its file. No warnings, the normal result: the closing board comes straight, `Warnings: none`.
-- End with the closing board, the last thing of the reply: it is the delivery report. Its labels stay as below; the
+- End with the closing board, the last thing of the reply with the footer of the execution record right below it, in
+  the same code block (`workspace/rules/operation-end.md` "The footer"): it is the delivery report. Its labels stay as below; the
   values are in the language of the conversation. A stage that cannot finish writes where it stopped into the request
   first (step 4), the decisions of the warnings board among them, and the board names it.
 

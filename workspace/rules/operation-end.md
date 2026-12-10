@@ -12,12 +12,12 @@ The end of a reply that closes an operation, in this order:
 1. The session name, where the skill records one, and its rename trigger.
 2. The operation report, with the usage log on.
 3. The `FLOW PROBE` board, where the skill ran the probe.
-4. The footer, always; its command runs before any step that deletes a folder its selection names (a `close`), and
-   what it printed is shown here.
-5. The question of an exit 3 of the session name, when there is one.
-6. The warnings board while a warning is undecided, else the closing board ("The closing board" below for `/merge`,
-   `/promote` and `/bugfix`; `rules/git.md` "Waves" for a wave), else the last reply: always the last thing of the
-   reply.
+4. The question of an exit 3 of the session name, when there is one.
+5. The warnings board while a warning is undecided, with the footer right before it; else the closing board ("The
+   closing board" below for `/merge`, `/promote` and `/bugfix`; `rules/git.md` "Waves" for a wave) with the footer
+   right below it, in the same code block; else the last reply, with the footer below it. The footer always: its
+   command runs before any step that deletes a folder its selection names (a `close`), and what it printed is shown
+   here. The board and its footer are the last thing of the reply.
 
 ## The session name
 
@@ -62,24 +62,32 @@ board, for `/bug-report`. The branch of `custom/`: `git -C custom branch --show-
 
 ## The footer
 
-The footer of the execution record closes the operation, always, with the usage log on or off: run
-`python3 -I -B scripts/run-record.py footer --root . <selection>`, the selection the skill names (none named:
-`--this-session`, the runs and subagents of this session), and show what it prints, as printed, in one `text` code
-block: the runs per test level with each duration and the total, the attempts of each failing test until it passed,
-the failures by class and the subagents with model and effort (`--help`).
+The footer of the execution record is the telemetry of the operation and closes it, always, with the usage log on or
+off: run `python3 -I -B scripts/run-record.py footer --root . <selection> --language <the person's language>`, the
+selection the skill names (none named: `--this-session`, the runs and subagents of this session), and show what it
+prints, as printed, right below the closing board's `➜ Next:` line, in the same `text` code block: each of its blocks opens with a titled rule
+line between two blank lines (`━━━ TESTS: <branch> ━━━`, which closes the board, then `━━━ SUBAGENTS ━━━` and
+`━━━ SCRIPTS ━━━`), and its own rule line ends the block. It holds, in words a person reads, with no test level or command option: each test with
+its result, its attempts and its time; each subagent with its model, effort, task, time, rounds and the time spent
+correcting; each script with how many times it ran and its time; the work's time, in tests, in subagents and in
+correction (`--help`).
 
 - The commands of a work run through that record:
   `bash scripts/aiwp-cmds.sh run <work>/<clone> [--level 1|2|3|4|production] [--class <class>] -- <command>`.
-- Record each subagent as it is launched:
-  `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort>`.
+- Record each subagent as it is launched, with its task in a few words and an id the session picks (the step, or the
+  agent and a number):
+  `python3 -I -B scripts/run-record.py agent --root . [--clone <the clone it works in>] --type <agent> --model <model> --effort <effort> --task "<words>" --id <id>`;
+  its brief asks it to run its tests with `CAW_AGENT_ID=<id>` set, so its runs count toward its correction time.
+  Each time the session sends it back to fix something: `agent --root . [--clone ...] --id <id> --round`; each time
+  it reports: `agent-end --root . [--clone ...] --id <id>`.
 
 ## The closing board
 
 The end of `/merge`, `/promote qa|main` and `/bugfix qa|main` is a closing board, the delivery report, in the frame of
 the closing board of `rules/git.md` "Waves" (the same rule lines; the labels in English, the values in the language of
-the conversation): the last thing of the reply, right after the footer. It replaces a summary: the skills keep no list
+the conversation): the last thing of the reply with the footer right below it. It replaces a summary: the skills keep no list
 of fields of their own, only what their board adds. With a warning still undecided, the warnings board is the last
-thing instead, with no closing board, as in a wave. A refusal before the operation starts (a parameter, no clone, no
+thing instead, with no closing board and the footer right before it, as in a wave. A refusal before the operation starts (a parameter, no clone, no
 order) is a reply of one or two lines, with no board.
 
 ```text
