@@ -2331,9 +2331,7 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
         self.assertIn('| login-sso running: no open work, branch - |', self.status()[1])
         self.assertIn('| login-sso running: unknown (no --works given) |', self.status(works=None)[1])
         self.assertIn('| unknown (no --works given); branch -;', self.status('--doing', works=None)[1])
-        self.assertIn(
-            'billing-sync running: no open work, step2, branch feat/billing-sync', self.status(works='[]')[1]
-        )
+        self.assertIn('billing-sync running: no open work, step2, branch feat/billing-sync', self.status(works='[]')[1])
 
     def test_steps_of_a_request_in_doing(self):
         """The step of a request in doing: an id other than stepN reads "step <id>", every step done says so, and

@@ -1205,8 +1205,8 @@ def cmd_find(ctx, opts, args):
     hits = []
     for item in scope:
         keywords = item.get('keywords') if isinstance(item.get('keywords'), list) else []
-        text = ' '.join([str(item.get('name', '')), str(item.get('summary', '')), str(item.get('subject', ''))]
-                        + [str(k) for k in keywords])
+        fields = [str(item.get('name', '')), str(item.get('summary', '')), str(item.get('subject', ''))]
+        text = ' '.join(fields + [str(k) for k in keywords])
         if all(w in text.casefold() for w in words):
             hits.append(item)
     if hits:
