@@ -39,7 +39,9 @@ is unique per kind across the three collections.
 
 Transitions (anything else is refused, naming the allowed ones):
   request  (new) -> to-do; to-do -> doing | dev | dropped; doing -> to-do | dev; dev -> qa; qa -> main;
-           main -> archived
+           main -> archived; and dev -> main for a request of custom/ alone: one whose repos are all of the kind
+           custom of the git flow (scripts/git-flow.json "kinds": custom, custom/pocs/<x>, custom/tools/<x>), which
+           has no qa (none of them when git-flow.json is not beside this script)
   plan     (new) -> planning; planning -> promoted | dropped; promoted -> archived
 
 Commands:
@@ -53,7 +55,8 @@ Commands:
         A request with repos also gets, read from git and never stored, one "repo: <repo> <sha> tag <tag>|no tag
         yet" line per entry (the oldest version tag holding its sha, as reached reads it), and, in dev or qa, one
         "missing: <repo> (...), ...: it stays in <status> until every one is in <qa|main>" line naming the
-        repositories that do not hold it yet (reached). --json adds "repos": [{name, sha, tag, state}].
+        repositories that do not hold it yet (reached; a request of custom/ alone in dev: main). --json adds
+        "repos": [{name, sha, tag, state}].
   find <word>... [--archive]
         The items whose name, summary and keywords hold every word (case aside), in the line format of list. No hit:
         says so in one line, then searches the content of the indexed files and prints each item whose file holds
@@ -94,10 +97,10 @@ Commands:
         A request's steps from the index and its history: one line per step "<id>  <status>  <effort>  <model>
         <time>", the time only when history has it (a step done: from its last start, the step event to doing, to its
         done; the step doing: since its start, "so far"), the current step (the one doing, else the first not done),
-        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort the ladder raises
-        weighs more) and the percent, the time running (the steps done plus the current one), and the forecast: the
-        time per unit of the steps done with their start and end in history, times the units left; none such:
-        "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
+        the effort done over the total in units (low 1, medium 2, high 3, xhigh 4, max 5: an effort raised at the
+        circuit breaker weighs more) and the percent, the time running (the steps done plus the current one), and the
+        forecast: the time per unit of the steps done with their start and end in history, times the units left; none
+        such: "forecast: no basis yet"; every step done: "forecast: nothing left". Read only.
   eligible <name>
         Whether a request may start now, by the rules of next: "eligible: request:<name>" (exit 0) or "not eligible:
         request:<name>: <each reason>" (exit 1: a required after not in dev, qa, main or archived, named; ready not
@@ -108,7 +111,9 @@ Commands:
         and date of the commit that first held the entry in an index of the data root (read only); outside a git
         work tree it says so.
   reached qa|main [--at <repo>=<revision>[,...]] [--workspace <dir>] [--json]
-        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main), sorted by
+        Read only, from git: per request in the status a promotion moves from (dev for qa, qa for main; and for
+        main, dev for a request of custom/ alone, whose repositories have no qa: it goes from dev straight to main,
+        and reached qa says "request:<name>  stays: no qa, its repositories of custom/ go to main"), sorted by
         name, whether its code is in the branch: "request:<name>  reached <branch>" when the sha of every entry of
         its repos is an ancestor of <branch> of that repository (origin/<branch> or the local one; --at: of the
         revision given for that repository instead, the candidate a production takes), else "request:<name>  stays:
@@ -116,10 +121,12 @@ Commands:
         recorded"). A repository of repos is the one holding the data root when its name is --self-repo's, else
         projects/<name> under the workspace (default: the folder above the data root), else <name> itself (custom,
         custom/pocs/<x>, custom/tools/<x>); one with no developer or no qa is outside the git flow and neither holds a
-        request back nor moves it, so a request needs at least one repository of the flow. /promote qa and /promote main
-        move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository, here and in
-        show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one fewest commits
-        after it): never stored in the index.
+        request back nor moves it, so a request needs at least one repository of the flow (for a request of custom/
+        alone: developer and main, its flow having no qa; a repository of custom/ in a request with a project is
+        outside, as before: the projects move it). /promote qa and /promote main (of projects, and of a target of
+        custom/) move the ones reached (scripts/lib/index-driver.sh index_promote_commit). The tag of a repository,
+        here and in show, is the oldest version tag holding the sha (<prefix>X.Y.Z or <prefix>X.Y.Z-rc.N, the one
+        fewest commits after it): never stored in the index.
   status [--doing | --open | --done | --archive <days>] [--json] [--works <json>] [--language <setting>]
         Read only: one view of /new-request --status, whole, as Markdown (blocks separated by a blank line, the
         tables meant to be shown outside a code block so they render), sorted stably, so the same index, the same
@@ -178,13 +185,15 @@ Commands:
                          "11. Steps and effort" are the ids of steps, in order (both none is fine)
   shape <commit> <name>... [--to <status>] [--set <field>[,<field>...]] [--edited] [--readme]
   shape <commit> <name>... --add
+  shape <commit> <name> --step <id>
         Read only: whether a commit of the git repository holding the data root, against its one parent, is the
         operation on those items and nothing else, compared field by field (a commit of an operation is checked
         before it is pushed: bash scripts/aiwp-cmds.sh open --request, close --discard, /merge's merged). Every path
         it changes is an index.json of the data root or a file of a named item; every other entry of every index,
         and each index's fields besides items, is equal. Each named item:
           a move (its status changed): only status, path, since and history differ, the status change an allowed
-          transition (to --to when given), each path the folder of its status, since a date, history the parent's
+          transition (to --to when given; dev -> main only for a request of custom/ alone, Transitions), each path
+          the folder of its status, since a date, history the parent's
           plus one entry at its end, {"at", "event": "status", "from": <old>, "to": <new>} and nothing else; its
           file renamed from the old path to the new, a regular file both sides with its content 100% equal (the
           same blob);
@@ -197,7 +206,12 @@ Commands:
           --readme: the archive's README.md (archive/README.md of the data root) may be added, a regular file (a
           drop's record or an archive that wrote it);
           --add: a new item, no entry in the parent, its entry in its first status with its creation alone in
-          history, its file added at its path (open's commit of a request written by hand).
+          history, its file added at its path (open's commit of a request written by hand);
+          --step <id>: a step record of a request (set --step, committed at once by bash scripts/aiwp-cmds.sh index
+          set <name> --step <id>): only status and effort of that step differ, every other step and field as it
+          was, its entry in the same collection, history the parent's plus the entries of those changes at its end,
+          each {"at", "event": "step"|"effort", "from", "to", "step": <id>}, the last of each event giving the
+          step's new value; its file unchanged. Goes alone, with one name.
         Prints "shape: ok <sha> (<items>)" (exit 0), or "refused: <sha> is not that operation alone:" and one
         "FAIL shape: <difference>" line per difference (exit 1). A merge commit, or one with no parent, is refused.
 
@@ -336,11 +350,19 @@ SECTION_RE = re.compile(r'^(#{1,6})\s+11\.\s+Steps and effort\s*$', re.IGNORECAS
 HEADING_RE = re.compile(r'^(#{1,6})\s')
 STEP_RE = re.compile(r'^###\s+(step[0-9]+):')
 DEFAULT_DAYS = 7
-# The units of effort of a step, for the progress of a request, in the order of the effort ladder (an effort it raises
+# The units of effort of a step, for the progress of a request, in the order of the effort levels (an effort it raises
 # weighs more, never less); an effort the index does not know weighs as medium.
 EFFORT_WEIGHT = {'low': 1, 'medium': 2, 'high': 3, 'xhigh': 4, 'max': 5}
 # The promotions of the git flow: the branch a request reaches -> the status it moves from (to the branch's name).
 PROMOTION = {'qa': 'dev', 'main': 'qa'}
+# A request of custom/ alone (direct_request) has no qa: its transitions beyond TRANSITIONS, and its promotion.
+DIRECT_TRANSITIONS = {'dev': ('main',)}
+DIRECT_PROMOTION = {'main': 'dev'}
+# The kind of repository of the git flow promoted from developer straight to main (scripts/git-flow.json "kinds"),
+# and that table, beside this script.
+DIRECT_KIND = 'custom'
+FLOW_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'git-flow.json')
+FLOW_KIND_PATTERNS = {}
 # The states of a repository that hold a request back from a promotion.
 HELD = ('missing', 'not found')
 # A version tag of any series: <prefix>X.Y.Z, or a candidate <prefix>X.Y.Z-rc.N.
@@ -702,6 +724,54 @@ def reference_failures(listed, names):
     return fails
 
 
+def flow_kind_pattern(path=FLOW_FILE):
+    """The pattern of the names of the repositories of the kind custom of the git flow, read once from git-flow.json;
+    None when the table is not there or has no such kind (then no request is of custom/ alone)."""
+    if path not in FLOW_KIND_PATTERNS:
+        try:
+            with open(path, encoding='utf-8') as handle:
+                spec = json.load(handle)['kinds'][DIRECT_KIND]
+            FLOW_KIND_PATTERNS[path] = re.compile(spec['pattern'])
+        except (OSError, ValueError, KeyError, TypeError, re.error):
+            FLOW_KIND_PATTERNS[path] = None
+    return FLOW_KIND_PATTERNS[path]
+
+
+def direct_request(item):
+    """True for a request of custom/ alone: at least one entry in repos, each a repository of the kind custom of the
+    git flow (custom, custom/pocs/<x>, custom/tools/<x>), whose flow has no qa: it goes from dev straight to main."""
+    if not isinstance(item, dict) or item.get('kind') != 'request' or not isinstance(item.get('repos'), list):
+        return False
+    pattern = flow_kind_pattern()
+    names = [r.get('name') for r in item['repos'] if isinstance(r, dict)]
+    return pattern is not None and bool(names) and all(isinstance(n, str) and pattern.fullmatch(n) for n in names)
+
+
+def allowed_transitions(kind, item, source):
+    """The statuses an item may go to from source: TRANSITIONS', and dev -> main for a request of custom/ alone."""
+    allowed = TRANSITIONS.get(kind, {}).get(source, ())
+    if direct_request(item):
+        allowed = allowed + DIRECT_TRANSITIONS.get(source, ())
+    return allowed
+
+
+def promotion_source(item, target):
+    """The status a request moves from when its code reaches the branch target: PROMOTION's, and for a request of
+    custom/ alone dev for main (None for qa: it has none)."""
+    if direct_request(item):
+        return DIRECT_PROMOTION.get(target)
+    return PROMOTION.get(target)
+
+
+def promotion_branch(item):
+    """The branch a request in dev or qa waits for (qa, main), None in another status."""
+    status = item.get('status')
+    for target in ('qa', 'main'):
+        if promotion_source(item, target) == status:
+            return target
+    return None
+
+
 def transition_failures(listed):
     """The entries whose last status event is not an allowed transition to their status, as (id, detail)."""
     fails = []
@@ -713,7 +783,7 @@ def transition_failures(listed):
             continue
         last = events[-1]
         source, target = last.get('from'), last.get('to')
-        allowed = TRANSITIONS[item['kind']].get(source, ()) if isinstance(source, (str, type(None))) else ()
+        allowed = allowed_transitions(item['kind'], item, source) if isinstance(source, (str, type(None))) else ()
         if target not in allowed:
             fails.append(('transition', f'{label(item)}: {source or "null"} -> {target} is not an allowed transition'))
         elif target != item['status']:
@@ -1071,7 +1141,7 @@ def cmd_show(ctx, opts, args):
     item = hits[0][1]
     path = expected_path(ctx, item.get('kind'), item.get('name'), item.get('status'))
     text = read_text(ctx.absolute(path)) if path else None
-    branch = {source: target for target, source in PROMOTION.items()}.get(item.get('status'))
+    branch = promotion_branch(item) if item.get('kind') == 'request' else None
     states = repo_states(ctx.parent, item, branch, own=ctx.own_repo()) if item.get('kind') == 'request' else []
     if '--json' in opts:
         print(json.dumps({'item': ordered(item), 'content': text, 'repos': states}, indent=2, ensure_ascii=False))
@@ -1473,9 +1543,10 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
     """Per entry of an item's repos: {name, sha, tag, state}. tag: the oldest version tag holding its sha (None: no
     tag yet). state, with a branch: in (the sha is an ancestor of that branch of its repository, origin/<branch> or
     the local one, or of the revision at gives that repository), missing (not there yet), outside (a repository with
-    no developer or no qa: outside the git flow, never promoted) or not found (no such repository, or no such
-    commit in it); None with no branch. own: (name, folder) of the repository holding the data root (--self-repo)."""
-    states = []
+    no developer or no qa: outside the git flow, never promoted; for a request of custom/ alone, no developer or no
+    main, its flow having no qa) or not found (no such repository, or no such commit in it); None with no branch.
+    own: (name, folder) of the repository holding the data root (--self-repo)."""
+    states, other = [], 'main' if direct_request(item) else 'qa'
     for repo in item.get('repos') or []:
         if not isinstance(repo, dict):
             continue
@@ -1486,7 +1557,7 @@ def repo_states(workspace, item, branch=None, at=None, own=None):
         if branch is not None:
             if not known:
                 state = 'not found'
-            elif not (branch_tips(path, 'developer') and branch_tips(path, 'qa')):
+            elif not (branch_tips(path, 'developer') and branch_tips(path, other)):
                 state = 'outside'
             else:
                 tips = [(at or {})[name]] if name in (at or {}) else branch_tips(path, branch)
@@ -1508,8 +1579,9 @@ def state_text(state, branch):
 
 
 def cmd_reached(ctx, opts, args):
-    """Prints, per request in the status before a promotion (dev for qa, qa for main), whether every repository of
-    its repos holds its sha in the branch of the promotion."""
+    """Prints, per request in the status before a promotion (dev for qa, qa for main; dev for main for a request of
+    custom/ alone, which reached qa names as having no qa), whether every repository of its repos holds its sha in the
+    branch of the promotion."""
     target = args[0]
     if target not in PROMOTION:
         raise Usage(f'reached qa or reached main, not {target!r}')
@@ -1524,9 +1596,15 @@ def cmd_reached(ctx, opts, args):
             raise Usage(f'--at needs <repo>=<revision>[,...], got {pair!r}')
         at[repo] = rev
     state = load_state(ctx)
-    rows = []
+    rows, direct = [], set()
     for _c, item in sorted(entries(state, ('requests',)), key=lambda e: str(e[1].get('name'))):
-        if item.get('kind') != 'request' or item.get('status') != source:
+        if item.get('kind') != 'request':
+            continue
+        if item.get('status') == source and promotion_source(item, target) is None:
+            direct.add(item.get('name'))
+            rows.append({'name': item.get('name'), 'reached': False, 'repos': repo_states(workspace, item, own=own)})
+            continue
+        if item.get('status') != promotion_source(item, target):
             continue
         states = repo_states(workspace, item, target, at, own)
         rows.append({'name': item.get('name'), 'reached': reach_of(states), 'repos': states})
@@ -1538,6 +1616,8 @@ def cmd_reached(ctx, opts, args):
         held = [f'{s["name"]} ({state_text(s["state"], target)})' for s in row['repos'] if s['state'] in HELD]
         if row['reached']:
             print(f'{label_}  reached {target}')
+        elif row['name'] in direct:
+            print(f'{label_}  stays: no {target}, its repositories of custom/ go to main')
         elif not row['repos']:
             print(f'{label_}  stays: no repos recorded')
         elif held:
@@ -1667,11 +1747,10 @@ def view_done(ctx, requests):
     """--done: dev, qa and main, one block each, by name, with the tag of each repository of repos (read from git)
     and the repositories a request in dev or qa still waits for."""
     own, items = ctx.own_repo(), []
-    branches = {source: target for target, source in PROMOTION.items()}
     for status in ('dev', 'qa', 'main'):
         done = sorted((i for i in requests if i.get('status') == status), key=lambda i: str(i.get('name')))
         for pos, item in enumerate(done, 1):
-            branch = branches.get(status)
+            branch = promotion_branch(item)
             states = repo_states(ctx.parent, item, branch, own=own)
             row = status_item(ctx, item, status, pos, ['index list', 'git'])
             missing = [f'{s["name"]} ({state_text(s["state"], branch)})' for s in states if s['state'] in HELD]
@@ -2336,7 +2415,7 @@ def cmd_move(ctx, opts, args):
         commit(ctx, state, files, {}, [(source, target_path)])
         print(f'completed: {kind}:{name} file moved to {target_path}')
         return EXIT_OK
-    allowed = TRANSITIONS[kind].get(current, ())
+    allowed = allowed_transitions(kind, item, current)
     if target not in allowed:
         raise Refused(f'{kind}:{name} cannot go from {current} to {target}; allowed: {", ".join(allowed) or "none"}')
     new = moved_entry(ctx, item, target)
@@ -2653,6 +2732,8 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         return [f'{who}: no entry in the parent: an addition is shape --add'], set()
     if new is None:
         return [f'{who}: its entry left the indexes'], set()
+    if '--step' in opts:
+        return shape_step(ctx, prefix, who, old, new, changes, opts['--step'])
     (old_coll, before), (new_coll, after) = old, new
     fails = []
     extra = set(opts.get('--set', '').split(',')) - {''}
@@ -2677,7 +2758,7 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
         if change is not None and ('--edited' not in opts or change[0] != ITEM_MODE or change[1] != ITEM_MODE):
             fails.append(f'{who}: its file {old_path} changed (content or mode), not part of this operation')
         return fails, {old_path} if old_path else set()
-    allowed = TRANSITIONS.get(key[0], {}).get(source, ())
+    allowed = allowed_transitions(key[0], before, source)
     if target not in allowed:
         fails.append(f'{who}: {source} -> {target} is not an allowed transition')
     if '--to' in opts and target != opts['--to']:
@@ -2704,6 +2785,70 @@ def shape_item(ctx, prefix, key, old, new, changes, opts):
     return fails, {old_path, new_path}
 
 
+def shape_step(ctx, prefix, who, old, new, changes, step_id):
+    """The failures of a step record of one request (set --step): only that step's status and effort changed, and
+    history gained the entries of those changes alone; nothing else of the entry, and not its file."""
+    (old_coll, before), (new_coll, after) = old, new
+    fails = []
+    if old_coll != new_coll:
+        fails.append(f'{who}: its entry went from {old_coll} to {new_coll}: not a step record')
+    for field in sorted(set(before) | set(after)):
+        if field in ('steps', 'history'):
+            continue
+        if not same_json(before.get(field, MISSING), after.get(field, MISSING)):
+            was, now = shown_value(before.get(field, MISSING)), shown_value(after.get(field, MISSING))
+            fails.append(f'{who}: field {field} changed ({was} -> {now}), not a field of a step record')
+    olds, news = before.get('steps'), after.get('steps')
+    changed = {}
+    if not isinstance(olds, list) or not isinstance(news, list) or len(olds) != len(news):
+        fails.append(f'{who}: its steps changed in number: not a step record')
+    else:
+        found = False
+        for one, two in zip(olds, news):
+            if not isinstance(one, dict) or not isinstance(two, dict) or one.get('id') != two.get('id'):
+                fails.append(f'{who}: its steps changed their ids or order: not a step record')
+                break
+            if one.get('id') != step_id:
+                if not same_json(one, two):
+                    fails.append(f'{who}: step {one.get("id")} changed, not step {step_id}')
+                continue
+            found = True
+            for field in sorted(set(one) | set(two)):
+                if same_json(one.get(field, MISSING), two.get(field, MISSING)):
+                    continue
+                if field in STEP_SETTABLE:
+                    changed[STEP_SETTABLE[field]] = two.get(field, MISSING)
+                else:
+                    fails.append(f'{who}: field {field} of step {step_id} changed, not a step record')
+        if not found:
+            fails.append(f'{who}: has no step {step_id}')
+    was, now = before.get('history'), after.get('history')
+    was = was if isinstance(was, list) else []
+    if not isinstance(now, list) or len(now) <= len(was) or not same_json(now[: len(was)], was):
+        fails.append(f'{who}: history must keep its entries and gain those of the step record at its end')
+    else:
+        last = {}
+        for event in now[len(was) :]:
+            if (
+                not isinstance(event, dict)
+                or set(event) != {'at', 'event', 'from', 'to', 'step'}
+                or event.get('step') != step_id
+                or event.get('event') not in STEP_SETTABLE.values()
+            ):
+                fails.append(f'{who}: history gained {shown_value(event)}, not an entry of step {step_id}')
+                continue
+            last[event['event']] = event.get('to')
+        for event, value in sorted(changed.items()):
+            if event not in last or not same_json(last[event], value):
+                fails.append(f'{who}: the change of {event} of step {step_id} has no history entry ending in it')
+        for event in sorted(set(last) - set(changed)):
+            fails.append(f'{who}: history records a change of {event} of step {step_id} the step does not hold')
+    path = item_file(ctx, prefix, before.get('path'))
+    if path is not None and path in changes:
+        fails.append(f'{who}: its file {path} changed, not part of a step record')
+    return fails, set()
+
+
 def dropped_by(keys, old, new, opts):
     """[(name, by)] of the named requests a commit of shape --set with by records as dropped with a by: the after and
     notWith references to each may move onto its by (set's rewrite)."""
@@ -2725,6 +2870,9 @@ def cmd_shape(ctx, opts, args):
     else."""
     if '--add' in opts and ('--to' in opts or '--set' in opts or '--readme' in opts):
         raise Usage('shape: --add goes alone (an addition is in its first status)')
+    others = ('--add', '--to', '--set', '--edited', '--readme')
+    if '--step' in opts and (len(args) != 2 or any(option in opts for option in others)):
+        raise Usage('shape: --step goes alone, with one name (a step record of one request)')
     for field in opts.get('--set', '').split(','):
         settable = SETTABLE['request'] + SETTABLE['plan'] + ARCHIVE_SETTABLE
         if field and (field in MOVED or field in FIXED or field not in settable):
@@ -3063,7 +3211,11 @@ COMMANDS = {
     'progress': ({'--json': False}, 1, 1),
     'eligible': ({}, 1, 1),
     'check': ({}, 0, 0),
-    'shape': ({'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False}, 2, None),
+    'shape': (
+        {'--to': True, '--add': False, '--set': True, '--edited': False, '--readme': False, '--step': True},
+        2,
+        None,
+    ),
     'reached': ({'--at': True, '--workspace': True, '--json': False}, 1, 1),
     'status': (
         {

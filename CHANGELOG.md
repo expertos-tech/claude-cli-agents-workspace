@@ -16,6 +16,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- The flow without `qa` for `custom/`, its POCs and its tools, with a read-only copy of `main` of `custom/` that
+  `/my-docker` starts the stacks from; the exact version of an installation; the usage log with its local telemetry
+  option; the footer, the operation report and `/bug-report`; the flow probe in the product; test levels, environment
+  limits, the circuit breaker and subagent briefs; the `@` pointer convention with a session index hook; one rule for
+  the end of an operation; fixes of the `Stop` hook, of the merge of `custom/` and of the requests a promotion moves
+  ([product changelog](workspace/CHANGELOG.md)).
+
 - `custom/my-docker/`, the home of general containers created by `aiwp new` and `aiwp update`, the `/my-docker` skill
   that starts and stops its stacks on logic shared with `/run-tools`, and a highlighted message for a folder that is
   not empty at install ([product changelog](workspace/CHANGELOG.md)).
@@ -120,9 +127,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   each with a queue and a dead letter of its own that survive a restart, a loopback screen with the settings actions,
   a menu launcher, and an opt-in list of local networks allowed to send to it (`RELAY_ALLOWED_NETWORKS`)
   ([product changelog](workspace/CHANGELOG.md)).
+- A warning is only one of three cases (what the session cannot resolve, a hard rule, a request that breaks a flow),
+  defined once in `workspace/rules/security.md` "Warnings"; a small defect in scope is fixed, a `FIX` in the reports
+  of the qa and the reviewer, and each warning names its case instead of a risk level
+  ([product changelog](workspace/CHANGELOG.md)).
 
 ### Added
 
+- `tests/caw-telemetry.py`: a local receiver of Claude Code's OpenTelemetry for the maintenance (`127.0.0.1:14318`,
+  `start|stop|status|env`), writing what it receives in `logs/telemetry/`, with its tests
+  (`tests/test-caw-telemetry.py`) and the area `telemetry-receiver` of `tests/proofs.json`.
+
+- The request `maintainer-layer-conflicts` (`maintainers/requests/to-do/maintainer-layer-conflicts.md`), from its
+  plan, now promoted (`maintainers/plans/promoted/maintainer-layer-conflicts.md`): find the pieces of the maintenance
+  that conflict with each other and the product rules restated in it without the reference, revalidate each finding
+  with a subagent with no context, and fix the confirmed ones so the maintenance keeps only its difference.
 - The request `real-warnings-only` (`maintainers/requests/to-do/real-warnings-only.md`), from its plan, now
   promoted (`maintainers/plans/promoted/real-warnings-only.md`): a warning only when it is real (the session cannot
   resolve it, it breaks a hard rule, or the request breaks a flow), no confirmation loop on simple changes, and the
@@ -442,6 +461,21 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Changed
 
+- `tests/caw-session-index.py` is a thin wrapper over the product's `workspace/scripts/session-index.py`, with this
+  repository's paths; `CLAUDE.md` "Layout" and `.claude/session-index.md` follow the product's `@` pointers through the
+  layers, and the area `hook-session-index` covers the product's script.
+- `.claude/flow-probe.md` keeps only the maintenance's difference over the product's flow probe
+  (`workspace/scripts/flow-probe.py`).
+- `bash tests/caw-work.sh run` takes `--level 1|2|3|4|production` and `--class <class>` for the execution record.
+- `/caw-promote qa` runs the review of the integration on the published candidate (a BLOCKER takes `/caw-bugfix qa`);
+  `.claude/rules/process.md`, `.claude/rules/models.md`, `.claude/rules/review.md`, `/caw-request` and `/caw-merge`
+  follow the product's test levels, circuit breaker and briefs; the agents of `.claude/agents/` leave the reading of
+  their rules to the session that calls them.
+- `docs/maintenance.md`, `docs/hooks.md`, `docs/getting-started.md`, `docs/commands-and-updates.md`,
+  `docs/releases.md` and `docs/repository.md` describe the receiver, the session index, the exact version and the
+  integration review.
+- The request `product-urgent-fixes` moves to `dev` with its Execution block.
+
 - `tests/test-install.sh` checks that `custom/my-docker/README.md` is there, uncommitted, after the installation and
   after `aiwp update`.
 - The request `product-urgent-fixes` and its plan (`maintainers/requests/to-do/product-urgent-fixes.md`,
@@ -557,6 +591,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lab), `review.md` (a BLOCKER's fix runs the validations and the proofs of its areas only), `docs.md`,
   `docs/maintenance.md`, `docs/contributing.md`, `docs/releases.md`, `docs/translations.md`, `CLAUDE.md` and
   `.claude/assisted.md` say the same.
+- `.claude/rules/process.md`, the security and review layers, the reviewer layer and `CLAUDE.md` point to the one
+  definition of a warning instead of widening it: a company term is case 1, asked once; a personal path in a diff is
+  a `FIX`; a stage with no warning closes with `Warnings: none` and its small fixes in `Done` (`real-warnings-only`).
+- `real-warnings-only` ran alongside `product-urgent-fixes` by the owner's order: its `notWith` left the index.
 
 ### Removed
 

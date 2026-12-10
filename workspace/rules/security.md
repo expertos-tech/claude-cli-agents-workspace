@@ -9,7 +9,7 @@ paths:
 
 ## Hard rules
 
-The validators (the hooks, the gate, the reviews, the checks of the scripts) protect against mistakes, not against the human: the human owns the machine, and a destructive program, a security test or a tool that does what the human asked is not policed. What the human asks for, in the request or in the conversation, is the decision: a validator may warn about it once, never refuse it and never reopen it later.
+The validators (the hooks, the gate, the reviews, the checks of the scripts) protect against mistakes, not against the human: the human owns the machine, and a destructive program, a security test or a tool that does what the human asked is not policed. What the human asks for, in the request or in the conversation, is the decision: a validator may warn about it once, only in the cases of "Warnings", never refuse it and never reopen it later.
 
 A hard refusal (a `deny`, a refusal of a hook or of the gate, a BLOCKER that stops a merge) exists only for this closed list. Each hook, the gate and `rules/review.md` refuse only what is here.
 
@@ -30,24 +30,38 @@ A gate on the form of Claude's own questions (`scripts/ask-question-format.py`) 
 
 The flow's locks hold against mistakes of the session, not against a program written to escape them: the session and the human run as the same user of the operating system, so the git facade, `guard-bash`, the write hook and the hooks of the clones read commands, files and the process tree, and a name assembled at run time or a binary that writes git's objects itself is beyond them. The remote is the last line: a `qa` or `main` protected on the git server refuses any push but the ones the person allows (the flow then stops, moves nothing and says so; `/promote main` and `/bugfix` open a pull request). Whether they are protected is read on the server, never tested with a push (`rules/git.md` "Authorization"); the adoption may read it and say so (`migrations/0.2.0.md`).
 
-The requests and plans of `custom/` move only by the closed list of commits of the scripts (`rules/git.md` "Requests": add, start, put back, merged, the promotion's, drop, archive), each holding only the paths of its operation, the ones that move a request in its flow checked field by field (`index shape`) before `HEAD` moves. `custom/` has no git flow, so none of them moves a permanent branch, and none happens on `qa` or `main` of a project.
+The requests and plans of `custom/` move only by the closed list of commits of the scripts (`rules/git.md` "Requests": add, start, put back, the step records of `/request`, merged, the promotion's, drop, archive), each holding only the paths of its operation, the ones that move a request in its flow checked field by field (`index shape`) before `HEAD` moves. They land on `developer` of `custom/`, where its checkout stays (the git flow without `qa`, `rules/rules.md` "Workspace layout"): none of them moves its `main`, which only `/promote main custom` moves, and none happens on `qa` or `main` of a project.
 
 ## Warnings
 
-Everything else a validator finds is a warning, with a suggestion: a best practice, a hardening idea, a public IP in an `.env`, a company term in a public repository, an attack that needs someone writing code to escape the checks on purpose. The human decides; the work goes on. What would interrupt the work over and over (a question per command, a refusal per spelling, a review round per fix) is gathered and shown once: in the warnings board that closes a wave or a merge, before its closing board or summary (`rules/git.md` "Waves"), or when a request is written (`/new-request`). One format everywhere, numbered `W-1`, `W-2`... in its board:
+This is the one definition of a warning: every rule, skill and agent of the workspace points here and never restates or widens it. A warning, or a question that asks the human to confirm, is only one of three cases:
+
+1. **Cannot resolve**: something the session cannot resolve on its own. A company term in what goes to a public repository is this case: only the human knows whether a name may be public; asked once.
+2. **Hard rule**: something that would break a hard rule ("Hard rules"): said before, never done.
+3. **Breaks a flow**: a request that, as asked, breaks a defined flow of the workspace (one with its rule, skill or script: the git flow, the index, the gate, a wave).
+
+Nothing else is shown or asked. Not a warning:
+
+- the obvious consequence of what was asked: a request to add a field to `index.json` is not warned that the validator does not know the field yet;
+- what the human asked for or already answered, at any step (the request, its plan, the conversation, a warnings board);
+- a rare or highly hypothetical case, an attack that needs someone writing code to escape the checks on purpose;
+- a gap an existing protection already covers;
+- a best practice, a hardening idea, hygiene. A small, obvious defect within the scope is fixed by the session and named in the `Done` line of its board, without asking; outside the scope it is dropped. The qa and the reviewer give it as a fix, apart from their warnings (`rules/review.md` "Report format").
+
+No warning is the normal result of a change: with none, there is no warnings board, and the closing board says `Warnings: none`. Showing warnings is never a duty of the end of a task.
+
+Before any question or warnings board, read the original request and the answers already given again; ask only what can really cause an error; otherwise follow the rule asked for, unless it breaks the workspace (cases 2 and 3). Never ask again what was answered.
+
+A warning never stops the work: it is gathered and shown once, in the warnings board that closes a wave or a merge, before its closing board or summary (`rules/git.md` "Waves"), or when a request is written (`/new-request`). One format everywhere, numbered `W-1`, `W-2`... in its board:
 
 ```text
 W-<n>  <what was seen>
+     Case:     <1 cannot resolve | 2 hard rule | 3 breaks a flow> — <impact>
      Why:      <why it may be a problem>
-     Risk:     <HIGH | MEDIUM | LOW> — <impact>
      Suggest:  <what the human can do> (recommended: fix | request | accept)
 ```
 
-- `HIGH`: it can reach the public or production, or lose data.
-- `MEDIUM`: rework or a broken flow later.
-- `LOW`: hygiene or quality.
-
-A hook, a script or the gate prints a warning on one line, `WARNING: <what was seen> — <why it may be a problem> — <what the human can do>`; the session writes it in the format above, with its risk, when it gathers it.
+A hook, a script or the gate prints a warning on one line, `WARNING: <what was seen> — <why it may be a problem> — <what the human can do>`; the session takes it to the board, with its case, only when it is one of the three cases, and otherwise fixes it within the scope or drops it.
 
 ## Secrets
 
@@ -62,7 +76,7 @@ A hook, a script or the gate prints a warning on one line, `WARNING: <what was s
 ## Dependencies
 
 - Pin exact versions, transitive ones included, through a committed lock file. Container images are pinned by tag and digest, never `latest`.
-- A known high or critical vulnerability in a dependency or an image is a warning of the gate (`scripts/validate.sh`, check `vuln`): the human decides to fix it, or accepts the risk.
+- A known high or critical vulnerability in a dependency or an image is a `WARNING:` line of the gate (`scripts/validate.sh`, check `vuln`), handled as "Warnings" says.
 - Check license compatibility before adding a dependency. Never add one without a concrete benefit.
 
 ## Permissions

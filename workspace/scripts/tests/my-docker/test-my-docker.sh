@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Tests scripts/my-docker.sh and my-docker.py in a temp workspace with fictitious stacks (acme-*) in custom/my-docker/
-# and a fake docker on PATH: no real Docker is touched. Covers the usage, the list (with and without x-run-tools), a
-# bind mount against the rules refusing its stack while the other starts (absolute, ../), a busy port, down that only
-# stops, and the Docker network check before up.
+# and its read-only copy of main, .work/custom-main/my-docker/ (with the link data main-copy gives each stack), and a
+# fake docker on PATH: no real Docker is touched. Covers the usage, the list (with and without x-run-tools), a bind
+# mount against the rules refusing its stack while the other starts (absolute, ../), a busy port, down that only
+# stops, the Docker network check before up, and AC-16: a stack runs from the copy with the .env and the data folder
+# of the checkout, the copy unchanged; a stack not on main yet and no copy at all are refused.
 # shellcheck disable=SC2319  # ok reads the status of the test right before it, on purpose
 set -uo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 work="$(mktemp -d)"
 listener=""
-trap '[ -n "$listener" ] && kill "$listener" 2>/dev/null; rm -rf "$work"' EXIT
+trap '[ -n "$listener" ] && kill "$listener" 2>/dev/null; chmod -R u+w "$work" 2>/dev/null; rm -rf "$work"' EXIT
 
 passed=0
 ws=""
@@ -87,13 +89,24 @@ STUB
   export PATH="$bin:$sys"
 }
 
-# A fresh workspace with two fictitious stacks: acme-cache (a named volume, a port, an x-run-tools block) and
-# acme-store (one bind mount, written as $1 and resolved to $2; no x-run-tools).
+# A stack $1 of the copy of main: its folder with a compose.yaml and the link data to its data folder in the checkout,
+# as scripts/custom-repos.sh main-copy makes it.
+on_main() {
+  mkdir -p "$copy/$1"
+  printf 'name: my-docker-%s\n' "$1" >"$copy/$1/compose.yaml"
+  ln -s "../../../../custom/my-docker/$1/data" "$copy/$1/data"
+}
+
+# A fresh workspace with two fictitious stacks, in the checkout and in the copy of main: acme-cache (a named volume, a
+# port, an x-run-tools block) and acme-store (one bind mount, written as $1 and resolved to $2; no x-run-tools).
 fresh() {
   ws="$work/ws-$1"
   fx="$work/fx-$1"
   local stacks="$ws/custom/my-docker"
+  copy="$ws/.work/custom-main/my-docker"
   mkdir -p "$ws/scripts" "$stacks/acme-cache" "$stacks/acme-store" "$fx"
+  on_main acme-cache
+  on_main acme-store
   cp "$repo/scripts/my-docker.sh" "$repo/scripts/my-docker.py" "$repo/scripts/docker_stacks.py" \
     "$repo/scripts/docker-network.py" "$ws/scripts/"
   : >"$fx/calls.log"
@@ -119,7 +132,7 @@ services:
       title: Acme cache
       url: http://localhost:$cache_port
 YAML
-  store "./data" "$stacks/acme-store/data"
+  store "./data" "$copy/acme-store/data"
 }
 
 # Writes the config of acme-store with one bind mount: written as $1, resolved to $2.
@@ -147,6 +160,20 @@ stacks = {s["id"]: s for s in json.load(sys.stdin)["stacks"]}
 value = stacks.get(sys.argv[1], {}).get(sys.argv[2], "absent")
 print(json.dumps(value) if isinstance(value, list) else value)' "$1" "$2"
 }
+
+# Prints every entry of a folder, links not followed: path, mode, and content or link target, sorted.
+listing="$work/listing.py"
+cat >"$listing" <<'PY'
+import os, stat, sys
+for top, dirs, files in sorted(os.walk(sys.argv[1])):
+    for name in sorted(dirs + files):
+        path = os.path.join(top, name)
+        info = os.lstat(path)
+        body = os.readlink(path) if stat.S_ISLNK(info.st_mode) else ''
+        if stat.S_ISREG(info.st_mode):
+            body = open(path, encoding='utf-8').read()
+        print(path, oct(info.st_mode), repr(body))
+PY
 
 make_bin
 
@@ -200,10 +227,11 @@ ok $? "absolute bind: the other stack starts"
 
 # A relative bind that leaves the stack folder is refused too.
 fresh outside
-store ../shared "$ws/custom/my-docker/shared"
+store ../shared "$copy/shared"
 run up acme-store
 [ "$rc" -eq 1 ]; ok $? "../ bind: exit 1"
-has "service store mounts ../shared at /var/lib/data, outside custom/my-docker/acme-store"; ok $? "../ bind: the reason"
+has "service store mounts ../shared at /var/lib/data, outside .work/custom-main/my-docker/acme-store"
+ok $? "../ bind: the reason"
 
 # AC-3: a busy host port refuses the stack, naming the port.
 fresh busy
@@ -228,8 +256,8 @@ ok "$rc" "up: exit 0"
 has "| acme-cache |"; ok $? "up: ends with the table of the stacks named"
 printf 'X=1\n' >"$ws/custom/my-docker/acme-cache/.env"
 run up acme-cache
-logged "^docker compose -p my-docker-acme-cache --env-file $ws/custom/my-docker/acme-cache/.env -f "
-ok $? "a .env in the stack folder: passed with --env-file"
+logged "^docker compose -p my-docker-acme-cache --env-file $ws/custom/my-docker/acme-cache/.env -f $copy/acme-cache/"
+ok $? "a .env in the stack folder of the checkout: passed with --env-file, the compose file of the copy"
 FAKE_UP_RC=1 run up acme-cache
 [ "$rc" -eq 1 ]; ok $? "compose up fails: exit 1"
 has "rollback-latest"; ok $? "compose up fails: says where the previous images are"
@@ -260,5 +288,45 @@ has "DOCKER PUBLISHING BLOCKED"; ok $? "network conflict: box C"
 has "blocked: no stack started"; ok $? "network conflict: says nothing started"
 ! logged "compose .*up|^docker tag"; ok $? "network conflict: nothing started or tagged"
 unset AIWP_NET_DOCKER AIWP_NET_HOST_JSON FAKE_DOCKER_STATE
+
+# AC-16: the stack runs from the read-only copy of main, reads the filled .env of the checkout and writes its data in
+# the checkout's data folder, made by up; the copy stays unchanged.
+fresh ac16
+printf 'STORE_KEY=s3cr3t\n' >"$ws/custom/my-docker/acme-store/.env"
+chmod -R a-w "$ws/.work/custom-main"
+before="$(python3 -I "$listing" "$ws/.work/custom-main")"
+run up acme-store
+ok "$rc" "AC-16: up from the copy: exit 0"
+logged "^docker compose -p my-docker-acme-store --env-file $ws/custom/my-docker/acme-store/.env \
+-f $copy/acme-store/compose.yaml up -d --build --wait"
+ok $? "AC-16: compose runs the copy's file with the checkout's .env"
+[ -d "$ws/custom/my-docker/acme-store/data" ] && [ ! -L "$ws/custom/my-docker/acme-store/data" ]
+ok $? "AC-16: the data folder made in the checkout"
+has "made: custom/my-docker/acme-store/data"; ok $? "AC-16: says it made the data folder"
+[ "$(python3 -I -c 'import os, sys; print(os.path.realpath(sys.argv[1]))' "$copy/acme-store/data")" = \
+  "$(cd "$ws/custom/my-docker/acme-store/data" && pwd -P)" ]
+ok $? "AC-16: the copy's link data is the checkout's data folder"
+printf 'row\n' >"$copy/acme-store/data/db"
+[ "$(cat "$ws/custom/my-docker/acme-store/data/db")" = row ]
+ok $? "AC-16: data written through the copy lands in the checkout"
+[ "$(python3 -I "$listing" "$ws/.work/custom-main")" = "$before" ]; ok $? "AC-16: the copy unchanged, read-only"
+
+# A stack of the checkout not on main of custom/ yet: listed and refused; with no copy at all, every stack refused.
+fresh notmain
+mkdir -p "$ws/custom/my-docker/acme-new"
+printf 'name: my-docker-acme-new\n' >"$ws/custom/my-docker/acme-new/compose.yaml"
+run list --json
+[ "$(field acme-new missing)" = '["not on main of custom/ yet: commit it and /promote main custom"]' ]
+ok $? "not on main: listed with the reason"
+run up acme-new acme-cache
+[ "$rc" -eq 1 ]; ok $? "not on main: exit 1"
+has "refused: acme-new: not on main of custom/ yet"; ok $? "not on main: refused"
+! logged "-p my-docker-acme-new"; ok $? "not on main: compose never reads it"
+logged "^docker compose -p my-docker-acme-cache .* up -d "; ok $? "not on main: the other stack starts"
+chmod -R u+w "$ws/.work" && rm -rf "$ws/.work"
+run up acme-cache
+[ "$rc" -eq 1 ]; ok $? "no copy: exit 1"
+has "refused: acme-cache: no read-only copy of main of custom/: bash scripts/aiwp-cmds.sh custom-main"
+ok $? "no copy: names the command that makes it"
 
 echo "suite ok: my-docker ($passed checks)"

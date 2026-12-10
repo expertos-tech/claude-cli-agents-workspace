@@ -2,29 +2,30 @@
 
 ## Two roles
 
-- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No full suite closes a wave: the suite of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet.
-- The review runs once per merge, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); the rest reaches the human once, as warnings, in the summary of the merge.
+- During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No whole suite closes a wave: the complete test of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet (`rules/quality.md` "Test levels").
+- The review runs once per merge, and once more on the integration of a promotion to `qa`, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); a warning (`rules/security.md` "Warnings") reaches the human once, in the summary of the merge, and a small fix is applied by the developer.
 
 ## When
 
-Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/merge`), on every change to a project. A further round only when the human asks, or after the fixes of its findings ("The return review").
+Once per merge, between the two phases of the gate (`rules/git.md` "Gate", `/merge`), on every change to a project, and once per promotion to `qa`, on its published candidate. A further round only when the human asks, or after the fixes of its findings ("The return review"). Each with `claude-opus-5-5` and the effort of its row; the test that comes with it is the level of `rules/quality.md` "Test levels".
 
 | Merge | Scope | Effort |
 | --- | --- | --- |
 | Into `developer` (`/merge`) | Only the difference that enters: the range phase 1 printed | `medium` |
+| The integration of a promotion to `qa` (`/promote qa`), on the published candidate | Each repo promoted from the previous `qa` to the candidate, one `reviewer` per project: whether the work of the merges it brings works together (contracts, configuration, migrations, the calls between what different merges changed), with the results of the complete test of that difference | `medium` |
 | A fix of `qa` or `main` (`/bugfix`) | The fix, the range phase 1 printed against its destination, one `reviewer` per project; a step of its way down only when it adapted a conflict (`medium`), only what the step changes beyond the fix | `high` |
 | Into `main` (`/promote main`) | Everything since the last final tag, widened to what the reviewer judges necessary: callers, dependents, the docs of what changed | `high` |
 
 - `/promote main`: the final review runs once per project of the promotion, all in parallel, each its own `reviewer` with effort `high` (git-flow BR-38): its range, each repo of that project from its last final tag to the candidate promoted; its requests, every one in `qa` the promotion covers (`bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`). A conflict between two projects (an API, a contract or a shared configuration one ships and the other uses) is named with its effect and the options, and asked once.
-- `/promote qa` runs no review: what it promotes was reviewed by the merges that brought it into `developer`; its plan names the conflicts between projects, asked once.
-- A finding of a promotion (a failing test or suite, a BLOCKER of the final review) stops it before `qa` or `main` moves, and goes to its warnings board: `rules/skills/promote/SKILL.md` "What a promotion finds".
+- `/promote qa`: each merge reviewed its own work, so its review judges only the integration, after the publication (`rules/skills/promote/SKILL.md` step 8), never each change again; its plan names the conflicts between projects, asked once, before. A BLOCKER it finds goes to `/bugfix qa` from that candidate.
+- A finding of a promotion before its publication (a failing build or suite, a BLOCKER of the final review) stops it before `qa` or `main` moves; one of the integration comes after the publication of the candidate. Each goes to its warnings board: `rules/skills/promote/SKILL.md` "What a promotion finds".
 - One `reviewer` subagent per merge, with the effort of its base. A range too large for one context is split in parts, each to its own `reviewer` with the same effort, in parallel.
 - A change to an existing script (an installer, a hook): the review covers only its difference. The reviewer reads the rest of the file to understand the difference, never to review the whole script again.
 
 ## How
 
 - The reviewer has a clean context and did not write the code: the `reviewer` subagent (`rules/models.md`), read-only. For a project diff, `/code-review` is an equivalent.
-- Its brief gives: the clone path, the range (its part of it), the audit file phase 1 printed, the request (or requests: at `/promote main` every one in `qa` it covers, with its Execution blocks, whose acceptance criteria it records each as proven, pending or failed, BR-39; at a `/bugfix` the defect as the human described it), what phase 1 already verified, and the authorizations: each decision of the human in the request, its plan or the conversation that allows something a validator would flag (an allow rule, an accepted risk, a public push after the warning; each warning answered `accept` or `request` in a warnings board), quoted with where it came from. It asks only these three questions:
+- Its brief gives, as text (`rules/models.md` "Brief"), only what applies to the review: the clone path, the range (its part of it) with the files it changes, the audit file phase 1 printed, the request (or requests: at `/promote main` every one in `qa` it covers, with its Execution blocks, whose acceptance criteria it records each as proven, pending or failed, BR-39; at a `/bugfix` the defect as the human described it), what phase 1 already verified, and the authorizations: each decision of the human in the request, its plan or the conversation that allows something a validator would flag (an allow rule, an accepted risk, a public push after the warning; each warning answered `accept` or `request` in a warnings board), quoted with where it came from. It asks only these three questions:
 
   ```text
   1. What was asked against what was done: for each business rule and acceptance criterion of the request, done and
@@ -57,7 +58,7 @@ The `qa` profile (`rules/agents/qa.md`) tests with no context: its brief carries
 | Into `main` (`/promote main`) | The production holds such code | Mutation testing on the most important business rules of the production's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
 
 - The summary of the merge says whether the qa ran, and why or why not.
-- What the qa finds follows the levels of "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board.
+- What the qa finds follows the levels of "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board, a FIX to the developer.
 
 ## The developer's answer
 
@@ -70,7 +71,7 @@ After the fixes of a review's BLOCKERs, the same at a merge into `developer` and
 | Part | Scope | Effort | Reports |
 | --- | --- | --- | --- |
 | Focused | Each BLOCKER of the round before and its fix | `high` | Per finding: fixed or still open; the same class of defect in another spelling or case; a test that proves the fix; what the fix itself broke |
-| Light | The whole range again | `medium` | Only a BLOCKER that the fixes caused (a regression); anything else is a warning of the summary |
+| Light | The whole range again | `medium` | Only a BLOCKER that the fixes caused (a regression); anything else follows "Findings" |
 
 - Brief of the focused part: each finding as reported, the commits of its fix, what the suite proved, and the authorizations. Brief of the light part: the range, the commits of the fixes and the authorizations, with no finding.
 - A finding whose class comes back after a fix: the next fix changes approach (a list of what is allowed instead of what is refused, a narrower scope, a refusal instead of an approval), never one more spelling.
@@ -84,10 +85,12 @@ After the fixes of a review's BLOCKERs, the same at a merge into `developer` and
   - a change outside the scope of the request, or a loss with no request behind it (question 2 UNEXPLAINED, question 3);
   - a real security risk that a mistake reaches (a person or an agent doing its normal work), not only someone writing code to escape the checks on purpose;
   - an acceptance criterion not proven, only when the request requires that proof in this delivery.
-- WARNING: everything else. A best practice, a hardening idea, a deliberate-escape scenario, a proof the request leaves for later, a check that only makes the validation slower (a mandatory review or check that must run is never a defect of the delivery). It never returns the branch and never opens a round: it goes to the warnings board of the merge, once, and the human decides (`/merge`).
+- WARNING: only one of the three cases of `rules/security.md` "Warnings", with its case. It never returns the branch and never opens a round: it goes to the warnings board of the merge, once, and the human decides (`/merge`).
+- FIX: a small, obvious defect within the scope of the request. The developer applies it in the clone, with the tests of what it changes, and names it in the summary; it opens no review round and never reaches the warnings board.
+- Nothing else is reported: a best practice, a hardening idea, a deliberate-escape scenario, a theoretical possibility, a proof the request leaves for later, a check that only makes the validation slower (a mandatory review or check that must run is never a defect of the delivery).
 - Not a finding: what the human authorized (the brief's authorizations), and a finding the human already decided in an earlier round (an accepted risk, a warning answered). Never repeat one.
 - A finding is not accepted only because it came. Check why the code is that way. Still disagree: give the human both positions and let the human decide.
-- Weighing a finding: its probability, its technical and business impact, the concrete evidence, the requirements, the real conditions of use, and the cost of not fixing it. A theoretical possibility is a WARNING. A rare case with a concrete scenario and a severe impact (data loss, a vulnerability, a duplicated financial operation, a serious compromise) is a BLOCKER, within the items above (a correctness defect, a security risk a mistake reaches): the list stays closed.
+- Weighing a finding: its probability, its technical and business impact, the concrete evidence, the requirements, the real conditions of use, and the cost of not fixing it. A theoretical possibility is not a finding. A rare case with a concrete scenario and a severe impact (data loss, a vulnerability, a duplicated financial operation, a serious compromise) is a BLOCKER, within the items above (a correctness defect, a security risk a mistake reaches): the list stays closed.
 - Never report style the formatter fixes. Never praise.
 
 ## Report format
@@ -96,7 +99,9 @@ After the fixes of a review's BLOCKERs, the same at a merge into `developer` and
 VERDICT: APPROVED | APPROVED_WITH_WARNINGS | REJECTED
 FINDINGS:
 - [BLOCKER] <path>:<line> — <problem> — <failure scenario> — <fix>
-- [WARNING] <path>:<line> — <what was seen> — <why it may be a problem> — <HIGH | MEDIUM | LOW>: <impact> — <what the human can do>
+- [WARNING] <path>:<line> — <what was seen> — <why it may be a problem> — case <1 | 2 | 3>: <impact> — <what the human can do>
+FIXES:
+- [FIX] <path>:<line> — <the small defect> — <the fix>
 ```
 
-REJECTED when a BLOCKER exists. APPROVED_WITH_WARNINGS when only warnings exist: the branch still merges. A warning has the content of `rules/security.md` "Warnings" (its risk level included), with its place; the merge shows it in the warnings board.
+REJECTED when a BLOCKER exists. APPROVED_WITH_WARNINGS when only warnings exist: the branch still merges. A warning has the content of `rules/security.md` "Warnings" (its case included), with its place; the merge shows it in the warnings board. The fixes change neither the verdict nor the board.

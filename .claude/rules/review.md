@@ -57,6 +57,10 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - A BLOCKER: fix it, run the validations again and, when the fix changes an area, the proofs of that area only, then
   the return review.
 - A security BLOCKER counts only when a second clean-context review confirms it from the code.
-- The warnings: at a merge into `developer`, at `/caw-bugfix` and at `/caw-promote main`, the warnings board of `workspace/rules/git.md` "Waves"
-  lists each one once, with its risk, and the merge goes on only after the owner decided every one: fix, a `ready`
+- The integration of `/caw-promote qa` (the product's row of "When"): one `reviewer`, `claude-opus-5-5`, effort
+  `medium`, after the publication, on the range from the previous `origin/qa` to the candidate, its brief the requests
+  the version commit moved to `qa` and the recorded pass of the validations of the plan. A BLOCKER goes to
+  `/caw-bugfix qa` from that candidate.
+- The warnings: at a merge into `developer`, at `/caw-promote qa`, at `/caw-bugfix` and at `/caw-promote main`, the warnings board of `workspace/rules/git.md` "Waves"
+  lists each one once, with its case, and the merge goes on only after the owner decided every one: fix, a `ready`
   request, or accept.

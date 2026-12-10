@@ -16,4 +16,4 @@ English · [Português (Brasil)](../i18n/pt-BR/docs/repository.md) · [Español]
 | `install.sh` | The installer |
 | `tmp/` | Git-ignored scratch, deletable at any time: test installations, rehearsals, proofs |
 | `.work/` | Git-ignored, what exists nowhere else: work clones (`.work/clones/`), `.work/request.md`, loose requests (`.work/requests/`), private notes (`.work/notes/`); and the checkout of `main` that `/caw-docker-deploy` runs from (`.work/deploy-main`) |
-| `logs/` | Git-ignored logs of the maintenance |
+| `logs/` | Git-ignored logs of the maintenance, the local telemetry of `tests/caw-telemetry.py` in `logs/telemetry/` among them ([maintenance](maintenance.md#local-telemetry-receiver)) |

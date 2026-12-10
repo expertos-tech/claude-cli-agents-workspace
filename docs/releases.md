@@ -70,6 +70,9 @@ changed since `qa`, the product's `vX.Y.Z-rc.N`.
 5. `bash tests/caw-work.sh promote qa <work> <sha>`, `<sha>` mandatory: refused, nothing moved, without a recorded
    pass of `<sha>` for each command of the plan; then `developer` and `qa` to the version commit and its tags, in one
    atomic push; then the closing check.
+6. The review of the integration, on the published candidate: one `reviewer` (effort `medium`) on the range from the
+   previous `qa` to the candidate, since each merge reviewed only its own work. A defect is fixed by
+   `/caw-bugfix qa` from that candidate: a new candidate, then its way down to `developer`.
 
 ## /caw-promote main
 

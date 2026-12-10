@@ -708,6 +708,210 @@ class ShowAndLast(Base):
         self.assertIn('cannot read', err)
 
 
+class LevelsAndFooter(Base):
+    """The test level, the failure signature and class, the subagents and the footer (product-urgent-fixes BR-19,
+    AC-20)."""
+
+    # A test that fails until it has run three times, its error naming a line and a path that change.
+    FLAKY = (
+        'n=$(cat count 2>/dev/null || echo 0); n=$((n+1)); echo $n > count; '
+        'if [ $n -lt 3 ]; then echo "progress $n"; echo "FAIL: test_total at /tmp/acme/$n/invoice.py line 4$n"; '
+        'exit 1; fi; echo ok'
+    )
+
+    def test_the_level_class_and_signature_are_recorded(self):
+        """product-urgent-fixes BR-19: --level on every run, class and signature only on a fail; a pass keeps none."""
+        self.step('true', options=('--level', '1'))
+        self.step('sh', '-c', 'echo "Error: id deadbeef1234 at ./src/app.py:12"; exit 2',
+                  options=('--level', '2', '--class', 'environment'))  # fmt: skip
+        self.step('sh', '-c', 'exit 1', options=('--class', 'code'))
+        first, second, third = self.record()['steps']
+        self.assertEqual(first['level'], 1)
+        self.assertNotIn('class', first)
+        self.assertNotIn('signature', first)
+        self.assertEqual((second['level'], second['class']), (2, 'environment'))
+        self.assertEqual(second['signature'], 'sh -c echo "Error: id deadbeef1234 at ./src/app.py:12"; exit 2: '
+                                              'Error: id <hex> at <path>:<n>')  # fmt: skip
+        self.assertNotIn('level', third)
+        self.assertEqual((third['class'], third['signature']), ('code', 'sh -c exit 1: exit 1'))
+
+    def test_a_level_or_class_off_the_list_is_refused(self):
+        """product-urgent-fixes BR-19: --level 5 or an unknown class: 2, nothing runs."""
+        for options in (('--level', '5'), ('--level', 'x'), ('--class', 'bad-luck')):
+            code, _out, err = self.step('true', options=options)
+            self.assertEqual(code, 2, options)
+            self.assertIn('error:', err)
+        self.assertFalse(Path(self.root, '.work').exists())
+
+    def test_the_same_failure_gives_the_same_signature(self):
+        """product-urgent-fixes BR-19: numbers, paths and colours change, the signature does not."""
+        self.step('sh', '-c', self.FLAKY)
+        self.step('sh', '-c', self.FLAKY)
+        first, second = (s['signature'] for s in self.record()['steps'])
+        self.assertEqual(first, second)
+        self.assertTrue(first.endswith(': FAIL: test_total at <path> line <n>'), first)
+        self.assertEqual(rr.normalize('\x1b[31mERROR\x1b[0m 3 tests, sha 0a1b2c3d4e5f, key ' + 'k' * 30),
+                         'ERROR <n> tests, sha <hex>, key <token>')  # fmt: skip
+        self.assertEqual(rr.error_line('', 5), 'exit 5')
+        self.assertEqual(rr.error_line('one\nlast line 7\n\n', 1), 'last line <n>')
+        self.assertEqual(rr.test_name(['python3', '-m', 'unittest', 'scripts/tests/test_x.py']),
+                         'python3 -m unittest test_x.py')  # fmt: skip
+
+    def test_classify(self):
+        """product-urgent-fixes BR-19: classify gives the last failed step, or step n, its class; none: 1."""
+        self.step('sh', '-c', 'exit 1')
+        self.step('true')
+        code, out, _err = self.call('classify', '--class', 'infrastructure')
+        self.assertEqual((code, out), (0, 'step 1: infrastructure\n'))
+        self.assertEqual(self.record()['steps'][0]['class'], 'infrastructure')
+        code, _out, err = self.call('classify', '--class', 'code', '--n', '2')
+        self.assertEqual(code, 1)
+        self.assertIn('no such failed step', err)
+        code, _out, _err = self.call('classify', '--class', 'luck')
+        self.assertEqual(code, 2)
+
+    def footer(self, *extra):
+        """footer of the clone; returns (exit code, stdout, stderr)."""
+        return self.run_main('footer', '--root', self.root, '--clone', self.clone, *extra)
+
+    def test_ac20_the_footer_of_a_step(self):
+        """product-urgent-fixes AC-20: three test commands, one failing twice before it passed, with the usage log
+        off: the runs per level with each duration and the total, two attempts for that test, the failures by class
+        and the subagents with model and effort, built from the record."""
+        self.assertFalse(Path(self.root, '.work', 'usage-log', 'on').exists())
+        self.step('sh', '-c', 'echo unit ok', options=('--level', '1'))
+        self.step('sh', '-c', self.FLAKY, options=('--level', '1'))
+        self.call('classify', '--class', 'code')
+        self.step('sh', '-c', self.FLAKY, options=('--level', '1', '--class', 'code'))
+        self.step('sh', '-c', self.FLAKY, options=('--level', '1'))
+        self.step('sh', '-c', 'echo e2e ok', options=('--level', '2'))
+        self.step('true')
+        agent = ('--type', 'developer', '--model', 'claude-opus-5-5', '--effort', 'high', '--request-step', 'step2')
+        code, out, _err = self.run_main('agent', '--root', self.root, '--clone', self.clone, *agent)
+        self.assertEqual((code, out), (0, 'agent: developer claude-opus-5-5 high\n'))
+        code, out, err = self.footer('--json')
+        self.assertEqual((code, err), (0, ''))
+        data = json.loads(out)
+        self.assertEqual({k: v['runs'] for k, v in data['levels'].items()}, {'1': 4, '2': 1, 'none': 1})
+        self.assertEqual(data['total']['runs'], 6)
+        self.assertAlmostEqual(data['total']['seconds'], sum(r['seconds'] for r in data['runs']), places=2)
+        self.assertTrue(all(isinstance(r['seconds'], float) for r in data['runs']))
+        (attempt,) = data['attempts']
+        self.assertEqual((attempt['attempts'], attempt['outcome']), (2, 'passed'))
+        self.assertTrue(attempt['signature'].endswith('FAIL: test_total at <path> line <n>'))
+        self.assertEqual(data['classes'], {'code': 2})
+        self.assertEqual([(a['type'], a['model'], a['effort'], a['request_step']) for a in data['subagents']],
+                         [('developer', 'claude-opus-5-5', 'high', 'step2')])  # fmt: skip
+        code, out, _err = self.footer()
+        self.assertEqual(code, 0)
+        self.assertIn('  level 1, the work: 4 runs, ', out)
+        self.assertIn('  level 2, the matrix: 1 run, ', out)
+        self.assertIn('  not a test: 1 run, ', out)
+        self.assertIn('  total: 6 runs, ', out)
+        self.assertIn('2 failed attempts, then passed: sh -c', out)
+        self.assertIn('Failures by class: code 2', out)
+        self.assertIn('  developer  claude-opus-5-5  high (step2)', out)
+        listed = sum(1 for line in out.splitlines() if line.startswith('    ') and ' s  ' in line)
+        self.assertEqual(listed, 5, 'a command that is no test is counted, never listed')
+
+    def test_br15_the_integration_and_the_production(self):
+        """product-urgent-fixes BR-15 / AC-15: a run of level 4 and one of the production are recorded with their
+        level, and the footer names each by the table of rules/quality.md "Test levels"."""
+        self.step('sh', '-c', 'echo integration ok', options=('--level', '4'))
+        self.step('sh', '-c', 'echo suites ok', options=('--level', 'production'))
+        self.assertEqual([s['level'] for s in self.record()['steps']], [4, 'production'])
+        data = json.loads(self.footer('--json')[1])
+        self.assertEqual({k: v['runs'] for k, v in data['levels'].items()}, {'4': 1, 'production': 1})
+        code, out, _err = self.footer()
+        self.assertEqual(code, 0)
+        self.assertIn('  level 4, the integration: 1 run, ', out)
+        self.assertIn('  the production: 1 run, ', out)
+        self.assertLess(out.index('level 4, the integration'), out.index('the production: '))
+
+    def test_a_failure_still_failing_and_the_scopes(self):
+        """product-urgent-fixes BR-19: a signature with no pass after it is still failing; --since, --this-session
+        and --work choose what is read; with nothing to choose by, refused."""
+        self.patch_env({'CLAUDE_CODE_SESSION_ID': 'session-acme-1'})
+        self.step('sh', '-c', 'echo "Error: broken"; exit 1', options=('--level', '3'))
+        self.run_main('agent', '--root', self.root, '--type', 'reviewer', '--model', 'claude-opus-5-5', '--effort',
+                      'medium')  # fmt: skip
+        data = json.loads(self.footer('--json')[1])
+        self.assertEqual([(a['attempts'], a['outcome']) for a in data['attempts']], [(1, 'still failing')])
+        self.assertEqual(data['classes'], {'unclassified': 1})
+        self.assertEqual(data['subagents'], [], 'an agent of no clone is not of this clone')
+        code, out, _err = self.run_main('footer', '--root', self.root, '--this-session', '--json')
+        self.assertEqual(code, 0)
+        mine = json.loads(out)
+        self.assertEqual((mine['total']['runs'], [a['type'] for a in mine['subagents']]), (1, ['reviewer']))
+        self.patch_env({'CLAUDE_CODE_SESSION_ID': 'session-acme-2'})
+        other = json.loads(self.run_main('footer', '--root', self.root, '--this-session', '--json')[1])
+        self.assertEqual((other['total']['runs'], other['subagents']), (0, []))
+        later = json.loads(self.footer('--since', '2999-01-01', '--json')[1])
+        self.assertEqual(later['total']['runs'], 0)
+        work = json.loads(self.run_main('footer', '--root', self.root, '--work', self.base, '--json')[1])
+        self.assertEqual(work['total']['runs'], 1)
+        code, out, _err = self.run_main('footer', '--root', self.root)
+        self.assertEqual(code, 2)
+        for extra in (('--since', 'yesterday'), ('--work', os.path.join(self.base, 'none'))):
+            self.assertEqual(self.run_main('footer', '--root', self.root, *extra)[0], 2, extra)
+        os.environ.pop('CLAUDE_CODE_SESSION_ID')
+        self.assertEqual(self.run_main('footer', '--root', self.root, '--this-session')[0], 2)
+        code, out, _err = self.run_main('footer', '--root', self.root, '--since', '2999-01-01')
+        self.assertIn('Runs by level: none\nAttempts: none\nFailures by class: none\nSubagents: none\n', out)
+
+    def test_old_records_still_read(self):
+        """product-urgent-fixes BR-19: a record written before the level, the class and the signature reads: no
+        level is no test, so its fail is no attempt and no class; agents.jsonl absent or with a broken line."""
+        self.step('true')
+        path = self.logs() / 'request-steps.json'
+        old = json.loads(path.read_text(encoding='utf-8'))
+        old['steps'].append({**old['steps'][0], 'n': 2, 'result': 'fail', 'exit_code': 3, 'command': ['make', 'test']})
+        old['steps'].append({**old['steps'][0], 'n': 3, 'result': 'running', 'duration': None})
+        path.write_text(json.dumps(old), encoding='utf-8')
+        agents = Path(self.root, '.work', 'logs', 'agents.jsonl')
+        agents.write_text('not json\n[1]\n', encoding='utf-8')
+        code, out, _err = self.footer('--json')
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        self.assertEqual(data['levels'], {'none': {'runs': 3, 'seconds': data['total']['seconds']}})
+        self.assertEqual((data['classes'], data['attempts']), ({}, []))
+        self.assertEqual([r['signature'] for r in data['runs'] if r['result'] == 'fail'], ['make test: exit 3'])
+        self.assertIn('running', [r['result'] for r in data['runs']])
+        self.assertIn('  not a test: 3 runs, ', self.footer()[1])
+        self.assertEqual(self.call('show')[0], 0)
+
+    def test_agent_values_and_files(self):
+        """product-urgent-fixes BR-19: agent takes short names only; the file is 600; a broken record or agents file
+        fails the footer with 1."""
+        bad = ('agent', '--root', self.root, '--type', 'dev oper', '--model', 'm', '--effort', 'high')
+        self.assertEqual(self.run_main(*bad)[0], 2)
+        self.assertEqual(self.run_main('agent', '--root', os.path.join(self.base, 'none'), '--type', 'a', '--model',
+                                       'm', '--effort', 'e')[0], 2)  # fmt: skip
+        self.run_main('agent', '--root', self.root, '--type', 'qa', '--model', 'm', '--effort', 'e')
+        agents = Path(self.root, '.work', 'logs', 'agents.jsonl')
+        self.assertEqual(agents.stat().st_mode & 0o777, 0o600)
+        self.step('true')
+        (self.logs() / 'request-steps.json').write_text('{', encoding='utf-8')
+        self.assertEqual(self.footer()[0], 1)
+        with mock.patch.object(rr, 'append_line', side_effect=OSError('read-only')):
+            code, _out, err = self.run_main(
+                'agent', '--root', self.root, '--type', 'qa', '--model', 'm', '--effort', 'e'
+            )
+        self.assertEqual(code, 1)
+        self.assertIn('cannot write', err)
+        agents.unlink()
+        agents.mkdir()
+        self.assertEqual(self.run_main('footer', '--root', self.root, '--since', '2020-01-01')[0], 1)
+
+    def test_moment(self):
+        """The times footer reads: ISO with an offset, a date (its midnight, or its end for --until), epoch, none."""
+        self.assertEqual(rr.moment('1700000000'), 1700000000.0)
+        self.assertEqual(rr.moment('2026-12-08T10:00:00Z'), 1796724000.0)
+        self.assertEqual(rr.moment('2026-12-08', end=True) - rr.moment('2026-12-08'), 86400)
+        self.assertIsNone(rr.moment('soon'))
+        self.assertIsNone(rr.moment(None))
+
+
 class Help(unittest.TestCase):
     """The help and the script as a process."""
 

@@ -14,7 +14,7 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 - A request or document you write to a file is in English, the headings and bold labels of `templates/request.md` included. A plan you write to a file (`custom/plans/`) is in the human's language, with no status line: its status and criticality live in the index (`rules/index.md`); plans written before stay as they are. When you show a file you wrote, say in one line its `<path>` and the language it is saved in.
 - The workspace itself is in English: code, routes, identifiers, commit messages, records, `rules/` and `docs/`. Translations of its documents live in `i18n/` at the root of the product repository and are not installed. In the human's own projects and POCs, English code is recommended, not required (`rules/rules.md` "Language").
 - One agent by default. Delegate only for a real gain: parallel independent work, isolation, or a clean-context review (`rules/models.md`).
-- During a request you are its developer: implement, test what you did, fix, test again. No independent review runs during the waves, hooks and security included; the review runs once, at `/merge` (`rules/review.md`). A doubt that is not a hard rule (a best practice, a hardening idea) never stops the work: gather it and show it once, as a warning, in the warnings board before the closing board (`rules/security.md` "Warnings", `rules/git.md` "Waves").
+- During a request you are its developer: implement, test what you did, fix, test again. No independent review runs during the waves, hooks and security included; the review runs once, at `/merge` (`rules/review.md`). A doubt never stops the work: a warning, only one of the three cases of `rules/security.md` "Warnings", is gathered and shown once, in the warnings board before the closing board (`rules/git.md` "Waves"); a best practice or a hardening idea is no warning.
 
 ## Local environment
 
@@ -47,7 +47,7 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 
 ## Safety
 
-- The validators protect against mistakes, not against the human. A refusal exists only for the hard rules (`rules/security.md` "Hard rules"): a secret in clear committed, pushed or read into the session; a remote repository deleted or published history rewritten; a git write in `projects/` or in the core outside the gate and the flow's scripts, or Terraform outside `aiwp-cmds.sh apply`; a move outside the git flow (a branch on the wrong base, a merge carrying another permanent branch, a permanent branch or a tag moved outside the flow's scripts) or the flow's locks passed from inside the session; a merge, a promotion or a fix of `qa` or `main` without the human's order; a database or Grafana's data deleted without the human's confirmation; an irreversible change nobody asked for. Everything else a hook, the gate or a review finds is a warning: the human decides and the work goes on. What the human asked for or authorized is never refused or reopened.
+- The validators protect against mistakes, not against the human. A refusal exists only for the hard rules (`rules/security.md` "Hard rules"): a secret in clear committed, pushed or read into the session; a remote repository deleted or published history rewritten; a git write in `projects/` or in the core outside the gate and the flow's scripts, or Terraform outside `aiwp-cmds.sh apply`; a move outside the git flow (a branch on the wrong base, a merge carrying another permanent branch, a permanent branch or a tag moved outside the flow's scripts) or the flow's locks passed from inside the session; a merge, a promotion or a fix of `qa` or `main` without the human's order; a database or Grafana's data deleted without the human's confirmation; an irreversible change nobody asked for. Anything else a hook, the gate or a review finds is a warning only in the cases of `rules/security.md` "Warnings": the human decides and the work goes on. What the human asked for or authorized is never refused or reopened.
 - Deleting a database, a Terraform apply and discarding a work folder ask the human (`bash scripts/guard-bash.sh --help`). The rest follows Claude Code's permission mode.
 - Before deleting a database: tell the human exactly what goes and why; the hook's prompt is the confirmation. Never work around a prompt or a refusal.
 - A test or a cleanup removes only the Docker resources it created.
@@ -65,16 +65,21 @@ Loaded in every session through `CLAUDE.md`, as `.claude/AGENTS.md`: this file w
 - A change to `AGENTS.md`, `rules/`, the hooks or a tool: never made here. The workspace's own rules change through `/rules`, on the human's request. Otherwise write the proposal, with what it adds or removes for every later session, as a dated line in `custom/docs/lessons.md`, and tell the human.
 - A lesson (a failure, rework or correction caused by how the work was done): add one dated line to `custom/docs/lessons.md`. That file is not loaded in sessions; the human reviews it and decides what becomes a hook or a rule.
 
+## Pointers
+
+A line that holds only `@<path>`, in `AGENTS.md`, `CLAUDE.md`, a rule, a skill or an agent (of the core or of `custom/my-rules/`), points at a file to read in full, its path relative to the workspace root, when the file holding the line applies: a rule before the task "Reference" names for it, a skill before its task; the file holding the line wins where they differ. In an agent's definition, the session that calls the agent reads the file and puts it in the brief. An `@` inside a sentence or a code block is not a pointer, nor a package (`@types/node`), a handle or a decorator. A rule that needs the text of another one points at it this way, never copies it.
+
 ## Reference
 
-Read one of these only when the task needs it.
+Read one of these only when the task needs it. The session start and each compaction give this list again, with this section "Pointers" and your own rules of `custom/my-rules/` (`scripts/session-index.py`).
 
 | File | Read before |
 | --- | --- |
 | `rules/git.md` | opening a clone, a commit, the gate, a promotion or a fix of `qa` or `main`, a Terraform apply, or closing a wave |
 | `rules/review.md` | the review of the gate, or doing one |
 | `rules/security.md` | deciding whether a finding or a check is a refusal or a warning ("Hard rules", "Warnings") |
-| `rules/models.md` | delegating to a subagent; a fix that failed twice ("Effort ladder") |
+| `rules/models.md` | delegating to a subagent and writing its brief ("Brief"); a failure that two rounds did not fix ("Circuit breaker") |
+| `rules/operation-end.md` | ending an operation of a skill: the session name, the operation report, the flow probe and the footer (a skill that points at it with `@`) |
 | `rules/rules.md` | creating, bringing in or normalizing a project or POC, choosing a port, a layout or a technology |
 | `rules/machine-load.md` | a task heavy on CPU or GPU (graphics, 3D rendering) |
 | `templates/request.md`, `rules/request-writing.md` | writing a functional request |

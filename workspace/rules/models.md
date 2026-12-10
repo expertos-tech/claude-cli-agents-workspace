@@ -5,7 +5,7 @@
 - Allowed: `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`. The main session and `CLAUDE_CODE_SUBAGENT_MODEL` follow the `opus` alias. Agent files use the full ids; a call that accepts only aliases uses `opus`, `sonnet`, `haiku`.
 - Fable: only the human activates it, in the main session, through `/model`. Never select or start it on your own, never as a fallback, never in a skill or agent file. A subagent runs on it only when the human expressly asks for one with Fable and an effort; the hook then asks the human to confirm.
 - `rules/agents/settings.json` starts every session on `opus` with effort `medium`. The `PreToolUse` hook `scripts/guard-subagent-model.sh` denies a fork and a model outside the list, asks on Fable, and sets `opus` on a call that would inherit.
-- The goal is the correct result at the lowest cost that keeps it. A model or an effort above the default of the table needs the human's approval; no rule or skill uses an effort above `high`, but `xhigh` of the effort ladder ("Effort ladder"), which the human grants at that moment. Never `max`.
+- The goal is the correct result at the lowest cost that keeps it. A model or an effort above the default of the table needs the human's approval; no rule or skill uses an effort above `high`, but the one the human chooses at the circuit breaker ("Circuit breaker"). Never `max`.
 - Model unavailable: fall back only inside the allowed list, and say so in the delivery summary.
 
 ## Skills
@@ -18,9 +18,9 @@
 | --- | --- | --- | --- |
 | Functional gaps of a request | `requirements-analyst` | claude-opus-5-5 | high |
 | A solution design, a definition left open, a hard-to-reverse decision; the rules of a loose request | `architect` | claude-opus-5-5 | high |
-| Implementation, refactoring and the tests of what it touched; the ladder's step at `high` | `developer` | claude-opus-5-5 | high |
+| Implementation, refactoring and the tests of what it touched | `developer` | claude-opus-5-5 | high |
 | Testing with no context: the tests against the rules, mutation, Bruno, Sonar, screens | `qa` | claude-opus-5-5 | high |
-| Merge review (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer`; `high` for `/promote main` and `/bugfix` |
+| Merge review and the review of the integration (`rules/review.md`) | `reviewer` | claude-opus-5-5 | by the base: `medium` into `developer` and for the integration of `/promote qa`; `high` for `/promote main` and `/bugfix` |
 | Return review after fixes (`rules/review.md`) | `reviewer`, two in parallel | claude-opus-5-5 | `high` focused on the findings, `medium` light on the whole range |
 | Code search, locating reuse | `code-explorer` | claude-sonnet-5-5 | medium |
 | Web research: docs, versions, prices | `web-researcher` | claude-sonnet-5-5 | high |
@@ -28,6 +28,8 @@
 | Terraform and cost estimates | `infra-engineer` | claude-opus-5-5 | high |
 | Reusable scripts in `scripts/` | `script-engineer` | claude-sonnet-5-5 | medium |
 | Running checks and returning only the result lines | `verifier` | claude-haiku-5-5 | low |
+| The line of diagnosis of an operation report, in the background (usage log on; `scripts/operation-report.py`); the rename trigger of a reply that records a session name | `general-purpose` | claude-sonnet-5-5 | medium |
+| The context lines of a `/bug-report` (`scripts/bug-report.py context`) | `general-purpose` | claude-sonnet-5-5 | medium |
 | The four analysts of `/normalize-projects` (read only) | `code-explorer` | claude-opus-5-5 (`model: opus` in the call) | high |
 
 ## Profiles
@@ -41,42 +43,25 @@ sets behavior, responsibilities and skills, never the model, and lasts for the t
   the `profile` of each step in the index ("Effort of a step"; none: the developer); `/merge` orchestrates, and its review is the
   reviewer's (`rules/review.md`); `/profile <profile> <task>` the profile given, for that task only.
 - The qa and the reviewer never change what they judge: a BLOCKER they find goes back to the developer; a WARNING goes
-  to the warnings board (`rules/git.md` "Waves").
+  to the warnings board (`rules/git.md` "Waves"); a FIX the developer applies (`rules/review.md` "Findings").
 - The specialist agents (`script-engineer`, `infra-engineer`, `docs-writer`, `code-explorer`, `verifier`,
   `web-researcher`, `requirements-analyst`) are no profiles: they stay as the table says.
 
-## Effort ladder
+## Circuit breaker
 
-The developer's effort for an item that does not get fixed. An item is one failing check, test or finding.
+An investigation stops itself. A higher effort is the human's choice, here, never a raise by itself.
 
-| Step | Rule |
-| --- | --- |
-| Start | The effort in effect (`medium` by default). Started at `high` or above: no step to `high` |
-| 2 failed fix attempts of the item | A `developer` subagent at `high`; its brief carries the item and each attempt, with its cause and its change of approach |
-| 2 more failed | Stop and ask the human for `xhigh` |
-| `xhigh` granted, 2 more failed | Stop for good: the evidence and the approaches tried go into the request's `## Stopped` section (`rules/git.md` "Waves") |
-| `max` | Never through the ladder |
-
-- Each attempt changes its approach; never the same strategy again.
-- A raise of the ladder inside a step of a request in the index (the `developer` subagent at `high`, the `xhigh` the
-  human grants) is recorded as the step's effort:
-  `bash scripts/aiwp-cmds.sh index set <request> --step <id> effort=<e>`, which appends the raise to `history`; never
-  a lower effort.
-- The counter belongs to the item, whatever the session, context or subagent: `.work/clones/<work>/attempts.json`, kept
-  only through `python3 -I -B scripts/attempts.py`. Before a fix of an item, `next <work> <item> --start <effort in
-  effect>` says the step; after it, `record <work> <item> --effort <e> --cause <c> --approach <a> --result
-  failed|fixed [--class ...]` (a repeated approach is refused); the human's grant of `xhigh`, `grant <work> <item>
-  xhigh`; exit 3 is the stop. A work with no folder (no clone): the request's file, under `## Attempts`, by hand.
-  Starting the request over or `close <work>` deletes the work folder, and so the counter; a stop copies
-  `show <work> <item>` (a markdown table) into `## Stopped`.
-- No attempt is counted for a failure of infrastructure, a service down, a lack of resources or a contradictory
-  requirement: they follow `rules/quality.md` "Tests" (their class and evidence, never a change of the code to get
-  around them).
-- The stop at the third return review (`rules/review.md` "The return review") holds, and the ladder never gets around
-  it: the first limit reached stops the flow.
-- A delegated mechanical action (a suite, a script, a large search) runs at `low`, with the exact command in its brief,
-  as the `verifier` does. Reading a file is never delegated.
-- An effort the human gives (in the request or with `/effort`) wins over the ladder.
+- A round is one hypothesis, one change or probe, and one run of the test. Rounds count per failure (the same test with the same error signature), never per run: the same violation in 36 projects is one failure. Each run goes through the execution record with its level (`rules/quality.md` "Test levels"), which keeps the signature, so the footer shows the rounds of each failure; a run stopped at the 15 minutes counts as a round. Each round changes its hypothesis; never the same one again.
+- After two rounds without a fix, ask yourself "can I go on without it?":
+  - Yes, it blocks nothing: isolate the failure by a skip with its reason written in the project (the test's own skip; a limit of the environment, `rules/quality.md` "Environment limits"), and put it in the warnings board (`rules/git.md` "Waves") with its evidence and the time spent; the closing board shows it as "not verified", never as passed. Never for a hard rule of security (`rules/security.md` "Hard rules").
+  - No, but other fronts do not depend on it: work on them, and come back to it once, for a third and last round; that round failing makes it blocking.
+  - Blocking (everything depends on it, or no front is left): the execution stops and the human is asked, in the decision format (`scripts/ask-question-format.py`), with the scenario (what fails, where, the evidence, the rounds and the time spent), the impact (what is not delivered or not verified, and the risk of going on without it) and the suggestions (the hypotheses left and what each would cost), saying how many times the fix came back and the size of the fix left. Three choices: ignore it (a documented skip and a warning, and the work goes on), raise the effort (the work goes on at a higher effort, each round within the 15 minutes), or say how to go on.
+- A raise the human chooses inside a step of a request in the index is recorded as the step's effort: `bash scripts/aiwp-cmds.sh index set <request> --step <id> effort=<e>`, which appends it to `history` and commits it at once in `custom/`; never a lower effort.
+- No round is counted for a failure of infrastructure, a service down, a lack of resources or a contradictory requirement: they follow `rules/quality.md` "Tests" (their class and evidence, never a change of the code to get around them).
+- A wave stopped by a blocking failure writes the rounds, the evidence and the human's answer into the request's `## Stopped` section (`rules/git.md` "Waves").
+- The stop at the third return review (`rules/review.md` "The return review") holds, and the breaker never gets around it: the first limit reached stops the flow.
+- A delegated mechanical action (a suite, a script, a large search) runs at `low`, with the exact command in its brief, as the `verifier` does. Reading a file is never delegated.
+- An effort the human gives (in the request or with `/effort`) holds for the step.
 
 ## Effort of a step
 
@@ -93,7 +78,7 @@ The developer's effort for an item that does not get fixed. An item is one faili
 - Pass the effort of the step in every subagent call of that step. It replaces the default of the table above for that
   call. Two roles keep their own: `verifier` at `low`, with the exact command in its brief, and `reviewer` by
   `rules/review.md` ("When" and "The return review").
-- The ladder raises the step's effort through the script ("Effort ladder"); `history` keeps every raise.
+- A raise the human chooses at the circuit breaker is recorded through the script ("Circuit breaker"); `history` keeps every raise.
 - No effort given (no steps and no `**Effort:**` line): the defaults of the table.
 
 ## When to delegate
@@ -107,12 +92,16 @@ The developer's effort for an item that does not get fixed. An item is one faili
 
 ## Brief
 
-A subagent does not see the conversation. Its brief states:
+A subagent does not see the conversation, and it reads no file to find its rules, its requirements or what changed: its brief carries them as text. The calling session is the one that reads: it reads each file of the subagent's profile once (its definition in `rules/agents/` and each file it points at with an `@<path>` line) and writes into the brief only the rules that apply to that subagent's task, never the whole set; subagents of one profile called together share that reading (four reviewers: one reading, not four). Its brief states:
 
 ```text
 GOAL: <one sentence: the outcome, not the steps>
-CONTEXT: <request summary, acceptance criteria, decisions already taken>
-FILES: read=<paths> change=<paths> do-not-touch=<paths>
+CONTEXT: <request summary, decisions already taken>
+REQUIREMENTS: <the business rules (BR-n) and acceptance criteria (AC-n) it covers, as text>
+RULES: <as text, only those that apply to its task: its test level, the smallest slice and the stop at the first failure, the 15 minutes (`rules/quality.md` "Test levels"), the environment limits of the project ("Environment limits"), the classes of failure ("Tests"), the circuit breaker; a reviewer, its questions and findings (`rules/review.md`)>
+CHANGED: <what changed: the files with what changed in each, or the diff of that implementation>
+TEST: <what to test already in its slice: the tests that exist for it, and what is missing>
+FILES: read=<the code and data it works on> change=<paths> do-not-touch=<paths>
 CLONE: <absolute path of the clone in .work/clones/, when it changes files of a repo>
 DONE WHEN: <checks that can be verified>
 VERIFY: <the exact commands to run>
@@ -120,16 +109,18 @@ VERIFICATION: <auto|manual: the session's mode (`rules/quality.md` "Verification
 RETURN: <the format below, at most 30 lines>
 ```
 
-- Point to files by path; never paste content the subagent can read.
+- The code and data it works on: by path, never pasted. Its rules, its requirements and what changed: as text, never a path to read them from.
+- It decides how to work within them. When it needs more, it ends its run with `STATUS: needs` and `NEED:` (what it needs, and why); the calling session answers by resuming that same subagent with the information, never by starting another one from nothing.
 - A subagent that runs a task heavy on CPU or GPU (graphics, 3D rendering) follows `rules/machine-load.md`: say so in the brief.
 
 ## Return format
 
 ```text
-STATUS: done | partial | blocked
+STATUS: done | partial | blocked | needs
 CHANGED: <path> — <one line>
 CHECKS: <command> → pass|fail
 OPEN: <gaps, risks, questions for the human>
+NEED: <with STATUS needs: what it needs to go on, and why>
 ```
 
 - Never raw logs, whole files or diffs: cite `path:line`. A large artifact goes to a file, and the return gives its path.

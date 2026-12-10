@@ -22,3 +22,11 @@ Arguments: `$ARGUMENTS`. `--plans` or `--requests` (not both): only those; none:
 5. Never list or read `custom/archive/` here: what was archived is seen with `/new-request --status --archive <days>`, when the person asks.
 
 Reply in the person's language (the Claude Code setting `language`, else the language of the conversation); the paths and the command's lines as they are.
+
+## The end of the operation
+
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
+
+- `archive <kind>:<name>`, one `--op` per item it archived: `--root custom`, the sha of the archive commit, the branch of `custom/` (`git -C custom branch --show-current`).

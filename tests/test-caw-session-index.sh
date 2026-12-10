@@ -11,11 +11,15 @@ usage() {
   cat <<'USAGE'
 Usage: tests/test-caw-session-index.sh [--only <test_name>] [--help]
 
-Runs the scenarios of tests/caw-session-index.py: the real tree gives the index of the git, review, security, models,
-docs and scripts rules with their layers and without the ignored files; the substitutions of the mapping apply;
+Runs the scenarios of tests/caw-session-index.py, the maintenance's wrapper over the product's hook
+workspace/scripts/session-index.py: the real tree gives the product's convention of the @ pointers with the
+maintenance's difference after it, and the index of the git, review, security, models, docs and scripts rules with
+their layers and without the ignored files; a sentence added to the product's "Pointers" appears with no change here,
+and a layer with no "Pointers" gives the product's alone; the substitutions of the mapping apply;
 the triggers of a file named in several rows merge; "compact" adds the compaction line; a row added to the product's
 Reference appears with no change to .claude/session-index.md; an ignored file leaves a row that names others; a
-missing file or section, a malformed line or an index too long gives the fallback context with exit 0; empty and
+missing file or section, a malformed line or an index too long gives the fallback context with exit 0, naming
+where the pointers are; a product hook that cannot be loaded gives a context that says so, exit 0; empty and
 invalid stdin are fine; the context stays under 10,000 characters. In a work clone
 (<main>/.work/clones/<work>/claude-cli-agents-workspace, the main root with a CLAUDE.md) the context ends with the pilot
 mode line from the main root's .claude/pilot-mode.local.md: none, auto, assisted, another value, a link; outside a
@@ -139,9 +143,11 @@ test_real_tree() {
   status_is 0
   quiet
   has "Rules index of this session"
-  has "A line that holds only \`@<path>\`, in the root \`CLAUDE.md\` or in a rule, a skill or an agent of \`.claude/\`"
-  has "An \`@\` anywhere else is not a pointer"
-  has "any \`@\` in a file read as code, such as the files of \`workspace/\`."
+  # The product's convention (workspace/AGENTS.md "Pointers"), then this repository's difference over it.
+  has "A line that holds only \`@<path>\`, in \`AGENTS.md\`, \`CLAUDE.md\`, a rule, a skill or an agent"
+  has "An \`@\` inside a sentence or a code block is not a pointer"
+  has "This repository's difference over the convention above (\`workspace/AGENTS.md\` \"Pointers\"), which it wins over: the places of a pointer are the root \`CLAUDE.md\` and a rule, a skill or an agent of \`.claude/\`"
+  has "Any \`@\` in another file of \`workspace/\`, read as code, is not a pointer."
   for name in git review security models docs scripts; do
     lines_starting 1 "- \`workspace/rules/$name.md\` (then \`.claude/rules/$name.md\` over it): "
   done
@@ -199,6 +205,49 @@ test_product_row_added_appears() {
   has "- \`workspace/rules/widgets.md\`: before adding a widget to /caw-merge"
   has "- \`workspace/rules/sql.md\`: when touching SQL"
   cmp -s "$REPO/.claude/session-index.md" "$R/.claude/session-index.md" || fail "the session index changed"
+}
+
+test_product_pointers_reach_the_maintenance() {
+  fresh
+  insert_after "$R/workspace/AGENTS.md" '## Pointers' 'An invented sentence of the product convention for acme.'
+  hook "$R" '{"source": "startup"}'
+  status_is 0
+  quiet
+  has "An invented sentence of the product convention for acme."
+  cmp -s "$REPO/.claude/session-index.md" "$R/.claude/session-index.md" || fail "the session index changed"
+}
+
+test_layer_pointers_optional() {
+  fresh
+  awk '/^## Pointers$/ { exit } { print }' "$REPO/.claude/session-index.md" >"$R/.claude/session-index.md"
+  hook "$R" ""
+  status_is 0
+  quiet
+  has "A line that holds only \`@<path>\`"
+  lacks "This repository's difference"
+  has "- \`workspace/rules/git.md\`"
+}
+
+test_fallback_names_the_pointers() {
+  fresh
+  rm "$R/.claude/session-index.md"
+  hook "$R" ""
+  has 'The `@` pointers: the section "Pointers" of `workspace/AGENTS.md` and `.claude/session-index.md`.'
+}
+
+test_product_hook_missing() {
+  local raw
+  fresh
+  mkdir -p "$R/tests"
+  cp "$HOOK" "$R/tests/caw-session-index.py"
+  raw="$(printf '{"source": "startup"}' | python3 -I -B "$R/tests/caw-session-index.py" 2>"$BASE/stderr")"
+  RC=$?
+  ERR="$(cat "$BASE/stderr")"
+  OUT="$raw"
+  status_is 0
+  quiet
+  has 'the product hook `workspace/scripts/session-index.py` cannot be loaded'
+  has '"hookEventName": "SessionStart"'
 }
 
 test_layer_named_only_when_it_exists() {

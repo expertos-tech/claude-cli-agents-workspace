@@ -41,3 +41,14 @@ Every view starts with one line: the branch of the index and its short sha, the 
 - A request in `doing` is never offered to run: the command shows it as `<name> in progress: <work>, <current step>` (no work records it: `<name> in progress: no open work`), with no `/request` command.
 - The command refuses, in one line on stderr and with nothing on stdout, `--archive` with no days or days that are not a whole number (the whole archive is never listed; it is the one way a skill reads the archive, and only because the person asked), two views at once and an unknown option: show that line as it came and stop.
 - Another skill or a test that needs the data reads `index status --json` (a document with `version`), never the text.
+
+## The end of the operation
+
+@rules/operation-end.md
+
+The flow probe, at the end of each operation below:
+
+- `request-add request:<name>`, at the first save: `--root <clone>`, the sha of that save's commit, the clone's branch.
+- `plan-promote plan:<plan> --request <name>`, at the first save from a plan: the same `--op` run, the same sha and branch (one commit holds both).
+
+The footer: `--work .work/clones/<work>`, the work of its clone of `custom/`; with none, `--status` or a drop: `--this-session`.

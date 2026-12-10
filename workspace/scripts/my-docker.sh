@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Lists, starts and stops the general containers of custom/my-docker/: the work behind /my-docker. The logic is in
-# my-docker.py and docker_stacks.py (shared with run-tools.py), next to this file; this script validates the command
-# line and runs it from the workspace root.
+# Lists, starts and stops the general containers of custom/my-docker/, from the read-only copy of main of custom/
+# (.work/custom-main/): the work behind /my-docker. The logic is in my-docker.py and docker_stacks.py (shared with
+# run-tools.py), next to this file; this script validates the command line and runs it from the workspace root.
 set -euo pipefail
 
 # Prints the command reference.
@@ -10,26 +10,34 @@ usage() {
 Usage: bash scripts/my-docker.sh list [--json] | status | up <stack>... | down <stack>... | --help
 
 A stack is a folder of custom/my-docker/ holding a compose.yaml (custom/my-docker/README.md states its rules). Each
-stack runs as its own compose project, my-docker-<stack>, with the .env of its folder passed with --env-file when it
-exists; title, description and URL come from the x-run-tools block of its main service, else the folder name.
-AIWP_CUSTOM_DIR names another custom/ folder to read the stacks from instead (as in run-tools.sh).
+stack runs as its own compose project, my-docker-<stack>, from the read-only copy of main of custom/
+(bash scripts/aiwp-cmds.sh custom-main): docker compose -f .work/custom-main/my-docker/<stack>/compose.yaml, its build
+contexts and versioned files in the copy, so a stack never runs what was not promoted. What is local to it stays in
+the checkout: its filled .env, custom/my-docker/<stack>/.env, passed with --env-file when it exists, and its data
+folder, custom/my-docker/<stack>/data/, which the copy's link data reaches (a bind mount ./data lands there). The copy
+is never written. A new or changed stack runs only once it is committed in custom/ and promoted (/promote main
+custom); until then a stack of the checkout missing from the copy is listed and refused. Title, description and URL
+come from the x-run-tools block of its main service, else the folder name. AIWP_CUSTOM_DIR names another custom/
+folder to read the stacks from instead (as in run-tools.sh), its copy in .work/custom-main/ beside it.
 
   list [--json]  The stacks: id, title, description, URL, compose project, state (up, stopped), ports, and what keeps
                  each from starting (a bind mount, a named volume's device: or a secret or config file: against the
-                 rules, a compose name: other than my-docker-<stack>, configuration missing, a busy port). JSON also
-                 names the folder of the stacks. Without --json, the same as status.
+                 rules, a compose name: other than my-docker-<stack>, configuration missing, a busy port, not on main
+                 of custom/ yet, no copy of main). JSON also names the folder of the stacks and the copy they run
+                 from (copy). Without --json, the same as status.
   status         The same list as a Markdown table.
-  up <stack>...  Starts the stacks named. A publication to Docker: the network check runs first (scripts/
+  up <stack>...  Starts the stacks named. Their data folder in the checkout is made first when the copy's link data
+                 points there and it is missing. A publication to Docker: the network check runs first (scripts/
                  docker-network.py guard --point tools); while a Docker network or address pool collides with a network
                  of this machine, no stack starts, box C is printed and the exit code is 3. Then each stack is checked:
-                 a bind mount written as an absolute path, or whose source resolves outside the stack's folder (.., ~,
-                 ${VAR}, a link), a named volume's device: or a secret or config file: written or resolving the same
-                 way, a compose name: other than my-docker-<stack>, a missing file or variable, or a host port another
-                 container or process holds
-                 refuses that stack with the reason, and the others still start. Before the build, the current image
-                 of each service gets the tags <name>:rollback-latest and <name>:rollback-<yyyymmdd-hhmmss> (the
-                 newest 3 kept). Then docker compose -p my-docker-<stack> up -d --build --wait for each. Ends with the
-                 table of the stacks named.
+                 a bind mount written as an absolute path, or whose source resolves outside the stack's folder of the
+                 copy (.., ~, ${VAR}, a link) and outside its data folder of the checkout, a named volume's device: or
+                 a secret or config file: written or resolving the same way, a compose name: other than
+                 my-docker-<stack>, a missing file or variable, a stack not on main of custom/ yet, or a host port
+                 another container or process holds refuses that stack with the reason, and the others still start.
+                 Before the build, the current image of each service gets the tags <name>:rollback-latest and
+                 <name>:rollback-<yyyymmdd-hhmmss> (the newest 3 kept). Then docker compose -p my-docker-<stack> up -d
+                 --build --wait for each. Ends with the table of the stacks named.
   down <stack>.. Stops the stacks named (docker compose -p my-docker-<stack> stop). Never removes a container, a volume
                  or an image.
 

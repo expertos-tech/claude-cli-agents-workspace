@@ -14,3 +14,7 @@ Arguments: `$ARGUMENTS`. Folder holding `.env.example`, relative to the root or 
 
 1. `bash scripts/sync-env.sh --path <dir>`. This request authorizes writing that one file, and the line `env/` in `custom/.gitignore` when the custom layer does not ignore `env/` yet (the script adds it and says so: tell the person to commit it in `custom/`).
 2. Reply in the language of the conversation with the script result: the file, created, updated or unchanged; keys added; keys empty (need a value from the user) and keys still equal to `.env.example` (placeholder to replace or default to confirm). The person fills the values in an editor; NEVER read, print, guess or generate a value, and never open the file (the deny rules refuse `custom/env/**` and `.env`).
+
+## The end of the operation
+
+@rules/operation-end.md

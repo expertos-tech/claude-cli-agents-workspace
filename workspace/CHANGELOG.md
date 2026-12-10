@@ -6,6 +6,35 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Added
 
+- `custom/`, its POCs and its tools follow the git flow without `qa`: a work branch from `developer`, `/merge` into
+  `developer`, and `/promote main <target>` (`custom`, `custom/pocs/<name>`, `custom/tools/<name>`) from `developer`
+  straight to `main` with a final tag `vX.Y.Z`, no candidate and no `fix-qa/` or `fix-main/` branch
+  (`python3 -I scripts/git-flow.py table`, kind `custom`). The checkout of `custom/` stays on `developer`; the requests
+  of `custom/` alone reach `main` with that promotion. The gate of a clone of `custom/` tests what changed by its kind:
+  the index, the rules configuration, and a stack of `my-docker/` (`scripts/my-docker.py check`: its variables against
+  its `.env.example`, `docker compose config`, its host paths and its `name:`), whose failure refuses the merge.
+- `.work/custom-main/`, a read-only copy of `main` of `custom/` (`bash scripts/aiwp-cmds.sh custom-main`), made again by
+  every `/promote main custom` and by `aiwp update`. `/my-docker` starts each stack from it, with the filled `.env` and
+  the data folder of the stack read and written in the checkout (`custom/my-docker/<stack>/.env`, `data/`), so a stack
+  never runs what was not promoted: a new or changed stack runs once it is committed and promoted.
+- The exact version of an installation, in `aiwp list`, `update` and `version`, at install (`checked out: <ref>
+  (<exact>)`) and at the session start (`Workspace version: <exact>.`): a release or candidate tag as it is; from
+  `developer` or another ref, the newest tag reachable, the commits after it and the commit (`0.2.0-rc.1+12.9cca36d`).
+  `bash scripts/aiwp.sh version --exact` prints only the version; the manifest records `exact` and `ref`.
+- The usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): one JSON line per session event in
+  `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
+  Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
+- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`): runs per
+  test level with their durations (the commands that are no test only counted), attempts per failing test, failures by class, subagents with model and effort;
+  `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
+  `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
+- `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
+  and your core terms removed, for you to send; `--gather` puts a period's reports in one document by severity.
+- The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
+  index, the status, the file, the history, the remote and the commit, and shows one board line per item.
+- The `@` pointer convention (`AGENTS.md` "Pointers") and a `SessionStart` hook (`scripts/session-index.py`) that gives
+  each session, and again after a compaction, the index of which rule to read before which task.
+
 - `custom/my-docker/<stack>/`, the home of your general containers: services shared by several projects and third-party images (Postgres, Redis, Kafka...), each stack its own compose project `my-docker-<stack>`, its data in named volumes, a bind mount only of a path inside its folder written relative, its `.env` in the stack folder and its host ports from 20000 in the table of `custom/projects.md` (`rules/rules.md` "Workspace layout" and "Host ports"). `aiwp new` and `aiwp update` write `custom/my-docker/README.md` with those rules when missing, never over yours; Claude writes a new stack by them, with no scaffold command.
 - `/my-docker [--down [stack...]]` (`scripts/my-docker.sh list|status|up|down`): checkboxes of the stacks, the ticked ones started with `docker compose up -d --build --wait` after the Docker network check (box C, exit 3), `--down` stops them keeping containers, volumes and images. A stack with a bind mount, a named volume bound to a host `device:` or a secret or config `file:` written absolute or resolving outside its folder, a `name:` other than `my-docker-<stack>`, a missing variable or file, or a busy port is refused with the reason while the others start; each start tags the images it replaces for rollback. The logic shared with `/run-tools` lives in `scripts/docker_stacks.py`; `/run-tools` behaves as before.
 - `bash scripts/aiwp-cmds.sh index status [--doing | --open | --done | --archive <days>] [--json]`: one command builds each view of `/new-request --status`, the same output for the same index, byte for byte, as Markdown or as one JSON document with `version`. Every view starts with a line naming the branch of the index with its short sha and that of its remote branch as git holds it (no fetch), and the legend of a traffic light per row (🔵 in progress, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality), and ends with the count of the other statuses. `--status` and `--open` show the pending panel: per project, a table of the requests in progress and the eligible ones in the order of `next`, then one of the blocked requests with why and the plans with no request yet, each with its order, criticality, path and summary, then the next request to run (`/request <name>`, in a new session) and the plan to turn into one (`/new-request <plan>`); `--doing`, `--done` and `--archive <days>` show one table per status with a detail column. The labels and texts follow the `language` of `.claude/settings.local.json` (English, Portuguese or Spanish); the statuses, summaries, names and paths stay as the index holds them. `/new-request --status` runs it once and shows its output as it came, outside a code block so the tables render, instead of the model assembling the view from many index queries; a request in `doing` reads `<name> in progress: <work>, <current step>` (or `no open work`), never with a command to run. Nothing to do after updating.
@@ -72,6 +101,19 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Changed
 
+- Tests by levels (`rules/quality.md` "Test levels"): the test of the difference per step, the matrix once at the end,
+  the integration on the published candidate of `/promote qa` (its review included; a defect goes to `/bugfix qa`), and
+  production; the smallest slice first, the stop at the first failure and at 15 minutes. `/promote qa` builds before
+  the push and tests the published candidate.
+- Environment limits (`rules/quality.md` "Environment limits"): a case the machine cannot run is recorded in the
+  project with the version it failed on, and skipped with that reason until the version changes.
+- The circuit breaker replaces the effort ladder (`rules/models.md`): two rounds on the same failure, then isolate it,
+  work on another front or ask you; a higher effort only by your choice. Subagent briefs carry their rules and
+  requirements as text (`rules/models.md` "Brief").
+- A message you send while a session works is answered first (`rules/rules.md`).
+- The end of every operation (session name, report, flow probe, footer) is one rule, `rules/operation-end.md`, that the
+  skills point at.
+
 - The installer and `aiwp new` refuse a folder that is not empty with a highlighted block (bold red on a terminal): the folder, the entries found in it (ten, then how many more) and what to do, including the folders containers of an older installation bring back after a Docker restart, instead of one line that told you to move your projects.
 - The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
 - A new `custom/` starts on `main` whatever git's default branch, so `open ... custom` works on a fresh installation.
@@ -104,6 +146,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `rules/git.md` "Testing git" and `rules/scripts.md`: a request that validates git, the flow or its rules does it in one temporary repository opened once, with return points by git's own commands, never a new repository per test; tests that build repositories belong to the maintenance of the workspace, and a script never tests itself at each call.
 - `guard-bash`, `guard-write.sh`, the flow guard and the `deny` rules (`Edit(/.work/cache/**)`) refuse a session's write, move, deletion or link of `.work/cache/`, of the root or any folder of that name, where the hooks keep the bytecode they run; reading it is free. The hard rule on passing the flow's locks names it (`rules/security.md`).
 - `aiwp update`, `rollback` and `repair` empty `.work/cache/python/`: they change the core the bytecode was compiled from, and the next hook writes it again; a folder that cannot be emptied is a warning, never a failure.
+- A warning is only what really needs you (`rules/security.md` "Warnings", now its one definition): something the session cannot resolve on its own, something that would break a hard rule, or a request that, as asked, breaks a flow of the workspace. The obvious consequence of what you asked (a new `index.json` field the validator does not know yet), what you asked or already answered, a rare or hypothetical case and a gap a protection already covers are no longer warned about or asked; a small defect within the scope is fixed by the session and named in `Done`, and the qa and the reviewer report it under a new `FIXES` list apart from their warnings. Each warning names its case instead of a `HIGH`, `MEDIUM` or `LOW` risk. No warning is the normal result: no warnings board, and the closing board says `Warnings: none`. Before any question the session reads your request and your answers again. Nothing to do after updating.
 
 ### Removed
 
@@ -113,10 +156,23 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Fixed
 
+- The `Stop` hook asked every session about the commits not on the remote of any clone; it asks only the session that
+  owns the clone, and an unowned clone is a warning.
+- A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
+  each step record at once.
+- `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
+
 - The container consoles (`tools/container-console-docker-ce`, `tools/container-console-colima`): a Compose project group opened and closed in a single frame, with its chevron swapped for another, so a click looked like nothing happened. Its chevron now rotates (right when closed, down when open) and its rows grow and shrink in height in about 200 ms; a closed group's rows stay out of the tab order and the accessibility tree. Only a click animates: the first render, the filter and the rows the live view adds or removes change at once. The chevron of the jobs panel rotates too. The menu switch is now "Animations" and turns off this motion as well as that of the data, like the system's reduced motion. Rebuild an installed console (`make install`) to get it.
 - The container consoles: `make check` passed while `npm audit --audit-level=high` reported a high vulnerability, because only the type check run after it decided the result. It now fails on such a finding.
 
 ### After updating
+
+- `aiwp update` puts `custom/` and each POC and tool repository on `developer` (made from `main`, pushed where there is a
+  remote) and makes `.work/custom-main/`; a repository with changes not committed on `main` is adopted at the next
+  update, once they are committed. Then commit and `/promote main custom` the stacks of `custom/my-docker/` before
+  `/my-docker` starts them.
+- The session index hook arrives by itself at the next session start (`setup-claude.sh`). The usage log stays off until
+  you turn it on.
 
 - `aiwp update` adds `custom/my-docker/README.md` and, when missing, the line `my-docker/*/data/` to `custom/.gitignore`, both uncommitted: review and commit them in `custom/`. Containers of yours that live in another folder (a shared Postgres, Redis...) can move there as a stack, by the rules of that README.
 - `aiwp update` moves, once, `tmp/work/merges/` to `.work/merges/`, the rest of `tmp/work/` to `.work/clones/`, `tmp/worktrees/`, `tmp/request.md`, `tmp/normalize/` and `tmp/deploy/` to the same names in `.work/`, `tmp/custom-repos/undone/` to `.work/undone-repos/`, `tmp/playground/` to `.work/playgrounds/` and `tmp/flow/` to `.work/release-tests/` (`scripts/work-folder.py`): each clone's absolute `core.hooksPath` follows it and each worktree stays known to its repository, with its changes. It deletes nothing and never overwrites a path of `.work/`. A final stack of `main` or a playground running from the moved folder gets an `attention:` line: redeploy it with `/docker-deploy`, or close the playground and start it again. A session open inside a moved clone must be opened again from `.work/clones/`. From then on `tmp/` can be deleted at any time.

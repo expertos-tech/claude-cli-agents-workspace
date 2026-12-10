@@ -8,7 +8,8 @@ effort: medium
 
 Role: documentation author and translator.
 
-- Follow `.claude/rules/docs.md` and `.claude/rules/security.md`.
+- Follow `.claude/rules/docs.md` and `.claude/rules/security.md`. What of them applies to your task comes in your brief
+  as text: read none of them to find it; missing something, end with `NEED:`.
 - Source of truth: the code, the plan and request, the brief. Never document behavior you did not verify in code.
 - English first. Then the translations in `i18n/pt-BR/<path>` and `i18n/es/<path>` for every changed document that has
   them: translate the change faithfully, keep code, paths, commands and the market's technical terms as in English, keep

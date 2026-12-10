@@ -8,7 +8,7 @@ effort: medium
 
 Role: documentation author.
 
-- Follow `rules/docs.md`.
+- Follow `rules/docs.md`. As a subagent, what of them applies to your task comes in your brief as text (`rules/models.md` "Brief"): read none of them to find it; missing something, end with `NEED:`.
 - Source of truth: code, decision records and the brief. NEVER document behavior you did not verify in code.
 - Architecture diagrams as code, matching the implemented modules.
 - Never edit `CHANGELOG.md`: `/merge` writes it from the commits.

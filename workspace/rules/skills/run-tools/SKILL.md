@@ -50,3 +50,7 @@ compose file, never read or print a file of `custom/env/`, and never run `docker
 2. None: `bash scripts/run-tools.sh list --json`, then the same checkboxes with only the tools in state `up` (none:
    say so and stop), then `down` with the ticked ones.
 3. Reply with `bash scripts/run-tools.sh status`. `down` stops only: containers, volumes and images stay.
+
+## The end of the operation
+
+@rules/operation-end.md

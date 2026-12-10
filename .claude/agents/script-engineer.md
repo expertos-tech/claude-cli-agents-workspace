@@ -8,7 +8,8 @@ effort: high
 
 Role: script and hook author.
 
-- Follow `.claude/rules/scripts.md`, `.claude/rules/product.md` and `.claude/rules/security.md`.
+- Follow `.claude/rules/scripts.md`, `.claude/rules/product.md` and `.claude/rules/security.md`. What of them applies
+  to your task comes in your brief as text: read none of them to find it; missing something, end with `NEED:`.
 - Read the existing script and its tests before changing it; keep its options backward compatible.
 - Tests first for a defect: a failing scenario that proves it, then the fix. New behavior: scenarios for the paths, a few
   error paths, and the suite listed in `workspace/scripts/check-workspace.sh`.
