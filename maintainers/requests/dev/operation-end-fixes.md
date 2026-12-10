@@ -263,8 +263,11 @@ Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/operation-end-f
   says exit 2, the scripts' usage error).
 - 24e9f49 `docs(requests): add branch-final-proof`: the owner's order at this merge, a `ready` request (the proof of
   an area at the end of a branch, one final run of the tests of everything it changed).
-- 21d7389, 249ed43: merges of `origin/developer` (two conflicts in the merge skill and its layer, the developer's text
-  kept with "summary" read as the closing board's `➜ Next:`); 2fe5271 `docs(changelog): unreleased entries`.
+- 21d7389, 249ed43, e1d70a5: merges of `origin/developer` (conflicts in the merge skill and the `caw-merge` and
+  `caw-promote` layers, the developer's text kept with "summary" read as the closing board; the root changelog taken
+  from `developer`, now in groups, with this work's entries in the groups "Execution record, usage log and reports:
+  fixes and adjustments" and "Work in clones and the merge: fixes and adjustments"); 2fe5271 `docs(changelog):
+  unreleased entries`.
 
 ### Deviations and decisions while running
 
