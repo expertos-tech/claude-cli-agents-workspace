@@ -83,8 +83,8 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
   proofs of its areas (a work session, `workspace/rules/quality.md` "Tests"), never with the full run or
   `tests/check.sh`. No
   independent review runs during the stages, hooks and security included: the one review runs at `/caw-merge`
-  (`review.md`). A doubt that is not a hard rule (`security.md`) never stops a stage: it goes to the warnings board
-  as a warning (step 6).
+  (`review.md`). A doubt never stops a stage: a warning, only one of the three cases of `workspace/rules/security.md`
+  "Warnings", goes to the warnings board (step 6); a small defect within the scope is fixed and named in `Done`.
 - A stage that cannot finish: write where it stopped and the next steps into the request, or into `.work/request.md`.
 
 ## 5. Prove
@@ -138,7 +138,7 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
 - A stage that gathered warnings shows first the warnings board of `workspace/rules/git.md` "Waves" (step 2 there:
   its format, the stop until the owner has decided every warning, the answers), the last thing of the reply, with no
   closing board. `fix` is committed in the clone; `request` is a request in `to-do` (`ready=true`), recorded with
-  `index add request` in the clone and committed there with its file. No warnings: the closing board comes straight.
+  `index add request` in the clone and committed there with its file. No warnings, the normal result: the closing board comes straight, `Warnings: none`.
 - End with the closing board, the last thing of the reply: it is the delivery report. Its labels stay as below; the
   values are in the language of the conversation. A stage that cannot finish writes where it stopped into the request
   first (step 4), the decisions of the warnings board among them, and the board names it.
@@ -146,7 +146,7 @@ is the folder they are in, and it, their order, criticality, priority, dependenc
 ```text
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 STAGE CLOSED: <request> — <stage>
-Done:       <what changed: commits (sha, title), branch pushed>
+Done:       <what changed: commits (sha, title), branch pushed; the small fixes made>
 Verified:   <each proof of its areas and test of its difference, with its result; each skip named>
 Left:       <next stages, with effort | /caw-merge | <name> in progress: <work> | nothing>
 Pending:    <decisions for the owner, findings, refused push | none>

@@ -36,5 +36,5 @@ The sections below win where they differ; its `paths:` do not limit it here.
   the return review.
 - A security BLOCKER counts only when a second clean-context review confirms it from the code.
 - The warnings: at a merge into `developer`, at `/caw-bugfix` and at `/caw-promote main`, the warnings board of `workspace/rules/git.md` "Waves"
-  lists each one once, with its risk, and the merge goes on only after the owner decided every one: fix, a `ready`
+  lists each one once, with its case, and the merge goes on only after the owner decided every one: fix, a `ready`
   request, or accept.
