@@ -66,15 +66,22 @@ and about 29 fixes of the maintenance never reached the product. The owner calls
 
 ## Findings
 
-From the survey of `product-first-maintenance-rule` step3 (2026-12-09; line numbers of that commit). Pairs P4, P5 and
-P8 were done there; P3 (the company-terms scan) is removed from the maintenance (BR-6); P6 enters the inventory; P7
-is out of scope.
+From the survey of `product-first-maintenance-rule` step3 (2026-12-09; line numbers of that commit). Pairs P4 and
+P8 were done there, and the product's side of P5; P3 (the company-terms scan) is removed from the maintenance (BR-6);
+P5 and P6 enter the inventory; P7 is out of scope.
 
 ### P6: the root guard's decision, `tests/caw-guard.py` and `workspace/scripts/guard-bash.py`
 
 `tests/caw-guard.py` already loads the product's guard and adds only its difference (`developer` free at the root,
 the maintenance's names); lines 200-208 repeat the body of `flow_verdict` (`guard-bash.py` 3574-3580). With the rule
 of BR-1, `flow_verdict` takes the repository kinds to judge and the maintenance calls it.
+
+### P5: the session environment, `tests/caw-guard.py` and `workspace/scripts/setup-claude.sh`
+
+`product-first-maintenance-rule` brought the product's `write_session_env` (`setup-claude.sh`) to the maintenance's
+rule: with the git facade missing it writes nothing. The maintenance still runs its own copy, `cmd_session_env` of
+`tests/caw-guard.py` (the facade first on `PATH`, once per `CLAUDE_ENV_FILE`). With the rule of BR-1, the product's
+logic takes the facade folder and the env file it is given, and the maintenance calls it.
 
 ### The locations each side infers
 
@@ -180,7 +187,7 @@ Why: publication, tags and the hard rules of the flow. Covers: BR-1, BR-3, BR-4,
 (`bash tests/flow-lab.sh rehearse <work>`), `python3 -m unittest discover -s workspace/scripts/tests -p
 test_guard_flow.py`, `bash tests/test-caw-guard.sh` and `bash tests/test-caw-work.sh`.
 
-### step5: the other scripts of the inventory, P6 among them
+### step5: the other scripts of the inventory, P5 and P6 among them
 
 Why: the rule end to end, in the order the owner decided in step1. Covers: BR-1, BR-3, BR-5, AC-2. Proofs: those of
 each area it changes, as `bash tests/check.sh --list` prints them, the product's first; `bash tests/test-install.sh`
