@@ -41,7 +41,7 @@ sets behavior, responsibilities and skills, never the model, and lasts for the t
   the `profile` of each step in the index ("Effort of a step"; none: the developer); `/merge` orchestrates, and its review is the
   reviewer's (`rules/review.md`); `/profile <profile> <task>` the profile given, for that task only.
 - The qa and the reviewer never change what they judge: a BLOCKER they find goes back to the developer; a WARNING goes
-  to the warnings board (`rules/git.md` "Waves").
+  to the warnings board (`rules/git.md` "Waves"); a FIX the developer applies (`rules/review.md` "Findings").
 - The specialist agents (`script-engineer`, `infra-engineer`, `docs-writer`, `code-explorer`, `verifier`,
   `web-researcher`, `requirements-analyst`) are no profiles: they stay as the table says.
 

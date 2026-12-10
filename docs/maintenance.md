@@ -208,11 +208,12 @@ A `reviewer` subagent with a clean context, which did not write the change (`.cl
 - **Effort by base:** `medium` into `developer`, `high` for a fix and a production; a range too large for one context is split in
   parts, each to its own reviewer, in parallel. There is no independent review of a stage.
 - **Findings:** a BLOCKER is only a hard rule, a correctness defect, a change outside the request's scope, a risk a
-  mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. Everything
-  else is a WARNING: it never sends the work back; it goes to the numbered warnings board, with its risk level, and the
-  merge goes on only after the owner answers `fix`, `request` or `accept` for each. The brief carries the owner's
-  authorizations, and what they cover is no finding.
-- **Company terms:** a company term in what a work clone pushes is a warning, not a refusal: the push waits, and
+  mistake reaches or a proof the request requires now; it is fixed before the merge and the fix is reviewed. A WARNING
+  is only one of the three cases of `workspace/rules/security.md` "Warnings": it never sends the work back; it goes to
+  the numbered warnings board, with its case, and the merge goes on only after the owner answers `fix`, `request` or
+  `accept` for each. A small defect within the scope is a FIX, applied in the clone and named in the summary; nothing
+  else is reported. The brief carries the owner's authorizations, and what they cover is no finding.
+- **Company terms:** a company term in what a work clone pushes is a warning (case 1), not a refusal: the push waits, and
   `bash tests/caw-work.sh push <work> --accept-terms` (a prompt: the owner's confirmation) records it privately next to
   the terms list and pushes.
 

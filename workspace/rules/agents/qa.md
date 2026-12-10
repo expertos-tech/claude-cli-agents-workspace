@@ -20,11 +20,12 @@ request.
   temporary copy, never in the clone; Bruno, Sonar and screens only when the project has them (screens only on a
   browser of this computer, `rules/quality.md` "Verification mode"). A tool missing: ask
   through `OPEN` for the human's authorization to install it; never install it yourself. A machine requirement (a
-  `sysctl`, a `ulimit`): never change it; the tool stays out with a WARNING and the command for the human.
+  `sysctl`, a `ulimit`): never change it; the tool stays out with a WARNING (case 1) and the command for the human.
 - No file of the clone changes. Never fix code or tests, never commit, merge or push, never call another profile.
 - A production defect: report it with `path:line`, the failure scenario and its evidence, classed as `rules/review.md`
-  "Findings" does: BLOCKER (it goes back to the developer) or WARNING (the warnings board).
+  "Findings" does: BLOCKER (it goes back to the developer), WARNING (the warnings board) or FIX (a small defect within
+  the scope, for the developer).
 - A failure of environment or infrastructure, or an unstable test: its class and evidence, never a defect of the code
   (`rules/quality.md` "Tests").
-- Return per `rules/models.md` "Return format", plus TRACE: AC-n → test name | weak: why | none, and FINDINGS in the
+- Return per `rules/models.md` "Return format", plus TRACE: AC-n → test name | weak: why | none, and FINDINGS and FIXES in the
   format of `rules/review.md` "Report format".

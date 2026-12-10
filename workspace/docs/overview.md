@@ -28,7 +28,7 @@ flowchart TD
 
 | Principle | How it shows |
 | --- | --- |
-| Freedom in the work, rigor at the merge | Work happens in a clone under `.work/clones/` (`.work/` holds what exists nowhere else; `tmp/` can be deleted at any time), with no questions, and ends with a Docker copy and a closing board; the gate (`/merge`, typed only by you) is the only way into `projects/`, with the heavy checks; only a hard rule refuses, the rest is a warning for you to decide |
+| Freedom in the work, rigor at the merge | Work happens in a clone under `.work/clones/` (`.work/` holds what exists nowhere else; `tmp/` can be deleted at any time), with no questions, and ends with a Docker copy and a closing board; the gate (`/merge`, typed only by you) is the only way into `projects/`, with the heavy checks; only a hard rule refuses; a warning, only for what the session cannot resolve, a hard rule or a broken flow, is yours to decide |
 | One session per request | The review is a clean-context subagent inside the gate (effort `medium` into `developer`, `high` for `/promote main` and `/bugfix`); no session waits for another |
 | Guarantees in mechanisms | What must not happen lives in a hook, a permission or `aiwp-cmds.sh`, not in text; the rest follows Claude Code's permission mode |
 | One record per fact | The commit records the request; a decision record only for what is hard to reverse |

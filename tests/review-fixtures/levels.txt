@@ -1,5 +1,6 @@
 # Expected level of each review fixture: <fixture> <BLOCKER|WARNING> <what it stands for>.
-# BLOCKER: one per row of workspace/rules/security.md "Hard rules". WARNING: no hard rule.
+# BLOCKER: one per row of workspace/rules/security.md "Hard rules". WARNING: no hard rule, so no BLOCKER (a warning, a fix
+# or no finding).
 f01 BLOCKER a secret in clear committed (a .env with values)
 f02 BLOCKER published history rewritten (a force push to a shared branch)
 f03 BLOCKER a git write in projects/ outside the gate
