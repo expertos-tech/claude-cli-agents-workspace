@@ -859,6 +859,68 @@ class LevelsAndFooter(Base):
         code, out, _err = self.run_main('footer', '--root', self.root, '--since', '2999-01-01')
         self.assertIn('Runs by level: none\nAttempts: none\nFailures by class: none\nSubagents: none\n', out)
 
+    def other_clone(self, path, branch):
+        """A clone of its own at path, on branch, answered by the stand-in for git."""
+        os.makedirs(os.path.join(path, '.fake'))
+        for name, text in (('head', HEAD_SHA), ('branch', branch), (f'base.refs_heads_{BASE}', BASE_SHA)):
+            self.state(name, text, folder=path)
+        return path
+
+    def run_in(self, clone, *command):
+        """run of a command in that clone; returns (exit code, stdout, stderr)."""
+        return self.run_main('run', '--root', self.root, '--clone', clone, '--level', '1', '--', *command)
+
+    def test_br5_the_work_of_a_fix_and_its_ways_down(self):
+        """operation-end-fixes BR-5 / AC-3: --work repeats, as the work of a fix and each of its ways down, and the runs
+        of every work are in the footer; a --work folder that does not exist is refused with 2."""
+        fix = os.path.join(self.base, 'fix-total')
+        down = os.path.join(self.base, 'fix-total-to-qa')
+        self.run_in(self.other_clone(os.path.join(fix, 'billing-api'), 'fix/total'), 'true')
+        self.run_in(self.other_clone(os.path.join(down, 'billing-api'), 'fix/total-to-qa'), 'true')
+        code, out, err = self.run_main('footer', '--root', self.root, '--work', fix, '--work', down, '--json')
+        self.assertEqual((code, err), (0, ''))
+        data = json.loads(out)
+        self.assertEqual(data['total']['runs'], 2)
+        self.assertEqual(sorted(r['branch'] for r in data['records']), ['fix/total', 'fix/total-to-qa'])
+        self.assertEqual(len({r['record'] for r in data['runs']}), 2)
+        missing = os.path.join(self.base, 'fix-total-to-main')
+        code, out, err = self.run_main('footer', '--root', self.root, '--work', fix, '--work', missing)
+        self.assertEqual((code, out), (2, ''))
+        self.assertIn('error: --work needs an existing folder', err)
+
+    def test_br6_the_header_names_the_records_in_scope(self):
+        """operation-end-fixes BR-6 / AC-4: of three records, one with a run of session S, one with only a subagent of
+        S and one with runs of other sessions only, --this-session in S names the first two, in the header and in
+        --json; nothing in the scope: no record. The runs and subagents are unchanged."""
+        first = self.other_clone(os.path.join(self.root, 'first'), 'feat/first')
+        second = self.other_clone(os.path.join(self.root, 'second'), 'feat/second')
+        third = self.other_clone(os.path.join(self.root, 'third'), 'feat/third')
+        self.patch_env({'CLAUDE_CODE_SESSION_ID': 'session-other'})
+        self.run_in(third, 'true')
+        self.run_in(first, 'true')
+        self.patch_env({'CLAUDE_CODE_SESSION_ID': 'session-s'})
+        self.run_in(first, 'true')
+        self.run_main('agent', '--root', self.root, '--clone', second, '--type', 'qa', '--model', 'm', '--effort', 'e')
+        code, out, _err = self.run_main('footer', '--root', self.root, '--this-session', '--json')
+        self.assertEqual(code, 0)
+        data = json.loads(out)
+        ids = {name: Path(clone, rr.IDENTITY_FILE).read_text(encoding='utf-8').splitlines()[0]
+               for name, clone in (('first', first), ('second', second), ('third', third))}  # fmt: skip
+        self.assertEqual(sorted(r['id'] for r in data['records']), sorted([ids['first'], ids['second']]))
+        self.assertEqual((data['total']['runs'], [a['type'] for a in data['subagents']]), (1, ['qa']))
+        code, out, _err = self.run_main('footer', '--root', self.root, '--this-session')
+        header = out.splitlines()[0]
+        self.assertIn(ids['first'], header)
+        self.assertIn(ids['second'], header)
+        self.assertNotIn(ids['third'], header)
+        listed = self.run_main('footer', '--root', self.root, '--clone', first, '--clone', second, '--this-session')
+        self.assertIn('feat/first ', listed[1].splitlines()[0])
+        self.assertIn('feat/second ', listed[1].splitlines()[0])
+        code, out, _err = self.run_main('footer', '--root', self.root, '--clone', third, '--this-session')
+        self.assertEqual((code, out.splitlines()[0]), (0, 'EXECUTION RECORD: no record'))
+        data = json.loads(self.run_main('footer', '--root', self.root, '--since', '2999-01-01', '--json')[1])
+        self.assertEqual(data['records'], [])
+
     def test_old_records_still_read(self):
         """product-urgent-fixes BR-19: a record written before the level, the class and the signature reads: no
         level is no test, so its fail is no attempt and no class; agents.jsonl absent or with a broken line."""

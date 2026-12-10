@@ -8,7 +8,7 @@ Usage: python3 -I -B scripts/run-record.py init --root <root> --clone <clone> [-
        python3 -I -B scripts/run-record.py classify --root <root> --clone <clone> --class <class> [--n <n>]
        python3 -I -B scripts/run-record.py agent --root <root> [--clone <clone>] --type <type> --model <model>
                                                  --effort <effort> [--request-step <name>]
-       python3 -I -B scripts/run-record.py footer --root <root> [--clone <clone>]... [--work <folder>]
+       python3 -I -B scripts/run-record.py footer --root <root> [--clone <clone>]... [--work <folder>]...
                                                   [--since <time>] [--until <time>] [--this-session] [--json]
        python3 -I -B scripts/run-record.py show --root <root> --clone <clone> [--json]
        python3 -I -B scripts/run-record.py last --root <root> --clone <clone> --step <name>
@@ -77,15 +77,18 @@ agent --root <root> [--clone <clone>] --type <type> --model <model> --effort <ef
         Records a subagent as the skill launches it: its type (the agent), model and effort, the step of the request
         it works for, the clone it works in (its identity, written first when it has none) and the session. Each
         value is a short name (letters, digits and . _ : -, at most 80).
-footer --root <root> [--clone <clone>]... [--work <folder>] [--since <time>] [--until <time>] [--this-session]
+footer --root <root> [--clone <clone>]... [--work <folder>]... [--since <time>] [--until <time>] [--this-session]
        [--json]
         Prints the footer a skill ends with, built from the record only (product-urgent-fixes BR-19): the runs per test
         level, each with its result, duration and test, the commands that are no test only counted ("not a test"), and
         the total of each level and of all (--json lists every run); the attempts of each failure signature of a test (a
         run with a level), in the order the runs started, until a run of the same test passed ("then passed") or not
         ("still failing"); the failures of the tests by class; the subagents with their type, model, effort and request
-        step. The records read: each --clone, and each folder of --work (a work: .work/clones/<work>) that has an
-        identity; none given: every record under <root>/.work/logs/. --since and --until (ISO 8601, a time with no
+        step. The records read: each --clone, and each folder of each --work (a work: .work/clones/<work>; --work may
+        repeat, as the work of a fix and each of its ways down) that has an identity; none given: every record under
+        <root>/.work/logs/; a --clone or --work folder that does not exist: refused. The header (EXECUTION RECORD:)
+        and the records of --json name only the records with at least one run or one subagent in the scope; none: no
+        record. --since and --until (ISO 8601, a time with no
         offset is local, a date alone its midnight; or epoch seconds) keep the runs that started and the subagents
         launched in that window; --this-session only those of CLAUDE_CODE_SESSION_ID (refused when it is not set). With
         no --clone, --work, --since or --this-session: refused, so a footer never mixes every work by mistake. --json
@@ -889,21 +892,21 @@ def moment(text, end=False):
 
 
 def footer_records(args, root):
-    """The records the footer reads: [(record, path)]: those of --clone and of the clones of --work, else every
-    record under <root>/.work/logs/."""
+    """The records the footer reads: [(record, path)]: those of each --clone and of the clones of each --work, else
+    every record under <root>/.work/logs/. A --clone or --work folder that does not exist is refused."""
     clones = [os.path.abspath(c) for c in args.clone or []]
-    for option, folder in [('--clone', c) for c in clones] + [('--work', args.work)] * bool(args.work):
+    works = [os.path.abspath(w) for w in args.work or []]
+    for option, folder in [('--clone', c) for c in clones] + [('--work', w) for w in works]:
         if not os.path.isdir(folder):
             raise Refused(f'{option} needs an existing folder, got {folder!r}')
-    if args.work:
-        work = os.path.abspath(args.work)
+    for work in works:
         clones += [
             os.path.join(work, n)
             for n in sorted(os.listdir(work))
             if os.path.isfile(os.path.join(work, n, IDENTITY_FILE))
         ]
     paths = []
-    if clones or args.work:
+    if clones or works:
         for clone in clones:
             ident = read_identity(clone)
             if ident is not None:
@@ -916,11 +919,11 @@ def footer_records(args, root):
                     (os.path.join(folder, name, RECORD_FILE), {'id': name, **dict.fromkeys(IDENTITY_KEYS, '')})
                 )
     found, seen = [], set()
-    for path, ident in paths:
-        if path not in seen and os.path.exists(path):
+    for path, ident in paths:  # a folder with no steps yet may hold the subagents of its record
+        if path not in seen and os.path.isdir(os.path.dirname(path)):
             seen.add(path)
             found.append(load_record(path, ident))
-    return found, bool(clones or args.work)
+    return found, bool(clones or works)
 
 
 def in_scope(at, session, scope):
@@ -1012,8 +1015,11 @@ def footer_agents(root, ids, scope):
 def footer_data(records, agents_found, scope):
     """The footer as one object: runs, levels (each with its runs, count and seconds), total, attempts, classes,
     subagents. The attempts and the classes are of the tests only, the runs with a level: a command that is no test
-    (git, the index, a lint) is counted in its level and never an attempt."""
+    (git, the index, a lint) is counted in its level and never an attempt. The records named are only those with at
+    least one run or one subagent in the scope."""
     runs = footer_runs(records, scope)
+    used = {r['record'] for r in runs} | {a.get('record') for a in agents_found}
+    records = [r for r in records if r.get('id', '') in used]
     tests = [r for r in runs if r['level'] is not None]
     levels = {}
     for key in [str(level) for level in LEVELS] + ['none']:
@@ -1127,7 +1133,7 @@ def parse_args(argv):
     sub = commands.add_parser('footer', add_help=False)
     sub.add_argument('--root', required=True)
     sub.add_argument('--clone', action='append')
-    sub.add_argument('--work')
+    sub.add_argument('--work', action='append')
     sub.add_argument('--since')
     sub.add_argument('--until')
     sub.add_argument('--this-session', action='store_true')
