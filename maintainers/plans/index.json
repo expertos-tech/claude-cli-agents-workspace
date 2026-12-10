@@ -76,6 +76,32 @@
     },
     {
       "kind": "plan",
+      "name": "changelog-update",
+      "path": "maintainers/plans/planning/changelog-update.md",
+      "status": "planning",
+      "summary": "/changelog-update numbers the Unreleased backlog into dated versions in the normal flow, with no promotion",
+      "keywords": [
+        "changelog",
+        "versions",
+        "backlog",
+        "changelog-update"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:15:28Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "commit-message-file",
       "path": "maintainers/plans/planning/commit-message-file.md",
       "status": "planning",
