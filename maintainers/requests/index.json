@@ -2195,7 +2195,7 @@
       "name": "open-items-triage",
       "path": "maintainers/requests/to-do/open-items-triage.md",
       "status": "to-do",
-      "summary": "triage of the open requests and plans: keep, update, discard or merge each one, decided by the owner from one table",
+      "summary": "triage of the open requests and plans: keep, update, discard or merge each one, decided by the owner from one table, their index entries completed",
       "keywords": [
         "triage",
         "backlog",
@@ -2205,7 +2205,8 @@
         "outdated",
         "discard",
         "merge",
-        "cleanup"
+        "index fields",
+        "target"
       ],
       "created": "2026-12-10",
       "since": "2026-12-10",
@@ -2226,7 +2227,7 @@
       "after": [
         {
           "name": "product-first-maintenance-rule",
-          "order": "suggested"
+          "order": "required"
         }
       ],
       "steps": [
