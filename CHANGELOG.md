@@ -19,13 +19,6 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
-### Maintenance layers over the product (patch)
-
-#### Changed
-
-- `CLAUDE.md`, `.claude/rules/`, `.claude/skills/caw-*`, `.claude/agents/`, `.claude/session-index.md` and `.claude/assisted.md` keep only their difference over the product: they point at it where they restated it and settle the places where they contradicted each other; `docs-writer`, `requirements-analyst`, `script-engineer`, `verifier` and `web-researcher` become layers over the product's agents, and `tests/lib/layers.sh` requires a layer of every agent with a product counterpart.
-- `tests/lib/caw_common.py` finds the main root of a clone, the merge orders and the work name once for every script; `tests/caw-guard.py`, `tests/lib/flow.sh`, `tests/flow-lab.sh`, `tests/caw-session-index.py`, `tests/caw-ask-question-format.py`, `tests/proofs.py` and `tests/caw-migrate-index.py` read the product's constants and modules instead of copies. `bash tests/caw-work.sh publish` reads the installer's area from `tests/proofs.json`, `run` accepts `python3 -I -B`, and `open` always asks the product's flow (`check-create`).
-
 ### Changelogs in groups (minor)
 
 - Product: `scripts/flow-version.py` reads and releases an `Unreleased` in groups, each a version of its own (`next`,
@@ -585,6 +578,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   lists that can drift, and a line the product rule gains reaches the maintenance with no copy to update.
 - The maintenance skills carry the prefix `caw-`, apart from the product's; `/caw-merge`, `/caw-request` (was
   `/caw-prompt`), `/caw-commit` and `/caw-new-request` are layers over the product skill of the same purpose.
+- `CLAUDE.md`, `.claude/rules/`, `.claude/skills/caw-*`, `.claude/agents/`, `.claude/session-index.md` and `.claude/assisted.md` keep only their difference over the product: they point at it where they restated it and settle the places where they contradicted each other; `docs-writer`, `requirements-analyst`, `script-engineer`, `verifier` and `web-researcher` become layers over the product's agents, and `tests/lib/layers.sh` requires a layer of every agent with a product counterpart.
+- `tests/lib/caw_common.py` finds the main root of a clone, the merge orders and the work name once for every script; `tests/caw-guard.py`, `tests/lib/flow.sh`, `tests/flow-lab.sh`, `tests/caw-session-index.py`, `tests/caw-ask-question-format.py`, `tests/proofs.py` and `tests/caw-migrate-index.py` read the product's constants and modules instead of copies. `bash tests/caw-work.sh publish` reads the installer's area from `tests/proofs.json`, `run` accepts `python3 -I -B`, and `open` always asks the product's flow (`check-create`).
 
 #### Fixed
 
