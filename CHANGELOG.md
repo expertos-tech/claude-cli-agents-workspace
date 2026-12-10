@@ -19,6 +19,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+## [0.31.2] - 2026-12-10
+
+**Version of an installation from `developer`**
+
+- Product: an installation from `developer` shows the newest version of the changelog. See
+  [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
 ## [0.31.1] - 2026-12-10
 
 **Changelog in functional summaries**
