@@ -18,9 +18,10 @@ esac
 COPY="$(mktemp -d "${TMPDIR:-/tmp}/workbranch-lib.XXXXXX")"
 trap 'rm -rf "$COPY"' EXIT
 cp -R "$SCRIPTS/workbranch" "$COPY/workbranch"
-# The flow is the git flow's own script and table, given to the libraries as a path like any other input.
+# The product's scripts (the git flow, the command-line parser of the guard, the execution record, the index) are
+# given to the libraries as paths like any other input: helpers.py reads them from WORKBRANCH_SCRIPTS.
 export WORKBRANCH_LIB="$COPY"
-export WORKBRANCH_GIT_FLOW="$SCRIPTS/git-flow.py"
+export WORKBRANCH_SCRIPTS="$SCRIPTS"
 export LC_ALL=C
 
 cd "$HERE"

@@ -8,10 +8,14 @@ import sys
 import tempfile
 import unittest
 
-LIB = os.environ.get('WORKBRANCH_LIB') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-GIT_FLOW = os.environ.get('WORKBRANCH_GIT_FLOW') or os.path.join(
-    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), 'git-flow.py'
-)
+# The product's scripts the libraries are given as paths (never found by the libraries themselves).
+SCRIPTS = os.environ.get('WORKBRANCH_SCRIPTS') or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIB = os.environ.get('WORKBRANCH_LIB') or SCRIPTS
+GIT_FLOW = os.path.join(SCRIPTS, 'git-flow.py')
+GUARD_BASH = os.path.join(SCRIPTS, 'guard-bash.py')
+RUN_RECORD = os.path.join(SCRIPTS, 'run-record.py')
+INDEX_PY = os.path.join(SCRIPTS, 'index.py')
+INDEX_DRIVER_LIB = os.path.join(SCRIPTS, 'lib', 'index-driver.sh')
 if LIB not in sys.path:
     sys.path.insert(0, LIB)
 
