@@ -3406,6 +3406,56 @@ test_bugfix_qa() {
   W="$TODAY-sample-change"
 }
 
+# A company term in a fix of qa: its branch reaches the remote only through push --accept-terms (the owner keeps
+# it), so the publication and the way down send nothing new to scan. bugfix and down take --accept-terms only last,
+# never after --version or another word, and with it publish and end as they would without.
+test_bugfix_and_down_take_accept_terms() {
+  flow_fixture
+  promote_to_qa
+  W="$TODAY-login-term"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open fix-qa/login-term
+  rc_is 0
+  local f
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n\n- the login/' "$C/$f" >"$C/c.tmp"
+    mv "$C/c.tmp" "$C/$f"
+    git -C "$C" add "$f"
+  done
+  commit_in workspace/fix.txt acmecorp "fix: the login"
+  run bugfix "$W" --version --accept-terms
+  rc_is 2
+  has "usage: bugfix <work> --version | bugfix <work> <tag>... [--accept-terms]"
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix qa
+  : >"$BASE/proof.$CURRENT.log"
+  PROOF_LOG="$BASE/proof.$CURRENT.log" run run "$W" -- bash tests/check.sh --merge --base origin/qa --i18n-pending
+  rc_is 0
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 1
+  has "the fix is not pushed as it is here: bash tests/caw-work.sh push $W"
+  hasnt "acmecorp"
+  eq "the term not pushed: no tag" none "$(remote_sha tags/vm0.2.0-rc.2)"
+  run push "$W" --accept-terms
+  rc_is 0
+  grep -qx acmecorp "$AIWP_TERMS_FILE.accepted"; check "the term kept in the accepted list" $?
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2 --accept-terms
+  rc_is 0
+  has "published: qa at"
+  hasnt "acmecorp"
+  run down "$W" extra
+  rc_is 2
+  has "usage: down <work> [--accept-terms]"
+  run down "$W" --accept-terms
+  rc_is 0
+  has "fix done"
+  git -C "$REMOTE" merge-base --is-ancestor qa developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
 # BR-12, BR-23, BR-24: /caw-bugfix main: the fix from the last version of main, its patch tag, the fix branch off the
 # remote, then the way down main -> qa (a fast-forward) -> developer (a way-down clone).
 test_bugfix_main_and_its_way_down() {
