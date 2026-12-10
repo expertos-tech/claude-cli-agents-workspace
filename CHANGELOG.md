@@ -116,6 +116,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: the `aiwp-index` merge driver of `index.json`.
 - Product: `scripts/request-format.py`.
 - Product: `aiwp-cmds.sh index status`, the views of `/new-request --status`.
+- Product: the pending panel of `/new-request --status` by subject group, with the index fields `subject` and
+  `criticalityInferred`.
 - Product: `/request --status`, `--drop`, `/archive`.
 - Product: the request lifecycle moved through the index; a new `custom/` on `main`.
 - Product: fixes of the merge of `custom/` during a running request and of the requests a promotion moves. See
@@ -137,6 +139,11 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - `bash tests/caw-work.sh drop <name>` and `archive`, transition commits of the index on `developer` like `start`,
   and the skill `/caw-archive [--plans | --requests] [--days N]`: the requests in production and the plans promoted
   for more than N days (default 7) listed, then moved to `maintainers/archive/` in one transition commit.
+
+- `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
+  `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;
+  `maintainers/groups.json` holds the six subject groups of the panel, and every active request and plan has its
+  `subject` and, when none was written, an inferred criticality.
 
 #### Changed
 

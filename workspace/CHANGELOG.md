@@ -105,6 +105,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - `index.json` merges by a git merge driver of its own (`aiwp-index`, configured by `setup-claude.sh` in `custom/` and by `open` in every clone): two works that changed the index merge field by field, a field changed two ways stops the merge naming it, and a clone with no driver is refused before merging.
 - `/request --status`, `--drop <name> --reason <text> [--by <name>]` and `/archive`; `/new-request --status` with its views (`--doing`, `--open`, `--done`, `--archive <days>`); `/new-request` writes each step with its model and effort in the index, and `/request` resumes at the first step not done.
 
+- `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
+  group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
+  ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
+  request**, each row with its traffic light, an inferred criticality marked `*` (`—` for backlog), a running request
+  as `<name> running: session <session>, step <step>, branch <branch>`, and a summary ending with what it depends on,
+  what is left to decide and by whom, or `no request`; then **With you**, **Dead sessions** (the resume and close
+  commands, never run) and **Next to run**; only the active items, with no count of the other statuses. Plans and
+  requests take two index fields, `subject` (a group id, checked) and `criticalityInferred`, which `/new-request` and
+  `/draft-prompt` write; `index find` matches the subject too.
+
 #### Changed
 
 - The request lifecycle moves through the index: `open --request` takes a request to `doing/`, `/merge` to `dev/` with the sha of each repository it merged, `/promote qa` to `qa/` and `/promote main` to `main/` the requests whose every sha the promoted commit holds, inside the commit the promotion already makes; `close --discard` puts it back in `to-do/`. Every write of `custom/` is a compare and swap, and a write of two indexes writes the archive first and puts back what it wrote when a later one is refused.
@@ -115,6 +125,11 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - A merge of `custom/` was blocked by the step records of a request running in another session; `/request` now commits
   each step record at once.
 - `/promote qa` and `/promote main` moved no request since the index went to a temporary copy with the wrong name.
+
+#### After updating
+
+- The pending panel groups by subject once you write `custom/groups.json` (a list of `id` and `title` per `en`, `pt`,
+  `es`) and give each active plan and request its `subject` (`bash scripts/aiwp-cmds.sh index set <name> subject=<id>`).
 
 ### Tests and proofs (minor)
 

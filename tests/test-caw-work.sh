@@ -3510,18 +3510,25 @@ test_index_is_the_product_script_on_maintainers() {
   rc_is 2
 }
 
-# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5: index status gets the
-# maintenance's run and plan commands, the works of .work/clones/ that record a request, with their clones, and the
-# language of the root's .claude/settings.local.json (none: English); a request in doing is never offered to run.
+# new-request-status-script BR-5, BR-7, AC-3, AC-4, status-panel-layout BR-4, BR-5, status-panel BR-18, BR-20, AC-23:
+# index status gets the maintenance's run, plan and close commands, the groups of maintainers/groups.json, the works
+# of .work/clones/ that record a request, with their clones and the session of their request from the store of session
+# names, and the language of the root's .claude/settings.local.json (none: English); a request in doing is never
+# offered to run.
 test_index_status_passes_the_names_and_the_works() {
   fixture
-  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" "$R/workspace/scripts/"
-  mkdir -p "$R/maintainers/requests/to-do" "$R/maintainers/plans/planning"
+  cp "$HERE/../workspace/scripts/index.py" "$HERE/../workspace/scripts/index.schema.json" \
+    "$HERE/../workspace/scripts/session-title.py" "$HERE/../workspace/scripts/session-rename.py" "$R/workspace/scripts/"
+  cp "$HERE/caw-session-name.py" "$HERE/caw-session-index.py" "$R/tests/"
+  mkdir -p "$R/maintainers/requests/to-do" "$R/maintainers/plans/planning" "$R/.history/session-names" "$BASE/config.$CURRENT/sessions"
+  printf '[{"id": "flow", "title": {"en": "Flow", "pt": "Fluxo", "es": "Flujo"}}]\n' >"$R/maintainers/groups.json"
+  printf '{"applied": "rq-busy", "kind": "rq", "words": "busy", "request": "busy.md", "time": 1}\n' \
+    >"$R/.history/session-names/s1.json"
   printf '# sample\n' >"$R/maintainers/requests/to-do/sample-change.md"
   printf '# busy\n' >"$R/maintainers/requests/to-do/busy.md"
   printf '# idle\n' >"$R/maintainers/requests/to-do/idle.md"
   printf '# draft\n' >"$R/maintainers/plans/planning/draft-idea.md"
-  ix_at "$R" add request sample-change summary="A sample" ready=true
+  ix_at "$R" add request sample-change summary="A sample" ready=true subject=flow
   ix_at "$R" add request busy summary="Busy" ready=true
   ix_at "$R" add request idle summary="Idle" ready=true
   ix_at "$R" add plan draft-idea summary="A draft" criticality=high
@@ -3530,14 +3537,16 @@ test_index_status_passes_the_names_and_the_works() {
   mkdir -p "$C/.git"
   printf 'maintainers/requests/doing/busy.md\n' >"$R/.work/clones/$W/.request"
   rm -f "$R/.claude/settings.local.json"
-  AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
+  CLAUDE_CONFIG_DIR="$BASE/config.$CURRENT" AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status
   rc_is 0
-  has "| 🔵 | 1 | — | busy in progress: $W | Busy |"
-  has "| 🔵 | 2 | — | idle in progress: no open work | Idle |"
+  has "### Flow"
+  has "| 🔵 | 1 | — | busy running: session rq-busy, branch - | Busy |"
+  has "| 🔵 | 2 | — | idle running: no open work, branch - | Idle |"
+  has "- $W (busy): session rq-busy is not running — resume: /caw-request busy, in a new session; end: bash tests/caw-work.sh close $W --discard"
   has "- Request: \`/caw-request sample-change\`, in a new session"
-  has "- Plan: \`/caw-new-request draft-idea\`"
-  hasnt "/caw-request busy"
-  hasnt "/caw-request idle"
+  has "- Plan: \`/caw-new-request draft-idea\` turns it into a request (or the architect)"
+  hasnt "\`/caw-request busy\`"
+  hasnt "\`/caw-request idle\`"
   AIWP_INDEX_NOW=2026-12-06T10:00:00Z run index status --doing
   rc_is 0
   has "| 🔵 | busy | maintainers/requests/doing/busy.md | Busy | $W; branch -; clones claude-cli-agents-workspace; no steps"
