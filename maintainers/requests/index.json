@@ -376,8 +376,8 @@
     {
       "kind": "request",
       "name": "changelog-chronological-versions",
-      "path": "maintainers/requests/to-do/changelog-chronological-versions.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/changelog-chronological-versions.md",
+      "status": "doing",
       "summary": "both changelogs' backlog in chronological versions: a big change a minor, the small ones after it patches",
       "keywords": [
         "changelog",
@@ -396,6 +396,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-10T04:46:39Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "git-flow",
