@@ -128,6 +128,43 @@
     },
     {
       "kind": "plan",
+      "name": "custom-my-scripts",
+      "path": "maintainers/plans/promoted/custom-my-scripts.md",
+      "status": "promoted",
+      "summary": "custom/my-scripts/: a pasta dos scripts da pessoa, com README do produto e a seção Workspace shared libs",
+      "keywords": [
+        "my-scripts",
+        "custom",
+        "scripts",
+        "shared libs",
+        "lib",
+        "readme",
+        "aiwp"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T07:18:20Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        },
+        {
+          "at": "2026-12-10T07:33:03Z",
+          "event": "status",
+          "from": "planning",
+          "to": "promoted"
+        }
+      ],
+      "subject": "rules",
+      "criticality": "low",
+      "priority": "low",
+      "target": "product",
+      "request": "custom-my-scripts"
+    },
+    {
+      "kind": "plan",
       "name": "docker-network-guard",
       "path": "maintainers/plans/promoted/docker-network-guard.md",
       "status": "promoted",
