@@ -3064,6 +3064,88 @@
     },
     {
       "kind": "request",
+      "name": "scripts-given-repo-and-path",
+      "path": "maintainers/requests/to-do/scripts-given-repo-and-path.md",
+      "status": "to-do",
+      "summary": "every script of the product and the maintenance runs on the repository and the path it is given; the work clones and the git flow pairs on the product's scripts, guided by the owner",
+      "keywords": [
+        "scripts",
+        "given path",
+        "repository",
+        "no copy",
+        "caw-work",
+        "aiwp-cmds",
+        "flow.sh",
+        "aiwp-flow",
+        "by reference",
+        "inputs"
+      ],
+      "created": "2026-12-10",
+      "since": "2026-12-10",
+      "history": [
+        {
+          "at": "2026-12-10T02:16:04Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "high",
+      "priority": "high",
+      "target": "both",
+      "ready": true,
+      "type": "refactor",
+      "after": [
+        {
+          "name": "product-first-maintenance-rule",
+          "order": "required"
+        }
+      ],
+      "notWith": [
+        "maintainer-layer-conflicts"
+      ],
+      "plan": "scripts-no-copy",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        },
+        {
+          "id": "step4",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "session-names",
       "path": "maintainers/requests/dev/session-names.md",
       "status": "dev",
