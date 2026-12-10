@@ -16,6 +16,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ### Product
 
+- `rules/security.md` and `rules/review.md` agree on what stops a merge: the closed list of hard rules refuses what
+  the person asked, and a review BLOCKER returns the agent's work ([product changelog](workspace/CHANGELOG.md)).
+
 - The pending panel of `/new-request --status` in the layout asked for: subject groups, two tables, inferred
   criticality, running requests with their session, With you, Dead sessions and Next to run, straight from
   `index status`; the index fields `subject` and `criticalityInferred` ([product changelog](workspace/CHANGELOG.md)).
@@ -476,6 +479,22 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   from a work clone in the main root's store; the request `session-names-plans`.
 
 ### Changed
+
+- The maintenance keeps only its difference over the product: `CLAUDE.md`, `.claude/rules/`, `.claude/skills/caw-*`,
+  `.claude/agents/`, `.claude/session-index.md` and `.claude/assisted.md` point at the product where they restated
+  it and settle the places where they contradicted each other; `docs-writer`, `requirements-analyst`,
+  `script-engineer`, `verifier` and `web-researcher` become layers over the product's agents, and
+  `tests/lib/layers.sh` requires a layer of every agent with a product counterpart. `CLAUDE.md` step 4 says what
+  the review returns (a BLOCKER of `workspace/rules/review.md`) apart from what refuses the owner's order.
+- A company term found by `tests/check.sh` (`repo-terms`) or by the flow's scan of `/caw-promote` and `/caw-bugfix`
+  is a warning the owner keeps with `--accept-terms`, no longer a refusal; `/caw-check` and `/caw-merge` say so.
+- `tests/lib/caw_common.py` finds the main root of a clone, the merge orders and the work name once for every
+  script; `tests/caw-guard.py`, `tests/lib/flow.sh`, `tests/flow-lab.sh`, `tests/caw-session-index.py`,
+  `tests/caw-ask-question-format.py`, `tests/proofs.py` and `tests/caw-migrate-index.py` read the product's
+  constants and modules instead of copies. `bash tests/caw-work.sh publish` reads the installer's area from
+  `tests/proofs.json`, `run` accepts `python3 -I -B`, and `open` always asks the product's flow (`check-create`).
+- The planted-defects proof of the `gate` area runs four defects at a time (`--jobs 4`), within the 15 minutes of a
+  level 2 run.
 
 - `bash tests/caw-work.sh index status` passes the close command and the session of each open work (through
   `tests/caw-session-name.py works`, the product's `session-rename.py`), with no logic of its own;

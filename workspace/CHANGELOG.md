@@ -107,6 +107,10 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ### Changed
 
+- `rules/security.md` "Hard rules": the closed list governs a refusal of what the person asked (a `deny`, a hook,
+  the gate, a review that refuses the request itself); a BLOCKER of a review, which returns the agent's own work that
+  does not yet do what was asked or does more, is defined by `rules/review.md` "Findings" alone. `docs/overview.md`
+  says the same. Before, the two rules disagreed on whether a correctness defect could stop a merge.
 - `/new-request --status` prints the pending panel straight from `index status`, already in its final form: per subject
   group of an optional `custom/groups.json` (with none, per project as before), the tables **Requests** (the running
   ones, then the free ones by round, criticality, priority and dependency) and **Blocked and pending without a
