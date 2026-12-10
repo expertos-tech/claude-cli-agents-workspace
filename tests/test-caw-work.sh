@@ -116,7 +116,8 @@ fixture() {
   rm -rf "$DSTUB" "$AIWP_WORKSPACE"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
-  unset DOCKER_DOWN CAW_TEST_INSTALL INSTALL_RESULT
+  unset DOCKER_DOWN CAW_TEST_INSTALL INSTALL_RESULT CAW_TEST_HOOK_AFTER_CHECKS CAW_TEST_HOOK_AFTER_OPERATION \
+    CAW_TEST_HOOK_BEFORE_COMMIT CAW_TEST_HOOK_BEFORE_PUSH CAW_TEST_HOOK_AT_PUSH
   printf 'tmp/\n.work/\n.history/\n__pycache__/\n.claude/settings.local.json\n' >"$R/.gitignore"
   printf '# sample\n' >"$R/README.md"
   git -C "$R" add -A
@@ -1974,7 +1975,7 @@ test_start_moves_the_request_and_pushes() {
   before="$(remote_sha developer)"
   run start sample.md --branch "$B"
   rc_is 0
-  has "pushed: developer"
+  has "pushed: developer $(remote_sha developer | cut -c1-7) chore(requests): start sample"
   has "chore(requests): start sample"
   has "next: bash tests/caw-work.sh open $B --request sample"
   eq "one commit on origin/developer" "$before" "$(git -C "$REMOTE" rev-parse developer^)"
@@ -2193,6 +2194,143 @@ HOOK
   eq "root holds no start commit" "" "$(git -C "$R" rev-list "$moved..HEAD")"
   eq "root clean" "" "$(git -C "$R" status --porcelain)"
   rm -f "$R/.git/hooks/pre-push"
+}
+
+# A merge commit at the root's developer, not on the remote, as /caw-merge phase 2 makes before its push; prints it.
+# Nothing moves: a test hook of caw-work.sh fast-forwards the root to it (CAW_TEST_HOOK_<moment>).
+other_merge() {
+  local side
+  side="$(git -C "$R" commit-tree "HEAD^{tree}" -p HEAD -m "feature of another session")"
+  git -C "$R" commit-tree "HEAD^{tree}" -p HEAD -p "$side" -m "Merge feature into developer"
+}
+
+# Asserts a transition commit refused because another operation moved the root: rc 1, the reason, origin/developer
+# where it was, the root's developer on the other commit, the request still in to-do at the root and on origin.
+moved_refused() { # remote developer before, the other commit
+  rc_is 1
+  has "another operation is moving the root; run it again once it ends"
+  hasnt "pushed: developer"
+  eq "origin/developer unchanged" "$1" "$(remote_sha developer)"
+  eq "the root keeps the other commit" "$2" "$(git -C "$R" rev-parse developer)"
+  git -C "$REMOTE" cat-file -e "$2" 2>/dev/null; check "the other commit is not on the remote" $((1 - $?))
+  [ -f "$R/maintainers/requests/to-do/sample.md" ] && [ ! -e "$R/maintainers/requests/doing/sample.md" ]
+  check "still in to-do at the root" $?
+  show_at "$R" sample | grep -q 'status: to-do'; check "to-do in the root's index" $?
+  on_remote maintainers/requests/to-do/sample.md; check "still in to-do on origin" $?
+  eq "root clean" "" "$(git -C "$R" status --porcelain)"
+}
+
+# operation-end-fixes AC-5, BR-7: the root's developer fast-forwarded (a /caw-merge phase 2) after the fetch and the
+# checks of start, before its commit: before the operation wrote anything, and after it wrote the move. Refused with
+# the reason, nothing committed or pushed, the other commit kept on the root's developer.
+test_start_refuses_when_developer_moves_before_its_commit() {
+  requests_fixture
+  local dev x
+  dev="$(remote_sha developer)"
+  x="$(other_merge)"
+  export CAW_TEST_HOOK_AFTER_CHECKS="git merge -q --ff-only $x"
+  run start sample
+  unset CAW_TEST_HOOK_AFTER_CHECKS
+  moved_refused "$dev" "$x"
+  has "nothing was committed or pushed"
+  git -C "$R" reset -q --hard "$dev"
+  export CAW_TEST_HOOK_AFTER_OPERATION="git merge -q --ff-only $x"
+  run start sample
+  unset CAW_TEST_HOOK_AFTER_OPERATION
+  moved_refused "$dev" "$x"
+  has "rolled back; nothing was committed or pushed"
+  has "attention: the root's developer was moved by another operation: it stays where that one put it"
+  [ ! -e "$R/maintainers/requests/doing" ]; check "the folder the move made is gone" $?
+}
+
+# operation-end-fixes AC-6, BR-7, BR-8: HEAD moved between the check before the commit and the commit itself. Made on
+# the other commit: undone back to it, the other kept, nothing pushed. Moved inside git commit (its pre-commit hook):
+# the commit fails, only the files of the move are undone. Moved after the commit, before the push: refused, the
+# other commit kept.
+test_transition_commit_undoes_only_its_own_commit() {
+  requests_fixture
+  local dev x y
+  dev="$(remote_sha developer)"
+  x="$(other_merge)"
+  export CAW_TEST_HOOK_BEFORE_COMMIT="git merge -q --ff-only $x"
+  run start sample
+  unset CAW_TEST_HOOK_BEFORE_COMMIT
+  moved_refused "$dev" "$x"
+  has "its commit was undone; nothing was pushed"
+  has "the commit was made on $(git -C "$R" rev-parse --short "$x"), not on origin/developer"
+  eq "nothing of the start on the root" "" "$(git -C "$R" log --format=%s "$dev..developer" | grep -F 'start sample')"
+  git -C "$R" reset -q --hard "$dev"
+  # Moved by the root's pre-commit hook: git commit refuses its own ref update (HEAD is not what it read).
+  printf '#!/usr/bin/env bash\nunset GIT_INDEX_FILE\ngit update-ref refs/heads/developer %s\n' "$x" >"$R/.git/hooks/pre-commit"
+  chmod +x "$R/.git/hooks/pre-commit"
+  run start sample
+  rm -f "$R/.git/hooks/pre-commit"
+  moved_refused "$dev" "$x"
+  has "the commit failed; rolled back; nothing was committed or pushed"
+  has "attention: the root's developer was moved by another operation"
+  git -C "$R" reset -q --hard "$dev"
+  # After the commit, before the push: developer moved to another commit on the base.
+  y="$(git -C "$R" commit-tree "HEAD^{tree}" -p HEAD -m "another commit")"
+  export CAW_TEST_HOOK_BEFORE_PUSH="git update-ref refs/heads/developer $y"
+  run start sample
+  unset CAW_TEST_HOOK_BEFORE_PUSH
+  moved_refused "$dev" "$y"
+  has "its commit was undone; nothing was pushed"
+  git -C "$R" reset -q --hard "$dev"
+  run start sample
+  rc_is 0
+  eq "a normal start after them" doing "$(status_on_remote sample)"
+}
+
+# operation-end-fixes BR-7, the defect seen: something lands on the root's developer during the push itself, after the
+# last check of HEAD and before git resolves what it pushes (CAW_TEST_HOOK_AT_PUSH; a pre-push hook runs too late:
+# git has resolved the refs by then, so a push by the ref name would pass there too). The push sends the commit of the
+# operation by its sha: origin/developer is exactly that commit, on the base, and the other commit is not published.
+test_transition_push_sends_only_its_commit() {
+  requests_fixture
+  local dev made
+  dev="$(remote_sha developer)"
+  export CAW_TEST_HOOK_AT_PUSH='git update-ref refs/heads/developer "$(git commit-tree "HEAD^{tree}" -p HEAD -m "landed during the push")"'
+  run start sample
+  unset CAW_TEST_HOOK_AT_PUSH
+  rc_is 0
+  made="$(git -C "$R" rev-parse developer^)"
+  has "pushed: developer $(git -C "$R" rev-parse --short "$made") chore(requests): start sample"
+  has "attention: the root's developer moved during the push (another operation)"
+  eq "origin/developer is the commit of the operation" "$made" "$(remote_sha developer)"
+  eq "on the base read before the checks" "$dev" "$(git -C "$REMOTE" rev-parse developer^)"
+  eq "the other commit stays at the root only" "landed during the push" "$(git -C "$R" log -1 --format=%s developer)"
+  git -C "$REMOTE" cat-file -e "$(git -C "$R" rev-parse developer)" 2>/dev/null
+  check "the other commit is not on the remote" $((1 - $?))
+  eq "status doing" doing "$(status_on_remote sample)"
+}
+
+# operation-end-fixes BR-8: another operation moves the root's developer after start wrote its move, and writes a file
+# under maintainers/ of its own. The rollback undoes only the files of the move (the request's two paths and the
+# requests' index.json); the other file stays, named, and nothing else under maintainers/ is touched.
+test_transition_rollback_keeps_a_file_it_did_not_write() {
+  requests_fixture
+  local dev x
+  dev="$(remote_sha developer)"
+  x="$(other_merge)"
+  export CAW_TEST_HOOK_AFTER_OPERATION="git merge -q --ff-only $x && printf 'notes\\n' >maintainers/requests/to-do/notes-of-another.md"
+  run start sample
+  unset CAW_TEST_HOOK_AFTER_OPERATION
+  rc_is 1
+  has "another operation is moving the root; run it again once it ends"
+  has "rolled back; nothing was committed or pushed"
+  has "only the files of this operation under maintainers/ were undone"
+  has "were not written by this operation and stay as they are"
+  has "  maintainers/requests/to-do/notes-of-another.md"
+  hasnt "pushed: developer"
+  eq "origin/developer unchanged" "$dev" "$(remote_sha developer)"
+  eq "the root keeps the other commit" "$x" "$(git -C "$R" rev-parse developer)"
+  [ -f "$R/maintainers/requests/to-do/sample.md" ] && [ ! -e "$R/maintainers/requests/doing/sample.md" ]
+  check "the move is undone" $?
+  [ ! -e "$R/maintainers/requests/doing" ]; check "the folder the move made is gone" $?
+  show_at "$R" sample | grep -q 'status: to-do'; check "to-do in the root's index" $?
+  eq "the other file is still there" notes "$(cat "$R/maintainers/requests/to-do/notes-of-another.md" 2>&1)"
+  eq "only the other file is left" "?? maintainers/requests/to-do/notes-of-another.md" "$(git -C "$R" status --porcelain -uall)"
 }
 
 test_start_usage() {

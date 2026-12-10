@@ -84,7 +84,10 @@ The flow probe, temporary, for every operation of its table this skill performs 
   already proven and is published with no proof; an adapted one is refused (`no recorded passing proof`) with the
   plan of what the adaptation touches (`proof: run in the clone:`, the validations and the proofs of the areas of
   `tests/proofs.json` of the files it adapted): run each command, word for word, through
-  `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, then `down <work>` again. A protected `qa`: once the owner
-  merges the step's pull request, `down <work>` again deletes that branch and goes on.
+  `bash tests/caw-work.sh run <work>-to-<lower> -- ...`, and one `reviewer` (effort `medium`) on what the step
+  changes beyond the fix; then `down <work>` again. A protected `qa`: once the owner merges the step's pull request,
+  `down <work>` again deletes that branch and goes on. Then the footer's command (the product's "The way down" step
+  3: `--work .work/clones/<work>` and one `--work .work/clones/<work>-to-<lower>` per way-down work), and only then
+  `bash tests/caw-work.sh close` each work: the close deletes the folders the footer reads.
 - `main` published with a product version: the GitHub release only as `.claude/rules/security.md` "Mapping" says,
   and a fresh `install.sh` picks up the `vX.Y.Z`.

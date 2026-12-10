@@ -3,7 +3,7 @@
 ## Two roles
 
 - During a request the agent is its developer: it implements, tests what it did, makes sure it works, fixes and tests again. No independent review runs during the waves, hooks and security included: the agent's own tests of its difference close each wave (a work session, `rules/quality.md` "Tests"). No whole suite closes a wave: the complete test of the difference runs at `/merge`, with the review, because a merge can bring code nobody tested yet (`rules/quality.md` "Test levels").
-- The review runs once per merge, and once more on the integration of a promotion to `qa`, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); a warning (`rules/security.md` "Warnings") reaches the human once, in the summary of the merge, and a small fix is applied by the developer.
+- The review runs once per merge, and once more on the integration of a promotion to `qa`, as the tech lead: it validates what the agent did against the request and the standards already defined, before it enters the base. It stops only a real BLOCKER ("Findings"); a warning (`rules/security.md` "Warnings") reaches the human once, in the warnings board and the closing board of the merge, and a small fix is applied by the developer.
 
 ## When
 
@@ -57,7 +57,7 @@ The `qa` profile (`rules/agents/qa.md`) tests with no context: its brief carries
 | Into `developer` | The range changes code with business rules or their tests; never for documentation or configuration only | Reads whether the tests protect the changed rules (the AC-n → test list). No mutation |
 | Into `main` (`/promote main`) | The production holds such code | Mutation testing on the most important business rules of the production's difference only, and Bruno, Sonar and screens when the project has them (`rules/quality.md` "QA") |
 
-- The summary of the merge says whether the qa ran, and why or why not.
+- The closing board of the merge says in `Review:` whether the qa ran, and why or why not.
 - What the qa finds follows the levels of "Findings": a BLOCKER goes back to the developer, a WARNING to the warnings board, a FIX to the developer.
 
 ## The developer's answer
@@ -86,7 +86,7 @@ After the fixes of a review's BLOCKERs, the same at a merge into `developer` and
   - a real security risk that a mistake reaches (a person or an agent doing its normal work), not only someone writing code to escape the checks on purpose;
   - an acceptance criterion not proven, only when the request requires that proof in this delivery.
 - WARNING: only one of the three cases of `rules/security.md` "Warnings", with its case. It never returns the branch and never opens a round: it goes to the warnings board of the merge, once, and the human decides (`/merge`).
-- FIX: a small, obvious defect within the scope of the request. The developer applies it in the clone, with the tests of what it changes, and names it in the summary; it opens no review round and never reaches the warnings board.
+- FIX: a small, obvious defect within the scope of the request. The developer applies it in the clone, with the tests of what it changes, and names it in the closing board's `Done:`; it opens no review round and never reaches the warnings board.
 - Nothing else is reported: a best practice, a hardening idea, a deliberate-escape scenario, a theoretical possibility, a proof the request leaves for later, a check that only makes the validation slower (a mandatory review or check that must run is never a defect of the delivery).
 - Not a finding: what the human authorized (the brief's authorizations), and a finding the human already decided in an earlier round (an accepted risk, a warning answered). Never repeat one.
 - A finding is not accepted only because it came. Check why the code is that way. Still disagree: give the human both positions and let the human decide.

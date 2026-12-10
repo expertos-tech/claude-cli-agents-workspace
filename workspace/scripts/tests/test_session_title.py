@@ -150,7 +150,7 @@ class SessionTitleTests(unittest.TestCase):
         return rename.record(self.root, session_id, name, life or {}, suffix)
 
     def test_a_new_session_is_numbered_at_once_with_a_number_no_running_session_holds(self):
-        """AC-1, BR-1, BR-5: startup and fork give ai-workspace-NN, one more than the highest running."""
+        """AC-1, BR-1, BR-5: startup and fork give ai-workspace-NN, one more than the highest numbered one running."""
         output = self.fire('s1', source='startup')['hookSpecificOutput']
         self.assertEqual(output['hookEventName'], 'SessionStart')
         self.assertEqual(output['sessionTitle'], 'ai-workspace-01')
@@ -680,6 +680,8 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(sorted(names), [f'ai-workspace-{n:02d}' for n in range(1, 9)])
 
     def test_a_name_the_registry_does_not_show_yet_counts_for_a_while(self):
+        """BR-2 of session-numbering: a name of the store counts within the grace; for a session the registry shows
+        with a name, an older name the store keeps for it no longer counts (s2's 09)."""
         self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-01')
         self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-02')
         path = os.path.join(rename.store_folder(self.root), 's1.json')
@@ -692,7 +694,78 @@ class SessionTitleTests(unittest.TestCase):
         self.session('s2', 'ai-workspace-02')
         with open(os.path.join(rename.store_folder(self.root), 's2.json'), 'w', encoding='utf-8') as handle:
             json.dump({'applied': 'ai-workspace-09', 'time': 1}, handle)
-        self.assertEqual(self.name('s4', source='startup'), 'ai-workspace-10')
+        self.assertEqual(self.name('s4', source='startup'), 'ai-workspace-04')
+
+    def stale(self, session_id, applied, registry_name):
+        """A running session the registry shows as registry_name while the store keeps applied for it, written long
+        before the grace."""
+        self.session(session_id, registry_name)
+        self.known(session_id, applied)
+        self.age(session_id, 600)
+
+    def test_only_the_numbered_sessions_open_count_and_none_gives_01(self):
+        """AC-1, BR-1, BR-2 of session-numbering: no running session has a numbered name in the registry, one of them
+        has an old numbered name in the store: the new session is 01, never the number after the old name."""
+        self.session('a', 'rq-a-b')
+        self.session('c', 'fix-c-d')
+        self.stale('x', 'ai-workspace-08', 'claude-cli-agents-workspace-4f')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-01')
+        self.session('s1', 'ai-workspace-01')
+        self.assertEqual(self.name('s2', source='fork'), 'ai-workspace-02')
+
+    def test_the_highest_numbered_session_open_gives_the_next(self):
+        """AC-2, BR-1 of session-numbering: open caw-03 and caw-05 (here ai-workspace-), the new one is 06."""
+        self.session('a', 'ai-workspace-03')
+        self.session('b', 'ai-workspace-05')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-06')
+
+    def test_a_store_name_within_the_grace_counts_until_the_registry_shows_it(self):
+        """AC-3, BR-2 of session-numbering: a session not in the registry yet, its store name 02 written within the
+        grace: the new one is 03; one the registry shows with no name keeps its store name counted too."""
+        self.known('new', 'ai-workspace-02')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-03')
+        self.session('quiet', '')
+        self.known('quiet', 'ai-workspace-07')
+        self.age('quiet', 600)
+        self.assertEqual(self.name('s2', source='startup'), 'ai-workspace-08')
+
+    def test_the_new_number_is_never_the_name_of_another_running_session(self):
+        """BR-1 of session-numbering: the count gives 02, but a running session still holds 02 in the store (its title
+        changed, and it has not fired the hook since): the next free number."""
+        self.session('a', 'ai-workspace-01')
+        self.stale('x', 'ai-workspace-02', 'my-own-name')
+        self.assertEqual(self.name('s1', source='startup'), 'ai-workspace-03')
+
+    def test_after_clear_the_number_stays_higher_than_the_name_before(self):
+        """BR-1 of session-numbering: after /clear, the new number is still higher than the name the session had,
+        even with no other numbered session open."""
+        self.session('x', 'claude-cli-agents-workspace-4f')
+        self.known('s1', 'ai-workspace-05')
+        self.session('s1', 'ai-workspace-05')
+        self.clear('s1', 's1-new')
+        self.assertIsNone(self.fire('s1-new', source='clear', session_title='ai-workspace-05'))
+        self.age('s1', 600)
+        self.assertEqual(self.name('s1-new', 'go on', session_title='ai-workspace-05'), 'ai-workspace-06')
+
+    def test_the_store_follows_a_title_changed_outside_the_hook(self):
+        """AC-4, BR-3 of session-numbering: the store applied 08 and the prompt carries another title: the store keeps
+        that title and no longer 08, and no title is set; a title the workspace could not give keeps no name, the life
+        stays, and a wanted name waiting is applied as before."""
+        self.known('x', 'ai-workspace-08')
+        self.assertIsNone(self.fire('x', 'go on', session_title='claude-cli-agents-workspace-4f'))
+        self.assertEqual(self.state('x')['applied'], 'claude-cli-agents-workspace-4f')
+        self.age('x', 600)
+        self.session('x', 'claude-cli-agents-workspace-4f')
+        self.assertNotIn('ai-workspace-08', rename.running_names(self.root, 'other'))
+        self.assertIsNone(self.fire('x', source='compact', session_title='claude-cli-agents-workspace-4f'))
+        indexed(self.root, 'a', REQUEST)
+        self.assertEqual(self.name('y', '/request a.md'), 'rq-login-sso')
+        self.assertIsNone(self.fire('y', 'go on', session_title='My Own Title'))
+        self.assertEqual(self.state('y'), {**self.state('y'), 'kind': 'rq', 'words': 'login-sso', 'request': 'a.md'})
+        self.assertNotIn('applied', self.state('y'))
+        self.want('y', 'rq-done-login-sso', {'kind': 'rq', 'words': 'login-sso'})
+        self.assertEqual(self.name('y', 'ok', session_title='My Own Title'), 'rq-done-login-sso')
+        self.assertEqual(self.state('y')['applied'], 'rq-done-login-sso')
 
     def test_without_the_registry_recent_names_count(self):
         os.rmdir(os.path.join(self.config, 'sessions'))

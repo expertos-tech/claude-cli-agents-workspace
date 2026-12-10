@@ -110,10 +110,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - Product: `scripts/performance/request-time.py`, where the time of a request goes.
 - Product: the usage log (`scripts/usage-log.py`), off by default, with its local telemetry option.
 - Product: the footer of every skill that changes state and the operation report (`scripts/operation-report.py`).
+- Product: `/merge`, `/promote` and `/bugfix` end with a closing board (`MERGED`, `PROMOTED`, `FIXED`, `STOPPED`),
+  with the footer right below it as the telemetry of the operation: tests, subagents with their rounds and correction
+  time, scripts and times, in three titled blocks in the person's language.
 - Product: `/bug-report`.
 - Product: the flow probe (`scripts/flow-probe.py`). See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
-- Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`.
+- Maintenance: `tests/caw-work.sh run`, `tests/caw-telemetry.py`, `.claude/flow-probe.md`, `/caw-merge`,
+  `/caw-promote`, `/caw-bugfix`, `.claude/rules/process.md` step 6.
 
 #### Added
 
@@ -128,6 +132,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 - The execution record in the work clones: `tests/caw-work.sh open` gives each clone the identity of its branch, and
   `run` records each command (its log, result, time and commit) under `.work/logs/<id>/` of the root, through the
   product's `run-record.py`.
+
+#### Changed
+
+- The stage board of `.claude/rules/process.md` step 6 (`STAGE CLOSED`) and the closing boards of `/caw-merge`,
+  `/caw-promote` and `/caw-bugfix` follow the product's: no bottom rule line, the footer right below it, `Verified:` holding the checks
+  and the footer the tests. Found by two sessions with no context ending a `/merge` from the rules alone.
 
 ### Bytecode cache of the hooks (patch)
 
@@ -271,6 +281,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
   git-ignored `.claude/ask-question-format.local`, with `set root|global` and `show`. Its suite runs in
   `tests/check.sh`, and `tests/test-install.sh` proves the hook is registered in the workspace and absent from
   `~/.claude`.
+
+### Session names: fixes and adjustments (patch)
+
+- Product: the number of a new numbered session counts only the numbered sessions open, by the name Claude Code
+  shows. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `caw-NN` the same way, through `tests/caw-session-name.py`.
 
 ### Session names (minor)
 
@@ -471,6 +487,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 - Product: the `Stop` hook asks only the session that owns a clone. See
   [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+
+#### Fixed
+
+- The transition commits of `tests/caw-work.sh` (start, put back, drop, archive) read their base from
+  `origin/developer` right after the fetch, check HEAD before the commit and before the push, push only their own
+  commit (`<sha>:refs/heads/developer`) and roll back only that commit and their own files: a start that ran while
+  another session's `/caw-merge` fast-forwarded the root published that merge with it. Hook points `CAW_TEST_HOOK_*`
+  inject the race in the scenarios.
 
 ### Work in clones and the merge (minor)
 

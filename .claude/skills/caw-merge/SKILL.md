@@ -21,7 +21,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
   where the validations' company-terms scan and the review judge them. Nothing reaches `developer` unscanned. The sha
   its `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top). So its checks
   name the proofs it read from the record or ran and the validations of the runs before it; the closing check goes
-  only in the summary.
+  only in the closing board.
 - Step 3's test command of the project: here no suite runs because the merge happens (`.claude/rules/process.md`
   step 5); phase 1 is the validations and the check of the recorded proofs (Mapping).
 - "Which work" through `aiwp-cmds.sh status` and `git-flow.py base`: here "Where the session is", below; the
@@ -42,7 +42,7 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>` after phase 2, `--request <name>` | `bash tests/caw-work.sh merged <work>` (`--request <name>`), at the place "Ignore from the product skill" gives, its commit pushed by the clone's hooks |
-| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the summary says that `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
+| `attention: way down pending` of step 7 | before step 1, at the root, `git fetch -q origin`; pending: `origin/qa` not in `origin/developer`, or `origin/main` not in `origin/qa`. The merge still runs, and the closing board's `Pending:` says that `/caw-bugfix` ends it (`bash tests/caw-work.sh down <its work>`) |
 | `custom/requests/doing/`; the `request=` line of `bash scripts/aiwp-cmds.sh status <work>` | the status `doing` in the index (`maintainers/requests/doing/`); the `request=` line of `bash tests/caw-work.sh status <work>` |
 | a `ready` request made of a warning the owner chose to fix later | `maintainers/requests/to-do/<kebab-title>.md`, recorded with `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index add request <kebab-title> ready=true summary=<its title>`, committed with its file |
 | `rules/review.md`, `rules/docs.md` | `.claude/rules/review.md`, `.claude/rules/docs.md` (`workspace/rules/docs.md` "CHANGELOG.md" for the changelog rules) |
@@ -150,4 +150,4 @@ Once, right after the merge that brings the git flow (`git-flow` BR-30, AC-11), 
 at the tip of `origin/main`, only when the remote has no `qa` yet (checked first; an existing `qa` is never moved), in
 a terminal outside Claude Code, at the root (the root guard refuses a push of `qa` from a session): the exact commands
 are in `docs/releases.md` "Adoption". Until then, `/caw-promote` refuses (`origin has no
-qa`). Say it in the summary of that merge.
+qa`). Say it under `Pending:` in the closing board of that merge.

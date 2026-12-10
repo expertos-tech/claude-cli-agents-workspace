@@ -87,10 +87,18 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 - The usage log, off by default (`python3 -I -B scripts/usage-log.py on|off|status`): one JSON line per session event in
   `logs/usage/<day>.jsonl`, metadata only, kept 30 days, never leaving the machine; `on --otel [<endpoint>]` also sends
   Claude Code's OpenTelemetry to a receiver on this machine, with prompts and tool content kept off.
-- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`): runs per
-  test level with their durations (the commands that are no test only counted), attempts per failing test, failures by class, subagents with model and effort;
+- The footer of every skill that changes state, from the execution record (`scripts/run-record.py footer`), the
+  telemetry of the operation right below its closing board, in the person's language (`--language`), in three titled
+  blocks a person reads: each test in words with its result, attempts and time; each subagent with model, effort, task,
+  time, rounds and the time spent correcting; each script with how many times it ran and its time; and the work's time,
+  in tests, in subagents and in correction. It names only the records in its scope, and `--work` repeats (a fix and its
+  ways down). A subagent is recorded at its launch with its task and an id (`run-record.py agent --task --id`), at each
+  resume (`--round`) and at each report (`agent-end`), and its runs carry `CAW_AGENT_ID`;
   `aiwp-cmds.sh run` takes `--level 1|2|3|4|production` and `--class`. With the usage log on, an operation entry in
   `logs/usage/operations.jsonl` (`scripts/operation-report.py`).
+- `/merge`, `/promote` and `/bugfix` end with a closing board (`rules/operation-end.md` "The closing board"), in the
+  frame of a wave's, titled `MERGED`, `PROMOTED`, `FIXED` or `STOPPED`, its labels holding every field of their former
+  summaries, with the footer right below it; the footer runs before the `close` that deletes the folder it reads.
 - `/bug-report <what happened> | --gather <since> [<until>]`: a report of a problem in `custom/bug-reports/`, secrets
   and your core terms removed, for you to send; `--gather` puts a period's reports in one document by severity.
 - The flow probe of the skills that move requests and plans (`scripts/flow-probe.py`): after each move it checks the
@@ -180,6 +188,15 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 #### After updating
 
 - The question format: the hook's three entries arrive by themselves at the next session start (`setup-claude.sh`).
+
+### Session names: fixes and adjustments (patch)
+
+#### Fixed
+
+- A new session no longer counts a number it does not see: `ai-workspace-NN` is one more than the highest numbered
+  session open, by the name Claude Code shows for each, and `ai-workspace-01` with none. Before, an old name the
+  workspace had given a session renamed since kept the count going (`ai-workspace-23` with two sessions open). A name
+  you or Claude Code give a session (`/rename`) is the one the workspace keeps for it from its next message.
 
 ### Session names (minor)
 

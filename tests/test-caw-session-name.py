@@ -124,6 +124,18 @@ class MaintenanceNamesTests(unittest.TestCase):
         self.assertIsNone(self.fire(self.main, 'r1-new', source='clear'))
         self.assertEqual(self.name(self.main, 'r1-new', 'hello'), 'caw-04')
 
+    def test_only_the_caw_sessions_open_count_and_the_store_follows_a_changed_title(self):
+        """AC-1, AC-4 and BR-4 of session-numbering, through the wrapper: the registry shows no caw- name, one session
+        keeps an old caw-08 in the store: the new one is caw-01; that session's next prompt, its title changed, makes
+        the store drop caw-08 and sets no title."""
+        self.session('a', 'rq-a-b', self.main)
+        self.session('c', 'fix-c-d', self.clone)
+        self.session('x', 'claude-cli-agents-workspace-4f', self.main)
+        self.write(self.main, '.history/session-names/x.json', json.dumps({'applied': 'caw-08', 'time': 1}))
+        self.assertEqual(self.name(self.clone, 'n1', source='startup'), 'caw-01')
+        self.assertIsNone(self.fire(self.main, 'x', 'go on', title='claude-cli-agents-workspace-4f'))
+        self.assertEqual(self.stored(self.main, 'x')['applied'], 'claude-cli-agents-workspace-4f')
+
     def test_a_request_names_the_session_to_its_merge(self):
         """AC-2, BR-3: /caw-request gives rq-<words>, done rq-done-<words>, and closed --request rq-closed-<words>,
         also from a session that did not run it; a request found in doing/, .work/requests/ and qa/."""

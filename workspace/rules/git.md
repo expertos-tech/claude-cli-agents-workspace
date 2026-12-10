@@ -72,9 +72,9 @@ Closing a wave, in this order:
    - `accept`: the risk is kept. It is an authorization: `/merge` gives it to the review and never reports it again.
 3. Resume point. Work left in the plan: append to the request, after a `---`, `## Stopped — <yyyy-mm-dd>`: where the work stopped (the work folder, the clone, its branch and the sha of step 1), the decisions taken (those of the warnings board included), the pending items, and the next steps with their effort ("Steps and effort"). The request stays in `doing`, where `/request` moved it: the next `/request <name>` finds it through the index and resumes at its first step not `done`. A loose request already has its file in `doing/` (`AGENTS.md` "Where work happens"). Another one typed in the conversation, or `.work/request.md`, is first written in `custom/requests/to-do/` as `<yyyy-mm-dd>-<kebab-slug>.md` (never a name the index has: `-2`, `-3`), with a "Requested" section, recorded with `index add request <name>`, and stays there. Nothing left: nothing appended; `/merge` records the delivery ("Requests").
 4. Checkpoint of `custom/`: commit by path only this session's files there (both paths of a move), then push. The step records of `/request` are never among them: each is committed and pushed at once by the script ("Requests"). Other sessions' files stay out.
-5. Closing board, the last thing of the reply: it is the delivery report. Right before it (and before the warnings board of step 2), the footer of the execution record, shown with the usage log on or off (`rules/operation-end.md` "The footer", with the selection of `rules/skills/request/SKILL.md`). Its labels stay as below; the values are in the language of the conversation. Its `Warnings:` line lists the decision of each warning of step 2. Then stop: the next wave starts in a new session, from the request.
+5. Closing board, the last thing of the reply: it is the delivery report. Right below it, in the same code block, the footer of the execution record (right before the warnings board of step 2 when that board is last), shown with the usage log on or off (`rules/operation-end.md` "The footer", with the selection of `rules/skills/request/SKILL.md`). Its labels stay as below; the values are in the language of the conversation. Its `Warnings:` line lists the decision of each warning of step 2. Then stop: the next wave starts in a new session, from the request.
 
-The closing board, the summary of `/merge` and any "next request" line never offer a request in `doing` (its status in the index, `rules/index.md`) as one to run: it is in progress in another work, and they name it `<file>.md in progress: <work>` (`bash scripts/aiwp-cmds.sh status` gives the work), the words `in progress:` in English like the labels, with no `/request` command. The one exception is this wave's own request with steps left: its next step runs with `/request <file>.md`, which resumes it.
+The closing board of a wave and of `/merge` and any "next request" line never offer a request in `doing` (its status in the index, `rules/index.md`) as one to run: it is in progress in another work, and they name it `<file>.md in progress: <work>` (`bash scripts/aiwp-cmds.sh status` gives the work), the words `in progress:` in English like the labels, with no `/request` command. The one exception is this wave's own request with steps left: its next step runs with `/request <file>.md`, which resumes it.
 
 The warnings board looks like the closing board, so it stands out. Its labels stay as below; the values are in the language of the conversation, each warning in the format of `rules/security.md` "Warnings":
 
@@ -93,7 +93,7 @@ W-2  ...
 The closing board:
 
 ```text
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 WAVE CLOSED: <step>
 Done:       <what changed; repo, branch and sha pushed; the small fixes made>
 Verified:   <check and result; a failure the circuit breaker isolated: not verified>
@@ -105,7 +105,9 @@ Warnings:   <the decision of each warning of the board: W-1 accept, W-2 fix in <
 Request:    custom/requests/<status>/<file>.md | none
 ➜ Approved: /merge   Not approved: bash scripts/aiwp-cmds.sh close <work> --discard
 ➜ You can clear the context and start a new session[: /request <file>.md][; <file>.md in progress: <work>]
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+━━━ TESTS: <branch> ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+<the rest of the footer, as printed, down to its closing rule line>
 ```
 
 ## Requests

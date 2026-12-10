@@ -12,14 +12,18 @@ another running session). These are the names, commands and folders of an instal
 Profile of session-rename.py; the maintenance of the product's repository runs title_for alone (the names, never the
 orders nor the warning) with a profile of its own (caw-NN, /caw-request, caw-release-<environment>...), through its
 tests/caw-session-name.py:
-- SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the running sessions (two
-  digits, three after 99). clear: the next ai-workspace-NN is recorded as wanted for the session id it receives, with
-  the name the session had (its title, else the name the registry shows for it, else the state's), and the first
-  prompt of that id applies it, a number higher than that name's: Claude Code rewrites the registry file of the
-  process to the new id, so the name before is held by no one any more. resume: a wanted name is applied, a name
-  another running session holds (a fork) is numbered, any other name is kept. compact: nothing changes.
+- SessionStart startup or fork: ai-workspace-NN at once, NN one more than the highest among the numbered sessions
+  open, by the name the registry shows for each (a name of the store only while the registry does not show it yet),
+  01 with none, and never the name of another running session (two digits, three after 99). clear: the next
+  ai-workspace-NN is recorded as wanted for the session id it receives, with the name the session had (its title,
+  else the name the registry shows for it, else the state's), and the first prompt of that id applies it, a number
+  higher than that name's: Claude Code rewrites the registry file of the process to the new id, so the name before is
+  held by no one any more. resume: a wanted name is applied, a name another running session holds (a fork) is
+  numbered, any other name is kept. compact: nothing changes.
 - A prompt of a session id with no state at all (a new id after /clear, a session older than this hook) is numbered,
   higher than the name it has.
+- A title changed outside the hook (/rename, Claude Code) becomes the name the store keeps for the session, at any
+  firing with no wanted name waiting; the title is left as it is.
 - /request <file>, typed or in the expanded form (as /merge below): rq-<words>, with the first of the two suggestions
   of the request's "**Session:** rq-<a>-<b> | rq-<c>-<d>" line that no running session holds (the one the session
   already has first), else the second; a file without that line gives its words from its file name (the first two
@@ -281,7 +285,7 @@ class Naming:
         self.current = title if isinstance(title, str) else ''
         prompt = data.get('prompt')
         self.prompt = prompt if isinstance(prompt, str) else ''
-        self.state, self.taken, self.active = None, set(), None
+        self.state, self.taken, self.counted, self.active = None, set(), set(), None
 
     def run(self):
         """Returns the hook output for the name of the session, or None to leave it as it is."""
@@ -293,10 +297,31 @@ class Naming:
             if self.event == 'SessionStart' and self.source == 'startup':
                 self.store.forget_ended(self.root, self.active)
             self.state = self.store.read_state(self.root, self.session_id) if self.session_id else None
+            self.follow_title()
             self.taken = self.store.running_names(self.root, self.session_id, self.active)
+            self.counted = self.store.numbered_names(self.root, self.session_id, self.active)
             if self.event == 'SessionStart':
                 return self.at_start()
             return self.at_prompt(life)
+
+    def follow_title(self):
+        """A title changed outside the hook (/rename, Claude Code) becomes the name the store keeps for the session, and
+        no older name stays (a title the workspace could not give, such as 'My Title': no name kept); the title is
+        left as it is, and the life (kind, words, request) stays. Not while a wanted name waits: this firing applies
+        it."""
+        state = self.state
+        if not state or not self.current or self.current == state.get('applied') or state.get('wanted'):
+            return
+        followed = {key: value for key, value in state.items() if key not in ('applied', 'time')}
+        if self.store.valid_name(self.current):
+            followed['applied'] = self.current
+        self.store.write_state(self.root, self.session_id, followed)
+        self.state = followed
+
+    def numbered(self, previous=()):
+        """Returns the next numbered name (session-rename.py numbered_name): one more than the highest among the
+        numbered sessions open, as the registry shows them, and the names this session had before (previous)."""
+        return self.store.numbered_name(self.taken, previous, self.counted)
 
     def apply(self, name, life):
         """Records the name as applied, with its life (kind, words, request; none for a numbered name), and returns
@@ -325,7 +350,7 @@ class Naming:
         meanwhile)."""
         wanted = self.state['wanted']
         if wanted == self.store.NUMBERED_WANTED:
-            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
+            return self.apply(self.numbered(self.previous_names()), {})
         life = {key: self.state.get(key) for key in ('kind', 'words', 'request')}
         name = self.store.with_suffix(wanted, self.taken)
         return self.apply(name, self.store.suffixed_life(life, wanted, name))
@@ -345,7 +370,7 @@ class Naming:
                 and own not in self.taken
                 and not state.get('wanted')
             )
-            return self.apply(own if keep else self.store.numbered_name(self.taken), {})
+            return self.apply(own if keep else self.numbered(), {})
         if self.source == 'clear':
             if self.session_id:
                 before = next(filter(self.store.valid_name, self.previous_names()), None)
@@ -356,7 +381,7 @@ class Naming:
             if state.get('wanted'):
                 return self.apply_wanted()
             if self.current and self.current in self.taken:
-                return self.apply(self.store.numbered_name(self.taken), {})
+                return self.apply(self.numbered(), {})
             if self.state is None and self.session_id:
                 kept = {'applied': self.current} if self.store.valid_name(self.current) else {}
                 self.store.write_state(self.root, self.session_id, kept)
@@ -389,7 +414,7 @@ class Naming:
         if not self.session_id:
             return None
         if self.state is None:
-            return self.apply(self.store.numbered_name(self.taken, self.previous_names()), {})
+            return self.apply(self.numbered(self.previous_names()), {})
         if self.state.get('wanted'):
             return self.apply_wanted()
         return None

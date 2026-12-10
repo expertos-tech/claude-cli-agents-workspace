@@ -114,7 +114,8 @@ The flow probe, temporary, for every operation of its table this skill performs 
   `maintainers/requests/to-do/`, recorded in the index, and moves it to `dev`.
 - Profiles: this session is the developer (`.claude/agents/developer.md`). The rounds of the circuit breaker
   (`workspace/rules/models.md` "Circuit breaker") are counted by the execution record: each run of a failing test
-  through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, whose footer shows them per failure.
+  through `bash tests/caw-work.sh run <work> --level <n> -- <command>`, the record counting them per failure
+  (`run-record.py footer --json`, its `attempts`).
 - End with the report of `.claude/rules/process.md` step 6.
 
 ### A request in progress

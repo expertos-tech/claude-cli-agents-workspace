@@ -65,3 +65,63 @@ the owner's terminal, since the git facade of a session refuses its tag).
 - Open: the criticality. Decided: low, priority low. Reason: naming, by the scale of `/draft-prompt`.
 - Open: acceptance criteria. Decided: AC-1 to AC-4, from the BRs and the owner's example. Reason: the ideas bring the
   rules and one case.
+
+## Execution
+
+Merged into `developer` by `/caw-merge` on 2026-12-10, from `fix/session-numbering`.
+
+### Done
+
+- step1, 2d10e10 `fix(scripts): number a new session after the numbered sessions open`: `session-rename.py` gains
+  `numbered_names` (the names that count for the number: the registry's name of each other running session, and a
+  store name only within the grace or for a session the registry shows with no name; no registry: as before) and
+  `store_names`; `numbered_name` takes those names, gives `01` with none, and skips a number another running session
+  still holds (`running_names`). `session-title.py` counts with them and follows a title changed outside the hook
+  (`follow_title`: the store keeps that title, a title the workspace could not give keeps no name, the life stays, not
+  while a wanted name waits). The docstrings, `workspace/scripts/README.md` and `workspace/docs/usage.md` say the new
+  rule. Tests: AC-1 to AC-4 and the skip and the `/clear` cases in `test_session_title.py`, `numbered_name` in
+  `test_session_rename.py`, `caw-01` and the followed title through the wrapper in `tests/test-caw-session-name.py`.
+- 12d5237 `chore(requests): session-numbering step1 done`; 42d740e and 655e6fd, merges of `developer`; the
+  changelogs: a patch group "Session names: fixes and adjustments" right above the group "Session names" in both (the
+  owner's form of 33cc362 for a fix that keeps the same use), in place of the first adjustment of the original entries
+  in f578609, which the second merge of `developer` had doubled in `workspace/CHANGELOG.md`.
+
+### Deviations and decisions while running
+
+- `test_a_name_the_registry_does_not_show_yet_counts_for_a_while` asserted the old rule (s2 shown as `02` in the
+  registry, an old `09` in its store gave `10`); by BR-2 it now gives `04`.
+- BR-1 "never the name of another running session": the count follows BR-2, then the number moves up while a name the
+  running sessions hold (the registry plus the store, as before) has it, so a session whose title changed and has not
+  fired the hook since never gets its old number given again.
+- BR-3 holds at any firing of the hook with a state and no wanted name: a wanted name is applied by that same firing,
+  so following the title there would only be undone.
+
+### Acceptance criteria
+
+- AC-1: proven by `test_only_the_numbered_sessions_open_count_and_none_gives_01` (`ai-workspace-01`) and
+  `test_only_the_caw_sessions_open_count_and_the_store_follows_a_changed_title` of `tests/test-caw-session-name.py`
+  (`caw-01`).
+- AC-2: proven by `test_the_highest_numbered_session_open_gives_the_next`.
+- AC-3: proven by `test_a_store_name_within_the_grace_counts_until_the_registry_shows_it`.
+- AC-4: proven by `test_the_store_follows_a_title_changed_outside_the_hook` and the wrapper test above.
+
+### Warnings
+
+- None in the stage.
+- The qa at the merge (claude-opus-5-5, high, read only): APPROVED, no finding; AC-1 to AC-4 each traced to a test that
+  fails when its rule breaks, and the regressions of `resume`, `compact`, `fork`, a wanted name and the other names
+  pass.
+- The review (reviewer, claude-opus-5-5, medium, on 13ff5da): APPROVED, no BLOCKER, no WARNING, no FIX; every change
+  of the range a consequence of BR-1 to BR-3 or of the merge, nothing lost. No warnings board.
+
+### Checks
+
+- Recorded in the execution record of the clone: during the stage, on the changes before 2d10e10 was committed,
+  `python3 -m unittest discover -s workspace/scripts/tests -p test_session_*.py` (115 OK), `python3
+  tests/test-caw-session-name.py` (13 OK) and `bash tests/check.sh --part product --base origin/developer
+  --i18n-pending` (pass); on 2d10e10, `bash tests/test-install.sh` (pass, run by the owner in a terminal through `bash
+  tests/caw-work.sh run`).
+- Phase 1, `bash tests/check.sh --merge --base origin/developer --i18n-pending`, passed on bd65dd2 and ran there again
+  `caw-session-name` and `product-gate` (both pass), since their earlier passes were recorded before the commit; it
+  passed again on 13ff5da, after the second merge of `developer`, reading those passes. The last phase 1 runs on the
+  commit that holds this block, the one phase 2 merges.
