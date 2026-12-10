@@ -20,9 +20,10 @@ none is open: a name the session no longer has never keeps the count going.
 - BR-1: A new numbered name (`startup`, `fork`, and the first prompt after `/clear`) is one more than the highest
   number among the running sessions whose name is numbered; none: `01`. It is never the name of another running
   session. After `/clear` it stays higher than the name the session had, as today.
-- BR-2: For a running session that Claude Code's registry shows with a name, the registry's name is the one that
-  counts; the name the store keeps for it counts only while the registry does not show it yet (the grace after it was
-  written). With no registry at all: as today.
+- BR-2: In the count of the numbered names, for a running session that Claude Code's registry shows with a name, the
+  registry's name is the one that counts; the name the store keeps for it counts only while the registry does not show
+  it yet (the grace after it was written). With no registry at all: as today. The names held against the other names
+  (`rq-`, `fix-`, `plan-`, `new-rq-`, the release names) stay as today.
 - BR-3: When the hook fires in a session whose current title differs from the name the store applied for it (changed
   by `/rename` or by Claude Code), the store follows that title and keeps no older name for it; the title is left as
   it is.

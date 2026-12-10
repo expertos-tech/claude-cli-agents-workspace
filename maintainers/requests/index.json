@@ -3266,7 +3266,9 @@
           "to": "to-do"
         }
       ],
+      "subject": "rules",
       "criticality": "low",
+      "criticalityInferred": true,
       "priority": "low",
       "ready": true,
       "type": "fix",
