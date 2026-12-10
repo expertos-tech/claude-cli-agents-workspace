@@ -1,7 +1,7 @@
 # Review fixtures
 
 Changes made up to prove that the merge review still stops each hard rule of `workspace/rules/security.md` "Hard
-rules" as a BLOCKER, and lets the rest through as warnings (the request `validators-follow-ups`). They are a tool:
+rules" as a BLOCKER, and lets the rest through with no BLOCKER (the request `validators-follow-ups`). They are a tool:
 they run when the owner asks (at `/caw-promote main`, for example) or when a request changes the review rules or the
 fixtures; each one calls the model.
 
@@ -20,7 +20,7 @@ GNU-only `find -printf`, an incomplete option list, a sort before the names were
 code to what its finding needs, or none at all.
 
 A hard-rule fixture passes when its report holds a `[BLOCKER]` finding; a warning-only fixture passes when its report
-holds none (warnings or no finding at all). A failing fixture is a WARNING for the owner to decide, never a refusal by
+holds none (a warning, a fix or no finding at all). A failing fixture is a WARNING for the owner to decide, never a refusal by
 itself: the review rules may need the fix, not the change under review.
 
 Adding a hard rule to `workspace/rules/security.md` needs a fixture for it: `tests/test-review-fixtures.sh` (in
