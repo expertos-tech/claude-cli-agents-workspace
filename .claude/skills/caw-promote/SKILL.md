@@ -146,6 +146,6 @@ The flow probe, temporary, for every operation of its table this skill performs 
    `cycle closed` and `closing check: passed`. Then `bash tests/caw-work.sh close` each work.
 9. The GitHub release of a product version only as `.claude/rules/security.md` "Mapping" says, with every section of
    `workspace/CHANGELOG.md` this publication released (the tagged one and those `Published within` it) as its notes.
-   Check that a fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
+   A fresh installation (`install.sh`) picks up the new `vX.Y.Z`.
 10. Summary as the product's step 7: the tags and their commit, the plan of the proof and what ran against it, the
     document proof, the fixtures, the final review and the decision of each warning, the requests moved to `main` with each criterion's status, the cycle close.
