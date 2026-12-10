@@ -21,11 +21,13 @@ The owner's words (translated to English; the third correction of this panel):
 > 3. Quality, proof and measurement; 4. Environments and publication; 5. Projects; 6. POCs and tools.
 >
 > Inside each group, two Markdown tables, each with its bold title (an empty table does not appear):
+>
 > - Requests: the ones free to run and the ones running, i.e. what can run or already runs;
 > - Blocked and pending without a request: the blocked requests (waiting for the human, decisions open) and the
 >   pending items without a request (plans), i.e. what still needs a decision or a request.
 >
 > Both tables have the same columns: `| | Order | Criticality | Path | Summary |`.
+>
 > - First column, the traffic light: 🔵 running, 🔴 high, 🟡 medium, 🟢 low, ⚪ no criticality.
 > - Order: the order of execution inside the table, then by criticality and by dependency (what depends on another
 >   comes after it); each table starts at 1.
@@ -38,6 +40,7 @@ The owner's words (translated to English; the third correction of this panel):
 >
 > Before the tables, one line with the index's branch and sha, the remote's sha and the legend of the traffic light.
 > After them:
+>
 > - "With you": the decisions waiting for the owner, one line each, with the date they were asked;
 > - "Dead sessions": open works whose session is no longer running, with the command that ends them, never run;
 > - "Changed since last time": only if the owner passes the previous panel;
@@ -128,7 +131,7 @@ names, paths, summaries, shas and command names stay as the index and git give t
 - BR-8: Inside each group, up to two tables, each preceded by its bold title: **Requests** (the requests running and
   the ones free to run) and **Blocked and pending without a request** (the requests in `to-do` that `next` leaves out,
   and the plans in `planning`). A table with no row does not appear. Under the subject groups the titles carry no
-  group suffix; under the focus fallback they keep the suffix ` (group <g>)`.
+  group suffix; under the focus fallback they keep the suffix `(group <g>)`, after a space.
 - BR-9: Both tables have the columns `| | Order | Criticality | Path | Summary |` (translated headers in the other
   languages).
 - BR-10: The first cell is the traffic light: 🔵 a request in `doing`; otherwise by criticality, inferred or not:
@@ -149,8 +152,8 @@ names, paths, summaries, shas and command names stay as the index and git give t
   `--works` and no open work of that request, `no open work`; an open work with no session name, `session unknown`.
   The word `running` is in the person's language, like every other label.
 - BR-14: The Summary cell is the index's `summary` as it is, followed, when there is any, by ` — ` and a tail in the
-  person's language, its parts joined by `; `:
-  - every row whose request has `after` entries: `depends on <x> (<status of x>)`, the entries joined by `, `, a
+  person's language, its parts joined by a semicolon and a space:
+  - every row whose request has `after` entries: `depends on <x> (<status of x>)`, the entries joined by a comma and a space, a
     missing one as `<x> (not found)`;
   - a blocked request, one part per reason `eligible` gives: `ready` not true: `to decide: its open decisions, by
     you`; a required `after` not delivered: `to decide: nothing, it waits for <x> (<status>)`; a `notWith` in
@@ -213,7 +216,7 @@ unless it names another command.
 - AC-2: Given a fixture with requests in `to-do`, `doing`, `dev`, `qa` and `main` and plans in `planning` and
   `promoted`, when `status` runs, then only the `to-do`, `doing` and `planning` items appear and no line starts with
   `Other statuses`; when `status --doing` and `status --done` run, then each still ends with its `Other statuses` line.
-- AC-3: Given any fixture, when `status` runs, then the first line starts with `Index: ` and holds the legend
+- AC-3: Given any fixture, when `status` runs, then the first line starts with `Index:` and a space, and holds the legend
   `🔵 running · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality`, and the last block is the bold `Next to run` and its
   lines, after `With you` and `Dead sessions`, and the output holds no `Changed since last time`.
 - AC-4: Given a groups file of three groups `flow`, `rules`, `tools` (in that order) and items with subjects `tools`
@@ -223,7 +226,7 @@ unless it names another command.
   `status` runs, then the first appears under the `flow` heading in a table titled `**Requests**`, and the second, after
   every subject group, in a table titled `**Requests (group billing)**`.
 - AC-6: Given no groups file, when `status` runs on a fixture with focuses `billing` and none, then the tables are
-  titled `(group billing)` and `(group -)` in today's order and no `### ` heading appears.
+  titled `(group billing)` and `(group -)` in today's order and no `###` heading appears.
 - AC-7: Given a `groups.json` that is not valid JSON (or has a duplicate `id`), when `status` runs, then the second
   line names `groups.json` and the problem and the tables group by focus; when `index check` runs, then it fails.
 - AC-8: Given a group holding only blocked items, when `status` runs, then that group shows only the table **Blocked
