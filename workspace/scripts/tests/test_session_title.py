@@ -572,9 +572,11 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(output['sessionTitle'], 'rq-fix-quando')
         state = self.state('s1')
         self.assertEqual((state['kind'], state['words'], state.get('request')), ('rq', 'fix-quando', None))
+        os.remove(os.path.join(rename.store_folder(self.root), 's1.json'))
         expanded = f'<command-name>/request</command-name>\n<command-args>{text}</command-args>'
-        life = ('rq', ['fix-quando', 'fix-quando-request'], None)
-        self.assertEqual(title.request_life(expanded, self.root, title.names()), life)
+        self.assertEqual(self.name('s2', expanded), 'rq-fix-quando')
+        state = self.state('s2')
+        self.assertEqual((state['kind'], state['words'], state.get('request')), ('rq', 'fix-quando', None))
         self.session('s1', 'rq-fix-quando')
         self.assertEqual(self.name('s3', f'/request {text}'), 'rq-fix-quando-request')
         self.session('s3', 'rq-fix-quando-request')
@@ -596,6 +598,8 @@ class SessionTitleTests(unittest.TestCase):
             '/request --drop a no longer needed',
             '/request -x a b',
             '/request the de um',
+            '/request missing.md and more',
+            '/request custom/requests/x.md more',
         ):
             self.assertIsNone(self.name('me', prompt), prompt)
         self.assertEqual(self.state('me'), {**self.state('me'), 'applied': 'ai-workspace-02'})
