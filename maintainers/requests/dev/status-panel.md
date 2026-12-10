@@ -348,5 +348,10 @@ origin/developer --i18n-pending`, `bash tests/test-caw-work.sh`, `python3 tests/
   tests); `python3 -m unittest discover -s workspace/scripts/tests -p test_index.py` OK after `7deca8b`. The merge's
   phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) runs after this block and reads the
   record; its result is in the merge summary.
-- Warnings: none (the stage closed with `Warnings: none`).
+- The merge: the qa of the merge found no BLOCKER and no WARNING and named five untested cases as fixes, added in
+  `1d91752` (round and priority alone in the Requests order, a dependency inside the blocked table, `every step done`
+  in the running path, a missing and two `after` entries in the summary tail, a tie of plans in Next to run; 130 tests
+  of `test_index.py` pass, each new one failing on a copy with its rule broken); the review of
+  `origin/developer...b74a910`: APPROVED, no BLOCKER, WARNING or FIX.
+- Warnings: none (the stage and the merge closed with none).
 - Left: nothing.
