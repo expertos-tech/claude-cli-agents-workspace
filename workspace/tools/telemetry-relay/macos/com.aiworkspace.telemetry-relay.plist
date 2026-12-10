@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Installed by telemetry-relay (macos/install-relay.sh); a reinstall overwrites this file. -->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.aiworkspace.telemetry-relay</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>@BINARY@</string>
+  </array>
+  <!-- The destinations of the custom layer, and its env file, which the service reads at start: the credentials and
+       the optional RELAY_* settings never enter this file. -->
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>RELAY_DESTINATIONS_FILE</key>
+    <string>@DESTINATIONS_FILE@</string>
+    <key>RELAY_ENV_FILE</key>
+    <string>@ENV_FILE@</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <dict>
+    <key>SuccessfulExit</key>
+    <false/>
+  </dict>
+  <key>ThrottleInterval</key>
+  <integer>5</integer>
+  <key>StandardOutPath</key>
+  <string>@LOG_FILE@</string>
+  <key>StandardErrorPath</key>
+  <string>@LOG_FILE@</string>
+</dict>
+</plist>

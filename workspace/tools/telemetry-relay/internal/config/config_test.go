@@ -165,7 +165,7 @@ func TestLoadDestinationsRefusals(t *testing.T) {
 		"bad name":        {`{"destinations": [{"name": "A B", "protocol": "http", "endpoint": "http://127.0.0.1:1"}]}`, "name:"},
 		"repeated name":   {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:1"}, {"name": "a", "protocol": "http", "endpoint": "http://127.0.0.1:2"}]}`, "repeated"},
 		"bad protocol":    {`{"destinations": [{"name": "a", "protocol": "kafka", "endpoint": "http://127.0.0.1:1"}]}`, "protocol"},
-		"plain http away": {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://otlp.example.com"}]}`, "only for a loopback host"},
+		"plain http away": {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "http://otlp.example.com"}]}`, "only for a loopback host or an IP address of RELAY_PLAINTEXT_NETWORKS"},
 		"user in url":     {`{"destinations": [{"name": "a", "protocol": "http", "endpoint": "https://u:p@otlp.example.com"}]}`, "credentials go in headers"},
 		"grpc no port":    {`{"destinations": [{"name": "a", "protocol": "grpc", "endpoint": "https://otlp.example.com"}]}`, "needs its port"},
 		"grpc path":       {`{"destinations": [{"name": "a", "protocol": "grpc", "endpoint": "https://otlp.example.com:4317/x"}]}`, "no path"},
@@ -175,7 +175,7 @@ func TestLoadDestinationsRefusals(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			_, err := LoadDestinations(writeFile(t, tc.content), env(nil))
+			_, err := LoadDestinations(writeFile(t, tc.content), env(nil), nil)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
@@ -294,5 +294,167 @@ func TestLoadUIListenStaysLoopbackWithAllowedNetworks(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "RELAY_UI_LISTEN: host must be 127.0.0.1") {
 			t.Fatalf("list %q: got %v", list, err)
 		}
+	}
+}
+
+// plaintextDestinations is a destinations file with one plain http:// endpoint of each protocol on the host given.
+func plaintextDestinations(host string) string {
+	return `{"destinations": [
+  {"name": "peer-grpc", "protocol": "grpc", "endpoint": "http://` + host + `:24317"},
+  {"name": "peer-http", "protocol": "http", "endpoint": "http://` + host + `:24318"}
+]}`
+}
+
+// loadPlaintext loads the configuration with plaintextDestinations(host) and RELAY_PLAINTEXT_NETWORKS set to list.
+func loadPlaintext(t *testing.T, host, list string) (Config, error) {
+	t.Helper()
+	return Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE":  writeFile(t, plaintextDestinations(host)),
+		"RELAY_PLAINTEXT_NETWORKS": list,
+	}), "/home/someone")
+}
+
+// RELAY_PLAINTEXT_NETWORKS: plain http:// reaches an IP address inside a listed network, IPv4 or IPv6; with no list,
+// an address outside it or a host name, it is refused; the loopback host takes it with or without the list; an
+// invalid entry stops the start naming the setting.
+func TestLoadPlaintextNetworks(t *testing.T) {
+	const refusal = "endpoint: http:// only for a loopback host or an IP address of RELAY_PLAINTEXT_NETWORKS; use https://"
+	accepted := []struct{ host, list string }{
+		{"192.168.0.112", "192.168.0.112/32"},
+		{"192.168.0.112", "192.168.0.0/24"},
+		{"192.168.0.112", " 10.0.0.0/8 , 192.168.0.0/24 "},
+		{"[fd00::12]", "fd00::/8"},
+		{"127.0.0.1", ""},
+		{"localhost", ""},
+		{"[::1]", "192.168.0.0/24"},
+	}
+	for _, c := range accepted {
+		cfg, err := loadPlaintext(t, c.host, c.list)
+		if err != nil {
+			t.Fatalf("%s with %q: %v", c.host, c.list, err)
+		}
+		if len(cfg.Destinations) != 2 || cfg.Destinations[0].Endpoint.Scheme != "http" {
+			t.Fatalf("%s with %q: %v", c.host, c.list, cfg.Destinations)
+		}
+	}
+	cfg, err := loadPlaintext(t, "192.168.0.112", "192.168.0.42/24,fd00::/8")
+	if err != nil || fmt.Sprint(cfg.PlaintextNetworks) != "[192.168.0.0/24 fd00::/8]" {
+		t.Fatalf("networks: %v %v", cfg.PlaintextNetworks, err)
+	}
+	refused := []struct{ host, list string }{
+		{"192.168.0.112", ""},
+		{"192.168.0.112", "  "},
+		{"192.168.1.112", "192.168.0.0/24"},
+		{"192.168.0.113", "192.168.0.112/32"},
+		{"[fd00::12]", "192.168.0.0/24"},
+		{"relay.lan", "192.168.0.0/24"},
+		{"relay.lan", "0.0.0.0/0"},
+	}
+	for _, c := range refused {
+		_, err := loadPlaintext(t, c.host, c.list)
+		if err == nil || !strings.Contains(err.Error(), refusal) {
+			t.Fatalf("%s with %q: got %v", c.host, c.list, err)
+		}
+	}
+	for _, bad := range []string{"192.168.0.300/24", "lan", "192.168.0.112", "192.168.0.0/24,"} {
+		_, err := loadPlaintext(t, "127.0.0.1", bad)
+		if err == nil || !strings.Contains(err.Error(), "RELAY_PLAINTEXT_NETWORKS: not a CIDR network") {
+			t.Fatalf("%q: got %v", bad, err)
+		}
+		if strings.Contains(err.Error(), "RELAY_ALLOWED_NETWORKS") {
+			t.Fatalf("%q names the other setting: %v", bad, err)
+		}
+	}
+	// The plaintext networks never open the receivers: 0.0.0.0 still needs RELAY_ALLOWED_NETWORKS.
+	_, err = Load(env(map[string]string{
+		"RELAY_DESTINATIONS_FILE":  writeFile(t, plaintextDestinations("192.168.0.112")),
+		"RELAY_PLAINTEXT_NETWORKS": "192.168.0.0/24",
+		"RELAY_GRPC_LISTEN":        "0.0.0.0:24317",
+	}), "/home/someone")
+	if err == nil || !strings.Contains(err.Error(), "needs RELAY_ALLOWED_NETWORKS") {
+		t.Fatalf("receivers: got %v", err)
+	}
+}
+
+// A host name never matches a network, even one that covers every address; an IPv4-mapped IPv6 address counts as
+// its IPv4 address.
+func TestInNetworks(t *testing.T) {
+	networks, err := parseNetworks("RELAY_PLAINTEXT_NETWORKS", "192.168.0.0/24,0.0.0.0/0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for host, want := range map[string]bool{"192.168.0.7": true, "::ffff:192.168.0.7": true, "example.com": false,
+		"": false, "fd00::1": false} {
+		if inNetworks(host, networks) != want {
+			t.Fatalf("%q: want %v", host, want)
+		}
+	}
+	if inNetworks("192.168.0.7", nil) {
+		t.Fatal("no networks: want false")
+	}
+}
+
+// writeEnvFile writes an env file of a temporary folder and returns its path.
+func writeEnvFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "telemetry-relay.env")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+// RELAY_ENV_FILE: the service reads the env file itself (the macOS LaunchAgent), for the settings and the ${VAR} of
+// the headers; the environment wins over it; a missing file is no error; a bad one stops the start naming the setting
+// and the line, never a value of the file.
+func TestLoadEnvFile(t *testing.T) {
+	destinations := writeFile(t, `{"destinations": [
+  {"name": "peer", "protocol": "grpc", "endpoint": "http://192.168.0.112:24317"},
+  {"name": "backup", "protocol": "http", "endpoint": "https://otlp.example.com",
+   "headers": {"Authorization": "Bearer ${BACKUP_TOKEN}"}}
+]}`)
+	envFile := writeEnvFile(t, "# credentials\n\nBACKUP_TOKEN=first\r\n BACKUP_TOKEN = 'from-file' \r\n"+
+		"RELAY_PLAINTEXT_NETWORKS=\"192.168.0.112/32\"\nRELAY_RETRY_MAX=1m\n# RELAY_RETRY_MAX=2m\n")
+	values := map[string]string{"RELAY_DESTINATIONS_FILE": destinations, "RELAY_ENV_FILE": envFile}
+	cfg, err := Load(env(values), "/home/someone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if fmt.Sprint(cfg.PlaintextNetworks) != "[192.168.0.112/32]" || cfg.Retry.Max != time.Minute {
+		t.Fatalf("settings: %v %s", cfg.PlaintextNetworks, cfg.Retry.Max)
+	}
+	if got := cfg.Destinations[1].Headers["authorization"]; got != "Bearer from-file" {
+		t.Fatalf("header: %q", got)
+	}
+	values["BACKUP_TOKEN"] = "from-environment"
+	cfg, err = Load(env(values), "/home/someone")
+	if err != nil || cfg.Destinations[1].Headers["authorization"] != "Bearer from-environment" {
+		t.Fatalf("environment first: %v %v", cfg.Destinations, err)
+	}
+
+	values = map[string]string{"RELAY_DESTINATIONS_FILE": writeFile(t, twoDestinations), "BACKUP_TOKEN": "x",
+		"RELAY_ENV_FILE": filepath.Join(t.TempDir(), "missing.env")}
+	if _, err := Load(env(values), "/home/someone"); err != nil {
+		t.Fatalf("missing file: %v", err)
+	}
+	for name, path := range map[string]string{
+		"relative":  "custom/env/telemetry-relay.env",
+		"folder":    t.TempDir(),
+		"bad line":  writeEnvFile(t, "BACKUP_TOKEN=secret-value\nsecret-value-without-key\n"),
+		"bad key":   writeEnvFile(t, "RELAY_OK=1\n\n9KEY=secret-value\n"),
+		"no equals": writeEnvFile(t, "export\n"),
+	} {
+		values["RELAY_ENV_FILE"] = path
+		_, err := Load(env(values), "/home/someone")
+		if err == nil || !strings.Contains(err.Error(), "RELAY_ENV_FILE") {
+			t.Fatalf("%s: got %v", name, err)
+		}
+		if strings.Contains(err.Error(), "secret-value") {
+			t.Fatalf("%s: the error quotes the file: %v", name, err)
+		}
+	}
+	values["RELAY_ENV_FILE"] = writeEnvFile(t, "A=1\nbad line\nB=2\n9C=3\n")
+	if _, err := Load(env(values), "/home/someone"); err == nil || !strings.Contains(err.Error(), "line 2, 4") {
+		t.Fatalf("line numbers: %v", err)
 	}
 }

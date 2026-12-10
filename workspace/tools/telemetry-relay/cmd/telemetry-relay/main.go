@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"sync"
 	"syscall"
 	"time"
@@ -34,7 +35,7 @@ func main() {
 }
 
 // run wires the service and blocks until a termination signal arrives or the screen stops it; both end with a
-// nil error, so systemd does not restart a service the person stopped.
+// nil error, so neither systemd nor launchd restarts a service the person stopped.
 func run() error {
 	home, err := os.UserHomeDir()
 	if err != nil {
@@ -44,7 +45,7 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	// journald keeps stderr; the telemetry itself is never logged.
+	// journald (Linux) or the LaunchAgent's log file (macOS) keeps stderr; the telemetry itself is never logged.
 	logger := slog.New(slog.NewTextHandler(os.Stderr, nil))
 
 	st, err := store.Open(cfg.DatabasePath())
@@ -83,12 +84,14 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	r := relay.New(st, cfg.Destinations, exporters, cfg.Retry, logger, time.Now)
 	grpcServer := receiver.NewGRPCServer(r, cfg.MaxBodyBytes, logger)
 	httpServer := newHTTPServer(receiver.NewHTTPHandler(r, cfg.MaxBodyBytes, logger))
+	controls := serviceControls(runtime.GOOS, os.Getuid(), nil, cancel, logger)
 	uiServer := newHTTPServer(screen.New(screen.Options{
-		Relay:     r,
-		Autostart: autostart.NewSystemd(autostart.Unit, nil),
-		Stop:      cancel,
-		Port:      uiListener.Addr().(*net.TCPAddr).Port,
-		Logger:    logger,
+		Relay:        r,
+		Autostart:    controls.autostart,
+		Stop:         controls.stop,
+		StartCommand: controls.startCommand,
+		Port:         uiListener.Addr().(*net.TCPAddr).Port,
+		Logger:       logger,
 	}))
 
 	errs := make(chan error, 3)
@@ -99,7 +102,8 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	go func() { defer wg.Done(); errs <- ignoreClosed(httpServer.Serve(httpListener)) }()
 	go func() { defer wg.Done(); errs <- ignoreClosed(uiServer.Serve(uiListener)) }()
 	logger.Info("service started", "grpc", cfg.GRPCListen, "http", cfg.HTTPListen, "screen", cfg.UIListen,
-		"allowed_networks", cfg.AllowedNetworks, "destinations", cfg.Names())
+		"allowed_networks", cfg.AllowedNetworks, "plaintext_networks", cfg.PlaintextNetworks,
+		"destinations", cfg.Names())
 
 	var serveErr error
 	select {
@@ -111,6 +115,35 @@ func serve(ctx context.Context, cfg config.Config, st *store.Store, exporters ma
 	wg.Wait()
 	logger.Info("service stopped")
 	return serveErr
+}
+
+// controls are what the screen runs on the service manager of the system: the start at login, the stop and the
+// command that starts the service again.
+type controls struct {
+	autostart    screen.Autostart
+	stop         func()
+	startCommand string
+}
+
+// serviceControls chooses the controls by the system: launchd on macOS (darwin), systemd --user elsewhere. run is the
+// service manager's runner (nil: the real command); cancel ends the service. On macOS the stop unloads the
+// LaunchAgent first, in the background so the stop request is not held: launchd ends the process with SIGTERM, and
+// cancel ends it anyway when launchctl fails (the service run by hand).
+func serviceControls(goos string, uid int, run autostart.Runner, cancel func(), logger *slog.Logger) controls {
+	if goos == "darwin" {
+		launchd := autostart.NewLaunchd(autostart.Label, uid, run)
+		stop := func() {
+			go func() {
+				if err := launchd.Stop(context.Background()); err != nil {
+					logger.Warn("launchctl bootout failed; the service stops by itself", "error", err)
+				}
+				cancel()
+			}()
+		}
+		return controls{autostart: launchd, stop: stop, startCommand: launchd.StartCommand()}
+	}
+	systemd := autostart.NewSystemd(autostart.Unit, run)
+	return controls{autostart: systemd, stop: cancel, startCommand: systemd.StartCommand()}
 }
 
 // listen opens the TCP listener of one address; the tests put their own in its place.

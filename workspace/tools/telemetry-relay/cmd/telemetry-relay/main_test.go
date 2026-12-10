@@ -421,3 +421,71 @@ func waitLog(log *syncBuffer, text string) bool {
 	}
 	return false
 }
+
+// recordingRunner answers like the service manager would, and records the calls.
+type recordingRunner struct {
+	mu    sync.Mutex
+	err   error
+	calls []string
+}
+
+func (f *recordingRunner) run(_ context.Context, args ...string) (string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.calls = append(f.calls, strings.Join(args, " "))
+	return "", f.err
+}
+
+func (f *recordingRunner) recorded() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return strings.Join(f.calls, ";")
+}
+
+// AC-12 (BR-13): on macOS the screen gets the launchd control, a stop that unloads the LaunchAgent and then ends the
+// service (also when launchctl fails), and the bootstrap start command; elsewhere the systemd control of the unit, a
+// stop that only ends the service, and systemctl's start command.
+func TestServiceControls(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	for _, failing := range []bool{false, true} {
+		f := &recordingRunner{}
+		if failing {
+			f.err = errors.New("Boot-out failed: 3: No such process")
+		}
+		cancelled := make(chan struct{})
+		c := serviceControls("darwin", 501, f.run, func() { close(cancelled) }, logger)
+		if c.startCommand != "launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/com.aiworkspace.telemetry-relay.plist" {
+			t.Fatalf("darwin start command: %q", c.startCommand)
+		}
+		c.stop()
+		select {
+		case <-cancelled:
+		case <-time.After(5 * time.Second):
+			t.Fatalf("darwin, failing %v: the stop did not end the service", failing)
+		}
+		if got := f.recorded(); got != "bootout gui/501/com.aiworkspace.telemetry-relay" {
+			t.Fatalf("darwin stop calls: %q", got)
+		}
+		if err := c.autostart.SetEnabled(context.Background(), false); (err != nil) != failing {
+			t.Fatalf("darwin autostart: %v", err)
+		}
+		if got := f.recorded(); !strings.HasSuffix(got, ";disable gui/501/com.aiworkspace.telemetry-relay") {
+			t.Fatalf("darwin autostart calls: %q", got)
+		}
+	}
+
+	f := &recordingRunner{}
+	cancelled := false
+	c := serviceControls("linux", 1000, f.run, func() { cancelled = true }, logger)
+	c.stop()
+	if !cancelled || f.recorded() != "" {
+		t.Fatalf("linux stop: cancelled %v, calls %q", cancelled, f.recorded())
+	}
+	if c.startCommand != "systemctl --user start telemetry-relay" {
+		t.Fatalf("linux start command: %q", c.startCommand)
+	}
+	if err := c.autostart.SetEnabled(context.Background(), true); err != nil ||
+		f.recorded() != "enable telemetry-relay.service" {
+		t.Fatalf("linux autostart: %v %q", err, f.recorded())
+	}
+}
