@@ -26,15 +26,17 @@ and with complete index entries.
   `keywords`, `subject`, `criticality`, `priority`, `target`) are filled from the analysis of its content, a
   criticality the owner did not give marked as inferred. A request out of the current request format is converted to
   it, so the request format check passes for it.
-- BR-5: `target` (`both`, `product` or `maintenance`) is filled only when the item's content shows it; otherwise it
-  stays blank, never guessed: the plan's is asked by the session that turns it into a request, the request's by the
-  session that runs it.
+- BR-5: `target` (`both`, `product` or `maintenance`) is decided in the same table: the review proposes it when the
+  item's content shows it, else shows `?`, never a guess; the owner's answer confirms, changes or gives it. One still
+  `?` after the answer stays blank: the plan's is asked by the session that turns it into a request, the request's by
+  the session that runs it.
 - BR-6: The result is shown on screen, in the owner's language, as two Markdown tables that render as tables (never
   inside a code block), requests first and plans second, each under its title with the count per status. Columns, at
-  least: `| # | Name | Summary | Status | Reason | Index |`. `#` is a short id unique on the screen (`R1`, `R2`... and
-  `P1`, `P2`...), by which the owner answers. Status carries a marker that tells the four apart at a glance (🟢 `KEEP`,
-  🟡 `UPDATE`, 🔴 `DISCARD`, 🔵 `MERGE → <id of the target>`), and the rows are sorted by status in that order, then
-  by name. Index: the fields it fills, with their values, `target` shown as `?` where BR-5 leaves it blank. More
+  least: `| # | Name | Summary | Status | Target | Reason | Index |`. `#` is a short id unique on the screen (`R1`,
+  `R2`... and `P1`, `P2`...), by which the owner answers. Status carries a marker that tells the four apart at a
+  glance (🟢 `KEEP`, 🟡 `UPDATE`, 🔴 `DISCARD`, 🔵 `MERGE → <id of the target>`), and the rows are sorted by status in
+  that order, then by name. Target: the proposal of BR-5 (`both`, `product`, `maintenance` or `?`); `—` for an item
+  discarded or merged. Index: the other fields it fills, with their values. More
   columns or lines may be added when they help; none of these is left out. Then the work stops until the owner
   answers, in one reply, per id or for the whole table; no question per item, and nothing of `maintainers/` changes
   before that answer.
@@ -48,11 +50,11 @@ and with complete index entries.
 ## 4. Acceptance criteria
 
 - AC-1: Given the index at the start, when the review ends, then the screen shows two rendered tables with one row
-  per request in `to-do` and one per plan in `planning`, each with its id, one of the four statuses with its marker, a
-  reason with evidence and its index fields, and `maintainers/` is unchanged.
+  per request in `to-do` and one per plan in `planning`, each with its id, one of the four statuses with its marker,
+  its target or `?`, a reason with evidence and its index fields, and `maintainers/` is unchanged.
 - AC-2: Given the decisions applied, then every request kept, updated or receiving a merge passes the request format
-  check, the index has every field of BR-4 for each item kept, but a `target` left blank by BR-5, and the index check
-  passes.
+  check, the index has every field of BR-4 for each item kept, its `target` the one the owner's answer settled (blank
+  only where it stayed `?`), and the index check passes.
 - AC-3: Given an item the owner discards, when the decisions are applied, then it is in the archive as dropped, with
   its reason.
 - AC-4: Given item A merged into B, when the decisions are applied, then B holds the rules, criteria and decisions of
