@@ -279,7 +279,7 @@ migration_reconcile() {
 # is pushed with custom/ (index_push of scripts/lib/index-driver.sh, when the caller sourced it). Returns the writer's
 # code (check: 1 for a gap).
 migration_bugfix() {
-  local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower kind rc=0 found=0 args=() given=()
+  local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower kind rc=0 found=0 args=() keys_given=()
   local usage="usage: bugfix migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args] (bugfix --help)"
   [ $# -ge 3 ] || { echo "error: $usage" >&2; return 2; }
   shift 3
@@ -295,7 +295,7 @@ migration_bugfix() {
   while IFS=$'\t' read -r key clone branch; do
     [ -n "$key" ] || continue
     found=1
-    given+=("$key")
+    keys_given+=("$key")
     args+=(--clone "$key=$clone")
     case "$sub" in
       suggest | record)
@@ -311,8 +311,8 @@ migration_bugfix() {
     reconcile | show)
       while IFS=$'\t' read -r kind _ key _; do
         [ "$kind" = correction ] || continue
-        [[ " ${given[*]-} " != *" $key "* ]] || continue
-        given+=("$key")
+        [[ " ${keys_given[*]-} " != *" $key "* ]] || continue
+        keys_given+=("$key")
         clone="$(migration_key_repo "$root" "$key")" || continue
         args+=(--clone "$key=$clone")
       done < <(python3 -I "$writer" corrections --dir "$repo/$MIGRATION_DIR" --work "$work" 2>/dev/null || true)
