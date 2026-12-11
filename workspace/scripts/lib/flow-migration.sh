@@ -12,10 +12,59 @@
 # an array, a command run before the commit with the paths (relative to the repository) as its arguments: 0 commits,
 # any other code leaves the files written and not committed (its stdout says why). Set by migration_write:
 # MIGRATION_COMMIT, the commit made (empty: none).
+#
+# Where the records live and how a write is committed, for a caller that keeps them elsewhere than custom/ (the
+# maintenance of this product keeps them in the repository it fixes, committed in its clones, whose hooks push): each
+# one defaults to the workspace's value, so the workspace sets none of them.
+#   MIGRATION_WRITER     the writer (empty: <root>/scripts/flow-migration.py)
+#   MIGRATION_REPO       the repository holding the migration folder (empty: <root>/custom)
+#   MIGRATION_DIR        the migration folder, relative to it (migration)
+#   MIGRATION_FLAT       1: a guide per fix at the top of the folder, <work>.md (create --flat); 0: per project folder
+#   MIGRATION_COMMITTER  the function that commits a write, migration_commit's arguments and returns; empty: the
+#                        files are left written, not committed (the caller commits them with its own)
+#   MIGRATION_CUSTOM     1: the repository is custom/ of the workspace: the text the session wrote is scanned for
+#                        secrets before its commit (aiwp-cmds.sh _scan-custom) and the commits are pushed with custom/
+#                        (index_push); 0: neither, the repository's own hooks scan and push
+#   MIGRATION_CMD        the command a line names for a write of the records (bash scripts/aiwp-cmds.sh bugfix migration)
+#   MIGRATION_START_KEY  the git config key of a fix clone holding its fix base (aiwp.start)
+#   MIGRATION_CLONES     an array of "<key><TAB><clone><TAB><branch>", the fix clones of the work; empty: those of
+#                        .work/clones/<work>/ of the workspace (migration_repos)
+# A merge in a clone whose repository is MIGRATION_REPO leaves the migration folder out with the changelogs: the
+# records are never code of the step.
 
 MIGRATION_TRAILER="${MIGRATION_TRAILER:-}"
 MIGRATION_COMMIT=""
 declare -p MIGRATION_SCAN >/dev/null 2>&1 || MIGRATION_SCAN=()
+MIGRATION_WRITER="${MIGRATION_WRITER:-}"
+MIGRATION_REPO="${MIGRATION_REPO:-}"
+MIGRATION_DIR="${MIGRATION_DIR:-migration}"
+MIGRATION_FLAT="${MIGRATION_FLAT:-0}"
+MIGRATION_COMMITTER="${MIGRATION_COMMITTER-migration_commit}"
+MIGRATION_CUSTOM="${MIGRATION_CUSTOM:-1}"
+MIGRATION_CMD="${MIGRATION_CMD:-bash scripts/aiwp-cmds.sh bugfix migration}"
+MIGRATION_START_KEY="${MIGRATION_START_KEY:-aiwp.start}"
+declare -p MIGRATION_CLONES >/dev/null 2>&1 || MIGRATION_CLONES=()
+
+# migration_writer <root>: prints the writer. migration_repo <root>: prints the repository of the migration folder.
+migration_writer() { printf '%s\n' "${MIGRATION_WRITER:-$1/scripts/flow-migration.py}"; }
+migration_repo() { printf '%s\n' "${MIGRATION_REPO:-$1/custom}"; }
+
+# migration_driver_configure <repo> <writer>
+# The merge driver of the index (flow-migration.py merge-driver) in a repository's own configuration file, for an
+# index.json a .gitattributes line "<path> merge=aiwp-migration" declares: merge.aiwp-migration.name and .driver,
+# written only when they differ. Returns 1 when it cannot (said on stderr).
+migration_driver_configure() {
+  local repo="$1" writer="$2" dir gitdir config want q="'\\''"
+  dir="$(cd "$(dirname "$writer")" 2>/dev/null && pwd -P)" || { echo "the folder of the writer $writer is not found" >&2; return 1; }
+  writer="$dir/$(basename "$writer")"
+  gitdir="$(git -C "$repo" rev-parse --absolute-git-dir 2>/dev/null)" || { echo "not a git repository: $repo" >&2; return 1; }
+  config="$gitdir/config"
+  want="$(printf "python3 -I '%s' merge-driver %%O %%A %%B %%P" "${writer//\'/$q}")"
+  [ "$(git config --file "$config" --get merge.aiwp-migration.driver 2>/dev/null)" != "$want" ] || return 0
+  (cd / && git config --file "$config" merge.aiwp-migration.name "the index.json merge of scripts/flow-migration.py" &&
+    git config --file "$config" merge.aiwp-migration.driver "$want") ||
+    { echo "the merge driver aiwp-migration could not be configured in $repo" >&2; return 1; }
+}
 
 # migration_commit <repo> <message> <path>...
 # Commits the paths (relative to the repository; one missing on disk is removed) on HEAD, built on a temporary git index
@@ -88,6 +137,8 @@ migration_write() {
     esac
   done <<<"$out"
   [ "$rc" -eq 0 ] && [ "${#files[@]}" -gt 0 ] || return "$rc"
+  # No committer: the files stay written for the caller's own commit.
+  [ -n "$MIGRATION_COMMITTER" ] || return 0
   title="chore(migration): ${event:-$command} $work"
   if [ "${#MIGRATION_SCAN[@]}" -gt 0 ] && ! why="$("${MIGRATION_SCAN[@]}" "${files[@]}")"; then
     echo "attention: migration: ${why:-the scan did not pass}: ${files[*]} stay written in $repo, not committed; the next write of the records commits them"
@@ -95,7 +146,7 @@ migration_write() {
   fi
   msg="$title"
   [ -z "$MIGRATION_TRAILER" ] || msg+=$'\n\n'"$MIGRATION_TRAILER"
-  commit="$(migration_commit "$repo" "$msg" "${files[@]}")" || crc=$?
+  commit="$("$MIGRATION_COMMITTER" "$repo" "$msg" "${files[@]}")" || crc=$?
   case "$crc" in
     0)
       MIGRATION_COMMIT="$commit"
@@ -108,11 +159,15 @@ migration_write() {
 }
 
 # migration_repos <root> <work>
-# Prints "<key><TAB><clone><TAB><branch>" for each clone of .work/clones/<work>/ of the workspace <root> on a fix of qa
+# Prints MIGRATION_CLONES when set; else "<key><TAB><clone><TAB><branch>" for each clone of .work/clones/<work>/ of the workspace <root> on a fix of qa
 # or main (fix-qa/<slug>, fix-main/<slug>): <key> is its repository as open takes it (its path below projects/; custom,
 # custom/pocs/<name>, custom/tools/<name>), read from the clone's aiwp.source.
 migration_repos() {
   local root="$1" work="$2" clone branch src key
+  if [ "${#MIGRATION_CLONES[@]}" -gt 0 ]; then
+    printf '%s\n' "${MIGRATION_CLONES[@]}"
+    return 0
+  fi
   for clone in "$root/.work/clones/$work"/*/; do
     clone="${clone%/}"
     [ -e "$clone/.git" ] || continue
@@ -130,11 +185,11 @@ migration_repos() {
 }
 
 # migration_base <clone> <target>
-# Prints the fix base of a fix clone: the commit open started it from (aiwp.start), else the merge-base of its HEAD
+# Prints the fix base of a fix clone: the commit open started it from (aiwp.start, MIGRATION_START_KEY), else the merge-base of its HEAD
 # and the target of its remote (a clone opened before open recorded it). Fails when neither is known.
 migration_base() {
   local clone="$1" target="$2" sha
-  if sha="$(git -C "$clone" config --get aiwp.start 2>/dev/null)" && [ -n "$sha" ]; then
+  if sha="$(git -C "$clone" config --get "$MIGRATION_START_KEY" 2>/dev/null)" && [ -n "$sha" ]; then
     git -C "$clone" rev-parse -q --verify "$sha^{commit}"
     return
   fi
@@ -158,6 +213,7 @@ migration_create() {
     args+=(--repo "$key=$base")
   done < <(migration_repos "$root" "$work")
   [ "${#args[@]}" -gt 0 ] || return 0
+  [ "$MIGRATION_FLAT" = 0 ] || args+=(--flat)
   migration_write "$writer" "$repo" "$dir" "$work" create "${args[@]}"
 }
 
@@ -170,15 +226,18 @@ migration_create() {
 # is pushed with custom/ (index_push of scripts/lib/index-driver.sh, when the caller sourced it). Returns the writer's
 # code (check: 1 for a gap).
 migration_bugfix() {
-  local root="$1" work="${2:-}" sub="${3:-}" writer="$1/scripts/flow-migration.py" key clone branch lower rc=0 found=0 args=()
+  local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower rc=0 found=0 args=()
   local usage="usage: bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args] (bugfix --help)"
   [ $# -ge 3 ] || { echo "error: $usage" >&2; return 2; }
   shift 3
   [[ "$work" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
     { echo "error: <work> must be <yyyy-mm-dd>-<kebab-slug>: $work" >&2; return 2; }
+  writer="$(migration_writer "$root")"
+  repo="$(migration_repo "$root")"
+  shown="${repo#"$root"/}"
   [ -r "$writer" ] || { echo "error: scripts/flow-migration.py not found" >&2; return 1; }
-  [ "$(git -C "$root/custom" rev-parse --show-toplevel 2>/dev/null)" = "$root/custom" ] ||
-    { echo "error: custom/ is not a git repo: the migration records live in custom/migration/" >&2; return 1; }
+  [ "$(git -C "$repo" rev-parse --show-toplevel 2>/dev/null)" = "$repo" ] ||
+    { echo "error: $shown/ is not a git repo: the migration records live in $shown/$MIGRATION_DIR/" >&2; return 1; }
   [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
   while IFS=$'\t' read -r key clone branch; do
     [ -n "$key" ] || continue
@@ -196,19 +255,19 @@ migration_bugfix() {
     create)
       [ "$found" = 1 ] ||
         { echo "error: no fix clone in .work/clones/$work (fix-qa/<slug>, fix-main/<slug>): open them first" >&2; return 1; }
-      migration_create "$root" "$writer" "$root/custom" migration "$work" || rc=$?
+      migration_create "$root" "$writer" "$repo" "$MIGRATION_DIR" "$work" || rc=$?
       ;;
     suggest | record | check)
-      [ "$sub" != record ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
-      migration_write "$writer" "$root/custom" migration "$work" "$sub" ${args[@]+"${args[@]}"} "$@" || rc=$?
+      [ "$sub" != record ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+      migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" ${args[@]+"${args[@]}"} "$@" || rc=$?
       ;;
     outcome | status | show | corrections)
-      [ "$sub" != outcome ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
-      migration_write "$writer" "$root/custom" migration "$work" "$sub" "$@" || rc=$?
+      [ "$sub" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+      migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" "$@" || rc=$?
       ;;
     *) echo "error: $usage" >&2; return 2 ;;
   esac
-  if [ -n "$MIGRATION_COMMIT" ] && declare -F index_push >/dev/null; then
+  if [ "$MIGRATION_CUSTOM" = 1 ] && [ -n "$MIGRATION_COMMIT" ] && declare -F index_push >/dev/null; then
     index_push "$root/custom" "$root/scripts/index.py" "$root/custom" custom/ "$MIGRATION_COMMIT" || true
   fi
   return "$rc"
@@ -216,7 +275,7 @@ migration_bugfix() {
 
 # ----- The records in the flow: the publication, the way down, the gate's merge of a step, the closing check -----
 # Sourced by scripts/lib/flow-bugfix.sh (fix_migration_lib) and scripts/aiwp-gate.sh, each with the workspace root;
-# the migration folder is custom/migration/ of that root. A facilitator, never a block: nothing below fails, stops or
+# the migration folder is custom/migration/ of that root (MIGRATION_REPO, MIGRATION_DIR, above, for another place). A facilitator, never a block: nothing below fails, stops or
 # changes the caller's exit; what goes wrong is an "attention: migration: ..." line, and the flow goes on by the code.
 # Set by migration_read: MIGRATION_RECORD (none: no record of the work; failed: it could not be read, said; else the
 # status of the fix), MIGRATION_LOWER (the branch below the target of the fix) and MIGRATION_ROWS ("<id><TAB><key>
@@ -238,8 +297,10 @@ migration_tmp() {
 # The record of the fix of a work (flow-migration.py corrections): its status, its lower branch and the corrections
 # of a repository (every one with no key), each with its outcome on a step. Returns 0.
 migration_read() {
-  local root="$1" work="$2" key="${3:-}" step="${4:-}" writer="$1/scripts/flow-migration.py" out err rc=0 kind rest
+  local root="$1" work="$2" key="${3:-}" step="${4:-}" writer folder out err rc=0 kind rest
   local args=()
+  writer="$(migration_writer "$root")"
+  folder="$(migration_repo "$root")/$MIGRATION_DIR"
   MIGRATION_RECORD=failed
   MIGRATION_LOWER=""
   MIGRATION_ROWS=()
@@ -247,14 +308,14 @@ migration_read() {
     echo "attention: migration: scripts/flow-migration.py not found: the record of $work is not read"
     return 0
   fi
-  if [ ! -f "$root/custom/migration/index.json" ]; then
+  if [ ! -f "$folder/index.json" ]; then
     MIGRATION_RECORD=none
     return 0
   fi
   [ -z "$key" ] || args+=(--key "$key")
   [ -z "$step" ] || args+=(--step "$step")
   err="$(migration_tmp read)" || { echo "attention: migration: no temporary file: the record of $work is not read"; return 0; }
-  out="$(python3 -I "$writer" corrections --dir "$root/custom/migration" --work "$work" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  out="$(python3 -I "$writer" corrections --dir "$folder" --work "$work" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "attention: migration: the record of $work could not be read: $(head -n 1 "$err")"
     rm -f -- "$err"
@@ -326,18 +387,18 @@ migration_mode() {
 }
 
 # migration_flow_write <root> <work> <command> [args]
-# One write of the records (migration_write on custom/migration/, its commit kept in MIGRATION_OWN for
+# One write of the records (migration_write on custom/migration/ or MIGRATION_REPO, its commit kept in MIGRATION_OWN for
 # migration_flow_push); an outcome is scanned for secrets first (the guide it commits holds the session's text), as
 # bugfix migration does. A refusal or a failure is an attention: line. Returns 0.
 migration_flow_write() {
   local root="$1" work="$2" command="$3" err rc=0 line
   shift 3
   MIGRATION_SCAN=()
-  [ "$command" != outcome ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
+  [ "$command" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
   MIGRATION_TRAILER=""
   [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
   err="$(migration_tmp write)" || { echo "attention: migration: no temporary file: $command of $work not recorded"; return 0; }
-  migration_write "$root/scripts/flow-migration.py" "$root/custom" migration "$work" "$command" "$@" 2>"$err" || rc=$?
+  migration_write "$(migration_writer "$root")" "$(migration_repo "$root")" "$MIGRATION_DIR" "$work" "$command" "$@" 2>"$err" || rc=$?
   while IFS= read -r line; do
     [ -z "$line" ] || echo "attention: migration: ${line#refused: }"
   done <"$err"
@@ -352,6 +413,11 @@ migration_flow_write() {
 migration_flow_push() {
   local root="$1"
   [ "${#MIGRATION_OWN[@]}" -gt 0 ] || return 0
+  # Not custom/: the repository's own hooks pushed each commit.
+  if [ "$MIGRATION_CUSTOM" = 0 ]; then
+    MIGRATION_OWN=()
+    return 0
+  fi
   if ! declare -F index_push >/dev/null; then
     if [ ! -r "$root/scripts/lib/index-driver.sh" ]; then
       echo "attention: migration: scripts/lib/index-driver.sh not found: the records stay committed in custom/, not pushed"
@@ -393,7 +459,7 @@ migration_missing() {
   migration_read "$root" "$work" "" "$step"
   case "$MIGRATION_RECORD" in none | failed) return 0 ;; esac
   while IFS= read -r id; do
-    [ -z "$id" ] || echo "migration: $id has no outcome on $step (bash scripts/aiwp-cmds.sh bugfix migration $work outcome --id $id --step $step ...)"
+    [ -z "$id" ] || echo "migration: $id has no outcome on $step ($MIGRATION_CMD $work outcome --id $id --step $step ...)"
   done < <(migration_ids --outcome -)
 }
 
@@ -402,20 +468,22 @@ migration_missing() {
 # one "migration: ..." line each, else its "ok: ..." line; "migration: no record of <work> ..." with none. bugfix plan
 # and bugfix publish print them and go on. Returns 0.
 migration_gaps() {
-  local root="$1" work="$2" writer="$1/scripts/flow-migration.py" key clone out err rc=0 args=()
+  local root="$1" work="$2" writer folder key clone out err rc=0 args=()
+  writer="$(migration_writer "$root")"
+  folder="$(migration_repo "$root")/$MIGRATION_DIR"
   if [ ! -r "$writer" ]; then
     echo "attention: migration: scripts/flow-migration.py not found: the record of $work is not checked"
     return 0
   fi
-  if [ ! -f "$root/custom/migration/index.json" ]; then
-    echo "migration: no record of $work in custom/migration/index.json"
+  if [ ! -f "$folder/index.json" ]; then
+    echo "migration: no record of $work in ${folder#"$root"/}/index.json"
     return 0
   fi
   while IFS=$'\t' read -r key clone _; do
     [ -z "$key" ] || args+=(--clone "$key=$clone")
   done < <(migration_repos "$root" "$work")
   err="$(migration_tmp check)" || { echo "attention: migration: no temporary file: the record of $work is not checked"; return 0; }
-  out="$(python3 -I "$writer" check --dir "$root/custom/migration" --work "$work" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
+  out="$(python3 -I "$writer" check --dir "$folder" --work "$work" ${args[@]+"${args[@]}"} 2>"$err")" || rc=$?
   [ -z "$out" ] || printf '%s\n' "${out//"$root"\//}"
   [ "$rc" -eq 0 ] || [ ! -s "$err" ] ||
     echo "attention: migration: the record of $work could not be checked: $(head -n 1 "$err")"
@@ -427,7 +495,7 @@ migration_gaps() {
 # The guide of a step of the way down (flow-migration.py show), introduced by a line; with no record of the work,
 # the one line saying the way down goes on by the code. Returns 0.
 migration_guide() {
-  local root="$1" work="$2" step="$3" out rc=0
+  local root="$1" work="$2" step="$3" out rc=0 writer folder
   migration_read "$root" "$work"
   case "$MIGRATION_RECORD" in
     failed) return 0 ;;
@@ -436,12 +504,14 @@ migration_guide() {
       return 0
       ;;
   esac
-  out="$(python3 -I "$root/scripts/flow-migration.py" show --dir "$root/custom/migration" --work "$work" 2>&1)" || rc=$?
+  writer="$(migration_writer "$root")"
+  folder="$(migration_repo "$root")/$MIGRATION_DIR"
+  out="$(python3 -I "$writer" show --dir "$folder" --work "$work" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     echo "attention: migration: the guide of $work could not be read: ${out%%$'\n'*}"
     return 0
   fi
-  echo "migration guide of the step into $step (bash scripts/aiwp-cmds.sh bugfix migration $work show):"
+  echo "migration guide of the step into $step ($MIGRATION_CMD $work show):"
   printf '%s\n' "$out" | sed 's/^/  /; s/^  $//'
 }
 
@@ -462,10 +532,20 @@ migration_keep_lower() {
 
 # migration_merge_paths <clone>
 # Prints the paths a merge in progress in a clone changes from HEAD (staged, unstaged or in conflict), but the
-# changelogs (CHANGELOG.md at any depth), one per line.
+# changelogs (CHANGELOG.md at any depth) and the migration folder when the clone holds it (migration_code_paths), one
+# per line.
 migration_merge_paths() {
   { git -C "$1" diff --name-only HEAD; git -C "$1" diff --name-only --diff-filter=U; } 2>/dev/null |
-    awk 'NF && !seen[$0]++' | grep -v -e '^CHANGELOG\.md$' -e '/CHANGELOG\.md$' || true
+    awk 'NF && !seen[$0]++' | migration_code_paths "$1"
+}
+
+# migration_code_paths <clone>
+# Filters the paths read on stdin, one per line: the changelogs (CHANGELOG.md at any depth) left out, and the files of
+# the migration folder when the clone is the repository that holds it (MIGRATION_REPO): the records, never code.
+migration_code_paths() {
+  local skip="^//"
+  [ -z "$MIGRATION_REPO" ] || [ "$MIGRATION_REPO" != "$1" ] || skip="^$MIGRATION_DIR/"
+  grep -v -e '^CHANGELOG\.md$' -e '/CHANGELOG\.md$' -e "$skip" || true
 }
 
 # migration_step_check <root> <work> <key> <step> <clone> <before> <tip> <carried>
@@ -493,9 +573,9 @@ migration_step_check() {
     IFS=$'\t' read -r id _ situation outcome _ <<<"$row"
     [ "$outcome" = synchronized ] || all=0
     [ "$outcome" = - ] || continue
-    echo "migration: $id ($situation) has no outcome on $step: bash scripts/aiwp-cmds.sh bugfix migration $work outcome --id $id --step $step merged|synchronized|adapted"
+    echo "migration: $id ($situation) has no outcome on $step: $MIGRATION_CMD $work outcome --id $id --step $step merged|synchronized|adapted"
   done
-  diff="$(git -C "$clone" diff --name-only "$before" "$tip" 2>/dev/null | grep -v -e '^CHANGELOG\.md$' -e '/CHANGELOG\.md$' || true)"
+  diff="$(git -C "$clone" diff --name-only "$before" "$tip" 2>/dev/null | migration_code_paths "$clone")"
   [ -n "$diff" ] || return 0
   for row in "${MIGRATION_ROWS[@]}"; do
     IFS=$'\t' read -r id _ situation outcome files <<<"$row"
@@ -509,4 +589,70 @@ migration_step_check() {
     [ "$all" = 0 ] || break
   done
   return 0
+}
+
+# ----- A step of the way down by the situations of its corrections (scripts/lib/flow-down.sh down_merge) -----
+# Shared by every way down that merges a step in a clone, so each one takes the corrections down the same way.
+
+MIGRATION_NOTE=""
+
+# migration_merge_keep <clone> <lower> <mode>
+# During the merge of a step in a clone (git merge --no-commit), by the mode of its corrections (migration_mode):
+# already-fixed, the clone keeps the lower branch's tree but the changelogs (and the migration folder it holds:
+# migration_merge_paths); mixed, the lower branch's version of the files of the corrections already-fixed
+# (migration_files); prints "migration: the way down into <lower>, <note> (<n> file(s))" and sets MIGRATION_NOTE (the
+# note, for the commit message). Any other mode: nothing. Returns 1 when the lower version could not be kept, with an
+# attention: line: the caller goes on as git merged it (mode code), the note kept.
+migration_merge_keep() {
+  local clone="$1" lower="$2" mode="$3" rel p keep=()
+  MIGRATION_NOTE=""
+  case "$mode" in
+    already-fixed)
+      while IFS= read -r p; do keep+=("$p"); done < <(migration_merge_paths "$clone")
+      MIGRATION_NOTE="every correction is already on $lower: its tree kept but the changelogs"
+      ;;
+    mixed)
+      while IFS= read -r p; do keep+=("$p"); done < <(migration_files already-fixed)
+      MIGRATION_NOTE="the files of the corrections already on $lower kept as $lower has them"
+      ;;
+    *) return 0 ;;
+  esac
+  if migration_keep_lower "$clone" ${keep[@]+"${keep[@]}"}; then
+    echo "migration: the way down into $lower, $MIGRATION_NOTE (${#keep[@]} file(s))"
+    return 0
+  fi
+  rel="${clone#"${root:-}"/}"
+  echo "attention: migration: the lower version of ${keep[*]} could not be kept in $rel: the merge stays as git made it"
+  return 1
+}
+
+# migration_conflict_line <work> <lower> <mode>
+# After the conflict of a step: the line that sends the session to the guide and to the outcomes it records, when the
+# step has a record (a mode other than code, or corrections read).
+migration_conflict_line() {
+  [ "$3" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] ||
+    echo "migration: the guide above says how each correction applies to $2; then record each outcome: $MIGRATION_CMD $1 outcome --id <C-n> --step $2 merged|synchronized|adapted"
+}
+
+# migration_adapt_line <carried> <upper> <clone, as shown>
+# A step with a correction to adapt that git merged cleanly: the line saying the merge is left uncommitted.
+migration_adapt_line() {
+  echo "migration: the merge of ${1:0:12} of $2 is left uncommitted in $3: $(migration_ids adapt | tr '\n' ' ')to adapt by the guide above"
+}
+
+# migration_step_outcomes <root> <work> <lower> <mode>
+# The outcomes of a step the script made itself (migration_outcomes): synchronized for the corrections already-fixed
+# on the lower branch, merged for the others, of MIGRATION_ROWS (read for the step).
+migration_step_outcomes() {
+  local root="$1" work="$2" lower="$3" mode="$4" synced merged
+  [ "${#MIGRATION_ROWS[@]}" -gt 0 ] || return 0
+  case "$mode" in
+    already-fixed) synced="$(migration_ids)"; merged="" ;;
+    mixed) synced="$(migration_ids already-fixed)"; merged="$(migration_ids merge)" ;;
+    *) synced=""; merged="$(migration_ids)" ;;
+  esac
+  # shellcheck disable=SC2046  # one id per word
+  [ -z "$synced" ] || migration_outcomes "$root" "$work" "$lower" synchronized $(printf '%s\n' "$synced")
+  # shellcheck disable=SC2046  # one id per word
+  [ -z "$merged" ] || migration_outcomes "$root" "$work" "$lower" merged $(printf '%s\n' "$merged")
 }

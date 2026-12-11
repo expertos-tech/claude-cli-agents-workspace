@@ -89,6 +89,13 @@ Commands:
         scripts/index.py' merge-driver %O %A %B %P, which merges the index.json files .gitattributes names
         (maintainers/requests/, plans/, archive/) record by record (python3 -I -B workspace/scripts/index.py --help,
         "The merge driver"). The root checkout is configured by nobody: developer moves only by a fast-forward there.
+        It gets the merge driver of the migration records of a fix too, merge.aiwp-migration.name and .driver,
+        python3 -I '<this root>/workspace/scripts/flow-migration.py' merge-driver %O %A %B %P, for
+        migration/index.json (.gitattributes): fix by fix, so the records of two fixes merge in a way down.
+        A fix of qa or main (fix-qa/, fix-main/) records its fix base (git config caw.start) and gets its migration
+        records once pushed (migration, below): the entry of migration/index.json and the skeleton of its guide
+        migration/<work>.md, committed alone in the clone ("chore(migration): create <work>") and pushed by its
+        hooks. A facilitator: anything that fails there is an "attention: migration:" line, and the open stands.
         --request <name>: the work runs that request (its name, with or without .md):
         maintainers/requests/doing/<name>.md must be on origin/developer (start moved it there, so the new branch
         holds the move). Recorded in .work/clones/<work>/.request; refused,
@@ -298,13 +305,16 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         "version:" line per series and the plan of its proof, recorded in the clone (caw.proof): "proof: run in the
         clone: bash tests/check.sh --merge --base origin/qa --i18n-pending" (main: --base origin/main, strict), the
         validations of the fix and the recorded proofs of each area it touches (one missing runs there, recorded),
-        never a suite because it exists. The session runs it through run on the version commit.
+        never a suite because it exists. The session runs it through run on the version commit. Prints the gaps of
+        the migration records of the fix (one "migration: ..." line each; never a stop) and writes their status
+        published into migration/index.json, left for the version commit: nothing is committed on qa or main after
+        the publication, so the record goes up inside it.
   bugfix <work> <tags> [--accept-terms]
         The publication of the fix: <tags> as --version printed them; HEAD is "chore(release): <tags>", with a pass
         of the plan of its proof recorded by run on it (none: each run to make is named, nothing moved), pushed as it
         is (its hooks scanned it), the merge lock (git-flow.py check-merge: only its own commits, nothing of another
         permanent branch), qa or main inside it; one push of qa or main and the tags; the fix branch leaves the
-        remote. Then "next: ... down <work>".
+        remote. Then "next: ... down <work>". The gaps of the migration records are printed first; it goes on.
   down <work> [--accept-terms]
         The way down of the fix of <work>, or the cycle close of the production of <work>, one step at a time, main ->
         qa -> developer, until none is pending (a branch that does not hold the one above it): a lower branch inside the
@@ -320,6 +330,26 @@ separated by a space: its version commit is "chore(release): <tags>", and they g
         files it adapted, recorded in the clone (caw.proof), and is published only with a pass of each recorded by
         run on its HEAD (none: each run to make is named, exit 1, nothing moved). Prints "fix done" or
         "cycle closed" with the closing check, and spends the order.
+        A fix goes down by its migration records, as the product's way down does (bash workspace/scripts/aiwp-cmds.sh
+        bugfix --help, down): each step prints the guide of the step, then merges by the situations of the
+        corrections on the branch below the target (already-fixed: the lower branch's tree kept but the changelogs;
+        mixed: the lower version of the files of those already-fixed; adapt: the merge left uncommitted for the
+        session, exit 1); a step the script merges records merged and synchronized in the way-down clone, committed
+        there before the step is published; a fast-forward step's merged rides the next step's clone (a way down of
+        fast-forwards alone records nothing: one line says so at "fix done"). The
+        publication of a step prints each outcome missing; the last one, into developer, writes the status done
+        there. migration/ never makes a step adapted, and a file kept as the lower branch has it for a correction
+        synchronized on the step needs no proof. No record: one line, and the way down by the code.
+  migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+        The migration records of the fix of <work> (/caw-bugfix): the product's writer (python3 -I
+        workspace/scripts/flow-migration.py --help: the commands, their options and output) and library, on
+        migration/ of a clone, flat: migration/index.json and migration/<work>.md. create, suggest and record work
+        in the fix clone (.work/clones/<work>/, before its publication; --clone claude-cli-agents-workspace=<it> is
+        given to the writer; suggest and record fetch the branch below first); outcome --step <lower> in the
+        way-down clone of that step when it is open; the rest in the newest of the way-down clone into developer,
+        into qa, and the fix clone. Each write is committed alone in that clone ("chore(migration): <event> <work>",
+        the migration files only) and pushed by its hooks after the terms scan. The key of this repository is
+        claude-cli-agents-workspace. Exit: the writer's (check: 1 for a gap).
 
   index <command> [args]
         The index of the requests and plans of maintainers/ (requests/, plans/, archive/, one index.json each): the
@@ -396,6 +426,7 @@ Examples:
   bash tests/caw-work.sh open fix-main/login-null                                  # under /caw-bugfix main
   bash tests/caw-work.sh bugfix 2026-12-06-login-null --version
   bash tests/caw-work.sh bugfix 2026-12-06-login-null v0.2.1 vm0.3.1
+  bash tests/caw-work.sh migration 2026-12-06-login-null suggest --key claude-cli-agents-workspace --commit HEAD
   bash tests/caw-work.sh down 2026-12-06-login-null
   bash tests/caw-work.sh drop old-idea                                             # /caw-request --drop
   bash tests/caw-work.sh archive --days 14                                          # /caw-archive
@@ -526,6 +557,13 @@ write_hooks() {
   # root's workspace/scripts/index.py, so a merge runs the reviewed driver, never the branch's own.
   index_lib
   index_driver_configure "$clone" "$root/workspace/scripts/index.py" || die 1 "the merge driver of the index could not be configured in $clone"
+  # The merge driver of the migration records of a fix (migration/index.json, .gitattributes): this root's writer.
+  if [ -r "$root/workspace/scripts/lib/flow-migration.sh" ]; then
+    # shellcheck source=../workspace/scripts/lib/flow-migration.sh
+    declare -F migration_driver_configure >/dev/null || . "$root/workspace/scripts/lib/flow-migration.sh"
+    migration_driver_configure "$clone" "$root/workspace/scripts/flow-migration.py" ||
+      die 1 "the merge driver of the migration records could not be configured in $clone"
+  fi
 }
 
 # Loads the product's library of the merge driver of the index (workspace/scripts/lib/index-driver.sh), once.
@@ -1413,6 +1451,8 @@ cmd_open() {
   done
   git -C "$clone" config caw.branch "$branch"
   git -C "$clone" config caw.base "$base"
+  # The fix base of the migration records of a fix (caw_migration_open): the commit of qa or main it starts from.
+  case "$branch:$resumed" in fix-qa/*:0 | fix-main/*:0) git -C "$clone" config caw.start "$(git -C "$clone" rev-parse HEAD)" ;; esac
   write_hooks "$clone"
   copy_language "$clone"
   record_init "$clone"
@@ -1426,6 +1466,8 @@ cmd_open() {
   else
     echo "attention: the first push of $branch failed (above); the next commit pushes it again"
   fi
+  # A fix of qa or main gets its migration records (tests/lib/flow.sh caw_migration_open), committed in the clone.
+  case "$branch" in fix-qa/* | fix-main/*) caw_migration_open "$work" "$clone" ;; esac
   echo "path: .work/clones/$work/$clone_dir"
   [ -z "$request" ] || record_request "$work" "$request"
 }
@@ -2447,6 +2489,7 @@ case "$command" in
   promote) cmd_promote "$@" ;;
   bugfix) cmd_bugfix "$@" ;;
   down) cmd_down "$@" ;;
+  migration) cmd_migration "$@" ;;
   index)
     if [ "${1:-}" = status ]; then
       shift

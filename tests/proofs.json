@@ -311,7 +311,7 @@
     }
   ],
   "no_proof": {
-    "about": "Rules, skills, agents, documents and records: no suite proves them. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
+    "about": "Rules, skills, agents, documents and records (the migration records of a fix among them): no suite proves them. The validations of the merge (lint, the layers, the company-terms scan, the translations) and the review judge them.",
     "paths": [
       "CLAUDE.md",
       "README.md",
@@ -320,6 +320,7 @@
       "docs/",
       "i18n/",
       "maintainers/",
+      "migration/",
       ".claude/*.md",
       ".claude/agents/*.md",
       ".claude/rules/*.md",

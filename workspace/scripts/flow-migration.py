@@ -22,6 +22,7 @@ the commit of the target the fix clone started from; a step is one move of the w
 developer).
 
 Usage: python3 -I scripts/flow-migration.py <command> --dir <migration folder> --work <work> [options]
+       python3 -I scripts/flow-migration.py merge-driver <base> <ours> <theirs> [<path>]   (the merge driver, below)
        python3 -I scripts/flow-migration.py --help
 
 create  --branch fix-qa/<slug>|fix-main/<slug> --repo <key>=<base sha>... [--flat]
@@ -64,6 +65,22 @@ corrections [--key <key>] [--step <branch>]
         <lower>" ("status<TAB>none" when the index has no record of the work), then one row per correction (of the
         repository --key names, else of every one): "correction<TAB><id><TAB><key><TAB><situation><TAB><outcome on
         the --step, - when none or no --step><TAB><file>...".
+
+The merge driver (git's merge driver aiwp-migration, for an index.json kept in a repository whose branches merge,
+as the maintenance of this product keeps its migration/index.json):
+  merge-driver <base> <ours> <theirs> [<path>]
+        The structured merge of one index.json, run by git (%O %A %B %P) when both sides of a merge changed it: no
+        --dir or --work. Declared by a .gitattributes line "<index.json> merge=aiwp-migration" and configured in the
+        repository's own git config, merge.aiwp-migration.name and merge.aiwp-migration.driver = python3 -I
+        '<absolute path of this script>' merge-driver %O %A %B %P (scripts/lib/flow-migration.sh
+        migration_driver_configure). Fixes match by work: one a side added, changed or removed enters as that side
+        has it; one both sides changed merges field by field: a field one side changed takes that side; the status
+        the furthest of the two (only forward); the corrections by id, their outcomes by step; the history as the
+        base plus each side's appended entries, ordered by their time, an entry both appended once. It stops, as a
+        conflict, on a field changed two ways, a fix or a correction changed on one side and removed on the other,
+        a history whose base entries a side rewrote, and a side that is not a valid index. The result is written as
+        every write (sorted, indented) and must be a valid index. A conflict leaves ours as it was, exits 1 (git
+        marks the path conflicted) and prints one line on stderr naming the field.
 
 A write prints "file: <path relative to --dir>" for each file the commit of the write holds (the index and, for a
 guide the session writes, that guide) and "event: <event>" (the commit's title is "chore(migration): <event>
@@ -878,6 +895,145 @@ def cmd_corrections(folder, work, args, schema):
     return EXIT_OK
 
 
+# ----- the merge driver -----
+
+
+class Conflict(Exception):
+    """Two sides of a merge changed one field of the index two ways."""
+
+
+def merge_value(base, ours, theirs, where):
+    """The three-way merge of one value: the side that changed it, or the value both sides agree on; raises Conflict
+    when both changed it two ways."""
+    if ours == theirs:
+        return ours
+    if ours == base:
+        return theirs
+    if theirs == base:
+        return ours
+    raise Conflict(f'{where}: changed two ways')
+
+
+def merge_history(base, ours, theirs, where):
+    """The base entries, then the entries each side appended, ordered by their time, an entry both appended once."""
+    base = base or []
+    for side in (ours, theirs):
+        if side[: len(base)] != base:
+            raise Conflict(f'{where}: a side rewrote its base entries')
+    added = list(ours[len(base) :])
+    added += [entry for entry in theirs[len(base) :] if entry not in added]
+    return base + sorted(added, key=lambda entry: entry['at'])
+
+
+def merge_correction(base, ours, theirs, where):
+    """One correction both sides changed: field by field, its outcomes by step."""
+    base = base or {}
+    merged = {}
+    for field in sorted(set(ours) | set(theirs)):
+        spot = f'{where}.{field}'
+        if field == 'outcomes':
+            old = base.get(field) or {}
+            steps = sorted(set(ours.get(field, {})) | set(theirs.get(field, {})))
+            merged[field] = {
+                step: merge_value(old.get(step), ours[field].get(step), theirs[field].get(step), f'{spot}.{step}')
+                for step in steps
+            }  # fmt: skip
+        else:
+            merged[field] = merge_value(base.get(field), ours.get(field), theirs.get(field), spot)
+    return merged
+
+
+def merge_keyed(old, mine, other, where, deep):
+    """One record of a merge (a fix, a correction): the side that changed it, the value both agree on, or, changed on
+    both sides, the deep merge of the two; None when it is removed. Raises Conflict when one side changed it and the
+    other removed it."""
+    if mine == other or old in (mine, other):
+        return merge_value(old, mine, other, where)
+    if mine is None or other is None:
+        raise Conflict(f'{where}: changed on one side and removed on the other')
+    return deep(old, mine, other, where)
+
+
+def merge_corrections(base, ours, theirs, where):
+    """The corrections of a fix both sides changed, by id, ordered by their number."""
+    by_id = [{item['id']: item for item in side or []} for side in (base, ours, theirs)]
+    merged = []
+    for cid in set(by_id[1]) | set(by_id[2]):
+        old, mine, other = (side.get(cid) for side in by_id)
+        value = merge_keyed(old, mine, other, f'{where}.{cid}', merge_correction)
+        if value is not None:
+            merged.append(value)
+    return sorted(merged, key=lambda item: int(item['id'][2:]))
+
+
+def merge_fix(base, ours, theirs, where):
+    """One fix both sides changed: field by field; the status the furthest; the corrections and the history merged."""
+    base = base or {}
+    merged = {}
+    for field in sorted(set(ours) | set(theirs)):
+        spot = f'{where}.{field}'
+        old, mine, other = base.get(field), ours.get(field), theirs.get(field)
+        if field == 'status' and mine in STATUSES and other in STATUSES:
+            merged[field] = max(mine, other, key=STATUSES.index)
+        elif field == 'history' and isinstance(mine, list) and isinstance(other, list):
+            merged[field] = merge_history(old, mine, other, spot)
+        elif field == 'corrections' and isinstance(mine, list) and isinstance(other, list):
+            merged[field] = merge_corrections(old, mine, other, spot)
+        else:
+            merged[field] = merge_value(old, mine, other, spot)
+    return merged
+
+
+def merge_indexes(base, ours, theirs):
+    """The three-way merge of the index: the fixes by work."""
+    fixes = {}
+    for work in sorted(set(ours['fixes']) | set(theirs['fixes'])):
+        old, mine, other = (side['fixes'].get(work) for side in (base, ours, theirs))
+        value = merge_keyed(old, mine, other, f'fixes.{work}', merge_fix)
+        if value is not None:
+            fixes[work] = value
+    return {'schema': merge_value(base['schema'], ours['schema'], theirs['schema'], 'schema'), 'fixes': fixes}
+
+
+def read_side(path, schema, what):
+    """One side of a merge: the index of a file, an empty index for an empty or missing file (no base); raises
+    Refused when it is not a valid index."""
+    try:
+        with open(path, encoding='utf-8') as handle:
+            text = handle.read()
+    except FileNotFoundError:
+        text = ''
+    except (OSError, UnicodeDecodeError) as error:
+        raise Refused(f'{what}: {error}') from error
+    if not text.strip():
+        return {'schema': VERSION, 'fixes': {}}
+    try:
+        data = json.loads(text)
+    except ValueError as error:
+        raise Refused(f'{what} is not valid JSON: {error}') from error
+    require_valid(data, schema, what)
+    return data
+
+
+def merge_driver(argv):
+    """git's merge driver of the index: <base> <ours> <theirs> [<path>]; writes the merge over ours. Returns 0, 1 on a
+    conflict (ours unchanged, the reason on stderr), 2 on a usage error."""
+    if len(argv) not in (3, 4):
+        print('error: usage: merge-driver <base> <ours> <theirs> [<path>]', file=sys.stderr)
+        return EXIT_USAGE
+    shown = argv[3] if len(argv) == 4 else INDEX
+    try:
+        schema = load_schema()
+        sides = [read_side(path, schema, f'{shown} ({what})') for path, what in zip(argv, ('base', 'ours', 'theirs'))]
+        merged = merge_indexes(*sides)
+        require_valid(merged, schema, f'the merge of {shown}')
+        write_file(os.path.abspath(argv[1]), dump(merged))
+    except (Conflict, Refused, OSError) as error:
+        print(f'conflict: {shown}: {error}', file=sys.stderr)
+        return EXIT_REFUSED
+    return EXIT_OK
+
+
 def parse_args(argv):
     """The parsed command line."""
     parser = Parser(prog='flow-migration.py', add_help=False)
@@ -924,6 +1080,8 @@ COMMANDS = {
 def main(argv=None):
     """Runs one command; returns the exit code."""
     argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'merge-driver':
+        return merge_driver(argv[1:])
     if not argv or argv[0] in ('--help', '-h') or '--help' in argv[1:]:
         print(__doc__, file=sys.stdout if argv else sys.stderr)
         return EXIT_OK if argv else EXIT_USAGE

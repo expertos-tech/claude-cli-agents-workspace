@@ -201,13 +201,14 @@ fix_plan() { # dest
 }
 
 # The files a way-down clone adapted: those where HEAD differs from what git merges by itself of <lower> and <up>
-# (git merge-tree --write-tree; a conflicted file holds its markers there, so it differs). One per line; nothing for a
-# clean merge. Fails when git cannot make that merge (git older than 2.38).
+# (git merge-tree --write-tree; a conflicted file holds its markers there, so it differs), but the migration records
+# (migration/: the outcomes and the status a step writes are records, never code). One per line; nothing for a clean
+# merge. Fails when git cannot make that merge (git older than 2.38).
 down_adapted() { # clone, lower ref, upper sha
   local tree
   tree="$(git -C "$1" merge-tree --write-tree --no-messages "$2" "$3" 2>/dev/null | head -n 1)" || true
   if [ -z "$tree" ] || ! git -C "$1" cat-file -e "$tree^{tree}" 2>/dev/null; then return 1; fi
-  git -C "$1" diff --name-only "$tree" HEAD --
+  git -C "$1" diff --name-only "$tree" HEAD -- . ":(exclude)$CAW_MIGRATION_DIR"
 }
 
 # The plan of the proof of an adapted way down into <lower> (maintenance-speed part 1, BR-7): the validations of the
@@ -1119,6 +1120,17 @@ bugfix_version() {
   fi
   git -C "$clone" config caw.tag "${ptag:+$ptag }$mtag"
   git -C "$clone" config caw.proof "$(fix_plan "$dest")"
+  # The migration records of the fix: its gaps said, never a stop; and its status published written here, left for the
+  # version commit: the maintenance commits nothing after the publication (qa and main move only by the flow, and the
+  # fix branch leaves the remote), so the record goes up inside the version commit (the product writes it in custom/
+  # once published).
+  if caw_migration_lib; then
+    caw_migration_at "$clone" "$clone"
+    migration_gaps "$root" "$(basename "$(dirname "$clone")")"
+    MIGRATION_COMMITTER=""
+    migration_status "$root" "$(basename "$(dirname "$clone")")" published
+    MIGRATION_COMMITTER=caw_migration_commit
+  fi
   [ -z "$ptag" ] || echo "version: $ptag, the product's"
   [ -n "$ptag" ] || echo "version: no product version: the fix leaves workspace/ and install.sh as they are"
   echo "version: $mtag, the maintenance's"
@@ -1145,6 +1157,11 @@ bugfix_publish() {
   sha="$(git -C "$clone" rev-parse HEAD)"
   [ "$(git -C "$clone" log -1 --format=%s HEAD)" = "chore(release): $tag" ] ||
     die 1 "HEAD of the fix is not its version commit \"chore(release): $tag\" (bugfix $work --version); nothing moved"
+  # The gaps of the migration records of the fix, said; the publication goes on.
+  if caw_migration_lib; then
+    caw_migration_at "$clone" "$clone"
+    migration_gaps "$root" "$work"
+  fi
   # The plan of a fix is its check of a merge (fix_plan); a clone versioned before the plan was recorded gets it now.
   git -C "$clone" config --get caw.proof >/dev/null || git -C "$clone" config caw.proof "$(fix_plan "$dest")"
   proof_require "$clone" "$work" "$sha" "$dest"
@@ -1204,7 +1221,12 @@ cmd_down() {
     pairs="$(way_down_pending "$root")" || die 1 "the remote cannot be read: whether a way down is pending is unknown"
     if [ -z "$pairs" ]; then
       flow_close_check "$root" developer "$(git -C "$root" rev-parse refs/remotes/origin/developer)" --down || return 1
-      if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else flow_order_note fixed "$work"; echo "fix done"; fi
+      if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else
+        [ -z "$(git -C "$origin" config --get-all caw.migration-ff 2>/dev/null || true)" ] ||
+          echo "migration: the way down of $work ended by fast-forwards: their outcomes (merged) and the status done are not recorded (nothing is committed on a permanent branch outside a step)"
+        flow_order_note fixed "$work"
+        echo "fix done"
+      fi
       return 0
     fi
     if printf '%s\n' "$pairs" | grep -q '^main '; then read -r upper lower < <(printf '%s\n' "$pairs" | grep '^main '); else read -r upper lower <<<"$pairs"; fi
@@ -1213,6 +1235,8 @@ cmd_down() {
     if git -C "$root" merge-base --is-ancestor "$low" "$up"; then
       down_publish "$up" "$lower" "fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
       flow_log down "done" "upper=$upper lower=$lower sha=$up" || true
+      # Its outcomes (merged) ride the next step's clone (caw_migration_outcomes).
+      [ "$kind" = promote-main ] || caw_migration_ff "$work" "$origin" "$lower" "$low" "$up"
       echo "way down: $lower fast-forwarded to $upper (${up:0:12})"
       continue
     fi
@@ -1279,6 +1303,8 @@ down_step() {
   if [ -e "$dclone/.git" ]; then
     dbranch="$(clone_branch "$dclone")" || die 1 ".work/clones/$dwork/$clone_dir is not a clone made by this script"
     [ -z "$(git -C "$dclone" status --porcelain)" ] || die 1 ".work/clones/$dwork has files not committed (a conflict not committed?); nothing moved"
+    # The migration records of the fix: what is missing said, the status done at the last step (a commit of the clone).
+    [ "$kind" = promote-main ] || caw_migration_publish "$work" "$kind" "$lower" "$up" "$dclone"
     sha="$(git -C "$dclone" rev-parse HEAD)"
     fetch_origin "$dclone" || die 1 "could not fetch origin; nothing moved"
     [ "$(git -C "$dclone" rev-parse -q --verify "refs/remotes/origin/$dbranch" || true)" = "$sha" ] ||
@@ -1315,20 +1341,24 @@ down_step() {
   write_hooks "$dclone"
   copy_language "$dclone"
   echo "path: .work/clones/$dwork/$clone_dir ($dbranch, from $lower at ${start:0:12})"
-  # The clone's merge driver of the index is configured (write_hooks): an index both sides changed merges by it.
-  if git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
-    echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
-    if ! index_check_changed "$dclone" "$root/workspace/scripts/index.py" "$start" HEAD; then
-      echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits; then bash tests/caw-work.sh down $work names the proof of what that changed"
-      return 11
-    fi
-    echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
-    return 10
+  # The clone's merge drivers of the index and of the migration records are configured (write_hooks): an index both
+  # sides changed merges by its own. A fix merges by its migration records (caw_migration_merge, the product's way).
+  if [ "$kind" != promote-main ]; then
+    caw_migration_merge "$work" "$upper" "$lower" "$up" "$dwork" "$dclone" || return 11
+  elif ! git -C "$dclone" merge -q --no-ff --no-edit -m "Merge $upper ${up:0:12} into $lower: the way down" "$up" >/dev/null 2>&1; then
+    conflicts="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
+    echo "conflict: ${conflicts% }"
+    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
+    return 11
   fi
-  conflicts="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
-  echo "conflict: ${conflicts% }"
-  echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
-  return 11
+  echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
+  [ "$kind" = promote-main ] || caw_migration_outcomes "$work" "$origin" "$lower" "$dclone"
+  if ! index_check_changed "$dclone" "$root/workspace/scripts/index.py" "$start" HEAD; then
+    echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits; then bash tests/caw-work.sh down $work names the proof of what that changed"
+    return 11
+  fi
+  echo "next: bash tests/caw-work.sh down $work publishes it: a clean merge carries commits already proven, no proof"
+  return 10
 }
 
 # The proof of a way-down clone before its publication (maintenance-speed part 1, BR-7): a clean merge of <lower> and
@@ -1336,9 +1366,15 @@ down_step() {
 # gets the plan of down_plan, recorded in the clone (caw.proof), and its publication refuses <sha> with a command of it
 # not passed there (proof_require). Dies, with nothing moved, when the adaptation cannot be judged.
 down_prove() { # clone, work of the clone, lower, upper sha, sha
-  local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan
+  local dclone="$1" dwork="$2" lower="$3" up="$4" sha="$5" files plan synced
   files="$(down_adapted "$dclone" "refs/remotes/origin/$lower" "$up")" ||
     die 1 "the adaptation of .work/clones/$dwork could not be judged (git merge-tree --write-tree, git 2.38 or later); nothing moved"
+  # A file kept as the lower branch has it for a correction synchronized on the step carries nothing new: no proof.
+  synced="$(caw_migration_synced "$dclone" "${dwork%-to-"$lower"}" "$lower" "$files")"
+  if [ -n "$synced" ]; then
+    echo "proof: kept as $lower has them, by the corrections synchronized on the step: $(printf '%s\n' "$synced" | tr '\n' ' ' | sed 's/ $//')"
+    files="$(printf '%s\n' "$files" | grep -vxF -f <(printf '%s\n' "$synced") || true)"
+  fi
   if [ -z "$files" ]; then
     git -C "$dclone" config --unset caw.proof 2>/dev/null || true
     echo "proof: a clean merge of $lower and ${up:0:12}: commits already proven, no proof"
@@ -1349,4 +1385,230 @@ down_prove() { # clone, work of the clone, lower, upper sha, sha
   echo "proof: the adaptation touches $(printf '%s\n' "$files" | tr '\n' ' ' | sed 's/ $//'): the validations and the proofs of their areas (tests/proofs.json)"
   echo "proof: run in the clone: $plan"
   proof_require "$dclone" "$dwork" "$sha" "$lower"
+}
+
+# ----- The migration records of a fix (/caw-bugfix): the product's, in this repository ---------------------------------
+# The records of a fix of qa or main are the product's (python3 -I workspace/scripts/flow-migration.py --help, its
+# library workspace/scripts/lib/flow-migration.sh): the same writer, the same lines, the same way down by the situations
+# of the corrections. Only where they live and how a write is committed differ: here they are files of this
+# repository, flat, migration/index.json and migration/<work>.md, written in the fix clone and, with the outcomes of
+# each step, in its way-down clones, each write its own commit there ("chore(migration): <event> <work>", the
+# migration files alone), pushed by the clone's hooks after the terms scan; so the guide goes down with the fix. One
+# repository: its key is the clone's folder name. The merge driver of migration/index.json (.gitattributes) is the
+# writer's, configured in every clone (write_hooks). A facilitator, never a block: nothing of the records refuses,
+# stops or changes an exit; what fails there is an "attention: migration: ..." line.
+CAW_MIGRATION_DIR=migration
+
+# Loads the product's library of the records once and points it at this repository (its globals); fails, with an
+# attention: line, when it or the writer is missing.
+caw_migration_lib() {
+  if [ ! -r "$root/workspace/scripts/lib/flow-migration.sh" ] || [ ! -r "$root/workspace/scripts/flow-migration.py" ]; then
+    echo "attention: migration: workspace/scripts/flow-migration.py or workspace/scripts/lib/flow-migration.sh not found: the records of the fix are left aside"
+    return 1
+  fi
+  if ! declare -F migration_write >/dev/null; then
+    # shellcheck source=../../workspace/scripts/lib/flow-migration.sh
+    . "$root/workspace/scripts/lib/flow-migration.sh"
+  fi
+  MIGRATION_WRITER="$root/workspace/scripts/flow-migration.py"
+  MIGRATION_DIR="$CAW_MIGRATION_DIR"
+  MIGRATION_FLAT=1
+  MIGRATION_CUSTOM=0
+  MIGRATION_COMMITTER=caw_migration_commit
+  MIGRATION_CMD="bash tests/caw-work.sh migration"
+  MIGRATION_START_KEY=caw.start
+  MIGRATION_TRAILER=""
+  [ -z "${CLAUDECODE:-}" ] || MIGRATION_TRAILER="[#automatic-agent-commit]"
+}
+
+# caw_migration_at <clone> [<fix clone>]: the records read and written in <clone>/migration/; the fix clone, when given,
+# the one clone of the fix (its own commits, its fix base caw.start).
+caw_migration_at() {
+  MIGRATION_REPO="$1"
+  MIGRATION_CLONES=()
+  [ -z "${2:-}" ] || MIGRATION_CLONES=("$clone_dir"$'\t'"$2"$'\t'"$(clone_branch "$2")")
+}
+
+# The committer of a write (MIGRATION_COMMITTER, migration_commit's arguments and returns): git add and git commit of
+# those paths alone in the clone, so its hooks run (the commit lock, then the push after the terms scan). Prints the
+# commit; 3 when nothing changed, 1 when it failed (said on stderr). The hooks' lines are printed on stderr only when
+# the branch was not pushed.
+caw_migration_commit() {
+  local repo="$1" msg="$2" out branch
+  shift 2
+  out="$(git -C "$repo" add -A -- "$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
+  ! git -C "$repo" diff --cached --quiet -- "$@" || return 3
+  out="$(git -C "$repo" commit -q -m "$msg" -- "$@" 2>&1)" || { printf '%s\n' "$out" >&2; return 1; }
+  branch="$(clone_branch "$repo")" || branch=""
+  [ "$(git -C "$repo" rev-parse -q --verify "refs/remotes/origin/$branch" || true)" = "$(git -C "$repo" rev-parse HEAD)" ] ||
+    printf '%s\n' "$out" >&2
+  git -C "$repo" rev-parse HEAD
+}
+
+# Prints the clone whose migration/ a command of migration <work> reads or writes: create, suggest and record, the fix
+# clone (.work/clones/<work>/, before the publication); outcome --step <lower>, the way-down clone of that step when it
+# is open; anything else, the newest of the way-down clone into developer, into qa, and the fix clone. Fails with none.
+caw_migration_clone() { # work command [args]
+  local work="$1" sub="$2" step="" c
+  shift 2
+  while [ $# -gt 0 ]; do
+    [ "$1" != --step ] || step="${2:-}"
+    shift
+  done
+  case "$sub" in
+    create | suggest | record) set -- "$work_root/$work/$clone_dir" ;;
+    *)
+      set -- "$work_root/$work-to-developer/$clone_dir" "$work_root/$work-to-qa/$clone_dir" "$work_root/$work/$clone_dir"
+      [ "$sub" != outcome ] || [ -z "$step" ] || set -- "$work_root/$work-to-$step/$clone_dir" "$@"
+      ;;
+  esac
+  for c in "$@"; do
+    [ -e "$c/.git" ] || continue
+    echo "$c"
+    return 0
+  done
+  return 1
+}
+
+# The fix clone of a work when it is open (.work/clones/<work>/ on fix-qa/<slug> or fix-main/<slug>), or nothing.
+caw_migration_fix() { # work
+  local c="$work_root/$1/$clone_dir"
+  case "$(clone_branch "$c" 2>/dev/null || true)" in fix-qa/* | fix-main/*) echo "$c" ;; esac
+}
+
+# migration <work> <command> [args] (usage): the product's command of the records (migration_bugfix), on the clone
+# caw_migration_clone names, the fix clone given to the writer when it is open.
+cmd_migration() {
+  case "${1:-}" in --help | -h) usage; return 0 ;; esac
+  local usage_line="usage: migration <work> create|suggest|record|outcome|status|check|show|corrections [args]"
+  [ $# -ge 2 ] || die 2 "$usage_line"
+  is_work_name "$1" || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $1"
+  case "$2" in create | suggest | record | outcome | status | check | show | corrections) ;; *) die 2 "$usage_line" ;; esac
+  caw_migration_lib || exit 1
+  local clone rc=0
+  clone="$(caw_migration_clone "$@")" ||
+    die 1 "no clone of the fix of $1: .work/clones/$1 (open fix-qa/<slug> or fix-main/<slug>), nor a way-down clone of it"
+  caw_migration_at "$clone" "$(caw_migration_fix "$1")"
+  migration_bugfix "$root" "$@" || rc=$?
+  return "$rc"
+}
+
+# The records of a fix clone right after open (the product's open: the entry and the guide skeleton, from its fix base
+# caw.start), committed there and pushed by its hooks. Never stops the open.
+caw_migration_open() { # work clone
+  local rc=0
+  caw_migration_lib || return 0
+  caw_migration_at "$2" "$2"
+  migration_create "$root" "$MIGRATION_WRITER" "$2" "$MIGRATION_DIR" "$1" 2>&1 || rc=$?
+  [ "$rc" -eq 0 ] || echo "attention: migration: the record of $1 was not written (above); the open stands"
+}
+
+# The fast-forward steps of the way down of a fix with a record (git config caw.migration-ff of its fix clone, "<lower>
+# <before> <commit>" each): nothing is committed on a permanent branch outside a step, so their outcomes (merged, as
+# the product's gate records them) ride the next step's clone (caw_migration_outcomes).
+caw_migration_ff() { # work, fix clone, lower, before, commit
+  git -C "$root" show "$5:$CAW_MIGRATION_DIR/index.json" 2>/dev/null | grep -qF "\"$1\": {" || return 0
+  git -C "$2" config --add caw.migration-ff "$3 $4 $5" 2>/dev/null || true
+}
+
+# One step of the way down of a fix merged as the product merges it (scripts/lib/flow-down.sh down_merge): the guide
+# of the step printed (migration_guide), then the merge by the situations of the corrections on the lower branch
+# (migration_mode, migration_merge_keep: already-fixed and mixed keep the lower branch's version); a conflict, or a
+# correction to adapt that git merged cleanly, is left to the session (returns 11, saying what to do); else the merge is
+# committed (returns 0) and CAW_MIGRATION_MODE kept for caw_migration_outcomes. No record: one line, and the merge as
+# git makes it. The record is read from the clone once the merge is in it: the upper branch brought it.
+CAW_MIGRATION_MODE=code
+caw_migration_merge() { # work upper lower up dwork dclone
+  local work="$1" upper="$2" lower="$3" up="$4" dwork="$5" dclone="$6" files lib=0 msg=()
+  CAW_MIGRATION_MODE=code
+  git -C "$dclone" merge -q --no-ff --no-commit "$up" >/dev/null 2>&1 || true
+  git -C "$dclone" rev-parse -q --verify MERGE_HEAD >/dev/null ||
+    die 1 "the merge of $upper ${up:0:12} into .work/clones/$dwork/$clone_dir did not start (git merge failed): tell the owner"
+  if caw_migration_lib; then
+    lib=1
+    caw_migration_at "$dclone"
+    migration_guide "$root" "$work" "$lower"
+    migration_read "$root" "$work" "$clone_dir" "$lower"
+    CAW_MIGRATION_MODE="$(migration_mode "$lower")"
+    migration_merge_keep "$dclone" "$lower" "$CAW_MIGRATION_MODE" || CAW_MIGRATION_MODE=code
+  fi
+  files="$(git -C "$dclone" diff --name-only --diff-filter=U | tr '\n' ' ')"
+  if [ -n "$files" ]; then
+    echo "conflict: ${files% }"
+    echo "next: adapt each file in .work/clones/$dwork/$clone_dir keeping the fix and the newer work of $lower (the development version never goes back), git add, git commit; then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
+    [ "$lib" = 0 ] || migration_conflict_line "$work" "$lower" "$CAW_MIGRATION_MODE"
+    return 11
+  fi
+  if [ "$CAW_MIGRATION_MODE" = adapt ]; then
+    migration_adapt_line "$up" "$upper" ".work/clones/$dwork/$clone_dir"
+    echo "next: apply the instructions of the guide in .work/clones/$dwork/$clone_dir, git add, git commit; then record each outcome ($MIGRATION_CMD $work outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then bash tests/caw-work.sh down $work names the proof of what the adaptation touches"
+    return 11
+  fi
+  msg=(-m "Merge $upper ${up:0:12} into $lower: the way down")
+  [ -z "${MIGRATION_NOTE:-}" ] || msg+=(-m "By its migration record, $MIGRATION_NOTE.")
+  git -C "$dclone" commit -q "${msg[@]}" >/dev/null 2>&1 ||
+    die 1 "the merge commit of the way down could not be made in .work/clones/$dwork/$clone_dir: tell the owner"
+}
+
+# The outcomes of a step the flow merged itself (caw_migration_merge), recorded in its way-down clone (each write its
+# commit, pushed by the clone's hooks): those of the step (migration_step_outcomes: merged, synchronized), then those
+# of the fast-forward steps before it, merged (the product's gate: migration_step_check), so nothing is committed on a
+# permanent branch outside a step.
+caw_migration_outcomes() { # work origin lower dclone
+  local work="$1" origin="$2" lower="$3" dclone="$4" step before tip
+  caw_migration_lib >/dev/null || return 0
+  caw_migration_at "$dclone"
+  migration_step_outcomes "$root" "$work" "$lower" "$CAW_MIGRATION_MODE"
+  while read -r step before tip; do
+    [ -n "$tip" ] || continue
+    migration_step_check "$root" "$work" "$clone_dir" "$step" "$dclone" "$before" "$tip" "$tip"
+  done < <(git -C "$origin" config --get-all caw.migration-ff 2>/dev/null || true)
+  git -C "$origin" config --unset-all caw.migration-ff 2>/dev/null || true
+}
+
+# The records at the publication of a step (the product's gate --merge, then its fix done): one "migration:" line per
+# correction with no outcome on the step and per file of a synchronized correction the step changes; at the last step,
+# into developer, the outcomes missing on every step of the fix, then its status done, written and committed in the
+# way-down clone (pushed by its hooks): it rides the last step, since nothing is committed on developer outside the
+# flow. Never stops the step.
+caw_migration_publish() { # work kind lower up dclone
+  local work="$1" kind="$2" lower="$3" up="$4" dclone="$5" before step
+  caw_migration_lib || return 0
+  fetch_origin "$dclone" || { echo "attention: migration: origin could not be fetched into .work/clones/$work-to-$lower: the record is not checked"; return 0; }
+  before="$(git -C "$dclone" rev-parse -q --verify "refs/remotes/origin/$lower")" || return 0
+  caw_migration_at "$dclone"
+  migration_step_check "$root" "$work" "$clone_dir" "$lower" "$dclone" "$before" "$(git -C "$dclone" rev-parse HEAD)" "$up"
+  [ "$lower" = developer ] || return 0
+  for step in qa developer; do
+    [ "$step" != qa ] || [ "$kind" = fix-main ] || continue
+    migration_missing "$root" "$work" "$step"
+  done
+  migration_status "$root" "$work" done
+}
+
+# The files of an adapted way down that carry nothing new (BR-12 of bugfix-migration: a synchronized step is published
+# with no proof): with a correction recorded synchronized on the step, each file that is as the lower branch has it,
+# among the files of those corrections (every file, when every correction is synchronized). Prints them, one per line.
+caw_migration_synced() { # dclone work lower files
+  local dclone="$1" work="$2" lower="$3" files="$4" row outcome rest all=1 synced="" any=0 f ours theirs
+  caw_migration_lib >/dev/null || return 0
+  caw_migration_at "$dclone"
+  migration_read "$root" "$work" "$clone_dir" "$lower" >&2
+  for row in ${MIGRATION_ROWS[@]+"${MIGRATION_ROWS[@]}"}; do
+    IFS=$'\t' read -r _ _ _ outcome rest <<<"$row"
+    if [ "$outcome" = synchronized ]; then
+      any=1
+      synced+="$(printf '%s\n' "$rest" | tr '\t' '\n')"$'\n'
+    else
+      all=0
+    fi
+  done
+  [ "$any" = 1 ] || return 0
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [ "$all" = 1 ] || printf '%s\n' "$synced" | grep -qxF -- "$f" || continue
+    ours="$(git -C "$dclone" rev-parse -q --verify "HEAD:$f" 2>/dev/null || echo none)"
+    theirs="$(git -C "$dclone" rev-parse -q --verify "refs/remotes/origin/$lower:$f" 2>/dev/null || echo none)"
+    [ "$ours" != "$theirs" ] || printf '%s\n' "$f"
+  done <<<"$files"
 }

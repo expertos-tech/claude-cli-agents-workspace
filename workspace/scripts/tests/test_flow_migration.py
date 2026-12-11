@@ -914,5 +914,139 @@ class TestFiles(Folder):
         self.assertIsNone(fm.read_guide(str(self.dir), 'acme/none.md'))
 
 
+def correction(cid, outcomes=None):
+    """A correction as record writes it, with the outcomes given ({step: outcome})."""
+    return {
+        'id': cid, 'repo': 'acme/billing-api', 'summary': f'The {cid} correction', 'commits': ['b' * 40],
+        'files': ['src/total.js'], 'situation': 'merge', 'reason': None, 'recordedAt': NOW,
+        'suggested': {'situation': 'merge', 'reason': 'qa did not touch src/total.js', 'lowerCommits': []},
+        'outcomes': {step: {'outcome': done, 'at': NOW} for step, done in (outcomes or {}).items()},
+    }  # fmt: skip
+
+
+class TestMergeDriver(Folder):
+    """The merge driver of the index (merge-driver <base> <ours> <theirs> [<path>]): fixes by work, a fix both sides
+    changed field by field."""
+
+    def setUp(self):
+        """A base index with one fix of main and one correction."""
+        super().setUp()
+        self.create('acme/billing-api=' + 'a' * 40)
+        self.base = self.index()
+        self.base['fixes'][WORK]['corrections'] = [correction('C-1')]
+
+    def side(self, name, data):
+        """Writes one side of the merge; returns its path."""
+        path = self.tmp / name
+        path.write_text(fm.dump(data), encoding='utf-8')
+        return str(path)
+
+    def merge(self, ours, theirs):
+        """Runs the driver on the fixture's base and the two sides; returns (code, merged index or None, stderr)."""
+        paths = [self.side('base', self.base), self.side('ours', ours), self.side('theirs', theirs)]
+        code, _, err = run('merge-driver', *paths, 'migration/index.json')
+        merged = json.loads(Path(paths[1]).read_text(encoding='utf-8')) if code == 0 else None
+        return code, merged, err
+
+    def fix_with(self, work, branch='fix-qa/other'):
+        """A copy of the base with another fix added (a fix of qa: lower developer)."""
+        data = json.loads(fm.dump(self.base))
+        fix = json.loads(fm.dump(self.base['fixes'][WORK]))
+        fix.update(branch=branch, target='qa', lower='developer', corrections=[])
+        fix['repos']['acme/billing-api']['guide'] = f'acme/{work}.md'
+        data['fixes'][work] = fix
+        return data
+
+    def test_each_side_adds_a_fix(self):
+        """The case of a plain text merge's conflict: two fixes added at the same place of the file."""
+        ours = self.fix_with('2026-12-06-qa-null')
+        theirs = self.fix_with('2026-12-06-main-cents', branch='fix-qa/main-cents')
+        code, merged, err = self.merge(ours, theirs)
+        self.assertEqual((code, err), (0, ''))
+        works = ['2026-12-05-total-cents', '2026-12-06-main-cents', '2026-12-06-qa-null']
+        self.assertEqual(sorted(merged['fixes']), works)
+
+    def test_one_side_changes_and_the_other_removes_a_fix(self):
+        """A fix only one side changed takes that side; removed on a side that left it: removed; removed on one
+        side, changed on the other: a conflict, ours unchanged."""
+        ours = json.loads(fm.dump(self.base))
+        ours['fixes'][WORK]['status'] = 'published'
+        theirs = self.fix_with('2026-12-06-qa-null')
+        code, merged, _ = self.merge(ours, theirs)
+        self.assertEqual(code, 0)
+        self.assertEqual(merged['fixes'][WORK]['status'], 'published')
+        gone = {'schema': 1, 'fixes': {}}
+        self.assertEqual(self.merge(gone, json.loads(fm.dump(self.base)))[1], gone)
+        code, merged, err = self.merge(ours, gone)
+        self.assertEqual((code, merged), (1, None))
+        self.assertIn(f'fixes.{WORK}: changed on one side and removed on the other', err)
+        self.assertEqual(json.loads(Path(self.tmp / 'ours').read_text(encoding='utf-8')), ours)
+
+    def test_a_fix_both_sides_changed(self):
+        """The status the furthest, the outcomes by step, the corrections by id, the history appended in time."""
+        ours = json.loads(fm.dump(self.base))
+        theirs = json.loads(fm.dump(self.base))
+        mine, other = ours['fixes'][WORK], theirs['fixes'][WORK]
+        mine['status'] = 'done'
+        mine['corrections'] = [correction('C-1', {'qa': 'merged'}), correction('C-3')]
+        mine['history'].append({'at': '2026-12-07T10:00:00Z', 'event': 'status done'})
+        other['status'] = 'published'
+        other['corrections'] = [correction('C-1', {'developer': 'merged'}), correction('C-2')]
+        other['history'].append({'at': '2026-12-06T10:00:00Z', 'event': 'status published'})
+        code, merged, err = self.merge(ours, theirs)
+        self.assertEqual((code, err), (0, ''))
+        fix = merged['fixes'][WORK]
+        self.assertEqual(fix['status'], 'done')
+        self.assertEqual([c['id'] for c in fix['corrections']], ['C-1', 'C-2', 'C-3'])
+        self.assertEqual(sorted(fix['corrections'][0]['outcomes']), ['developer', 'qa'])
+        self.assertEqual([e['event'] for e in fix['history']], ['create', 'status published', 'status done'])
+
+    def test_the_conflicts(self):
+        """A field changed two ways, an outcome two ways, a rewritten history, a correction changed and removed."""
+        cases = {
+            'the summary': lambda fix, value: fix['corrections'][0].update(summary=value),
+            'an outcome': lambda fix, value: fix['corrections'][0]['outcomes'].update(qa={'outcome': value, 'at': NOW}),
+            'the history': lambda fix, value: fix['history'][0].update(event=value),
+            'the branch': lambda fix, value: fix.update(branch=f'fix-main/{value}'),
+        }  # fmt: skip
+        for what, change in cases.items():
+            with self.subTest(what):
+                ours, theirs = json.loads(fm.dump(self.base)), json.loads(fm.dump(self.base))
+                values = ('merged', 'adapted') if what == 'an outcome' else ('one', 'two')
+                change(ours['fixes'][WORK], values[0])
+                change(theirs['fixes'][WORK], values[1])
+                code, _, err = self.merge(ours, theirs)
+                self.assertEqual(code, 1)
+                self.assertTrue(err.startswith('conflict: migration/index.json: fixes.'), err)
+        ours, theirs = json.loads(fm.dump(self.base)), json.loads(fm.dump(self.base))
+        ours['fixes'][WORK]['corrections'] = []
+        theirs['fixes'][WORK]['corrections'][0]['summary'] = 'changed'
+        theirs['fixes'][WORK]['status'] = 'done'
+        ours['fixes'][WORK]['status'] = 'published'
+        code, _, err = self.merge(ours, theirs)
+        self.assertEqual(code, 1)
+        self.assertIn('C-1: changed on one side and removed on the other', err)
+
+    def test_no_base_an_invalid_side_and_usage(self):
+        """No base (both sides added the file): merged from nothing; a side that is no index: a conflict; a missing
+        base file: no base; the arguments: a usage error."""
+        empty = self.tmp / 'empty'
+        empty.write_text('', encoding='utf-8')
+        ours = self.side('ours', self.fix_with('2026-12-06-qa-null'))
+        code, _, _ = run('merge-driver', str(empty), ours, self.side('theirs', self.base))
+        self.assertEqual(code, 0)
+        self.assertEqual(len(json.loads(Path(ours).read_text(encoding='utf-8'))['fixes']), 2)
+        bad = self.tmp / 'bad'
+        bad.write_text('{"schema": 2}', encoding='utf-8')
+        code, _, err = run('merge-driver', str(self.tmp / 'none'), str(bad), self.side('theirs', self.base))
+        self.assertEqual(code, 1)
+        self.assertIn('conflict: index.json: index.json (ours) is not a valid migration index', err)
+        bad.write_text('{', encoding='utf-8')
+        self.assertIn('is not valid JSON', run('merge-driver', str(bad), str(bad), str(bad))[2])
+        bad.write_bytes(b'\xff')
+        self.assertEqual(run('merge-driver', str(bad), str(bad), str(bad))[0], 1)
+        self.assertEqual(run('merge-driver', 'one', 'two')[0], 2)
+
+
 if __name__ == '__main__':
     unittest.main()

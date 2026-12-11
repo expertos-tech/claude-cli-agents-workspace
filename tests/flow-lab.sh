@@ -22,8 +22,8 @@ the calling clone; run inside a work clone, <work> must be that clone's own work
                 files, git-ignored ones aside), so the lab runs the flow scripts being changed. tests/check.sh,
                 tests/test-install.sh and every tests/test-*.sh there are stubs that record their call in
                 proof.log and pass (they fail while proof.fail exists): a plan of the proof stays cheap. The
-                Unreleased of CHANGELOG.md and workspace/CHANGELOG.md is emptied there, so the versions the
-                rehearsal checks come from its own groups alone.
+                Unreleased of CHANGELOG.md and workspace/CHANGELOG.md is emptied there and their sections above
+                [0.1.0] left out, so the versions the rehearsal checks come from its own groups alone.
   remote.git/   the local bare remote: developer, qa and main at that first commit, the product's v0.1.0 on it (the
                 maintenance has no vm tag yet: its first is vm0.2.0, as in this repository).
   root/.work/clones/<day>-lab-change/claude-cli-agents-workspace
@@ -86,15 +86,25 @@ Commands:
                       (the document proof among it); the cycle close down to developer (a way-down clone, its
                       changelog conflict adapted as the session would, by the product's close_text: the published
                       sections, the later group kept under Unreleased; its proof, its publication).
-          fix-qa      a fix of qa: refusal: a fix with nothing to release; bugfix --version (the candidates
-                      v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; the plan of its proof: the check of a
-                      merge); refusals: tags other than those printed, no order, no recorded pass of its plan; the
-                      plan proved through tests/caw-work.sh run; the publication; its way down.
-          fix-main    a fix of main: bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is a candidate of qa
-                      already); its proof as above; the publication; its ways down
-                      main -> qa -> developer (a changelog conflict adapted as the session would: a union of both
-                      sides; refused with no recorded pass of the plan of the adaptation, its validations, then
-                      proved through tests/caw-work.sh run and published; a clean merge published with no proof).
+          fix-qa      a fix of qa: its migration records written at open (migration/index.json and the guide
+                      migration/<work>.md, one commit pushed by the hooks); refusal: a fix with nothing to release;
+                      its corrections suggested and recorded (tests/caw-work.sh migration): one merge, one
+                      already-fixed (developer holds the same change), one merge of LICENSE; bugfix --version (the
+                      candidates v0.3.1-rc.1, vm0.3.1-rc.1: a patch of each series; no gap of the records; the
+                      status published in the version commit; the plan of its proof: the check of a merge);
+                      refusals: tags other than those printed, no order, no recorded pass of its plan; the plan
+                      proved through tests/caw-work.sh run; the publication; its way down (merged and synchronized
+                      recorded in the way-down clone); developer's record: every outcome, the status done.
+          fix-main    a fix of main, its records as above: one correction merge, one adapt (LICENSE, which the fix
+                      of qa changed on qa, at another line); bugfix --version (the patches v0.3.2, vm0.3.2: 0.3.1 is
+                      a candidate of qa already); its proof as above; the publication; its ways down
+                      main -> qa -> developer (the guide of each step printed; the step into qa left uncommitted for
+                      the correction to adapt, or a changelog conflict adapted as the session would: a union of both
+                      sides; the outcomes the session records, adapted with its notes; refused with no recorded pass
+                      of the plan of the adaptation, its validations, then proved through tests/caw-work.sh run and
+                      published; a clean merge published with no proof); developer's record: every outcome of both
+                      steps, the status done; qa's: the fix's own record and the fix of qa's merged by the merge
+                      driver of migration/index.json.
         Each heavy command a plan or a way down names (a suite: tests/check.sh but --validations, --merge, --list and
         --part product --floor; a tests/test-*.sh; a test installation: tests/test-install.sh) is reported per step;
         the plans are proved through the stubs, as the session would, in their clones. By default (AC-5, AC-6 of
@@ -587,9 +597,11 @@ cmd_back() {
 
 # --- open, close, status ---------------------------------------------------------------------------------------------
 
-# Empties the Unreleased of a changelog of the lab (its heading kept, the sections below as they are).
+# Empties the Unreleased of a changelog of the lab (its heading kept) and leaves out every section above [0.1.0], the
+# version the lab's tag names: the versions the rehearsal checks come from its own groups, whatever this repository
+# has released since (its sections from [0.1.0] down as they are).
 empty_unreleased() { # file
-  awk '/^## \[Unreleased\]/ { print; print ""; skip = 1; next } skip && /^## \[/ { skip = 0 } !skip' "$1" >"$1.flow-lab" &&
+  awk '/^## \[Unreleased\]/ { print; print ""; skip = 1; next } skip && /^## \[0\.1\.0\]/ { skip = 0 } !skip' "$1" >"$1.flow-lab" &&
     mv "$1.flow-lab" "$1"
 }
 
@@ -933,6 +945,18 @@ way_down() { # work ending
           has "recorded for its publication"
         done <<<"${plan//; /$'\n'}"
         ;;
+      1:*"to adapt by the guide above"*)
+        dwork="$(printf '%s\n' "$OUT" | sed -n 's#.* is left uncommitted in \.work/clones/\([^/]*\)/.*#\1#p' | tail -n 1)"
+        lower="${dwork##*-to-}"
+        ok "down $work: the merge into $lower left to the session, a correction to adapt ($dwork)"
+        has "migration guide of the step into $lower"
+        git -C "$LR/.work/clones/$dwork/$CLONE" rev-parse -q --verify MERGE_HEAD >/dev/null
+        check "the merge is left uncommitted" $?
+        eq "with no conflict" "" "$(git -C "$LR/.work/clones/$dwork/$CLONE" diff --name-only --diff-filter=U)"
+        sg "$LR/.work/clones/$dwork/$CLONE" commit -q --no-edit
+        rc_is 0 "the merge committed by the session as the guide says (and pushed by its hooks)"
+        mig_outcomes "$work" "$lower" "$LR/.work/clones/$dwork/$CLONE"
+        ;;
       1:*"conflict: "*)
         files="$(printf '%s\n' "$OUT" | sed -n 's/^conflict: //p' | tail -n 1)"
         ok "down $work: a conflict in $files ($dwork)"
@@ -946,6 +970,9 @@ way_down() { # work ending
         done
         sg "$LR/.work/clones/$dwork/$CLONE" commit -q --no-edit
         rc_is 0 "the adapted way down is committed (and pushed by its hooks)"
+        # A fix's outcomes on the step, as the session records them after its adaptation.
+        [ "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.flow || true)" = promote-main ] ||
+          mig_outcomes "$work" "${dwork##*-to-}" "$LR/.work/clones/$dwork/$CLONE"
         ;;
       0:*"way down: "*) ok "down $work: a step published" ;;
       *) fail "down $work: an outcome the rehearsal does not know" ;;
@@ -1223,6 +1250,88 @@ open_fix() { # dest slug
   cw open "fix-$1/$2"
   rc_is 0 "open fix-$1/$2"
   eq "the fix enters $1" "$1" "$(git -C "$FC" config --get caw.base)"
+  # The migration records of the fix: the entry and the guide skeleton, one commit of them alone, pushed (AC-1).
+  has "chore(migration): create $FW"
+  eq "open: the records, one commit" "migration/$FW.md migration/index.json" \
+    "$(git -C "$FC" show --name-only --format= HEAD | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+  eq "open: the records pushed" "$(git -C "$FC" rev-parse HEAD)" "$(remote_sha "refs/heads/fix-$1/$2")"
+  eq "open: the fix base" "$(git -C "$FC" rev-parse HEAD^)" "$(mig_field "$FC/migration/index.json" "$FW" base)"
+}
+
+# --- The migration records of a fix, as the session keeps them (tests/caw-work.sh migration) ------------------------
+
+# A field of the record of a fix in an index.json (a file, or <ref>: of the lab's remote): status, base, or the
+# outcome of a correction on a step (- for none).
+mig_field() { # file|ref: work status|base|<id> <step>
+  local at="$1" text
+  shift
+  case "$at" in
+    *:) text="$(git -C "$RM" show "${at}migration/index.json" 2>/dev/null)" ;;
+    *) text="$(cat "$at" 2>/dev/null)" ;;
+  esac
+  printf '%s' "$text" | python3 -I -c '
+import json, sys
+work, *what = sys.argv[1:]
+try:
+    fix = json.load(sys.stdin)["fixes"][work]
+except (ValueError, KeyError):
+    print("none")
+    sys.exit(0)
+if what == ["status"]:
+    print(fix["status"])
+elif what == ["base"]:
+    print(fix["repos"]["claude-cli-agents-workspace"]["base"])
+else:
+    item = next((c for c in fix["corrections"] if c["id"] == what[0]), None)
+    print("none" if item is None else item["outcomes"].get(what[1], {}).get("outcome", "-"))
+' "$@"
+}
+# A commit of the fix clone writing a file (its content given), as the session corrects; prints nothing.
+fix_file() { # path text message
+  printf '%s\n' "$2" >>"$FC/$1"
+  sg "$FC" add -- "$1"
+  sg "$FC" commit -q -m "$3"
+  rc_is 0 "the fix commits $1"
+}
+# A correction suggested and recorded, as the session does right after it is committed: suggest must say <situation>;
+# a section of the guide first for adapt and already-fixed; then record.
+mig_record() { # id situation summary commit...
+  local id="$1" situation="$2" summary="$3" commits=() c
+  shift 3
+  for c in "$@"; do commits+=(--commit "$c"); done
+  cw migration "$FW" suggest --key "$CLONE" "${commits[@]}"
+  rc_is 0 "migration suggest $id"
+  has "suggested: $situation"
+  if [ "$situation" != merge ]; then
+    printf '\n## %s: %s\n\n- %s\n' "$id" "$summary" "How $id goes to the branch below, by the flow lab." >>"$FC/migration/$FW.md"
+  fi
+  cw migration "$FW" record --id "$id" --key "$CLONE" --summary "$summary" "${commits[@]}" --situation "$situation"
+  rc_is 0 "migration record $id $situation"
+  has "chore(migration): record $id $FW"
+  eq "the record of $id pushed" "$(git -C "$FC" rev-parse HEAD)" "$(remote_sha "refs/heads/$(git -C "$FC" config --get caw.branch)")"
+}
+# The outcomes the session records after a step it adapted (a conflict, or a correction to adapt): each correction with
+# none on <lower>: merge merged, already-fixed synchronized, adapt adapted (its notes under "### Step <lower>" of its
+# section, the last of the guide, in the way-down clone).
+mig_outcomes() { # work lower dclone
+  local work="$1" lower="$2" d="$3" kind id key situation outcome rest done=""
+  cw migration "$work" corrections --step "$lower"
+  rc_is 0 "migration corrections --step $lower"
+  local rows="$OUT"
+  while IFS=$'\t' read -r kind id key situation outcome rest; do
+    [ "$kind" = correction ] && [ "$outcome" = - ] || continue
+    case "$situation" in
+      merge) done=merged ;;
+      already-fixed) done=synchronized ;;
+      *)
+        done=adapted
+        printf '\n### Step %s\n\nAdapted by the flow lab as the guide says.\n' "$lower" >>"$d/migration/$work.md"
+        ;;
+    esac
+    cw migration "$work" outcome --id "$id" --step "$lower" "$done"
+    rc_is 0 "migration outcome $id $lower $done"
+    has "chore(migration): outcome $id $lower $done $work"
+  done <<<"$rows"
 }
 fix_commit() { # label entries
   printf '%s\n' "$1" >>"$FC/workspace/flow-lab-fix-${FW##*-}.txt"
@@ -1287,37 +1396,81 @@ prove_fix() { # dest sha
 }
 
 step_fix_qa() {
+  local first C
+  # developer holds a change the fix of qa makes too: its correction is already-fixed there. Its commit holds more (a
+  # note), so it is not the same patch as the fix's (the merge lock refuses a commit of developer in a fix).
+  C="$(work_clone)" || fail "the work clone of the lab is missing"
+  sg "$C" fetch -q origin
+  sg "$C" merge -q --no-edit -m "Merge origin/developer into $LAB_BRANCH" refs/remotes/origin/developer
+  printf '%s\n' "the shared fix" >"$C/tests/flow-lab-shared.txt"
+  printf '%s\n' "developer fixed it first" >"$C/tests/flow-lab-shared-note.txt"
+  sg "$C" add -- tests/flow-lab-shared.txt tests/flow-lab-shared-note.txt
+  sg "$C" commit -q -m "fix: flow lab, the shared fix"
+  rc_is 0 "developer's own fix is committed in the work clone"
+  merge_work "the shared fix"
   open_fix qa flow-lab-qa
   fix_commit "the qa fix" 0
+  first="$(git -C "$FC" rev-parse HEAD)"
   cw bugfix "$FW" --version
   rc_is 1 "a fix with nothing to release is refused"
   has "no product version for the fix"
   fix_commit "the qa fix, with its entries" 1
+  mig_record C-1 merge "The qa fix" "$first" HEAD
+  fix_file tests/flow-lab-shared.txt "the shared fix" "fix: flow lab, the shared fix"
+  mig_record C-2 already-fixed "The shared fix" HEAD
+  fix_file LICENSE "Flow lab: the qa fix." "fix: flow lab, the license"
+  mig_record C-3 merge "The license" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
   has "version: v0.3.1-rc.1, the product's"
   has "version: vm0.3.1-rc.1, the maintenance's"
+  hasnt "in no correction"
+  has "recorded: $FW published"
   case "$(git -C "$FC" config --get caw.tag)" in *-rc.*) ok "a fix of qa makes candidates" ;; *) fail "a fix of qa made no candidate" ;; esac
   publish_fix qa
+  eq "qa: the record published with the fix" published "$(mig_field qa: "$FW" status)"
   way_down "$FW" "fix done"
   git -C "$RM" merge-base --is-ancestor qa developer
   check "developer holds the fix of qa" $?
+  eq "developer: the record done" "done" "$(mig_field developer: "$FW" status)"
+  eq "developer: the outcomes of the step" "merged synchronized merged" \
+    "$(mig_field developer: "$FW" C-1 developer) $(mig_field developer: "$FW" C-2 developer) $(mig_field developer: "$FW" C-3 developer)"
   close_clone "$FW-to-developer"
   close_clone "$FW"
 }
 
 step_fix_main() {
+  local qafix="$TODAY-flow-lab-qa" id step
   open_fix main flow-lab-main
   fix_commit "the main fix" 1
+  mig_record C-1 merge "The main fix" HEAD
+  # LICENSE: the fix of qa appended a line on qa; this one changes its first line: to adapt, though git merges it.
+  sed '1s/$/ (the flow lab)/' "$FC/LICENSE" >"$FC/LICENSE.lab" && mv "$FC/LICENSE.lab" "$FC/LICENSE"
+  sg "$FC" add -- LICENSE
+  sg "$FC" commit -q -m "fix: flow lab, the license title"
+  rc_is 0 "the fix commits LICENSE"
+  mig_record C-2 adapt "The license title" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
   has "version: v0.3.2, the product's"
   has "version: vm0.3.2, the maintenance's"
   eq "workspace/VERSION" 0.3.2 "$(cat "$FC/workspace/VERSION")"
+  hasnt "in no correction"
+  has "recorded: $FW published"
   publish_fix main
   way_down "$FW" "fix done"
   git -C "$RM" merge-base --is-ancestor main qa && git -C "$RM" merge-base --is-ancestor qa developer
   check "main in qa in developer" $?
+  # The records: the steps' outcomes and the status done on developer; on qa, both fixes, merged by the merge driver.
+  eq "developer: the record of the fix of main done" "done" "$(mig_field developer: "$FW" status)"
+  eq "the step into qa: C-1 merged, C-2 adapted" "merged adapted" "$(mig_field developer: "$FW" C-1 qa) $(mig_field developer: "$FW" C-2 qa)"
+  for id in C-1 C-2; do
+    step="$(mig_field developer: "$FW" "$id" developer)"
+    case "$step" in merged | synchronized | adapted) ok "the step into developer: $id $step" ;; *) fail "the step into developer: $id has no outcome ($step)" ;; esac
+  done
+  eq "developer keeps the record of the fix of qa" "done" "$(mig_field developer: "$qafix" status)"
+  eq "qa: the fix of qa's record kept beside the fix of main's" "published published" \
+    "$(mig_field qa: "$qafix" status) $(mig_field qa: "$FW" status)"
   [ ! -d "$LR/.work/clones/$FW-to-qa" ] || close_clone "$FW-to-qa"
   [ ! -d "$LR/.work/clones/$FW-to-developer" ] || close_clone "$FW-to-developer"
   close_clone "$FW"

@@ -88,20 +88,11 @@ down_clone() {
   done
 }
 
-# Records the outcomes of a step the script made (scripts/lib/flow-migration.sh migration_outcomes): synchronized for
-# the corrections already-fixed on the lower branch, merged for the others, of MIGRATION_ROWS (down_repo read them).
+# Records the outcomes of a step the script made (scripts/lib/flow-migration.sh migration_step_outcomes): synchronized
+# for the corrections already-fixed on the lower branch, merged for the others, of MIGRATION_ROWS (down_repo read them).
 down_outcomes() {
-  local lower="$1" mode="$2" synced merged
   [ "${#MIGRATION_ROWS[@]}" -gt 0 ] || return 0
-  case "$mode" in
-    already-fixed) synced="$(migration_ids)"; merged="" ;;
-    mixed) synced="$(migration_ids already-fixed)"; merged="$(migration_ids merge)" ;;
-    *) synced=""; merged="$(migration_ids)" ;;
-  esac
-  # shellcheck disable=SC2046  # one id per word
-  [ -z "$synced" ] || migration_outcomes "$root" "$FIX_WORK" "$lower" synchronized $(printf '%s\n' "$synced")
-  # shellcheck disable=SC2046  # one id per word
-  [ -z "$merged" ] || migration_outcomes "$root" "$FIX_WORK" "$lower" merged $(printf '%s\n' "$merged")
+  migration_step_outcomes "$root" "$FIX_WORK" "$1" "$2"
 }
 
 # Merges the carried commit into the way-down clone: a fast-forward when its branch is behind it, else a merge
@@ -112,7 +103,7 @@ down_outcomes() {
 # the session to apply the guide (returns 1, with no conflict); code and merge, as git merges. The outcomes of a step
 # the script commits are recorded (down_outcomes).
 down_merge() {
-  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" mode="${6:-code}" ours theirs files rel p keep=() note=""
+  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" mode="${6:-code}" ours theirs files rel note=""
   rel="${clone#"$root"/}"
   if git -C "$clone" merge-base --is-ancestor HEAD "$carried"; then
     git -C "$clone" merge -q --ff-only "$carried" || die 1 "the fast-forward of $rel to ${carried:0:12} failed"
@@ -132,34 +123,24 @@ down_merge() {
       die 1 "the CHANGELOG.md of the way down could not be made in $rel (above): the merge is left there; tell the human"
     git -C "$clone" add -- CHANGELOG.md
   fi
+  # The situations of the corrections (scripts/lib/flow-migration.sh migration_merge_keep): already-fixed and mixed
+  # keep the lower branch's version; one that cannot be kept leaves the merge as git made it.
   case "$mode" in
     already-fixed | mixed)
-      if [ "$mode" = already-fixed ]; then
-        while IFS= read -r p; do keep+=("$p"); done < <(migration_merge_paths "$clone")
-        note="every correction is already on $lower: its tree kept but the changelogs"
-      else
-        while IFS= read -r p; do keep+=("$p"); done < <(migration_files already-fixed)
-        note="the files of the corrections already on $lower kept as $lower has them"
-      fi
-      if migration_keep_lower "$clone" ${keep[@]+"${keep[@]}"}; then
-        echo "migration: the way down into $lower, $note (${#keep[@]} file(s))"
-      else
-        echo "attention: migration: the lower version of ${keep[*]} could not be kept in $rel: the merge stays as git made it"
-        mode=code
-      fi
+      migration_merge_keep "$clone" "$lower" "$mode" || mode=code
+      note="$MIGRATION_NOTE"
       ;;
   esac
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
     echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
-    [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] ||
-      echo "migration: the guide above says how each correction applies to $lower; then record each outcome: bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted"
+    [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] || migration_conflict_line "$FIX_WORK" "$lower" "$mode"
     DOWN_CONFLICT=1
     return 1
   fi
   if [ "$mode" = adapt ]; then
-    echo "migration: the merge of ${carried:0:12} of $upper is left uncommitted in $rel: $(migration_ids adapt | tr '\n' ' ')to adapt by the guide above"
+    migration_adapt_line "$carried" "$upper" "$rel"
     echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
     return 1
   fi
