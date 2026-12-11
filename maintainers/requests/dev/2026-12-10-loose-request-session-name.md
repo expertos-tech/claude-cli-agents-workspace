@@ -112,7 +112,9 @@ request's `**Session:**` line. Covers BR-1 to BR-8 and AC-1 to AC-8.
   hand, the bug having left it `caw-01`; from the qa of the merge, a first word that names a file (a `/` or `.md`)
   and is not found, with text after it, names nothing, as `/request` reports that path missing and stops (BR-1
   left it open), and AC-1's expanded form is proven through the hook.
-- **Deviations:** none from the business rules.
+- **Deviations:** a first word that names a file (a `/` or `.md`) and is not found, with text after it, names nothing
+  (the qa's decision above; BR-1 left it open); the docstring of `request_argument` (BR-8) is unchanged: it still
+  says what that function returns, and the text case lives in `request_life`, whose docstring says it.
 - **Acceptance criteria:**
   - AC-1, AC-2: proven by `test_a_request_typed_as_text_names_the_session_from_its_words`
     (`test_session_title.py`).
@@ -120,9 +122,10 @@ request's `**Session:**` line. Covers BR-1 to BR-8 and AC-1 to AC-8.
   - AC-4, AC-5, AC-6: proven by `test_a_request_argument_of_one_word_an_option_or_no_words_is_no_text`.
   - AC-7: proven by `test_a_loose_request_ends_with_the_words_of_its_text` (`test_session_rename.py`).
   - AC-8: proven by `test_a_request_typed_as_text_names_the_session_to_its_end` (`tests/test-caw-session-name.py`).
-- **Checks:** recorded through `bash tests/caw-work.sh run`: on 1908647, `python3 tests/test-caw-session-name.py`
-  (hook-session-name) and `bash tests/test-install.sh` (installer, run by the owner); on 6230762,
-  `bash tests/check.sh --part product --base origin/developer --i18n-pending` (product-scripts); the product's unit
-  tests `test_session_*.py` (118) and `test_request_format.py` (12).
+- **Checks:** recorded through `bash tests/caw-work.sh run`, on the last code (4b314b1): on b0f1231,
+  `python3 tests/test-caw-session-name.py` (hook-session-name) and
+  `bash tests/check.sh --part product --base origin/developer --i18n-pending` (product-scripts); on a13bf11,
+  `bash tests/test-install.sh` (installer, run by the owner); the product's unit tests `test_session_*.py` (118) and
+  `test_request_format.py` (12).
 - **Warnings:** none.
 - **Left:** nothing.
