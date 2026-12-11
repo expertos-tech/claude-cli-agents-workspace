@@ -536,6 +536,40 @@
     },
     {
       "kind": "plan",
+      "name": "multi-step-requests",
+      "path": "maintainers/plans/planning/multi-step-requests.md",
+      "status": "planning",
+      "summary": "a request with several steps enters developer only after its last step: each step reviewed on its own difference, started from the current developer, its summary read by the next ones",
+      "keywords": [
+        "steps",
+        "multi-step",
+        "merge",
+        "nextStep",
+        "steps-root",
+        "Stopped",
+        "step review",
+        "repair",
+        "dev",
+        "developer"
+      ],
+      "created": "2026-12-11",
+      "since": "2026-12-11",
+      "history": [
+        {
+          "at": "2026-12-11T00:52:21Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "criticalityInferred": true,
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "multi-workspace-install",
       "path": "maintainers/plans/planning/multi-workspace-install.md",
       "status": "planning",
