@@ -348,8 +348,9 @@ class RealGit:
 
     def merge(self, other, message, **files):
         """Merges a branch into the one checked out with a commit of its own, the files written over git's merge
-        (an evil merge when they differ from both sides); returns the sha."""
-        git(self.top, 'merge', '-q', '--no-ff', '--no-commit', other)
+        (an evil merge when they differ from both sides; a conflict resolved by them); returns the sha."""
+        subprocess.run(['git', '-C', str(self.top), 'merge', '-q', '--no-ff', '--no-commit', other],
+                       capture_output=True, check=False)  # fmt: skip
         return commit(self.top, message, **files)
 
     def set_ref(self, ref, rev):
@@ -497,7 +498,10 @@ class ModelGit:
         out = []
         for sha in shas:
             files = sorted(self.changed(sha))
-            if len(self.commits[sha]['parents']) > 1 and ('--no-merges' in opts or not self.evil(sha, paths)):
+            # A merge: listed only without --no-merges, its files against its first parent, as a git that shows a
+            # merge's diff would (stock git lists none; this model is the stricter); with paths, only an evil one.
+            merge = len(self.commits[sha]['parents']) > 1
+            if merge and ('--no-merges' in opts or (paths and not self.evil(sha, paths))):
                 continue
             if paths and not paths & set(files):
                 continue
@@ -834,6 +838,19 @@ class TestOutcomeCheckShow(Repo):
         self.assertNotIn('notes', out)
         self.assertIn('migration: globex/shop: not a repository of the record', out)
 
+    def test_check_names_no_merge_of_the_fix_branch(self):
+        """The fix branch merged a branch of its own: its commit is in a correction, the merge (which changes that
+        file against its first parent) is no commit of the fix, never named in no correction."""
+        self.vc.switch('fix-side', create=True)
+        side = self.vc.commit('fix(total): rounding', src__round__js='// round\n')
+        self.vc.switch(BRANCH)
+        self.vc.commit('docs: changelog', CHANGELOG__md='# x\n\n- Cents, said better.\n')
+        self.vc.merge('fix-side', 'Merge fix-side into the fix')
+        self.assertEqual(self.record('merge', cid='C-2', revs=(side,))[0], 0)
+        code, out, _ = self.cmd('check', '--clone', f'acme/billing-api={self.repo}')
+        self.assertEqual(code, 0, out)
+        self.assertNotIn('in no correction', out)
+
     def test_check_names_a_commit_in_two_corrections(self):
         """A hand edit that puts a commit in two corrections: check names it."""
         data = self.index()
@@ -928,28 +945,64 @@ class TestReconcile(Repo):
         self.assertEqual(fix['history'][-1], {'at': NOW, 'event': 'reconcile'})
         self.assertIn('unchanged:', self.cmd('reconcile', *self.at)[1])
 
-    def test_a_step_merged_in_a_commit_of_its_own(self):
-        """qa merged main in a merge commit: not a fast-forward, left to the session; developer fast-forwarded to
-        qa: merged; once the session records qa, done."""
+    def test_the_lower_branch_moved_past_its_fast_forward(self):
+        """qa and developer fast-forwarded, then developer moved by a fast-forward to a work branch that merged it
+        (/caw-merge): the old tip leaves developer's first-parent line; the steps are merged and the fix done all the
+        same."""
+        self.vc.set_ref('refs/heads/qa', 'main')
+        self.vc.switch('developer')
+        self.vc.switch('feat/later', create=True)
+        self.vc.commit('feat: later work', README__md='# billing-api\n\nLater.\n')
+        self.vc.set_ref('refs/heads/developer', self.fix)
+        self.vc.merge('developer', 'Merge origin/developer into feat/later')
+        self.vc.set_ref('refs/heads/developer', 'feat/later')
+        self.vc.switch(BRANCH)
+        self.assertIn('status done (by fast-forward, not recorded yet)\n', self.cmd('show', *self.at)[1])
+        code, out, _ = self.cmd('reconcile', *self.at)
+        self.assertEqual(code, 0)
+        self.assertIn('recorded: C-1 merged on qa (a fast-forward)\nrecorded: C-1 merged on developer', out)
+        self.assertEqual(self.index()['fixes'][WORK]['status'], 'done')
+
+    def test_a_correction_to_adapt_is_the_sessions_on_the_lower_branch(self):
+        """C-2 adapt: qa merged main in a commit of its own, developer fast-forwarded to qa: C-2 is filled on
+        developer only, the fix stays published; once the session records C-2 adapted on qa, it is done."""
         self.vc.switch('qa')
-        self.vc.commit('docs: readme', README__md='# billing-api\n\nMore.\n')
-        self.vc.merge('main', 'Merge main into qa')
+        self.vc.commit('feat(total): skip null lines', src__total__js=NULLS)
+        self.vc.switch(BRANCH)
+        late = self.vc.commit('fix(total): negative totals', src__total__js=CENTS + '// negative\n')
+        self.guide('\n## C-2: Negative totals\n\n- src/total.js: keep the null-line guard of qa.\n')
+        self.assertEqual(self.record('adapt', cid='C-2', revs=(late,))[0], 0)
+        self.vc.set_ref('refs/heads/main', late)
+        self.vc.switch('qa')
+        self.vc.merge('main', 'Merge main into qa', src__total__js=NULLS + '// negative\n')
         self.vc.set_ref('refs/heads/developer', 'qa')
         self.vc.switch(BRANCH)
         code, out, _ = self.cmd('reconcile', *self.at)
         self.assertEqual(code, 0)
-        self.assertIn('recorded: C-1 merged on developer (a fast-forward)\n', out)
-        self.assertNotIn('on qa', out)
+        self.assertIn('recorded: C-1 merged on qa', out)
+        self.assertIn('recorded: C-2 merged on developer', out)
+        self.assertNotIn('C-2 merged on qa', out)
         fix = self.index()['fixes'][WORK]
-        self.assertEqual((fix['status'], sorted(fix['corrections'][0]['outcomes'])), ('published', ['developer']))
-        self.assertEqual(self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'adapted')[0], 1)
-        self.assertEqual(self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'merged')[0], 0)
+        self.assertEqual((fix['status'], sorted(fix['corrections'][1]['outcomes'])), ('published', ['developer']))
+        self.guide('\n### Step qa\n\nThe guard of qa kept.\n')
+        self.assertEqual(self.cmd('outcome', '--id', 'C-2', '--step', 'qa', 'adapted')[0], 0)
         self.assertIn('status done (by fast-forward', self.cmd('show', *self.at)[1])
         self.assertIn(f'recorded: {WORK} done', self.cmd('reconcile', *self.at)[1])
 
+    def test_an_open_fix_is_never_reconciled(self):
+        """A fix still open whose commits every branch holds: nothing derived, nothing written."""
+        self.create('acme/billing-api=' + self.base, branch='fix-main/other', work='2026-12-06-other')
+        argv = ['--id', 'C-1', '--key', 'acme/billing-api', '--clone', f'acme/billing-api={self.repo}', '--summary',
+                'Cents', '--situation', 'merge', '--lower-ref', 'qa', '--commit', self.fix]  # fmt: skip
+        self.assertEqual(self.cmd('record', *argv, work='2026-12-06-other')[0], 0)
+        self.vc.set_ref('refs/heads/qa', 'main')
+        self.vc.set_ref('refs/heads/developer', 'main')
+        self.assertIn('is open', self.cmd('reconcile', *self.at, work='2026-12-06-other')[1])
+        self.assertNotIn('status:', self.cmd('check', *self.at, work='2026-12-06-other')[1])
+
     def test_what_reconcile_needs(self):
-        """No clone: usage; a bad --ref: usage; the branches unknown in the clone: unchanged; an open fix: unchanged;
-        check and show with a git that cannot say: as with no clone."""
+        """No clone: usage; a bad --ref: usage; the branches unknown in the clone: unchanged; check and show with a
+        git that cannot say: as with no clone."""
         self.assertEqual(self.cmd('reconcile')[0], 2)
         self.assertEqual(self.cmd('reconcile', '--clone', f'acme/billing-api={self.repo}', '--ref', 'feat=x')[0], 2)
         code, out, _ = self.cmd('reconcile', '--clone', f'acme/billing-api={self.repo}')
@@ -957,8 +1010,6 @@ class TestReconcile(Repo):
         self.assertIn('unchanged:', out)
         self.assertNotIn('status:', self.cmd('check', '--clone', f'globex/shop={self.repo}')[1])
         self.assertIn('status published\n', self.cmd('show', *self.at, '--ref', 'feat=x')[1])
-        self.create('acme/billing-api=' + self.base, branch='fix-main/other', work='2026-12-06-other')
-        self.assertIn('is open', self.cmd('reconcile', *self.at, work='2026-12-06-other')[1])
 
 
 @unittest.skipUnless(HAS_GIT and shutil.which('bash'), 'git or bash is not on this machine')
@@ -1014,6 +1065,26 @@ class TestCommitLibrary(Repo):
         self.assertEqual(code, 0)
         self.assertIn('commit=\n', out)
         self.assertEqual(git(self.custom, 'rev-parse', 'HEAD'), head)
+
+    def test_reconcile_of_a_fix_whose_clones_are_closed(self):
+        """bugfix migration <work> reconcile once the fix clones are closed: the repository of each key of the record
+        (projects/<key>) is read, the steps held as merged written, then done, committed in custom/."""
+        self.assertEqual(self.lib('create', '--branch', BRANCH, '--repo', f'acme/billing-api={self.base}')[0], 0)
+        clone = ['--clone', f'acme/billing-api={self.repo}', '--lower-ref', 'qa', '--commit', 'HEAD']
+        self.assertEqual(self.lib('record', '--id', 'C-1', '--summary', 'Cents', '--situation', 'merge', *clone)[0], 0)
+        self.assertEqual(self.lib('status', 'published')[0], 0)
+        for branch in ('main', 'qa', 'developer'):
+            self.vc.set_ref(f'refs/remotes/origin/{branch}', self.fix)
+        (self.tmp / 'projects' / 'acme').mkdir(parents=True)
+        (self.tmp / 'projects' / 'acme' / 'billing-api').symlink_to(self.repo)
+        script = f'. "{SCRIPTS}/lib/flow-migration.sh"; MIGRATION_WRITER="{SCRIPTS}/flow-migration.py"; ' \
+                 'MIGRATION_CUSTOM=0; migration_bugfix "$@"'  # fmt: skip
+        done = subprocess.run(['bash', '-c', script, 'lib', str(self.tmp), WORK, 'reconcile'], capture_output=True,
+                              text=True, check=False)  # fmt: skip
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn('recorded: C-1 merged on qa (a fast-forward)', done.stdout)
+        self.assertIn(f'recorded: {WORK} done', done.stdout)
+        self.assertEqual(git(self.custom, 'log', '-1', '--format=%s'), f'chore(migration): reconcile {WORK}')
 
 
 class TestSuggestModel(TestSuggest):
@@ -1217,6 +1288,27 @@ class TestMergeDriver(Folder):
         self.assertEqual([c['id'] for c in fix['corrections']], ['C-1', 'C-2', 'C-3'])
         self.assertEqual(sorted(fix['corrections'][0]['outcomes']), ['developer', 'qa'])
         self.assertEqual([e['event'] for e in fix['history']], ['create', 'status published', 'status done'])
+
+    def test_a_fast_forward_reconciled_on_both_sides(self):
+        """B-1: the same outcome recorded on two branches at two times (a fast-forward reconciled in a way-down clone
+        and again in the next fix's clone): one fact, the earliest kept; the status forward; both histories kept."""
+        ours, theirs = json.loads(fm.dump(self.base)), json.loads(fm.dump(self.base))
+        mine, other = ours['fixes'][WORK], theirs['fixes'][WORK]
+        early, late = '2026-12-06T10:00:00Z', '2026-12-07T10:00:00Z'
+        mine['corrections'][0]['outcomes'] = {'qa': {'outcome': 'merged', 'at': early},
+                                              'developer': {'outcome': 'merged', 'at': early}}  # fmt: skip
+        mine['status'] = 'done'
+        mine['history'].append({'at': early, 'event': 'reconcile'})
+        other['corrections'][0]['outcomes'] = {'qa': {'outcome': 'merged', 'at': late}}
+        other['status'] = 'published'
+        other['history'].append({'at': late, 'event': 'reconcile'})
+        for sides in ((ours, theirs), (theirs, ours)):
+            code, merged, err = self.merge(*sides)
+            self.assertEqual((code, err), (0, ''))
+            fix = merged['fixes'][WORK]
+            self.assertEqual(fix['corrections'][0]['outcomes']['qa'], {'outcome': 'merged', 'at': early})
+            self.assertEqual(fix['status'], 'done')
+            self.assertEqual([e['at'] for e in fix['history'][1:]], [early, late])
 
     def test_the_status_only_goes_forward_whichever_side(self):
         """Ours published, theirs done: done; the other way round too."""

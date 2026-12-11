@@ -272,13 +272,14 @@ migration_reconcile() {
 # migration_bugfix <root> <work> <command> [args]
 # bash scripts/aiwp-cmds.sh bugfix migration (scripts/lib/flow-bugfix.sh): the writer's command on custom/migration/ of
 # the workspace <root>, each write committed alone in custom/ (migration_write). The fix clones of the work give the
-# writer each repository's clone (--clone <key>=<clone>; suggest, record, reconcile, check, show); for suggest and record the lower branch is fetched into each
+# writer each repository's clone (--clone <key>=<clone>; suggest, record, reconcile, check, show; reconcile and show,
+# for a repository with no fix clone open, the repository itself: migration_key_repo); for suggest and record the lower branch is fetched into each
 # clone first (refs/remotes/origin/<lower>). The text the session wrote (record, outcome: the guide, the summary, the
 # reason) is scanned for secrets before its commit (aiwp-cmds.sh _scan-custom), as a commit in custom/ is; the commit
 # is pushed with custom/ (index_push of scripts/lib/index-driver.sh, when the caller sourced it). Returns the writer's
 # code (check: 1 for a gap).
 migration_bugfix() {
-  local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower rc=0 found=0 args=()
+  local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower kind rc=0 found=0 args=() given=()
   local usage="usage: bugfix migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args] (bugfix --help)"
   [ $# -ge 3 ] || { echo "error: $usage" >&2; return 2; }
   shift 3
@@ -294,6 +295,7 @@ migration_bugfix() {
   while IFS=$'\t' read -r key clone branch; do
     [ -n "$key" ] || continue
     found=1
+    given+=("$key")
     args+=(--clone "$key=$clone")
     case "$sub" in
       suggest | record)
@@ -303,6 +305,19 @@ migration_bugfix() {
         ;;
     esac
   done < <(migration_repos "$root" "$work")
+  # reconcile and show read the branches of each repository of the record: its fix clone while open, else the
+  # repository itself (migration_key_repo), as a fix ends with its clones closed.
+  case "$sub" in
+    reconcile | show)
+      while IFS=$'\t' read -r kind _ key _; do
+        [ "$kind" = correction ] || continue
+        [[ " ${given[*]-} " != *" $key "* ]] || continue
+        given+=("$key")
+        clone="$(migration_key_repo "$root" "$key")" || continue
+        args+=(--clone "$key=$clone")
+      done < <(python3 -I "$writer" corrections --dir "$repo/$MIGRATION_DIR" --work "$work" 2>/dev/null || true)
+      ;;
+  esac
   case "$sub" in
     create)
       [ "$found" = 1 ] ||

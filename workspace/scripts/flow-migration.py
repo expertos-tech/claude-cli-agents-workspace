@@ -45,7 +45,7 @@ record  --id C-<n> --key <key> --clone <key>=<clone path>... --summary <line> --
         history keeps each): its commits (each one of the fix's own: on the clone's HEAD, not on the base), the
         files they change (computed; CHANGELOG.md at any depth left out), the summary, its repository, the
         suggestion of suggest and the situation the session chose. Refused (nothing written): a fix done, or one
-        whose way down began (an outcome recorded; a fix published with none still takes a record: a correction
+        whose way down began (a step outcome recorded; a fix published with none still takes a record: a correction
         committed after its version commit); a commit already in another correction (a commit belongs to exactly
         one: record that correction again to move it); a situation other than the suggested one with no --reason;
         adapt or already-fixed whose section is missing or empty in the guide of its repository (adapt: per file of
@@ -58,16 +58,21 @@ status  open|published|done
         The status of the fix, only forward: open -> published -> done.
 reconcile --clone <key>=<clone path>... [--ref <branch>=<ref>...]
         What git says of a published fix, written: each step of a correction with no outcome whose branch holds it
-        by a fast-forward (below) gets merged; then, when every step holds every correction and each one has an
-        outcome on each, the status done. A way down whose steps were fast-forwards made no commit of its own to
+        as a fast-forward left it (below) gets merged; then, when every step holds every correction and each one has
+        an outcome on each, the status done. A way down whose steps were fast-forwards made no commit of its own to
         record them in; the next commit that carries the migration folder does (the maintenance of this product
         runs it at each open of a fix and each step of a way down). Nothing to record: "unchanged: ...", nothing
         written. The branches are read in each repository's clone, refs/remotes/origin/<branch> unless --ref names
         another ref.
-        A step holds a correction by a fast-forward when its branch holds the correction's commits and the oldest
-        commit of its first-parent line (since the fix base) that holds them is on the first-parent line of the
-        branch above it too: the step took the upper branch's line as it is; a step merged in a commit of its own
-        has that merge there, which the upper branch never holds.
+        Judged by what no later move of a branch changes: the fix is published, the step's branch holds every
+        commit of the correction, and the step has no outcome. The flow records the outcome of each step it merges
+        and the session the one of each step it adapts, so a step held with none is one the flow made by a
+        fast-forward. Never for a correction adapt or already-fixed on the branch below the target: the lower
+        branch holds commits of its own there, so that step is never a fast-forward, and its outcome is the
+        session's. Git cannot tell a fast-forward from a merge once the branch moved on (a branch started before the
+        fast-forward and merged later has the shape of a step merged in a commit of its own), so the one fact read
+        is the missing outcome: a merge correction whose step the session resolved and left with no outcome is read
+        as merged, after the publication of that step named the outcome missing.
 check   [--clone <key>=<clone path>...] [--ref <branch>=<ref>...]
         Read only: one "migration: <gap>" line per gap, nothing else on stdout but "ok: ..." when there is none and
         the "status:" line below: no record, a guide missing, a correction whose situation needs a section it
@@ -97,7 +102,8 @@ as the maintenance of this product keeps its migration/index.json):
         '<absolute path of this script>' merge-driver %O %A %B %P (scripts/lib/flow-migration.sh
         migration_driver_configure). Fixes match by work: one a side added, changed or removed enters as that side
         has it; one both sides changed merges field by field: a field one side changed takes that side; the status
-        the furthest of the two (only forward); the corrections by id, their outcomes by step; the history as the
+        the furthest of the two (only forward); the corrections by id, their outcomes by step (the same outcome
+        recorded on both sides at two times, one fact: the earliest); the history as the
         base plus each side's appended entries, ordered by their time, an entry both appended once. It stops, as a
         conflict, on a field changed two ways, a fix or a correction changed on one side and removed on the other,
         a history whose base entries a side rewrote, and a side that is not a valid index. The result is written as
@@ -152,8 +158,6 @@ SCHEMA_FILE = os.path.join(HERE, 'flow-migration.schema.json')
 INDEX = 'index.json'
 VERSION = 1
 LOWER = {'main': 'qa', 'qa': 'developer'}
-# The branch above each step's branch: the one whose line a fast-forward of the step takes.
-UPPER = {'qa': 'main', 'developer': 'qa'}
 # The steps of the way down of a fix of each target, named by the branch each step enters.
 STEPS = {'main': ('qa', 'developer'), 'qa': ('developer',)}
 STATUSES = ('open', 'published', 'done')
@@ -677,34 +681,12 @@ def holds(git, commits, rev):
     return all(git.is_ancestor(sha, rev) for sha in commits)
 
 
-def first_parents(git, rev, base):
-    """The first-parent line of a revision down to the fix base (not included), newest first."""
-    return git.read('rev-list', '--first-parent', rev, f'^{base}').split()
-
-
-def by_fast_forward(git, base, commits, lower, upper):
-    """True when the lower commit holds the commits by a fast-forward: the oldest commit of its first-parent line that
-    holds them (holding goes down that line from its tip, so a bisection finds it) is on the first-parent line of the
-    upper commit too."""
-    if not holds(git, commits, lower):
-        return False
-    line = first_parents(git, lower, base)
-    if not line:
-        return False
-    low, high = 0, len(line) - 1
-    while low < high:
-        mid = (low + high + 1) // 2
-        if holds(git, commits, line[mid]):
-            low = mid
-        else:
-            high = mid - 1
-    return line[low] in set(first_parents(git, upper, base))
-
-
 def derive(fix, clones, refs):
-    """What git says of a published fix: ([(id, step)] of the steps with no outcome that hold the correction by a
-    fast-forward, True when every step holds every correction and each one then has an outcome on each). A
-    repository with no clone given, a branch or a fix base its clone lacks: nothing derived for it, and never done."""
+    """What git says of a published fix: ([(id, step)] of the steps with no outcome whose branch holds the correction,
+    a fast-forward of the flow, True when every step holds every correction and each one then has an outcome on
+    each). A correction adapt or already-fixed is never filled on the lower branch of the fix (its step is a merge,
+    the session's). A repository with no clone given, or a branch its clone lacks: nothing derived for it, and never
+    done."""
     if fix['status'] != 'published' or not fix['corrections']:
         return [], False
     fills, complete, readers = [], True, {}
@@ -715,16 +697,17 @@ def derive(fix, clones, refs):
             continue
         if key not in readers:
             readers[key] = Reader(clones[key])
-        git, base = readers[key], fix['repos'][key]['base']
+        git = readers[key]
         for step in STEPS[fix['target']]:
-            lower, upper = git.commit(branch_ref(refs, step)), git.commit(branch_ref(refs, UPPER[step]))
-            if not lower or not upper or not git.commit(base) or not holds(git, item['commits'], lower):
+            branch = git.commit(branch_ref(refs, step))
+            if not branch or not holds(git, item['commits'], branch):
                 complete = False
+            elif step in item['outcomes']:
                 continue
-            if step not in item['outcomes'] and by_fast_forward(git, base, item['commits'], lower, upper):
-                fills.append((item['id'], step))
-            elif step not in item['outcomes']:
+            elif step == fix['lower'] and item['situation'] != 'merge':
                 complete = False
+            else:
+                fills.append((item['id'], step))
     return fills, complete
 
 
@@ -1099,6 +1082,14 @@ def merge_history(base, ours, theirs, where):
     return base + sorted(added, key=lambda entry: entry['at'])
 
 
+def merge_outcome(base, ours, theirs, where):
+    """The outcome of one step: the same outcome both sides recorded at two times is one fact, the earliest kept (a
+    fast-forward reconciled on two branches); else merge_value."""
+    if ours and theirs and ours.get('outcome') == theirs.get('outcome'):
+        return min(ours, theirs, key=lambda entry: entry.get('at', ''))
+    return merge_value(base, ours, theirs, where)
+
+
 def merge_correction(base, ours, theirs, where):
     """One correction both sides changed: field by field, its outcomes by step."""
     base = base or {}
@@ -1109,7 +1100,7 @@ def merge_correction(base, ours, theirs, where):
             old = base.get(field) or {}
             steps = sorted(set(ours.get(field, {})) | set(theirs.get(field, {})))
             merged[field] = {
-                step: merge_value(old.get(step), ours[field].get(step), theirs[field].get(step), f'{spot}.{step}')
+                step: merge_outcome(old.get(step), ours[field].get(step), theirs[field].get(step), f'{spot}.{step}')
                 for step in steps
             }  # fmt: skip
         else:

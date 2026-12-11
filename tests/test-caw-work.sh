@@ -3919,6 +3919,84 @@ test_migration_fix_of_main_fast_forward() {
   W="$TODAY-sample-change"
 }
 
+# B-1 (BR-2, BR-10): a fix of main whose step into qa is a fast-forward and into developer a merge: its way-down clone
+# writes the fast-forward's merged on developer; the next fix of main opens before any promotion and writes the same
+# fact again in its own clone, at another time; that fix's way down merges qa into developer with no conflict of the
+# records (the merge driver keeps the one fact, the earliest), and both fixes end done.
+test_migration_a_fast_forward_recorded_twice_merges() {
+  flow_fixture
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  git -C "$R" add .gitattributes
+  git -C "$R" commit -q -m "chore: the merge drivers declared"
+  git -C "$R" push -q origin developer
+  B="fix-main/total-cents"
+  W="$TODAY-total-cents"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the total\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/total.txt cents "fix: the total"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix main
+  prove_work "$W"
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  dev_commit workspace/later.txt later
+  run down "$W"
+  rc_is 0
+  has "way down: qa fast-forwarded to main"
+  has "recorded: C-1 merged on qa (a fast-forward)"
+  run down "$W"
+  rc_is 0
+  has "fix done"
+  eq "developer: the first fix done" "done merged" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa)"
+  eq "qa: still published" published "$(mig_of qa: "$W" status)"
+  local W1="$W" C2
+  B="fix-main/login-code"
+  W="$TODAY-login-code"
+  C2="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  has "recorded: C-1 merged on qa (a fast-forward)"
+  has "chore(migration): reconcile $W1"
+  eq "the same fact written again in the second fix's clone" "done merged" "$(mig_of "$C2" "$W1" status) $(mig_of "$C2" "$W1" C-1 qa)"
+  C="$C2"
+  fix_entries "$C"
+  commit_in workspace/login.txt "the code expires" "fix: the login"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The code expires" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix main
+  prove_work "$W"
+  run bugfix "$W" v0.1.2 vm0.1.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  hasnt "conflict"
+  run down "$W"
+  rc_is 0
+  has "fix done"
+  eq "developer: both fixes done" "done done" "$(mig_of developer: "$W1" status) $(mig_of developer: "$W" status)"
+  python3 -I - "$(git -C "$REMOTE" show developer:migration/index.json)" "$W1" <<'CHECK'
+import json, sys
+fix = json.loads(sys.argv[1])["fixes"][sys.argv[2]]
+times = [e["at"] for e in fix["history"] if e["event"] == "reconcile"]
+assert fix["corrections"][0]["outcomes"]["qa"]["at"] == min(times), (fix["corrections"][0]["outcomes"], times)
+CHECK
+  check "the one fact kept with its earliest time" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
 # BR-10, BR-3: a fix of qa whose way down is one fast-forward (developer had nothing new): fix done says its record on
 # developer is not done yet; the next open of a fix writes what git says there (reconcile: merged, then done),
 # committed and pushed in that fix's clone. A correction committed after --version is recorded all the same.
@@ -3952,12 +4030,29 @@ test_migration_fast_forward_is_recorded_by_the_next_open() {
   prove_work "$W"
   run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
   rc_is 0
+  local pre tip
+  pre="$(git -C "$REMOTE" rev-parse developer)"
   run down "$W"
   rc_is 0
   has "way down: developer fast-forwarded to qa"
   has "migration: the way down of $W ended by a fast-forward: its merged and the status done are written by the next commit of the records"
   has "fix done"
   eq "developer: published, its step not recorded yet" "published -" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer)"
+  # W-1: developer moves on as /caw-merge moves it, a fast-forward to a work branch started before the way down that
+  # merged origin/developer: the fast-forward's tip leaves developer's first-parent line, and reconcile still reads it.
+  tip="$(git -C "$REMOTE" rev-parse developer)"
+  git -C "$R" fetch -q origin
+  git -C "$R" checkout -q -b feat/later "$pre"
+  printf 'later\n' >"$R/workspace/later.txt"
+  git -C "$R" add workspace/later.txt
+  git -C "$R" commit -q -m "feat: later work"
+  git -C "$R" merge -q --no-ff -m "Merge origin/developer into feat/later" origin/developer
+  git -C "$R" checkout -q developer
+  git -C "$R" merge -q --ff-only feat/later
+  git -C "$R" branch -q -D feat/later
+  git -C "$R" push -q origin developer
+  git -C "$REMOTE" rev-list --first-parent developer | grep -qx "$tip"
+  check "the fast-forward's tip off developer's first-parent line" "$((1 - $?))"
   local C2="$R/.work/clones/$TODAY-login-code/claude-cli-agents-workspace"
   run open fix-qa/login-code
   rc_is 0
