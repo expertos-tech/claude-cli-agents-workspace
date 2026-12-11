@@ -8,9 +8,9 @@ primeiro `/merge`, com os steps que faltam ainda pendentes. Daí em diante o `/r
 steps restantes não têm como rodar. Além disso, a única revisão independente roda nesse merge, sobre tudo o que foi
 feito até ali: um defeito de um step inicial aparece tarde, num range grande.
 
-Caso real do produto, `2026-12-10-rd-saude-supplier-email-intake`, sete steps. Depois do step2 o closing board da wave
+Caso real do produto, um request de sete steps num workspace instalado. Depois do step2 o closing board da wave
 ofereceu `/merge` (`workspace/rules/git.md` "Waves", o board sempre traz `➜ Approved: /merge`) e a pessoa o digitou. O
-gate fez o merge de `rd-saude/supplier-email-intake` em `developer`, apagou o work branch do remote, destruiu a cópia
+gate fez o merge do work branch em `developer`, apagou o work branch do remote, destruiu a cópia
 Docker da tarefa (`aiwp-gate.sh`, a fase 2 roda `_destroy-copies`) e o `merged` moveu o request `doing → dev`.
 `index progress` ainda mostrava `step3 pending ... current: step3`, mas o `/request` numa sessão nova respondeu que o
 request já estava entregue. A pessoa o devolveu a `doing` com um script de rollback temporário, fora do fluxo. No mesmo
@@ -151,8 +151,9 @@ escrito durante o trabalho seguem no work branch, empurrado, e entram em `develo
 
 ### Migração
 
-- Um request em `doing` com um step em `doing` ganha `base` = o merge-base do work branch com `developer` (a revisão
-  desse step cobre mais, do lado seguro), nomeado no relatório da migração. Os steps seguintes gravam o próprio `base`.
+- Um request em `doing` com steps `done` antes deste fluxo (sem `sha`): o primeiro step não `done`, em `doing` ou
+  pendente, ganha `base` = o merge-base do work branch com `developer`, e a revisão dele cobre também os steps feitos
+  antes, que nenhuma revisão viu; nomeado no relatório da migração. Os steps seguintes gravam o próprio `base`.
 - Um request já em `dev` com steps não `done` é listado pela migração com os steps pendentes; a pessoa decide, request
   a request, se roda a transição de reparo.
 
