@@ -23,7 +23,7 @@ bugfix_usage() {
 Usage: scripts/aiwp-cmds.sh bugfix plan <work>
        scripts/aiwp-cmds.sh bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
        scripts/aiwp-cmds.sh bugfix down <work>
-       scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
+       scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args]
        (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
 
 The fix of qa (a homologation candidate) or of main (production), /bugfix qa|main. The session opens the clones of
@@ -102,8 +102,10 @@ migration <work> <command> [args]
       against origin/<lower>, fetched into each clone first), the section "## C-<n>: <summary>" of the guide, then
       record (--id C-<n> --key <repo> --summary <line> --commit <rev>... --situation <s> [--reason <line>]);
       outcome (--id C-<n> --step <lower> merged|synchronized|adapted, the ones the flow does not record itself),
-      status (published and done: the flow writes them), check (one "migration: <gap>" line per gap), show (the
-      guide of the way down) and corrections (the rows plan, publish, down and the gate read). The fix
+      status (published and done: the flow writes them), reconcile (what git says of a published fix: a step held
+      by a fast-forward merged, then done; open of a fix runs it on every fix published before), check (one
+      "migration: <gap>" line per gap), show (the guide of the way down) and corrections (the rows plan, publish,
+      down and the gate read). The fix
       clones are passed to the writer (--clone <repo>=<clone>); each write is committed alone in custom/
       ("chore(migration): <event> <work>": the index and that guide; record and outcome after the secret scan of
       what the session wrote) and pushed with custom/. Not the product's migrations/ (the upgrade notes).

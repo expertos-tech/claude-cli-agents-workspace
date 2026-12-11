@@ -1,0 +1,240 @@
+{
+  "branch": "fix-main/<slug>",
+  "corrections": [
+    {
+      "commits": [
+        "<sha>"
+      ],
+      "files": [
+        "workspace/flow-lab-parity/merge.txt"
+      ],
+      "id": "C-1",
+      "outcomes": {
+        "developer": {
+          "at": "<time>",
+          "outcome": "merged"
+        },
+        "qa": {
+          "at": "<time>",
+          "outcome": "merged"
+        }
+      },
+      "reason": null,
+      "recordedAt": "<time>",
+      "repo": "<key>",
+      "situation": "merge",
+      "suggested": {
+        "lowerCommits": [],
+        "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit <sha>)",
+        "situation": "merge"
+      },
+      "summary": "Merged as it is"
+    },
+    {
+      "commits": [
+        "<sha>"
+      ],
+      "files": [
+        "workspace/flow-lab-parity/fixed.txt"
+      ],
+      "id": "C-2",
+      "outcomes": {
+        "developer": {
+          "at": "<time>",
+          "outcome": "merged"
+        },
+        "qa": {
+          "at": "<time>",
+          "outcome": "synchronized"
+        }
+      },
+      "reason": null,
+      "recordedAt": "<time>",
+      "repo": "<key>",
+      "situation": "already-fixed",
+      "suggested": {
+        "lowerCommits": [],
+        "reason": "its patch applies in reverse on refs/remotes/origin/qa: it already holds the change",
+        "situation": "already-fixed"
+      },
+      "summary": "Already on the lower branch"
+    },
+    {
+      "commits": [
+        "<sha>"
+      ],
+      "files": [
+        "workspace/flow-lab-parity/adapt.txt"
+      ],
+      "id": "C-3",
+      "outcomes": {
+        "developer": {
+          "at": "<time>",
+          "outcome": "merged"
+        },
+        "qa": {
+          "at": "<time>",
+          "outcome": "adapted"
+        }
+      },
+      "reason": null,
+      "recordedAt": "<time>",
+      "repo": "<key>",
+      "situation": "adapt",
+      "suggested": {
+        "lowerCommits": [
+          {
+            "sha": "<sha>",
+            "subject": "fix: the parity scenario, the lower side"
+          }
+        ],
+        "reason": "refs/remotes/origin/qa changed workspace/flow-lab-parity/adapt.txt since the fix base (their common commit <sha>): 1 commit",
+        "situation": "adapt"
+      },
+      "summary": "To adapt on the lower branch"
+    }
+  ],
+  "history": [
+    {
+      "at": "<time>",
+      "event": "create"
+    },
+    {
+      "at": "<time>",
+      "correction": {
+        "commits": [
+          "<sha>"
+        ],
+        "files": [
+          "workspace/flow-lab-parity/merge.txt"
+        ],
+        "id": "C-1",
+        "reason": null,
+        "recordedAt": "<time>",
+        "repo": "<key>",
+        "situation": "merge",
+        "suggested": {
+          "lowerCommits": [],
+          "reason": "refs/remotes/origin/qa changed none of its files since the fix base (their common commit <sha>)",
+          "situation": "merge"
+        },
+        "summary": "Merged as it is"
+      },
+      "event": "record C-1"
+    },
+    {
+      "at": "<time>",
+      "correction": {
+        "commits": [
+          "<sha>"
+        ],
+        "files": [
+          "workspace/flow-lab-parity/fixed.txt"
+        ],
+        "id": "C-2",
+        "reason": null,
+        "recordedAt": "<time>",
+        "repo": "<key>",
+        "situation": "already-fixed",
+        "suggested": {
+          "lowerCommits": [],
+          "reason": "its patch applies in reverse on refs/remotes/origin/qa: it already holds the change",
+          "situation": "already-fixed"
+        },
+        "summary": "Already on the lower branch"
+      },
+      "event": "record C-2"
+    },
+    {
+      "at": "<time>",
+      "correction": {
+        "commits": [
+          "<sha>"
+        ],
+        "files": [
+          "workspace/flow-lab-parity/adapt.txt"
+        ],
+        "id": "C-3",
+        "reason": null,
+        "recordedAt": "<time>",
+        "repo": "<key>",
+        "situation": "adapt",
+        "suggested": {
+          "lowerCommits": [
+            {
+              "sha": "<sha>",
+              "subject": "fix: the parity scenario, the lower side"
+            }
+          ],
+          "reason": "refs/remotes/origin/qa changed workspace/flow-lab-parity/adapt.txt since the fix base (their common commit <sha>): 1 commit",
+          "situation": "adapt"
+        },
+        "summary": "To adapt on the lower branch"
+      },
+      "event": "record C-3"
+    },
+    {
+      "at": "<time>",
+      "event": "status published"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-1 qa merged"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-2 qa synchronized"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-3 qa adapted"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-1 developer merged"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-2 developer merged"
+    },
+    {
+      "at": "<time>",
+      "event": "outcome C-3 developer merged"
+    },
+    {
+      "at": "<time>",
+      "event": "status done"
+    }
+  ],
+  "lower": "qa",
+  "repos": {
+    "<key>": {
+      "base": "<sha>",
+      "folder": "<folder>",
+      "guide": "<guide>"
+    }
+  },
+  "status": "done",
+  "target": "main"
+}
+--- the guide
+# Migration guide: <work>
+
+- Work: <work>
+- Branch: fix-main/<slug>
+- Target: main
+- Lower: qa
+
+## Repository: <key>
+
+## C-2: Already on the lower branch
+
+- workspace/flow-lab-parity/fixed.txt: the lower branch holds the same line.
+
+## C-3: To adapt on the lower branch
+
+- workspace/flow-lab-parity/adapt.txt: keep the line of the lower branch, the line of the fix after it.
+
+### Step qa
+
+The line of qa kept, the line of the fix after it.

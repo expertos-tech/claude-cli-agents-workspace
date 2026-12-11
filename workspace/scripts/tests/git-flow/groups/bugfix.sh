@@ -12,6 +12,9 @@
 # shellcheck disable=SC2319,SC2034
 
 BWORK="2026-12-05-total-cents"
+# The scenario shared with the maintenance's flow rehearsal (AC-13 of bugfix-migration).
+# shellcheck source=/dev/null
+. "$HERE/migration-parity.sh"
 
 # The workspace of the group "promote" with the gate's tools and the scan stub of fixture: billing-sdk and
 # acme/billing-api (which depends on it) at v1.0.0 on main and v1.1.0-rc.1 on qa, then new work on developer of both.
@@ -881,4 +884,75 @@ test_bugfix_migration_mixed_keeps_the_lower_files() {
   rc_is 0
   [[ "$STEP_OUT" != *"migration:"* ]]
   check "the gate names nothing" $?
+}
+
+# AC-13 of bugfix-migration: the scenario the maintenance's flow rehearsal runs too (migration-parity.sh): a fix of
+# main with one correction of each situation, qa holding a commit of its own (taken down to developer); the step into
+# qa conflicts on the file to
+# adapt, which the session adapts, recording each outcome; the step into developer merges clean. The records,
+# normalized, are migration-parity.expected, as the rehearsal's are.
+test_bugfix_migration_parity_fix_of_main() {
+  bugfix_fixture
+  local other="$BASE/parity.$CURRENT" w c n
+  git clone -q -b qa "$(promote_remote acme/billing-api)" "$other"
+  parity_lower "$other"
+  git -C "$other" add -A
+  git -C "$other" commit -q -m "$PARITY_LOWER_SUBJECT"
+  git -C "$other" push -q origin qa
+  # Taken down to developer, as the maintenance's lower commit is (a fix of qa there): no earlier fix left pending.
+  prod_down acme/billing-api
+  eq "developer holds the lower side" "$(rsha acme/billing-api qa)" \
+    "$(git -C "$(promote_remote acme/billing-api)" merge-base qa developer)"
+  run open "$BWORK" acme/billing-api --branch fix-main/total-cents
+  rc_is 0
+  w="$R/.work/clones/$BWORK/acme--billing-api"
+  for n in 1 2 3; do
+    parity_correction "$w" "$n"
+    if [ "$n" = 1 ]; then
+      python3 - "$w/CHANGELOG.md" <<'PY'
+import sys
+path = sys.argv[1]
+text = open(path, encoding='utf-8').read()
+text = text.replace('## [Unreleased]\n', '## [Unreleased]\n\n### Fixed\n\n- The parity scenario.\n', 1)
+open(path, 'w', encoding='utf-8').write(text)
+PY
+    fi
+    git -C "$w" add -A
+    git_as in_session "$w" commit -q -m "${PARITY_SUBJECTS[$n]}"
+    parity_section "$n" >>"$(bugfix_guide acme/billing-api)"
+    bugfix migration "$BWORK" suggest --key acme/billing-api --commit HEAD
+    has "suggested: ${PARITY_SITUATIONS[$n]}"
+    bugfix migration "$BWORK" record --id "C-$n" --key acme/billing-api --summary "${PARITY_SUMMARIES[$n]}" \
+      --commit HEAD --situation "${PARITY_SITUATIONS[$n]}"
+    rc_is 0
+  done
+  merge_gate gate "$BWORK/acme--billing-api" --test true
+  rc_is 0
+  bugfix_order main
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 1
+  has "conflict: the way down of v1.0.1 into qa"
+  has "$PARITY_DIR/adapt.txt"
+  c="$(bugfix_down_clone qa)"
+  parity_adapt "$c"
+  git -C "$c" add -A
+  git_as in_session "$c" commit -q --no-edit
+  rc_is 0
+  parity_notes qa >>"$(bugfix_guide acme/billing-api)"
+  for n in 1 2 3; do
+    bugfix migration "$BWORK" outcome --id "C-$n" --step qa "$(parity_outcome "$n")"
+    rc_is 0
+  done
+  bugfix_step "$BWORK-to-qa"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "way down: merged"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done"
+  eq "AC-13: the records as the maintenance's rehearsal writes them (migration-parity.expected)" \
+    "$(cat "$PARITY_EXPECTED")" "$(parity_normal "$R/custom/migration/index.json" "$(bugfix_guide acme/billing-api)" "$BWORK")"
 }

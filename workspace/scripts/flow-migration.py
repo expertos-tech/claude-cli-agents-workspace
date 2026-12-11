@@ -22,6 +22,7 @@ the commit of the target the fix clone started from; a step is one move of the w
 developer).
 
 Usage: python3 -I scripts/flow-migration.py <command> --dir <migration folder> --work <work> [options]
+       python3 -I scripts/flow-migration.py list --dir <migration folder> [--status <status>]
        python3 -I scripts/flow-migration.py merge-driver <base> <ours> <theirs> [<path>]   (the merge driver, below)
        python3 -I scripts/flow-migration.py --help
 
@@ -40,31 +41,52 @@ suggest --key <key> --clone <key>=<clone path>... --commit <rev>... [--lower-ref
         "lower: <sha> <subject>" line per commit.
 record  --id C-<n> --key <key> --clone <key>=<clone path>... --summary <line> --commit <rev>...
         --situation merge|adapt|already-fixed [--reason <line>] [--lower-ref <ref>]
-        Records a correction right after it is committed, again until the fix is published (the latest wins, the
+        Records a correction right after it is committed, again until its way down begins (the latest wins, the
         history keeps each): its commits (each one of the fix's own: on the clone's HEAD, not on the base), the
         files they change (computed; CHANGELOG.md at any depth left out), the summary, its repository, the
-        suggestion of suggest and the situation the session chose. Refused (nothing written): a situation other than
-        the suggested one with no --reason; adapt or already-fixed whose section is missing or empty in the guide of
-        its repository (adapt: per file of the lower branch, how to apply the correction; already-fixed: where the
-        lower branch already holds it; merge: one line, not checked).
+        suggestion of suggest and the situation the session chose. Refused (nothing written): a fix done, or one
+        whose way down began (an outcome recorded; a fix published with none still takes a record: a correction
+        committed after its version commit); a commit already in another correction (a commit belongs to exactly
+        one: record that correction again to move it); a situation other than the suggested one with no --reason;
+        adapt or already-fixed whose section is missing or empty in the guide of its repository (adapt: per file of
+        the lower branch, how to apply the correction, "### Step" notes not counted; already-fixed: where the lower
+        branch already holds it; merge: one line, not checked).
 outcome --id C-<n> --step <branch> merged|synchronized|adapted
         What a step of the way down (named by the branch it enters: qa or developer, a step of this fix) did with
         the correction. adapted needs its notes: a non-empty "### Step <branch>" under the correction's section.
 status  open|published|done
         The status of the fix, only forward: open -> published -> done.
-check   [--clone <key>=<clone path>...]
-        Read only: one "migration: <gap>" line per gap, nothing else on stdout but "ok: ..." when there is none: no
-        record, a guide missing, a correction whose situation needs a section it lacks, an adapted outcome with no
-        notes, and, per clone given, each of the fix's own commits (base..HEAD, merges and the version commit
-        "chore(release): ..." left out) that changes a file other than a changelog or a file of the migration
-        folder and is in no correction.
-show    Read only: the guide for the way down: the fix, then per correction its situation, its commits and files,
-        its outcomes and its section of the guide.
+reconcile --clone <key>=<clone path>... [--ref <branch>=<ref>...]
+        What git says of a published fix, written: each step of a correction with no outcome whose branch holds it
+        by a fast-forward (below) gets merged; then, when every step holds every correction and each one has an
+        outcome on each, the status done. A way down whose steps were fast-forwards made no commit of its own to
+        record them in; the next commit that carries the migration folder does (the maintenance of this product
+        runs it at each open of a fix and each step of a way down). Nothing to record: "unchanged: ...", nothing
+        written. The branches are read in each repository's clone, refs/remotes/origin/<branch> unless --ref names
+        another ref.
+        A step holds a correction by a fast-forward when its branch holds the correction's commits and the oldest
+        commit of its first-parent line (since the fix base) that holds them is on the first-parent line of the
+        branch above it too: the step took the upper branch's line as it is; a step merged in a commit of its own
+        has that merge there, which the upper branch never holds.
+check   [--clone <key>=<clone path>...] [--ref <branch>=<ref>...]
+        Read only: one "migration: <gap>" line per gap, nothing else on stdout but "ok: ..." when there is none and
+        the "status:" line below: no record, a guide missing, a correction whose situation needs a section it
+        lacks, an adapted outcome with no notes, a commit in more than one correction (a hand edit), and, per clone
+        given, each of the fix's own commits (base..HEAD, merges and the version commit "chore(release): ..." left
+        out) that changes a file other than a changelog or a file of the migration folder and is in no correction.
+        With a clone, what reconcile would write is said first, on one line: "status: done (by fast-forward, not
+        recorded yet)", or "status: <status>; merged by fast-forward, not recorded yet: <C-n> on <branch>, ...".
+show    [--clone <key>=<clone path>...] [--ref <branch>=<ref>...]
+        Read only: the guide for the way down: the fix, then per correction its situation, its commits and files,
+        its outcomes and its section of the guide. With a clone, what reconcile would write is said: the status
+        "done (by fast-forward, not recorded yet)", a step "merged (by fast-forward, not recorded yet)".
 corrections [--key <key>] [--step <branch>]
         Read only, for the flow's scripts (scripts/lib/flow-migration.sh): "status<TAB><status><TAB><target><TAB>
         <lower>" ("status<TAB>none" when the index has no record of the work), then one row per correction (of the
         repository --key names, else of every one): "correction<TAB><id><TAB><key><TAB><situation><TAB><outcome on
         the --step, - when none or no --step><TAB><file>...".
+list    [--status open|published|done]  (no --work)
+        Read only: the works of the index, one per line, sorted; those of a status with --status.
 
 The merge driver (git's merge driver aiwp-migration, for an index.json kept in a repository whose branches merge,
 as the maintenance of this product keeps its migration/index.json):
@@ -130,6 +152,8 @@ SCHEMA_FILE = os.path.join(HERE, 'flow-migration.schema.json')
 INDEX = 'index.json'
 VERSION = 1
 LOWER = {'main': 'qa', 'qa': 'developer'}
+# The branch above each step's branch: the one whose line a fast-forward of the step takes.
+UPPER = {'qa': 'main', 'developer': 'qa'}
 # The steps of the way down of a fix of each target, named by the branch each step enters.
 STEPS = {'main': ('qa', 'developer'), 'qa': ('developer',)}
 STATUSES = ('open', 'published', 'done')
@@ -512,10 +536,12 @@ def correction_commits(git, base, revs):
     return [sha for sha in order if sha in shas]
 
 
-def correction_files(git, shas):
-    """The files the commits change (merges left out), the changelogs left out, sorted."""
+def correction_files(git, shas, prefix=''):
+    """The files the commits change (merges left out), the changelogs and the files of the migration folder (its
+    prefix in the repository, '' when it lies outside) left out, sorted."""
     changed = git.changed_files('--no-walk=unsorted', *shas)
-    return sorted({p for paths in changed.values() for p in paths if not is_changelog(p)})
+    paths = {p for found in changed.values() for p in found}
+    return sorted(p for p in paths if not is_changelog(p) and not (prefix and p.startswith(prefix)))
 
 
 def applies_in_reverse(git, lower, shas, files):
@@ -578,15 +604,15 @@ def suggestion(git, base, lower_ref, shas, files):
     }
 
 
-def analysis(fix, args):
+def analysis(folder, fix, args):
     """(key, the commits, the files, the suggestion) of the correction the options name."""
     key = key_of(fix, args.key)
     git = open_clone(clones_of(args.clone), key)
     base = fix['repos'][key]['base']
     shas = correction_commits(git, base, args.commit)
-    files = correction_files(git, shas)
+    files = correction_files(git, shas, migration_prefix(folder, git.repo))
     if not files:
-        raise Refused('the commits change only changelogs: no correction to record')
+        raise Refused('the commits change only changelogs or the migration records: no correction to record')
     lower_ref = args.lower_ref or f'refs/remotes/origin/{fix["lower"]}'
     return key, shas, files, suggestion(git, base, lower_ref, shas, files)
 
@@ -625,6 +651,93 @@ def migration_prefix(folder, repo):
     if real == top or not real.startswith(top + os.sep):
         return ''
     return os.path.relpath(real, top).replace(os.sep, '/') + '/'
+
+
+# ----- git: what the branches of the way down hold (reconcile) -----
+
+
+def refs_of(given):
+    """{branch: ref} of the --ref <branch>=<ref> options."""
+    refs = {}
+    for pair in given or ():
+        branch, sep, ref = pair.partition('=')
+        if not sep or branch not in ('main', 'qa', 'developer') or not ref:
+            raise Usage(f'--ref takes <branch>=<ref>, the branch main, qa or developer: {pair}')
+        refs[branch] = ref
+    return refs
+
+
+def branch_ref(refs, branch):
+    """The ref a branch is read at: the one --ref gave, else refs/remotes/origin/<branch>."""
+    return refs.get(branch, f'refs/remotes/origin/{branch}')
+
+
+def holds(git, commits, rev):
+    """True when the revision holds every commit."""
+    return all(git.is_ancestor(sha, rev) for sha in commits)
+
+
+def first_parents(git, rev, base):
+    """The first-parent line of a revision down to the fix base (not included), newest first."""
+    return git.read('rev-list', '--first-parent', rev, f'^{base}').split()
+
+
+def by_fast_forward(git, base, commits, lower, upper):
+    """True when the lower commit holds the commits by a fast-forward: the oldest commit of its first-parent line that
+    holds them (holding goes down that line from its tip, so a bisection finds it) is on the first-parent line of the
+    upper commit too."""
+    if not holds(git, commits, lower):
+        return False
+    line = first_parents(git, lower, base)
+    if not line:
+        return False
+    low, high = 0, len(line) - 1
+    while low < high:
+        mid = (low + high + 1) // 2
+        if holds(git, commits, line[mid]):
+            low = mid
+        else:
+            high = mid - 1
+    return line[low] in set(first_parents(git, upper, base))
+
+
+def derive(fix, clones, refs):
+    """What git says of a published fix: ([(id, step)] of the steps with no outcome that hold the correction by a
+    fast-forward, True when every step holds every correction and each one then has an outcome on each). A
+    repository with no clone given, a branch or a fix base its clone lacks: nothing derived for it, and never done."""
+    if fix['status'] != 'published' or not fix['corrections']:
+        return [], False
+    fills, complete, readers = [], True, {}
+    for item in fix['corrections']:
+        key = item['repo']
+        if key not in clones:
+            complete = False
+            continue
+        if key not in readers:
+            readers[key] = Reader(clones[key])
+        git, base = readers[key], fix['repos'][key]['base']
+        for step in STEPS[fix['target']]:
+            lower, upper = git.commit(branch_ref(refs, step)), git.commit(branch_ref(refs, UPPER[step]))
+            if not lower or not upper or not git.commit(base) or not holds(git, item['commits'], lower):
+                complete = False
+                continue
+            if step not in item['outcomes'] and by_fast_forward(git, base, item['commits'], lower, upper):
+                fills.append((item['id'], step))
+            elif step not in item['outcomes']:
+                complete = False
+    return fills, complete
+
+
+def derived_or_none(fix, args):
+    """derive for the --clone and --ref options of a read-only command, ([], False) with no clone or when git cannot
+    say: what reconcile would write is only said there, never a failure."""
+    clones = clones_of(args.clone)
+    if not clones:
+        return [], False
+    try:
+        return derive(fix, clones, refs_of(args.ref))
+    except (Refused, Usage):
+        return [], False
 
 
 # ----- the commands -----
@@ -709,7 +822,7 @@ def print_suggestion(found):
 def cmd_suggest(folder, work, args, schema):
     """Prints the suggested situation of a correction."""
     fix = fix_of(read_index(folder, schema), work)
-    key, shas, files, found = analysis(fix, args)
+    key, shas, files, found = analysis(folder, fix, args)
     print(f'correction: {key}: {" ".join(short(s) for s in shas)}; files: {", ".join(files)}')
     print_suggestion(found)
     return EXIT_OK
@@ -725,9 +838,18 @@ def cmd_record(folder, work, args, schema):
     data = read_index(folder, schema)
     new = copy.deepcopy(data)
     fix = fix_of(new, work)
-    if fix['status'] != 'open':
-        raise Refused(f'the fix of {work} is {fix["status"]}: a correction is recorded until the fix is published')
-    key, shas, files, found = analysis(fix, args)
+    if fix['status'] == 'done':
+        raise Refused(f'the fix of {work} is done: a correction is recorded until its way down begins')
+    if any(item['outcomes'] for item in fix['corrections']):
+        raise Refused(f'the way down of {work} began (an outcome is recorded): a correction is recorded until then')
+    key, shas, files, found = analysis(folder, fix, args)
+    taken = {
+        sha: c['id'] for c in fix['corrections'] if c['id'] != args.id and c['repo'] == key for sha in c['commits']
+    }
+    for sha in shas:
+        if sha in taken:
+            raise Refused(f'{args.id}: {short(sha)} is already in {taken[sha]}: a commit belongs to exactly one '
+                          f'correction (record {taken[sha]} again to move it)')  # fmt: skip
     reason = (args.reason or '').strip() or None
     if args.situation != found['situation'] and not reason:
         raise Refused(f'{args.id}: the situation {args.situation} is not the suggested one ({found["situation"]}: '
@@ -799,6 +921,44 @@ def cmd_status(folder, work, args, schema):
     return EXIT_OK
 
 
+def cmd_reconcile(folder, work, args, schema):
+    """Writes what git says of a published fix: merged for the steps held by a fast-forward, then done."""
+    data = read_index(folder, schema)
+    new = copy.deepcopy(data)
+    fix = fix_of(new, work)
+    clones = clones_of(args.clone)
+    if not clones:
+        raise Usage('reconcile needs a --clone <key>=<clone path>')
+    fills, complete = derive(fix, clones, refs_of(args.ref))
+    if not fills and not complete:
+        print(f'unchanged: the fix of {work} is {fix["status"]}: no step held by a fast-forward to record')
+        return EXIT_OK
+    at = now()
+    by_id = {item['id']: item for item in fix['corrections']}
+    for cid, step in fills:
+        by_id[cid]['outcomes'][step] = {'outcome': 'merged', 'at': at}
+    if complete:
+        fix['status'] = 'done'
+    add_event(fix, 'reconcile')
+    write_index(folder, new, schema)
+    emit_write([INDEX], 'reconcile')
+    for cid, step in fills:
+        print(f'recorded: {cid} merged on {step} (a fast-forward)')
+    if complete:
+        print(f'recorded: {work} done')
+    return EXIT_OK
+
+
+def derived_line(fix, fills, complete):
+    """The "status:" line of what reconcile would write, or None."""
+    if complete:
+        return 'status: done (by fast-forward, not recorded yet)'
+    if fills:
+        steps = ', '.join(f'{cid} on {step}' for cid, step in fills)
+        return f'status: {fix["status"]}; merged by fast-forward, not recorded yet: {steps}'
+    return None
+
+
 def check_gaps(folder, work, fix, clones):
     """The gaps of the records of a fix, one line each."""
     gaps = []
@@ -806,6 +966,13 @@ def check_gaps(folder, work, fix, clones):
         guide = fix['repos'][key]['guide']
         if read_guide(folder, guide) is None:
             gaps.append(f'{key}: its guide {guide} is missing')
+    owners = {}
+    for item in fix['corrections']:
+        for sha in item['commits']:
+            owners.setdefault((item['repo'], sha), []).append(item['id'])
+    for (key, sha), ids in owners.items():
+        if len(ids) > 1:
+            gaps.append(f'{key}: {short(sha)} is in more than one correction ({", ".join(ids)})')
     for item in fix['corrections']:
         gap = section_gap(folder, fix, item)
         if gap:
@@ -836,6 +1003,9 @@ def cmd_check(folder, work, args, schema):
         return EXIT_REFUSED
     fix = data['fixes'][work]
     gaps = check_gaps(folder, work, fix, clones_of(args.clone))
+    line = derived_line(fix, *derived_or_none(fix, args))
+    if line:
+        print(line)
     for gap in gaps:
         print(f'migration: {gap}')
     if gaps:
@@ -847,7 +1017,9 @@ def cmd_check(folder, work, args, schema):
 def cmd_show(folder, work, args, schema):
     """Prints the guide of the way down of a fix."""
     fix = fix_of(read_index(folder, schema), work)
-    print(f'fix {work}: {fix["branch"]}, {fix["target"]} -> {fix["lower"]}, status {fix["status"]}')
+    fills, complete = derived_or_none(fix, args)
+    status = 'done (by fast-forward, not recorded yet)' if complete else fix['status']
+    print(f'fix {work}: {fix["branch"]}, {fix["target"]} -> {fix["lower"]}, status {status}')
     for key in sorted(fix['repos']):
         repo = fix['repos'][key]
         print(f'repository {key}: base {short(repo["base"])}, guide {repo["guide"]}')
@@ -866,6 +1038,8 @@ def cmd_show(folder, work, args, schema):
         for step in STEPS[fix['target']]:
             if step in item['outcomes']:
                 print(f'  step {step}: {item["outcomes"][step]["outcome"]} at {item["outcomes"][step]["at"]}')
+            elif (item['id'], step) in fills:
+                print(f'  step {step}: merged (by fast-forward, not recorded yet)')
         body = section(read_guide(folder, fix['repos'][item['repo']]['guide']), item['id'])
         if body is None:
             print(f'  guide: no section in {fix["repos"][item["repo"]]["guide"]}')
@@ -1034,16 +1208,27 @@ def merge_driver(argv):
     return EXIT_OK
 
 
+def cmd_list(folder, work, args, schema):
+    """Prints the works of the index, those of a status with --status."""
+    data = read_index(folder, schema)
+    for name in sorted(data['fixes']):
+        if not args.status or data['fixes'][name]['status'] == args.status:
+            print(name)
+    return EXIT_OK
+
+
 def parse_args(argv):
     """The parsed command line."""
     parser = Parser(prog='flow-migration.py', add_help=False)
     sub = parser.add_subparsers(dest='command')
     sub.required = True
     commands = {}
-    for name in ('create', 'suggest', 'record', 'outcome', 'status', 'check', 'show', 'corrections'):
+    for name in ('create', 'suggest', 'record', 'outcome', 'status', 'reconcile', 'check', 'show', 'corrections',
+                 'list'):  # fmt: skip
         one = sub.add_parser(name, add_help=False)
         one.add_argument('--dir', required=True)
-        one.add_argument('--work', required=True)
+        if name != 'list':
+            one.add_argument('--work', required=True)
         commands[name] = one
     commands['create'].add_argument('--branch', required=True)
     commands['create'].add_argument('--repo', action='append', default=[])
@@ -1062,18 +1247,22 @@ def parse_args(argv):
     commands['outcome'].add_argument('--step', required=True)
     commands['outcome'].add_argument('outcome', choices=OUTCOMES)
     commands['status'].add_argument('value', choices=STATUSES)
-    commands['check'].add_argument('--clone', action='append', default=[])
+    for name in ('reconcile', 'check', 'show'):
+        commands[name].add_argument('--clone', action='append', default=[])
+        commands[name].add_argument('--ref', action='append', default=[])
+    commands['list'].add_argument('--status', choices=STATUSES)
     commands['corrections'].add_argument('--key')
     commands['corrections'].add_argument('--step')
     args = parser.parse_args(argv)
-    if not WORK_RE.fullmatch(args.work):
+    if args.command != 'list' and not WORK_RE.fullmatch(args.work):
         raise Usage(f'--work must be <yyyy-mm-dd>-<kebab-slug>: {args.work}')
     return args
 
 
 COMMANDS = {
     'create': cmd_create, 'suggest': cmd_suggest, 'record': cmd_record, 'outcome': cmd_outcome,
-    'status': cmd_status, 'check': cmd_check, 'show': cmd_show, 'corrections': cmd_corrections,
+    'status': cmd_status, 'reconcile': cmd_reconcile, 'check': cmd_check, 'show': cmd_show,
+    'corrections': cmd_corrections, 'list': cmd_list,
 }  # fmt: skip
 
 
@@ -1090,7 +1279,7 @@ def main(argv=None):
         folder = os.path.abspath(args.dir)
         if args.command != 'create' and not os.path.isdir(folder):
             raise Refused(f'no migration folder {args.dir}')
-        return COMMANDS[args.command](folder, args.work, args, load_schema())
+        return COMMANDS[args.command](folder, getattr(args, 'work', None), args, load_schema())
     except Usage as error:
         print(f'error: {error}', file=sys.stderr)
         return EXIT_USAGE

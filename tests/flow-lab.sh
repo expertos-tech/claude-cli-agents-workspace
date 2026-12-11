@@ -166,6 +166,9 @@ MAIN="$(python3 -I -B "$SELF/tests/lib/caw_common.py" main-root "$SELF")" ||
   die 1 "the main root cannot be told (tests/lib/caw_common.py, above)"
 OWN_WORK=""
 [ "$MAIN" = "$SELF" ] || OWN_WORK="$(basename "$(dirname "$SELF")")"
+# The scenario of the fix of main the product's suite runs too (AC-13 of bugfix-migration), from the branch under change.
+# shellcheck source=../workspace/scripts/tests/git-flow/migration-parity.sh
+. "$SELF/workspace/scripts/tests/git-flow/migration-parity.sh"
 
 # The git facades of a session leave PATH: the lab puts its own root's facade first where the session would have it.
 kept=""
@@ -961,6 +964,13 @@ way_down() { # work ending
         files="$(printf '%s\n' "$OUT" | sed -n 's/^conflict: //p' | tail -n 1)"
         ok "down $work: a conflict in $files ($dwork)"
         for f in $files; do
+          if [ "$f" = "$PARITY_DIR/adapt.txt" ]; then
+            # The correction to adapt of the fix of main (migration-parity.sh), adapted as its section says.
+            parity_adapt "$LR/.work/clones/$dwork/$CLONE"
+            sg "$LR/.work/clones/$dwork/$CLONE" add -- "$f"
+            rc_is 0 "$f adapted as the guide says"
+            continue
+          fi
           case "$f" in CHANGELOG.md | */CHANGELOG.md) ;; *) fail "a conflict outside the changelogs: $f" ;; esac
           if [ "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.flow || true)" = promote-main ]; then
             adapt_close "$LR/.work/clones/$dwork/$CLONE" "$f" "$(git -C "$LR/.work/clones/$work/$CLONE" config --get caw.tag)"
@@ -1325,7 +1335,7 @@ mig_outcomes() { # work lower dclone
       already-fixed) done=synchronized ;;
       *)
         done=adapted
-        printf '\n### Step %s\n\nAdapted by the flow lab as the guide says.\n' "$lower" >>"$d/migration/$work.md"
+        parity_notes "$lower" >>"$d/migration/$work.md"
         ;;
     esac
     cw migration "$work" outcome --id "$id" --step "$lower" "$done"
@@ -1420,6 +1430,12 @@ step_fix_qa() {
   mig_record C-2 already-fixed "The shared fix" HEAD
   fix_file LICENSE "Flow lab: the qa fix." "fix: flow lab, the license"
   mig_record C-3 merge "The license" HEAD
+  # The lower side of the fix of main's scenario (migration-parity.sh): qa holds it once this fix is published.
+  parity_lower "$FC"
+  sg "$FC" add -- "$PARITY_DIR"
+  sg "$FC" commit -q -m "$PARITY_LOWER_SUBJECT"
+  rc_is 0 "the fix commits the lower side of the scenario of the fix of main"
+  mig_record C-4 merge "The lower side" HEAD
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of qa"
   has "version: v0.3.1-rc.1, the product's"
@@ -1433,23 +1449,37 @@ step_fix_qa() {
   git -C "$RM" merge-base --is-ancestor qa developer
   check "developer holds the fix of qa" $?
   eq "developer: the record done" "done" "$(mig_field developer: "$FW" status)"
-  eq "developer: the outcomes of the step" "merged synchronized merged" \
-    "$(mig_field developer: "$FW" C-1 developer) $(mig_field developer: "$FW" C-2 developer) $(mig_field developer: "$FW" C-3 developer)"
+  eq "developer: the outcomes of the step" "merged synchronized merged merged" \
+    "$(mig_field developer: "$FW" C-1 developer) $(mig_field developer: "$FW" C-2 developer) $(mig_field developer: "$FW" C-3 developer) $(mig_field developer: "$FW" C-4 developer)"
   close_clone "$FW-to-developer"
   close_clone "$FW"
 }
 
+# The fix of main is the scenario the product's suite runs too (AC-13 of bugfix-migration, migration-parity.sh): one
+# correction of each situation against qa, which holds the lower side since the fix of qa; the step into qa conflicts
+# on the file to adapt, which the session adapts (way_down), recording each outcome; the step into developer merges
+# clean. Its records on developer, normalized, are the product's (migration-parity.expected).
 step_fix_main() {
-  local qafix="$TODAY-flow-lab-qa" id step
+  local qafix="$TODAY-flow-lab-qa" n
   open_fix main flow-lab-main
-  fix_commit "the main fix" 1
-  mig_record C-1 merge "The main fix" HEAD
-  # LICENSE: the fix of qa appended a line on qa; this one changes its first line: to adapt, though git merges it.
-  sed '1s/$/ (the flow lab)/' "$FC/LICENSE" >"$FC/LICENSE.lab" && mv "$FC/LICENSE.lab" "$FC/LICENSE"
-  sg "$FC" add -- LICENSE
-  sg "$FC" commit -q -m "fix: flow lab, the license title"
-  rc_is 0 "the fix commits LICENSE"
-  mig_record C-2 adapt "The license title" HEAD
+  for n in 1 2 3; do
+    parity_correction "$FC" "$n"
+    if [ "$n" = 1 ]; then
+      cl_entry "$FC" workspace/CHANGELOG.md Fixed "Flow lab: the main fix."
+      cl_entry "$FC" CHANGELOG.md Fixed "Flow lab: the main fix."
+    fi
+    sg "$FC" add -A
+    sg "$FC" commit -q -m "${PARITY_SUBJECTS[$n]}"
+    rc_is 0 "the fix commits C-$n"
+    parity_section "$n" >>"$FC/migration/$FW.md"
+    cw migration "$FW" suggest --key "$CLONE" --commit HEAD
+    rc_is 0 "migration suggest C-$n"
+    has "suggested: ${PARITY_SITUATIONS[$n]}"
+    cw migration "$FW" record --id "C-$n" --key "$CLONE" --summary "${PARITY_SUMMARIES[$n]}" --commit HEAD \
+      --situation "${PARITY_SITUATIONS[$n]}"
+    rc_is 0 "migration record C-$n ${PARITY_SITUATIONS[$n]}"
+    has "chore(migration): record C-$n $FW"
+  done
   cw bugfix "$FW" --version
   rc_is 0 "bugfix --version of main"
   has "version: v0.3.2, the product's"
@@ -1463,11 +1493,12 @@ step_fix_main() {
   check "main in qa in developer" $?
   # The records: the steps' outcomes and the status done on developer; on qa, both fixes, merged by the merge driver.
   eq "developer: the record of the fix of main done" "done" "$(mig_field developer: "$FW" status)"
-  eq "the step into qa: C-1 merged, C-2 adapted" "merged adapted" "$(mig_field developer: "$FW" C-1 qa) $(mig_field developer: "$FW" C-2 qa)"
-  for id in C-1 C-2; do
-    step="$(mig_field developer: "$FW" "$id" developer)"
-    case "$step" in merged | synchronized | adapted) ok "the step into developer: $id $step" ;; *) fail "the step into developer: $id has no outcome ($step)" ;; esac
-  done
+  eq "the step into qa: merged, synchronized, adapted" "merged synchronized adapted" \
+    "$(mig_field developer: "$FW" C-1 qa) $(mig_field developer: "$FW" C-2 qa) $(mig_field developer: "$FW" C-3 qa)"
+  eq "the step into developer: merged by the flow" "merged merged merged" \
+    "$(mig_field developer: "$FW" C-1 developer) $(mig_field developer: "$FW" C-2 developer) $(mig_field developer: "$FW" C-3 developer)"
+  eq "AC-13: the records as the product's suite writes them (migration-parity.expected)" "$(cat "$PARITY_EXPECTED")" \
+    "$(parity_normal <(git -C "$RM" show developer:migration/index.json) <(git -C "$RM" show "developer:migration/$FW.md") "$FW")"
   eq "developer keeps the record of the fix of qa" "done" "$(mig_field developer: "$qafix" status)"
   eq "qa: the fix of qa's record kept beside the fix of main's" "published published" \
     "$(mig_field qa: "$qafix" status) $(mig_field qa: "$FW" status)"

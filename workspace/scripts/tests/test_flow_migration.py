@@ -217,8 +217,11 @@ class TestIndex(Folder):
     def test_a_hand_edit_that_breaks_the_schema_stops_every_command(self):
         """AC-4: a status no schema has: every command exits 1 naming the field, nothing written."""
         before = self.broken(lambda d: d['fixes'][WORK].update(status='closed'))
+        record = ('record', '--id', 'C-1', '--summary', 'x', '--situation', 'merge', '--commit', 'HEAD')
         for argv in (('status', 'done'), ('check',), ('show',), ('outcome', '--id', 'C-1', '--step', 'qa', 'merged'),
-                     ('create', '--branch', BRANCH, '--repo', 'acme/billing-web=' + 'b' * 40)):  # fmt: skip
+                     ('create', '--branch', BRANCH, '--repo', 'acme/billing-web=' + 'b' * 40), ('corrections',),
+                     ('suggest', '--commit', 'HEAD'), ('reconcile', '--clone', 'acme/billing-api=.'),
+                     record):  # fmt: skip
             code, _, err = self.cmd(*argv)
             self.assertEqual(code, 1, argv)
             self.assertIn(f'index.fixes.{WORK}.status: "closed" is not one of', err)
@@ -230,6 +233,8 @@ class TestIndex(Folder):
         self.assertIn(f'index.fixes.{WORK}.lower: developer is not the branch below main', self.cmd('show')[2])
         self.broken(lambda d: d['fixes'][WORK]['repos']['acme/billing-api'].update(guide='globex/' + WORK + '.md'))
         self.assertIn('.guide: globex/', self.cmd('show')[2])
+        self.broken(lambda d: d['fixes'][WORK].update(branch='fix-qa/total-cents'))
+        self.assertIn(f'index.fixes.{WORK}.branch: fix-qa/total-cents is not a fix of main', self.cmd('show')[2])
         self.broken(lambda d: d['fixes'].update({'total-cents': d['fixes'].pop(WORK)}))
         self.assertIn('index.fixes.total-cents: the key is not a work name', self.cmd('show')[2])
 
@@ -269,6 +274,22 @@ class TestIndex(Folder):
         code, _, err = run('show', '--dir', str(self.tmp / 'none'), '--work', WORK)
         self.assertEqual(code, 1)
         self.assertIn('no migration folder', err)
+
+    def test_a_write_is_validated_whole(self):
+        """write_index refuses an index that breaks a rule, the file left as it was; list prints the works."""
+        self.create('acme/billing-api=' + 'a' * 40)
+        before = self.raw()
+        data = self.index()
+        data['fixes'][WORK]['lower'] = 'developer'
+        with self.assertRaises(fm.Refused) as caught:
+            fm.write_index(str(self.dir), data, fm.load_schema())
+        self.assertIn('the index to write is not a valid migration index', str(caught.exception))
+        self.assertEqual(self.raw(), before)
+        self.create('acme/billing-api=' + 'a' * 40, branch='fix-qa/other', work='2026-12-06-other')
+        self.cmd('status', 'published', work='2026-12-06-other')
+        self.assertEqual(run('list', '--dir', str(self.dir)), (0, f'{WORK}\n2026-12-06-other\n', ''))
+        self.assertEqual(run('list', '--dir', str(self.dir), '--status', 'published')[1], '2026-12-06-other\n')
+        self.assertEqual(run('list', '--dir', str(self.dir), '--status', 'gone')[0], 2)
 
     def test_the_status_goes_only_forward(self):
         """open -> published -> done; the same: unchanged; back: refused."""
@@ -325,6 +346,12 @@ class RealGit:
         """Checks a branch out (created at HEAD when create)."""
         git(self.top, 'switch', '-q', *(['-c'] if create else []), name)
 
+    def merge(self, other, message, **files):
+        """Merges a branch into the one checked out with a commit of its own, the files written over git's merge
+        (an evil merge when they differ from both sides); returns the sha."""
+        git(self.top, 'merge', '-q', '--no-ff', '--no-commit', other)
+        return commit(self.top, message, **files)
+
     def set_ref(self, ref, rev):
         """Points a full ref at a revision."""
         git(self.top, 'update-ref', ref, rev)
@@ -370,6 +397,23 @@ class ModelGit:
             self.branch(name)
         self.head = name
 
+    def merge(self, other, message, **files):
+        """A merge commit of a branch into the one checked out: HEAD's tree with what the other side changed since
+        their merge-base, then the files; returns the sha."""
+        head, theirs = self.resolve('HEAD'), self.resolve(other)
+        common = self.ancestors(head) & self.ancestors(theirs)
+        base = self.commits[max(common, key=self.order.index)]['tree'] if common else {}
+        tree = dict(self.commits[head]['tree'])
+        for path, text in self.commits[theirs]['tree'].items():
+            if base.get(path) != text:
+                tree[path] = text
+        tree.update(tree_of(files))
+        sha = f'{len(self.order) + 1:040x}'
+        self.commits[sha] = {'parents': [head, theirs], 'tree': tree, 'subject': message}
+        self.order.append(sha)
+        self.refs[f'refs/heads/{self.head}'] = sha
+        return sha
+
     def set_ref(self, ref, rev):
         """Points a full ref at a revision."""
         self.refs[ref] = self.resolve(rev)
@@ -412,6 +456,21 @@ class ModelGit:
         paths = sorted(set(before) | set(after))
         return {p: [before.get(p), after.get(p)] for p in paths if before.get(p) != after.get(p)}
 
+    def evil(self, sha, paths):
+        """True when a merge's tree differs on the paths from each of its parents (git log lists it then)."""
+        tree = self.commits[sha]['tree']
+        return all(any(tree.get(p) != self.commits[parent]['tree'].get(p) for p in paths)
+                   for parent in self.commits[sha]['parents'])  # fmt: skip
+
+    def first_parents(self, rev, base):
+        """The first-parent line of a revision down to what base reaches (not included), newest first."""
+        stop, sha, line = self.ancestors(self.resolve(base)), self.resolve(rev), []
+        while sha and sha not in stop:
+            line.append(sha)
+            parents = self.commits[sha]['parents']
+            sha = parents[0] if parents else None
+        return line
+
     def selected(self, revs):
         """The commits a list of revisions selects (X..Y, ^X, X), oldest first."""
         keep, drop = set(), set()
@@ -438,7 +497,9 @@ class ModelGit:
         out = []
         for sha in shas:
             files = sorted(self.changed(sha))
-            if len(self.commits[sha]['parents']) > 1 or (paths and not paths & set(files)):
+            if len(self.commits[sha]['parents']) > 1 and ('--no-merges' in opts or not self.evil(sha, paths)):
+                continue
+            if paths and not paths & set(files):
                 continue
             out.append(fmt.replace('%H', sha).replace('%x09', '\t').replace('%s', self.commits[sha]['subject']))
             if '--name-only' in opts:
@@ -462,6 +523,8 @@ class ModelGit:
         if args[0] == 'merge-base':
             common = self.ancestors(self.resolve(args[1])) & self.ancestors(self.resolve(args[2]))
             return (0, f'{max(common, key=self.order.index)}\n') if common else (1, '')
+        if args[:2] == ['rev-list', '--first-parent']:
+            return 0, ''.join(f'{sha}\n' for sha in self.first_parents(args[2], args[3][1:]))
         if args[0] == 'rev-list':
             return 0, ''.join(f'{sha}\n' for sha in self.selected(args[3:]))
         if args[0] == 'log':
@@ -581,6 +644,38 @@ class TestSuggest(Repo):
         self.assertIn(f'suggested: merge\nreason: qa changed none of its files since the fix base (their common commit '
                       f'{self.base[:12]})', out)  # fmt: skip
 
+    def test_a_merge_of_the_lower_branch_is_not_one_of_its_commits(self):
+        """The lower commits are those that changed the files, never a merge of qa, even one whose tree differs from
+        both its sides."""
+        self.vc.switch('qa')
+        self.vc.switch('side', create=True)
+        side = self.vc.commit('feat(total): skip null lines', src__total__js=NULLS)
+        self.vc.switch('qa')
+        self.vc.commit('docs: readme', README__md='# billing-api\n\nMore.\n')
+        self.vc.merge('side', 'Merge side into qa', src__total__js=NULLS + '// merged\n')
+        self.vc.switch(BRANCH)
+        out = self.suggest('HEAD')[1]
+        self.assertIn('suggested: adapt\n', out)
+        self.assertIn(': 1 commit\n', out)
+        self.assertEqual([line for line in out.splitlines() if line.startswith('lower:')],
+                         [f'lower: {side[:12]} feat(total): skip null lines'])  # fmt: skip
+
+    def test_the_migration_folder_in_the_repository_is_no_correction(self):
+        """The records kept in the repository they fix (the maintenance): their files are left out of a correction,
+        and a commit of them alone is none."""
+        inner = self.repo / 'migration'
+        shutil.copytree(self.dir, inner, dirs_exist_ok=True)
+        argv = ['--dir', str(inner), '--work', WORK, '--clone', f'acme/billing-api={self.repo}', '--lower-ref', 'qa']
+        self.vc.commit('fix(total): negative totals', src__total__js=CENTS + '// negative\n',
+                       migration__notes__md='x\n')  # fmt: skip
+        code, out, _ = run('suggest', *argv, '--commit', 'HEAD')
+        self.assertEqual(code, 0)
+        self.assertIn('; files: src/total.js\n', out)
+        self.vc.commit('chore(migration): record', migration__index__md='y\n')
+        code, _, err = run('suggest', *argv, '--commit', 'HEAD')
+        self.assertEqual(code, 1)
+        self.assertIn('change only changelogs or the migration records', err)
+
     def test_the_default_lower_ref_and_the_refusals(self):
         """origin/qa of the clone by default; missing: refused; a commit of the base, a changelog alone, no clone."""
         self.vc.set_ref('refs/remotes/origin/qa', 'qa')
@@ -642,21 +737,51 @@ class TestRecord(Repo):
     def test_merge_needs_no_section_and_the_order_of_ids(self):
         """merge as suggested: recorded with no section; C-2 before C-10, a correction of two commits."""
         second = self.vc.commit('fix(total): rounding', src__total__js=CENTS.replace('100', '100.0'))
+        self.vc.commit('fix(total): negative totals', src__total__js=CENTS.replace('100', '100.0') + '// negative\n')
         self.assertEqual(self.record('merge', cid='C-10', revs=('HEAD',))[0], 0)
         self.assertEqual(self.record('merge', cid='C-2', revs=(second, self.fix))[0], 0)
         items = self.index()['fixes'][WORK]['corrections']
         self.assertEqual([c['id'] for c in items], ['C-2', 'C-10'])
         self.assertEqual(items[0]['commits'], [self.fix, second])
 
+    def test_a_commit_belongs_to_exactly_one_correction(self):
+        """BR-3: a commit already in another correction: refused, nothing written; the same id again: allowed."""
+        self.assertEqual(self.record('merge', cid='C-1')[0], 0)
+        before = self.raw()
+        code, _, err = self.record('merge', cid='C-2')
+        self.assertEqual(code, 1)
+        self.assertIn(f'C-2: {self.fix[:12]} is already in C-1: a commit belongs to exactly one correction', err)
+        self.assertEqual(self.raw(), before)
+        self.assertEqual(self.record('merge', cid='C-1')[0], 0)
+
+    def test_step_notes_are_not_the_instructions_of_a_section(self):
+        """An adapt section holding only "### Step" notes is empty: refused."""
+        self.on_qa('feat(total): skip null lines', src__total__js=NULLS)
+        self.guide('\n## C-1: The total keeps its cents\n\n### Step qa\n\nKept the guard.\n')
+        code, _, err = self.record('adapt')
+        self.assertEqual(code, 1)
+        self.assertIn('its section in', err)
+
     def test_refusals_of_a_record(self):
-        """A bad id or summary: usage; a published fix: refused."""
+        """A bad id or summary: usage; published with no outcome: recorded again (a correction committed after the
+        version commit); once an outcome is recorded, and once done: refused."""
         self.assertEqual(self.record('merge', cid='C-0')[0], 2)
         self.assertEqual(self.cmd('record', '--id', 'C-1', '--summary', ' ', '--situation', 'merge', '--commit',
                                   'HEAD', '--clone', f'acme/billing-api={self.repo}')[0], 2)  # fmt: skip
         self.cmd('status', 'published')
-        code, _, err = self.record('merge')
+        self.assertEqual(self.record('merge')[0], 0)
+        late = self.vc.commit('fix(total): negative totals', src__total__js=CENTS + '// negative\n')
+        self.assertEqual(self.record('merge', cid='C-2', revs=(late,))[0], 0)
+        self.assertEqual(self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'merged')[0], 0)
+        before = self.raw()
+        code, _, err = self.record('merge', cid='C-2', revs=(late,))
         self.assertEqual(code, 1)
-        self.assertIn('until the fix is published', err)
+        self.assertIn('the way down of 2026-12-05-total-cents began (an outcome is recorded)', err)
+        self.cmd('status', 'done')
+        code, _, err = self.record('merge', cid='C-2', revs=(late,))
+        self.assertEqual(code, 1)
+        self.assertIn('is done: a correction is recorded until its way down begins', err)
+        self.assertEqual(json.loads(before)['fixes'][WORK]['corrections'], self.index()['fixes'][WORK]['corrections'])
 
 
 class TestOutcomeCheckShow(Repo):
@@ -709,6 +834,16 @@ class TestOutcomeCheckShow(Repo):
         self.assertNotIn('notes', out)
         self.assertIn('migration: globex/shop: not a repository of the record', out)
 
+    def test_check_names_a_commit_in_two_corrections(self):
+        """A hand edit that puts a commit in two corrections: check names it."""
+        data = self.index()
+        twin = dict(data['fixes'][WORK]['corrections'][0], id='C-2', situation='adapt')
+        data['fixes'][WORK]['corrections'].append(twin)
+        (self.dir / 'index.json').write_text(fm.dump(data), encoding='utf-8')
+        code, out, _ = self.cmd('check')
+        self.assertEqual(code, 1)
+        self.assertIn(f'migration: acme/billing-api: {self.fix[:12]} is in more than one correction (C-1, C-2)', out)
+
     def test_check_names_the_guide_gaps(self):
         """A guide removed: its gap and the section's; an adapted outcome whose notes were removed later."""
         self.guide('\n### Step qa\n\nNotes.\n')
@@ -748,6 +883,82 @@ class TestOutcomeCheckShow(Repo):
         self.assertIn('  lower: ', out)
         self.assertIn(f'  step qa: merged at {NOW}\n', out)
         self.assertIn('    - src/total.js: round after the loop.\n', out)
+
+
+class TestReconcile(Repo):
+    """What git says of a published fix, written by reconcile and said by check and show (BR-10): a step held by a
+    fast-forward is merged; every step holding every correction with an outcome on each, the fix is done."""
+
+    def setUp(self):
+        """C-1 recorded and published on main by a fast-forward; qa and developer at the fix base."""
+        super().setUp()
+        self.vc.switch('main')
+        self.vc.branch('developer')
+        self.vc.switch(BRANCH)
+        self.assertEqual(self.record('merge')[0], 0)
+        self.assertEqual(self.cmd('status', 'published')[0], 0)
+        self.vc.set_ref('refs/heads/main', self.fix)
+        self.at = ['--clone', f'acme/billing-api={self.repo}', '--ref', 'main=main', '--ref', 'qa=qa',
+                   '--ref', 'developer=developer']  # fmt: skip
+
+    def test_a_way_down_of_fast_forwards(self):
+        """Nothing held: unchanged; qa fast-forwarded: said; developer too: done said, then written once."""
+        code, out, _ = self.cmd('reconcile', *self.at)
+        self.assertEqual(code, 0)
+        self.assertIn('unchanged: the fix of 2026-12-05-total-cents is published', out)
+        self.assertNotIn('file:', out)
+        self.assertNotIn('status:', self.cmd('check', *self.at)[1])
+        self.vc.set_ref('refs/heads/qa', 'main')
+        self.assertIn('  step qa: merged (by fast-forward, not recorded yet)\n', self.cmd('show', *self.at)[1])
+        self.assertIn('status: published; merged by fast-forward, not recorded yet: C-1 on qa\n',
+                      self.cmd('check', *self.at)[1])  # fmt: skip
+        self.vc.set_ref('refs/heads/developer', 'qa')
+        self.assertIn('status done (by fast-forward, not recorded yet)\n', self.cmd('show', *self.at)[1])
+        code, out, _ = self.cmd('check', *self.at)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith('status: done (by fast-forward, not recorded yet)\n'), out)
+        code, out, err = self.cmd('reconcile', *self.at)
+        self.assertEqual((code, err), (0, ''))
+        self.assertIn('file: index.json\nevent: reconcile\n', out)
+        self.assertIn('recorded: C-1 merged on qa (a fast-forward)\nrecorded: C-1 merged on developer', out)
+        fix = self.index()['fixes'][WORK]
+        self.assertEqual(fix['status'], 'done')
+        merged = {'outcome': 'merged', 'at': NOW}
+        self.assertEqual(fix['corrections'][0]['outcomes'], {'qa': merged, 'developer': merged})
+        self.assertEqual(fix['history'][-1], {'at': NOW, 'event': 'reconcile'})
+        self.assertIn('unchanged:', self.cmd('reconcile', *self.at)[1])
+
+    def test_a_step_merged_in_a_commit_of_its_own(self):
+        """qa merged main in a merge commit: not a fast-forward, left to the session; developer fast-forwarded to
+        qa: merged; once the session records qa, done."""
+        self.vc.switch('qa')
+        self.vc.commit('docs: readme', README__md='# billing-api\n\nMore.\n')
+        self.vc.merge('main', 'Merge main into qa')
+        self.vc.set_ref('refs/heads/developer', 'qa')
+        self.vc.switch(BRANCH)
+        code, out, _ = self.cmd('reconcile', *self.at)
+        self.assertEqual(code, 0)
+        self.assertIn('recorded: C-1 merged on developer (a fast-forward)\n', out)
+        self.assertNotIn('on qa', out)
+        fix = self.index()['fixes'][WORK]
+        self.assertEqual((fix['status'], sorted(fix['corrections'][0]['outcomes'])), ('published', ['developer']))
+        self.assertEqual(self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'adapted')[0], 1)
+        self.assertEqual(self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'merged')[0], 0)
+        self.assertIn('status done (by fast-forward', self.cmd('show', *self.at)[1])
+        self.assertIn(f'recorded: {WORK} done', self.cmd('reconcile', *self.at)[1])
+
+    def test_what_reconcile_needs(self):
+        """No clone: usage; a bad --ref: usage; the branches unknown in the clone: unchanged; an open fix: unchanged;
+        check and show with a git that cannot say: as with no clone."""
+        self.assertEqual(self.cmd('reconcile')[0], 2)
+        self.assertEqual(self.cmd('reconcile', '--clone', f'acme/billing-api={self.repo}', '--ref', 'feat=x')[0], 2)
+        code, out, _ = self.cmd('reconcile', '--clone', f'acme/billing-api={self.repo}')
+        self.assertEqual(code, 0)
+        self.assertIn('unchanged:', out)
+        self.assertNotIn('status:', self.cmd('check', '--clone', f'globex/shop={self.repo}')[1])
+        self.assertIn('status published\n', self.cmd('show', *self.at, '--ref', 'feat=x')[1])
+        self.create('acme/billing-api=' + self.base, branch='fix-main/other', work='2026-12-06-other')
+        self.assertIn('is open', self.cmd('reconcile', *self.at, work='2026-12-06-other')[1])
 
 
 @unittest.skipUnless(HAS_GIT and shutil.which('bash'), 'git or bash is not on this machine')
@@ -819,6 +1030,12 @@ class TestRecordModel(TestRecord):
 
 class TestOutcomeCheckShowModel(TestOutcomeCheckShow):
     """TestOutcomeCheckShow on the model of git."""
+
+    BACKEND = 'model'
+
+
+class TestReconcileModel(TestReconcile):
+    """TestReconcile on the model of git."""
 
     BACKEND = 'model'
 
@@ -1000,6 +1217,30 @@ class TestMergeDriver(Folder):
         self.assertEqual([c['id'] for c in fix['corrections']], ['C-1', 'C-2', 'C-3'])
         self.assertEqual(sorted(fix['corrections'][0]['outcomes']), ['developer', 'qa'])
         self.assertEqual([e['event'] for e in fix['history']], ['create', 'status published', 'status done'])
+
+    def test_the_status_only_goes_forward_whichever_side(self):
+        """Ours published, theirs done: done; the other way round too."""
+        for mine, other in (('published', 'done'), ('done', 'published')):
+            with self.subTest(ours=mine):
+                ours, theirs = json.loads(fm.dump(self.base)), json.loads(fm.dump(self.base))
+                ours['fixes'][WORK].update(status=mine, branch='fix-main/ours')
+                theirs['fixes'][WORK]['status'] = other
+                theirs['fixes'][WORK]['corrections'] = [correction('C-1'), correction('C-2')]
+                code, merged, err = self.merge(ours, theirs)
+                self.assertEqual((code, err), (0, ''))
+                self.assertEqual(merged['fixes'][WORK]['status'], 'done')
+
+    def test_a_merge_that_breaks_a_rule_is_a_conflict(self):
+        """Each side valid, their merge not (a fix moved to qa on one side, an outcome on qa on the other): a
+        conflict, ours unchanged."""
+        ours, theirs = json.loads(fm.dump(self.base)), json.loads(fm.dump(self.base))
+        ours['fixes'][WORK].update(branch='fix-qa/total-cents', target='qa', lower='developer')
+        theirs['fixes'][WORK]['corrections'] = [correction('C-1', {'qa': 'merged'})]
+        code, merged, err = self.merge(ours, theirs)
+        self.assertEqual((code, merged), (1, None))
+        self.assertIn('the merge of migration/index.json is not a valid migration index', err)
+        self.assertIn('outcomes.qa: not a step of a fix of qa', err)
+        self.assertEqual(json.loads(Path(self.tmp / 'ours').read_text(encoding='utf-8')), ours)
 
     def test_the_conflicts(self):
         """A field changed two ways, an outcome two ways, a rewritten history, a correction changed and removed."""

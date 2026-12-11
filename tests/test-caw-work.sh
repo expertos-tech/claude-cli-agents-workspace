@@ -3878,9 +3878,9 @@ test_migration_adapt_is_left_to_the_session() {
   W="$TODAY-sample-change"
 }
 
-# AC-10, AC-11, BR-12: a fix of main: its step into qa is a fast-forward (no clone), whose merged rides the next step's
-# clone; the step qa -> developer is the code's, a clean merge recording merged; a correction with no outcome is named
-# at the publication and the fix ends done.
+# AC-10, AC-11, BR-12: a fix of main: its step into qa is a fast-forward (no clone), whose merged is what git says,
+# written in the next step's clone (reconcile); the step qa -> developer is the code's, a clean merge recording merged;
+# the fix ends done.
 test_migration_fix_of_main_fast_forward() {
   flow_fixture
   B="fix-main/total-cents"
@@ -3905,15 +3905,69 @@ test_migration_fix_of_main_fast_forward() {
   run down "$W"
   rc_is 0
   has "way down: qa fast-forwarded to main"
-  has "migration: the step into qa is a fast-forward: merged recorded for C-1"
+  has "recorded: C-1 merged on qa (a fast-forward)"
+  has "chore(migration): reconcile $W"
   local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
   eq "both steps recorded in the way-down clone" "merged merged" "$(mig_of "$D" "$W" C-1 qa) $(mig_of "$D" "$W" C-1 developer)"
-  eq "the note of the fast-forward spent" "" "$(git -C "$C" config --get-all caw.migration-ff || true)"
+  eq "no note kept in the fix clone's config" "" "$(git -C "$C" config --get-regexp '^caw\.migration' || true)"
   run down "$W"
   rc_is 0
   hasnt "has no outcome"
   has "fix done"
   eq "the record done on developer" "done" "$(mig_of developer: "$W" status)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-10, BR-3: a fix of qa whose way down is one fast-forward (developer had nothing new): fix done says its record on
+# developer is not done yet; the next open of a fix writes what git says there (reconcile: merged, then done),
+# committed and pushed in that fix's clone. A correction committed after --version is recorded all the same.
+test_migration_fast_forward_is_recorded_by_the_next_open() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/total-nulls"
+  W="$TODAY-total-nulls"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/nulls.txt "no null line" "fix: nulls"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  has "recorded: $W published"
+  # A correction committed after --version: recorded all the same (no outcome yet), its commit in one correction only.
+  commit_in workspace/round.txt rounded "fix: round"
+  local round
+  round="$(git -C "$C" rev-parse HEAD)"
+  run migration "$W" record --id C-2 --key "$KEY" --summary "Rounding" --commit "$round" --situation merge
+  rc_is 0
+  has "recorded: C-2 $KEY merge"
+  run migration "$W" record --id C-3 --key "$KEY" --summary "Rounding again" --commit "$round" --situation merge
+  rc_is 1
+  has "is already in C-2: a commit belongs to exactly one correction"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  has "way down: developer fast-forwarded to qa"
+  has "migration: the way down of $W ended by a fast-forward: its merged and the status done are written by the next commit of the records"
+  has "fix done"
+  eq "developer: published, its step not recorded yet" "published -" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer)"
+  local C2="$R/.work/clones/$TODAY-login-code/claude-cli-agents-workspace"
+  run open fix-qa/login-code
+  rc_is 0
+  has "recorded: C-1 merged on developer (a fast-forward)"
+  has "recorded: $W done"
+  has "chore(migration): reconcile $W"
+  eq "the record completed in the next fix's clone" "done merged merged" \
+    "$(mig_of "$C2" "$W" status) $(mig_of "$C2" "$W" C-1 developer) $(mig_of "$C2" "$W" C-2 developer)"
+  eq "committed there and pushed by its hooks" "$(git -C "$C2" rev-parse HEAD)" "$(remote_sha "heads/fix-qa/login-code")"
+  eq "the reconcile commit holds the index alone" "migration/index.json" "$(git -C "$C2" show --name-only --format= HEAD)"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
@@ -4299,7 +4353,7 @@ test_usage() {
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "index <command> [args]"
-  has "migration <work> create|suggest|record|outcome|status|check|show|corrections [args]"
+  has "migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args]"
   run
   rc_is 2
   run nope

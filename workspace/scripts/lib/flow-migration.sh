@@ -217,17 +217,69 @@ migration_create() {
   migration_write "$writer" "$repo" "$dir" "$work" create "${args[@]}"
 }
 
+# migration_key_repo <root> <key>
+# Prints the repository of a key of the workspace <root> (projects/<key>; custom, custom/pocs/<name>,
+# custom/tools/<name>), or fails when it is no git repository.
+migration_key_repo() {
+  local root="$1" key="$2" repo
+  case "$key" in
+    custom | custom/*) repo="$root/$key" ;;
+    *) repo="$root/projects/$key" ;;
+  esac
+  [ -e "$repo/.git" ] || return 1
+  printf '%s\n' "$repo"
+}
+
+# migration_reconcile <root> <writer> <repo> <dir> <resolver>
+# What git says of each published fix of the index, written (the writer's reconcile: a step held by a fast-forward
+# merged, then done), each write committed alone in <repo> (migration_write); the clone of each repository of a fix is
+# the one "<resolver> <root> <key>" prints (none: that repository is not read). Run where a commit of the records is
+# made anyway (open of a fix): a way down ended by fast-forwards made no commit of its own to record them in. The
+# commits made are appended to MIGRATION_OWN. Prints what it wrote and, for what failed, an attention: line. Returns 0.
+migration_reconcile() {
+  local root="$1" writer="$2" repo="$3" dir="$4" resolve="$5" works work rows kind key clone out err line rc args=() keys=()
+  [ -f "$repo/$dir/index.json" ] || return 0
+  works="$(python3 -I "$writer" list --dir "$repo/$dir" --status published 2>/dev/null)" || return 0
+  [ -n "$works" ] || return 0
+  out="$(migration_tmp reconcile)" || return 0
+  err="$(migration_tmp reconcile)" || { rm -f -- "$out"; return 0; }
+  while IFS= read -r work; do
+    [ -n "$work" ] || continue
+    rows="$(python3 -I "$writer" corrections --dir "$repo/$dir" --work "$work" 2>/dev/null)" || continue
+    args=()
+    keys=()
+    while IFS=$'\t' read -r kind _ key _; do
+      [ "$kind" = correction ] || continue
+      [[ " ${keys[*]-} " != *" $key "* ]] || continue
+      keys+=("$key")
+      clone="$("$resolve" "$root" "$key")" || continue
+      args+=(--clone "$key=$clone")
+    done <<<"$rows"
+    [ "${#args[@]}" -gt 0 ] || continue
+    rc=0
+    migration_write "$writer" "$repo" "$dir" "$work" reconcile "${args[@]}" >"$out" 2>"$err" || rc=$?
+    grep -v '^unchanged: ' "$out" || true
+    while IFS= read -r line; do
+      [ -z "$line" ] || echo "attention: migration: ${line#refused: }"
+    done <"$err"
+    [ "$rc" -eq 0 ] || echo "attention: migration: reconcile of $work was not recorded (above)"
+    [ -z "$MIGRATION_COMMIT" ] || MIGRATION_OWN+=("$MIGRATION_COMMIT")
+  done <<<"$works"
+  rm -f -- "$out" "$err"
+  return 0
+}
+
 # migration_bugfix <root> <work> <command> [args]
 # bash scripts/aiwp-cmds.sh bugfix migration (scripts/lib/flow-bugfix.sh): the writer's command on custom/migration/ of
 # the workspace <root>, each write committed alone in custom/ (migration_write). The fix clones of the work give the
-# writer each repository's clone (--clone <key>=<clone>); for suggest and record the lower branch is fetched into each
+# writer each repository's clone (--clone <key>=<clone>; suggest, record, reconcile, check, show); for suggest and record the lower branch is fetched into each
 # clone first (refs/remotes/origin/<lower>). The text the session wrote (record, outcome: the guide, the summary, the
 # reason) is scanned for secrets before its commit (aiwp-cmds.sh _scan-custom), as a commit in custom/ is; the commit
 # is pushed with custom/ (index_push of scripts/lib/index-driver.sh, when the caller sourced it). Returns the writer's
 # code (check: 1 for a gap).
 migration_bugfix() {
   local root="$1" work="${2:-}" sub="${3:-}" writer repo shown key clone branch lower rc=0 found=0 args=()
-  local usage="usage: bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args] (bugfix --help)"
+  local usage="usage: bugfix migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args] (bugfix --help)"
   [ $# -ge 3 ] || { echo "error: $usage" >&2; return 2; }
   shift 3
   [[ "$work" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}-[a-z0-9]+(-[a-z0-9]+)*$ ]] ||
@@ -257,11 +309,11 @@ migration_bugfix() {
         { echo "error: no fix clone in .work/clones/$work (fix-qa/<slug>, fix-main/<slug>): open them first" >&2; return 1; }
       migration_create "$root" "$writer" "$repo" "$MIGRATION_DIR" "$work" || rc=$?
       ;;
-    suggest | record | check)
+    suggest | record | reconcile | check | show)
       [ "$sub" != record ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
       migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" ${args[@]+"${args[@]}"} "$@" || rc=$?
       ;;
-    outcome | status | show | corrections)
+    outcome | status | corrections)
       [ "$sub" != outcome ] || [ "$MIGRATION_CUSTOM" = 0 ] || MIGRATION_SCAN=(bash "$root/scripts/aiwp-cmds.sh" _scan-custom)
       migration_write "$writer" "$repo" "$MIGRATION_DIR" "$work" "$sub" "$@" || rc=$?
       ;;

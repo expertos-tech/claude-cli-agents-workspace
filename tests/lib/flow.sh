@@ -1222,8 +1222,7 @@ cmd_down() {
     if [ -z "$pairs" ]; then
       flow_close_check "$root" developer "$(git -C "$root" rev-parse refs/remotes/origin/developer)" --down || return 1
       if [ "$kind" = promote-main ]; then flow_order_note promoted cycle-closed; echo "cycle closed"; else
-        [ -z "$(git -C "$origin" config --get-all caw.migration-ff 2>/dev/null || true)" ] ||
-          echo "migration: the way down of $work ended by fast-forwards: their outcomes (merged) and the status done are not recorded (nothing is committed on a permanent branch outside a step)"
+        caw_migration_left "$work"
         flow_order_note fixed "$work"
         echo "fix done"
       fi
@@ -1235,8 +1234,7 @@ cmd_down() {
     if git -C "$root" merge-base --is-ancestor "$low" "$up"; then
       down_publish "$up" "$lower" "fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
       flow_log down "done" "upper=$upper lower=$lower sha=$up" || true
-      # Its outcomes (merged) ride the next step's clone (caw_migration_outcomes).
-      [ "$kind" = promote-main ] || caw_migration_ff "$work" "$origin" "$lower" "$low" "$up"
+      # Its outcomes (merged) are what git says: the next commit of the records writes them (caw_migration_reconcile).
       echo "way down: $lower fast-forwarded to $upper (${up:0:12})"
       continue
     fi
@@ -1352,7 +1350,7 @@ down_step() {
     return 11
   fi
   echo "merged: $upper ${up:0:12} into $dbranch, pushed by the clone's hooks"
-  [ "$kind" = promote-main ] || caw_migration_outcomes "$work" "$origin" "$lower" "$dclone"
+  [ "$kind" = promote-main ] || caw_migration_outcomes "$work" "$lower" "$dclone"
   if ! index_check_changed "$dclone" "$root/workspace/scripts/index.py" "$start" HEAD; then
     echo "next: the index check failed after the merge (above): a person, never the model, fixes the index in .work/clones/$dwork/$clone_dir (workspace/scripts/index.py), commits; then bash tests/caw-work.sh down $work names the proof of what that changed"
     return 11
@@ -1480,15 +1478,18 @@ caw_migration_fix() { # work
 # caw_migration_clone names, the fix clone given to the writer when it is open.
 cmd_migration() {
   case "${1:-}" in --help | -h) usage; return 0 ;; esac
-  local usage_line="usage: migration <work> create|suggest|record|outcome|status|check|show|corrections [args]"
+  local usage_line="usage: migration <work> create|suggest|record|outcome|status|reconcile|check|show|corrections [args]"
   [ $# -ge 2 ] || die 2 "$usage_line"
   is_work_name "$1" || die 2 "<work> must be <yyyy-mm-dd>-<kebab-slug>: $1"
-  case "$2" in create | suggest | record | outcome | status | check | show | corrections) ;; *) die 2 "$usage_line" ;; esac
+  case "$2" in create | suggest | record | outcome | status | reconcile | check | show | corrections) ;; *) die 2 "$usage_line" ;; esac
   caw_migration_lib || exit 1
-  local clone rc=0
+  local clone fix rc=0
   clone="$(caw_migration_clone "$@")" ||
     die 1 "no clone of the fix of $1: .work/clones/$1 (open fix-qa/<slug> or fix-main/<slug>), nor a way-down clone of it"
-  caw_migration_at "$clone" "$(caw_migration_fix "$1")"
+  fix="$(caw_migration_fix "$1")"
+  # reconcile and show read the branches in a clone: the fix clone, else the one they run in.
+  [ -n "$fix" ] || case "$2" in reconcile | show) fix="$clone" ;; esac
+  caw_migration_at "$clone" "$fix"
   migration_bugfix "$root" "$@" || rc=$?
   return "$rc"
 }
@@ -1501,14 +1502,37 @@ caw_migration_open() { # work clone
   caw_migration_at "$2" "$2"
   migration_create "$root" "$MIGRATION_WRITER" "$2" "$MIGRATION_DIR" "$1" 2>&1 || rc=$?
   [ "$rc" -eq 0 ] || echo "attention: migration: the record of $1 was not written (above); the open stands"
+  caw_migration_reconcile "$2"
 }
 
-# The fast-forward steps of the way down of a fix with a record (git config caw.migration-ff of its fix clone, "<lower>
-# <before> <commit>" each): nothing is committed on a permanent branch outside a step, so their outcomes (merged, as
-# the product's gate records them) ride the next step's clone (caw_migration_outcomes).
-caw_migration_ff() { # work, fix clone, lower, before, commit
-  git -C "$root" show "$5:$CAW_MIGRATION_DIR/index.json" 2>/dev/null | grep -qF "\"$1\": {" || return 0
-  git -C "$2" config --add caw.migration-ff "$3 $4 $5" 2>/dev/null || true
+# What git says of every fix the records of a clone hold as published (the product's migration_reconcile: a step held
+# by a fast-forward merged, then done), each write committed in the clone and pushed by its hooks. A step of a way
+# down that is a fast-forward makes no commit of its own (nothing is committed on a permanent branch outside a step),
+# so the next commit of the records writes it: the open of a fix, each step of a way down. One repository: its clone
+# is <clone> itself, whose origin is read as it was last fetched.
+CAW_RECONCILE_CLONE=""
+caw_migration_reconcile() { # clone
+  caw_migration_lib >/dev/null || return 0
+  caw_migration_at "$1"
+  CAW_RECONCILE_CLONE="$1"
+  migration_reconcile "$root" "$MIGRATION_WRITER" "$1" "$MIGRATION_DIR" caw_migration_key_clone
+  MIGRATION_OWN=()
+}
+# The resolver of caw_migration_reconcile: the clone of the one repository.
+caw_migration_key_clone() { printf '%s\n' "$CAW_RECONCILE_CLONE"; }
+
+# At "fix done": one line when the record of the fix on developer is not done, its last step a fast-forward (the
+# publication of a step it merged writes done): read from origin/developer, never from a clone.
+caw_migration_left() { # work
+  local tmp status
+  caw_migration_lib >/dev/null || return 0
+  tmp="$(mktemp -d "${TMPDIR:-/tmp}/caw-migration.XXXXXX")" || return 0
+  if git -C "$root" show "refs/remotes/origin/developer:$CAW_MIGRATION_DIR/index.json" >"$tmp/index.json" 2>/dev/null; then
+    status="$(python3 -I "$MIGRATION_WRITER" corrections --dir "$tmp" --work "$1" 2>/dev/null | awk -F '\t' '$1 == "status" { print $2 }')"
+  fi
+  rm -rf "$tmp"
+  [ "${status:-}" = published ] || return 0
+  echo "migration: the way down of $1 ended by a fast-forward: its merged and the status done are written by the next commit of the records (the open of a fix, a step of a way down: reconcile)"
 }
 
 # One step of the way down of a fix merged as the product merges it (scripts/lib/flow-down.sh down_merge): the guide
@@ -1551,19 +1575,15 @@ caw_migration_merge() { # work upper lower up dwork dclone
 }
 
 # The outcomes of a step the flow merged itself (caw_migration_merge), recorded in its way-down clone (each write its
-# commit, pushed by the clone's hooks): those of the step (migration_step_outcomes: merged, synchronized), then those
-# of the fast-forward steps before it, merged (the product's gate: migration_step_check), so nothing is committed on a
-# permanent branch outside a step.
-caw_migration_outcomes() { # work origin lower dclone
-  local work="$1" origin="$2" lower="$3" dclone="$4" step before tip
+# commit, pushed by the clone's hooks): those of the step (migration_step_outcomes: merged, synchronized), then what
+# git says of the fast-forward steps before it (caw_migration_reconcile), so nothing is committed on a permanent branch
+# outside a step.
+caw_migration_outcomes() { # work lower dclone
+  local work="$1" lower="$2" dclone="$3"
   caw_migration_lib >/dev/null || return 0
   caw_migration_at "$dclone"
   migration_step_outcomes "$root" "$work" "$lower" "$CAW_MIGRATION_MODE"
-  while read -r step before tip; do
-    [ -n "$tip" ] || continue
-    migration_step_check "$root" "$work" "$clone_dir" "$step" "$dclone" "$before" "$tip" "$tip"
-  done < <(git -C "$origin" config --get-all caw.migration-ff 2>/dev/null || true)
-  git -C "$origin" config --unset-all caw.migration-ff 2>/dev/null || true
+  caw_migration_reconcile "$dclone"
 }
 
 # The records at the publication of a step (the product's gate --merge, then its fix done): one "migration:" line per
@@ -1576,6 +1596,7 @@ caw_migration_publish() { # work kind lower up dclone
   caw_migration_lib || return 0
   fetch_origin "$dclone" || { echo "attention: migration: origin could not be fetched into .work/clones/$work-to-$lower: the record is not checked"; return 0; }
   before="$(git -C "$dclone" rev-parse -q --verify "refs/remotes/origin/$lower")" || return 0
+  caw_migration_reconcile "$dclone"
   caw_migration_at "$dclone"
   migration_step_check "$root" "$work" "$clone_dir" "$lower" "$dclone" "$before" "$(git -C "$dclone" rev-parse HEAD)" "$up"
   [ "$lower" = developer ] || return 0
