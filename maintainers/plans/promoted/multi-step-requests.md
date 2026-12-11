@@ -68,15 +68,16 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 
 ### O índice
 
-- Cada step do índice continua com `id`, `profile`, `model`, `effort` e `status` e ganha `base` (gravado no
-  `status=doing`) e `sha` (exigido no `status=done`). O `shape --step` passa a aceitar esses dois campos.
+- Num request com mais de um step, cada step do índice continua com `id`, `profile`, `model`, `effort` e `status` e
+  ganha `base` (gravado no `status=doing`) e `sha` (exigido no `status=done`). O `shape --step` passa a aceitar esses dois campos.
 - O step seguinte é o primeiro não `done`, calculado por `index.py` e mostrado por `index show` (também no `--json`) e
   `index progress`.
 - Steps podem ser acrescentados, divididos ou reordenados com o request rodando (um request sem steps ganha steps; um
   step vira dois), por `index set <name> steps=...`, num commit próprio (`chore(requests): steps of <name>`) conferido
   por `index shape --steps`: só `steps` e as suas entradas de `history` mudam, e um step `done` nunca muda. O
   cabeçalho `### step<n>:` do arquivo muda antes, como hoje (`index check` confere os dois).
-- `index set --step <id> status=done` recusa um step sem a seção `## Stopped — <id> — <yyyy-mm-dd>` no arquivo.
+- Num request com mais de um step, `index set --step <id> status=done` recusa um step sem a seção
+  `## Stopped — <id> — <yyyy-mm-dd>` no arquivo.
 
 ### O resumo de cada step
 
@@ -120,7 +121,8 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 
 ### O último step e o `/merge` final
 
-- Começa e fecha como os outros. Os steps anteriores foram revisados no fechamento de cada um e não são revistos.
+- Começa e fecha como os outros. Os steps anteriores foram revisados no fechamento de cada um e não são revistos
+  (os feitos antes deste fluxo: "Migração").
 - Com todos os steps `done`, o `/merge` roda como hoje na fase 1 (o teste completo da diferença contra `developer`,
   `validate.sh`, segredos, auditoria). A revisão do merge final cobre só o que veio depois do `sha` do último step (o
   merge de `developer` da fase 1 e a sua resolução, o commit do CHANGELOG, correções); nada além disso: sem revisão.
@@ -151,9 +153,11 @@ escrito durante o trabalho seguem no work branch, empurrado, e entram em `develo
 
 ### Migração
 
-- Um request em `doing` com steps `done` antes deste fluxo (sem `sha`): o primeiro step não `done`, em `doing` ou
-  pendente, ganha `base` = o merge-base do work branch com `developer`, e a revisão dele cobre também os steps feitos
-  antes, que nenhuma revisão viu; nomeado no relatório da migração. Os steps seguintes gravam o próprio `base`.
+- Nada é gravado nos steps de um request que rodou antes deste fluxo. A regra é conferida quando a revisão roda:
+  enquanto nenhum step tem `sha` e algum está `done`, ou quando o step que fecha não tem `base`, a revisão cobre a
+  diferença inteira do work branch contra `developer` (`developer...HEAD`, depois do merge do início do step), como a
+  do merge de hoje; os steps seguintes revisam só a própria diferença. Com todos os steps `done` antes deste fluxo, o
+  `/merge` final revisa o work branch inteiro, como hoje.
 - Um request já em `dev` com steps não `done` é listado pela migração com os steps pendentes; a pessoa decide, request
   a request, se roda a transição de reparo.
 

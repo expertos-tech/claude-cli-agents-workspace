@@ -26,7 +26,7 @@ the next steps read. A request with one step or none works as today.
 - BR-3: Before its first change, a step brings `developer` into the work branch (a merge commit; none when `developer`
   has nothing new), pushes it and records that commit as its `base`. A conflict is resolved in the clone before the
   step's work.
-- BR-4: A step closes with its tests and its review on `base..HEAD` only (level 2 of `workspace/rules/quality.md`
+- BR-4: A step closes with its tests and its review on `base..HEAD` only, but for BR-11 (level 2 of `workspace/rules/quality.md`
   "Test levels", narrowed to what the step changed and what calls it): the `qa` when the step changes code with business
   rules or their tests, then one `reviewer`, given the step's BR, AC and `## Stopped`, and the resolution of the merge
   of BR-3 when it had a conflict. A BLOCKER is fixed in the step, with the return review; a WARNING goes to the warnings
@@ -44,7 +44,8 @@ the next steps read. A request with one step or none works as today.
   them as text into the brief of each subagent of the step; it never rebuilds them from the git history.
 - BR-7: With every step `done`, `/merge` runs phase 1 as today on the whole work branch. Its review covers only what
   came after the last step's `sha` (phase 1's merge of `developer` and its resolution, the CHANGELOG commit, fixes);
-  with no code there, no review. The `## Execution` block is built from the steps' `## Stopped`, in order, plus the
+  with no code there, no review; with no step holding a `sha` (every one done before this flow, BR-11), it reviews the
+  whole work branch, as today. The `## Execution` block is built from the steps' `## Stopped`, in order, plus the
   final merge's own checks and review. Phase 2 works as today.
 - BR-8: Steps may be added, split or reordered while the request runs (a request with no steps gains them; a step
   becomes two), in a commit of their own (`chore(requests): steps of <name>`) checked by the index: only the steps and
@@ -55,10 +56,12 @@ the next steps read. A request with one step or none works as today.
 - BR-10: `index move <name> doing --repair --reason "<text>"` brings back from `dev` to `doing` a request with a step
   not `done`, in one commit made and checked by the script (`chore(requests): repair <name>`), the reason in its
   history; refused when every step is `done`.
-- BR-11: A migration, once: a request in `doing` with steps `done` before this flow (with no `sha`) has its first step
-  not `done`, in `doing` or pending, take as its `base` the merge-base of its work branch with `developer`, so that
-  step's review also covers the steps done before, which no review saw; named in its report. A request in `dev` with
-  steps not `done` is listed with them, for the person to decide on the repair, request by request.
+- BR-11: A request that ran before this flow keeps its steps as they are, and the review covers what no review saw,
+  checked when the review runs, never stored on a step: while no step of the request has a `sha` and one is `done`, or
+  when the step closing has no `base`, its review covers the work branch's whole difference from `developer`
+  (`developer...HEAD`, after BR-3's merge), as the merge review does today; the steps after it follow BR-4. A migration,
+  once, only lists each request in `dev` with steps not `done`, with them, for the person to decide on the repair,
+  request by request.
 - BR-12: The product first. The maintenance does the same through its layers and the product's scripts, with no rule
   of its own; since its index and its code share the work branch, an intermediate `/caw-merge` only refuses (BR-1), and
   the step records, the `## Stopped` sections and a plan or request written during the work enter `developer` at the
@@ -93,9 +96,10 @@ the next steps read. A request with one step or none works as today.
   and ports are updated, not a new group; when the final phase 2 runs, then the copy is destroyed.
 - AC-12: Given a request in `dev` with `step3` pending, when the repair runs, then it is in `doing` after one checked
   commit with the reason in its history; given every step `done`, then the repair is refused.
-- AC-13: Given the migration, then the first step not `done` of a request in `doing` with steps done before it gets
-  the merge-base as its `base`, and each request in `dev` with steps pending is
-  listed, both in its report.
+- AC-13: Given a request in `doing` with `step1` and `step2` done before this flow and `step3` pending, when `step3`
+  closes, then its review covers `developer...HEAD`, and `step4` after it only its own difference; given a request with
+  every step done before this flow, when `/merge` runs, then its review covers the whole work branch; given the
+  migration, then each request in `dev` with steps pending is listed in its report.
 - AC-14: Given the inputs of AC-1, AC-2 and AC-12 in the maintenance (`/caw-merge`, `bash tests/caw-work.sh merged`),
   then the results are the same as in the product.
 
