@@ -30,6 +30,11 @@ judged against that folder: a host path written absolute or resolving outside it
 my-dockers-<stack>. The stacks are those of my-dockers/ of that folder. One line per stack, ok: <stack>, or
 failed: <stack>: <reason> per reason; exit 0 every stack holds, 1 one fails, 2 a usage error. With no docker on PATH
 it prints skip: docker not found and exits 0, judging nothing.
+
+legacy prints, read only and with no docker call, what aiwp docker-fix (scripts/docker-fix.sh) records the move of:
+"folder<TAB>custom/my-docker<TAB>custom/my-dockers", then
+"stack<TAB><stack><TAB>my-docker-<stack><TAB>my-dockers-<stack>" per folder of the legacy folder holding a
+compose.yaml; exit 1 with no legacy folder (nothing to fix) or one that is a link or not a folder.
 """
 
 import importlib.util
@@ -635,9 +640,33 @@ def cmd_check(root, rest):
     return 1 if failed else 0
 
 
+def cmd_legacy(root, rest):
+    """Prints what aiwp docker-fix (scripts/docker-fix.sh) records the move of, one tab-separated line each, read only:
+    "folder <legacy folder> <new folder>" as the person reads them, then "stack <stack> <old project> <new project>" per
+    folder of the legacy folder holding a compose.yaml, sorted. Refused (DS.Refused, exit 1): no legacy folder (nothing
+    to fix), one that is a link or not a folder, or a stack folder whose name holds a tab or a line break."""
+    if rest:
+        print('error: usage: legacy (no argument)', file=sys.stderr)
+        return 2
+    folder = legacy_dir(root)
+    if not os.path.lexists(folder):
+        new = shown(root, stacks_dir(root))
+        raise DS.Refused(f'nothing to fix: no {shown(root, folder)}/ in this workspace; the stacks live in {new}/')
+    if os.path.islink(folder) or not os.path.isdir(folder):
+        raise DS.Refused(f'{shown(root, folder)} is a link or not a folder: move it by hand')
+    ids = with_compose(folder)
+    odd = [stack_id for stack_id in ids if '\t' in stack_id or '\n' in stack_id]
+    if odd:
+        raise DS.Refused(f'a stack folder of {shown(root, folder)}/ has a tab or a line break in its name: {odd[0]!r}')
+    print(f'folder\t{shown(root, folder)}\t{shown(root, stacks_dir(root))}')
+    for stack_id in ids:
+        print(f'stack\t{stack_id}\t{LEGACY_PREFIX}{stack_id}\t{PROJECT_PREFIX}{stack_id}')
+    return 0
+
+
 def main(argv):
     """Entry point: my-docker.py <root> list [--json] | status | up <stack>... | down <stack>... |
-    check <custom-folder> <stack>..."""
+    check <custom-folder> <stack>... | legacy"""
     if len(argv) < 2:
         print('usage: my-docker.py <root> <command> [args]', file=sys.stderr)
         return 2
@@ -653,6 +682,8 @@ def main(argv):
             return cmd_down(root, rest)
         if command == 'check':
             return cmd_check(root, rest)
+        if command == 'legacy':
+            return cmd_legacy(root, rest)
     except DS.Refused as error:
         print(f'error: {error}', file=sys.stderr)
         return 1

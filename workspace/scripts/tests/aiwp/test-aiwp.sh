@@ -1622,6 +1622,42 @@ print(hook["command"])' "$SETTINGS")"
   check "the hook command" $?
 }
 
+# my-dockers-folder BR-5 and BR-6, the wrapper (the work itself: tests/docker-fix/): aiwp docker-fix runs the
+# docker-fix.sh of the workspace holding the current folder with that workspace, its exit code passed on, inside a
+# session too; a core with no such script does not know custom/my-dockers/ (exit 1, naming aiwp update, nothing
+# written); outside a workspace exit 1; an unknown option exit 2.
+test_docker_fix_command() {
+  local before
+  fixture
+  setup_ws || return
+  before="$(git -C "$WS/custom" rev-parse HEAD; git -C "$WS/custom" status --porcelain --untracked-files=all)"
+  run_aiwp_in "$WS/docs" docker-fix
+  rc_is 1
+  has "does not know custom/my-dockers/ yet: run aiwp update first, then aiwp docker-fix; nothing was written"
+  [ "$(git -C "$WS/custom" rev-parse HEAD; git -C "$WS/custom" status --porcelain --untracked-files=all)" = "$before" ]
+  check "AC-9: an old core leaves custom/ unchanged" $?
+  run_aiwp_in "$T" docker-fix
+  rc_is 1
+  has "not inside a workspace"
+  run_aiwp_in "$WS" docker-fix --yes
+  rc_is 2
+  has "unknown option for docker-fix: --yes"
+  run_aiwp_in "$WS" docker-fix --help
+  rc_is 0
+  has "aiwp docker-fix"
+  # A core that knows the new name: its script runs on the workspace, from a subfolder and inside a session, and its
+  # exit code is aiwp's.
+  open_by_hand "$WS/scripts"
+  printf '#!/usr/bin/env bash\necho "docker-fix stub: $*"\nexit 3\n' >"$WS/scripts/docker-fix.sh"
+  run_aiwp_in "$WS/docs" docker-fix
+  rc_is 3
+  has "docker-fix stub: $(cd "$WS" && pwd -P)"
+  CLAUDE_CODE_CHILD_SESSION=1 CLAUDECODE=1 run_aiwp_in "$WS" docker-fix
+  rc_is 3
+  hasnt "refused"
+  has "docker-fix stub: "
+}
+
 test_network_command() {
   fixture
   setup_ws || return

@@ -60,6 +60,7 @@ Usage: aiwp [-- <claude arguments>]
        aiwp rollback | repair
        aiwp check [--quiet]
        aiwp network [--fix [--yes]]
+       aiwp docker-fix
        aiwp version [--exact] | --help
 
 Works with the installation in the data folder (Linux and WSL: ${XDG_DATA_HOME:-~/.local/share}/
@@ -173,6 +174,20 @@ what update and the migrations compare: an installation from developer updates a
                 --fix --yes: the same, with no question before the restart (with no terminal, the only way it
                 restarts Docker), once the person agreed that running containers stop. --yes without --fix: usage
                 error.
+  docker-fix    Record, in custom/ of the workspace holding the current folder, the request that moves its general
+                containers from the old custom/my-docker/ to custom/my-dockers/: scripts/docker-fix.sh of the
+                workspace's core (bash scripts/docker-fix.sh --help). It writes
+                custom/requests/to-do/docker-fix-my-dockers.md from templates/docker-fix-request.md with the stacks
+                of the old folder (its folders holding a compose.yaml), records it in the index (ready, focus custom,
+                one step: developer, claude-opus-5-5, effort high), commits the file and its entry alone on
+                developer of custom/ as chore(requests): add docker-fix-my-dockers (checked by index shape) and
+                pushes them (no remote or a failed push: an attention: line). /request docker-fix-my-dockers, in a
+                session, then moves each stack with its data. It runs no Docker command and touches no stack file.
+                Exit 0 recorded, or already in to-do or doing (nothing written); 1 nothing written, the reason
+                named: no old folder (nothing to fix), not inside a workspace, a core that does not know
+                custom/my-dockers/ yet (run aiwp update first), custom/ not on developer or with
+                requests/index.json changed, the request already in dev, qa, main or the archive while the old
+                folder remains; 2 usage error.
   version       Print the exact versions of the data folder and of the workspace, each with the ref it came from
                 and its commit. --exact: one line, the exact version of the workspace holding the current folder
                 (from its manifest), else of the data folder; exit 1 when there is neither. It is the one place
@@ -180,7 +195,7 @@ what update and the migrations compare: an installation from developer updates a
 
 Inside a Claude Code session (the Bash tool, a hook) aiwp refuses update, rollback, repair, forget, the opening and a
 new over a registered folder: they change the rules of the open session or start claude inside it. Close the
-session and run them in a terminal. list, check, network, version and --help work anywhere.
+session and run them in a terminal. list, check, network, docker-fix, version and --help work anywhere.
 
 A run that died during update or rollback leaves .aiwp/journal: the next aiwp update, rollback or repair restores
 the manifest's version first, then goes on; the opening refuses until then.
@@ -204,6 +219,7 @@ Examples:
   aiwp network
   aiwp network --fix
   aiwp network --fix --yes
+  aiwp docker-fix
   aiwp version --exact
 USAGE
 }
@@ -2379,6 +2395,25 @@ cmd_network() {
   return "$rc"
 }
 
+# aiwp docker-fix: the request that moves the stacks of the old custom/my-docker/ to custom/my-dockers/, recorded in
+# custom/ of the workspace holding the current folder by that workspace's scripts/docker-fix.sh (its exit code). A core
+# with no such script does not know the new folder: refused, naming aiwp update. Allowed inside a session: it runs no
+# Docker command and touches no stack file.
+cmd_docker_fix() {
+  local rc=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --help | -h) usage; return 0 ;;
+      *) die_usage "unknown option for docker-fix: $1" ;;
+    esac
+  done
+  require_workspace
+  [ -f "$WS/scripts/docker-fix.sh" ] ||
+    die "the core of $WS does not know custom/$MY_DOCKERS_DIR/ yet: run aiwp update first, then aiwp docker-fix; nothing was written"
+  bash "$WS/scripts/docker-fix.sh" "$WS" || rc=$?
+  return "$rc"
+}
+
 # aiwp rollback: back to the version of the newest backup, pinned.
 cmd_rollback() {
   local header current backup="" name target cur plan t_header t_version t_commit t_exact op rel mode sha
@@ -2591,7 +2626,7 @@ main() {
       [ $# -ge 2 ] && [ $# -le 3 ] || die_usage "_exact takes a repository and an optional commit"
       py exact-version "$2" "${3:-HEAD}"
       return 0 ;;
-    "" | -- | new | list | forget | update | rollback | repair | check | network | version | --version | _sync) ;;
+    "" | -- | new | list | forget | update | rollback | repair | check | network | docker-fix | version | --version | _sync) ;;
     *) die_usage "unknown command: $cmd (to pass arguments to claude: aiwp -- <arguments>)" ;;
   esac
   set_data_dir
@@ -2606,6 +2641,7 @@ main() {
     repair) shift; [ $# -eq 0 ] || { [ "$1" = --help ] && { usage; return 0; }; die_usage "repair takes no argument"; }; cmd_repair ;;
     check) shift; cmd_check "$@" ;;
     network) shift; cmd_network "$@" ;;
+    docker-fix) shift; cmd_docker_fix "$@" ;;
     version | --version) shift; cmd_version "$@" ;;
     _sync) shift; cmd_sync "$@" ;;
   esac

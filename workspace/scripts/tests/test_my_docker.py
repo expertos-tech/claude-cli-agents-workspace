@@ -983,6 +983,62 @@ class LegacyFolderTests(MyDockerTestCase):
         self.assertEqual(out.splitlines()[-1], note)
 
 
+class LegacyCommandTests(MyDockerTestCase):
+    """my-dockers-folder BR-5: legacy, what aiwp docker-fix records the move of, read only and with no docker call."""
+
+    def old_stack(self, stack, compose=True):
+        """Writes custom/my-docker/<stack>/, with a compose.yaml when asked."""
+        folder = os.path.join(self.root, 'custom', 'my-docker', stack)
+        os.makedirs(folder)
+        if compose:
+            Path(folder, 'compose.yaml').write_text(f'name: my-docker-{stack}\n', encoding='utf-8')
+
+    def test_the_stacks_of_the_old_folder(self):
+        """The folder line, then one line per folder holding a compose.yaml, sorted; a folder with none is no stack."""
+        self.old_stack('redis')
+        self.old_stack('postgres')
+        self.old_stack('notes', compose=False)
+        code, out, _ = self.quiet(md.main, [self.root, 'legacy'])
+        self.assertEqual(code, 0)
+        self.assertEqual(
+            out.splitlines(),
+            [
+                'folder\tcustom/my-docker\tcustom/my-dockers',
+                'stack\tpostgres\tmy-docker-postgres\tmy-dockers-postgres',
+                'stack\tredis\tmy-docker-redis\tmy-dockers-redis',
+            ],
+        )
+        self.assertEqual(self.fake.calls, [])
+
+    def test_an_old_folder_with_no_stack(self):
+        os.makedirs(os.path.join(self.root, 'custom', 'my-docker'))
+        code, out, _ = self.quiet(md.main, [self.root, 'legacy'])
+        self.assertEqual((code, out), (0, 'folder\tcustom/my-docker\tcustom/my-dockers\n'))
+
+    def test_refusals(self):
+        """No old folder: nothing to fix; a link, a file or a stack name with a tab: refused; an argument: usage."""
+        code, _, err = self.quiet(md.main, [self.root, 'legacy'])
+        self.assertEqual(code, 1)
+        self.assertIn(
+            'nothing to fix: no custom/my-docker/ in this workspace; the stacks live in custom/my-dockers/', err
+        )
+        Path(self.root, 'custom', 'my-docker').write_text('', encoding='utf-8')
+        code, _, err = self.quiet(md.main, [self.root, 'legacy'])
+        self.assertEqual(code, 1)
+        self.assertIn('custom/my-docker is a link or not a folder', err)
+        os.remove(os.path.join(self.root, 'custom', 'my-docker'))
+        os.symlink(self.stacks, os.path.join(self.root, 'custom', 'my-docker'))
+        self.assertEqual(self.quiet(md.main, [self.root, 'legacy'])[0], 1)
+        os.remove(os.path.join(self.root, 'custom', 'my-docker'))
+        self.old_stack('odd\tname')
+        code, _, err = self.quiet(md.main, [self.root, 'legacy'])
+        self.assertEqual(code, 1)
+        self.assertIn("has a tab or a line break in its name: 'odd\\tname'", err)
+        code, _, err = self.quiet(md.main, [self.root, 'legacy', 'extra'])
+        self.assertEqual(code, 2)
+        self.assertIn('usage: legacy', err)
+
+
 class MainTests(MyDockerTestCase):
     def test_usage_and_unknown_command(self):
         code, _, err = self.quiet(md.main, [self.root])

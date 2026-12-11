@@ -154,7 +154,7 @@ To write requests outside the development session, create a project in Claude ju
 - `docs/`: usage guide, overview and decision records.
 - `assets/`: the project's logo (`logo.png`, `logo-white.png`) and the icon cut from it (`icon.png`).
 - `tools/`: the product's local tools, part of the core.
-- `templates/`: the forms you copy and fill in: a functional request (`templates/request.md`), whose smallest size, an adjustment, also holds an idea.
+- `templates/`: the forms you copy and fill in: a functional request (`templates/request.md`), whose smallest size, an adjustment, also holds an idea; and `templates/docker-fix-request.md`, the request `aiwp docker-fix` fills in and records for you.
 - `VERSION` and `CHANGELOG.md`: the installed release and what each release changed.
 - `projects/`: one independent git repository per project, never part of the core.
 - `custom/`: your custom layer, a git repository of its own, with your tools in `custom/tools/`, your general containers (shared services and third-party images, one stack per folder) in `custom/my-dockers/`, and the filled `.env` files in `custom/env/` (git-ignored). Performance measurements live in `custom/performance/`. The prompt log, per project and per week, lives outside it, in `logs/prompts/` at the workspace root, never versioned (`scripts/prompt-log.py`).
