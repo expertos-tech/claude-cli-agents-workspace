@@ -504,7 +504,6 @@ class SessionTitleTests(unittest.TestCase):
             '',
             'fix the readme',
             '/requestx a.md',
-            '/request a.md and more',
             '/new-request ideas',
             '/draft-prompt ideas',
             '/draft-prompt screen ideas',
@@ -563,6 +562,52 @@ class SessionTitleTests(unittest.TestCase):
         self.assertEqual(self.want('s1', rename.end_name('closed', 'release', 'billing-api'))[0], 'ok')
         self.assertEqual(self.name('s1', 'yes', session_title='ai-workspace-release-billing-api'),
                          'ai-workspace-closed-release-billing-api')  # fmt: skip
+
+    def test_a_request_typed_as_text_names_the_session_from_its_words(self):
+        """AC-1, AC-2, BR-1, BR-2, BR-4 of the loose request: /request <text> gives rq-<words> as /bugfix names a fix,
+        typed or expanded, with no request recorded; the second suggestion when the first is held; both held: no
+        title, the held note, the state kind rq with no words."""
+        text = '[fix] quando um request recebe um texto direto ele não muda o nome do request quando inicia a execução'
+        output = self.fire('s1', f'/request {text}')['hookSpecificOutput']
+        self.assertEqual(output['sessionTitle'], 'rq-fix-quando')
+        state = self.state('s1')
+        self.assertEqual((state['kind'], state['words'], state.get('request')), ('rq', 'fix-quando', None))
+        os.remove(os.path.join(rename.store_folder(self.root), 's1.json'))
+        expanded = f'<command-name>/request</command-name>\n<command-args>{text}</command-args>'
+        self.assertEqual(self.name('s2', expanded), 'rq-fix-quando')
+        state = self.state('s2')
+        self.assertEqual((state['kind'], state['words'], state.get('request')), ('rq', 'fix-quando', None))
+        self.session('s1', 'rq-fix-quando')
+        self.assertEqual(self.name('s3', f'/request {text}'), 'rq-fix-quando-request')
+        self.session('s3', 'rq-fix-quando-request')
+        self.known('s4', 'ai-workspace-07')
+        output = self.fire('s4', f'/request {text}', session_title='ai-workspace-07')['hookSpecificOutput']
+        self.assertNotIn('sessionTitle', output)
+        self.assertIn('already hold rq-fix-quando and rq-fix-quando-request', output['additionalContext'])
+        state = self.state('s4')
+        self.assertEqual((state['kind'], state.get('words'), state.get('request')), ('rq', None, None))
+
+    def test_a_request_argument_of_one_word_an_option_or_no_words_is_no_text(self):
+        """AC-3 to AC-6, BR-1, BR-3 of the loose request: one word that is no request, an option (--drop, --status)
+        and a text with no word left name nothing; a request followed by text takes the request's name."""
+        indexed(self.root, 'a', REQUEST)
+        self.known('me', 'ai-workspace-02')
+        for prompt in (
+            '/request missing',
+            '/request --status',
+            '/request --drop a no longer needed',
+            '/request -x a b',
+            '/request the de um',
+            '/request missing.md and more',
+            '/request custom/requests/x.md more',
+        ):
+            self.assertIsNone(self.name('me', prompt), prompt)
+        self.assertEqual(self.state('me'), {**self.state('me'), 'applied': 'ai-workspace-02'})
+        self.assertNotIn('kind', self.state('me'))
+        self.assertEqual(self.name('s1', '/request a please resume'), 'rq-login-sso')
+        self.assertEqual(self.state('s1')['request'], 'a.md')
+        life = ('rq', ['login-sso', 'sso-login'], 'a.md')
+        self.assertEqual(title.request_life('/request a.md and more', self.root, title.names()), life)
 
     def test_bugfix_names_the_session_as_a_request_with_fix(self):
         """BR-4b of session-names, stage 5 of git-flow: /bugfix <qa|main> [<description>] names fix-<words> from the

@@ -10,7 +10,8 @@ from pathlib import Path
 
 USAGE_EPILOG = """\
 What it checks, per request of requests/to-do/ and requests/doing/ (or only the names given):
-  - the line "**Session:** rq-<a>-<b> | rq-<c>-<d>" right below the title, then the line "This prompt is a development
+  - the line "**Session:** rq-<a>-<b> | rq-<c>-<d>" right below the title (two words or more each: a loose request
+    carries the name its session took, rq-fix-quando-request), then the line "This prompt is a development
     environment; our only concern is the security of the data.";
   - no "**Project:**", "**State:**", "Size:", priority, model or effort line in the file: the index holds them;
   - an adjustment (no "## 11." heading and no "### step<n>:" heading): no "## " heading, a "**What:**" line, a
@@ -27,7 +28,7 @@ Examples:
   python3 -I -B workspace/scripts/request-format.py --root maintainers --no-focus index-json-revalidate
 """
 
-SESSION_RE = re.compile(r'^\*\*Session:\*\* rq-[a-z0-9]+-[a-z0-9]+ \| rq-[a-z0-9]+-[a-z0-9]+$')
+SESSION_RE = re.compile(r'^\*\*Session:\*\* rq-[a-z0-9]+(?:-[a-z0-9]+)+ \| rq-[a-z0-9]+(?:-[a-z0-9]+)+$')
 SECURITY_LINE = 'This prompt is a development environment; our only concern is the security of the data.'
 FORBIDDEN_RE = re.compile(r'^(\*\*(Project|State|Priority|Model):\*\*|Size:|\*\*Size:\*\*)')
 STEP_RE = re.compile(r'^### (step[0-9]+):')
