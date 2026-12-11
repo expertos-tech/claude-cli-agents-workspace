@@ -12,6 +12,8 @@
 
 DOWN_LEFT=0
 DOWN_CONFLICT=0
+# The steps whose guide this run printed (migration_guide), " <lower> " each.
+DOWN_GUIDED=" "
 
 # Prints the steps of the way down of the fix, "<upper> <lower>" per line, in order.
 down_chain() {
@@ -86,15 +88,36 @@ down_clone() {
   done
 }
 
+# Records the outcomes of a step the script made (scripts/lib/flow-migration.sh migration_outcomes): synchronized for
+# the corrections already-fixed on the lower branch, merged for the others, of MIGRATION_ROWS (down_repo read them).
+down_outcomes() {
+  local lower="$1" mode="$2" synced merged
+  [ "${#MIGRATION_ROWS[@]}" -gt 0 ] || return 0
+  case "$mode" in
+    already-fixed) synced="$(migration_ids)"; merged="" ;;
+    mixed) synced="$(migration_ids already-fixed)"; merged="$(migration_ids merge)" ;;
+    *) synced=""; merged="$(migration_ids)" ;;
+  esac
+  # shellcheck disable=SC2046  # one id per word
+  [ -z "$synced" ] || migration_outcomes "$root" "$FIX_WORK" "$lower" synchronized $(printf '%s\n' "$synced")
+  # shellcheck disable=SC2046  # one id per word
+  [ -z "$merged" ] || migration_outcomes "$root" "$FIX_WORK" "$lower" merged $(printf '%s\n' "$merged")
+}
+
 # Merges the carried commit into the way-down clone: a fast-forward when its branch is behind it, else a merge
 # commit whose CHANGELOG.md is rebuilt (flow-bugfix.py down-changelog). A conflict in another file is left for the
-# session: returns 1, naming it.
+# session: returns 1, naming it. By the migration records of the fix (<mode>, migration_mode): already-fixed, the
+# merge keeps the lower branch's tree but for the changelogs (the branches synchronize with no code); mixed, it keeps
+# the lower branch's version of the files of the corrections already-fixed; adapt, the merge is left uncommitted for
+# the session to apply the guide (returns 1, with no conflict); code and merge, as git merges. The outcomes of a step
+# the script commits are recorded (down_outcomes).
 down_merge() {
-  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" ours theirs files rel
+  local clone="$1" carried="$2" upper="$3" lower="$4" tag="$5" mode="${6:-code}" ours theirs files rel p keep=() note=""
   rel="${clone#"$root"/}"
   if git -C "$clone" merge-base --is-ancestor HEAD "$carried"; then
     git -C "$clone" merge -q --ff-only "$carried" || die 1 "the fast-forward of $rel to ${carried:0:12} failed"
     echo "way down: $rel fast-forwarded to ${carried:0:12}"
+    down_outcomes "$lower" merge
     return 0
   fi
   git -C "$clone" merge -q --no-ff --no-commit "$carried" >/dev/null 2>&1 || true
@@ -109,23 +132,49 @@ down_merge() {
       die 1 "the CHANGELOG.md of the way down could not be made in $rel (above): the merge is left there; tell the human"
     git -C "$clone" add -- CHANGELOG.md
   fi
+  case "$mode" in
+    already-fixed | mixed)
+      if [ "$mode" = already-fixed ]; then
+        while IFS= read -r p; do keep+=("$p"); done < <(migration_merge_paths "$clone")
+        note="every correction is already on $lower: its tree kept but the changelogs"
+      else
+        while IFS= read -r p; do keep+=("$p"); done < <(migration_files already-fixed)
+        note="the files of the corrections already on $lower kept as $lower has them"
+      fi
+      if migration_keep_lower "$clone" ${keep[@]+"${keep[@]}"}; then
+        echo "migration: the way down into $lower, $note (${#keep[@]} file(s))"
+      else
+        echo "attention: migration: the lower version of ${keep[*]} could not be kept in $rel: the merge stays as git made it"
+        mode=code
+      fi
+      ;;
+  esac
   files="$(git -C "$clone" diff --name-only --diff-filter=U)"
   if [ -n "$files" ]; then
     echo "conflict: the way down of $tag into $lower, in $rel: $(printf '%s' "$files" | tr '\n' ' ')"
     echo "next: adapt each file in the clone (the fix kept, the newer work of $lower kept, a version never lowered), git add, git commit; then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    [ "$mode" = code ] && [ "${#MIGRATION_ROWS[@]}" -eq 0 ] ||
+      echo "migration: the guide above says how each correction applies to $lower; then record each outcome: bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted"
     DOWN_CONFLICT=1
     return 1
   fi
+  if [ "$mode" = adapt ]; then
+    echo "migration: the merge of ${carried:0:12} of $upper is left uncommitted in $rel: $(migration_ids adapt | tr '\n' ' ')to adapt by the guide above"
+    echo "next: apply the instructions of the guide in the clone, git add, git commit; then record each outcome (bash scripts/aiwp-cmds.sh bugfix migration $FIX_WORK outcome --id <C-n> --step $lower merged|synchronized|adapted; adapted with its notes under \"### Step $lower\" of the guide); then the gate (bash scripts/aiwp-cmds.sh gate ${rel#.work/clones/} --test ...), the review, gate --merge, and bugfix down $FIX_WORK again"
+    return 1
+  fi
   git -C "$clone" commit -q -m "chore(release): take $tag down to $lower" \
-    -m "Merges $upper at ${carried:0:12} into $lower: the way down of $FIX_BRANCH." -m "[#automatic-agent-commit]" ||
+    -m "Merges $upper at ${carried:0:12} into $lower: the way down of $FIX_BRANCH.${note:+ By its migration record, $note.}" \
+    -m "[#automatic-agent-commit]" ||
     die 1 "the merge commit of the way down could not be made in $rel (above): tell the human"
   echo "way down: merged ${carried:0:12} of $upper into $rel"
+  down_outcomes "$lower" "$mode"
 }
 
 # The next step of the way down of one repo (down): opens its clone and merges, or says what the session does next.
 # Adds 1 to DOWN_LEFT when a step is left.
 down_repo() {
-  local path="$1" src v tag step upper lower carried branch dwork clone out args
+  local path="$1" src v tag step upper lower carried branch dwork clone out args mode=code
   src="$(repo_src "$path")"
   flow_log_open "$root" "$src" "$FIX_BRANCH" || die 1 "could not open the log of $path"
   v="$(log_value published sha "destination=$FIX_TARGET")"
@@ -151,6 +200,17 @@ down_repo() {
     clone="$(down_clone "$src" "$branch" "$dwork")"
     [ -n "$clone" ] || die 1 "$path: the way-down clone of $branch is not in .work/clones/$dwork"
   fi
+  # The migration records of the fix (scripts/lib/flow-migration.sh): the guide of the step, once per run, then how
+  # its corrections go down. None, or unreadable: the way down goes on by the code.
+  MIGRATION_ROWS=()
+  if ! git -C "$clone" merge-base --is-ancestor "$carried" HEAD && fix_migration_lib; then
+    if [[ "$DOWN_GUIDED" != *" $lower "* ]]; then
+      migration_guide "$root" "$FIX_WORK" "$lower"
+      DOWN_GUIDED+="$lower "
+    fi
+    migration_read "$root" "$FIX_WORK" "${path#projects/}" "$lower"
+    mode="$(migration_mode "$lower")"
+  fi
   if git -C "$clone" rev-parse -q --verify MERGE_HEAD >/dev/null; then
     echo "conflict: the way down of $tag into $lower, in ${clone#"$root"/}, is not committed yet: $(git -C "$clone" diff --name-only --diff-filter=U | tr '\n' ' ')"
     echo "next: adapt each file, git add, git commit in the clone; then the gate, the review, gate --merge, and bugfix down $FIX_WORK again"
@@ -158,7 +218,7 @@ down_repo() {
     return 0
   fi
   if ! git -C "$clone" merge-base --is-ancestor "$carried" HEAD; then
-    down_merge "$clone" "$carried" "$upper" "$lower" "$tag" || return 0
+    down_merge "$clone" "$carried" "$upper" "$lower" "$tag" "$mode" || return 0
   fi
   echo "next: the way down of $tag into $lower is in ${clone#"$root"/} ($branch): bash scripts/aiwp-cmds.sh gate $dwork/${clone##*/} --test \"<its tests>\", the review, bash scripts/aiwp-cmds.sh gate --merge $dwork/${clone##*/} <sha> (under the same /bugfix), then bash scripts/aiwp-cmds.sh bugfix down $FIX_WORK"
 }
@@ -200,7 +260,7 @@ down_close_repo() {
 # The way down of the fix read by fix_read: the next step of each repo, then, with none left, the closing check of
 # the fix and the order spent.
 fix_down() {
-  local path missing=()
+  local path lower missing=()
   DOWN_LEFT=0
   DOWN_CONFLICT=0
   for path in "${FIX_PATHS[@]}"; do down_repo "$path"; done
@@ -212,6 +272,10 @@ fix_down() {
   for path in "${FIX_PATHS[@]}"; do down_close_repo "$path" || missing+=("$path"); done
   [ "${#missing[@]}" -eq 0 ] || die 1 "the fix stands, but its closing check found what is pending (above) in ${missing[*]}: settle it, and bugfix down $FIX_WORK again ends it"
   echo "closing check: passed"
+  if fix_migration_lib; then
+    while read -r _ lower; do migration_missing "$root" "$FIX_WORK" "$lower"; done < <(down_chain)
+    migration_status "$root" "$FIX_WORK" "done"
+  fi
   echo "fix done: $FIX_BRANCH on ${FIX_PATHS[*]}"
   flow_order_note fixed "$FIX_WORK"
 }

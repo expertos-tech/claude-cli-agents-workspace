@@ -26,6 +26,20 @@ bugfix_fixture() {
   prod_push acme/billing-api developer next.txt "- Invoices by e-mail." >/dev/null
   git -C "$R/projects/billing-sdk" pull -q --ff-only origin developer
   git -C "$R/projects/acme/billing-api" pull -q --ff-only origin developer
+  bugfix_custom
+}
+# custom/ as a git repo with a bare remote of the test, where open of a fix keeps its migration records
+# (custom/migration/, scripts/flow-migration.py); promote_custom adds its requests to it.
+bugfix_custom() {
+  local custom="$R/custom"
+  mkdir -p "$custom"
+  git init -q -b main "$custom"
+  git init -q --bare -b main "$BASE/custom.$CURRENT.git"
+  printf '# custom\n' >"$custom/README.md"
+  git -C "$custom" add -A
+  git -C "$custom" commit -q -m "custom"
+  git -C "$custom" remote add origin "$BASE/custom.$CURRENT.git"
+  git -C "$custom" push -q -u origin main
 }
 
 # aiwp-cmds.sh bugfix as the session runs it (the gate's session, so one /bugfix covers both); output in OUT, status
@@ -575,4 +589,296 @@ test_bugfix_way_down_accepts_a_squash_merge() {
   eq "no work branch left" "" "$(bugfix_work_heads billing-sdk)"
   export AIWP_GH=false
   prod_refuse billing-sdk
+}
+
+# ----- The migration records of a fix in its flow (scripts/lib/flow-migration.sh): a facilitator, never a block -----
+
+# The guide of the fix in a repo's project folder (custom/migration/<folder>/<work>.md).
+bugfix_guide() { echo "$R/custom/migration/${1%%/*}/$BWORK.md"; }
+# Appends lines to the guide of a repo, as the session writes it.
+bugfix_guide_add() { printf '%s\n' "$2" >>"$(bugfix_guide "$1")"; }
+# A correction of the fix recorded as the session records it (bugfix migration record), its commits HEAD unless given.
+bugfix_record() { # id, repo, situation, [args...]
+  local id="$1" repo="$2" situation="$3"
+  shift 3
+  bugfix migration "$BWORK" record --id "$id" --key "$repo" --summary "The $id correction" --situation "$situation" "$@"
+  rc_is 0
+}
+# A field of the record of the fix: status, or the outcome of a correction on a step.
+bugfix_record_of() { # status | <id> <step>
+  python3 - "$R/custom/migration/index.json" "$BWORK" "$@" <<'PY'
+import json
+import sys
+path, work, *what = sys.argv[1:]
+fix = json.load(open(path, encoding='utf-8'))['fixes'][work]
+if what == ['status']:
+    print(fix['status'])
+else:
+    item = next(c for c in fix['corrections'] if c['id'] == what[0])
+    print(item['outcomes'].get(what[1], {}).get('outcome', '-'))
+PY
+}
+# The clone of a way-down step of acme/billing-api.
+bugfix_down_clone() { echo "$R/.work/clones/$BWORK-to-$1/${2:-acme--billing-api}"; }
+
+# AC-5 of bugfix-migration (BR-6): a fix whose own commit is in no correction: plan and publish each name it on a
+# migration: line, and the publication passes as before.
+test_bugfix_migration_gaps_never_block_the_publication() {
+  bugfix_fixture
+  local fix
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  fix="$(git -C "$R/.work/clones/$BWORK/acme--billing-api" rev-parse HEAD)"
+  [ -f "$R/custom/migration/index.json" ] && [ -f "$(bugfix_guide acme/billing-api)" ]
+  check "open created the record and the guide" $?
+  bugfix_order qa
+  bugfix plan "$BWORK"
+  rc_is 0
+  has "migration: acme/billing-api: ${fix:0:12} fix: nulls.txt: in no correction"
+  has "projects/acme/billing-api: publish v1.1.0-rc.2 on qa"
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  has "migration: acme/billing-api: ${fix:0:12} fix: nulls.txt: in no correction"
+  has "publication: passed"
+  eq "qa at the new candidate" "$(rsha acme/billing-api v1.1.0-rc.2)" "$(rsha acme/billing-api qa)"
+  eq "the record is published" published "$(bugfix_record_of status)"
+}
+
+# AC-6 (BR-6): a complete record: the plan and the publication print no migration: line, and the record is published.
+test_bugfix_migration_complete_record_prints_no_gap() {
+  bugfix_fixture
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_record C-1 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  bugfix plan "$BWORK"
+  rc_is 0
+  hasnt "migration:"
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  hasnt "migration:"
+  has "publication: passed"
+  eq "the record is published" published "$(bugfix_record_of status)"
+  eq "the record committed and pushed with custom/" "$(git -C "$R/custom" rev-parse HEAD)" \
+    "$(git -C "$BASE/custom.$CURRENT.git" rev-parse main)"
+}
+
+# AC-7 (BR-7, BR-8): every correction merge and a clean merge: the step committed by the flow, merged recorded by the
+# script, the guide printed; the gate publishes the step with no migration: line; the fix ends with the record done.
+test_bugfix_migration_merge_steps_record_merged() {
+  bugfix_fixture
+  local c
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_record C-1 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  has "migration guide of the step into developer"
+  has "C-1 acme/billing-api: merge: The C-1 correction"
+  has "way down: merged"
+  hasnt "migration:"
+  c="$(bugfix_down_clone developer)"
+  eq "the step committed: a merge commit" 2 "$(git -C "$c" log -1 --format=%P | wc -w | tr -d ' ')"
+  eq "merged recorded by the script" merged "$(bugfix_record_of C-1 developer)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" != *"migration:"* ]]
+  check "the gate's merge of the step prints no migration: line" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done"
+  hasnt "migration:"
+  eq "the record is done" "done" "$(bugfix_record_of status)"
+}
+
+# AC-8 (BR-7, BR-8): every correction already-fixed (developer fixed it its own way): the flow makes the step itself,
+# a merge commit with developer's tree but the changelogs, synchronized recorded; a later change of the step in
+# another file is named by the gate on a migration: line, and the step is published all the same.
+test_bugfix_migration_already_fixed_synchronizes() {
+  bugfix_fixture
+  local c dev
+  dev="$(prod_push acme/billing-api developer nulls.txt "- Null lines are skipped." Fixed "printf 'skipped on developer\\n' >nulls.txt")"
+  bugfix_ready "$BWORK" fix-qa/total-nulls "acme/billing-api:nulls.txt:- The total accepts no null line."
+  bugfix_guide_add acme/billing-api $'\n## C-1: The total accepts no null line\n\n- developer skips null lines since its own commit.'
+  bugfix_record C-1 acme/billing-api already-fixed --commit HEAD --reason "developer fixed it another way"
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  hasnt "conflict:"
+  has "migration: the way down into developer, every correction is already on developer"
+  c="$(bugfix_down_clone developer)"
+  eq "the step is a merge of developer and the candidate" "$dev $(rsha acme/billing-api v1.1.0-rc.2)" \
+    "$(git -C "$c" log -1 --format=%P)"
+  eq "its tree is developer's but the changelog" CHANGELOG.md "$(git -C "$c" diff --name-only "$dev" HEAD)"
+  eq "developer's own fix kept" "skipped on developer" "$(cat "$c/nulls.txt")"
+  eq "synchronized recorded by the script" synchronized "$(bugfix_record_of C-1 developer)"
+  printf 'extra\n' >"$c/extra.txt"
+  git -C "$c" add extra.txt
+  git_as in_session "$c" commit -q -m "fix: extra"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" == *"migration: C-1 synchronized on developer, but extra.txt differs from developer"* ]]
+  check "the gate names the file the synchronized step changes" $?
+  [[ "$STEP_OUT" != *"nulls.txt differs"* ]]
+  check "and only that file" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done"
+}
+
+# AC-9 (BR-7, BR-8): a correction adapt (chosen with a reason) whose merge git makes cleanly: the merge stays
+# uncommitted with the guide; once committed, the gate names each correction with no outcome on the step and
+# publishes it; the one recorded adapted with its notes is not named.
+test_bugfix_migration_adapt_leaves_the_merge_to_the_session() {
+  bugfix_fixture
+  local c w
+  run open "$BWORK" acme/billing-api --branch fix-qa/total-nulls
+  w="$R/.work/clones/$BWORK/acme--billing-api"
+  bugfix_commit "$w" nulls.txt "- The total accepts no null line."
+  printf 'rounded\n' >"$w/round.txt"
+  git -C "$w" add round.txt
+  git_as in_session "$w" commit -q -m "fix: round"
+  merge_gate gate "$BWORK/acme--billing-api" --test true
+  rc_is 0
+  bugfix_guide_add acme/billing-api $'\n## C-1: The total accepts no null line\n\n- nulls.txt: keep the guard developer added.'
+  bugfix_record C-1 acme/billing-api adapt --commit HEAD~1 --reason "developer reads the totals in another way"
+  bugfix_record C-2 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  has "migration guide of the step into developer"
+  has "is left uncommitted in .work/clones/$BWORK-to-developer/acme--billing-api: C-1 to adapt by the guide above"
+  has "fix not done: 1 way-down step(s) left"
+  hasnt "way down: merged"
+  c="$(bugfix_down_clone developer)"
+  git -C "$c" rev-parse -q --verify MERGE_HEAD >/dev/null
+  check "the merge is left uncommitted" $?
+  eq "with no conflict" "" "$(git -C "$c" diff --name-only --diff-filter=U)"
+  git_as in_session "$c" commit -q --no-edit
+  rc_is 0
+  bugfix_guide_add acme/billing-api $'\n### Step developer\n\nThe guard of developer kept, the null lines skipped.'
+  bugfix migration "$BWORK" outcome --id C-1 --step developer adapted
+  rc_is 0
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" == *"migration: C-2 (merge) has no outcome on developer"* ]]
+  check "the gate names the correction with no outcome" $?
+  [[ "$STEP_OUT" != *"migration: C-1"* ]]
+  check "not the one recorded adapted with its notes" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done"
+}
+
+# AC-10 (BR-9): a fix of main: its step qa -> developer is the code's (today's merge): a clean one records merged by
+# the script, a conflict prints the record's guide.
+test_bugfix_migration_main_fix_goes_to_developer_by_the_code() {
+  bugfix_fixture
+  prod_push acme/billing-api developer total.txt "- The total in cents." Changed "printf 'cents on developer\\n' >total.txt" >/dev/null
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents." \
+    "acme/billing-api:total.txt:- The invoice total uses the SDK's cents."
+  bugfix_record C-1 billing-sdk merge --commit HEAD
+  bugfix_record C-2 acme/billing-api merge --commit HEAD
+  bugfix_order main
+  bugfix publish "$BWORK" --untested billing-sdk --untested acme/billing-api
+  rc_is 0
+  eq "the step into qa: merged recorded" "merged merged" "$(bugfix_record_of C-1 qa) $(bugfix_record_of C-2 qa)"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 1
+  has "conflict: the way down of v1.0.1 into developer"
+  has "migration guide of the step into developer"
+  has "C-2 acme/billing-api: merge: The C-2 correction"
+  has "migration: the guide above says how each correction applies to developer"
+  eq "the clean step of the library: merged recorded by the script" merged "$(bugfix_record_of C-1 developer)"
+  eq "the conflict: nothing recorded" - "$(bugfix_record_of C-2 developer)"
+}
+
+# AC-11 (BR-10): the fix ends with an outcome missing: fix done all the same, the gap on a migration: line, the record
+# done.
+test_bugfix_migration_fix_done_names_a_missing_outcome() {
+  bugfix_fixture
+  local c
+  prod_push acme/billing-api developer passkey.txt "- Login with a passkey." Added "printf 'passkey\\n' >login.txt" >/dev/null
+  bugfix_ready "$BWORK" fix-qa/login-code "acme/billing-api:login.txt:- The one-time code expires."
+  bugfix_guide_add acme/billing-api $'\n## C-1: The one-time code expires\n\n- login.txt: keep the passkey line of developer.'
+  bugfix_record C-1 acme/billing-api adapt --commit HEAD
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 1
+  has "conflict: the way down of v1.1.0-rc.2 into developer"
+  c="$(bugfix_down_clone developer)"
+  printf 'passkey\nthe code expires\n' >"$c/login.txt"
+  git -C "$c" add login.txt
+  git_as in_session "$c" commit -q --no-edit
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" == *"migration: C-1 (adapt) has no outcome on developer"* ]]
+  check "the gate names it" $?
+  bugfix down "$BWORK"
+  rc_is 0
+  has "migration: C-1 has no outcome on developer"
+  has "fix done: fix-qa/login-code"
+  eq "the record is done" "done" "$(bugfix_record_of status)"
+}
+
+# AC-12 and AC-5 (BR-11): a fix with no record (the file lost): plan and publish say so on one line each, and the way
+# down goes on by the code, one line saying so per run; no exit changes.
+test_bugfix_migration_no_record_goes_down_by_the_code() {
+  bugfix_fixture
+  bugfix_ready "$BWORK" fix-main/total-cents "billing-sdk:cents.txt:- The total keeps its cents."
+  rm -f -- "$R/custom/migration/index.json"
+  bugfix_order main
+  bugfix plan "$BWORK"
+  rc_is 0
+  eq "plan: one line" 1 "$(printf '%s\n' "$OUT" | grep -c '^migration: no record of')"
+  bugfix publish "$BWORK" --untested billing-sdk
+  rc_is 0
+  eq "publish: the gap and the way down, one line each" 2 "$(printf '%s\n' "$OUT" | grep -c '^migration: no record of')"
+  has "migration: no record of $BWORK: the way down goes on by the code"
+  has "way down: merged"
+  hasnt "attention: migration"
+  bugfix_step "$BWORK-to-qa"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  eq "down: one line" 1 "$(printf '%s\n' "$OUT" | grep -c '^migration:')"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  bugfix down "$BWORK"
+  rc_is 0
+  has "fix done: fix-main/total-cents"
+  hasnt "migration:"
+}
+
+# BR-7 (mixed): a correction merge and one already-fixed: the merge keeps developer's version of the files of the one
+# already-fixed (its conflict resolved so), takes the other as git merges it, synchronized and merged recorded; the
+# gate names nothing.
+test_bugfix_migration_mixed_keeps_the_lower_files() {
+  bugfix_fixture
+  local c w
+  prod_push acme/billing-api developer nulls.txt "- Null lines are skipped." Fixed "printf 'skipped on developer\\n' >nulls.txt" >/dev/null
+  run open "$BWORK" acme/billing-api --branch fix-qa/total-nulls
+  w="$R/.work/clones/$BWORK/acme--billing-api"
+  bugfix_commit "$w" nulls.txt "- The total accepts no null line."
+  printf 'rounded\n' >"$w/round.txt"
+  git -C "$w" add round.txt
+  git_as in_session "$w" commit -q -m "fix: round"
+  merge_gate gate "$BWORK/acme--billing-api" --test true
+  rc_is 0
+  bugfix_guide_add acme/billing-api $'\n## C-1: The total accepts no null line\n\n- developer skips null lines its own way.'
+  bugfix_record C-1 acme/billing-api already-fixed --commit HEAD~1 --reason "developer fixed it another way"
+  bugfix_record C-2 acme/billing-api merge --commit HEAD
+  bugfix_order qa
+  bugfix publish "$BWORK" --untested acme/billing-api
+  rc_is 0
+  hasnt "conflict:"
+  has "migration: the way down into developer, the files of the corrections already on developer kept as developer has them"
+  c="$(bugfix_down_clone developer)"
+  eq "developer's own fix kept" "skipped on developer" "$(cat "$c/nulls.txt")"
+  eq "the other correction merged" rounded "$(cat "$c/round.txt")"
+  eq "the outcomes" "synchronized merged" "$(bugfix_record_of C-1 developer) $(bugfix_record_of C-2 developer)"
+  bugfix_step "$BWORK-to-developer"
+  rc_is 0
+  [[ "$STEP_OUT" != *"migration:"* ]]
+  check "the gate names nothing" $?
 }

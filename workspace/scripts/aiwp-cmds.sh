@@ -288,7 +288,7 @@ Commands:
         phase 1 and the review: the version commit (a new rc.N on qa, a patch on main), its tests, the destination
         moved by a fast-forward with its tag, in dependency order; then its way down (main -> qa -> developer, qa ->
         developer), one way-down clone per step: bash scripts/aiwp-cmds.sh bugfix --help.
-  bugfix migration <work> create|suggest|record|outcome|status|check|show [args]
+  bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
         The migration records of the fix of a work (custom/migration/): how each correction applies to the branch
         below, and what each step of the way down did: bash scripts/aiwp-cmds.sh bugfix --help.
   qa <repo> [--at <revision>] [--create]

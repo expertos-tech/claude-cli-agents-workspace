@@ -839,6 +839,7 @@ cmd_gate_merge() {
   if [ -n "$ORDER_USED" ] && { [ "$state" != merged ] || [ "$ORDER_USED" != "$sha" ]; }; then
     refuse_used_order "$work" "$name"
   fi
+  [ -z "$fix_work" ] || gate_migration_step "$fix_work" "$src" "$dest" "$clone" "$base_then" "${judged:-$sha}" "$branch"
   case "$state" in
     merged)
       echo "resumed: $dest of the remote is already at $sha (a phase 2 that stopped after the merge): going on from there"
@@ -905,6 +906,24 @@ cmd_gate_merge() {
   else
     echo "next: bash scripts/aiwp-cmds.sh close $work"
   fi
+}
+
+# The migration records of the fix a way-down step carries (scripts/lib/flow-migration.sh migration_step_check): a
+# fast-forward step records merged for each correction; else one "migration:" line per correction with no outcome on
+# the step, and per file of a synchronized correction the step changes. A facilitator, never a block: nothing here
+# stops the merge or changes its exit.
+gate_migration_step() {
+  local fix_work="$1" src="$2" dest="$3" clone="$4" before="$5" tip="$6" branch="$7" carried key
+  case "$src/" in "$root/projects/"?*) key="${src#"$root"/projects/}" ;; *) return 0 ;; esac
+  if [ ! -r "$root/scripts/lib/flow-migration.sh" ]; then
+    echo "attention: migration: scripts/lib/flow-migration.sh not found: the record of $fix_work is not read"
+    return 0
+  fi
+  # shellcheck source=/dev/null
+  declare -F migration_step_check >/dev/null || . "$root/scripts/lib/flow-migration.sh"
+  carried="${branch%%/*}"
+  carried="${carried##*-}"
+  migration_step_check "$root" "$fix_work" "$key" "$dest" "$clone" "$before" "$tip" "$carried" || true
 }
 
 # Fails unless the repo has an origin remote.

@@ -59,6 +59,11 @@ check   [--clone <key>=<clone path>...]
         folder and is in no correction.
 show    Read only: the guide for the way down: the fix, then per correction its situation, its commits and files,
         its outcomes and its section of the guide.
+corrections [--key <key>] [--step <branch>]
+        Read only, for the flow's scripts (scripts/lib/flow-migration.sh): "status<TAB><status><TAB><target><TAB>
+        <lower>" ("status<TAB>none" when the index has no record of the work), then one row per correction (of the
+        repository --key names, else of every one): "correction<TAB><id><TAB><key><TAB><situation><TAB><outcome on
+        the --step, - when none or no --step><TAB><file>...".
 
 A write prints "file: <path relative to --dir>" for each file the commit of the write holds (the index and, for a
 guide the session writes, that guide) and "event: <event>" (the commit's title is "chore(migration): <event>
@@ -853,13 +858,33 @@ def cmd_show(folder, work, args, schema):
     return EXIT_OK
 
 
+def cmd_corrections(folder, work, args, schema):
+    """Prints the status of a fix and its corrections as tab-separated rows, for the flow's scripts."""
+    data = read_index(folder, schema)
+    if work not in data['fixes']:
+        print('status\tnone')
+        return EXIT_OK
+    fix = data['fixes'][work]
+    if args.step and args.step not in STEPS[fix['target']]:
+        steps = ', '.join(STEPS[fix['target']])
+        raise Usage(f'--step: {args.step} is not a step of a fix of {fix["target"]} ({steps})')
+    key = normal_key(args.key) if args.key else None
+    print(f'status\t{fix["status"]}\t{fix["target"]}\t{fix["lower"]}')
+    for item in fix['corrections']:
+        if key and item['repo'] != key:
+            continue
+        outcome = item['outcomes'].get(args.step, {}).get('outcome', '-') if args.step else '-'
+        print('\t'.join(['correction', item['id'], item['repo'], item['situation'], outcome, *item['files']]))
+    return EXIT_OK
+
+
 def parse_args(argv):
     """The parsed command line."""
     parser = Parser(prog='flow-migration.py', add_help=False)
     sub = parser.add_subparsers(dest='command')
     sub.required = True
     commands = {}
-    for name in ('create', 'suggest', 'record', 'outcome', 'status', 'check', 'show'):
+    for name in ('create', 'suggest', 'record', 'outcome', 'status', 'check', 'show', 'corrections'):
         one = sub.add_parser(name, add_help=False)
         one.add_argument('--dir', required=True)
         one.add_argument('--work', required=True)
@@ -882,6 +907,8 @@ def parse_args(argv):
     commands['outcome'].add_argument('outcome', choices=OUTCOMES)
     commands['status'].add_argument('value', choices=STATUSES)
     commands['check'].add_argument('--clone', action='append', default=[])
+    commands['corrections'].add_argument('--key')
+    commands['corrections'].add_argument('--step')
     args = parser.parse_args(argv)
     if not WORK_RE.fullmatch(args.work):
         raise Usage(f'--work must be <yyyy-mm-dd>-<kebab-slug>: {args.work}')
@@ -890,7 +917,7 @@ def parse_args(argv):
 
 COMMANDS = {
     'create': cmd_create, 'suggest': cmd_suggest, 'record': cmd_record, 'outcome': cmd_outcome,
-    'status': cmd_status, 'check': cmd_check, 'show': cmd_show,
+    'status': cmd_status, 'check': cmd_check, 'show': cmd_show, 'corrections': cmd_corrections,
 }  # fmt: skip
 
 

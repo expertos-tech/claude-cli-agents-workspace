@@ -724,6 +724,19 @@ class TestOutcomeCheckShow(Repo):
         self.assertIn(f'migration: C-1 (adapt): its guide acme/{WORK}.md is missing', out)
         self.assertIn('no section in', self.cmd('show')[1])
 
+    def test_corrections_are_the_rows_the_flow_reads(self):
+        """The status line, then a row per correction with its outcome on the step; by key, every step, no record."""
+        self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'merged')
+        code, out, err = self.cmd('corrections', '--key', 'acme/billing-api', '--step', 'qa')
+        self.assertEqual((code, err), (0, ''))
+        rows = 'status\topen\tmain\tqa\ncorrection\tC-1\tacme/billing-api\tadapt\tmerged\tsrc/total.js\n'
+        self.assertEqual(out, rows)
+        self.assertIn('\tadapt\t-\tsrc/total.js\n', self.cmd('corrections', '--step', 'developer')[1])
+        self.assertIn('\tadapt\t-\tsrc/total.js\n', self.cmd('corrections')[1])
+        self.assertEqual(self.cmd('corrections', '--key', 'globex/shop')[1], 'status\topen\tmain\tqa\n')
+        self.assertEqual(self.cmd('corrections', '--step', 'main')[0], 2)
+        self.assertEqual(self.cmd('corrections', work='2026-12-06-other-fix'), (0, 'status\tnone\n', ''))
+
     def test_show_is_the_guide_of_the_way_down(self):
         """The fix, then per correction its situation, commits, files, lower commits, outcomes and section."""
         self.cmd('outcome', '--id', 'C-1', '--step', 'qa', 'merged')

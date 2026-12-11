@@ -23,7 +23,7 @@ bugfix_usage() {
 Usage: scripts/aiwp-cmds.sh bugfix plan <work>
        scripts/aiwp-cmds.sh bugfix publish <work> [--test <repo>=<command>]... [--untested <repo>]...
        scripts/aiwp-cmds.sh bugfix down <work>
-       scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show [args]
+       scripts/aiwp-cmds.sh bugfix migration <work> create|suggest|record|outcome|status|check|show|corrections [args]
        (these files: scripts/aiwp-flow.sh, scripts/lib/flow-bugfix.sh, scripts/lib/flow-down.sh)
 
 The fix of qa (a homologation candidate) or of main (production), /bugfix qa|main. The session opens the clones of
@@ -35,7 +35,9 @@ an application, a library, an SDK fixed together are published in dependency ord
 plan <work>
       Read only, after a fetch: per repo, in order, the version its publication makes (qa: the next candidate,
       X.Y.Z-rc.N+1 of the cycle in QA; main: the patch X.Y.(Z+1) of the version main holds), or that it is published,
-      and each step of its way down (main -> qa -> developer, or qa -> developer) with its state.
+      and each step of its way down (main -> qa -> developer, or qa -> developer) with its state. First the gaps of
+      the migration records of the fix (migration check, below): one "migration: ..." line each (an own commit in no
+      correction, a correction with no situation or no section of the guide, no record); never a stop.
 publish <work>
       Inside a Claude Code session only under the person's /bugfix qa or /bugfix main (the UserPromptSubmit hook,
       scripts/session-title.py, appends "order" to .history/merge-orders/bugfix/<session id>), the environment of
@@ -59,7 +61,8 @@ publish <work>
          fast-forward or a squash), deletes that branch (its sha recorded in the log first) and goes on. The local
          refs follow; the shas are recorded in the log before the fix branch leaves the remote.
       4. The closing check of the publication (the commit on the destination, the tag on it, the fix branch gone),
-         then the first step of the way down (down, below).
+         the migration record of the fix made published, then the first step of the way down (down, below).
+      Before step 1, the gaps of the migration records, as plan prints them; the publication goes on as above.
 down <work>
       Under the same /bugfix. Per repo, the next step of the way down of its fix (main -> qa, then qa -> developer;
       qa -> developer for a qa fix), from the state of the remote: a step is done when the branch below holds the
@@ -74,6 +77,20 @@ down <work>
       down again; a protected qa: gate --merge opens the pull request of the step from bugfix-qa/<step branch, its /
       written ->, and the same gate --merge after its merge (a merge commit or a fast-forward) goes on from there. When no step is left: the closing check of the fix (the tag, the version on every branch of the
       chain, no way down pending, the fix branch gone), "fix done", and the order is spent ("fixed").
+      The migration records of the fix guide each step: the guide of the step is printed (migration show), then the
+      merge follows the situations recorded for the corrections of each repo on the branch below the target: every
+      one merge, as above, and a clean merge records merged for each (a fast-forward too); every one
+      already-fixed, the flow makes the step itself, a merge commit with the tree of the branch below but for the
+      changelogs (rebuilt as above), and records synchronized; merge and already-fixed, the merge keeps the version
+      of the branch below of the files of the ones already-fixed (synchronized, merged for the others); any adapt,
+      the merge is left uncommitted even when git merges it cleanly: the session applies the guide, commits and
+      records each outcome (migration outcome; adapted with its notes in the guide). The step qa -> developer of a
+      fix of main is the code's: a clean merge records merged, a conflict prints the guide. No record: one line,
+      "migration: no record of <work>: the way down goes on by the code", and the way down as above. gate --merge of
+      a step prints one "migration: ..." line per correction with no outcome on it and per file of a synchronized
+      correction the step changes, and records merged for a fast-forward. At "fix done" the record is made done,
+      each outcome missing a "migration: ..." line. Nothing of the records stops a command or changes its exit: what
+      fails there is an "attention: migration: ..." line.
 migration <work> <command> [args]
       The migration records of the fix (python3 -I scripts/flow-migration.py --help: the commands, their options
       and output): custom/migration/index.json, written only by that script, and the guide of each project the fix
@@ -84,7 +101,9 @@ migration <work> <command> [args]
       repo is added); right after each correction is committed: suggest (read only: merge, adapt or already-fixed
       against origin/<lower>, fetched into each clone first), the section "## C-<n>: <summary>" of the guide, then
       record (--id C-<n> --key <repo> --summary <line> --commit <rev>... --situation <s> [--reason <line>]);
-      outcome, status, check (one "migration: <gap>" line per gap) and show (the guide of the way down). The fix
+      outcome (--id C-<n> --step <lower> merged|synchronized|adapted, the ones the flow does not record itself),
+      status (published and done: the flow writes them), check (one "migration: <gap>" line per gap), show (the
+      guide of the way down) and corrections (the rows plan, publish, down and the gate read). The fix
       clones are passed to the writer (--clone <repo>=<clone>); each write is committed alone in custom/
       ("chore(migration): <event> <work>": the index and that guide; record and outcome after the secret scan of
       what the session wrote) and pushed with custom/. Not the product's migrations/ (the upgrade notes).
@@ -336,6 +355,7 @@ cmd_bugfix_plan() {
   [ $# -eq 1 ] || die 2 "usage: bugfix plan <work>"
   fix_read "$work"
   fix_order_read
+  ! fix_migration_lib || migration_gaps "$root" "$FIX_WORK"
   for i in "${!FIX_PATHS[@]}"; do
     path="${FIX_PATHS[i]}"
     src="$(repo_src "$path")"
@@ -369,6 +389,18 @@ cmd_bugfix_migration() {
   # shellcheck source=/dev/null
   . "$root/scripts/lib/flow-migration.sh"
   migration_bugfix "$root" "$@"
+}
+
+# Loads scripts/lib/flow-migration.sh once, for the migration records the publication and the way down read and
+# write (a facilitator, never a block): missing, an attention: line, and fails so the caller goes on by the code.
+fix_migration_lib() {
+  declare -F migration_read >/dev/null && return 0
+  if [ ! -r "$root/scripts/lib/flow-migration.sh" ]; then
+    echo "attention: migration: scripts/lib/flow-migration.sh not found: the way down goes on by the code"
+    return 1
+  fi
+  # shellcheck source=/dev/null
+  . "$root/scripts/lib/flow-migration.sh"
 }
 
 # Puts the repos in publication order without writing the record (plan is read only).
@@ -415,6 +447,7 @@ cmd_bugfix_publish() {
   trap cleanup EXIT
   SCRATCH="$(mktemp -d "${TMPDIR:-/tmp}/aiwp-flow.XXXXXX")"
   fix_order_read
+  ! fix_migration_lib || migration_gaps "$root" "$FIX_WORK"
   # 1. The lock and fetch of each repo, then its state; anything wrong stops every repo before anything changes.
   for path in "${FIX_PATHS[@]}"; do
     flow_lock "$root" "$(repo_src "$path")" "bugfix $FIX_TARGET" "$FIX_BRANCH" || exit 1
@@ -483,5 +516,6 @@ cmd_bugfix_publish() {
     read -r _ _ _ v tag _ <<<"${rows[i]}"
     echo "  ${FIX_PATHS[i]}: $tag at $v"
   done
+  ! fix_migration_lib || migration_status "$root" "$FIX_WORK" published
   fix_down
 }
