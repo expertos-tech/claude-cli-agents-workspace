@@ -56,12 +56,12 @@ the next steps read. A request with one step or none works as today.
 - BR-10: `index move <name> doing --repair --reason "<text>"` brings back from `dev` to `doing` a request with a step
   not `done`, in one commit made and checked by the script (`chore(requests): repair <name>`), the reason in its
   history; refused when every step is `done`.
-- BR-11: A request that ran before this flow keeps its steps as they are, and the review covers what no review saw,
-  checked when the review runs, never stored on a step: while no step of the request has a `sha` and one is `done`, or
-  when the step closing has no `base`, its review covers the work branch's whole difference from `developer`
-  (`developer...HEAD`, after BR-3's merge), as the merge review does today; the steps after it follow BR-4. A migration,
-  once, only lists each request in `dev` with steps not `done`, with them, for the person to decide on the repair,
-  request by request.
+- BR-11: No work reaches `developer` unreviewed, checked when the review runs, never stored on a step: while no step
+  of the request holds a `sha`, or when the step closing has no `base`, the review of the step that closes covers the
+  work branch's whole difference from `developer` (`developer...HEAD`, after BR-3's merge), as the merge review does
+  today; the steps after it follow BR-4. So a request that ran before this flow keeps its steps as they are, and work
+  committed before a request gained its steps (BR-8) is reviewed with its first step. A migration, once, only lists
+  each request in `dev` with steps not `done`, with them, for the person to decide on the repair, request by request.
 - BR-12: The product first. The maintenance does the same through its layers and the product's scripts, with no rule
   of its own; since its index and its code share the work branch, an intermediate `/caw-merge` only refuses (BR-1), and
   the step records, the `## Stopped` sections and a plan or request written during the work enter `developer` at the
@@ -98,8 +98,9 @@ the next steps read. A request with one step or none works as today.
   commit with the reason in its history; given every step `done`, then the repair is refused.
 - AC-13: Given a request in `doing` with `step1` and `step2` done before this flow and `step3` pending, when `step3`
   closes, then its review covers `developer...HEAD`, and `step4` after it only its own difference; given a request with
-  every step done before this flow, when `/merge` runs, then its review covers the whole work branch; given the
-  migration, then each request in `dev` with steps pending is listed in its report.
+  every step done before this flow, when `/merge` runs, then its review covers the whole work branch; given a request
+  with no steps that committed work and then gained `step1` and `step2`, when `step1` closes, then its review covers
+  `developer...HEAD`; given the migration, then each request in `dev` with steps pending is listed in its report.
 - AC-14: Given the inputs of AC-1, AC-2 and AC-12 in the maintenance (`/caw-merge`, `bash tests/caw-work.sh merged`),
   then the results are the same as in the product.
 
@@ -118,21 +119,22 @@ the next steps read. A request with one step or none works as today.
 
 ### step1: the index: where a step started and what was approved, the next step, steps changed while running, repair, migration
 
-Why: every other step reads and writes these records. Covers: BR-2, BR-5 (the refusal), BR-8, BR-10, BR-11, AC-6,
-AC-10, AC-12, AC-13.
+Why: every other step reads and writes these records. Covers: BR-2, BR-5 (the refusal), BR-8, BR-10, BR-11 (the
+migration's list), AC-6, AC-10, AC-12, AC-13 (the migration's list).
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-work.sh`.
 
 ### step2: a step's start and close in /request: developer brought in, the step's review, its summary, the copy kept
 
-Why: the new life of a step, usable with the merge still refusing. Covers: BR-3, BR-4, BR-5, BR-6, BR-9, AC-3, AC-4,
-AC-5, AC-7, AC-11.
+Why: the new life of a step, usable with the merge still refusing. Covers: BR-3, BR-4, BR-5, BR-6, BR-9, BR-11 (the
+review of a closing step), AC-3, AC-4, AC-5, AC-7, AC-11, AC-13 (the review of a closing step).
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/flow-lab.sh rehearse
 <work>`, `python3 -m unittest discover -s workspace/scripts/tests -p test_guard_flow.py` and
 `bash tests/test-caw-guard.sh` when the git flow's paths change.
 
 ### step3: /merge, the gate and merged: refused with steps pending, the final review after the last step
 
-Why: closes every path into `developer` and `dev`. Covers: BR-1, BR-7, AC-1, AC-2, AC-8, AC-9.
+Why: closes every path into `developer` and `dev`. Covers: BR-1, BR-7, BR-11 (the final review with no `sha`), AC-1,
+AC-2, AC-8, AC-9, AC-13 (the final review with no `sha`).
 Proofs: `bash tests/check.sh --part product --base origin/developer --i18n-pending`; `bash tests/test-caw-work.sh`
 when `workspace/scripts/index.py` or `workspace/scripts/lib/flow-*.sh` changes.
 

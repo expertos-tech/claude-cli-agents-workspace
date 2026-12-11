@@ -105,7 +105,7 @@ cópia Docker mantida; a transição de reparo), sem um tipo novo de branch e se
 
 ### Fechamento de um step que não é o último
 
-- A diferença do step é `<base>..HEAD`: só o que o step fez.
+- A diferença do step é `<base>..HEAD`: só o que o step fez (salvo a regra de "Migração").
 - Os testes rodam nessa diferença (nível 2 de `rules/quality.md` "Test levels", estreito ao que o step mudou e ao que
   o chama).
 - A revisão roda nessa diferença como a de um merge hoje (`rules/review.md`): o `qa` quando o step muda código com
@@ -153,11 +153,12 @@ escrito durante o trabalho seguem no work branch, empurrado, e entram em `develo
 
 ### Migração
 
-- Nada é gravado nos steps de um request que rodou antes deste fluxo. A regra é conferida quando a revisão roda:
-  enquanto nenhum step tem `sha` e algum está `done`, ou quando o step que fecha não tem `base`, a revisão cobre a
-  diferença inteira do work branch contra `developer` (`developer...HEAD`, depois do merge do início do step), como a
-  do merge de hoje; os steps seguintes revisam só a própria diferença. Com todos os steps `done` antes deste fluxo, o
-  `/merge` final revisa o work branch inteiro, como hoje.
+- Nenhum trabalho chega a `developer` sem revisão, numa regra conferida quando a revisão roda, nunca gravada num step:
+  enquanto nenhum step do request tem `sha`, ou quando o step que fecha não tem `base`, a revisão do step que fecha
+  cobre a diferença inteira do work branch contra `developer` (`developer...HEAD`, depois do merge do início do step),
+  como a do merge de hoje; os steps seguintes revisam só a própria diferença. Isso cobre um request que rodou antes
+  deste fluxo (nada é gravado nos seus steps) e o trabalho commitado antes de um request ganhar steps. Com todos os
+  steps `done` antes deste fluxo, o `/merge` final revisa o work branch inteiro, como hoje.
 - Um request já em `dev` com steps não `done` é listado pela migração com os steps pendentes; a pessoa decide, request
   a request, se roda a transição de reparo.
 
