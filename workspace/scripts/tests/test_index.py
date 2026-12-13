@@ -144,6 +144,8 @@ class Helpers(unittest.TestCase):
         self.assertTrue(self.errors('a', {'type': 'number'}))
         self.assertTrue(self.errors('ab', {'pattern': '^a$'}))
         self.assertTrue(self.errors([1, 2], {'maxItems': 1}))
+        self.assertTrue(self.errors([], {'minItems': 1}))
+        self.assertEqual(self.errors([1], {'minItems': 1}), [])
         self.assertTrue(self.errors([1, 'a'], {'items': {'type': 'integer'}}))
         self.assertEqual(self.errors({'a': 1}, {'required': ['a'], 'properties': {'a': {'type': 'integer'}}}), [])
         self.assertTrue(self.errors({}, {'required': ['a']}))
@@ -482,8 +484,11 @@ class Queries(Base):
             entry('request', 'busy', 'doing'),
         )
         code, out, _ = self.ix('eligible', 'part-2')
-        self.assertEqual(code, 1)
-        self.assertEqual(out.strip(), 'not eligible: request:part-2: required base is to-do')
+        self.assertEqual(code, 3)
+        self.assertEqual(out.splitlines(), [
+            'not eligible: request:part-2: required base is to-do',
+            'ask: request:part-2: required base is to-do',
+        ])  # fmt: skip
         out = self.ok('eligible', 'later.md')
         self.assertEqual(out.splitlines(), [
             'warning: suggested base is to-do: later runs out of that order',
@@ -494,6 +499,86 @@ class Queries(Base):
         self.put(entry('request', 'old', 'archived'), entry('plan', 'p', 'planning'))
         self.assertIn('archived in the archive', self.ix('eligible', 'old')[2])
         self.assertEqual(self.ix('eligible', 'plan:p')[0], 2)
+
+    def test_eligible_asks_the_person(self):
+        """order-is-a-question AC-1: a required after or a notWith in doing is the person's decision (exit 3, the
+        last line ask:); ready not true or a status other than to-do refuse (exit 1, every reason); a suggested after
+        only warns."""
+        self.put(
+            entry('request', 'b', 'doing'),
+            entry('request', 'a', 'to-do', ready=True, after=[{'name': 'b', 'order': 'required'}]),
+        )
+        code, out, _ = self.ix('eligible', 'a')
+        self.assertEqual(code, 3, out)
+        self.assertEqual(out.splitlines()[-1], 'ask: request:a: required b is doing')
+        self.put(entry('request', 'c', 'doing'))
+        data = json.loads(self.raw('requests'))
+        for item in data['items']:
+            if item['name'] == 'a':
+                item['notWith'] = ['c']
+        self.write('maintainers/requests/index.json', ix.dump(data['items']))
+        code, out, _ = self.ix('eligible', 'a')
+        self.assertEqual(code, 3, out)
+        self.assertEqual(out.splitlines()[-1], 'ask: request:a: required b is doing; notWith c, which is doing')
+        self.put(
+            entry('request', 'idea', 'to-do', after=[{'name': 'b', 'order': 'required'}]),
+            entry('request', 'gone', 'to-do', ready=True, after=[{'name': 'nope', 'order': 'required'}]),
+            entry('request', 'late', 'to-do', ready=True, after=[{'name': 'b', 'order': 'suggested'}]),
+        )
+        code, out, _ = self.ix('eligible', 'idea')
+        self.assertEqual(code, 1, out)
+        self.assertEqual(out.splitlines()[-1], 'not eligible: request:idea: ready is not true; required b is doing')
+        code, out, _ = self.ix('eligible', 'gone')
+        self.assertEqual((code, out.splitlines()[-1]), (3, 'ask: request:gone: required nope not found'))
+        self.assertEqual(self.ok('eligible', 'late').splitlines(), [
+            'warning: suggested b is doing: late runs out of that order',
+            'eligible: request:late',
+        ])  # fmt: skip
+        code, out, _ = self.ix('eligible', 'b')
+        self.assertEqual(
+            (code, out.splitlines()[-1]), (1, 'not eligible: request:b: status is doing, not to-do; ready is not true')
+        )
+        state = ix.load_state(ix.Context(str(self.root), {}, NOW, ix.load_schema()))
+        item = next(i for _c, i in ix.entries(state) if i.get('name') == 'idea')
+        self.assertEqual(ix.eligibility_reasons(state, item), (['ready is not true'], ['required b is doing']))
+
+    def test_next_and_status_leave_a_decision_out(self):
+        """order-is-a-question AC-5: next --all and status print what they printed before the change, a request
+        blocked only by the person's decision left out of next and of the Requests table."""
+        self.put(
+            entry('request', 'b', 'doing'),
+            entry('request', 'c', 'doing'),
+            entry('request', 'a', 'to-do', ready=True, after=[{'name': 'b', 'order': 'required'}], notWith=['c']),
+            entry('request', 'n', 'to-do', ready=True, after=[{'name': 'gone', 'order': 'required'}]),
+            entry('request', 'd', 'to-do', ready=True),
+            entry('request', 'e', 'to-do', after=[{'name': 'b', 'order': 'required'}]),
+            entry('request', 'f', 'to-do', ready=True, after=[{'name': 'b'}]),
+        )
+        self.assertEqual(self.ok('next', '--all'), (
+            '-  request:d  to-do  maintainers/requests/to-do/d.md  the d request\n'
+            '-  request:f  to-do  maintainers/requests/to-do/f.md  the f request\n'
+        ))  # fmt: skip
+        self.assertEqual(self.ok('status'), (
+            'Index: not in a git repository · 🔵 running · 🔴 high · 🟡 medium · 🟢 low · ⚪ no criticality\n\n'
+            '**Requests (group -)**\n\n| | Order | Criticality | Path | Summary |\n| --- | --- | --- | --- | --- |\n'
+            '| 🔵 | 1 | — | b running: unknown (no --works given) | the b request |\n'
+            '| 🔵 | 2 | — | c running: unknown (no --works given) | the c request |\n'
+            '| ⚪ | 3 | — | maintainers/requests/to-do/d.md | the d request |\n'
+            '| ⚪ | 4 | — | maintainers/requests/to-do/f.md | the f request — depends on b (doing) |\n\n'
+            '**Blocked and pending without a request (group -)**\n\n'
+            '| | Order | Criticality | Path | Summary |\n| --- | --- | --- | --- | --- |\n'
+            '| ⚪ | 1 | — | maintainers/requests/to-do/a.md | the a request — depends on b (doing); to decide: '
+            'nothing, it waits for b (doing); to decide: nothing, it waits for c to leave doing |\n'
+            '| ⚪ | 2 | — | maintainers/requests/to-do/e.md | the e request — depends on b (doing); to decide: its '
+            'open decisions, by you; to decide: nothing, it waits for b (doing) |\n'
+            '| ⚪ | 3 | — | maintainers/requests/to-do/n.md | the n request — depends on gone (not found); to decide: '
+            'nothing, it waits for gone (not found) |\n\n'
+            '**With you**\n\n- maintainers/requests/to-do/e.md — the e request (asked 2026-12-01)\n\n'
+            '**Dead sessions**\n\n- unknown (no --works given)\n\n'
+            '**Next to run**\n\n- `b running: unknown (no --works given)`\n'
+            '- `c running: unknown (no --works given)`\n- Request: `/request d`, in a new session\n'
+            '- Plan: none in planning\n'
+        ))  # fmt: skip
 
     def test_progress(self):
         """Percent by effort weights, time running and the forecast from history; no step done: no basis yet."""
@@ -769,6 +854,52 @@ class Writes(Base):
             self.assertEqual(code, 1)
             self.assertIn('notWith busy, which is doing', err)
         self.ok('move', 'c', 'doing')
+
+    def test_move_start_anyway(self):
+        """order-is-a-question AC-2: a start held only by the person's decision is refused without --start-anyway,
+        naming the reasons and the option; with it the move is made and its status entry keeps what was accepted;
+        a refusal stays a refusal; an eligible start records nothing; the option elsewhere is a usage error."""
+        self.put(
+            entry('request', 'b', 'doing'),
+            entry('request', 'a', 'to-do', ready=True, after=[{'name': 'b', 'order': 'required'}]),
+            entry('request', 'idea', 'to-do', after=[{'name': 'b', 'order': 'required'}]),
+            entry('request', 'free', 'to-do', ready=True),
+            entry('plan', 'p', 'planning'),
+        )
+        before = self.raw('requests')
+        code, _out, err = self.ix('move', 'a', 'doing')
+        self.assertEqual(code, 1, err)
+        self.assertIn('required b is doing', err)
+        self.assertIn('--start-anyway', err)
+        self.assertEqual(self.raw('requests'), before)
+        self.assertTrue(self.exists('maintainers/requests/to-do/a.md'))
+        code, _out, err = self.ix('move', 'idea', 'doing', '--start-anyway')
+        self.assertEqual(code, 1, err)
+        self.assertIn('ready is not true', err)
+        self.assertEqual(self.raw('requests'), before)
+        for argv in (['move', 'a', 'dev', '--start-anyway'], ['move', 'p', 'promoted', '--start-anyway'],
+                     ['move', 'b', 'to-do', '--start-anyway']):  # fmt: skip
+            self.assertEqual(self.ix(*argv)[0], 2, argv)
+        self.assertEqual(self.raw('requests'), before)
+        out = self.ok('move', 'a', 'doing', '--start-anyway')
+        self.assertEqual(out.splitlines(), [
+            'moved: request:a to-do -> doing maintainers/requests/doing/a.md',
+            'accepted: required b is doing',
+        ])  # fmt: skip
+        self.assertEqual(
+            self.item('requests', 'a')['history'][-1],
+            {'at': NOW, 'event': 'status', 'from': 'to-do', 'to': 'doing', 'accepted': ['required b is doing']},
+        )
+        self.assertTrue(self.exists('maintainers/requests/doing/a.md'))
+        self.assertEqual(self.ok('move', 'a', 'doing', '--start-anyway').split()[0], 'already:')
+        self.assertEqual(self.ok('move', 'free', 'doing', '--start-anyway').splitlines(),
+                         ['moved: request:free to-do -> doing maintainers/requests/doing/free.md'])  # fmt: skip
+        self.assertNotIn('accepted', self.item('requests', 'free')['history'][-1])
+        self.assertEqual(self.ok('check').strip(), 'OK')
+        self.assertIn(f'{NOW}  status  to-do -> doing  accepted: required b is doing', self.ok('history', 'a'))
+        self.assertIn('\naccepted: required b is doing\n', self.ok('show', 'a'))
+        self.assertNotIn('accepted:', self.ok('show', 'free'))
+        self.assertIn('current:', self.ok('progress', 'a'))
 
     def test_move_plan_promoted(self):
         """planning -> promoted stores the request."""
@@ -1201,6 +1332,25 @@ class Check(Base):
         os.symlink(self.root / 'requests' / 'index.json', self.root / 'plans' / 'index.json')
         self.assertIn('maintainers/plans/index.json: is a link', self.broken('schema'))
 
+    def test_accepted_only_on_a_start(self):
+        """order-is-a-question AC-3: accepted, a list of texts, on the status entry to-do -> doing passes; on another
+        transition, another event, or empty or not texts, it fails."""
+        good = entry('request', 'g', 'doing')
+        good['history'][-1]['accepted'] = ['required b is doing']
+        self.put(good)
+        self.assertEqual(self.ok('check').strip(), 'OK')
+        late = entry('request', 'l', 'dev')
+        late['history'][-1]['accepted'] = ['required b is doing']
+        empty = entry('request', 'e', 'doing')
+        empty['history'][-1]['accepted'] = []
+        blank = entry('request', 'k', 'doing')
+        blank['history'][-1]['accepted'] = ['']
+        self.put(late, empty, blank)
+        out = self.broken('schema', 'request:l.history[1]: accepted goes only with the status change to-do -> doing')
+        self.assertIn('request:e.history[1].accepted: fewer than 1 items', out)
+        self.assertIn('request:k.history[1].accepted[0]', out)
+        self.assertNotIn('request:g', out)
+
     def test_transition(self):
         """A last status event not allowed, one that does not reach the status, none at all."""
         item = entry('request', 'r', 'qa')
@@ -1319,6 +1469,15 @@ class MergeDriver(unittest.TestCase):
         got = self.clean([a, b], [changed(a, priority='high')], [a, b, entry('request', 'c', 'to-do')])
         self.assertEqual(sorted(got), ['a', 'c'])
         self.assertEqual(got['a']['priority'], 'high')
+
+    def test_a_start_with_accepted(self):
+        """order-is-a-question BR-4: a start whose status entry holds accepted merges with a change of another item."""
+        a, b = entry('request', 'a', 'to-do', ready=True), entry('request', 'b', 'to-do')
+        started = moved(a, 'doing')
+        started['history'][-1]['accepted'] = ['required b is doing']
+        got = self.clean([a, b], [started, b], [a, changed(b, priority='high')])
+        self.assertEqual(got['a']['history'][-1]['accepted'], ['required b is doing'])
+        self.assertEqual(got['b']['priority'], 'high')
 
     def test_different_fields_of_one_item(self):
         """Different fields of one item, a field removed on one side: both changes in."""
@@ -1498,6 +1657,44 @@ class Shape(Base):
         self.assertEqual(self.shape('r.md')[0], 0)
         self.refused('r', '--to', 'dev', expect='request:r: moved to doing, not dev')
         self.refused('r', 'o', expect='request:o: its status did not change: not a move')
+
+    def test_a_start_by_the_persons_decision(self):
+        """order-is-a-question AC-3: a start with accepted on its status entry is the move alone; accepted on another
+        transition, an empty one, or another extra key, is not."""
+        self.write('maintainers/requests/to-do/b.md', '# b\n')
+        self.ok('add', 'request', 'b', 'summary=b', 'ready=true')
+        self.ok('set', 'r', 'after=[{"name": "b", "order": "required"}]')
+        self.ok('move', 'b', 'doing')
+        self.commit('b started, r after it')
+        self.ok('move', 'r', 'doing', '--start-anyway')
+        self.commit('start r anyway')
+        code, out = self.shape('request:r', '--to', 'doing')
+        self.assertEqual(code, 0, out)
+        started = self.run_git('rev-parse', 'HEAD')
+        for change, expect in ((['x'], None), ([], 'history must gain exactly one entry'),
+                               (None, 'history must gain exactly one entry')):  # fmt: skip
+            with self.subTest(change=change):
+                data = json.loads((self.root / 'requests' / 'index.json').read_text())
+                last = next(i for i in data['items'] if i['name'] == 'r')['history'][-1]
+                if change is None:
+                    last['note'] = 'x'
+                else:
+                    last['accepted'] = change
+                (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+                self.run_git('commit', '-q', '--amend', '-a', '--no-edit')
+                if expect is None:
+                    self.assertEqual(self.shape('r', '--to', 'doing')[0], 0)
+                else:
+                    self.refused('r', '--to', 'doing', expect=expect)
+                self.run_git('reset', '-q', '--hard', started)
+        self.ok('move', 'b', 'dev')
+        self.commit('b merged')
+        self.ok('move', 'r', 'dev')
+        data = json.loads((self.root / 'requests' / 'index.json').read_text())
+        next(i for i in data['items'] if i['name'] == 'r')['history'][-1]['accepted'] = ['required b is doing']
+        (self.root / 'requests' / 'index.json').write_text(json.dumps(data))
+        self.commit('r to dev, with accepted')
+        self.refused('r', '--to', 'dev', expect='history must gain exactly one entry')
 
     def test_an_extra_file_an_extra_field_another_entry(self):
         """The move with a file beside it, a field of the entry no move changes, another entry: each named."""
@@ -2458,9 +2655,9 @@ Other statuses: requests to-do 7, doing 2, dev 1, qa 1, main 1; plans planning 3
         product's by default."""
         self.fixture()
         out = self.status()[1]
-        for name, tail in (('audit-trail', DECIDE), ('tax-report', 'to decide: nothing, it waits for billing-sync to '
-                                                                   'leave doing')):  # fmt: skip
-            self.assertEqual(self.ix('eligible', name)[0], 1)
+        waits = 'to decide: nothing, it waits for billing-sync to leave doing'
+        for name, tail, code in (('audit-trail', DECIDE, 1), ('tax-report', waits, 3)):
+            self.assertEqual(self.ix('eligible', name)[0], code)
             self.assertRegex(
                 out, rf'(?m)^\| ⚪ \| [0-9] \| .*/{name}\.md \| the {name} request — {re.escape(tail)} \|$'
             )

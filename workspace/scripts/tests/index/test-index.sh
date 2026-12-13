@@ -114,6 +114,54 @@ test_move_and_refusal() {
   eq "check" "OK" "$OUT"
 }
 
+# order-is-a-question AC-1 to AC-3, each call a new process: a required after in doing is the person's decision
+# (exit 3), a start refused without --start-anyway and made with it, the decision in history and in the commit's
+# shape; an idea is refused either way.
+test_start_by_the_persons_decision() {
+  fixture
+  request b ready=true
+  request c ready=true
+  request a ready=true 'after=[{"name":"b","order":"required"}]' 'notWith=["c"]'
+  request idea 'after=[{"name":"b","order":"required"}]'
+  ix move b doing
+  ix move c doing
+  git -C "$W" init -q
+  git -C "$W" add -A
+  git -C "$W" commit -q -m "b and c started"
+  ix eligible a
+  rc_is 3
+  eq "ask, every reason" "ask: request:a: required b is doing; notWith c, which is doing" "$(printf '%s\n' "$OUT" | tail -n 1)"
+  ix eligible idea
+  rc_is 1
+  eq "refused, every reason" "not eligible: request:idea: ready is not true; required b is doing" "$OUT"
+  local before
+  before="$(cat "$W/custom/requests/index.json")"
+  ix move a doing
+  rc_is 1
+  has "required b is doing; notWith c, which is doing"
+  has "--start-anyway"
+  ix move idea doing --start-anyway
+  rc_is 1
+  has "ready is not true"
+  ix move a dev --start-anyway
+  rc_is 2
+  eq "the index byte-identical" "$before" "$(cat "$W/custom/requests/index.json")"
+  exists custom/requests/to-do/a.md
+  ix move a doing --start-anyway
+  rc_is 0
+  has "accepted: required b is doing; notWith c, which is doing"
+  exists custom/requests/doing/a.md
+  git -C "$W" add -A
+  git -C "$W" commit -q -m "chore(requests): start a"
+  ix shape HEAD request:a --to doing
+  rc_is 0
+  has "shape: ok"
+  ix history a
+  has "2026-12-06T10:00:00Z  status  to-do -> doing  accepted: required b is doing; notWith c, which is doing"
+  ix check
+  eq "check" "OK" "$OUT"
+}
+
 test_an_interrupted_move_completes() {
   fixture
   request invoice-export
@@ -574,8 +622,8 @@ test_request_resumes_at_the_first_step_not_done() {
     'steps=[{"id":"step1","profile":["developer"],"model":"claude-opus-5-5","effort":"medium","status":"pending"},{"id":"step2","profile":["developer"],"model":"claude-opus-5-5","effort":"medium","status":"pending"}]'
   rc_is 0
   ix eligible r
-  rc_is 1
-  eq "refused naming the required" "not eligible: request:r: required base is to-do" "$OUT"
+  rc_is 3
+  eq "the person's decision, naming the required" "ask: request:r: required base is to-do" "$(printf '%s\n' "$OUT" | tail -n 1)"
   ix progress r
   has "current: step1"
   has "forecast: no basis yet"
