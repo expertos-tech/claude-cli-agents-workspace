@@ -295,6 +295,62 @@
     },
     {
       "kind": "request",
+      "name": "2026-12-13-merge-takes-every-work",
+      "path": "maintainers/requests/to-do/2026-12-13-merge-takes-every-work.md",
+      "status": "to-do",
+      "summary": "one /merge takes every ready work of the session at once, and /normalize-projects normalizes several projects in parallel ending in that one /merge",
+      "keywords": [
+        "merge",
+        "order",
+        "cover",
+        "normalize-projects",
+        "subagents"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T22:55:46Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "target": "both",
+      "ready": true,
+      "type": "feat",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step3",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "accordion-motion",
       "path": "maintainers/requests/dev/accordion-motion.md",
       "status": "dev",
