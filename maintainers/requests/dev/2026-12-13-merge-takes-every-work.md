@@ -284,7 +284,10 @@ Run by `/caw-request` as a loose request (no `start`), in the work `2026-12-13-m
   project in four rounds, one `/merge` at the end; `rules/models.md` names its project subagents as an exception.
 - Merge: `4e6284df` brings in `origin/developer` (conflicts of `tests/caw-work.sh`, `workspace/scripts/README.md`
   and `check-workspace.sh` resolved keeping both sides: the owner and the migration records); `8c76da2a` the
-  changelogs.
+  changelogs; `af245f0b` the tests the merge's qa found missing; `0304b6a8` brings in `origin/developer` again (the
+  requests in steps: conflicts of the layer `caw-merge`, both changelogs, `workspace/docs/usage.md`,
+  `workspace/rules/git.md`, `workspace/scripts/README.md` and `check-workspace.sh` resolved keeping both sides); then
+  the review's FIX, a blank line the resolution dropped in `workspace/CHANGELOG.md`.
 
 ### Decisions taken while running
 
@@ -303,10 +306,13 @@ Run by `/caw-request` as a loose request (no `start`), in the work `2026-12-13-m
 
 ### Acceptance criteria
 
-- AC-1 to AC-7: proven by the gate's scenarios of the order (below) and the hook's `MergeOrderTests`.
+- AC-1 to AC-7: proven by the gate's scenarios of the order (below) and the hook's `MergeOrderTests`; BR-4's "last
+  order" by `test_a_clone_covered_only_by_an_earlier_order_is_refused`, which fails 6 checks under a gate weakened to
+  "covered under any order" (run on a scratch copy).
 - AC-8 to AC-12: proven by the text of the skills, read at the review; AC-12 by a search of the product's texts
   (only the gate's fallback for an order with no `cover` line describes one work).
-- AC-13: proven by `test_open_records_the_session_as_owner` and `test_session_clones_lists_the_opened_clone`.
+- AC-13: proven by `test_open_records_the_session_as_owner`, `test_session_clones_lists_the_opened_clone` and the
+  owner check after `open --resume` in `test_open_resume`.
 - AC-14: proven by the text of the layer `caw-merge`; no run of `/caw-merge` with two works yet.
 
 ### Checks
@@ -319,7 +325,20 @@ Run by `/caw-request` as a loose request (no `start`), in the work `2026-12-13-m
   `8047fbd`; `test-caw-work.sh` whole passed on `fb1b298` (94); `test-caw-session-name.py` passed.
 - The test installation (`bash tests/test-install.sh`), run by the owner in a terminal in the clone on `fb1b298`
   plus nothing uncommitted: `result: PASS` (not in the execution record: run outside it).
-- Phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) and the review: in the closing board.
+- After the second merge of `developer`, on `0304b6a8`, at level 3: the 16 order scenarios of `test-aiwp-gate.sh`
+  (`--only`, with `test_a_clone_covered_only_by_an_earlier_order_is_refused` and
+  `test_an_order_with_cover_lines_expires`) and `test_open_records_the_session_as_owner`,
+  `test_session_clones_lists_the_opened_clone`, `test_open_resume` of `test-caw-work.sh`: all passed.
+- Phase 1 on `3896f2f4` (`bash tests/check.sh --merge --base origin/developer --i18n-pending`): every validation
+  passed, `caw-work` and `product-gate` ran inside it and passed; the installer proof failed in the session only
+  because the session's git facade refuses the tag `v0.1.0` the test installation makes: it is the owner's, in a
+  terminal. The last phase 1 and the owner's recorded test installation: in the closing board.
+- The qa (`qa`, effort high, on `3896f2f4`): every rule protected, one BLOCKER (no test of BR-4's "last order"),
+  one WARNING (the expiry of an order with cover lines untested) and one FIX (the owner after `open --resume`), all
+  fixed in `af245f0b`.
+- The review (`reviewer`, effort medium, on `0304b6a8`): APPROVED, no BLOCKER, no WARNING; one FIX applied (the blank
+  line). Its note: `own_clone` of `tests/caw-work.sh` mirrors the product's `own_clone` of `aiwp-cmds.sh` (three
+  lines; `aiwp-cmds.sh` cannot be sourced), a drift risk the owner may move into a shared product library.
 
 ### Warnings
 

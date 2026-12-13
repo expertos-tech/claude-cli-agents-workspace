@@ -14,6 +14,7 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   a question, without holding the others. A work that becomes ready after you typed `/merge` still needs a new one.
 - `/normalize-projects` takes several projects in one run, each in its own subagent (at most 3 at a time), asks each
   approval per project in rounds of one block per project, and ends with that one `/merge` for all of them.
+
 ### Requests in steps (minor)
 
 #### Changed
