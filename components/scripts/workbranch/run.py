@@ -8,8 +8,7 @@ The command is judged first by the judge of place (place.judge), as one command 
 - ask: Asked, nothing run; the message gives the exact command that runs it through the execution record, for the
   caller to run itself so the permission mode judges it.
 
-The execution record runs with the interpreter running this module (sys.executable). With no execution record
-program at the path given, the judge still decides first, and the command runs (or is
+With no execution record program at the path given, the judge still decides first, and the command runs (or is
 given) as it is, in the path, with no record.
 
 The execution record program (run_record, a Python file) answers two commands:
@@ -51,7 +50,7 @@ class Asked(common.Refused):
 
 def record_argv(run_record, main_root, path, argv, level=None, klass=None, script=None):
     """The argv of the execution record's run for a command in a path: the record kept under the main root."""
-    command = [sys.executable, '-I', '-B', run_record, 'run', '--root', main_root, '--clone', path]
+    command = ['python3', '-I', '-B', run_record, 'run', '--root', main_root, '--clone', path]
     if script:
         command += ['--script', script]
     if level is not None:
@@ -66,8 +65,7 @@ def start_record(run_record, main_root, path, base, stderr=None):
     the base given. A failure only warns: the run records the step anyway."""
     if os.path.isfile(os.path.join(path, '.work-branch-hash')):
         return
-    command = [sys.executable, '-I', '-B', run_record, 'init', '--root', main_root, '--clone', path, '--base',
-               base or '']  # fmt: skip
+    command = ['python3', '-I', '-B', run_record, 'init', '--root', main_root, '--clone', path, '--base', base or '']
     done = subprocess.run(command, capture_output=True, text=True, check=False)
     if done.returncode != 0:
         why = (done.stderr or done.stdout).strip()
@@ -131,7 +129,7 @@ def run_merge(path, argv, command, index_py, index_driver_lib, stdout=None, stde
 
 def run(
     path, argv, session, branch_paths, main_root, run_record, git_flow, guard_bash, level=None, klass=None,
-    index_py=None, index_driver_lib=None, own_path=None, stdout=None, stderr=None, home=None,
+    index_py=None, index_driver_lib=None, own_path=None, stdout=None, stderr=None,
 ):  # fmt: skip
     """Runs argv in the work branch path through the execution record kept under main_root, once the judge of place
     says run (module docstring); returns its exit code. session: the session id (None: a terminal). branch_paths: the
@@ -139,8 +137,7 @@ def run(
     git_flow, guard_bash, index_py, index_driver_lib: the paths of the execution record, the git flow, the
     command-line parser, the index program and the index driver library (the last two: the merge's index protection,
     skipped when not given). level, klass: --level and --class of the record. stdout, stderr: where the
-    output goes (None: this process's). home: the folder a word starting with ~ names, for the judge (None: such a
-    word asks). Raises Denied, Asked or common.Usage."""
+    output goes (None: this process's). Raises Denied, Asked or common.Usage."""
     if not argv:
         raise common.Usage('run needs a command')
     real, main = common.physical(path), common.physical(main_root)
@@ -149,8 +146,7 @@ def run(
     top = common.git(real, 'rev-parse', '--show-toplevel', check=False).stdout.strip()
     if top and os.path.realpath(top) != real:
         raise common.Usage(f'give the work branch path itself, not a folder inside it: {top}')
-    verdict = place.judge(shlex.join(argv), real, own_path, [*branch_paths, real], session, git_flow, guard_bash,
-                          home=home)  # fmt: skip
+    verdict = place.judge(shlex.join(argv), real, own_path, [*branch_paths, real], session, git_flow, guard_bash)
     for warning in verdict.warnings:
         print(f'warning: {warning}', file=stderr or sys.stderr)
     if verdict.outcome == place.DENY:

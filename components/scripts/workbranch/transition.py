@@ -111,12 +111,10 @@ def tree_of(base, rel):
 
 
 def remote_copy(repo, base, rel, name):
-    """Extracts the data root at the commit base into a new temporary folder inside the repository's own git folder
-    (never the system's temporary folder): returns (the folder, the copy's data root <folder>/<name>, or None when
-    base is None or holds no data root there). The caller removes the folder. Raises common.Refused when git cannot
-    extract it (the folder removed)."""
-    gitdir = common.out(repo, 'rev-parse', '--absolute-git-dir')
-    tmp = tempfile.mkdtemp(prefix='workbranch-index.', dir=gitdir)
+    """Extracts the data root at the commit base into a new temporary folder: returns (the folder, the copy's data
+    root <folder>/<name>, or None when base is None or holds no data root there). The caller removes the folder.
+    Raises common.Refused when git cannot extract it (the folder removed)."""
+    tmp = tempfile.mkdtemp(prefix='workbranch-index.')
     if base is None:
         return tmp, None
     tree = tree_of(base, rel)

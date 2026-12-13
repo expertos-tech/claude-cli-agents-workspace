@@ -43,11 +43,9 @@ class PlaceCase(helpers.RepoCase):
         record.write(path, base='developer', session=session)
         return path
 
-    def judge(self, line, cwd=None, session=SESSION, home=True):
-        """The verdict of a line run from cwd (the own path by default), the home folder <base>/home given (home
-        False: none given)."""
-        return place.judge(line, cwd or self.own, None, self.paths, session, helpers.GIT_FLOW, helpers.GUARD_BASH,
-                           home=os.path.join(self.base, 'home') if home else None)  # fmt: skip
+    def judge(self, line, cwd=None, session=SESSION):
+        """The verdict of a line run from cwd (the own path by default)."""
+        return place.judge(line, cwd or self.own, None, self.paths, session, helpers.GIT_FLOW, helpers.GUARD_BASH)
 
 
 class OwnerTest(PlaceCase):
@@ -159,18 +157,6 @@ class DenyTest(PlaceCase):
             ('sudo cat x; cat /etc/hosts', '/etc/hosts'),
         ):  # fmt: skip
             self.assert_denied(line, None, word, 'This session works on feat/invoice-total')
-
-
-class HomeTest(PlaceCase):
-    """The home folder comes from the input, never from the environment."""
-
-    def test_home_is_the_one_given(self):
-        """~/x names the home given; with none given, where it leads cannot be told: it asks."""
-        verdict = self.judge('rm -rf ~/x')
-        self.assertEqual(verdict.outcome, place.DENY, verdict.reason)
-        self.assertIn(os.path.join(self.base, 'home', 'x') + ' is outside', verdict.reason)
-        verdict = self.judge('rm -rf ~/x', home=False)
-        self.assertEqual(verdict.outcome, place.ASK, verdict.reason)
 
 
 class AskTest(PlaceCase):

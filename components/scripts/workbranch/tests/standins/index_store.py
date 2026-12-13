@@ -10,9 +10,7 @@ status to-do) and plan (collection plans, first status planning). Every command 
   move <kind>:<name> <status> [--start-anyway]
                                            moves its file and its status; --start-anyway prints "accepted: ..."
   set <kind>:<name> <field>=<value>        sets a field (JSON when it parses as JSON)
-  eligible <kind>:<name>                   exit 0 for an item in its first status with ready true, else refused; one
-                                           whose field after names a request still in to-do or doing is held only by
-                                           the person's decision: exit 3, "ask: <kind>:<name>: after <other> (<status>)"
+  eligible <kind>:<name>                   exit 0 for an item in its first status with ready true, else refused
   shape <commit> <kind>:<name>... [--to <status>] [--set <field>]... [--edited]
                                            the commit, on its parent, is that move alone: only the item's file (a pure
                                            rename unless --edited) and its index.json changed, the index only in the
@@ -238,11 +236,6 @@ def main(argv):
             if item['status'] != first or item.get('ready') is not True:
                 raise Failed(1, f'refused: {args[0]} is not eligible (status {item["status"]}, ready '
                                 f'{item.get("ready")})')  # fmt: skip
-            if item.get('after'):
-                _, before = find(root, f'request:{item["after"]}')
-                if before['status'] in ('to-do', 'doing'):
-                    print(f'ask: {args[0]}: after {item["after"]} ({before["status"]})')
-                    return 3
         elif command == 'shape':
             problems, specs = shape(root, args[0], args[1:])
             if problems:

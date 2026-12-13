@@ -3,7 +3,6 @@
 import glob
 import json
 import os
-import sys
 import tempfile
 
 import helpers
@@ -111,7 +110,7 @@ class RunTest(RunCase):
         with self.assertRaises(run.Asked) as caught:
             self.run_in(self.own, ['npm', 'publish'], level=2)
         main = os.path.realpath(self.main)
-        want = [sys.executable, '-I', '-B', helpers.RUN_RECORD, 'run', '--root', main, '--clone', self.own]
+        want = ['python3', '-I', '-B', helpers.RUN_RECORD, 'run', '--root', main, '--clone', self.own]
         self.assertEqual(caught.exception.command, [*want, '--level', '2', '--', 'npm', 'publish'])
         self.assertIn('--clone', str(caught.exception))
         self.assertEqual(self.steps(), [])

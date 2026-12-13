@@ -19,9 +19,6 @@ A line gets one of three verdicts (judge):
   publish, ssh, a global install), or the judge cannot tell (an unreadable line, a variable, a wrapper it cannot
   follow, a local secret file). The permission mode judges it instead.
 
-The home folder a word starting with ~ names is a parameter (home): with none given, such a word cannot be told and
-asks. The git flow runs with the interpreter running this module (sys.executable), as common.flow runs it.
-
 A path whose record names no session runs with a warning. A guard against mistakes, not against a hostile program:
 text a shell builds at run time is not seen.
 """
@@ -30,7 +27,6 @@ import dataclasses
 import importlib.util
 import os
 import subprocess
-import sys
 
 from . import common, record
 
@@ -87,11 +83,7 @@ def is_permanent(branch, git_flow):
     permanent)."""
     try:
         done = subprocess.run(
-            [sys.executable, '-I', '-B', git_flow, 'type', branch],
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
+            ['python3', '-I', '-B', git_flow, 'type', branch], capture_output=True, text=True, timeout=60, check=False
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise common.Refused(f'the git flow did not answer the type of {branch}: {exc}') from exc
@@ -120,11 +112,11 @@ def own_path_of(session, branch_paths):
 
 class _Judge:
     """One judgement: the guard's module, the work branch paths, the session and the git flow, the place the line
-    starts in once it is accepted, the home folder given, and the branches already typed by the git flow."""
+    starts in once it is accepted, and the branches already typed by the git flow."""
 
-    def __init__(self, guard, paths, session, git_flow, home=None):
-        """Keeps what the judgement works on (home: the folder ~ names, None when unknown)."""
-        self.guard, self.paths, self.session, self.git_flow, self.home = guard, paths, session, git_flow, home
+    def __init__(self, guard, paths, session, git_flow):
+        """Keeps what the judgement works on."""
+        self.guard, self.paths, self.session, self.git_flow = guard, paths, session, git_flow
         self.place = self.branch = None
         self.permanents = {}
 
@@ -189,21 +181,9 @@ class _Judge:
         for candidate in candidates:
             if not candidate or guard.URL.match(candidate) or any(char in candidate for char in WILDCARDS):
                 continue
-            candidate = self.expand_home(candidate)
-            if candidate is None:
-                continue
-            path = os.path.realpath(os.path.join(folder, candidate))
+            path = os.path.realpath(os.path.join(folder, os.path.expanduser(candidate)))
             if not common.inside(path, self.place):
                 return path
-        return None
-
-    def expand_home(self, text):
-        """The text with a leading ~ or ~/ read as the home folder given; None when it starts with ~ and no home was
-        given, or names another user's home (~name): what it names cannot be told."""
-        if not text.startswith('~'):
-            return text
-        if self.home and (text == '~' or text.startswith('~/')):
-            return self.home + text[1:]
         return None
 
     def word(self, word, folder):
@@ -273,17 +253,17 @@ def worst(verdicts):
     return next((item for item in found if item[0] == DENY), found[0] if found else None)
 
 
-def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_bash, home=None):
+def judge(command_line, cwd, own_path, branch_paths, session, git_flow, guard_bash):
     """Judges a command line run from cwd: a Verdict RUN, DENY or ASK (module docstring). own_path: the session's own
     work branch path, named by a refusal of the place (None: the first path of the list whose record names the
     session). branch_paths: the work branch paths known (own_path counts among them). session: the session id
     (None or empty: a terminal, whose owner is not checked). git_flow and guard_bash: the paths of the git flow
-    program and of the command-line parser. home: the folder a word starting with ~ names (None: such a word asks)."""
+    program and of the command-line parser."""
     guard = load_guard(guard_bash)
     paths = [os.path.realpath(path) for path in list(branch_paths) + ([own_path] if own_path else [])]
     paths = list(dict.fromkeys(paths))
     real = os.path.realpath(cwd)
-    judgement = _Judge(guard, paths, session, git_flow, home)
+    judgement = _Judge(guard, paths, session, git_flow)
     refused, warnings = judgement.check_place(real)
     if refused:
         own = os.path.realpath(own_path) if own_path else own_path_of(session, paths)
