@@ -39,6 +39,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | waves | stages |
 | the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations and the check of the recorded proofs), then the review, then the push of `developer` |
 | the range phase 1 printed | `origin/developer..<sha>` |
+| `bash scripts/aiwp-cmds.sh step range <work>/<clone>`, the range of the review of a step | `bash tests/caw-work.sh step range <work>` |
 | what phase 1 already verified; a failing test | what the validations and the recorded proofs already proved; a failing check |
 | `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash tests/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
 | `rules/security.md` "Hard rules", `rules/models.md` | `.claude/rules/security.md` (the product's list with this repository's rows), `.claude/rules/models.md` |

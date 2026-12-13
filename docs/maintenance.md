@@ -76,8 +76,11 @@ The work of the maintainers, in the open. Nothing there reaches an installed wor
 Each collection (`requests/`, `plans/`, `archive/`) holds an `index.json`: the status, order, dependencies and steps
 of its items, written only by the product's `workspace/scripts/index.py` (`workspace/rules/index.md`). A session asks
 it through `bash tests/caw-work.sh index <command>` (`next` for what runs next, `list`, `find`, `show`, `check`),
-never a table or a folder listing. Start, put back, drop and archive are transition commits on `developer`, made and
-pushed only by `bash tests/caw-work.sh`; everything else goes in a work branch and enters by `/caw-merge`.
+never a table or a folder listing. Start, put back, drop, archive and repair are transition commits on `developer`,
+made and pushed only by `bash tests/caw-work.sh`; everything else goes in a work branch and enters by `/caw-merge`. A
+request with several steps runs one step per session (`bash tests/caw-work.sh step start` and `step done`, the step
+records in its work branch) and enters `developer` only after its last step: until then `/caw-merge` refuses it,
+naming the next step.
 
 ## Rules
 
@@ -185,7 +188,7 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
   the owner's `/caw-promote` and `/caw-bugfix`. Outside a session (a terminal) the locks of the flow step aside.
 - **Nothing committed at the root:** every change, plans and requests included, is written and committed in a work
   clone and enters `developer` by `/caw-merge`; the root gets only the fast-forward of `/caw-merge` and the transition
-  commits of `tests/caw-work.sh` (start, put back, drop, archive).
+  commits of `tests/caw-work.sh` (start, put back, drop, archive, repair).
 - **Plans** are saved in the owner's language and **requests** in English; both, and everything else on screen, are
   shown in the owner's language, but code and configuration, shown exactly as they are.
 

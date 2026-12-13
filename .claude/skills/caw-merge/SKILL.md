@@ -39,6 +39,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
 | the test command of step 3 and gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference, then the check of the proofs, each proof of an area the difference touches read from the execution record of the clone, and one missing run there, alone, and recorded (`bash tests/check.sh --help`). Never a suite or the test installation because they exist: the installer's area calls the test installation as its proof, through that check. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
+| `bash scripts/aiwp-cmds.sh index steps-left <name>` of "Which work" | `bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index steps-left <name>`: the index of the work branch, where the step records live; exit 1 refuses before step 1, and `merged` refuses the same way, so phases 1 and 2 never run for it |
+| `bash scripts/aiwp-cmds.sh step range <work>/<clone>` of step 5 | `bash tests/caw-work.sh step range <work>`, after phase 1 |
 | gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer`; the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`, then, alone in its call, `git push origin developer` |
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
@@ -114,7 +116,7 @@ or keeps it (`bash tests/caw-work.sh push <work> --accept-terms`).
   work branch. Point at the clone flow: `bash tests/caw-work.sh open <type>/<slug>`, the change written and committed
   there (`/caw-commit`), then `/caw-merge` from the clone; a plan or a request by `/caw-draft-prompt` or
   `/caw-new-request`, which open their clone themselves. The root takes only the fast-forward of phase 2 and the
-  transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive).
+  transition commits of `bash tests/caw-work.sh` (start, put back, drop, archive, repair).
 
 ### The request to dev
 
