@@ -80,9 +80,16 @@ instructions; nothing else of `workspace/` is read as instructions, and `tests/c
 the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked
 through `bash tests/caw-work.sh index`; `reviews/`: public), `tmp/` (git-ignored, deletable at any time: test
 installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work clones, `.work/request.md`, loose
-requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `workspace/` (the product), `docs/` (the
-project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is
-`workspace/CHANGELOG.md`), `LICENSE`.
+requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `scripts/` (git-ignored, versioned on its
+own: the standalone scripts, "Standalone scripts" below), `workspace/` (the product), `docs/` (the project's
+documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is `workspace/CHANGELOG.md`),
+`LICENSE`.
+
+## Standalone scripts
+
+`scripts/` is an external product of standalone scripts, independent of the workspace and of this maintenance, which
+uses them by their path as external programs. This session never edits it: every change there is made by an agent that
+reads only that folder, briefed with the task alone. How it works: `scripts/README.md`.
 
 ## The maintenance process
 

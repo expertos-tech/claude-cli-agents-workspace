@@ -21,3 +21,5 @@ __pycache__/
 /workspaces.json
 # Logs of the maintenance (prompt log and others), never versioned
 /logs/
+# Standalone scripts kept outside this repository's history
+/scripts/
