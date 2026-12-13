@@ -247,6 +247,7 @@ test_ac10_request_text() {
     [ -n "$phrase" ] || continue
     grep -qF -- "$phrase" "$custom/$REL" || missing="$missing [$phrase]"
   done <<'PHRASES'
+Per stack, in this order
 Whether the old project `my-docker-<stack>` is running (active) or not (stopped)
 the named volumes
 compose derived from the project (`my-docker-<stack>_<volume>`)
@@ -270,6 +271,8 @@ a failed pull starts it with the local
 the failure named
 A stack that was stopped stays stopped.
 `bash scripts/my-docker.sh status` shows each active stack `up` in `my-dockers-<stack>`
+`docker volume ls` still lists every old volume
+The Execution block records each stack as carried, started, or
 No promotion
 Nothing of the person's data is deleted
 no old volume, container, network or image
@@ -282,6 +285,7 @@ a volume driver other than `local`, too little free disk for the copy, a copy th
 a volume another project uses
 checked before the stack's old project stops when it can be
 its old containers started again if they ran
+its files kept in, or moved back to,
 the partial new volume kept and named
 PHRASES
   [ -z "$missing" ]; check "AC-10: obligations missing:$missing" $?
