@@ -103,8 +103,9 @@ python3 -I -B ./index/index.py --root ./data shape 3f2a9c1 request:billing-expor
 ## Given to `./workbranch/`
 
 It answers the contract of the programs `index_py` and `index_driver_lib` of
-[./docs/guide/workbranch.md](workbranch.md): give `./index/index.py` as `index_py` with `('--config', <file>)` as
-`index_args`, and `./index/index-driver.sh` as `index_driver_lib`.
+[./docs/guide/workbranch.md](workbranch.md): give `./index/index.py` as `index_py`, its configuration file as the
+profile's `index_config` (passed as `--config <file>` before each command), and `./index/index-driver.sh` as
+`index_driver_lib`. The scenarios of `./workbranch/` run with them: `bash ./workbranch/tests/test-real-components.sh`.
 
 ## External programs
 

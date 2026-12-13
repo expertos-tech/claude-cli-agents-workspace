@@ -20,7 +20,8 @@ whole input.
 
 The judge of place of `./workbranch/` (`place.py`) loads this same file as a module, its command-line parser
 (`guard_bash`): `walk(line, cwd, shared)` and the helpers and constants it lists. Given this file in place of the
-stand-in `./workbranch/tests/standins/bash_guard.py`, the tests of `place.py` and `run.py` pass unchanged.
+stand-in `./workbranch/tests/standins/bash_guard.py`, every scenario of `./workbranch/` passes
+(`bash ./workbranch/tests/test-real-components.sh`).
 
 How to run it: [./docs/guide/shell-line.md](../docs/guide/shell-line.md).
 
@@ -36,9 +37,9 @@ How to run it: [./docs/guide/shell-line.md](../docs/guide/shell-line.md).
 What the rules of [./docs/architecture.md](../docs/architecture.md) and
 [./docs/components.md](../docs/components.md) ask and this component does not do yet:
 
-- Loaded as a module with no `home` in `shared`, `~` stands for the `HOME` of the environment, as the stand-in did:
-  `./workbranch/place.py` gives no home and expands `~` from `HOME` itself (`./workbranch/README.md` "Not met yet").
-  The command line takes the home only from `--home`.
+- Loaded as a module with no `home` in `shared` (or no `home` argument to `word_stays` and `resolve_folder`), `~`
+  stands for the `HOME` of the environment. `./workbranch/place.py` always gives it (its profile's `home`, `None` when
+  unknown); the command line takes the home only from `--home`.
 - The judge of place loads it as a module, where the rules ask a component to use another by its entry with
   arguments: the contract of `guard_bash` in `./workbranch/` is that of a module. The command line answers the same
   reading with arguments, for when `./workbranch/` calls it so.

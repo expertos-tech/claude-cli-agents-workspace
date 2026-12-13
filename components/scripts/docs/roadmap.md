@@ -27,8 +27,11 @@ input (where the data root lives, whether the root itself is cloned, the branch 
 answer, the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start
 over, start (also by the person's decision), merged, the index's arguments, drop with a reason, the language setting
 and the git hooks, with `--help`, `--dry-run` and the exit codes; a push refused with the scanner unavailable; no
-forced push (a start over gives the command to the person); every place, status and program from the input; its 154
-tests with stand-ins of the external programs, written only in `./tmp/`.
+forced push (a start over gives the command to the person); every place, status and program from the input, the
+index's configuration (`index_config`) and the home folder given to the command-line parser among them; its 159
+tests with stand-ins of the external programs that answer as the real components do, written only in `./tmp/`; the
+same scenarios run once with the four real components (`./flow/` through its bound launcher, `./shell-line/`,
+`./run-record/`, `./index/`), all passing (`./workbranch/tests/test-real-components.sh`).
 
 **Missing:** nothing.
 
@@ -41,7 +44,8 @@ accepted (only the own branch, never forced).
 **Done:** the contract (`./workbranch/common.py`, the guide page of `workbranch`) and the stand-in
 `./workbranch/tests/standins/git_flow.py`; the component (`./flow/`): its entry, the table a JSON file given as input,
 and `bind`, a launcher bound to a table that `workbranch` is given in place of the stand-in; its README, its guide
-page and its tests, 135 checks on a throwaway repository, the same calls given to the stand-in among them.
+page and its tests, 135 checks on a throwaway repository, the same calls given to the stand-in among them; the
+scenarios of `./workbranch/` pass with it through a bound launcher.
 
 **Missing:** tests that write only in `./tmp/` (`./flow/README.md` "Not met yet").
 
@@ -54,11 +58,11 @@ judge of place of `workbranch` uses it.
 **Done:** the component (`./shell-line/`): its entry, a program called with arguments (`--cwd`, `--home`, `--json`)
 that is also the module `./workbranch/place.py` loads (`walk(line, cwd, shared=...)` and the helpers and constants it
 lists); its README, its guide page and its tests, 14 scenarios with 71 checks, the module's contract among them, on
-lines alone. Given in place of the stand-in `./workbranch/tests/standins/bash_guard.py`, the tests of `place.py` and
-`run.py` pass unchanged.
+lines alone. Given in place of the stand-in `./workbranch/tests/standins/bash_guard.py`, every scenario of
+`./workbranch/` passes, the home folder given by its profile.
 
-**Missing:** `./workbranch/` given this component instead of its stand-in, and `~` taken from an input there too
-(`./shell-line/README.md` "Not met yet").
+**Missing:** loaded as a module with no home given, `~` is still the `HOME` of the environment; `./workbranch/` always
+gives it (`./shell-line/README.md` "Not met yet").
 
 ## 5. The execution record
 
@@ -67,7 +71,8 @@ lines alone. Given in place of the stand-in `./workbranch/tests/standins/bash_gu
 **Done:** the contract (`./workbranch/run.py`: `init` and `run`) and the stand-in
 `./workbranch/tests/standins/run_record.py`; the component (`./run-record/`): its entry, one record per path under the
 root it is given, with no clock, appended under a lock, its marker kept out of git; its README, its guide page and its
-tests, 13 scenarios with 57 checks on throwaway repositories, the same calls given to the stand-in among them.
+tests, 13 scenarios with 57 checks on throwaway repositories, the same calls given to the stand-in among them; the
+scenarios of `./workbranch/` pass with it.
 
 **Missing:** tests that write only in `./tmp/` (`./run-record/README.md` "Not met yet").
 
@@ -83,7 +88,8 @@ also hold `add`, `check` and `merge-driver`; the component (`./index/`): its ent
 file layout and start rules given by a configuration file (`--config`), `eligible` with its exit 3 held only by the
 person's decision, `move --start-anyway` keeping the accepted reasons in the item's history, the shape check read from
 git objects, a three-way merge by item and field, and its driver library `./index/index-driver.sh`; its README, its
-guide page and its tests, 70 on throwaway repositories, one file per module.
+guide page and its tests, 70 on throwaway repositories, one file per module; `./workbranch/` gives it its
+configuration (`index_config`) and its scenarios pass with it and its driver library.
 
 **Missing:** the merge driver's name, `json-index`, is a constant of the driver library, not an input; the driver git
 runs takes the `python3` of the `PATH` (`./index/README.md` "Not met yet").

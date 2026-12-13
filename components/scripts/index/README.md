@@ -6,8 +6,9 @@ given items and nothing else, and merges the index file for git. Which kinds exi
 each status lives and the rules of a start come from a configuration file given as input, never from the code.
 
 It answers the contract `./workbranch/` relies on for the program `index_py` and the library `index_driver_lib`, so
-it can be given in place of the stand-ins of `./workbranch/tests/standins/`, with its configuration passed among the
-index program's global options (`index_args`: `--config <file>`).
+it can be given in place of the stand-ins of `./workbranch/tests/standins/`, with its configuration named by the
+profile of `./workbranch/` (`index_config`), which passes it as `--config <file>` before each command; the scenarios of
+`./workbranch/` run with it (`bash ./workbranch/tests/test-real-components.sh`).
 
 How to run it: [./docs/guide/index.md](../docs/guide/index.md).
 
