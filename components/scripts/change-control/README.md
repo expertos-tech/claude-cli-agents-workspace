@@ -27,19 +27,28 @@ How to run it: [./docs/guide/change-control.md](../docs/guide/change-control.md)
 
 The requirements it was built to, each checked against the code and its tests.
 
-| # | Requirement | Where it is met |
-| --- | --- | --- |
-| 1 | A logical lock: whoever acts on a change acts on what it says, not on its own judgment | `NOTHING ELSE`; [./docs/testing.md](../docs/testing.md) |
-| 2 | The kind of each change and the checks of the platform that run on it: Markdown, source code, configuration, and the kinds nobody listed | `CHANGES` (the kind and roles), `CHECKS` (the checks it runs, the lint command of each kind, `checks` of `--config`) |
-| 3 | Which tests run, returned as instructions | `TESTS`, each with why; `WRITE A TEST`; the package's own runner |
-| 4 | Where each addition or change is used: its dependents | `DEPENDENTS` |
-| 5 | A new or changed rule: its conflicts with the other rules; a new or changed script: the same | `DEPENDENTS`, the conflicts to read: the candidates found by subject, name and function (below) |
-| 6 | Deterministic and precise, so that a model neither forgets something nor tests more than it needs | Sorted output with no clock or environment; the scenario `deterministic` |
-| 7 | It runs during the work, before the tests and before the commit, and says what to test | The default mode, the working tree against `HEAD` |
-| 8 | At a merge it runs first, once, against the base branch, and again after a conflict is resolved | `--base <ref>`; the check of conflict markers |
-| 9 | The deterministic intelligence of every session, like an IDE | A program any session calls with one line; nothing wires it into a session from this folder |
-| 10 | Built alone, as an external program independent of any workspace, proven by crossing real changes of a repository, as one single script | One file, standard library only; the proof on real changes is not recorded in this folder (below) |
-| 11 | Agents are told to call it with one short line | [./docs/testing.md](../docs/testing.md) "The line for agents" |
+1. A logical lock: whoever acts on a change acts on what it says, not on its own judgment. Met: `NOTHING ELSE` and
+   [./docs/testing.md](../docs/testing.md).
+2. The kind of each change and the checks of the platform that run on it: Markdown, source code, configuration, and
+   the kinds nobody listed. Met: `CHANGES` (kind and roles), `CHECKS` (the checks it runs, the lint command of each
+   kind, `checks` of `--config`).
+3. Which tests run, returned as instructions. Met: `TESTS`, each with why, `WRITE A TEST`, the package's own runner.
+4. Where each addition or change is used: its dependents. Met: `DEPENDENTS`.
+5. A new or changed rule: its conflicts with the other rules; a new or changed script: the same. Met in part: the
+   conflicts to read at the end of `DEPENDENTS`, the candidates found by subject, name and function ("Not met yet").
+6. Deterministic and precise, so that a model neither forgets something nor tests more than it needs. Met: sorted
+   output with no clock or environment; the scenario `deterministic`.
+7. It runs during the work, before the tests and before the commit, and says what to test. Met: the default mode,
+   the working tree against `HEAD`.
+8. At a merge it runs first, once, against the base branch, and again after a conflict is resolved. Met:
+   `--base <ref>` and the check of conflict markers.
+9. The deterministic intelligence of every session, like an IDE. Met as a program any session calls with one line;
+   nothing in this folder wires it into a session.
+10. Built alone, as an external program independent of any workspace, proven by crossing real changes of a
+    repository, as one single script. Met: one file, standard library only; not met: the proof on real changes is not
+    recorded in this folder ("Not met yet").
+11. Agents are told to call it with one short line. Met: [./docs/testing.md](../docs/testing.md) "The line for
+    agents".
 
 ## Not met yet
 
