@@ -98,7 +98,7 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **A subida é `/bugfix --merge`, digitado pela pessoa, como o `/merge` de um pedido** (substitui a pergunta
   "Publicar a correção?", que o owner propôs e retirou; nenhuma pergunta no meio). A sequência do owner: os testes da
   diferença, e só eles; o push para a origem; a tag em todos os projetos envolvidos; o branch de descida
-  `fix-qa/<slug>-<hash>` ou `fix-main/<slug>-<hash>`; o merge com o branch de baixo, até chegar ao `developer`; a tag no
+  do fluxo (`fix-qa-<sha>/<slug>` ou `fix-main-<sha>/<slug>`, como já é, D-15); o merge com o branch de baixo, até chegar ao `developer`; a tag no
   `developer`. Tudo automático depois do `/bugfix --merge`. Publicar no git é diferente de publicar a aplicação: só a
   primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
@@ -169,11 +169,8 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   aponta para uma versão `fix`. Alternativas: um sufixo `-dev.N` (ordena acima de `rc.3` pelas regras de SemVer, e
   confunde quem escolhe a "maior versão"), ou nenhuma tag, com o dependente apontando para o commit (nem todo
   gerenciador de pacotes aceita um commit).
-- **D-15, o nome do branch de descida.** Decidido pelo owner: `fix-qa/<slug>-<hash>` e `fix-main/<slug>-<hash>` (hoje
-  `fix-qa-<sha>/<slug>`, `git-flow.json`). O problema: `fix-qa/<slug>-<hash>` também casa com o padrão de um fix
-  (`fix-qa/<slug>`, base e destino `qa`), e o fluxo precisa saber qual é qual. Recomendado: o nome do owner, sem
-  ambiguidade por construção. O `open` de um fix recusa um slug que termina em `-<7 a 40 hex>`, e o fluxo reconhece um
-  branch de descida quando o sufixo é um commit do branch de cima que carrega uma tag de versão.
+- **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
+  `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
 - **D-16, a tag da descida.** O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
   `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
   `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
