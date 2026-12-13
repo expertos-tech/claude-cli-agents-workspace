@@ -50,8 +50,9 @@ the next steps read. A request with one step or none works as today.
   final merge's own checks and review. Phase 2 works as today.
 - BR-8: Steps may be added, split or reordered while the request runs (a request with no steps gains them; a step
   becomes two), in a commit of their own (`chore(requests): steps of <name>`) checked by the index: only the steps and
-  their history change, and a step `done` never changes but by a start-over: a start-over (`close --discard --start-over`), whose work
-  branch is deleted, puts every step back to `pending` in the same kind of commit, since their code is gone.
+  their history change, and a step `done` never changes but by a start-over: a start-over
+  (`close --discard --start-over`), whose work branch is deleted, puts every step back to `pending` in the same kind of
+  commit, since their code is gone.
 - BR-9: The task's Docker copy is kept between steps: closing a step does not destroy it, and the next step updates it
   in place, with the same group and ports, also when the work folder was recreated by `--resume`. Only the final phase
   2 or `close --discard` destroys it. Each step's closing board gives its addresses.
