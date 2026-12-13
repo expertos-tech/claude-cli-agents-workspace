@@ -2320,8 +2320,8 @@
     {
       "kind": "request",
       "name": "my-dockers-folder",
-      "path": "maintainers/requests/to-do/my-dockers-folder.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/my-dockers-folder.md",
+      "status": "dev",
       "summary": "custom/my-dockers/, the plural home of the container stacks, and aiwp docker-fix that records the request moving an installed workspace's stacks with their data",
       "keywords": [
         "my-dockers",
@@ -2341,6 +2341,12 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T02:08:33Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "criticality": "medium",
@@ -2348,6 +2354,12 @@
       "target": "product",
       "ready": true,
       "type": "fix",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "86d43dad6fabae36fd5a1fb7fdaebd9526073bb4"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
