@@ -4326,6 +4326,38 @@ test_migration_no_record_goes_down_by_the_code() {
   W="$TODAY-sample-change"
 }
 
+# AC-12 on a step that fast-forwards (developer with nothing of its own): the fix with no record says so all the same,
+# as the product does at every step.
+test_migration_no_record_fast_forward_says_so() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/login-blank"
+  W="$TODAY-login-blank"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  git -C "$C" rm -q -r migration
+  fix_entries "$C"
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "migration: no record of $W in .work/clones/$W/claude-cli-agents-workspace/migration/index.json"
+  hasnt "recorded: $W published"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  has "migration: no record of $W: the way down goes on by the code"
+  has "way down: developer fast-forwarded to qa"
+  hasnt "attention: migration"
+  has "fix done"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
 # A pre-receive hook of the remote that refuses the refs matching a case pattern (a protected branch), and a stub of gh
 # (AIWP_GH) that records its call and prints the URL of a pull request; nothing is published.
 protect() { # pattern

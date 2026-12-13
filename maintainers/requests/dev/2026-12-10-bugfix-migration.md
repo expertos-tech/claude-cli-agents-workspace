@@ -308,7 +308,7 @@ The owner's answers, 2026-12-10:
   - AC-11: proven by `test_bugfix_migration_fix_done_names_a_missing_outcome`,
     `test_migration_a_record_left_open_is_named_at_fix_done`.
   - AC-12: proven by `test_bugfix_migration_no_record_goes_down_by_the_code`,
-    `test_migration_no_record_goes_down_by_the_code`.
+    `test_migration_no_record_goes_down_by_the_code`, `test_migration_no_record_fast_forward_says_so`.
   - AC-13: proven by `test_bugfix_migration_parity_fix_of_main` (`groups/bugfix.sh`) and the rehearsal's fix of `main`
     (`tests/flow-lab.sh`), both compared with `workspace/scripts/tests/git-flow/migration-parity.expected`.
 - **Checks:** recorded through `bash tests/caw-work.sh run` on 61297fd, the last commit of code before the merge of
@@ -324,7 +324,9 @@ The owner's answers, 2026-12-10:
   only): two BLOCKERs of tests (an already-fixed correction with no section; the maintenance's lines of a missing
   outcome and of a file a synchronized step changes, asserted only absent), three WARNINGs of tests (an invalid index
   in the flow, a fast-forward step in the product, the fetch of the lower branch before suggest) and two comments:
-  each covered by a test that fails with its line mutated, no code changed (the next commit). The review of this
-  merge: below.
+  each covered by a test that fails with its line mutated, no code changed (d9cbb00). The reviewer of this merge
+  (claude-opus-5-5, medium): APPROVED, no BLOCKER, no WARNING; one FIX applied: in the maintenance a fix with no
+  record whose step fast-forwards now prints the product's line "migration: no record of <work>: the way down goes on
+  by the code" (AC-12), with its test `test_migration_no_record_fast_forward_says_so`.
 - **Warnings:** none.
 - **Left:** nothing.

@@ -1239,6 +1239,13 @@ cmd_down() {
     if git -C "$root" merge-base --is-ancestor "$low" "$up"; then
       ff=1
       if ! caw_migration_recorded "$kind" "$work" "$up"; then
+        # The product's line of a fix with no record (migration_guide), a fast-forward too.
+        case "$kind" in
+          fix-qa | fix-main)
+            [ -n "$(caw_migration_status "$kind" "$work" "$up")" ] ||
+              echo "migration: no record of $work: the way down goes on by the code"
+            ;;
+        esac
         down_publish "$up" "$lower" "fix-$upper-${up:0:12}/$(down_slug "$origin" "$kind")"
         flow_log down "done" "upper=$upper lower=$lower sha=$up" || true
         echo "way down: $lower fast-forwarded to $upper (${up:0:12})"
