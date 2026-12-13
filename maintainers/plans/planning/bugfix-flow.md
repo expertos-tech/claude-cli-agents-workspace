@@ -99,7 +99,14 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   "Publicar a correção?", que o owner propôs e retirou; nenhuma pergunta no meio). A sequência do owner: os testes da
   diferença, e só eles; o push para a origem; a tag em todos os projetos envolvidos; o branch de descida
   do fluxo (`fix-qa-<sha>/<slug>` ou `fix-main-<sha>/<slug>`, como já é, D-15); o merge com o branch de baixo, até chegar ao `developer`; a tag no
-  `developer`. Tudo automático depois do `/bugfix --merge`. Publicar no git é diferente de publicar a aplicação: só a
+  `developer`. Tudo automático depois do `/bugfix --merge`.
+- **O encerramento limpa tudo, como o de um pedido** (o owner, 2026-12-13). Depois da última descida, o fluxo confere
+  que tudo o que foi feito está no remoto (nenhum arquivo sem commit, nenhum commit sem push, em cada clone do fix e de
+  cada descida) e só então apaga os branches de trabalho usados, locais (os clones de `.work/clones/<work>` e
+  `<work>-to-<lower>`) e remotos (o branch do fix e os de descida). Ficam só as tags (de versão, de pré-lançamento e
+  de descida) e os branches permanentes. Hoje a conferência final já exige "nenhum branch de trabalho", e o `close`
+  de cada work apaga o clone, mas a skill manda rodar cada `close` à parte (`rules/skills/bugfix/SKILL.md`, "The way
+  down" passo 3): passa a ser um passo do fluxo, com a conferência antes. Publicar no git é diferente de publicar a aplicação: só a
   primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
