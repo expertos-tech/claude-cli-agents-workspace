@@ -40,8 +40,9 @@ sets behavior, responsibilities and skills, never the model, and lasts for the t
 - One run, one profile; another profile enters only as a subagent, with a brief that carries none of the run's
   context. The main session runs its profile on its own model; a subagent keeps the table above.
 - By skill: `/draft-prompt` none (it only organizes); `/new-request` the architect; `/request` the developer, following
-  the `profile` of each step in the index ("Effort of a step"; none: the developer); `/merge` orchestrates, and its review is the
-  reviewer's (`rules/review.md`); `/profile <profile> <task>` the profile given, for that task only.
+  the `profile` of each step in the index ("Effort of a step"; none: the developer); `/merge` orchestrates (several
+  works: a `developer` subagent per work), and its review is the reviewer's (`rules/review.md`); `/profile <profile>
+  <task>` the profile given, for that task only.
 - The qa and the reviewer never change what they judge: a BLOCKER they find goes back to the developer; a WARNING goes
   to the warnings board (`rules/git.md` "Waves"); a FIX the developer applies (`rules/review.md` "Findings").
 - The specialist agents (`script-engineer`, `infra-engineer`, `docs-writer`, `code-explorer`, `verifier`,
@@ -88,7 +89,7 @@ An investigation stops itself. A higher effort is the human's choice, here, neve
 - A long, noisy check (a full suite, `scripts/validate.sh`) may run through `verifier`, which returns only the result lines.
 - At most 4 subagents at once. Two writers on overlapping files run one after the other, or each in its own clone (`rules/git.md` "Work area").
 - The `reviewer` runs after the implementation is complete, never beside the writer it reviews.
-- Subagents never commit, merge or push: the main session does.
+- Subagents never commit, merge or push: the main session does. The one exception: a work subagent of `/merge` commits, and brings its destination in, in its own clones only, whose hooks push (`rules/skills/merge/SKILL.md` "Several works").
 
 ## Brief
 

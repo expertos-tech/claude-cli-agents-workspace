@@ -115,10 +115,18 @@ The title names the operation, what it carried, the branch it reached and the co
 
 - `MERGED: <request> → <branch> (<sha>)`; a clone of plans and requests: the names of the plans and requests it brings;
   no request: the work branch.
+- `/merge` of several works (`rules/skills/merge/SKILL.md` "Several works"): `MERGED: <request>, <request>... → <branch>`,
+  with no `(<sha>)`; several destinations: each after its requests (`MERGED: <request>, <request> → <branch>;
+  <request> → <branch>`).
 - `PROMOTED: <tags> → <qa|main> (<sha>)` and `FIXED: <tags> → <qa|main> (<sha>)`.
 - Several repositories: no `(<sha>)` in the title; each commit in `Done:`.
 - An operation that stopped with nothing moved (a finding of a promotion, of a production, of a fix):
   `STOPPED: <the operation typed> → <branch>: nothing moved`.
+
+A `/merge` of several works fills its labels per work: `Done:` one item per clone (its repository, branch and sha),
+`Review:` one verdict per work, `Decisions:` the person's answers to the question of each work's problem, `Requests:`
+each move, `Pending:` each work that did not enter, with the person's decision or its open question. One work: as
+below.
 
 The labels come in that order, each `none` when it has nothing. `➜ Next:` never offers a request in `doing` to run: it
 names it `<file>.md in progress: <work>` (`rules/git.md` "Waves"). Every field the three skills gave in their summary

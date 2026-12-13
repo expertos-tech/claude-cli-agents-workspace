@@ -80,7 +80,7 @@ Claude asks only what keeps it from starting and opens a clone in `.work/clones/
 /merge
 ```
 
-`/merge` takes no argument: it takes the clone of this session, into the branch its type gives (`developer` for an ordinary branch). The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
+`/merge` takes no argument: it takes every ready clone of this session, all in one `/merge`, each into the branch its type gives (`developer` for an ordinary branch). The gate brings `developer` up to date, runs the whole suite and the validations, looks for secrets, shows what leaves the base and asks for a review against your request. You are asked only if something shows up that the request does not explain. Then `developer` moves to exactly the commit that passed. `/merge` also writes the version of the project's `CHANGELOG.md` before the gate.
 
 **Next:** for larger requests, build the request with `/new-request` and run it with `/request`; the session is named after the request (`rq-login-sso`), then `rq-done-login-sso` when it ends and `rq-closed-login-sso` once merged, so the session list shows where each request is; a session with no request is `ai-workspace-01`, `ai-workspace-02`... The full guide is in [docs/usage.md](docs/usage.md).
 
@@ -108,7 +108,7 @@ The hooks: `scripts/guard-bash.sh` (git, Terraform, databases, secrets, the read
 
 | Command | Does |
 | --- | --- |
-| `/merge` | Takes the work of this session's clone, with no parameter, into the one branch its type gives (`developer` for an ordinary branch), through the gate, writing the `CHANGELOG.md` entries under `Unreleased`; never promotes and never deploys |
+| `/merge` | Takes every ready work of this session's clones, with no parameter, each into the one branch its type gives (`developer` for an ordinary branch), through the gate, writing the `CHANGELOG.md` entries under `Unreleased`; never promotes and never deploys |
 | `/promote qa [<project>...]` | Promotes the last version of `developer` to `qa` in the projects you choose and the ones they depend on: the candidate version `vX.Y.Z-rc.N` with its `CHANGELOG.md` section, the build, `qa` by a fast-forward and the tag, then the test of the difference and the review of the integration on the published candidate; returns the tag and the commit to deploy |
 | `/promote main [<project>...]` | Promotes the homologated candidate of `qa` to production: the final version `vX.Y.Z`, the dependencies made final, the full suites (only what changed and what it affects, all consolidated), a final review per project, `main` by a fast-forward (a pull request when `main` is protected) and the tag, then the cycle closed on `qa` and `developer` |
 | `/bugfix qa\|main [<description>]` | Fixes `qa` or production from its last version, in every repository the fix touches as one unit: the gate and a review against the destination, a new candidate `rc.N` or a patch `vX.Y.(Z+1)` with its tag, then the fix taken down `main` → `qa` → `developer`, one reviewed step at a time |
