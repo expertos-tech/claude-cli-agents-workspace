@@ -22,28 +22,15 @@ is made. The component covers: open (new, or resumed from the remote), status, c
 hooks of the path; what may not leave the machine; the push, never forced; running a command in the path, recorded;
 the link of a work and its request; the transition commit of an index in the repository that holds the data root.
 
-**Done:** the library of 12 modules and its 134 tests (112 test methods, the 22 of `test_transition.py` run for two
-layouts) with stand-ins of the external programs.
+**Done:** the library of 12 modules; its entry (`./workbranch/workbranch.py`), on the layout a profile gives as
+input (where the data root lives, whether the root itself is cloned, the branch types accepted on top of the flow's
+answer, the request statuses): open, status, run (the judge of place decides, recorded), push, close, discard, start
+over, start (also by the person's decision), merged, the index's arguments, drop with a reason, the language setting
+and the git hooks, with `--help`, `--dry-run` and the exit codes; a push refused with the scanner unavailable; no
+forced push (a start over gives the command to the person); every place, status and program from the input; its 154
+tests with stand-ins of the external programs, written only in `./tmp/`.
 
-**Missing:**
-
-- The command-line entry. The layout comes from a profile given as input, never from the caller's name: where the data
-  root lives (inside the work repository or in a repository of its own), whether the repository cloned is the root
-  itself, and the list of accepted branch types. Callers differ only by the profile they pass. Commands: open (the
-  work name optional), status, run, push, close, discard, start over, start a request (also by the person's decision
-  when it is held only by its order), mark a request as delivered in its own branch, the index's arguments, drop a
-  request with a reason, carry the language setting into the path.
-- The list of branch types: a parameter of the profile, applied on top of the flow program's answer. A profile with no
-  list keeps the flow's answer alone.
-- Running a command with no list of commands; the judge of place decides. Every command of the line stays in the own
-  branch's path and reaches nothing remote: it runs with no question, recorded. A wrong place (a permanent branch,
-  another session's branch, a path outside the own branch): denied, saying where the right place is. The right place
-  but reaching a remote, or a line the judge cannot tell: refused and handed back through the execution record, for
-  the caller's permission system to judge.
-- The secret scan at push: with the scanner unavailable, the push is refused and the commit stays in the path.
-- The "Not met yet" items of `./workbranch/README.md`: the remote branch deletion by a forced push (it must stop and
-  give the person the command); what comes from the environment instead of the input; `origin` as a default; the
-  request statuses fixed in code; the system temp folder; the copy the test runner leaves behind.
+**Missing:** nothing.
 
 ## 3. `flow`: the flow program
 

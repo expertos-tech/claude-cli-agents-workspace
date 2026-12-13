@@ -9,22 +9,79 @@ record of a merge (merged_in_branch) is a commit of the work branch path, made b
 move with the work it records.
 
 Everything comes as a parameter: the index program's path (index_py) and its global options, the data root (or its
-copy), the repository, the names; nothing here names a folder. Beyond what transition.py says of it, the index program
-answers eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
+copy), the repository, the names, and the statuses of a request and of a plan (Statuses, built by the caller from its
+own input); nothing here names a folder or a status. Beyond what transition.py says of it, the index program answers
+eligible <kind>:<name> (exit 0 eligible, 3 held only by the person's decision with a line
 "ask: request:<name>: <reasons>", 1 refused), move <kind>:<name> <status> [--start-anyway] (printing
 "accepted: <reasons>" for a start by the person's decision) and set <kind>:<name> <field>=<value>. Its requests are
-<data root>/requests/<status>/<name>.md, recorded in <data root>/requests/index.json.
+<data root>/<requests>/<status>/<name>.md, recorded in <data root>/<requests>/index.json (<requests>: the collection
+Statuses names).
 """
 
+import dataclasses
 import json
 import os
 
 from . import common, transition
-
-MERGEABLE = ('to-do', 'doing', 'dev')
 # index_py eligible's exit when only the person's decision holds a start (its order or its concurrency), and its line.
 ASK = 3
 ANYWAY = '--start-anyway'
+FIELDS = ('requests', 'to_do', 'doing', 'delivered', 'released', 'dropped', 'planning', 'promoted')
+
+
+@dataclasses.dataclass(frozen=True)
+class Statuses:
+    """The collection of the requests and the statuses an item goes through, as the caller gives them:
+
+    - requests   the collection of the requests (the folder <data root>/<requests>/ and its index.json)
+    - to_do      where a request waits to start
+    - doing      a request in progress, from its start until its merge
+    - delivered  a request merged into its base (the move a merge records)
+    - released   the statuses after delivered, in order (a tuple)
+    - dropped    where a drop moves a request (None: no drop)
+    - planning   where a plan waits (None: plans are not dropped)
+    - promoted   a plan carried by a request (None: none)
+    """
+
+    requests: str
+    to_do: str
+    doing: str
+    delivered: str
+    released: tuple = ()
+    dropped: str = None
+    planning: str = None
+    promoted: str = None
+
+    @property
+    def mergeable(self):
+        """The statuses a merge records a request from: to do, doing and delivered."""
+        return (self.to_do, self.doing, self.delivered)
+
+    @property
+    def merged(self):
+        """The statuses of a request whose code entered its base: delivered and those after it."""
+        return (self.delivered, *self.released)
+
+    @classmethod
+    def of(cls, data):
+        """Statuses from a mapping of FIELDS (released a list); raises common.Usage for a field missing, unknown or
+        not a name."""
+        if not isinstance(data, dict):
+            raise common.Usage('the statuses of the requests are an object')
+        unknown = sorted(set(data) - set(FIELDS))
+        if unknown:
+            raise common.Usage(f'not a field of the statuses of the requests: {", ".join(unknown)}')
+        missing = [name for name in FIELDS[:4] if name not in data]
+        if missing:
+            raise common.Usage(f'the statuses of the requests need: {", ".join(missing)}')
+        values = dict(data)
+        values['released'] = tuple(values.get('released') or ())
+        for name in FIELDS:
+            value = values.get(name)
+            names = value if name == 'released' else ([] if value is None and name in FIELDS[5:] else [value])
+            if any(not isinstance(part, str) or not part or '/' in part for part in names):
+                raise common.Usage(f'the status {name} of the requests is not a name: {value!r}')
+        return cls(**values)
 
 
 def held_by_decision(name, said, *, run_command, person='person', hint='start'):
@@ -69,10 +126,10 @@ def show(index_py, data, spec, index_args=()):
         return 1, None, f'index show {spec} gave no item'
 
 
-def not_on_remote(repo, data_rel, name, where):
+def not_on_remote(repo, data_rel, name, where, statuses):
     """Why request:<name> is not in the index of <where> (the remote branch), with how to take it there, read from the
-    repository's own state of its file."""
-    rel = f'{transition.prefix_of(data_rel)}requests/to-do/{name}.md'
+    repository's own state of its file (in the to do status of statuses)."""
+    rel = f'{transition.prefix_of(data_rel)}{statuses.requests}/{statuses.to_do}/{name}.md'
     dirty = os.path.exists(os.path.join(repo, rel)) and common.out(
         repo, 'status', '--porcelain', '--', rel, check=False
     )
@@ -90,25 +147,25 @@ def not_on_remote(repo, data_rel, name, where):
 
 
 def start_problems(
-    index_py, copy, name, *, repo, data_rel, where, run_command, index_args=(), say=None, anyway=False,
+    index_py, copy, name, *, repo, data_rel, where, run_command, statuses, index_args=(), say=None, anyway=False,
     person='person', hint='start',
 ):  # fmt: skip
-    """The checks of a start on the copy of the remote's data root: request:<name> in to-do and eligible (index_py
+    """The checks of a start on the copy of the remote's data root: request:<name> in to do and eligible (index_py
     eligible). A suggested predecessor out of order is a warning: line given to say, never a problem. One held only
     by the person's decision (eligible exit 3: its order or its concurrency) is a problem naming the reasons, unless
     anyway (--start-anyway: the person decided); a refusal of eligible (exit 1) always is one."""
     code, item, said = show(index_py, copy, f'request:{name}', index_args)
     if code == 2:
-        return [not_on_remote(repo, data_rel, name, where)]
+        return [not_on_remote(repo, data_rel, name, where, statuses)]
     if code != 0:
         return [f'the index of {where} cannot be read: {said}']
     status = item.get('status')
-    if status == 'doing':
-        return [f'request:{name} is in doing on {where} already: the request is in progress ({run_command} {name} '
+    if status == statuses.doing:
+        return [f'request:{name} is in {status} on {where} already: the request is in progress ({run_command} {name} '
                 f'resumes it or starts over)']  # fmt: skip
-    if status in ('dev', 'qa', 'main'):
+    if status in statuses.merged:
         return [f'request:{name} is in {status} on {where}: it was merged and does not run again']
-    if status != 'to-do':
+    if status != statuses.to_do:
         return [f'request:{name} is {status}, in the archive of {where}: it does not run']
     done = transition.index_run(index_py, copy, *index_args, 'eligible', f'request:{name}')
     lines = (done.stdout + done.stderr).splitlines()
@@ -123,31 +180,32 @@ def start_problems(
     return [line for line in lines if line.strip() and not line.startswith('warning: ')] or ['not eligible']
 
 
-def put_back_problems(index_py, copy, name, *, where, index_args=()):
+def put_back_problems(index_py, copy, name, *, where, statuses, index_args=()):
     """The checks of a put back on the copy of the remote's data root: request:<name> in doing."""
     code, item, said = show(index_py, copy, f'request:{name}', index_args)
     if code != 0:
         return [f'request:{name} cannot be put back: {said}']
-    if item.get('status') != 'doing':
-        return [f'request:{name} is in {item.get("status")} on {where}, not doing: nothing to put back']
+    if item.get('status') != statuses.doing:
+        return [f'request:{name} is in {item.get("status")} on {where}, not {statuses.doing}: nothing to put back']
     return []
 
 
-def drop_problems(index_py, copy, spec, *, where, close_hint, archive_command, index_args=()):
-    """The checks of a drop on the copy of the remote's data root: <spec> a request in to-do or a plan in planning.
+def drop_problems(index_py, copy, spec, *, where, close_hint, archive_command, statuses, index_args=()):
+    """The checks of a drop on the copy of the remote's data root: <spec> a request in to do or a plan in planning.
     close_hint: the command that discards a work; archive_command: the one that archives a promoted plan."""
     code, item, said = show(index_py, copy, spec, index_args)
     if code != 0:
         return [f'{spec} cannot be dropped: {said} (the index of {where})']
     kind, name, status = item.get('kind'), item.get('name'), item.get('status')
-    if (kind, status) in (('request', 'to-do'), ('plan', 'planning')):
+    if (kind, status) == ('request', statuses.to_do) or (statuses.planning and (kind, status) == ('plan',
+                                                                                                    statuses.planning)):
         return []
-    if kind == 'request' and status == 'doing':
-        return [f'request:{name} is in doing: only a request in to-do drops; a drop never deletes the work of a '
-                f'session: close its work first ({close_hint} <work> --discard), then drop']  # fmt: skip
-    if kind == 'request' and status in ('dev', 'qa', 'main'):
+    if kind == 'request' and status == statuses.doing:
+        return [f'request:{name} is in {status}: only a request in {statuses.to_do} drops; a drop never deletes the '
+                f'work of a session: close its work first ({close_hint}), then drop']  # fmt: skip
+    if kind == 'request' and status in statuses.merged:
         return [f'request:{name} is in {status}: its code already entered {status}']
-    if kind == 'plan' and status == 'promoted':
+    if kind == 'plan' and statuses.promoted and status == statuses.promoted:
         return [f'plan:{name} is promoted (its request carries it): it goes to the archive by {archive_command}']
     return [f'{kind}:{name} is {status}, in the archive already']
 
@@ -168,6 +226,40 @@ def move_operation(index_py, data, spec, target, index_args=(), anyway=False):
             raise common.Refused(f'index move {spec} {target} refused: {said}')
         move.body = with_line(move.body, accepted_line(done.stdout))
         move.shape = [spec, '--to', target]
+
+    return operation
+
+
+def merged_operation(index_py, data, name, repo, sha, statuses, index_args=()):
+    """The operation of a transition commit that records the merge of a work branch when the data root sits in a
+    repository of its own (not in the work branch): request:<name> moves to delivered (unless there) with repos
+    <repo> at sha. Raises common.Refused when the request is in no status a merge records, or the index program
+    refuses."""
+    spec = f'request:{name}'
+
+    def operation(move):
+        """index move <spec> <delivered>, then index set <spec> repos=..."""
+        move.items = [spec]
+        code, item, said = show(index_py, data, spec, index_args)
+        if code != 0:
+            raise common.Refused(f'{spec}: {said}')
+        status = item.get('status')
+        if status not in statuses.mergeable:
+            raise common.Refused(f'{spec} is {status}: a merge records a request in {", ".join(statuses.mergeable)}')
+        if status == statuses.delivered and recorded_sha(item, repo) == sha:
+            move.nothing = True
+            return
+        if status != statuses.delivered:
+            done = transition.index_run(index_py, data, *index_args, 'move', spec, statuses.delivered)
+            if done.returncode != 0:
+                said = (done.stdout + done.stderr).strip().removeprefix('refused: ')
+                raise common.Refused(f'index move {spec} {statuses.delivered} refused: {said}')
+        done = transition.index_run(index_py, data, *index_args, 'set', spec, f'repos={repos_with(item, repo, sha)}')
+        if done.returncode != 0:
+            said = (done.stdout + done.stderr).strip().removeprefix('refused: ')
+            raise common.Refused(f'index set {spec} repos= refused: {said}')
+        moved = [] if status == statuses.delivered else ['--to', statuses.delivered]
+        move.shape = [spec, *moved, '--set', 'repos']
 
     return operation
 
@@ -193,26 +285,29 @@ def in_repo(data_rel, item_path):
     return '/'.join([part for part in os.path.dirname(data_rel).split('/') if part] + parts)
 
 
-def merged_in_branch(path, data_rel, index_py, name, repo, base, *, index_args=(), agent_marker=False):
+def merged_in_branch(path, data_rel, index_py, name, repo, base, *, statuses, index_args=(), agent_marker=False):
     """Records the merge of the work branch at path into base, in the work branch itself, before the merge: request
-    <name> of the data root <path>/<data_rel> moves to dev (unless there) with repos <repo> at HEAD, in one commit
-    "chore(requests): merged <name> into <base>", checked by index_py shape (that move and its file alone) on a
-    probe before it is made. index_py: the index program of that path (the code the merge judges). Returns
+    <name> of the data root <path>/<data_rel> moves to delivered (statuses; unless there) with repos <repo> at HEAD,
+    in one commit "chore(requests): merged <name> into <base>", checked by index_py shape (that move and its file
+    alone) on a probe before it is made. index_py: the index program of that path (the code the merge judges). Returns
     {'already': True, 'sha'} when it is recorded already, else {'already': False, 'commit', 'sha', 'to', 'output'}
     (output: what the commit and its hooks printed). Raises common.Refused with nothing changed (what it wrote put
     back), but for a commit git refused after the check (the move then stays written and staged, said)."""
     data = os.path.join(path, data_rel) if data_rel != '.' else path
     after = 'nothing was changed'
-    if not os.path.isfile(os.path.join(data, 'requests', 'index.json')):
-        raise common.Refused(f'{path} has no index of requests/ (requests/index.json): nothing to move; {after}')
+    collection = statuses.requests
+    if not os.path.isfile(os.path.join(data, collection, 'index.json')):
+        raise common.Refused(f'{path} has no index of {collection}/ ({collection}/index.json): nothing to move; '
+                             f'{after}')  # fmt: skip
     code, item, said = show(index_py, data, f'request:{name}', index_args)
     if code != 0:
         raise common.Refused(f'request:{name}: {said}; {after}')
     status, source = item.get('status'), in_repo(data_rel, item.get('path', ''))
-    if status not in MERGEABLE:
-        raise common.Refused(f'refused: request:{name} is {status}: merged records a request in to-do, doing or dev; '
-                             f'{after}')  # fmt: skip
-    target = f'{os.path.dirname(os.path.dirname(source))}/dev/{name}.md'.lstrip('/')
+    delivered = statuses.delivered
+    if status not in statuses.mergeable:
+        raise common.Refused(f'refused: request:{name} is {status}: merged records a request in '
+                             f'{", ".join(statuses.mergeable)}; {after}')  # fmt: skip
+    target = f'{os.path.dirname(os.path.dirname(source))}/{delivered}/{name}.md'.lstrip('/')
     if not os.path.isfile(os.path.join(path, source)):
         raise common.Refused(f'{source} not found (the index check); {after}')
     porcelain = common.git(path, 'status', '--porcelain', '--untracked-files=all').stdout
@@ -225,11 +320,11 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, index_args=(
                              f'with its file); {after}')  # fmt: skip
     sha = common.rev(path, 'HEAD')
     title = f'chore(requests): merged {name} into {base}'
-    if (status == 'dev' and common.out(path, 'log', '-1', '--format=%s', 'HEAD') == title
+    if (status == delivered and common.out(path, 'log', '-1', '--format=%s', 'HEAD') == title
             and recorded_sha(item, repo) == (common.rev(path, 'HEAD^') or '')
             and not common.out(path, 'status', '--porcelain', '--', source)):  # fmt: skip
         return {'already': True, 'sha': common.rev(path, 'HEAD^')}
-    index_file = os.path.normpath(os.path.join(data_rel, 'requests', 'index.json')).replace(os.sep, '/')
+    index_file = os.path.normpath(os.path.join(data_rel, collection, 'index.json')).replace(os.sep, '/')
     paths = [index_file, source] + ([target] if target != source else [])
 
     def undo():
@@ -245,11 +340,11 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, index_args=(
             except OSError:
                 pass
 
-    if status != 'dev':
-        done = transition.index_run(index_py, data, *index_args, 'move', f'request:{name}', 'dev')
+    if status != delivered:
+        done = transition.index_run(index_py, data, *index_args, 'move', f'request:{name}', delivered)
         if done.returncode != 0:
             said = (done.stdout + done.stderr).strip().removeprefix('refused: ')
-            raise common.Refused(f'index move request:{name} dev refused: {said}; {after}')
+            raise common.Refused(f'index move request:{name} {delivered} refused: {said}; {after}')
     done = transition.index_run(index_py, data, *index_args, 'set', f'request:{name}',
                                 f'repos={repos_with(item, repo, sha)}')  # fmt: skip
     if done.returncode != 0:
@@ -272,18 +367,18 @@ def merged_in_branch(path, data_rel, index_py, name, repo, base, *, index_args=(
         message += '\n- the request file edited for the merge'
     if agent_marker:
         message += f'\n\n{transition.MARKER}'
-    shape = [f'request:{name}'] + ([] if status == 'dev' else ['--to', 'dev']) + ['--set', 'repos', '--edited']
+    shape = [f'request:{name}'] + ([] if status == delivered else ['--to', delivered]) + ['--set', 'repos', '--edited']
     probe = common.git(path, 'commit-tree', tree, '-p', 'HEAD', stdin=message + '\n', check=False)
     checked = (transition.index_run(index_py, data, *index_args, 'shape', probe.stdout.strip(), *shape)
                if probe.returncode == 0 else None)  # fmt: skip
     if checked is None or checked.returncode != 0:
         undo()
         said = (checked.stdout + checked.stderr).strip() if checked is not None else probe.stderr.strip()
-        raise common.Refused(f'{said}\nthe commit of request:{name} into dev is not that move alone (above): nothing '
-                             f'was committed or pushed; the move written was put back')  # fmt: skip
+        raise common.Refused(f'{said}\nthe commit of request:{name} into {delivered} is not that move alone (above): '
+                             f'nothing was committed or pushed; the move written was put back')  # fmt: skip
     done = common.git(path, 'commit', '-q', '-m', message, check=False)
     output = (done.stdout + done.stderr).strip()
     if done.returncode != 0:
-        raise common.Refused(f'{output}\nthe commit of request:{name} into dev failed (above): the move is written and '
-                             f'staged, not committed')  # fmt: skip
+        raise common.Refused(f'{output}\nthe commit of request:{name} into {delivered} failed (above): the move is '
+                             f'written and staged, not committed')  # fmt: skip
     return {'already': False, 'commit': common.rev(path, 'HEAD'), 'sha': sha, 'to': target, 'output': output}

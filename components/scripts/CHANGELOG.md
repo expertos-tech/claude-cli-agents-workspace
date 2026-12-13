@@ -23,7 +23,11 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   given.
 - `flow-verdict`: the flow's verdict on a git command line, whether it moves a permanent branch or a tag, allowed
   or refused with the reason, for the repository kinds given.
-- `workbranch`: the work branch package, with no command-line entry yet.
+- `workbranch`: the work branch component and its command line, `./workbranch/workbranch.py`, on the layout a
+  profile gives (where the data root lives, whether the root itself is cloned, the branch types accepted): open,
+  status, run (the judge of place decides, the execution record keeps it), push, close, discard, start over, start a
+  request (also by the person's decision), merged, drop with a reason, the index's arguments, the language setting
+  and the git hooks, each with `--help`, `--dry-run` and the exit codes `0`, `1`, `2`.
 - `session-env`: puts a git facade first on a session's `PATH`, through the environment file it is given, once per
   file; with the facade missing it writes nothing, and it never changes the shell profile.
 - `run-record`: the execution record of a path, which runs each command given in it, records the command with
@@ -48,3 +52,10 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
 - `change-control`: a Python test runs through its package's own runner, only its own module when the runner takes
   `--only`, or with the standard library's `unittest`; `pytest` only for a test that uses it.
 - `change-control`: its tests write only in `./tmp/`, with no `TMPDIR` to set.
+- `workbranch`: a start over never deletes the branch on the remote: that is a forced push, given as the exact
+  command for a person; the deletion of a merged branch is a plain push, only while the remote holds the tip judged
+  merged.
+- `workbranch`: the remote's name, the request statuses, the home folder and the interpreter of the programs come
+  from the input, never from a default, the code or the environment; the copy of the remote's data root goes into the
+  repository's own git folder, never the system's temporary folder.
+- `workbranch`: its tests write only in `./tmp/` of the product, with no `TMPDIR` to set, and remove what they wrote.

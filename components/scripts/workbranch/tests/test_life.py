@@ -68,6 +68,7 @@ class WorkCase(helpers.RepoCase):
             self.source, self.origin = self.repo()
         path = os.path.join(self.base, name, 'billing-api')
         options.setdefault('scanner', self.scanner(scan))
+        options.setdefault('remote', 'origin')
         result = life.open(self.source, self.origin, branch, path, kind='project', git_flow=helpers.GIT_FLOW,
                            hook_command=self.hook_command(locks), **options)  # fmt: skip
         return path, result
@@ -116,6 +117,17 @@ class OpenTest(WorkCase):
             with self.assertRaises(common.Refused):
                 self.open_work(branch=branch)
             self.assertFalse(os.path.exists(os.path.join(self.base, 'work')))
+
+    def test_the_types_accepted_on_top_of_the_flow(self):
+        """A list of types refuses a type the flow accepts but the list does not, before anything is created; a type
+        of the list opens; no list keeps the flow's answer alone."""
+        with self.assertRaises(common.Refused) as caught:
+            self.open_work(branch='docs/invoice-guide', types=['feat', 'fix'])
+        self.assertIn('docs/invoice-guide is of the type docs, not one of the types accepted here: feat, fix',
+                      str(caught.exception))  # fmt: skip
+        self.assertFalse(os.path.exists(os.path.join(self.base, 'work')))
+        self.assertEqual(self.open_work(types=['feat', 'fix'])[1]['branch'], BRANCH)
+        self.assertEqual(self.open_work(branch='docs/invoice-guide', name='free')[1]['branch'], 'docs/invoice-guide')
 
     def test_a_tag_of_that_name_is_refused(self):
         """A tag named as the branch, in the source or on the remote; the path is removed."""
@@ -328,28 +340,38 @@ class StatusCloseTest(WorkCase):
         self.assertTrue(os.path.isdir(keep))
         os.chmod(os.path.join(keep, 'file.txt'), 0o644)
 
-    def test_start_over_deletes_with_the_lease(self):
-        """What this path pushed is deleted on the remote; a second call finds nothing."""
+    def test_start_over_stops_with_the_command_and_never_forces(self):
+        """The branch on the remote: nothing deleted, the forced push given as a command with the lease on what this
+        path pushed; once a person ran it, the start over finds nothing on the remote."""
         path, _ = self.open_work()
-        self.commit(path, 'invoice.txt', 'total\n')
-        self.assertIn('start over', life.start_over(path, 'origin', helpers.GIT_FLOW))
-        self.assertEqual(self.on_remote(), '')
+        sha = self.commit(path, 'invoice.txt', 'total\n')
+        with self.assertRaises(common.Refused) as caught:
+            life.start_over(path, 'origin', helpers.GIT_FLOW)
+        said = str(caught.exception)
+        command = f'git -C {path} push --force-with-lease=refs/heads/{BRANCH}:{sha} origin :refs/heads/{BRANCH}'
+        self.assertIn(command, said)
+        self.assertIn('nothing was deleted', said)
+        self.assertEqual(self.on_remote(), sha)
+        git(path, 'push', '-q', f'--force-with-lease=refs/heads/{BRANCH}:{sha}', 'origin', f':refs/heads/{BRANCH}')
         self.assertIn('not on the remote', life.start_over(path, 'origin', helpers.GIT_FLOW))
 
     def test_start_over_never_deletes_a_commit_pushed_from_elsewhere(self):
-        """Another path pushed after this one: the lease fails, the branch stays."""
+        """Another path pushed after this one: refused, no command that would delete it, the branch stays."""
         path, _ = self.open_work()
         other, _ = self.open_work(name='other', resume=True)
         sha = self.commit(other, 'invoice.txt', 'from elsewhere\n')
-        with self.assertRaises(common.Refused):
+        with self.assertRaises(common.Refused) as caught:
             life.start_over(path, 'origin', helpers.GIT_FLOW)
+        self.assertIn('pushed there from elsewhere', str(caught.exception))
+        self.assertNotIn('--force-with-lease', str(caught.exception))
         self.assertEqual(self.on_remote(), sha)
 
     def test_start_over_with_no_recorded_push_is_refused(self):
-        """No lease, no deletion."""
+        """No sha pushed recorded: a person checks the branch; the command given is a plain deletion."""
         path, _ = self.open_work()
         record.write(path, pushed=None)
         with self.assertRaises(common.Refused) as caught:
             life.start_over(path, 'origin', helpers.GIT_FLOW)
         self.assertIn('records no sha it pushed', str(caught.exception))
+        self.assertIn(f'push origin --delete refs/heads/{BRANCH}', str(caught.exception))
         self.assertNotEqual(self.on_remote(), '')
