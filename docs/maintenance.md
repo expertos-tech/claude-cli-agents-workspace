@@ -47,14 +47,14 @@ Detail in `.claude/rules/process.md`. A typo fix may skip plan and request.
 2. **Plan** in `maintainers/plans/`: the problem, options, a recommendation and numbered decisions for the owner.
 3. **Request**, with the owner's answers, in `maintainers/requests/`: objective, BR-n, AC-n, out of scope, and the stages
    with effort.
-4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the agent's own tests
-   of its difference and the proofs of the areas it changed (`bash tests/check.sh --list`), recorded by
-   `bash tests/caw-work.sh run`, close each stage; the review comes once, at the merge.
-5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs
-   `bash tests/check.sh --merge --base origin/developer --i18n-pending`, the validations of what changed and the check
-   of the recorded proofs; a promotion, a fix and a way down run the validations, no suite and no test installation.
-   The full run (`bash tests/check.sh --all`) and `/caw-test-install` are tools, run when the owner asks or when a
-   request changes their area.
+4. **Execute** in stages, with subagents when worth it, always with explicit model and effort; the tests that
+   `workspace/scripts/execute-before-commit.sh` names, recorded by `bash tests/caw-work.sh run`, close each stage; the
+   review comes once, at the merge.
+5. **Prove** in the request that makes the change, never again by using it: `/caw-merge` runs the tests the script
+   names with the base `origin/developer`, then `bash tests/check.sh --merge --base origin/developer --i18n-pending`,
+   the validations of what changed; a promotion, a fix and a way down run the validations, no suite and no test
+   installation. The proofs of the areas (`bash tests/check.sh --list`), the full run (`bash tests/check.sh --all`)
+   and `/caw-test-install` are tools, run when the owner asks or when the script's output names them.
 6. **Close**: commits in Conventional Commits, one logical change each; push only when the owner asks. The product
    (`vX.Y.Z`) and the maintenance (`vmX.Y.Z`) are versioned by the git flow `developer` → `qa` → `main`:
    `/caw-promote` and `/caw-bugfix` ([releases](releases.md)).
@@ -156,7 +156,7 @@ hooks, the installer, security and risky actions (`.claude/rules/models.md`); a 
 | Gaps of a plan or request | `requirements-analyst` | claude-opus-5-5 | high |
 | Independent review; it may call the profiles below in subagents of its own | `reviewer` | claude-opus-5-5 | medium into `developer` and for the integration of a candidate, high for a fix and a production ([reviews](#reviews)) |
 | Implementation of a stage | `developer` | claude-opus-5-5 | the stage's; a higher one only when the owner chooses it at the circuit breaker |
-| Testing with no context: the proofs of the areas changed against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
+| Testing with no context: the tests `execute-before-commit.sh` names, against the rules, mutation in a copy | `qa` | claude-opus-5-5 | high |
 | A design, a definition left open, the rules of a loose request | `architect` | claude-opus-5-5 | high |
 | Scripts, hooks and their tests | `script-engineer` | claude-opus-5-5 | high for hooks and the installer, else medium |
 | Docs in English | `docs-writer` | claude-sonnet-5-5 | medium |
@@ -193,11 +193,11 @@ The four agents of `.claude/agents/` are layers over the product's, checked by `
 
 Only when the owner asks. Running it is the owner's order for the pushes it makes.
 
-- **From a clone:** merge `origin/developer` into the clone, write the changelogs, run
-  `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations of the difference and the
-  check of the proofs its stages recorded; a proof missing runs there, alone), then the review of the difference
-  ([reviews](#reviews)). Only then, at the root, fast-forward `developer`
-  to the clone's commit, push it, delete the work branch and the clone.
+- **From a clone:** merge `origin/developer` into the clone, write the changelogs, run the tests that
+  `execute-before-commit.sh` names with the base `origin/developer`, then
+  `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations of the difference), then the
+  review of the difference ([reviews](#reviews)). Only then, at the root, fast-forward `developer` to the clone's
+  commit, push it, delete the work branch and the clone.
 - **A clone of plans and requests** (`docs/<slug>`, of `/caw-draft-prompt` or `/caw-new-request`): the same gates,
   with no qa and no request moved to `dev`; the requests stay in `to-do` for `/caw-request`.
 - **No clone:** it refuses and commits nothing.

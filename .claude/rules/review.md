@@ -37,9 +37,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | --- | --- |
 | the human | the owner |
 | waves | stages |
-| the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations and the check of the recorded proofs), then the review, then the push of `developer` |
+| the gate (`rules/git.md` "Gate", `/merge`), its two phases | `/caw-merge`: the tests `execute-before-commit.sh` names with the base, `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations), then the review, then the push of `developer` |
 | the range phase 1 printed | `origin/developer..<sha>` |
-| what phase 1 already verified; a failing test | what the validations and the recorded proofs already proved; a failing check |
+| what phase 1 already verified; a failing test | what the validations and the recorded tests already proved; a failing check |
 | `bash scripts/aiwp-cmds.sh index reached main --at <repo>=<candidate>,...`, the requests in `qa` | `bash tests/caw-work.sh index reached main --at claude-cli-agents-workspace=<candidate>`: the requests in `qa` its candidates cover, with their Execution blocks |
 | `rules/security.md` "Hard rules", `rules/models.md` | `.claude/rules/security.md` (the product's list with this repository's rows), `.claude/rules/models.md` |
 | a protection (a hook, a gate, a permission) | a hook, a deny rule, the gate, a file mode |
@@ -58,8 +58,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
   group of another subject, a size its content contradicts (a new capability marked `patch`), an entry that is a log
   instead of a functional summary (a list of files, business rules in detail, how it was built), product detail
   repeated in the root `CHANGELOG.md`, a missing `- Maintenance:` line where the maintenance took part.
-- A BLOCKER: fix it, run the validations again and, when the fix changes an area, the proofs of that area only, then
-  the return review.
+- A BLOCKER: fix it, run the tests `execute-before-commit.sh` names for the fix and the validations again, then the
+  return review.
 - A security BLOCKER counts only when a second clean-context review confirms it from the code.
 - The integration of `/caw-promote qa` (the product's row of "When"): one `reviewer`, `claude-opus-5-5`, effort
   `medium`, after the publication, on the range from the previous `origin/qa` to the candidate, its brief the requests

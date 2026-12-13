@@ -39,7 +39,7 @@ python3 -I -B tests/proof-lab/defects.py run --name syntax --proof 'bash -n test
 python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \
   --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
 python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \
-  --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
+  --proof 'bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending'
 python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 ```
 

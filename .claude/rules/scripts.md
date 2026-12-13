@@ -37,8 +37,9 @@ The sections below win where they differ; its `paths:` do not limit it here.
   (`bash workspace/scripts/validate.sh --only shell`), ruff check and ruff format with
   `workspace/docker/config/ruff.toml` (`--only python`). The validations of `/caw-merge`
   (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) run them on the changed files.
-- A script's tests are the proof of its area (`tests/proofs.json`, `bash tests/check.sh --list`), run through
-  `bash tests/caw-work.sh run <work> -- <proof>`, which records them (`process.md` step 4).
+- A script's tests are the proof of its area (`tests/proofs.json`, `bash tests/check.sh --list`); a stage runs those
+  `execute-before-commit.sh` names, through `bash tests/caw-work.sh run <work> -- <test>`, which records them
+  (`process.md` step 4).
 - The one temporary git repository of the product's "Testing git" is `bash tests/flow-lab.sh open <work>`, in
   `.work/clones/<work>/agent-flow-lab/`; its return points are `mark` and `back`, and `rehearse` runs the flow chain
   once (`.claude/rules/git.md` "Proofs"). A new check of the flow that needs git state runs there, never in a repository of its own; the scenarios that exist

@@ -48,13 +48,15 @@ run     For the clean tree and for each defect, a throwaway copy of this reposit
                           from (HEAD, or the baseline commit of --dirty) instead of this repository's, so a proof
                           that judges the difference from a base (bash tests/check.sh --merge --base
                           origin/developer) judges the defect alone, as a branch whose only change is the defect; the
-                          clean copy is a branch with no change. The merge's arrangement (tests/proofs.json, gate).
+                          clean copy is a branch with no change. The arrangement of the check of the area proofs
+                          (tests/proofs.json, gate).
         --clean-first    run the proof on the clean copy alone first, and stop there when it fails (nothing else
                           runs): for an expensive proof that may not pass yet.
         --expect-caught   every defect of the run that is not a control ("control": true in its definition, a
                           defect no mechanical check is expected to catch) must be caught: one missed, timed out or
                           not run is named ("NOT CAUGHT, expected caught: <ids>") and the run exits 1. A control the
-                          proof catches is no failure. The merge's arrangement uses it (tests/proofs.json, gate).
+                          proof catches is no failure. The arrangement of the check of the area proofs uses it
+                          (tests/proofs.json, gate).
         --tail <lines>    the last lines of output kept for each proof (default 12).
         --keep            leave the copies in place.
         --verbose         print the last lines of output of every proof, not only of a clean copy that fails.
@@ -74,7 +76,7 @@ Examples: python3 -I -B tests/proof-lab/defects.py list --check
           python3 -I -B tests/proof-lab/defects.py run --name gate --jobs 4 \\
               --proof 'bash tests/check.sh --base origin/developer --i18n-pending'
           python3 -I -B tests/proof-lab/defects.py run --name merge --defect-alone --expect-caught --jobs 4 \\
-              --proof 'bash tests/check.sh --merge --base origin/developer --i18n-pending'
+              --proof 'bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending'
           python3 -I -B tests/proof-lab/defects.py compare --baseline gate
 """
 

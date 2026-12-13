@@ -107,11 +107,11 @@ The flow probe, temporary, for every operation of its table this skill performs 
 - The session stays at the root (settings and allow rules are read there): files of the clone by their path,
   commands by `bash tests/caw-work.sh run <work> -- <command>`. A prompt shows one thing (`CLAUDE.md` "The trail and
   the prompts").
-- Prove each stage as `.claude/rules/process.md` step 4 says, each proof from the root through
-  `bash tests/caw-work.sh run <work> --level <n> -- <proof>`; also the proofs of an area the stage changes that its
-  request does not name, and again a proof run before a later commit of the same area. Never `tests/check.sh` or
-  `/caw-check`, but a proof of `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
-  `bash tests/check.sh --list`), run as that area's proof.
+- Prove each stage as `.claude/rules/process.md` step 4 says: the tests the output of `execute-before-commit.sh`
+  names, and a proof of an area only when the stage's request or that output names it, each from the root through
+  `bash tests/caw-work.sh run <work> --level <n> -- <test>`. Never `tests/check.sh` or `/caw-check`, but a proof of
+  `tests/proofs.json` that is itself a `tests/check.sh` command (the product gate's area,
+  `bash tests/check.sh --list`), run as that area's proof when it is named.
 - A request not on `origin/developer` yet (`.claude/rules/process.md` step 3; `start` refuses it): say so, with
   `➜ Next: /caw-merge` from the clone that wrote it, and start nothing.
 - `start` refused: report its reasons and stop, but for a request held only by the owner's decision (`index eligible`

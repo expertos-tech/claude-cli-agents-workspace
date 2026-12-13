@@ -20,10 +20,10 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
   move to `dev` are written and committed in the clone right after the changelogs, before phase 1,
   where the validations' company-terms scan and the review judge them. Nothing reaches `developer` unscanned. The sha
   its `repos` records is the work's `HEAD` before that commit (phase 1 judges it with the move on top). So its checks
-  name the proofs it read from the record or ran and the validations of the runs before it; the closing check goes
-  only in the closing board.
-- Step 3's test command of the project: here no suite runs because the merge happens (`.claude/rules/process.md`
-  step 5); phase 1 is the validations and the check of the recorded proofs (Mapping).
+  name the tests the script named and ran and the validations of the runs before it; the closing check goes only in
+  the closing board.
+- Step 3's test command of the project: here the tests that `execute-before-commit.sh` names with the base
+  (`.claude/rules/process.md` step 5), never a suite because the merge happens; phase 1 is the validations (Mapping).
 - "Which work" through `aiwp-cmds.sh status` and `git-flow.py base`: here "Where the session is", below; the
   destination is always `developer`.
 - Step 1's merge of another base, the gate's merge lock and its "carries N commit(s)" way out: a `fix-qa/` or
@@ -38,7 +38,8 @@ pushed by the clone's hooks (`tests/caw-work.sh`).
 | `/merge`, `/promote`, `/bugfix` | `/caw-merge`, `/caw-promote`, `/caw-bugfix` |
 | `bash scripts/aiwp-cmds.sh run <clone> -- git ...` | `bash tests/caw-work.sh run <work> -- git ...`, from the root |
 | the CHANGELOG of the changed component | the two changelogs ("CAW rules") |
-| the test command of step 3 and gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference, then the check of the proofs, each proof of an area the difference touches read from the execution record of the clone, and one missing run there, alone, and recorded (`bash tests/check.sh --help`). Never a suite or the test installation because they exist: the installer's area calls the test installation as its proof, through that check. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
+| the test command of step 3 (level 3) | each test the output of `execute-before-commit.sh` with the base names, through `bash tests/caw-work.sh run <work> --level 3 -- <test>`, so it is recorded |
+| gate phase 1 (level 3) | `bash tests/caw-work.sh run <work> --level 3 -- bash tests/check.sh --merge --base origin/developer --i18n-pending` (it sets `AIWP_TERMS_FILE` to the root's terms list): the deterministic validations of the difference; a work branch gets no check of the area proofs (`SKIP proofs: a work branch`, `bash tests/check.sh --help`). Never a suite or the test installation because they exist. The clone has no uncommitted change when it runs. Record the sha: `git -C <clone> rev-parse HEAD` |
 | gate phase 2 | at the root, on `developer` with no change: `git fetch -q origin`, `git merge --ff-only origin/developer`; the clone's sha still its HEAD and the remote branch (`git ls-remote origin <branch>`), else back to step 4; `git fetch -q <clone> <branch>`, `git merge --ff-only <sha>`, then, alone in its call, `git push origin developer` |
 | `aiwp-cmds.sh close <work>` | `bash tests/caw-work.sh close <work>`, once `developer` holds the sha: it deletes the remote work branch and the work folder |
 | `custom/requests/` and its index | `maintainers/requests/` and its index (`bash tests/caw-work.sh run <work> -- bash tests/caw-work.sh index <command>`), committed in the clone; no `custom/` |
@@ -61,14 +62,13 @@ The flow probe, temporary, for every operation of its table this skill performs 
 
 ### Push gate
 
-This repository is public. `developer` is pushed only after the validations and the check of the proofs
+This repository is public. `developer` is pushed only after the validations
 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) passed on that same commit; a work branch is
 pushed by the clone's hooks, after the company-terms scan: record `git rev-parse HEAD` after the run, and push only
 when HEAD still equals it. Anything written after that run means phase 1 again before the push, never a suite
-because the merge happens: the same `--merge` command, whose check reads the record, so a line written after it (an
-Execution block, a request made of a finding, a document) runs the validations again and no proof, and a fix that
-changes an area runs the proofs of that area again, and only those (`bash tests/check.sh --list`), in the clone
-through `bash tests/caw-work.sh run <work> -- <proof>` so they are recorded and phase 1 reads them
+because the merge happens: a line written after it (an Execution block, a request made of a finding, a document)
+runs the validations again, and a fix runs the tests `execute-before-commit.sh` names for its own changes (the
+product's step 5), in the clone through `bash tests/caw-work.sh run <work> -- <test>` so they are recorded
 (`.claude/rules/process.md` step 5).
 
 ### Fixes and findings after phase 1
@@ -80,10 +80,9 @@ through `bash tests/caw-work.sh run <work> -- <proof>` so they are recorded and 
 ### The review's evidence
 
 The reviewer's brief carries, as what phase 1 already verified (never to run again), the lines of the passing
-`--merge` run (`PASS`, `SKIP` and `FAIL` of the validations, and each `proof <area>/<name>:` line) and the execution
-record of the clone, from the root:
+`--merge` run (`PASS`, `SKIP` and `FAIL` of the validations) and the execution record of the clone, from the root:
 `python3 -I -B workspace/scripts/run-record.py show --root . --clone .work/clones/<work>/claude-cli-agents-workspace`
-(each proof's command, commit, result and time, recorded by the script, never written by hand).
+(each test's command, commit, result and time, recorded by the script, never written by hand).
 
 ### The warnings board
 

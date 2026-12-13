@@ -2,7 +2,7 @@
   "areas": [
     {
       "name": "git-flow",
-      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Whoever changes it calls the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
+      "about": "The git flow of the maintenance and of the product: the promotions, the fixes and their ways down, the flow table and the flow guard with its facades. Its proofs are the flow rehearsal in the one temporary repository of the request, the unit tests of the flow guard and the suite of the root guard (.claude/rules/git.md \"Proofs\").",
       "paths": [
         "tests/lib/caw_common.py",
         "tests/lib/flow.sh",
@@ -191,7 +191,7 @@
     },
     {
       "name": "installer",
-      "about": "What builds and starts an installed workspace: the installer, setup-claude.sh, the CLI of install and update, the product's settings and manifest, and the scripts its hooks call. Whoever changes it calls the test installation (/caw-test-install).",
+      "about": "What builds and starts an installed workspace: the installer, setup-claude.sh, the CLI of install and update, the product's settings and manifest, and the scripts its hooks call. Its proofs are the test installation (/caw-test-install).",
       "paths": [
         "install.sh",
         "tests/test-install.sh",
@@ -278,7 +278,7 @@
     },
     {
       "name": "gate",
-      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Whoever changes it calls the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the merge's proof; compare the run with the baseline (defects.py compare).",
+      "about": "The gate of the repository and its map of proofs: tests/check.sh, this file and its reader, the company-terms scan and the planted-defects lab. Its proofs are the unit tests of the reader, the scenarios of the modes of tests/check.sh and the planted defects judged by the check of the area proofs (tests/check.sh --merge --proofs); compare the run with the baseline (defects.py compare).",
       "paths": [
         "tests/lib/caw_common.py",
         "tests/check.sh",
@@ -297,10 +297,10 @@
         },
         {
           "name": "planted-defects",
-          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --base origin/developer --i18n-pending", "--jobs", "4"],
+          "command": ["python3", "tests/proof-lab/defects.py", "run", "--name", "merge", "--defect-alone", "--expect-caught", "--proof", "bash tests/check.sh --merge --proofs --base origin/developer --i18n-pending", "--jobs", "4"],
           "accepts": "prefix",
           "refuses": ["--only", "--proof", "--jobs"],
-          "about": "The ten planted defects of tests/proof-lab/, each judged by the merge's proof in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect (the one judged by the whole tests/test-caw-work.sh), within the 15 minutes of a level 2 run (.claude/rules/process.md step 5); one at a time it passes them. More options may follow, but not --only (a part of the defects), another --proof or another --jobs."
+          "about": "The ten planted defects of tests/proof-lab/, each judged by the check of the area proofs (tests/check.sh --merge --proofs) in a throwaway copy as a branch whose only change is the defect (--defect-alone): the validations plus the proofs of the area it changes. The rule defect is the control (\"control\": true), which a proof of scripts misses; --expect-caught fails the run when any of the other nine is not caught. Four defects run at a time (--jobs 4), so the run lasts about as long as its slowest defect (the one judged by the whole tests/test-caw-work.sh), within 15 minutes (workspace/rules/quality.md \"Test levels\"); one at a time it passes them. More options may follow, but not --only (a part of the defects), another --proof or another --jobs."
         },
         {
           "name": "check-modes",
