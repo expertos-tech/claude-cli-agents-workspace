@@ -201,3 +201,41 @@ Proofs: `bash tests/test-caw-work.sh`.
 - Next step must know: from this commit on, `index set --step` on this request needs `base=` at `doing` and `sha=` plus
   its `## Stopped — <id> — <date>` section at `done` (the clone runs its own `index.py`); step1 has no `base` (it
   started before the field existed), so step2's review covers what the branch gained since step1's `sha`.
+
+## Stopped — step2 — 2026-12-13
+
+- Built: `workspace/scripts/aiwp-cmds.sh` `step start <work>` (the base fetched and merged into each work branch with
+  `--no-ff` when it has something new, pushed by the clone's hook; exit 3 at a conflict, nothing recorded; `HEAD`
+  recorded as the step's `base` with status `doing`), `step done <work> [--at <repo>=<sha>,...]` (the `sha` the review
+  approved, an ancestor of `HEAD`) and `step range <work>/<clone>` (what the step's review covers); the new
+  `workspace/scripts/step-range.py` (BR-11's range: from the `sha` of the step done last while the branch holds it,
+  else `<base>...HEAD`; each commit `review`, `resolution` or `skip`; `--exclude` for step records that share the work
+  branch); `agent-copy.py` takes the ports of the running group when the ports file is gone (BR-9); `open --resume`
+  under another work than the start commit names prints an `attention:` line. Rules: `workspace/rules/git.md`
+  "Waves" (step start, the step's review, this fixed format, step done, the copy kept), `review.md` (the review of a
+  step and its qa), `quality.md` (a step's level 2 on `base..HEAD`), `/request` step 5 and its resume.
+- Commits: `e6102f8` (feat), `0c0d813` (docs), `f752b62` (test: step-range measured without git), `e384aa7` (fix of
+  the qa's FIXes), branch `feat/multi-step-requests`.
+- Decisions: the start and the end of a step are script commands over `index set --step`, so `base` and `sha` are
+  never typed by hand; the review range is a reusable script the maintenance calls with its own `--exclude`
+  (step4); a resume under another work name opens with an `attention:` line, not a refusal; this step ran its own
+  start by hand (`index set --step step2 status=doing base=...`), since `step start` did not exist yet.
+- Pending for later steps: step3, the refusal of `/merge`, the gate's phase 2 and `merged` with steps pending, and
+  the closing board offering the next step instead of `➜ Approved: /merge` (`git.md` "Waves"); step4, the
+  maintenance's mapping of `step start|done|range` in `/caw-request` and `tests/caw-work.sh` (the excludes
+  `maintainers/requests/index.json` and the request's file).
+- Warnings: none.
+- Review: `qa` (high): no BLOCKER or WARNING, three FIXes applied in `e384aa7` (the `--at` error naming another
+  repository's sha, the `--at` tests, the circular order of the review and this summary); `reviewer` (medium) on
+  `166596c..e384aa7` (`a84a400` skipped as a step record): APPROVED, no findings.
+- Tests: `python3 -m unittest workspace/scripts/tests/test_step_range.py workspace/scripts/tests/test_agent_copy.py`;
+  `bash workspace/scripts/tests/aiwp-cmds/test-aiwp-cmds.sh --only <scenario>`. The proof `bash tests/check.sh --part
+  product --base origin/developer --i18n-pending`: its validations passed, and its 9 selected suites each passed
+  alone (aiwp-cmds, check-workspace, custom-repos, playground, the three of workspace-import, aiwp-gate, git-flow), but
+  the whole command stopped twice at the 15 minutes (the suites take about 28 minutes in all, aiwp-gate 589 s alone),
+  so its recorded pass is left to `/caw-merge`, which runs a missing proof. `bash tests/test-review-fixtures.sh`
+  passed.
+- Next step must know: from this commit on a step of this request starts with `step start` and ends with `step done`
+  in the product; in the maintenance they are not mapped yet (step4), so step3 records its own start by hand as this
+  one did, with `base=` the clone's `HEAD` after merging `origin/developer`; step3's review starts at step2's `sha`
+  (`e384aa7`), and the commit of this section is a step record.
