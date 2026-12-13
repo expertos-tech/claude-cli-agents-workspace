@@ -1753,6 +1753,15 @@ test_open_request_start_anyway() {
   run open "$W" app --request a --start-anyway
   rc_is 0
   has "(already open)"
+  # An eligible request started with the option: a plain start, no decision named.
+  todo_request plain
+  run open "$W-plain" app --request plain --start-anyway
+  rc_is 0
+  has "chore(requests): start plain"
+  ! git -C "$R/custom" log -1 --format=%B | grep -q "started by the person's decision"
+  check "an eligible start names no decision" $?
+  ! ixc history plain | grep -q "accepted:"
+  check "an eligible start records no accepted" $?
 }
 
 # A stand-in for scripts/index.py that runs the real one, then, after the command named in FAKE_INDEX_ON (move or

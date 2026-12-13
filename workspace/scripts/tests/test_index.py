@@ -531,6 +531,23 @@ class Queries(Base):
             'warning: suggested b is doing: late runs out of that order',
             'eligible: request:late',
         ])  # fmt: skip
+        # The callers read the last line (tail -n 1): a suggested warning always comes before it.
+        self.put(
+            entry('request', 'mixed', 'to-do', ready=True,
+                  after=[{'name': 'c', 'order': 'suggested'}, {'name': 'b', 'order': 'required'}]),
+            entry('request', 'mixed-idea', 'to-do',
+                  after=[{'name': 'c', 'order': 'suggested'}, {'name': 'b', 'order': 'required'}]),
+        )  # fmt: skip
+        code, out, _ = self.ix('eligible', 'mixed')
+        self.assertEqual((code, out.splitlines()), (3, [
+            'warning: suggested c is doing: mixed runs out of that order',
+            'ask: request:mixed: required b is doing',
+        ]))  # fmt: skip
+        code, out, _ = self.ix('eligible', 'mixed-idea')
+        self.assertEqual((code, out.splitlines()), (1, [
+            'warning: suggested c is doing: mixed-idea runs out of that order',
+            'not eligible: request:mixed-idea: ready is not true; required b is doing',
+        ]))  # fmt: skip
         code, out, _ = self.ix('eligible', 'b')
         self.assertEqual(
             (code, out.splitlines()[-1]), (1, 'not eligible: request:b: status is doing, not to-do; ready is not true')
