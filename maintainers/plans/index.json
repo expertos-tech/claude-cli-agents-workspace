@@ -79,7 +79,7 @@
       "name": "bugfix-flow",
       "path": "maintainers/plans/planning/bugfix-flow.md",
       "status": "planning",
-      "summary": "Fluxo de bugfix: push por ref, vários repositórios num fix, publicação no git e descida automáticas até o fim, sem pergunta; um pedido com steps depois de multi-step-requests",
+      "summary": "Fluxo de bugfix aprovado: push por ref, vários repositórios num fix, versões de patch e descida automáticas, CHANGELOG pelo fluxo; vira um pedido com steps depois de multi-step-requests e scripts-given-repo-and-path",
       "keywords": [
         "bugfix",
         "correção qa",

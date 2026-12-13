@@ -115,6 +115,9 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   branch de origem do fix (`qa` ou `main`). Na descida não há review: só o build e os testes unitários do que mudou,
   também quando um conflito foi adaptado.
 - **Ao chegar no `developer`, o CHANGELOG se adequa** ao dele (o owner pediu a melhor forma: D-20).
+- **Plano aprovado** (o owner, 2026-12-13), com as decisões D-1 a D-20 como estão. O próximo passo é o pedido com
+  steps, escrito por `/caw-new-request` depois que `multi-step-requests` e `scripts-given-repo-and-path` terminarem
+  (D-1).
 
 ## A arquitetura: scripts genéricos, o bugfix é parâmetro
 
