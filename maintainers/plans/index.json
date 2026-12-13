@@ -76,6 +76,39 @@
     },
     {
       "kind": "plan",
+      "name": "bugfix-flow",
+      "path": "maintainers/plans/planning/bugfix-flow.md",
+      "status": "planning",
+      "summary": "Fluxo de bugfix: push por ref, descida registrada, uma ordem para vários repositórios e a publicação no ambiente",
+      "keywords": [
+        "bugfix",
+        "correção qa",
+        "push atômico",
+        "descida",
+        "way down",
+        "publicação no ambiente",
+        "vários repositórios",
+        "tag de descida",
+        "merge-tree",
+        "/bugfix --merge"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:53:04Z",
+          "event": "status",
+          "from": null,
+          "to": "planning"
+        }
+      ],
+      "subject": "git-flow",
+      "criticality": "high",
+      "priority": "high",
+      "target": "both"
+    },
+    {
+      "kind": "plan",
       "name": "changelog-update",
       "path": "maintainers/plans/promoted/changelog-update.md",
       "status": "promoted",

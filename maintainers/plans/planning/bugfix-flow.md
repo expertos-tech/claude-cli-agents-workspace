@@ -1,0 +1,158 @@
+# Fluxo de bugfix: o que travou numa correção de `qa` em vários repositórios, e o desenho para não sair do fluxo
+
+## Problema
+
+Uma correção pedida pelo cliente sobre a versão homologada em `qa` atravessou cinco repositórios de um mesmo produto
+(um backend com agentes, um painel web, uma plataforma de serviços, um proxy e um gatilho de assinatura), num workspace
+instalado na versão 0.29.1. O fluxo do workspace não deu conta, e o trabalho terminou fora dele: o `qa` alinhado por
+force push feito pela pessoa, a publicação no ambiente de homologação na nuvem pela CLI do provedor, e a descida para
+o `developer` por squash e por um script rodado à mão.
+
+O levantamento original (16 itens, a lista de comandos manuais e a proposta) foi trazido pelo owner a partir de uma
+sessão real. Aqui, os nomes de cliente, de projeto e de repositório viraram descrições genéricas; os exemplos usam
+`acme-api`, `acme-panel` e `billing-api`.
+
+## Relação com outros trabalhos
+
+- **`scripts-given-repo-and-path`** (em `doing`, referência deste plano por decisão do owner): reescreve o branch de
+  trabalho nas bibliotecas do produto (`workspace/scripts/workbranch/`, a entrada `workspace/scripts/work-branch.py`
+  com o seu perfil) e, no step5, as publicações do fluxo (`promote`, `bugfix`, descida) sobre os scripts do produto.
+  O `_open-way-down` vai junto com o bugfix no step5. Tudo o que este plano muda em `open`, `bugfix publish` e na
+  descida cai em código que aquele pedido está substituindo.
+- **Pedido solto `bugfix-migration`** (clone `2026-12-10-bugfix-migration`, branch `feat/bugfix-migration`, ainda
+  não está no `developer`): o registro de cada correção de um fix e o guia da descida (`flow-migration.py`, o índice
+  `custom/migration/index.json` e um guia por projeto). Cobre a parte de "como adaptar a correção no branch de baixo"
+  dos itens 1.5 e 1.11.
+- **Plano `promote-base-from-changelog`** (em `planning`): a versão base de uma promoção. Hoje ele quebra o ensaio do
+  fluxo e segura o fechamento do step2 de `scripts-given-repo-and-path`.
+
+## Estado de cada item no `developer` de hoje
+
+Conferido no código em 2026-12-12 (`origin/developer` em `8ceac1d`). "Existe" quer dizer que o fluxo atual já faz; a
+coluna "Falta" diz o que sobra.
+
+| Item | Estado | Evidência | Falta |
+| --- | --- | --- | --- |
+| 1.1 Um `/bugfix` por repositório | existe | `rules/skills/bugfix/SKILL.md` passos 1 e 3: um work, um branch, um clone por repositório, "as one unit"; `open` de um repositório a mais num work aberto (`aiwp-cmds.sh` 1095-1105) | confirmar, num teste, que um repositório entra num fix já aberto e que `bugfix publish` publica todos ou nenhum; na sessão real os fixes nasceram fora do fluxo (cada um num branch à mão) |
+| 1.2 `qa` diferente do que roda | falta | o fluxo termina na tag; nada compara o ambiente com o branch | a invariante e a checagem (D-4) |
+| 1.3 Publicação no ambiente | falta | `aiwp-cmds.sh deploy` e `rollback` (2026, 2095) cuidam só da stack local de `projects/` | o passo de publicação, com backup, conferência e volta (D-4) |
+| 1.4 Push atômico | falta, defeito confirmado | `lib/flow-commit.sh:74` `push_refs`: só `git push --atomic`; o servidor que não aceita sai com "impediment", código 3 | push por ref, com retomada (D-2) |
+| 1.5 Descida com conflito | existe pelo fluxo | `git-flow.json`, tipos `fix-qa-down` e `fix-main-down` (`fix-qa-<sha>/<slug>`, `way_down_of`); `git-flow.py` `cmd_check_merge` aceita os commits do branch de cima até o fix publicado; a skill, "The way down" passo 1, adapta os conflitos no clone da descida | nada no lock. A sessão real caiu no lock porque fez a descida num branch comum (`fix/...`), já que o fix não tinha sido publicado pelo fluxo. Falta o guia da adaptação (`bugfix-migration`) e a review dela |
+| 1.6 Aviso "way down pending" eterno | falta | `aiwp-project-state.sh:218` e `session-title.py:623`: só ancestralidade (`merge-base --is-ancestor`) | o registro da descida feita (D-6) |
+| 1.7 CHANGELOG na descida | existe, com defeito a reproduzir | `flow-bugfix.py down-changelog` (BR-24 do `git-flow`) | reproduzir o caso (as entradas da versão do fix voltando a `Unreleased`) num teste antes de mexer (D-12) |
+| 1.8 Teste de promoção no bugfix | parcial | o passo 8 da skill já pede `--test "<repo>=<build and unit tests>"`; o passo 5 roda a fase 1 do gate, "narrowed to the tests of what the fix changes" | medir onde os 40 minutos foram (fase 1 do gate, ou as suítes de `/promote main` no `/bugfix main`) e fechar a regra (D-9) |
+| 1.9 Um `/merge` por work | falta | `aiwp-gate.sh:702,748`: a ordem do `/merge` vale para um work só | uma ordem para vários works prontos (D-8) |
+| 1.10 `git merge-tree` recusado | falta | `guard-bash.py` ~915-937: `merge-tree` cai no julgamento de lugar ("would write", "I do not know which repository"), embora `guard_flow.py:128` o liste entre os que nunca movem branch | `merge-tree` sem `--write-tree` tratado como leitura (D-11) |
+| 1.11 Pacote de análise da descida | falta | nenhum comando exporta as árvores e os diffs | um comando de leitura, junto com o guia de `bugfix-migration` (D-10) |
+| 1.12 Tags fora do fluxo | parcial | as tags de versão do `qa` e do `main` já são do fluxo (`bugfix publish`); não há tag da descida | a tag da descida e o seu padrão (D-5) |
+| 1.13 Testes sem os clones irmãos | falta | o gate roda o teste no clone, e um `replace ../../<repo>` não acha o irmão | outro assunto: stacks e workspaces de vários repositórios (D-7) |
+| 1.14 Stack local de vários repositórios | falta | `agent-copy.py:371,429` recusa contexto, `additional_contexts` e arquivo fora do clone | idem (D-7) |
+| 1.15 Stacks disputando portas e arquivos | parcial | a cópia de teste já sobe com portas próprias (`agent-copy.py`) | nenhuma stack montando arquivo de dentro de um clone; confirmar antes de parar a stack final (D-7) |
+| 1.16 Comandos colados no terminal | falta | `rules/scripts.md:18` manda `set -euo pipefail` nos scripts; nada diz como entregar um comando à pessoa | a regra do script entregue como arquivo (D-11) |
+
+## A causa
+
+Quase tudo vem de três pontos, e o resto é consequência deles:
+
+1. **O push atômico (1.4)** parou o `bugfix publish` no servidor de git que não aceita `--atomic`. Com a
+   publicação travada, os fixes ficaram dias nos seus branches.
+2. **A publicação no ambiente fora do fluxo (1.3)**: para homologar, as imagens foram construídas dos branches de
+   fix, e não do `qa`. Daí o `qa` diferente do que roda (1.2), o force push e as tags feitas à mão (1.12).
+3. **Os fixes nascidos fora do `/bugfix`**: um branch comum por repositório, aberto conforme a correção descobria um
+   repositório novo. Sem a publicação pelo fluxo, não houve o branch de descida do fluxo, e a descida por branch
+   comum caiu no merge lock por conteúdo (1.5), sem tag de descida e com o aviso eterno (1.6).
+
+Os itens 1.13 a 1.15 são de outro assunto, o trabalho de vários repositórios na stack local, e valem para qualquer
+pedido, não só para o bugfix.
+
+## Opções de condução
+
+- **A. Pedidos em ordem, sobre a base nova.** O 1.4 agora, porque `lib/flow-commit.sh` é uma biblioteca que o step5 de
+  `scripts-given-repo-and-path` mantém ("Both use the product's libraries for ... atomic push"). O resto entra depois
+  do step5 daquele pedido, já sobre `work-branch.py` e as publicações reescritas. Custo: a ordem `/bugfix --merge` e a
+  publicação no ambiente esperam aquele pedido.
+- **B. Tudo dentro do step5 de `scripts-given-repo-and-path`.** Uma reescrita só. Custo: aquele pedido, já grande,
+  cresce mais, e o 1.4, que hoje trava toda publicação, espera junto.
+- **C. Tudo agora, em `aiwp-cmds.sh` e `lib/flow-*.sh`.** Rápido. Custo: o step5 reescreve o mesmo código logo
+  depois, e o trabalho se perde ou entra em conflito (`notWith`).
+
+## Recomendação
+
+A, em cinco pedidos (seção "Pedidos propostos"). O primeiro destrava a publicação já. O segundo fecha a descida junto
+com `bugfix-migration`. O terceiro e o quarto, a ordem única e o ambiente, entram sobre a base nova. Os itens 1.13 a
+1.15 vão para um plano próprio.
+
+## Decisões
+
+- **D-1, a ordem em relação a `scripts-given-repo-and-path`.** Recomendado: o pedido 1 (1.4, 1.10, 1.16) roda já, com
+  `notWith suggested` àquele pedido, porque toca só `lib/flow-commit.sh` e `guard-bash.py`. Os pedidos 3 e 4 vão
+  `after required` do pedido inteiro (step5 entregue).
+- **D-2, o push sem atomicidade (1.4).** Recomendado: tentar `--atomic`; só quando o servidor recusa a atomicidade, o
+  branch primeiro e depois a tag, cada um verificado no remoto (`ls-remote`) antes do próximo; a retomada pula a ref
+  que já está no sha certo e para, sem mover nada, quando uma ref está em outro sha. Assim nunca existe tag apontando
+  para um commit fora do branch. O GitHub, que aceita `--atomic`, fica como hoje, e a manutenção não muda de
+  comportamento. Alternativa: push por ref sempre, mais simples, mas o caso atômico perde o "tudo ou nada".
+- **D-3, um repositório a mais num fix aberto (1.1).** Assumido: nenhum comando novo. O `open <work> <repo> --branch
+  fix-qa/<slug>` num work aberto já existe; o pedido só prova isso num teste e diz na skill. O owner pode pedir um
+  comando explícito.
+- **D-4, a publicação no ambiente (1.2, 1.3).** O produto não pode conhecer um provedor nem dados de uma empresa.
+  Recomendado: um contrato declarado pelo projeto (por exemplo, `deploy/<ambiente>.sh` com `current`, `publish <sha>`,
+  `check` e `rollback <revisão>`). O fluxo chama o contrato depois da tag: guarda o que `current` devolve, publica o
+  sha da tag, confere com `check`, volta com `rollback` se a conferência falha, e pede a confirmação da pessoa uma vez
+  por publicação. A invariante "o ambiente roda o que o branch tem" é `current` comparado com a tag, no fechamento e
+  no estado do projeto. Sem contrato declarado, o fluxo termina na tag como hoje e diz que a publicação é da pessoa.
+  Alternativas: suporte embutido a um provedor (preso a um fornecedor), ou ficar fora do fluxo (o problema continua).
+  A manutenção não tem ambiente: Mapping, sem regra própria.
+- **D-5, a tag da descida (1.12).** Recomendado: a tag anotada `down/<tag de cima>` (`down/v1.2.0-rc.3`) no merge da
+  descida em `developer` (ou em `qa`, na descida de um fix de `main`), criada pelo fluxo no mesmo push do merge. Na
+  manutenção, a mesma tag, com a série da manutenção (`down/vm1.4.0-rc.2`). O padrão está marcado como "a confirmar"
+  no levantamento.
+- **D-6, quando a descida está feita (1.6).** Recomendado: feita quando o branch de cima é ancestral do de baixo, ou
+  quando existe a tag `down/<tag>` da última versão do branch de cima. Comparar conteúdo é heurística e erra nos dois
+  sentidos. Uma descida feita fora do fluxo (squash) só some do aviso com a tag, e quem cria a tag é o fluxo, numa
+  regularização que confere o conteúdo e pede a ordem da pessoa.
+- **D-7, os itens 1.13 a 1.15.** Recomendado: um plano próprio (`work-sibling-clones`, grupo `environments`), porque
+  mexe em `agent-copy.py`, `up` e no gate de qualquer work de vários repositórios, e não só no bugfix.
+- **D-8, um `/merge` para vários works (1.9).** Recomendado: o `/merge` lista os works prontos da sessão e a confirmação
+  mostra a lista; uma ordem vale para aquela lista e mais nada. A ordem continua digitada pela pessoa.
+- **D-9, o teste da correção (1.8).** Recomendado: um fix de `qa` ou de `main` roda o teste da diferença (build,
+  testes unitários do que mudou e do que chama o que mudou) e nenhuma suíte inteira, e o `/promote main` seguinte
+  cobra as suítes. Antes, o pedido mede onde foram os 40 minutos. Risco aceito: um defeito fora da diferença chega à
+  produção num `/bugfix main`; é a escolha do owner ("uma correção tem que ser rápida").
+- **D-10, o pacote de análise da descida (1.11).** Recomendado: um comando de leitura do fluxo (as árvores de cima e da
+  base, o diff do fix, o diff do branch de baixo desde a base, a lista de conflitos de `git merge-tree`) gravado em
+  `.work/`, que o guia de `bugfix-migration` usa e que o `architect`, sem Bash, lê. Entra depois de `bugfix-migration`.
+- **D-11, os pequenos (1.10, 1.16).** Recomendado: `git merge-tree` sem `--write-tree` vira leitura no guard. O que o
+  fluxo pede para a pessoa rodar no terminal sai como arquivo (`bash tmp/<script>.sh`), sem `set -e`, parando no
+  primeiro erro com o que já mudou e podendo rodar de novo. Os dois vão no pedido 1.
+- **D-12, o CHANGELOG da descida (1.7).** Recomendado: primeiro um teste que reproduz o caso (a versão do fix publicada
+  em `qa`, a descida para um `developer` com `Unreleased` próprio). Só então a correção, se o teste falhar. O caso real
+  pode ter vindo da descida feita fora do fluxo.
+- **D-13, a ordem `/bugfix --merge` (Parte 3 do levantamento).** Recomendado: o `/bugfix qa|main` abre e trabalha; a
+  subida (gate da diferença, uma review de todos os clones, quadro de avisos, versão e tag, ambiente, descida,
+  fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
+  decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
+  levantamento.
+
+## Pedidos propostos
+
+| # | Nome sugerido | Itens | Ordem | Grupo |
+| --- | --- | --- | --- | --- |
+| 1 | `bugfix-push-per-ref` | 1.4, 1.10, 1.16 | já; `notWith suggested` `scripts-given-repo-and-path` | `git-flow` |
+| 2 | `bugfix-way-down-record` | 1.6, 1.12, 1.7, 1.11 | depois de `bugfix-migration` | `git-flow` |
+| 3 | `bugfix-one-order` | 1.1, 1.8, 1.9, Parte 3 | `after required` `scripts-given-repo-and-path` | `git-flow` |
+| 4 | `bugfix-environment` | 1.2, 1.3 | depois do 3 | `environments` |
+| 5 | plano `work-sibling-clones` | 1.13, 1.14, 1.15 | independente | `environments` |
+
+Todos com alvo `both`, sem regra própria da manutenção (decisão do owner, 2026-12-12): a manutenção roda o fluxo do
+produto, e o que não se aplica a ela (o ambiente) sai pelo Mapping.
+
+## Lacunas
+
+- O servidor de git que recusou o `--atomic` devolve que mensagem, exatamente? O `push_refs` reconhece só
+  `*"support --atomic"*`, e a retomada depende de reconhecer a recusa.
+- O contrato de publicação (D-4) fica num arquivo do repositório do projeto ou em `custom/` da pessoa? O repositório
+  versiona o contrato com o código; `custom/` guarda o que é da empresa.
+- A conferência depois de publicar (D-4) é só "o app responde" ou também um teste de fumaça do projeto?
+- A descida feita fora do fluxo antes desta mudança (os dois repositórios do caso real) precisa de uma regularização
+  pelo fluxo (D-6), ou a pessoa aceita o aviso até a próxima promoção?
