@@ -1223,18 +1223,10 @@ step_request() {
   printf '%s\n' "$spec"
 }
 
-# Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request: the current step is the one doing,
-# else the first one not done ("-" when every step is done, or there is none).
+# Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request (index_step_state,
+# scripts/lib/index-driver.sh).
 step_state() {
-  index_cmd show "request:$1" --json | python3 -I -c '
-import json, sys
-steps = [s for s in json.load(sys.stdin)["item"].get("steps") or [] if isinstance(s, dict)]
-current = next((s for s in steps if s.get("status") == "doing"), None)
-current = current or next((s for s in steps if s.get("status") != "done"), None)
-if current is None:
-    print(len(steps), "-", "-", 0)
-else:
-    print(len(steps), current.get("id"), current.get("status"), 1 if current.get("base") else 0)'
+  index_step_state "$root/scripts/index.py" "$custom_root" "$1"
 }
 
 # The clones of a work: each folder of .work/clones/<work>/ with a .git, one path per line.

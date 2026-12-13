@@ -97,6 +97,24 @@ index_check_changed() {
   return "$rc"
 }
 
+# index_step_state <index.py> <data root> <request name>
+# Prints "<steps> <current step> <its status> <its base: 1 or 0>" of a request: the current step is the one doing,
+# else the first one not done ("-" when every step is done, or there is none). Read only. Fails when the index cannot
+# show the request. Used by scripts/aiwp-cmds.sh step start and step done, and the maintenance's.
+index_step_state() {
+  local out
+  out="$(python3 -I -B "$1" --root "$2" show "request:$3" --json)" || return 1
+  printf '%s' "$out" | python3 -I -c '
+import json, sys
+steps = [s for s in json.load(sys.stdin)["item"].get("steps") or [] if isinstance(s, dict)]
+current = next((s for s in steps if s.get("status") == "doing"), None)
+current = current or next((s for s in steps if s.get("status") != "done"), None)
+if current is None:
+    print(len(steps), "-", "-", 0)
+else:
+    print(len(steps), current.get("id"), current.get("status"), 1 if current.get("base") else 0)'
+}
+
 # index_steps_done <index.py> <data root> <request name> <the command that runs a step>
 # Refuses (returns 1, its reason on stderr) the work of a request with more than one step and a step not done: it
 # enters its base, and the request dev, only after its last step (index.py steps-left). The reason names the steps left
