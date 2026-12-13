@@ -18,3 +18,13 @@ release turns `Unreleased` into its version ([./docs/gitflow.md](docs/gitflow.md
   script.
 - `change-control`: what a change in a git repository needs, from its diff alone.
 - `workbranch`: the work branch package, with no command-line entry yet.
+
+### Changed
+
+- `workbranch`: a start over never deletes the branch on the remote: that is a forced push, given as the exact
+  command for a person; the deletion of a merged branch is a plain push, only while the remote holds the tip judged
+  merged.
+- `workbranch`: the remote's name, the request statuses, the home folder and the interpreter of the programs come
+  from the input, never from a default, the code or the environment; the copy of the remote's data root goes into the
+  repository's own git folder, never the system's temporary folder.
+- `workbranch`: its tests write only in `./tmp/` of the product, with no `TMPDIR` to set, and remove what they wrote.
