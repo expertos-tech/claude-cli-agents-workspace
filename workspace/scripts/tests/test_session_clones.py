@@ -150,5 +150,185 @@ class SessionClonesTests(unittest.TestCase):
         self.assertIn('--namespace <name>', printed.getvalue())
 
 
+HEAD_ONE = '1' * 40
+HEAD_TWO = '2' * 64
+READY = {'session': 's-1', 'base': 'developer', 'head': HEAD_ONE, 'ahead': '1'}
+
+
+class FakeGit:
+    """Answers the git calls of the script as git would, from {clone path: {key: value}} with the keys session, base,
+    head and ahead (a missing key: git fails), with no git binary: the product's container has none."""
+
+    def __init__(self, clones_by_path):
+        """Keeps the answers and the calls made."""
+        self.clones = clones_by_path
+        self.calls = []
+
+    def __call__(self, command, **kwargs):
+        """Returns the CompletedProcess git would give for a command of the script's git()."""
+        self.calls.append((command, kwargs))
+        path, args = command[2], command[5:]
+        answers = self.clones.get(path, {})
+        if args[:3] == ['config', '--local', '--get']:
+            value = answers.get(args[3].rsplit('.', 1)[1])
+            key = args[3].split('.', 1)[0]
+            if answers.get('namespace', 'aiwp') != key:
+                value = None
+        elif args[0] == 'rev-parse':
+            value = answers.get('head')
+        elif args[0] == 'rev-list':
+            value = answers.get('ahead')
+        else:
+            value = None
+        if value is None:
+            return subprocess.CompletedProcess(command, 1, stdout='', stderr='fatal\n')
+        return subprocess.CompletedProcess(command, 0, stdout=f'{value}\n', stderr='')
+
+
+class ListingWithoutGitTests(unittest.TestCase):
+    """Every path of the listing with git's answers faked, so they run where no git exists."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = os.path.realpath(self.tmp.name)
+        self.clones_dir = os.path.join(self.root, '.work', 'clones')
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def folder(self, work, name, git_folder=True):
+        """Makes <root>/.work/clones/<work>/<name>, with an empty .git folder when asked; returns its path."""
+        path = os.path.join(self.clones_dir, work, name)
+        os.makedirs(os.path.join(path, '.git') if git_folder else path)
+        return path
+
+    def listing(self, answers, *args):
+        """Runs main in-process with git faked; returns (exit code, stdout, stderr, the fake)."""
+        fake = FakeGit(answers)
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch.object(clones.subprocess, 'run', side_effect=fake),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = clones.main(['--root', self.root, '--session', 's-1', '--namespace', 'aiwp', *args])
+        return code, out.getvalue(), err.getvalue(), fake
+
+    def test_each_reason_a_clone_is_or_is_not_ready(self):
+        ready = dict(READY, ahead='2')
+        answers = {
+            self.folder('2026-12-13-billing-one', 'app'): ready,
+            self.folder('2026-12-13-billing-one', 'billing--api'): dict(ready, head=HEAD_TWO, ahead='1'),
+            self.folder('2026-12-13-billing-two', 'app'): dict(ready, session='s-2'),
+            self.folder('2026-12-13-billing-two', 'web'): dict(ready, session=None),
+            self.folder('2026-12-13-billing-three', 'app'): dict(ready, base=None),
+            self.folder('2026-12-13-billing-three', 'web'): dict(ready, head=None),
+            self.folder('2026-12-13-billing-four', 'app'): dict(ready, head='not-a-sha'),
+            self.folder('2026-12-13-billing-four', 'web'): dict(ready, ahead='0'),
+            self.folder('2026-12-13-billing-five', 'app'): dict(ready, ahead=None),
+            self.folder('2026-12-13-billing-five', 'web'): dict(ready, ahead='many'),
+            self.folder('2026-12-13-billing-six', 'app'): dict(ready, namespace='caw'),
+        }
+        code, out, err, fake = self.listing(answers)
+        self.assertEqual((code, err), (0, ''))
+        self.assertEqual(
+            out,
+            f'2026-12-13-billing-one/app\t{HEAD_ONE}\n2026-12-13-billing-one/billing--api\t{HEAD_TWO}\n',
+        )
+        command, kwargs = fake.calls[0]
+        self.assertEqual(command[:5], ['git', '-C', command[2], '-c', 'core.fsmonitor=false'])
+        self.assertEqual((kwargs['timeout'], kwargs['env']['GIT_OPTIONAL_LOCKS']), (2, '0'))
+        ranges = [call[0][7] for call in fake.calls if call[0][5] == 'rev-list']
+        self.assertIn(f'refs/remotes/origin/developer..{HEAD_ONE}', ranges)
+
+    def test_the_namespace_is_an_input(self):
+        answers = {self.folder('2026-12-13-billing-one', 'acme'): dict(READY, namespace='caw')}
+        with mock.patch.object(clones.subprocess, 'run', side_effect=FakeGit(answers)):
+            self.assertEqual(clones.ready_clones(self.root, 's-1', 'aiwp'), [])
+            found = clones.ready_clones(self.root, 's-1', 'caw')
+        self.assertEqual(found, [('2026-12-13-billing-one/acme', HEAD_ONE)])
+
+    def test_json_and_a_root_with_no_clones(self):
+        answers = {self.folder('2026-12-13-billing-one', 'app'): READY}
+        code, out, _, _ = self.listing(answers, '--json')
+        expected = {'clones': [{'clone': '2026-12-13-billing-one/app', 'head': HEAD_ONE}]}
+        self.assertEqual((code, json.loads(out)), (0, expected))
+        shutil.rmtree(os.path.join(self.root, '.work'))
+        self.assertEqual(self.listing({})[:3], (0, '', ''))
+        code, out, _, _ = self.listing({}, '--json')
+        self.assertEqual((code, json.loads(out)), (0, {'clones': []}))
+
+    def test_what_is_no_clone_is_skipped_with_no_git_call(self):
+        """A file, a link (to a work or to a clone), a folder with no .git and a work that cannot be listed are never
+        asked to git."""
+        clone = self.folder('2026-12-13-billing-one', 'app')
+        self.folder('2026-12-13-billing-one', 'plain', git_folder=False)
+        Path(self.clones_dir, '2026-12-13-billing-one', '.gate-app').write_text('sha\n', encoding='utf-8')
+        Path(self.clones_dir, 'loose.txt').write_text('x\n', encoding='utf-8')
+        work = os.path.join(self.clones_dir, '2026-12-13-billing-one')
+        os.symlink(work, os.path.join(self.clones_dir, '2026-12-13-link'))
+        os.symlink(clone, os.path.join(self.clones_dir, '2026-12-13-billing-one', 'linked'))
+        self.folder('2026-12-13-unreadable', 'app')
+        real_listdir = os.listdir
+
+        def listdir(path):
+            """os.listdir, failing for the unreadable work."""
+            if path.endswith('2026-12-13-unreadable'):
+                raise PermissionError(path)
+            return real_listdir(path)
+
+        answers = {clone: READY}
+        with mock.patch.object(clones.os, 'listdir', side_effect=listdir):
+            code, out, _, fake = self.listing(answers)
+        self.assertEqual((code, out), (0, f'2026-12-13-billing-one/app\t{HEAD_ONE}\n'))
+        self.assertEqual({call[0][2] for call in fake.calls}, {clone})
+
+    def test_a_git_that_fails_hangs_or_is_missing_gives_none(self):
+        clone = self.folder('2026-12-13-billing-one', 'app')
+        for error in (subprocess.TimeoutExpired('git', 2), FileNotFoundError('git'), OSError('no git')):
+            with mock.patch.object(clones.subprocess, 'run', side_effect=error):
+                self.assertIsNone(clones.git(clone, 'rev-parse', 'HEAD'))
+                self.assertEqual(clones.ready_clones(self.root, 's-1', 'aiwp'), [])
+        failed = subprocess.CompletedProcess([], 128, stdout='x')
+        with mock.patch.object(clones.subprocess, 'run', return_value=failed):
+            self.assertIsNone(clones.git(clone, 'rev-parse', 'HEAD'))
+        passed = subprocess.CompletedProcess([], 0, stdout=' ok \n')
+        with (
+            mock.patch.dict(os.environ, {'GIT_DIR': '/elsewhere', 'GIT_WORK_TREE': '/elsewhere'}),
+            mock.patch.object(clones.subprocess, 'run', return_value=passed) as run,
+        ):
+            self.assertEqual(clones.git(clone, 'status'), 'ok')
+        self.assertNotIn('GIT_DIR', run.call_args.kwargs['env'])
+        self.assertNotIn('GIT_WORK_TREE', run.call_args.kwargs['env'])
+
+    def test_usage_errors_exit_2_in_process(self):
+        for args in (
+            [],
+            ['--root', self.root, '--session', 's-1'],
+            ['--root', self.root, '--session', '../s-1', '--namespace', 'aiwp'],
+            ['--root', self.root, '--session', 's-1', '--namespace', 'a.b'],
+            ['--root', os.path.join(self.root, 'missing'), '--session', 's-1', '--namespace', 'aiwp'],
+            ['--root', self.root, '--session', 's-1', '--namespace', 'aiwp', '--bogus'],
+        ):
+            out, err = io.StringIO(), io.StringIO()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                self.assertEqual(clones.main(args), 2, args)
+            self.assertEqual(out.getvalue(), '', args)
+            self.assertTrue(err.getvalue().startswith('error: '), args)
+
+    def test_help_in_process(self):
+        for flag in ('--help', '-h'):
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out), self.assertRaises(SystemExit) as raised:
+                clones.main([flag])
+            self.assertEqual(raised.exception.code, 0)
+            self.assertIn('Usage: python3 -I -B scripts/session-clones.py --root <dir>', out.getvalue())
+        printed = io.StringIO()
+        clones.Parser().print_help(printed)
+        self.assertIn('--namespace <name>', printed.getvalue())
+        with mock.patch.object(clones.sys, 'argv', ['session-clones.py']), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(clones.main(), 2)
+
+
 if __name__ == '__main__':
     unittest.main()
