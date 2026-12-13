@@ -215,7 +215,10 @@ question and no change of the request's after.
   BR-7a, BR-7b and AC-9; `move --start-anyway` is a usage error on any move but a request going to doing;
   `request-writing.md` says a `notWith` pair "should not" run together, since the person may start it anyway; the
   refusals name the option (`(open --start-anyway)`, `(start --start-anyway)`); the body line keeps the product's
-  words "the person's decision" in both trails.
+  words "the person's decision" in both trails. From the qa of the merge: a test that the `ask:` and `not eligible:`
+  lines stay last after a suggested warning (the callers read the last line), and one that the product's `open` of
+  an eligible request with `--start-anyway` names no decision (908cbd9); AC-7's history entry stays compared with
+  `index.py move`, which the product's `open` calls.
 - **Deviations:** none from the rules; the open points (the panel's wording, `shape` recomputing `accepted`) stay out.
 - **Acceptance criteria:**
   - AC-1: proven by `test_eligible_asks_the_person` (`test_index.py`) and `test_start_by_the_persons_decision`
@@ -227,10 +230,13 @@ question and no change of the request's after.
   - AC-6, AC-7: proven by `test_start_anyway_by_the_owners_decision` (`tests/test-caw-work.sh`).
   - AC-8, AC-9: skill and rule text, read at the review: step 3 of `workspace/rules/skills/request/SKILL.md` and the
     "`start` refused" rule of `.claude/skills/caw-request/SKILL.md`.
-- **Checks:** recorded through `bash tests/caw-work.sh run`, level 2, on 4e138a9 with the step2 changes in the tree:
-  `bash tests/test-caw-work.sh` (work-clones, 92), `bash tests/test-caw-session-index.sh` (hook-session-index, 25),
-  `bash tests/check.sh --part product --base origin/developer --i18n-pending` (product-scripts); on bf65051 the same
-  product gate. Two earlier product-gate runs of step1 stopped at the 15 minutes while another session ran suites
-  on the machine (environment). The validations of the merge and the check of the proofs: the closing board.
+- **Checks:** `bash tests/check.sh --merge --base origin/developer --i18n-pending` (the validations and the check of
+  the proofs), recorded through `bash tests/caw-work.sh run`: on b1e7fc4 it passed and ran the proofs recorded before
+  on uncommitted changes, each passing: `bash tests/test-caw-work.sh` (work-clones), `bash tests/test-caw-session-index.sh`
+  (hook-session-index), `bash tests/check.sh --part product --base origin/developer --i18n-pending` (product-scripts);
+  after the qa's tests (908cbd9), the last run on the merged sha: the closing board.
+- **Review:** qa (claude-opus-5-5, high): no BLOCKER, no WARNING, three FIX of tests (two applied, above); reviewer
+  (claude-opus-5-5, medium): APPROVED, no BLOCKER, no WARNING; its FIX on `shape` recomputing `accepted` is the open
+  point left out of scope.
 - **Warnings:** none.
 - **Left:** nothing.
