@@ -781,6 +781,12 @@ test_gate_refuses_a_request_with_steps_left() {
   rc_is 1
   has "$refusal"
   eq "developer did not move" "$dev" "$(remote_sha developer)"
+  # In a session with no /merge typed: the steps are refused first, before the person's order is read.
+  in_session steps-left-session gate --merge "$W/app" "$head"
+  rc_is 1
+  has "$refusal"
+  hasnt_out "/merge"
+  [ ! -e "$R/.history/merge-orders/steps-left-session" ]; check "no order file read or written" $?
   rm -f "$R/.work/clones/$W/.gate-app"
   steps_request "done" "done"
   gate gate "$W/app" --test true
