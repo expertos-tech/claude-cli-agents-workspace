@@ -128,9 +128,9 @@ Commands:
         after not in dev, qa, main or archived ("required <x> is <status>", "required <x> not found"), a notWith in
         doing, whichever side lists the other ("notWith <x>, which is doing"). Prints "eligible: request:<name>"
         (exit 0, no reason); "not eligible: request:<name>: <every reason, refusals first, "; ">" (exit 1, at least one
-        refusal); or, with only decisions, that same line and then "ask: request:<name>: <each reason, "; ">" (exit 3:
-        the person decides; move --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a
-        refusal still refuses). Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
+        refusal); or, with only decisions, "ask: request:<name>: <each reason, "; ">" (exit 3: the person decides; move
+        --start-anyway starts it, /request asks; a caller that reads any non-zero exit as a refusal still refuses).
+        Before it, one "warning: suggested <x> is <status>: <name> runs out of that order"
         line per suggested after still in to-do or doing, whatever the exit. Read only.
   history <name> [--git]
         One line per history entry: "<at>  <event>[ <step>]  <from> -> <to>" (- for null), a start by the person's
@@ -1626,8 +1626,7 @@ def cmd_progress(ctx, opts, args):
 
 def cmd_eligible(ctx, _opts, args):
     """Says whether a request in to-do may start now: eligible (0); refused, every reason (1); held only by the
-    person's decision (3), a "not eligible:" line for the callers that read it, then "ask:" with those reasons; each
-    suggested order it leaves as a warning line first."""
+    person's decision (3), "ask:" with those reasons; each suggested order it leaves as a warning line first."""
     state = load_state(ctx)
     kind, name, hits = resolve(state, args[0], kind='request')
     hit = active_hit(kind, name, hits)
@@ -1635,7 +1634,6 @@ def cmd_eligible(ctx, _opts, args):
         raise Refused(f'{kind}:{name} is {hits[0][1].get("status")} in the archive')
     item = hit[1]
     refusals, decisions = eligibility_reasons(state, item)
-    problems = refusals + decisions
     requests = {i.get('name'): i for _c, i in entries(state) if i.get('kind') == 'request'}
     afters = item.get('after') if isinstance(item.get('after'), list) else []
     for after in afters:
@@ -1644,9 +1642,8 @@ def cmd_eligible(ctx, _opts, args):
         other = requests.get(after.get('name'))
         if other is not None and other.get('status') not in SATISFIED:
             print(f'warning: suggested {after.get("name")} is {other.get("status")}: {name} runs out of that order')
-    if problems:
-        print(f'not eligible: {kind}:{name}: {"; ".join(problems)}')
     if refusals:
+        print(f'not eligible: {kind}:{name}: {"; ".join(refusals + decisions)}')
         return EXIT_FAILED
     if decisions:
         print(f'ask: {kind}:{name}: {"; ".join(decisions)}')

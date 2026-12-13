@@ -130,7 +130,7 @@ test_start_by_the_persons_decision() {
   git -C "$W" commit -q -m "b and c started"
   ix eligible a
   rc_is 3
-  eq "ask, every reason" "ask: request:a: required b is doing; notWith c, which is doing" "$(printf '%s\n' "$OUT" | tail -n 1)"
+  eq "ask, every reason, no refusal line" "ask: request:a: required b is doing; notWith c, which is doing" "$OUT"
   ix eligible idea
   rc_is 1
   eq "refused, every reason" "not eligible: request:idea: ready is not true; required b is doing" "$OUT"
@@ -623,7 +623,7 @@ test_request_resumes_at_the_first_step_not_done() {
   rc_is 0
   ix eligible r
   rc_is 3
-  eq "the person's decision, naming the required" "ask: request:r: required base is to-do" "$(printf '%s\n' "$OUT" | tail -n 1)"
+  eq "the person's decision, naming the required" "ask: request:r: required base is to-do" "$OUT"
   ix progress r
   has "current: step1"
   has "forecast: no basis yet"

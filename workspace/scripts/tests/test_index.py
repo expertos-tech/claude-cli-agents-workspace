@@ -485,10 +485,7 @@ class Queries(Base):
         )
         code, out, _ = self.ix('eligible', 'part-2')
         self.assertEqual(code, 3)
-        self.assertEqual(out.splitlines(), [
-            'not eligible: request:part-2: required base is to-do',
-            'ask: request:part-2: required base is to-do',
-        ])  # fmt: skip
+        self.assertEqual(out.splitlines(), ['ask: request:part-2: required base is to-do'])
         out = self.ok('eligible', 'later.md')
         self.assertEqual(out.splitlines(), [
             'warning: suggested base is to-do: later runs out of that order',
@@ -519,7 +516,7 @@ class Queries(Base):
         self.write('maintainers/requests/index.json', ix.dump(data['items']))
         code, out, _ = self.ix('eligible', 'a')
         self.assertEqual(code, 3, out)
-        self.assertEqual(out.splitlines()[-1], 'ask: request:a: required b is doing; notWith c, which is doing')
+        self.assertEqual(out.splitlines(), ['ask: request:a: required b is doing; notWith c, which is doing'])
         self.put(
             entry('request', 'idea', 'to-do', after=[{'name': 'b', 'order': 'required'}]),
             entry('request', 'gone', 'to-do', ready=True, after=[{'name': 'nope', 'order': 'required'}]),
