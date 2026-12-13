@@ -33,7 +33,7 @@ The sections below win where they differ; its `paths:` do not limit it here.
 | the human | the owner |
 | `bash scripts/aiwp-cmds.sh open <work> <repo> [--branch <type>/<slug>]` | `bash tests/caw-work.sh open <type>/<slug>` |
 | `bash scripts/aiwp-cmds.sh run`, `status`, `close` | `bash tests/caw-work.sh run`, `status`, `close` |
-| `bash scripts/aiwp-cmds.sh open ... --request <file>`, the move to `custom/requests/doing/` after the clones open, committed in `custom/` | `bash tests/caw-work.sh start <name>` at the root before the clone opens (a transition commit, "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>` |
+| `bash scripts/aiwp-cmds.sh open ... --request <file> [--start-anyway]`, the move to `custom/requests/doing/` after the clones open, committed in `custom/` | `bash tests/caw-work.sh start <name> [--start-anyway]` at the root before the clone opens (a transition commit, "Remote"), then `bash tests/caw-work.sh open <type>/<slug> --request <name>` |
 | `open --resume`, `close <work> --discard`, `close <work> --discard --start-over` | the same options of `bash tests/caw-work.sh`; `--discard` puts the request back by the reverse transition commit ("Remote") |
 | `bash scripts/aiwp-cmds.sh drop`, `archive`, committed in `custom/` | `bash tests/caw-work.sh drop <name>`, `archive`: transition commits on `developer` ("Remote"); the reason and substitute of a drop go in a work branch |
 | `bash scripts/aiwp-cmds.sh merged <work>/<clone>`, after phase 2 in `custom/` | `bash tests/caw-work.sh merged <work>` before phase 1, in the work branch (`.claude/skills/caw-merge/SKILL.md`) |
@@ -86,11 +86,14 @@ The sections below win where they differ; its `paths:` do not limit it here.
   (`bash tests/caw-work.sh archive`). The script makes and pushes them with no suite, review or terms scan and no
   prompt, because they add nothing new, and only within its checks: the root on `developer`, with nothing
   uncommitted, equal to `origin/developer` after a fetch; the items already in the index of `origin/developer`, in
-  a status the operation takes (start: `to-do` and eligible); the move written by `workspace/scripts/index.py`; one
-  commit on `origin/developer` of that operation alone (`index.py shape`: only the renames of its files, their
-  content 100% equal, and in the index only their entries' move fields); a plain fast-forward push (the remote moved
-  meanwhile: fetched and made again once). Anything else is rolled back and refused with the reason, and nothing is
-  pushed. Never by hand, and nothing on `qa` or `main`: a promotion moves its requests inside its version commit.
+  a status the operation takes (start: `to-do` and eligible, or held only by its order or its concurrency,
+  `index eligible` exit 3, with the reasons the owner accepted: `start <name> --start-anyway`, kept as `accepted` in
+  its `history` entry and named in its body); the move written by `workspace/scripts/index.py`; one commit on
+  `origin/developer` of that operation alone (`index.py shape`: only the renames of its files, their content 100%
+  equal, and in the index only their entries' move fields, the `accepted` of a start included); a plain fast-forward
+  push (the remote moved meanwhile: fetched and made again once). Anything else is rolled back and refused with the
+  reason, and nothing is pushed. Never by hand, and nothing on `qa` or `main`: a promotion moves its requests inside
+  its version commit.
 - No rebase, amend or reset of a pushed commit, in a clone too: the product's clone bullet allows them, this
   repository does not (published history, `workspace/rules/security.md` "Hard rules").
 - The version tags (`workspace/rules/git.md` "Authorization") come in two independent series, each with its own rc

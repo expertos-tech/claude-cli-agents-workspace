@@ -51,8 +51,11 @@ The requests and plans of `maintainers/` are indexed: `workspace/rules/index.md`
 - One stage at a time (`/caw-request <name>`); the model and effort of the stage and of each subagent: `models.md`.
 - `/caw-request` works in a clone on a work branch under `.work/clones/<yyyy-mm-dd>-<slug>/` (`claudeMdExcludes`
   covers `.work/**`), so several requests run in separate sessions, each in its own clone. The next request is the one
-  of `bash tests/caw-work.sh index next`; a request starts only when `index eligible <name>` passes (its `required`
-  predecessors in `dev` or beyond, `ready` true, no `notWith` in `doing`). `/caw-merge` takes each into `developer`,
+  of `bash tests/caw-work.sh index next`; a request starts when `index eligible <name>` passes (its `required`
+  predecessors in `dev` or beyond, `ready` true, no `notWith` in `doing`), or, held only by its order or its
+  concurrency (exit 3), when the owner decides to start it anyway (`/caw-request` asks, or takes the owner's explicit
+  authorization; `bash tests/caw-work.sh start <name> --start-anyway`; never a change of its `after` or `notWith`);
+  `ready` false and the status stay refusals. `/caw-merge` takes each into `developer`,
   one at a time, with `bash tests/check.sh --merge --base origin/developer --i18n-pending` green (step 5).
 - A request moves to `doing` as `workspace/rules/git.md` "Requests" says, in the order of `git.md` "Mapping":
   `/caw-request` runs `bash tests/caw-work.sh start <name>` at the root (a transition commit, `git.md` "Remote"), then
