@@ -334,3 +334,68 @@ Proofs: `bash tests/test-caw-work.sh`.
   test_commit_subjects_and_the_generated_entries`.
 - Next step must know: this is the last step; `/caw-merge` takes the request (its final review covers what came after
   this step's `sha`: phase 1's merge of `developer`, the CHANGELOG commit, fixes).
+
+## Execution — 2026-12-13, merged into developer (this merge)
+
+- **Done:** step1, the index (74a13ac, 166596c): a step's `base` and `sha`, the next step in `index show` and
+  `index progress`, `steps=` while running, `steps-reset`, the repair (`move --repair`, `repairs`) and their shapes.
+  step2, a step's life in `/request` (e6102f8, 0c0d813, f752b62, e384aa7): `step start|done|range` of
+  `aiwp-cmds.sh`, `step-range.py` (BR-11), the Docker copy kept between steps, the rules of "Waves". step3, the
+  refusals (342e85b, f9e9e3e, 1f44a2b, 07c89da): `index.py steps-left`, `index_steps_done` in the gate's two phases
+  and `merged`, the final review on `step range`. step4, the maintenance by its layers (6ddc16a, 6733cbb, b79f2a7,
+  5ec3045, 2faa7fc, ab5f505, dabb917, a07b1b1, 1736b54): `bash tests/caw-work.sh step start|done|range`, `merged`
+  refusing steps left, the repair as a transition commit, `index_step_state` shared by both scripts. The merge of
+  `developer` (eec5a2b) and the changelogs (90d72f2).
+- **Decisions taken while running:** the ones of each `## Stopped` section above. At this merge: the merge of
+  `developer` (eec5a2b) kept both sides of six conflicts: `.claude/rules/process.md` (the new rule "the tests
+  `execute-before-commit.sh` names" with this request's multi-step bullet), `review.md` and the `/caw-merge` layer
+  (the new rows of the tests and of phase 1 with this request's `steps-left` and `step range` rows),
+  `check-workspace.sh` (the migration files and `step-range.py` in the inputs of the `aiwp-cmds` suite),
+  `workspace/scripts/README.md` (three rows merged word by word), and `maintainers/requests/index.json` by this
+  branch's merge driver (the clone's runs the root's `index.py`, which knows no `base` or `sha`). The product
+  CHANGELOG's "After updating" asks for `index repairs` once (step1's decision on BR-11's migration).
+- **Deviations:** the area proofs this request deferred to the merge (`bash tests/test-caw-work.sh`, the product
+  gate, `bash tests/test-caw-session-index.sh`, `bash tests/test-caw-guard.sh`, the flow rehearsal for
+  `flow-version.py`) were not run: the rule `developer` brought in (111a935) runs at the merge only the tests
+  `execute-before-commit.sh` names with the base, and a work branch gets no check of the area proofs; they stay the
+  owner's tools.
+- **Acceptance criteria:**
+  - AC-1: proven for the refusal by `test_merged_refuses_a_request_with_steps_left` (`test-aiwp-cmds.sh`),
+    `test_gate_refuses_a_request_with_steps_left` (`test-aiwp-gate.sh`) and `test_steps_left` (`test_index.py`); the
+    closing board's `➜ Next:` is rule text (`/merge` "Which work", `git.md` "Waves").
+  - AC-2: proven by `test_merged_refuses_a_request_with_steps_left`, `test_gate_refuses_a_request_with_steps_left`
+    and `test_gate_merge_refuses_what_phase_one_did_not_check`.
+  - AC-3: proven by `test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit`.
+  - AC-4: proven by `test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed` and
+    `test_a_reviewed_sha_bounds_the_range_and_a_resolved_conflict_is_reviewed` (`test_step_range.py`).
+  - AC-5: proven by `test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit`,
+    `test_step_records_are_skipped_and_a_mixed_commit_is_reviewed` and `test_base_and_sha_of_a_step`.
+  - AC-6: proven by `test_next_step` and `test_a_step_is_done_with_its_summary` (`test_index.py`).
+  - AC-7: rule text only (`/request` step 5 and its resume, `git.md` "Waves"); this request's own steps 2 to 4 read
+    the earlier `## Stopped` sections before their first change.
+  - AC-8: proven for the range by `test_the_entry_gives_the_sha_of_the_step_done_last`; the Execution block from the
+    steps' `## Stopped` is this block; the deletion of the work branch is phase 2's, unchanged.
+  - AC-9: proven by `test_one_step_or_none_as_before`, `test_gate_takes_a_request_of_one_step_as_before` and
+    `test_step_usage_and_one_step` (`tests/test-caw-work.sh`).
+  - AC-10: proven by `test_steps_change_while_running`, `test_a_steps_change_is_committed_at_once` and
+    `test_open_resets_the_steps_a_new_branch_lacks`.
+  - AC-11: proven by `test_up_with_no_ports_file_keeps_the_ports_its_group_publishes` and
+    `test_running_ports_reads_each_entry_from_its_own_service` (`test_agent_copy.py`); the destruction at the final
+    phase 2 is unchanged.
+  - AC-12: proven by `test_repair`, `test_check_of_a_repair`, `test_shape_repair` and
+    `test_a_repair_is_committed_at_once`; the refusal with every step done is tested on a request with no steps (the
+    same `steps-left` path).
+  - AC-13: proven by `test_steps_done_before_this_flow_and_a_closing_step_with_no_base_review_the_whole_branch`,
+    `test_no_reviewed_point_is_the_whole_work_branch_with_the_clean_merges_skipped`,
+    `test_step_records_are_skipped_and_a_mixed_commit_is_reviewed` and `test_repairs` (the migration's report).
+  - AC-14: proven by `test_steps_of_a_request_in_the_maintenance`, `test_step_start_with_a_conflict` and
+    `test_repair_is_a_transition_commit` (`tests/test-caw-work.sh`), with the same refusals as the product's.
+- **Checks:** recorded through `bash tests/caw-work.sh run --level 3` on 90d72f2, each passing: the tests
+  `execute-before-commit.sh` named with the base `origin/developer`: `python3 -m unittest` of `test_index.py` (157),
+  `test_step_range.py` (17), `test_agent_copy.py` (54), `test_flow_promote.py` (14); `test-aiwp-cmds.sh --only` its 11
+  changed and caller scenarios; `test-aiwp-gate.sh --only` its 3; `test-index.sh --only`
+  `test_request_resumes_at_the_first_step_not_done`; `tests/test-caw-work.sh --only` its 7. Then the validations of
+  phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) on the commit of this block.
+- **Warnings:** none in the steps; the merge's board below, if any.
+- **Left:** nothing of this request. `index repairs` lists requests already in `dev` with steps pending for the
+  owner to decide (step1).

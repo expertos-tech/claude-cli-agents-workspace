@@ -2187,8 +2187,8 @@
     {
       "kind": "request",
       "name": "multi-step-requests",
-      "path": "maintainers/requests/doing/multi-step-requests.md",
-      "status": "doing",
+      "path": "maintainers/requests/dev/multi-step-requests.md",
+      "status": "dev",
       "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
       "keywords": [
         "steps",
@@ -2272,6 +2272,12 @@
           "from": "doing",
           "to": "done",
           "step": "step4"
+        },
+        {
+          "at": "2026-12-13T23:12:22Z",
+          "event": "status",
+          "from": "doing",
+          "to": "dev"
         }
       ],
       "subject": "git-flow",
@@ -2291,6 +2297,12 @@
         "merge-queue"
       ],
       "plan": "multi-step-requests",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "90d72f24766498e4e8c66d9502ce6d0e1cf1e44a"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
