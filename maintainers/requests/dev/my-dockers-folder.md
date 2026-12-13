@@ -227,6 +227,10 @@ target `product`, with no rules specific to the maintenance (the owner's answers
   `test-check-workspace.sh` passed whole (level 2); the product gate's proof
   (`bash tests/check.sh --part product --base origin/developer --i18n-pending`) passed; shell, python and markdown
   lint passed; the test installation (`bash tests/test-install.sh`, level 2, run by the owner in a terminal) passed.
+- QA at the merge (`qa`, claude-opus-5-5, effort high, no mutation): no BLOCKER; its WARNING is AC-11 unproven, left
+  pending by the owner's decision to merge before the real-Docker test; its FIX, four obligations of the template the
+  AC-10 test did not assert, applied in `ba994b9 test(scripts): the request text test checks every obligation of the
+  carry`.
 - Warnings: none.
 - Left: AC-11; the translations of `workspace/README.md`, `workspace/docs/overview.md` and `workspace/docs/usage.md`
   in `i18n/`, reported as pending.
