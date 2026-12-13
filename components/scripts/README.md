@@ -12,6 +12,7 @@ their logic. Each script runs on the repository and the paths it is given, copie
 | Component | Folder | What it does | Guide |
 | --- | --- | --- | --- |
 | change-control | [./change-control/](change-control/README.md) | The central script: what a change in a git repository needs, from its diff alone (checks, tests, dependents, what it broke) | [./docs/guide/change-control.md](docs/guide/change-control.md) |
+| flow | [./flow/](flow/README.md) | The git flow program: from a table given as input, the type of a branch, whether it may be created, where it starts, whether a commit or a push is accepted | [./docs/guide/flow.md](docs/guide/flow.md) |
 | workbranch | [./workbranch/](workbranch/README.md) | A work branch: a branch checked out at a path, its open, status, close, hooks, push, what may not leave, where a command runs | [./docs/guide/workbranch.md](docs/guide/workbranch.md) |
 | session-env | [./session-env/](session-env/README.md) | The session environment: a git facade put first on a session's `PATH`, through the environment file it is given, once per file, never the shell profile | [./docs/guide/session-env.md](docs/guide/session-env.md) |
 
