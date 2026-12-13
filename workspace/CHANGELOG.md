@@ -4,6 +4,16 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
 
 ## [Unreleased]
 
+### Migration records of a fix (minor)
+
+#### Added
+
+- `/bugfix` keeps the migration records of each fix of `qa` or `main` in `custom/migration/`: an `index.json` the
+  script writes and one guide per fix, in the folder of each project it touches, saying how each correction applies
+  to the branch below (merged as it is, adapted to that branch's code, or already fixed there). The way down prints
+  the guide, merges by it and records what each step did, until the fix is `done`. The records help and never block:
+  a fix with none goes down by the code (`bash scripts/aiwp-cmds.sh bugfix migration <work> <command>`).
+
 ### Request order (minor)
 
 #### Changed

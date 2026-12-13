@@ -56,7 +56,8 @@ The sections below win where they differ; its `paths:` do not limit it here.
 - Types: the product's, plus `style`.
 - Scopes: the product's (`ai`, `agents`, `skills`, `scripts`, `docker`, `docs`, `decisions`, `templates`, a tool
   name), plus `maintenance` (root `CLAUDE.md`, `.claude/`), `tests`, `plans`, `requests`, `i18n`, `release` (the
-  version commit `chore(release): <tags>` of the flow, the tags of its publication separated by a space).
+  version commit `chore(release): <tags>` of the flow, the tags of its publication separated by a space), `migration`
+  (the records of a fix, `migration/`: `chore(migration): <event> <work>`, made by `bash tests/caw-work.sh`).
 
 ### Remote
 

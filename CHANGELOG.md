@@ -19,6 +19,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 
 ## [Unreleased]
 
+### Migration records of a fix (minor)
+
+- Product: `/bugfix` records how each correction of a fix applies to the branch below and follows that guide on the
+  way down. See [workspace/CHANGELOG.md](workspace/CHANGELOG.md).
+- Maintenance: `/caw-bugfix` keeps the same records in `migration/` at the root, committed in the fix and way-down
+  clones (`bash tests/caw-work.sh migration <work> <command>`); a step of the way down of a fix with a record goes
+  through its way-down clone, a fast-forward too, so each step records its own outcome.
+
 ### Request order (minor)
 
 - Product: `/request` asks you, instead of refusing, to start a request held only by its order or by a request it

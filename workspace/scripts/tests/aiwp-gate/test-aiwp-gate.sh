@@ -89,11 +89,14 @@ fixture() {
   mkdir -p "$R/scripts/lib" "$R/projects" "$R/tmp" "$R/migrations"
   cp "$SCRIPTS/aiwp-cmds.sh" "$SCRIPTS/aiwp-gate.sh" "$SCRIPTS/aiwp-project-state.sh" "$SCRIPTS/agent-copy.py" "$R/scripts/"
   cp "$SCRIPTS/git-flow.py" "$SCRIPTS/git-flow.json" "$R/scripts/"
+  # The migration records of a fix (open of a fix-qa/ or fix-main/, the gate's merge of a way-down step).
+  cp "$SCRIPTS/flow-migration.py" "$SCRIPTS/flow-migration.schema.json" "$SCRIPTS/index.py" "$SCRIPTS/index.schema.json" \
+    "$R/scripts/"
   rm -rf "$DSTUB"
   mkdir -p "$DSTUB/containers" "$DSTUB/res"
   : >"$DOCKER_LOG"
   unset DOCKER_DOWN
-  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$SCRIPTS/lib/index-driver.sh" "$R/scripts/lib/"
+  cp "$SCRIPTS/lib/projects.sh" "$SCRIPTS/lib/flow-hooks.sh" "$SCRIPTS/lib/flow-merge.sh" "$SCRIPTS/lib/flow-lock.sh" "$SCRIPTS/lib/flow-close.sh" "$SCRIPTS/lib/flow-order.sh" "$SCRIPTS/lib/index-driver.sh" "$SCRIPTS/lib/flow-migration.sh" "$R/scripts/lib/"
   printf '0.1.0\n' >"$R/VERSION"
   printf '# 0.1.0\n' >"$R/migrations/0.1.0.md"
   cat >"$R/scripts/validate.sh" <<STUB

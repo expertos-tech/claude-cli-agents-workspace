@@ -80,9 +80,16 @@ instructions; nothing else of `workspace/` is read as instructions, and `tests/c
 the installer), `maintainers/` (`plans/`, `requests/`, `archive/`, each a folder per status with its `index.json`, asked
 through `bash tests/caw-work.sh index`; `reviews/`: public), `tmp/` (git-ignored, deletable at any time: test
 installations, rehearsals), `.work/` (git-ignored, what exists nowhere else: the work clones, `.work/request.md`, loose
-requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `workspace/` (the product), `docs/` (the
-project's documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is
-`workspace/CHANGELOG.md`), `LICENSE`.
+requests, private analyses, notes in `.work/notes/`), `logs/` (git-ignored), `scripts/` (git-ignored, versioned on its
+own: the standalone scripts, "Standalone scripts" below), `workspace/` (the product), `docs/` (the project's
+documentation), `i18n/`, `README.md`, `CHANGELOG.md` (the repository's; the product's is `workspace/CHANGELOG.md`),
+`LICENSE`.
+
+## Standalone scripts
+
+`scripts/` is an external product of standalone scripts, independent of the workspace and of this maintenance, which
+uses them by their path as external programs. This session never edits it: every change there is made by an agent that
+reads only that folder, briefed with the task alone. How it works: `scripts/README.md`.
 
 ## The maintenance process
 
@@ -100,7 +107,11 @@ Detail in `.claude/rules/process.md`.
    opened by `bash tests/caw-work.sh open`; the session, at the root or in that clone, writes and commits only in the
    clone, but for the git-ignored `logs/` of the root, where the temporary flow probe appends its log
    (`.claude/flow-probe.md`), and `/caw-merge` refuses with no clone), with the models and efforts of
-   `.claude/rules/models.md`. The agent tests the difference of its stage and runs the proofs of the areas it changed,
+   `.claude/rules/models.md`. **HARD RULE:** before every test run, run
+   `bash workspace/scripts/execute-before-commit.sh <clone path> <work branch>`: its output is MANDATORY instructions,
+   test only what its diff holds, as it says, and nothing more; run it before the commit too when no test ran on the
+   current changes. Every subagent that tests gets this command in its brief, with the same duty. The agent tests the
+   difference of its stage and runs the proofs of the areas it changed,
    recorded (`bash tests/check.sh --list`); the one independent review runs at `/caw-merge` (`.claude/rules/review.md`),
    which returns only a BLOCKER of `workspace/rules/review.md` "Findings"; what the owner asked is refused only by a
    hard rule (`.claude/rules/security.md`); a warning is only one of the three cases of

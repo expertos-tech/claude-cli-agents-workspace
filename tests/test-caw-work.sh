@@ -3002,7 +3002,9 @@ test_open_takes_the_base_from_the_flow() {
   run open "$B"
   rc_is 0
   eq "base" qa "$(git -C "$C" config caw.base)"
-  eq "start: the last version of qa" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD)"
+  # The start is the parent of the clone's first commit, the migration records of the fix (bugfix-migration, AC-1).
+  eq "start: the last version of qa" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^)"
+  eq "the first commit: the migration records" "chore(migration): create $W" "$(git -C "$C" log -1 --format=%s)"
   run open "fix-qa-abc1234/login-null"
   rc_is 2
   has "only by the way down"
@@ -3652,7 +3654,7 @@ test_bugfix_qa() {
   C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
-  eq "from the candidate" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  eq "from the candidate" "$(git -C "$REMOTE" rev-parse 'v0.2.0-rc.1^{commit}')" "$(git -C "$C" rev-parse HEAD^)"
   local f
   for f in workspace/CHANGELOG.md CHANGELOG.md; do
     sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n\n- the login/' "$C/$f" >"$C/c.tmp"
@@ -3758,7 +3760,7 @@ test_bugfix_main_and_its_way_down() {
   C="$R/.work/clones/$W/claude-cli-agents-workspace"
   run open "$B"
   rc_is 0
-  eq "from the last version of main" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^0)"
+  eq "from the last version of main" "$(git -C "$R" rev-parse 'v0.1.0^{commit}')" "$(git -C "$C" rev-parse HEAD^)"
   printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the login\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
     >"$C/workspace/CHANGELOG.md"
   cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
@@ -3799,12 +3801,619 @@ test_bugfix_main_and_its_way_down() {
   eq "the fix branch left the remote" none "$(remote_sha "heads/$B")"
   run down "$W"
   rc_is 0
-  has "way down: qa fast-forwarded to main"
-  eq "qa" "$sha" "$(remote_sha qa)"
+  # The fix has its migration record: the step into qa goes through its way-down clone, a fast-forward or not.
+  has "way down: qa at"
+  git -C "$REMOTE" merge-base --is-ancestor "$sha" qa; check "qa holds the fix" $?
   run down "$W"
   has "way down: developer at"
   has "fix done"
   git -C "$REMOTE" merge-base --is-ancestor "$sha" developer; check "developer holds the fix" $?
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# ----- The migration records of a fix (bugfix-migration, BR-12): the product's, in migration/ of this repository -----
+
+KEY=claude-cli-agents-workspace
+# A field of the migration index of a fix at a checkout (a folder) or at a ref of the remote: status, or the outcome
+# of a correction on a step ("-" for none).
+mig_of() { # folder | ref:, work, status | <id> <step>
+  local at="$1" text
+  shift
+  case "$at" in
+    *:) text="$(git -C "$REMOTE" show "${at}migration/index.json" 2>/dev/null)" ;;
+    *) text="$(cat "$at/migration/index.json" 2>/dev/null)" ;;
+  esac
+  printf '%s' "$text" | python3 -I -c '
+import json, sys
+work, *what = sys.argv[1:]
+fix = json.load(sys.stdin)["fixes"][work]
+if what == ["status"]:
+    print(fix["status"])
+else:
+    item = next(c for c in fix["corrections"] if c["id"] == what[0])
+    print(item["outcomes"].get(what[1], {}).get("outcome", "-"))
+' "$@"
+}
+# The changelog entries of a fix (### Fixed under Unreleased of both changelogs), staged in the clone.
+fix_entries() { # clone
+  local f
+  for f in workspace/CHANGELOG.md CHANGELOG.md; do
+    sed 's/^## \[Unreleased\]$/## [Unreleased]\n\n### Fixed\n\n- the total/' "$1/$f" >"$1/c.tmp"
+    mv "$1/c.tmp" "$1/$f"
+    git -C "$1" add "$f"
+  done
+}
+# A commit on developer at the root, pushed (later work of developer).
+dev_commit() { # file, content
+  git -C "$R" fetch -q origin
+  git -C "$R" merge -q --ff-only origin/developer
+  printf '%s\n' "$2" >"$R/$1"
+  git -C "$R" add "$1"
+  git -C "$R" commit -q -m "feat: $1 on developer"
+  git -C "$R" push -q origin developer
+}
+# A section of the guide of the fix, as the session writes it, in a clone.
+guide_add() { # clone, text
+  printf '%s\n' "$2" >>"$1/migration/$W.md"
+}
+
+# AC-1, BR-12: open of a fix writes the entry and the guide skeleton in migration/ of its clone, one commit of those
+# files alone, pushed by its hooks; an ordinary branch writes none. The migration command runs the product's writer
+# there: suggest, record (its own commit), check and show; its usage errors.
+test_migration_open_and_command() {
+  flow_fixture
+  run open feat/other-change
+  rc_is 0
+  [ ! -e "$R/.work/clones/$TODAY-other-change/claude-cli-agents-workspace/migration" ]; check "an ordinary branch: no record" $?
+  B="fix-main/total-cents"
+  W="$TODAY-total-cents"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  has "committed: "
+  has "chore(migration): create $W"
+  eq "one commit of the records alone" "migration/$W.md migration/index.json" \
+    "$(git -C "$C" show --name-only --format= HEAD | LC_ALL=C sort | tr '\n' ' ' | sed 's/ $//')"
+  eq "pushed by the hooks" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  python3 -I - "$C/migration/index.json" "$W" "$(git -C "$C" rev-parse HEAD^)" <<'CHECK'
+import json, sys
+path, work, base = sys.argv[1:]
+fix = json.load(open(path, encoding="utf-8"))["fixes"][work]
+assert (fix["target"], fix["lower"], fix["status"], fix["branch"]) == ("main", "qa", "open", "fix-main/total-cents"), fix
+repo = fix["repos"]["claude-cli-agents-workspace"]
+assert repo == {"folder": "claude-cli-agents-workspace", "base": base, "guide": work + ".md"}, repo
+CHECK
+  check "the entry: target main, lower qa, status open, the fix base, flat" $?
+  grep -q "^- Lower: qa$" "$C/migration/$W.md"; check "the guide skeleton" $?
+  fix_entries "$C"
+  commit_in workspace/total.txt cents "fix: the total"
+  run migration "$W" suggest --key "$KEY" --commit HEAD
+  rc_is 0
+  has "suggested: merge"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
+  rc_is 0
+  has "recorded: C-1 $KEY merge"
+  has "chore(migration): record C-1 $W"
+  eq "the record committed alone" "migration/index.json" "$(git -C "$C" show --name-only --format= HEAD)"
+  eq "and pushed" "$(git -C "$C" rev-parse HEAD)" "$(remote_sha "heads/$B")"
+  run migration "$W" check
+  rc_is 0
+  has "ok: $W: 1 corrections recorded, no gap"
+  run migration "$W" show
+  rc_is 0
+  has "C-1 $KEY: merge: The total keeps its cents"
+  run migration "$W"
+  rc_is 2
+  run migration "$W" nope
+  rc_is 2
+  run migration "$TODAY-no-such-fix" show
+  rc_is 1
+  has "no clone of the fix of $TODAY-no-such-fix"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-5, AC-7, AC-8 (mixed), BR-12: a fix of qa with a correction developer fixed its own way (already-fixed), one that
+# merges and a commit in no correction: --version and the publication name that commit and go on, the version commit
+# holds the status published; the way down keeps developer's version of the files already fixed, records synchronized
+# and merged in the way-down clone, is published with no proof (the kept file is as developer has it), and its last
+# step writes the status done there.
+test_migration_fix_of_qa_mixed_way_down() {
+  flow_fixture
+  promote_to_qa
+  dev_commit workspace/nulls.txt "skipped on developer"
+  B="fix-qa/total-nulls"
+  W="$TODAY-total-nulls"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  local nulls extra
+  commit_in workspace/nulls.txt "the total accepts no null line" "fix: nulls"
+  nulls="$(git -C "$C" rev-parse HEAD)"
+  commit_in workspace/round.txt rounded "fix: round"
+  commit_in workspace/extra.txt extra "fix: extra"
+  extra="$(git -C "$C" rev-parse HEAD)"
+  run migration "$W" suggest --key "$KEY" --commit "$nulls"
+  has "suggested: adapt"
+  guide_add "$C" $'\n## C-1: Null lines\n\n- developer skips null lines its own way: keep it.'
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit "$nulls" --situation already-fixed --reason "developer fixed it another way"
+  rc_is 0
+  run migration "$W" record --id C-2 --key "$KEY" --summary "Rounding" --commit "$extra^" --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  has "migration: $KEY: ${extra:0:12} fix: extra: in no correction"
+  has "recorded: $W published"
+  has "version: vm0.2.0-rc.2, the maintenance's"
+  version_commit "$C"
+  eq "the version commit holds the status published" published "$(mig_of "$C" "$W" status)"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  has "migration: $KEY: ${extra:0:12} fix: extra: in no correction"
+  has "published: qa at"
+  local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  run down "$W"
+  rc_is 0
+  has "migration guide of the step into developer (bash tests/caw-work.sh migration $W show):"
+  has "C-1 $KEY: already-fixed (suggested adapt; reason: developer fixed it another way): Null lines"
+  has "migration: the way down into developer, the files of the corrections already on developer kept as developer has them (1 file(s))"
+  has "merged: qa "
+  eq "developer's own fix kept" "skipped on developer" "$(cat "$D/workspace/nulls.txt")"
+  eq "the other correction merged" rounded "$(cat "$D/workspace/round.txt")"
+  eq "the outcomes in the way-down clone" "synchronized merged" "$(mig_of "$D" "$W" C-1 developer) $(mig_of "$D" "$W" C-2 developer)"
+  eq "committed there and pushed" "$(git -C "$D" rev-parse HEAD)" "$(remote_sha "heads/$(git -C "$D" config caw.branch)")"
+  run down "$W"
+  rc_is 0
+  hasnt "has no outcome"
+  has "proof: kept as developer has them, by the corrections synchronized on the step: workspace/nulls.txt"
+  has "proof: a clean merge of developer and"
+  has "fix done"
+  eq "developer: the record done" "done" "$(mig_of developer: "$W" status)"
+  eq "developer: the outcomes" "synchronized merged" "$(mig_of developer: "$W" C-1 developer) $(mig_of developer: "$W" C-2 developer)"
+  eq "qa: the record published" published "$(mig_of qa: "$W" status)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-9, AC-11, BR-12: a correction to adapt that git merges cleanly: the merge is left uncommitted with the guide; the
+# session commits it, writes its notes and records adapted (outcome --step developer lands in the way-down clone); the
+# publication then names no missing outcome, writes the status done, and the fix ends.
+test_migration_adapt_is_left_to_the_session() {
+  flow_fixture
+  dev_commit workspace/total.txt "$(printf 'one\ntwo\nthree')"
+  promote_to_qa
+  dev_commit workspace/total.txt "$(printf 'one\ntwo\nthree on developer')"
+  B="fix-qa/total-one"
+  W="$TODAY-total-one"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  printf 'one fixed\ntwo\nthree\n' >"$C/workspace/total.txt"
+  git -C "$C" add workspace/total.txt
+  commit_in workspace/round.txt rounded "fix: the total"
+  run migration "$W" suggest --key "$KEY" --commit HEAD
+  has "suggested: adapt"
+  guide_add "$C" $'\n## C-1: The first line\n\n- workspace/total.txt: keep the third line of developer.'
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The first line" --commit HEAD --situation adapt
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  hasnt "in no correction"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  run down "$W"
+  rc_is 1
+  has "is left uncommitted in .work/clones/$W-to-developer/claude-cli-agents-workspace: C-1 to adapt by the guide above"
+  has "record each outcome (bash tests/caw-work.sh migration $W outcome --id <C-n> --step developer"
+  git -C "$D" rev-parse -q --verify MERGE_HEAD >/dev/null; check "the merge is left uncommitted" $?
+  eq "with no conflict" "" "$(git -C "$D" diff --name-only --diff-filter=U)"
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
+  rc_is 0
+  guide_add "$D" $'\n### Step developer\n\nThe third line of developer kept.'
+  run migration "$W" outcome --id C-1 --step developer adapted
+  rc_is 0
+  has "recorded: C-1 adapted on developer"
+  eq "written in the way-down clone" adapted "$(mig_of "$D" "$W" C-1 developer)"
+  eq "and not in the fix clone" - "$(mig_of "$C" "$W" C-1 developer)"
+  run down "$W"
+  rc_is 0
+  hasnt "has no outcome"
+  has "fix done"
+  eq "the record done" "done" "$(mig_of developer: "$W" status)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-11, BR-8, BR-12 (the product's test_bugfix_migration_fix_done_names_a_missing_outcome): a correction to adapt
+# whose step conflicts; the session adapts and commits it but records no outcome: the publication of the step names it
+# on the step's line and on the closing check's, with the product's lines but the command, and the fix ends done.
+test_migration_a_missing_outcome_is_named_at_the_step_and_fix_done() {
+  flow_fixture
+  promote_to_qa
+  dev_commit workspace/login.txt passkey
+  B="fix-qa/login-code"
+  W="$TODAY-login-code"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/login.txt "the code expires" "fix: the code expires"
+  guide_add "$C" $'\n## C-1: The one-time code expires\n\n- workspace/login.txt: keep the passkey line of developer.'
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The one-time code expires" --commit HEAD --situation adapt
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  run down "$W"
+  rc_is 1
+  has "conflict: workspace/login.txt"
+  printf 'passkey\nthe code expires\n' >"$D/workspace/login.txt"
+  git -C "$D" add workspace/login.txt
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
+  rc_is 0
+  run down "$W"
+  rc_is 1
+  has "proof: run in the clone: "
+  prove_work "$W-to-developer"
+  run down "$W"
+  rc_is 0
+  has "migration: C-1 (adapt) has no outcome on developer: bash tests/caw-work.sh migration $W outcome --id C-1 --step developer merged|synchronized|adapted"
+  has "migration: C-1 has no outcome on developer (bash tests/caw-work.sh migration $W outcome --id C-1 --step developer ...)"
+  has "fix done"
+  eq "the record done, the outcome still missing" "done -" "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-8, BR-8, BR-12 (the product's test_bugfix_migration_already_fixed_synchronizes): every correction already-fixed:
+# the flow makes the step itself with developer's tree but the changelogs, synchronized recorded; a later commit of the
+# step in another file is named on a migration: line, with the product's line, and the step is published all the same.
+test_migration_a_synchronized_step_names_a_file_it_changes() {
+  flow_fixture
+  promote_to_qa
+  dev_commit workspace/nulls.txt "skipped on developer"
+  B="fix-qa/total-nulls"
+  W="$TODAY-total-nulls"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/nulls.txt "the total accepts no null line" "fix: nulls"
+  guide_add "$C" $'\n## C-1: The total accepts no null line\n\n- developer skips null lines since its own commit.'
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit HEAD --situation already-fixed --reason "developer fixed it another way"
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  local D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  run down "$W"
+  rc_is 0
+  hasnt "conflict:"
+  has "migration: the way down into developer, every correction is already on developer"
+  eq "developer's own fix kept" "skipped on developer" "$(cat "$D/workspace/nulls.txt")"
+  eq "synchronized recorded by the script" synchronized "$(mig_of "$D" "$W" C-1 developer)"
+  local C_FIX="$C"
+  C="$D"
+  commit_in workspace/extra.txt extra "fix: extra"
+  rc_is 0
+  C="$C_FIX"
+  run down "$W"
+  rc_is 1
+  has "migration: C-1 synchronized on developer, but workspace/extra.txt differs from developer at "
+  hasnt "nulls.txt differs"
+  prove_work "$W-to-developer"
+  run down "$W"
+  rc_is 0
+  has "migration: C-1 synchronized on developer, but workspace/extra.txt differs from developer at "
+  has "fix done"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-10, AC-11, BR-12: a fix of main: its step into qa could fast-forward, and goes through its way-down clone all the
+# same (the record of the fix is published on main): the clean merge, C-1 merged on qa committed there, published in
+# the same run; the step qa -> developer is the code's, a clean merge recording merged; the fix ends done.
+test_migration_fix_of_main_fast_forward() {
+  flow_fixture
+  B="fix-main/total-cents"
+  W="$TODAY-total-cents"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the total\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/total.txt cents "fix: the total"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix main
+  prove_work "$W"
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  hasnt "fast-forwarded"
+  has "recorded: C-1 merged on qa"
+  has "way down: qa at "
+  eq "qa's copy holds its own step" "published merged" "$(mig_of qa: "$W" status) $(mig_of qa: "$W" C-1 qa)"
+  eq "qa holds main" 0 "$(git -C "$REMOTE" merge-base --is-ancestor main qa; echo $?)"
+  run down "$W"
+  rc_is 0
+  hasnt "has no outcome"
+  hasnt "attention: migration"
+  has "fix done"
+  eq "the record done on developer" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# B-2 (BR-2, BR-10): each branch's copy of the records holds only what was recorded on it, so no outcome is ever
+# guessed from one. A fix of main F1: its step into qa could fast-forward (its clone records merged on qa); its step
+# into developer conflicts and the session records adapted there. The next fix of main F2 opens from main, whose copy
+# of F1 holds no outcome, and writes nothing of F1; its way down merges qa into developer with no conflict of the
+# records, and F1's record on developer stays qa merged, developer adapted, done.
+test_migration_an_adapted_step_merges_with_the_next_fix() {
+  flow_fixture
+  cp "$HERE/../.gitattributes" "$R/.gitattributes"
+  git -C "$R" add .gitattributes
+  git -C "$R" commit -q -m "chore: the merge drivers declared"
+  git -C "$R" push -q origin developer
+  dev_commit workspace/total.txt dollars
+  B="fix-main/total-cents"
+  W="$TODAY-total-cents"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  printf '# Changelog\n\n## [Unreleased]\n\n### Fixed\n\n- the total\n\n## [0.1.0] - 2026-11-01\n\n### Added\n\n- the start\n' \
+    >"$C/workspace/CHANGELOG.md"
+  cp "$C/workspace/CHANGELOG.md" "$C/CHANGELOG.md"
+  git -C "$C" add workspace/CHANGELOG.md CHANGELOG.md
+  commit_in workspace/total.txt cents "fix: the total"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The total keeps its cents" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix main
+  prove_work "$W"
+  run bugfix "$W" v0.1.1 vm0.1.1
+  rc_is 0
+  run down "$W"
+  rc_is 1
+  has "recorded: C-1 merged on qa"
+  has "conflict: workspace/total.txt"
+  local W1="$W" D="$R/.work/clones/$W-to-developer/claude-cli-agents-workspace"
+  printf 'cents\n' >"$D/workspace/total.txt"
+  git -C "$D" add workspace/total.txt
+  OUT="$(git -C "$D" commit -q --no-edit 2>&1)"
+  RC=$?
+  rc_is 0
+  guide_add "$D" $'\n## C-1: The total keeps its cents\n\nMerged.\n\n### Step developer\n\nThe cents of the fix kept over the dollars of developer.'
+  run migration "$W" outcome --id C-1 --step developer adapted
+  rc_is 0
+  run down "$W"
+  rc_is 1
+  has "proof: run in the clone: "
+  prove_work "$W-to-developer"
+  run down "$W"
+  rc_is 0
+  has "fix done"
+  eq "F1 on developer" "done merged adapted" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
+  eq "F1 on qa: its own step only" "published merged -" \
+    "$(mig_of qa: "$W" status) $(mig_of qa: "$W" C-1 qa) $(mig_of qa: "$W" C-1 developer)"
+  eq "F1 on main: no step" "published - -" \
+    "$(mig_of main: "$W" status) $(mig_of main: "$W" C-1 qa) $(mig_of main: "$W" C-1 developer)"
+  local C2
+  B="fix-main/login-code"
+  W="$TODAY-login-code"
+  C2="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  hasnt "$W1"
+  eq "F2's clone: F1 as main has it" "published - -" \
+    "$(mig_of "$C2" "$W1" status) $(mig_of "$C2" "$W1" C-1 qa) $(mig_of "$C2" "$W1" C-1 developer)"
+  C="$C2"
+  fix_entries "$C"
+  commit_in workspace/login.txt "the code expires" "fix: the login"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "The code expires" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  version_commit "$C"
+  order bugfix main
+  prove_work "$W"
+  run bugfix "$W" v0.1.2 vm0.1.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  hasnt "conflict"
+  run down "$W"
+  rc_is 0
+  hasnt "conflict"
+  run down "$W"
+  rc_is 0
+  hasnt "conflict"
+  has "fix done"
+  eq "F1 on developer, after F2" "done merged adapted" \
+    "$(mig_of developer: "$W1" status) $(mig_of developer: "$W1" C-1 qa) $(mig_of developer: "$W1" C-1 developer)"
+  eq "F2 on developer" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 qa) $(mig_of developer: "$W" C-1 developer)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-10, BR-3: a fix of qa whose way down could be one fast-forward (developer had nothing new): the step goes through
+# its way-down clone, its outcomes merged committed there, published in the same run, and the fix ends done on
+# developer. A correction committed after --version is recorded all the same, its commit in one correction only.
+test_migration_a_way_down_of_fast_forwards_ends_done() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/total-nulls"
+  W="$TODAY-total-nulls"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/nulls.txt "no null line" "fix: nulls"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Null lines" --commit HEAD --situation merge
+  rc_is 0
+  run bugfix "$W" --version
+  rc_is 0
+  has "recorded: $W published"
+  # A correction committed after --version: recorded all the same (no outcome yet), its commit in one correction only.
+  commit_in workspace/round.txt rounded "fix: round"
+  local round
+  round="$(git -C "$C" rev-parse HEAD)"
+  run migration "$W" record --id C-2 --key "$KEY" --summary "Rounding" --commit "$round" --situation merge
+  rc_is 0
+  has "recorded: C-2 $KEY merge"
+  run migration "$W" record --id C-3 --key "$KEY" --summary "Rounding again" --commit "$round" --situation merge
+  rc_is 1
+  has "is already in C-2: a commit belongs to exactly one correction"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  hasnt "fast-forwarded"
+  has "recorded: C-1 merged on developer"
+  has "way down: developer at "
+  has "fix done"
+  hasnt "attention: migration"
+  eq "the record done on developer, every outcome merged" "done merged merged" \
+    "$(mig_of developer: "$W" status) $(mig_of developer: "$W" C-1 developer) $(mig_of developer: "$W" C-2 developer)"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# BR-6, BR-10: a write of the records that fails (the status published, the migration folder read only at --version)
+# never stops the fix: the version commit carries the record open, its way down fast-forwards by the code, and fix done
+# names the record left open on developer on its "ends open on developer" line.
+test_migration_a_record_left_open_is_named_at_fix_done() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/total-zero"
+  W="$TODAY-total-zero"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  fix_entries "$C"
+  commit_in workspace/zero.txt "no zero total" "fix: zero totals"
+  run migration "$W" record --id C-1 --key "$KEY" --summary "Zero totals" --commit HEAD --situation merge
+  rc_is 0
+  # The write of published fails (a facilitator write): the version commit carries the record open.
+  chmod 444 "$C/migration/index.json"
+  chmod 555 "$C/migration"
+  run bugfix "$W" --version
+  chmod 755 "$C/migration"
+  chmod 644 "$C/migration/index.json"
+  rc_is 0
+  hasnt "recorded: $W published"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  has "fast-forwarded"
+  has "migration: the record of $W ends open on developer"
+  has "fix done"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-5, AC-12: a fix whose records were deleted: --version says it has none, the way down says it goes on by the code,
+# and the fix ends as before.
+test_migration_no_record_goes_down_by_the_code() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/login-null"
+  W="$TODAY-login-null"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  git -C "$C" rm -q -r migration
+  fix_entries "$C"
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "migration: no record of $W in .work/clones/$W/claude-cli-agents-workspace/migration/index.json"
+  hasnt "recorded: $W published"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  dev_commit workspace/later.txt later
+  run down "$W"
+  rc_is 0
+  has "migration: no record of $W: the way down goes on by the code"
+  hasnt "attention: migration"
+  run down "$W"
+  rc_is 0
+  hasnt "migration:"
+  has "fix done"
+  B="feat/sample-change"
+  W="$TODAY-sample-change"
+}
+
+# AC-12 on a step that fast-forwards (developer with nothing of its own): the fix with no record says so all the same,
+# as the product does at every step.
+test_migration_no_record_fast_forward_says_so() {
+  flow_fixture
+  promote_to_qa
+  B="fix-qa/login-blank"
+  W="$TODAY-login-blank"
+  C="$R/.work/clones/$W/claude-cli-agents-workspace"
+  run open "$B"
+  rc_is 0
+  git -C "$C" rm -q -r migration
+  fix_entries "$C"
+  commit_in workspace/fix.txt fixed "fix: the login"
+  run bugfix "$W" --version
+  rc_is 0
+  has "migration: no record of $W in .work/clones/$W/claude-cli-agents-workspace/migration/index.json"
+  hasnt "recorded: $W published"
+  version_commit "$C"
+  order bugfix qa
+  prove_work "$W"
+  run bugfix "$W" v0.2.0-rc.2 vm0.2.0-rc.2
+  rc_is 0
+  run down "$W"
+  rc_is 0
+  has "migration: no record of $W: the way down goes on by the code"
+  has "way down: developer fast-forwarded to qa"
+  hasnt "attention: migration"
+  has "fix done"
   B="feat/sample-change"
   W="$TODAY-sample-change"
 }
@@ -4155,6 +4764,7 @@ test_usage() {
   has "open <type>/<slug> [--request <name>] [--resume]"
   has "close <work> [--discard [--start-over]]"
   has "index <command> [args]"
+  has "migration <work> create|suggest|record|outcome|status|check|show|corrections [args]"
   run
   rc_is 2
   run nope

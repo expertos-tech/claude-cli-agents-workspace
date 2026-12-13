@@ -3,3 +3,6 @@
 /maintainers/requests/index.json merge=aiwp-index
 /maintainers/plans/index.json merge=aiwp-index
 /maintainers/archive/index.json merge=aiwp-index
+# The migration records of the fixes of qa and main merge by the merge driver of the product's writer, fix by fix
+# (python3 -I workspace/scripts/flow-migration.py --help, "The merge driver"); bash tests/caw-work.sh open configures it.
+/migration/index.json merge=aiwp-migration
