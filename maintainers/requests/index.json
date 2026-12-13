@@ -169,8 +169,8 @@
     {
       "kind": "request",
       "name": "2026-12-12-order-is-a-question",
-      "path": "maintainers/requests/to-do/2026-12-12-order-is-a-question.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-12-order-is-a-question.md",
+      "status": "dev",
       "summary": "a request held only by its order or a notWith asks the person instead of refusing",
       "keywords": [
         "request",
@@ -187,11 +187,23 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T05:40:53Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "7afd9746ad963008e403457a32d7fb868703059e"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
