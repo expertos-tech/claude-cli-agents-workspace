@@ -2060,8 +2060,8 @@
     {
       "kind": "request",
       "name": "multi-step-requests",
-      "path": "maintainers/requests/to-do/multi-step-requests.md",
-      "status": "to-do",
+      "path": "maintainers/requests/doing/multi-step-requests.md",
+      "status": "doing",
       "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
       "keywords": [
         "steps",
@@ -2076,13 +2076,19 @@
         "docker copy"
       ],
       "created": "2026-12-11",
-      "since": "2026-12-11",
+      "since": "2026-12-13",
       "history": [
         {
           "at": "2026-12-11T01:03:00Z",
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T03:29:00Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "doing"
         }
       ],
       "subject": "git-flow",
