@@ -2319,6 +2319,58 @@
     },
     {
       "kind": "request",
+      "name": "my-dockers-folder",
+      "path": "maintainers/requests/to-do/my-dockers-folder.md",
+      "status": "to-do",
+      "summary": "custom/my-dockers/, the plural home of the container stacks, and aiwp docker-fix that records the request moving an installed workspace's stacks with their data",
+      "keywords": [
+        "my-dockers",
+        "my-docker",
+        "docker-fix",
+        "aiwp",
+        "compose",
+        "stack",
+        "named volume",
+        "custom"
+      ],
+      "created": "2026-12-13",
+      "since": "2026-12-13",
+      "history": [
+        {
+          "at": "2026-12-13T02:08:20Z",
+          "event": "status",
+          "from": null,
+          "to": "to-do"
+        }
+      ],
+      "criticality": "medium",
+      "priority": "medium",
+      "target": "product",
+      "ready": true,
+      "type": "fix",
+      "steps": [
+        {
+          "id": "step1",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        },
+        {
+          "id": "step2",
+          "profile": [
+            "developer"
+          ],
+          "model": "claude-opus-5-5",
+          "effort": "high",
+          "status": "done"
+        }
+      ]
+    },
+    {
+      "kind": "request",
       "name": "new-request-split-parts",
       "path": "maintainers/requests/to-do/new-request-split-parts.md",
       "status": "to-do",
