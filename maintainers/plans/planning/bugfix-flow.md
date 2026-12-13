@@ -206,33 +206,55 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   ("Decisões do owner"). Na subida, o artefato ganha a versão de D-19, como qualquer repositório do fix.
 - **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
   `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
-- **D-16, a tag da descida.** Decidido (a recomendação). O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
-  `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
-  `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
-  `down/developer/v1.4.1-rc.1`). Substitui o padrão de D-5.
+- **D-16, a tag da descida.** Revisto com D-19: o merge da descida em `qa` ganha uma tag de candidato (D-19, regra 3),
+  e só o `developer` recebe a tag da descida, uma por fix: `down/<a tag que a descida leva>` (`down/v1.4.3-rc.1`). Como
+  só existe uma por fix, o destino sai do nome. Substitui o padrão de D-5.
 - **D-17, a review na subida.** Decidido pelo owner: só na subida ("Decisões do owner"). Registro da proposta:
   uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
   (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
   qualquer push.
 - **D-18, o artefato e quem depende dele, na subida.** Removida com D-14. A publicação na ordem das dependências, que
   já existe, fica como está.
-- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da versão
-  publicada e mantém o tipo dela, em todo repositório do fix, artefato ou aplicação: o próximo patch disponível (o
-  terceiro número; uma versão que uma tag já usa passa para a seguinte), no formato de versão que o repositório já usa.
-  O que o identifica como fix é o texto do commit na tag e o CHANGELOG.
+- **D-19, as versões de um fix e da sua descida.** Decidido pelo owner (2026-12-13), com o detalhe desta análise. Hoje
+  um fix de `main` `v1.4.1` com `v1.4.2-rc.1` em `qa` para: `flow-bugfix.py` recusa a versão `1.4.2`, "already used by
+  v1.4.2-rc.1 ... a version is never reused; tell the human". As regras abaixo resolvem esse caso.
+  1. **A versão do fix: o próximo patch da versão publicada no branch do fix**, no formato que o repositório já usa,
+     em todo repositório do fix (artefato ou aplicação). `main` `v1.4.1` → `v1.4.2`; `qa` `v1.4.2-rc.4` →
+     `v1.4.3-rc.1`. Uma versão já lançada como final por outra tag passa para a seguinte. Um candidato de `qa` não
+     bloqueia o patch de `main`: o fix de `main` toma `1.4.2` mesmo com `v1.4.2-rc.1` em `qa`.
+  2. **O texto do fix** fica no CHANGELOG, na seção da versão do fix (`[1.4.2]`), e na mensagem da tag anotada, que
+     diz o que o fix corrige e de qual versão ele é patch.
+  3. **A descida em `qa` (fix de `main`) gera um candidato novo**, porque o `qa` muda e, sem tag, deixaria de ser uma
+     versão publicada (o item 1.2). Se a versão do ciclo em `qa` não foi tomada como final, o próximo `rc` dela
+     (`v1.5.0-rc.3` → `v1.5.0-rc.4`). Se o fix tomou essa versão (`qa` em `v1.4.2-rc.1`, fix `v1.4.2`), o próximo patch
+     livre, `rc.1` (`v1.4.3-rc.1`). O CHANGELOG de `qa` ganha a seção do fix (`[1.4.2]`, D-20) e a do candidato novo
+     (`[1.4.3-rc.1]`), que só diz `Includes v1.4.2.`. A homologação recomeça nesse candidato, e o quadro final diz isso.
+  4. **No `developer` nenhuma versão muda.** Só o CHANGELOG recebe as seções que desceram, no lugar das suas versões
+     (D-20), e o merge recebe a tag da descida (D-16).
+  5. **No `/promote main` seguinte**, um ciclo cujas versões um fix tomou sai na versão mais alta do ciclo (`v1.4.3`).
+     A seção dele reúne as entradas dos candidatos do ciclo e diz quais candidatos ela substitui (`Released as v1.4.3:
+     the candidates 1.4.2-rc.1 to 1.4.2-rc.N.`). A seção do fix (`[1.4.2]`) fica como está.
 
-  | Branch | Publicada | O fix publica |
-  | --- | --- | --- |
-  | `main` | `v1.4.1` | `v1.4.2` |
-  | `qa` | `v1.4.1-rc.4` | `v1.4.2-rc.1` |
+  Os dois cenários do owner:
 
-  Hoje um fix de `qa` gera `rc.N+1` da mesma versão e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`,
-  "renamed in place"). Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha a
-  seção da sua versão. Consequência no `/promote main`: o ciclo de `qa` pode ter candidatos de `1.4.0` e de `1.4.1`; a
-  promoção torna finais as seções do ciclo e marca só a mais alta (`v1.4.1`), as de baixo com `Published within
-  v1.4.1.`, como já faz com os grupos (`.claude/rules/docs.md` "Changelogs"). O `/promote` seguinte numera acima da
-  versão mais alta já publicada (plano `promote-base-from-changelog`): um fix de `main` `v1.4.1` com um ciclo de `qa`
-  que também chegou a `1.4.1` faz esse ciclo sair como `v1.4.2`, e uma tag nunca é usada duas vezes.
+  | Fix | Antes | O fix publica | `qa` depois | `developer` depois |
+  | --- | --- | --- | --- | --- |
+  | de `main` | `main` `v1.4.1`, `qa` `v1.4.2-rc.1` | `v1.4.2` em `main` | `v1.4.3-rc.1` (o ciclo com o fix) | versão igual; CHANGELOG com `[1.4.2]` e `[1.4.3-rc.1]`; `down/v1.4.3-rc.1` |
+  | de `qa` | `qa` `v1.4.2-rc.4`, `developer` em `1.6.2` | `v1.4.3-rc.1` em `qa` | é o próprio fix | versão igual; CHANGELOG com `[1.4.3-rc.1]`; `down/v1.4.3-rc.1` |
+
+  O que pode dar errado, e o que cada regra faz:
+  - **`v1.4.2-rc.1` sem relação com `v1.4.2`.** Depois de um fix de `main`, quem lê as tags pode achar que `v1.4.2`
+    traz o que `v1.4.2-rc.1` trazia. A regra 5 diz, na seção lançada, que aqueles candidatos saíram como `v1.4.3`, e a
+    mensagem da tag de `v1.4.2` diz que ela é patch de `v1.4.1`.
+  - **Versões que pulam.** Cada fix de `qa` sobe um patch: um ciclo com três fixes vai de `1.4.2` a `1.4.5`, e só a
+    última vira final. É o preço da regra: o número nunca volta e nunca é usado duas vezes.
+  - **A homologação que recomeça sem ninguém saber.** A regra 3 faz o quadro final dizer que há candidato novo em
+    `qa`.
+  - **Dois fixes de `main` seguidos, com o ciclo de `qa` parado.** `v1.4.2`, depois `v1.4.3`; cada descida em `qa`
+    gera o próximo patch livre (`v1.4.3-rc.1`, depois `v1.4.4-rc.1`). As regras 1 e 3 cobrem, porque "livre" olha as
+    tags finais do repositório.
+  - **O `/promote qa` seguinte** numera acima do candidato mais alto já usado (plano `promote-base-from-changelog`),
+    nunca abaixo de uma versão que um fix tomou.
 - **D-20, o CHANGELOG na descida (1.7).** Substitui D-12. Decidido pelo owner, com o detalhe recomendado:
   1. Em cada branch de baixo (`qa` e `developer` num fix de `main`, `developer` num fix de `qa`), o fix entra no
      CHANGELOG pela sua versão. Se a seção dessa versão já existe ali, as entradas do fix entram nela, em `Fixed`. Se
