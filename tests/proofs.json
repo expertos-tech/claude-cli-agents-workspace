@@ -48,6 +48,7 @@
         "workspace/scripts/index.py",
         "workspace/scripts/index.schema.json",
         "workspace/scripts/lib/index-driver.sh",
+        "workspace/scripts/step-range.py",
         ".gitattributes"
       ],
       "proofs": [

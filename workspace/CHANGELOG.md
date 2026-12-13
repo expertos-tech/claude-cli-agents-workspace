@@ -13,13 +13,14 @@ All notable changes to Claude CLI Agents Workspace are documented in this file. 
   `/request <name>` with that step, never `/merge`. Each step starts from the current `developer`, is tested on what it
   changed and reviewed on what no review saw yet, and leaves a short `## Stopped — <step> — <date>` summary in the
   request that the next steps read; the task's Docker copy stays between steps. The final `/merge` reviews only what
-  came after the last step. A request with one step or none works as before.
+  came after the last step. Steps may be added, split or reordered while the request runs, and a step done never
+  changes. A request with one step or none works as before.
 
 #### Added
 
-- `bash scripts/aiwp-cmds.sh step start|done|range <work>` start a step, record the commit its review approved and
-  show what that review covers; `index move <name> doing --repair --reason "<why>"` brings back to `doing` a request
-  that reached `dev` with steps left, and `index repairs` lists those requests.
+- `bash scripts/aiwp-cmds.sh step start|done <work>` and `step range <work>/<clone>` start a step, record the commit
+  its review approved and show what that review covers; `index move <name> doing --repair --reason "<why>"` brings
+  back to `doing` a request that reached `dev` with steps left, and `index repairs` lists those requests.
 
 #### After updating
 

@@ -363,8 +363,7 @@ Proofs: `bash tests/test-caw-work.sh`.
   - AC-1: proven for the refusal by `test_merged_refuses_a_request_with_steps_left` (`test-aiwp-cmds.sh`),
     `test_gate_refuses_a_request_with_steps_left` (`test-aiwp-gate.sh`) and `test_steps_left` (`test_index.py`); the
     closing board's `➜ Next:` is rule text (`/merge` "Which work", `git.md` "Waves").
-  - AC-2: proven by `test_merged_refuses_a_request_with_steps_left`, `test_gate_refuses_a_request_with_steps_left`
-    and `test_gate_merge_refuses_what_phase_one_did_not_check`.
+  - AC-2: proven by `test_merged_refuses_a_request_with_steps_left` and `test_gate_refuses_a_request_with_steps_left`.
   - AC-3: proven by `test_a_step_starts_from_the_current_developer_and_ends_on_its_reviewed_commit`.
   - AC-4: proven by `test_a_step_start_stops_at_a_conflict_and_its_resolution_is_reviewed` and
     `test_a_reviewed_sha_bounds_the_range_and_a_resolved_conflict_is_reviewed` (`test_step_range.py`).
@@ -383,7 +382,8 @@ Proofs: `bash tests/test-caw-work.sh`.
     `test_running_ports_reads_each_entry_from_its_own_service` (`test_agent_copy.py`); the destruction at the final
     phase 2 is unchanged.
   - AC-12: proven by `test_repair`, `test_check_of_a_repair`, `test_shape_repair` and
-    `test_a_repair_is_committed_at_once`; the refusal with every step done is tested on a request with no steps (the
+    `test_a_repair_is_committed_at_once`; the refusal with every step done by `test_repair` on a request whose steps
+    are all done; in the maintenance `test_repair_is_a_transition_commit` refuses it on a request with no steps (the
     same `steps-left` path).
   - AC-13: proven by `test_steps_done_before_this_flow_and_a_closing_step_with_no_base_review_the_whole_branch`,
     `test_no_reviewed_point_is_the_whole_work_branch_with_the_clean_merges_skipped`,
@@ -396,6 +396,12 @@ Proofs: `bash tests/test-caw-work.sh`.
   changed and caller scenarios; `test-aiwp-gate.sh --only` its 3; `test-index.sh --only`
   `test_request_resumes_at_the_first_step_not_done`; `tests/test-caw-work.sh --only` its 7. Then the validations of
   phase 1 (`bash tests/check.sh --merge --base origin/developer --i18n-pending`) on the commit of this block.
-- **Warnings:** none in the steps; the merge's board below, if any.
+- **Review of the merge:** on what no review saw (`step range` from step4's `a07b1b1`: the resolution of `eec5a2b`,
+  the changelogs, this block): `qa` (high) APPROVED, no BLOCKER or WARNING, two FIXes applied (`step-range.py` in the
+  area `work-clones` of `tests/proofs.json`, this block's AC-2 and AC-12 lines); `reviewer` (medium) APPROVED, no
+  BLOCKER or WARNING, two FIXes applied (the product changelog's `step range <work>/<clone>` and its line on steps
+  changed while running). The fixes are documentation and a path list: no test named for them beyond the validations,
+  run again before the push.
+- **Warnings:** none, in the steps or at the merge.
 - **Left:** nothing of this request. `index repairs` lists requests already in `dev` with steps pending for the
   owner to decide (step1).
