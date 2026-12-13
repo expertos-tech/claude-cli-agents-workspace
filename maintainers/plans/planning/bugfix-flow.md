@@ -111,11 +111,42 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
 
+## A arquitetura: scripts genéricos, o bugfix é parâmetro
+
+Decisão do owner (2026-12-13), na linha de `scripts-given-repo-and-path` (D-2, D-3 e D-10 daquele pedido): os
+scripts de base não têm nomes. Nenhum branch (`developer`, `qa`, `main`, `fix-qa/...`), nenhum lugar (`.work/clones`,
+`custom/`, `projects/`) e nenhum remoto ficam escritos numa biblioteca. Tudo isso entra por parâmetro: o perfil da
+entrada (`work-branch.json` no produto, o perfil da manutenção do outro lado) dá os lugares, e a tabela do fluxo
+(`git-flow.json`) dá os branches, os tipos, as bases, os destinos e as versões. Pode existir uma entrada fina para
+um pedido e outra para um bugfix, mas o que muda entre elas são parâmetros, e não o fluxo.
+
+O bugfix, então, não é um caminho de código próprio. É o mesmo ciclo de um pedido, e o fim sai da tabela:
+
+| Parte do ciclo | Pedido | Bugfix | De onde vem a diferença |
+| --- | --- | --- | --- |
+| Abrir, rodar, status, push, fechar | bibliotecas de `workbranch/` (`life`, `run`, `push`, `place`...) | as mesmas | o tipo do branch na tabela (`ordinary`, `fix-qa`, `fix-main`: base e ponto de partida, `start: last-version`) |
+| Onde ficam os clones | parâmetro (`works` do perfil) | o mesmo parâmetro | nenhuma |
+| A subida (`/merge`, `/bugfix --merge`) | testes da diferença, review, merge | os mesmos, mais versão e tag | o destino do tipo na tabela: um destino com versão (`qa`, `main`) gera o commit de versão e a tag pelo formato de `versions` |
+| A descida | não há | o merge em cada branch de baixo | `way_down_of` dos tipos `fix-qa-down` e `fix-main-down` na tabela: a cadeia sai dela |
+| A tag da descida (D-16) | não há | `down/<destino>/<tag>` | um formato novo em `versions` da tabela, nunca escrito no código |
+| O pré-lançamento de um artefato (D-14) | não há | `<versão>.fix.N` | um formato novo em `versions` da tabela |
+| O push sem atomicidade (D-2) | o mesmo push | o mesmo push | a biblioteca de push recebe as refs; o comportamento sem `--atomic` vale para qualquer push de várias refs |
+| O encerramento (passo 7) | `close` | o mesmo `close`, para cada branch do work | a lista de branches do work (o fix e as descidas) |
+| "Descida pendente" (D-6) | não há | uma função do fluxo | a cadeia da tabela, com a tag da descida |
+
+Assim, os nomes que aparecem neste plano (`aiwp-cmds.sh bugfix`, `lib/flow-bugfix.sh`, `lib/flow-down.sh`,
+`lib/flow-commit.sh`) são o estado de hoje, a evidência dos itens, e não o lugar da mudança. A mudança entra nas
+bibliotecas genéricas que `scripts-given-repo-and-path` está escrevendo: `workbranch/` (steps 2 a 4 daquele pedido)
+e as publicações do fluxo (o step5, P2), já que o bugfix e a descida estão no escopo do step5 ("`_open-way-down` goes
+with the bugfix flow in step5").
+
 ## Decisões
 
-- **D-1, a ordem em relação a `scripts-given-repo-and-path`.** Recomendado: o pedido 1 (1.4, 1.10, 1.16) roda já, com
-  `notWith suggested` àquele pedido, porque toca só `lib/flow-commit.sh` e `guard-bash.py`. Os pedidos 3 e 4 vão
-  `after required` do pedido inteiro (step5 entregue).
+- **D-1, a ordem em relação a `scripts-given-repo-and-path`.** Revisto com a arquitetura acima: o pedido inteiro vai
+  `after required` `scripts-given-repo-and-path`, porque cada step dele muda uma biblioteca que aquele pedido está
+  escrevendo. A recomendação anterior (o push por ref já, em `lib/flow-commit.sh`) seria uma mudança no código que o
+  step5 substitui. Custo: o servidor sem `--atomic` continua travando a publicação até lá; enquanto isso, o push da
+  publicação é feito pela pessoa no terminal, como no caso real.
 - **D-2, o push sem atomicidade (1.4).** Recomendado: tentar `--atomic`; só quando o servidor recusa a atomicidade, o
   branch primeiro e depois a tag, cada um verificado no remoto (`ls-remote`) antes do próximo; a retomada pula a ref
   que já está no sha certo e para, sem mover nada, quando uma ref está em outro sha. Assim nunca existe tag apontando
@@ -194,13 +225,14 @@ Em 2026-12-13, sobre a primeira leitura do plano:
 
 ## Steps propostos
 
-Um pedido só, `after required` `multi-step-requests` (decisão do owner), com estes steps na ordem:
+Um pedido só, `after required` `multi-step-requests` (decisão do owner) e `scripts-given-repo-and-path` (D-1), com
+estes steps na ordem, cada um nas bibliotecas genéricas ("A arquitetura"):
 
 | # | Step | Itens | Depende de |
 | --- | --- | --- | --- |
-| 1 | push por ref, `merge-tree` como leitura, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada |
-| 2 | o registro da descida: tag, aviso, CHANGELOG, pacote de análise | 1.6, 1.12, 1.7, 1.11 | `bugfix-migration` no `developer` |
-| 3 | vários repositórios num fix, a versão de pré-lançamento de um artefato, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-14 | `scripts-given-repo-and-path` (step5) |
+| 1 | push por ref na biblioteca de push, `merge-tree` como leitura no julgamento de lugar, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada além do pedido |
+| 2 | o registro da descida: os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16 | `bugfix-migration` no `developer` |
+| 3 | vários repositórios num fix, a versão de pré-lançamento de um artefato, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-14, D-17, D-18, passo 7 | o step 2 |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
 manual.

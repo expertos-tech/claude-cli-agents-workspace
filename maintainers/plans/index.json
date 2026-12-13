@@ -86,11 +86,11 @@
         "push atômico",
         "descida",
         "way down",
-        "publicação no ambiente",
         "vários repositórios",
         "tag de descida",
-        "merge-tree",
-        "/bugfix --merge"
+        "/bugfix --merge",
+        "scripts genéricos",
+        "perfil"
       ],
       "created": "2026-12-13",
       "since": "2026-12-13",
