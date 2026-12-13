@@ -85,6 +85,13 @@ Decidido pelo owner em 2026-12-13 (seção "Decisões do owner"): um pedido só,
 
 Em 2026-12-13, sobre a primeira leitura do plano:
 
+- **O princípio: o fluxo de um bugfix é o mesmo de um pedido; só o fim muda.** Abrir, trabalhar, testar, revisar e
+  decidir os avisos são iguais aos de um pedido. Mudam o destino (`qa` ou `main`, e não `developer`), as tags (o
+  próximo candidato ou o patch) e a descida para os branches de baixo, que nunca altera o branch de cima: `qa` e `main`
+  ficam como foram publicados.
+- **Todos os repositórios de um fix têm o mesmo nome de branch e sobem juntos**: todos publicados ou nenhum.
+- **Um artefato (biblioteca, SDK, pacote) pode publicar versões de pré-lançamento durante o desenvolvimento do fix**,
+  para servir de referência a quem depende dele (D-14).
 - **A publicação da aplicação no ambiente continua manual** (substitui a recomendação de D-4). O fluxo não publica no
   ambiente, não conhece provedor, não compara o ambiente com o branch e não pergunta nada sobre isso. O que o fluxo não pode deixar manual é a **descida**: ela
   roda sempre pelo fluxo, até o fim, sem script nem comando da pessoa no terminal.
@@ -149,6 +156,18 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   fechamento) é uma ordem à parte, `/bugfix --merge`, digitada pela pessoa como o `/merge`. Cada etapa que pede
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
   levantamento.
+- **D-14, a versão de pré-lançamento de um artefato durante o fix.** Hoje um repositório que usa a versão corrigida
+  de outro escreve no manifesto uma versão que só passa a existir na publicação (passo 4 da skill), então o build do
+  dependente não a resolve antes disso (é o que levou ao `replace ../../<repo>` do item 1.13). Decidido pelo owner: o
+  artefato publica uma versão de pré-lançamento a partir do branch do fix, quantas vezes precisar. Recomendado para o
+  nome: entre a versão publicada e a próxima, para nunca tomar o lugar dela nem passar à frente dela na ordem de
+  versões. Num fix de `qa` sobre `v1.4.0-rc.2`, `v1.4.0-rc.2.fix.1`, `.fix.2`... (menor que `rc.3`, o candidato que o
+  fix publica). Num fix de `main` sobre `v1.4.0`, `v1.4.1-fix.1`, `-fix.2`... (menor que `v1.4.1`). Essas tags ficam
+  no branch do fix, nunca em `qa` ou `main`, e são criadas só pelo fluxo, sob o `/bugfix`. Na publicação, o dependente
+  troca a referência para a versão final do artefato no mesmo fix, e a publicação recusa um repositório que ainda
+  aponta para uma versão `fix`. Alternativas: um sufixo `-dev.N` (ordena acima de `rc.3` pelas regras de SemVer, e
+  confunde quem escolhe a "maior versão"), ou nenhuma tag, com o dependente apontando para o commit (nem todo
+  gerenciador de pacotes aceita um commit).
 
 ## Steps propostos
 
@@ -158,7 +177,7 @@ Um pedido só, `after required` `multi-step-requests` (decisão do owner), com e
 | --- | --- | --- | --- |
 | 1 | push por ref, `merge-tree` como leitura, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada |
 | 2 | o registro da descida: tag, aviso, CHANGELOG, pacote de análise | 1.6, 1.12, 1.7, 1.11 | `bugfix-migration` no `developer` |
-| 3 | vários repositórios num fix, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5 | `scripts-given-repo-and-path` (step5) |
+| 3 | vários repositórios num fix, a versão de pré-lançamento de um artefato, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-14 | `scripts-given-repo-and-path` (step5) |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
 manual.
@@ -172,3 +191,6 @@ produto, e o que não se aplica a ela (não há ambiente aqui) sai pelo Mapping.
   `*"support --atomic"*`, e a retomada depende de reconhecer a recusa.
 - A descida feita fora do fluxo antes desta mudança (os dois repositórios do caso real) precisa de uma regularização
   pelo fluxo (D-6), ou a pessoa aceita o aviso até a próxima promoção?
+- Uma versão de pré-lançamento (D-14) é só a tag no git, ou também a publicação do pacote no registro (npm, NuGet,
+  Maven)? Para Go a tag basta; para os outros, o registro costuma ser o pipeline do próprio repositório, disparado pela
+  tag.
