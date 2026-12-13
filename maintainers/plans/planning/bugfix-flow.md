@@ -110,6 +110,11 @@ Em 2026-12-13, sobre a primeira leitura do plano:
   primeira é do fluxo.
 - **Um pedido com vários steps, e não cinco pedidos**: espera o pedido `multi-step-requests` (em `doing`) terminar, e
   então este plano vira um pedido só, separado em steps (a seção "Pedidos propostos" vira a lista dos steps).
+- **Todo fix sobe um patch da versão publicada** (o owner, 2026-12-13), em `qa` (com rc) e em `main` (sem rc) (D-19).
+- **A review só na subida** (o owner, 2026-12-13; decide D-17): uma review, de todos os clones juntos, ao subir para o
+  branch de origem do fix (`qa` ou `main`). Na descida não há review: só o build e os testes unitários do que mudou,
+  também quando um conflito foi adaptado.
+- **Ao chegar no `developer`, o CHANGELOG se adequa** ao dele (o owner pediu a melhor forma: D-20).
 
 ## A arquitetura: scripts genéricos, o bugfix é parâmetro
 
@@ -213,7 +218,7 @@ with the bugfix flow in step5").
   `developer`), e `down/v1.4.1` não pode existir duas vezes no mesmo repositório. Recomendado:
   `down/<destino>/<tag>`, uma em cada merge da descida (`down/qa/v1.4.1`, `down/developer/v1.4.1`; num fix de `qa`, só
   `down/developer/v1.4.0-rc.3`). Substitui o padrão de D-5.
-- **D-17, a review na subida.** A sequência do owner não cita a review; o `/merge` de um pedido tem uma. Recomendado:
+- **D-17, a review na subida.** Decidido pelo owner: só na subida ("Decisões do owner"). Registro da proposta:
   uma review só, de todos os clones juntos, entre os testes da diferença e o push, porque depois do push nada volta
   (nunca se reescreve um branch publicado) e um defeito ali vira outro bugfix. Um BLOCKER para a subida antes de
   qualquer push.
@@ -222,6 +227,33 @@ with the bugfix flow in step5").
   pré-lançamento (só o commit de versão), publica o artefato primeiro, troca no dependente a referência para a versão
   final (um commit do fluxo no branch do fix, conferido só pelo build) e publica o dependente. Todos os testes rodam
   antes do primeiro push, como hoje.
+- **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner. Leitura desta sessão, a confirmar:
+  o fix sobe o patch da versão publicada e mantém o tipo dela.
+
+  | Branch | Publicada | Fix publica | Pré-lançamentos durante o fix (D-14) |
+  | --- | --- | --- | --- |
+  | `main` | `v1.4.0` | `v1.4.1` | `v1.4.1-fix.1`, `-fix.2`... |
+  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` | `v1.4.1-fix.1`, `-fix.2`... |
+  | `qa`, segundo fix | `v1.4.1-rc.1` | `v1.4.2-rc.1` | `v1.4.2-fix.1`... |
+
+  Hoje um fix de `qa` gera `rc.N+1` e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`, "renamed in place").
+  Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha uma seção nova acima
+  dela. O pré-lançamento passa a ter um formato só, `<versão do fix>-fix.N`, nos dois branches: pelas regras de SemVer,
+  `v1.4.1-fix.1` fica acima da versão publicada e abaixo do que o fix publica (`fix` < `rc` na comparação). Substitui
+  os nomes de D-14. Consequência no `/promote main`: o ciclo de `qa` pode ter candidatos de `1.4.0` e de `1.4.1`; a
+  promoção torna finais todas as seções do ciclo e marca só a mais alta (`v1.4.1`), as de baixo com `Published within
+  v1.4.1.`, como já faz com os grupos (`.claude/rules/docs.md` "Changelogs"). O `/promote qa` seguinte numera acima da
+  versão do fix (relação com o plano `promote-base-from-changelog`).
+- **D-20, o CHANGELOG ao chegar no `developer` (1.7).** Substitui D-12. Recomendado:
+  1. O `CHANGELOG.md` nunca é resolvido pelo merge de texto do git na descida: o fluxo escreve o arquivo a partir do
+     de baixo (já existe: `flow-bugfix.py down-changelog`).
+  2. A seção lançada do fix entra no lugar da sua versão, entre as seções lançadas, nunca em `Unreleased` (já existe).
+  3. Novo: uma entrada de `Unreleased` igual a uma entrada da seção que entrou sai de `Unreleased`, porque já foi
+     lançada; um grupo que fica vazio sai junto. Isso fecha o caso real, em que entradas da versão do fix apareceram
+     de novo em `Unreleased`.
+  4. Novo: uma entrada parecida, mas não igual, fica como está, e o quadro final da descida a lista para a pessoa
+     conferir. O fluxo não reescreve texto.
+  5. Primeiro um teste que reproduz o caso real; a correção vem depois.
 
 ## Steps propostos
 
@@ -231,7 +263,7 @@ estes steps na ordem, cada um nas bibliotecas genéricas ("A arquitetura"):
 | # | Step | Itens | Depende de |
 | --- | --- | --- | --- |
 | 1 | push por ref na biblioteca de push, `merge-tree` como leitura no julgamento de lugar, comando entregue como arquivo | 1.4, 1.10, 1.16 | nada além do pedido |
-| 2 | o registro da descida: os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16 | `bugfix-migration` no `developer` |
+| 2 | o registro da descida: a versão de patch e os formatos novos na tabela, a tag, o aviso, o CHANGELOG, o pacote de análise | 1.6, 1.12, 1.7, 1.11, D-16, D-19, D-20 | `bugfix-migration` no `developer` |
 | 3 | vários repositórios num fix, a versão de pré-lançamento de um artefato, um `/merge` para vários works, teste só da diferença, a publicação no git e a descida automáticas até o fim, sem pergunta | 1.1, 1.8, 1.9, 1.5, D-14, D-17, D-18, passo 7 | o step 2 |
 
 Fora do pedido: o plano `work-sibling-clones` (1.13, 1.14, 1.15), independente; a publicação no ambiente (1.2, 1.3),
