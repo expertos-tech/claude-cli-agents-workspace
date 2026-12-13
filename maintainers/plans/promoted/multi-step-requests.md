@@ -75,8 +75,11 @@ step lido pelos seguintes; a cópia Docker mantida; a transição de reparo), se
 - Steps podem ser acrescentados, divididos ou reordenados com o request rodando (um request sem steps ganha steps; um
   step vira dois), por `index set <name> steps=...`, num commit próprio (`chore(requests): steps of <name>`) conferido
   por `index shape --steps`: só `steps` e as suas entradas de `history` mudam, e um step `done` nunca muda. O
-  cabeçalho `### step<n>:` do arquivo muda antes, como hoje (`index check` confere os dois). Um start-over
-  (`close --discard --start-over`), que apaga o work branch, volta todos os steps a `pending`: o código deles sumiu.
+  cabeçalho `### step<n>:` do arquivo muda antes, como hoje (`index check` confere os dois). Um step `done`
+  cujo `sha` não está no work branch não conta como `done`: quando `open --request` abre o request num work branch
+  novo, depois de `close --discard` (com ou sem `--start-over`), esses steps voltam a `pending` num commit de registros
+  de step; na manutenção os registros ficavam no branch antigo e `developer` os tem como foram criados, então nada é
+  commitado.
 - Num request com mais de um step, `index set --step <id> status=done` recusa um step sem a seção
   `## Stopped — <id> — <yyyy-mm-dd>` no arquivo.
 

@@ -2013,7 +2013,7 @@
       "name": "multi-step-requests",
       "path": "maintainers/requests/to-do/multi-step-requests.md",
       "status": "to-do",
-      "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested and reviewed on its own difference, and leaves a summary the next steps read",
+      "summary": "a request with several steps enters developer and dev only after its last step: each step starts from the current developer, is tested on what it changed and reviewed on what no review saw, and leaves a summary the next steps read",
       "keywords": [
         "steps",
         "multi-step",

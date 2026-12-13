@@ -539,7 +539,7 @@
       "name": "multi-step-requests",
       "path": "maintainers/plans/promoted/multi-step-requests.md",
       "status": "promoted",
-      "summary": "a request with several steps enters developer only after its last step: each step reviewed on its own difference, started from the current developer, its summary read by the next ones",
+      "summary": "a request with several steps enters developer only after its last step: each step tested on what it changed and reviewed on what no review saw, started from the current developer, its summary read by the next ones",
       "keywords": [
         "steps",
         "multi-step",

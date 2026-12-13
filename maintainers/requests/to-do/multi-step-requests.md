@@ -50,9 +50,11 @@ the next steps read. A request with one step or none works as today.
   final merge's own checks and review. Phase 2 works as today.
 - BR-8: Steps may be added, split or reordered while the request runs (a request with no steps gains them; a step
   becomes two), in a commit of their own (`chore(requests): steps of <name>`) checked by the index: only the steps and
-  their history change, and a step `done` never changes but by a start-over: a start-over
-  (`close --discard --start-over`), whose work branch is deleted, puts every step back to `pending` in the same kind of
-  commit, since their code is gone.
+  their history change, and a step `done` never changes. A step `done` whose `sha` is not in the work branch (not an
+  ancestor of its `HEAD`) does not count as `done`: when `open --request` opens the request on a new work branch, after
+  `close --discard` with or without `--start-over`, those steps go back to `pending` in one commit of step records; in
+  the maintenance the step records lived on the old branch and `developer` holds them as added, so nothing is
+  committed.
 - BR-9: The task's Docker copy is kept between steps: closing a step does not destroy it, and the next step updates it
   in place, with the same group and ports, also when the work folder was recreated by `--resume`. Only the final phase
   2 or `close --discard` destroys it. Each step's closing board gives its addresses.
@@ -99,7 +101,8 @@ the next steps read. A request with one step or none works as today.
   review covered only what came after the last step's `sha`.
 - AC-9: Given a request with one step or none, then everything behaves as today.
 - AC-10: Given a running request with no steps, when the session adds steps, then the index records them in one checked
-  commit; given a change to a step already `done`, then it is refused.
+  commit; given a change to a step already `done`, then it is refused; given a request with `step1` done that was
+  discarded, when `open --request` opens it on a new work branch from the base, then `step1` is `pending` again.
 - AC-11: Given the Docker copy of `step1`, when `step2` starts and publishes, also after `--resume`, then the same group
   and ports are updated, not a new group; when the final phase 2 runs, then the copy is destroyed.
 - AC-12: Given a request in `dev` with `step3` pending, when the repair runs, then it is in `doing` after one checked
@@ -162,7 +165,8 @@ Proofs: `bash tests/test-caw-work.sh`.
 - Open: the `base` of a step. Decided: the work branch's `HEAD` when the step starts, after BR-3's merge; it bounds the
   step's tests, while its review starts at the last reviewed point (BR-11). Reason: the tests read what the step
   changed, and the review everything no review saw.
-- Open: the steps of a request started over. Decided: every step back to `pending`. Reason: the start-over deletes
-  the work branch, so no step's code is left.
+- Open: the steps of a request discarded or started over. Decided: back to `pending` when it opens on a new work
+  branch without their code. Reason: a step whose code is not in the branch would let the request reach `developer`
+  without it.
 - Open: acceptance criteria. Decided: AC-1 to AC-14, from the owner's text, with the plan's improvements. Reason: the
   owner's criteria, rewritten for BR-2 and BR-5.
