@@ -203,7 +203,7 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
   decisão ou termina avisa por `AskUserQuestion` e por notificação do sistema. O nome está "a confirmar" no
   levantamento.
 - **D-14, versões de um artefato durante o fix.** Removida pelo owner: um fix não muda nada ao redor enquanto acontece
-  ("Decisões do owner").
+  ("Decisões do owner"). Na subida, o artefato ganha a versão de D-19, como qualquer repositório do fix.
 - **D-15, o nome do branch de descida.** Decidido pelo owner: fica como está, `fix-qa-<sha>/<slug>` e
   `fix-main-<sha>/<slug>` (`git-flow.json`, tipos `fix-qa-down` e `fix-main-down`), que já carregam o hash. Nada muda.
 - **D-16, a tag da descida.** Decidido (a recomendação). O owner pede a tag no `developer`. Num fix de `main` são dois merges (`qa` e
@@ -217,12 +217,14 @@ quando quiser. Só uma lacuna (seção "Lacunas") ainda pede resposta.
 - **D-18, o artefato e quem depende dele, na subida.** Removida com D-14. A publicação na ordem das dependências, que
   já existe, fica como está.
 - **D-19, a versão de um fix: um patch da versão publicada.** Decidido pelo owner: o fix sobe o patch da versão
-  publicada e mantém o tipo dela. O que o identifica como fix é o texto do commit na tag e o CHANGELOG.
+  publicada e mantém o tipo dela, em todo repositório do fix, artefato ou aplicação: o próximo patch disponível (o
+  terceiro número; uma versão que uma tag já usa passa para a seguinte), no formato de versão que o repositório já usa.
+  O que o identifica como fix é o texto do commit na tag e o CHANGELOG.
 
   | Branch | Publicada | O fix publica |
   | --- | --- | --- |
-  | `main` | `v1.4.0` | `v1.4.1` |
-  | `qa` | `v1.4.0-rc.2` | `v1.4.1-rc.1` |
+  | `main` | `v1.4.1` | `v1.4.2` |
+  | `qa` | `v1.4.1-rc.4` | `v1.4.2-rc.1` |
 
   Hoje um fix de `qa` gera `rc.N+1` da mesma versão e renomeia a seção do candidato no CHANGELOG (`flow-bugfix.py`,
   "renamed in place"). Com o patch, a seção publicada fica intacta (uma seção lançada nunca é editada) e o fix ganha a
