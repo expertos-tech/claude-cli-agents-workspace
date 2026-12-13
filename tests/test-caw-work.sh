@@ -197,6 +197,64 @@ test_open_pushes_a_branch_with_hooks() {
   [ ! -e "$R/.work/clones/$W" ]; check "no second clone" $?
 }
 
+# The owner of a clone (caw.session, in the clone's own configuration), as the product's open records aiwp.session.
+owner_of() { git -C "$1" config --local --get caw.session 2>/dev/null || echo none; }
+
+# BR-20: open records the session as the clone's owner, new or reused; a session that opens it again becomes its owner;
+# with no session id, or one that is not an id, the owner stays as it is.
+test_open_records_the_session_as_owner() {
+  fixture
+  run open "$B"
+  rc_is 0
+  eq "no session, no owner" none "$(owner_of "$C")"
+  CLAUDE_CODE_SESSION_ID="not/an id" run open "$B"
+  rc_is 0
+  has "(already open)"
+  eq "not a session id, no owner" none "$(owner_of "$C")"
+  local other="$R/.work/clones/$TODAY-other-change/claude-cli-agents-workspace"
+  CLAUDE_CODE_SESSION_ID=session-a.1 run open feat/other-change
+  rc_is 0
+  has "pushed: feat/other-change"
+  eq "a new clone is the session's" session-a.1 "$(owner_of "$other")"
+  CLAUDE_CODE_SESSION_ID=session-b_2 run open feat/other-change
+  rc_is 0
+  has "(already open)"
+  eq "reopened by another session, the owner moves" session-b_2 "$(owner_of "$other")"
+  run open feat/other-change
+  rc_is 0
+  eq "reopened with no session, the owner stays" session-b_2 "$(owner_of "$other")"
+  CLAUDE_CODE_SESSION_ID=session-c run open "$B"
+  rc_is 0
+  eq "a clone with no owner gets the session that reopens it" session-c "$(owner_of "$C")"
+  eq "the other clone keeps its owner" session-b_2 "$(owner_of "$other")"
+  eq "the root holds no owner" none "$(git -C "$R" config --local --get caw.session 2>/dev/null || echo none)"
+}
+
+# AC-13: the product's session-clones.py lists, with the maintenance's namespace, the clone open records for the
+# session once it holds a commit ahead of origin/<caw.base>; the product's namespace on the same clones and session
+# gives the same set.
+test_session_clones_lists_the_opened_clone() {
+  fixture
+  local lister="$HERE/../workspace/scripts/session-clones.py" head
+  clones() { # session, namespace
+    python3 -I -B "$lister" --root "$R" --session "$1" --namespace "$2" 2>&1
+  }
+  CLAUDE_CODE_SESSION_ID=session-a run open "$B"
+  rc_is 0
+  eq "owner recorded" session-a "$(owner_of "$C")"
+  eq "on its base, not listed" "" "$(clones session-a caw)"
+  commit_in note.txt "a change"
+  rc_is 0
+  head="$(git -C "$C" rev-parse HEAD)"
+  eq "a commit ahead, listed" "$(printf '%s\t%s' "$W/claude-cli-agents-workspace" "$head")" "$(clones session-a caw)"
+  eq "another session's clone is not listed" "" "$(clones session-b caw)"
+  # The same clones in the product's namespace (aiwp.session, aiwp.base) give the same set.
+  git -C "$C" config aiwp.session "$(git -C "$C" config --local --get caw.session)"
+  git -C "$C" config aiwp.base "$(git -C "$C" config --local --get caw.base)"
+  eq "product and maintenance namespaces agree" "$(clones session-a aiwp)" "$(clones session-a caw)"
+  eq "product namespace, another session" "" "$(clones session-b aiwp)"
+}
+
 test_open_refuses_bad_names() {
   fixture
   run open developer
