@@ -2077,11 +2077,193 @@ test_the_takeover_of_a_gone_lock_has_one_winner() {
   done
 }
 
+# --- One /merge covers the session's ready clones (the cover lines the hook writes with the order) -----------------
+
+# Opens <work> on <repo>s with branch feat/<work without its date>, owned by session $1 (aiwp.session, as an open run
+# from that session writes it).
+owned_open() { # session, work, repo...
+  local id="$1" work="$2" repo
+  shift 2
+  (cd "$R" && bash scripts/aiwp-cmds.sh open "$work" "$@" --branch "feat/${work#????-??-??-}" >/dev/null 2>&1)
+  for repo in "$@"; do git -C "$R/.work/clones/$work/${repo//\//--}" config aiwp.session "$id"; done
+}
+cover_head() { git -C "$R/.work/clones/$1" rev-parse HEAD; }
+
+# AC-1: a session owning three clones of three works, each a commit ahead: the hook writes one order and three cover
+# lines in one append, and each phase 2 passes in turn.
+test_one_order_covers_the_ready_clones_of_every_work() {
+  fixture
+  local orders="$R/.history/merge-orders/sess-1" w1=2026-12-13-billing-one w2=2026-12-13-billing-two \
+    w3=2026-12-13-billing-three clone
+  nested_project web
+  nested_project api
+  owned_open sess-1 "$w1" app
+  owned_open sess-1 "$w2" web
+  owned_open sess-1 "$w3" api
+  checked "$w1" app one.txt
+  checked "$w2" web two.txt
+  checked "$w3" api three.txt
+  typed sess-1 "/merge"
+  # The cover lines come sorted by work and clone: one, three, two.
+  eq "an order and its three cover lines" "order;cover	$w1/app	$(cover_head "$w1/app");cover	$w3/api	$(cover_head "$w3/api");cover	$w2/web	$(cover_head "$w2/web");" \
+    "$(awk -F '\t' '{ printf "%s;", ($1 == "order") ? $1 : $0 }' "$orders")"
+  for clone in "$w1/app" "$w2/web" "$w3/api"; do
+    in_session sess-1 gate --merge "$clone" "$(cover_head "$clone")"
+    rc_is 0
+    has "merged: $(cover_head "$clone") into developer"
+  done
+  eq "three merges under the one order" 3 "$(grep -c '^merged	' "$orders")"
+}
+
+# AC-2: a clone of another session, a work opened after the order and a clone with no commit ahead when the order was
+# typed are refused as not covered, naming the clone; no destination moves.
+test_a_clone_the_order_does_not_cover_is_refused() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" dev0 w1=2026-12-13-billing-one \
+    other=2026-12-13-billing-other idle=2026-12-13-billing-idle later=2026-12-13-billing-later clone
+  owned_open sess-1 "$w1" app
+  owned_open sess-2 "$other" app
+  owned_open sess-1 "$idle" app
+  checked "$w1" app one.txt
+  checked "$other" app two.txt
+  typed sess-1 "/merge"
+  eq "only the ready clone of the session is covered" "cover	$w1/app" "$(grep '^cover' "$R/.history/merge-orders/sess-1" | cut -f 1,2)"
+  owned_open sess-1 "$later" app
+  checked "$idle" app three.txt
+  checked "$later" app four.txt
+  dev0="$(remote_sha developer)"
+  for clone in "$other/app" "$idle/app" "$later/app"; do
+    in_session sess-1 gate --merge "$clone" "$(cover_head "$clone")"
+    rc_is 1
+    has "$refused: $clone is not covered by the last /merge"
+    has "needs a new /merge from the person"
+  done
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  # A clone of another session taken over after the order (opened again by this session) is not covered either.
+  owned_open sess-1 "$other" app
+  in_session sess-1 gate --merge "$other/app" "$(cover_head "$other/app")"
+  rc_is 1
+  has "$other/app is not covered by the last /merge"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+}
+
+# AC-3: a clone already merged under the order is refused as already merged; the resumption of that same merge (the
+# destination already at its sha) goes on, also after the order ended.
+test_a_covered_clone_merges_once_and_its_merge_resumes() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" sha w1=2026-12-13-billing-one
+  owned_open sess-1 "$w1" app
+  checked "$w1" app one.txt
+  sha="$(cover_head "$w1/app")"
+  typed sess-1 "/merge"
+  : >"$R/projects/app/.git/index.lock"
+  in_session sess-1 gate --merge "$w1/app" "$sha"
+  rc_is 1
+  has "merged: $sha into developer"
+  in_session sess-1 gate --end-order
+  rc_is 0
+  rm -f "$R/projects/app/.git/index.lock"
+  in_session sess-1 gate --merge "$w1/app" "$sha"
+  rc_is 0
+  has "resumed: developer of the remote is already at $sha"
+  has "closing check: passed"
+  eq "the merge recorded once" 1 "$(grep -c "^merged	.*	$w1/app	$sha\$" "$R/.history/merge-orders/sess-1")"
+  in_session sess-1 gate --merge "$w1/app" "$sha"
+  rc_is 1
+  has "$refused: the last /merge already merged $w1/app"
+}
+
+# AC-4 and BR-6: gate --end-order ends the last order: a covered clone not merged yet is refused and asks for a new
+# /merge; it is idempotent, never creates a file, and outside a session changes nothing; a new /merge covers again.
+test_an_ended_order_takes_no_more_clones() {
+  fixture
+  local refused="refused: the merge happens only when the person types /merge in this session" orders dev0 \
+    w1=2026-12-13-billing-one
+  orders="$R/.history/merge-orders/sess-1"
+  in_session sess-1 gate --end-order
+  rc_is 0
+  has "no /merge from this session: no order to end"
+  [ ! -e "$orders" ]; check "no order file created" $?
+  in_session "" gate --end-order
+  rc_is 0
+  has "no /merge order to end"
+  in_session ../x gate --end-order
+  rc_is 1
+  owned_open sess-1 "$w1" app
+  checked "$w1" app one.txt
+  typed sess-1 "/merge"
+  in_session sess-1 gate --end-order
+  rc_is 0
+  has "ended: the last /merge of this session"
+  in_session sess-1 gate --end-order
+  rc_is 0
+  has "ended already"
+  eq "one ended line" 1 "$(grep -c '^ended	' "$orders")"
+  dev0="$(remote_sha developer)"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 1
+  has "$refused: the last /merge was ended (gate --end-order); a merge now needs a new /merge from the person"
+  eq "developer unchanged" "$dev0" "$(remote_sha developer)"
+  typed sess-1 "/merge"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 0
+  has "merged: $(cover_head "$w1/app") into developer"
+}
+
+# AC-5 and BR-5: an order with no cover line (an older hook, a listing that failed) keeps the rule before them: it
+# binds to the first work it merges, each clone once; an ended one is refused too.
+test_an_order_with_no_cover_line_binds_to_the_first_work() {
+  fixture
+  local orders w1=2026-12-13-billing-one w2=2026-12-13-billing-two
+  orders="$R/.history/merge-orders/sess-1"
+  owned_open sess-1 "$w1" app
+  owned_open sess-1 "$w2" app
+  checked "$w1" app one.txt
+  mkdir -p "${orders%/*}"
+  printf 'order\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$orders"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 0
+  checked "$w2" app two.txt
+  in_session sess-1 gate --merge "$w2/app" "$(cover_head "$w2/app")"
+  rc_is 1
+  has "the last /merge took in the work $w1; $w2 is another work"
+  printf 'order\t%s\nended\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" >>"$orders"
+  in_session sess-1 gate --merge "$w2/app" "$(cover_head "$w2/app")"
+  rc_is 1
+  has "the last /merge was ended"
+}
+
+# AC-7: two covered works of the same repository: after the first enters, the second's phase 2 with its old sha is
+# refused as moved after phase 1; phase 1 again (which merges the destination in, a new sha) and it enters under the
+# same order: the cover line names the clone, its sha is a record only.
+test_two_covered_works_of_one_repository_enter_in_turn() {
+  fixture
+  local w1=2026-12-13-billing-one w2=2026-12-13-billing-two old
+  owned_open sess-1 "$w1" app
+  owned_open sess-1 "$w2" app
+  checked "$w1" app one.txt
+  checked "$w2" app two.txt
+  old="$(cover_head "$w2/app")"
+  typed sess-1 "/merge"
+  in_session sess-1 gate --merge "$w1/app" "$(cover_head "$w1/app")"
+  rc_is 0
+  in_session sess-1 gate --merge "$w2/app" "$old"
+  rc_is 1
+  has "moved after phase 1"
+  gate gate "$w2/app" --test "test -f two.txt"
+  rc_is 0
+  [ "$(cover_head "$w2/app")" != "$old" ]; check "phase 1 again made a new sha" $?
+  in_session sess-1 gate --merge "$w2/app" "$(cover_head "$w2/app")"
+  rc_is 0
+  has "merged: $(cover_head "$w2/app") into developer"
+}
+
 test_usage() {
   fixture
   gate --help
   rc_is 0
   has "gate --merge <work>/<clone> <sha>"
+  has "gate --end-order"
   has "checkpoint <repo>"
   hasnt_out "release <repo>"
   hasnt_out "hotfix"
@@ -2093,6 +2275,8 @@ test_usage() {
   gate gate
   rc_is 2
   gate gate --merge "$W/app"
+  rc_is 2
+  gate gate --end-order now
   rc_is 2
   gate nope
   rc_is 2

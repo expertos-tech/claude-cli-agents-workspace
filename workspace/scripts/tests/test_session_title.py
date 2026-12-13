@@ -1068,6 +1068,84 @@ class MergeOrderTests(unittest.TestCase):
         self.assertEqual(len(lines), 8)
         self.assertTrue(all(line.startswith('order\t') for line in lines))
 
+    def ready_clone(self, work, name, session='s-1'):
+        """Makes <root>/.work/clones/<work>/<name>, owned by the session (aiwp.session) and one commit ahead of
+        origin/developer (aiwp.base), as aiwp-cmds.sh open and a commit leave it. Returns its HEAD sha."""
+        path = os.path.join(self.root, '.work', 'clones', work, name)
+        os.makedirs(path)
+        with mock.patch.dict(os.environ, GIT_ENV):
+            for args in (
+                ('init', '-q', '-b', 'feat/x'),
+                ('commit', '-q', '--allow-empty', '-m', 'base'),
+                ('update-ref', 'refs/remotes/origin/developer', 'HEAD'),
+                ('commit', '-q', '--allow-empty', '-m', 'change'),
+                ('config', 'aiwp.session', session),
+                ('config', 'aiwp.base', 'developer'),
+            ):
+                subprocess.run(['git', '-C', path, *args], check=True, capture_output=True)
+            return subprocess.run(
+                ['git', '-C', path, 'rev-parse', 'HEAD'], check=True, capture_output=True, text=True
+            ).stdout.strip()
+
+    def test_a_plain_merge_records_the_ready_clones_in_the_same_write(self):
+        """AC-1: one order line, then one cover line per ready clone of the session, in one write."""
+        heads = {
+            '2026-12-13-billing-one/app': self.ready_clone('2026-12-13-billing-one', 'app'),
+            '2026-12-13-billing-three/api': self.ready_clone('2026-12-13-billing-three', 'api'),
+            '2026-12-13-billing-two/web': self.ready_clone('2026-12-13-billing-two', 'web'),
+        }
+        self.ready_clone('2026-12-13-billing-other', 'app', session='s-2')
+        writes = []
+        real_write = os.write
+
+        def counted(descriptor, data):
+            """os.write, counting the calls."""
+            writes.append(data)
+            return real_write(descriptor, data)
+
+        with mock.patch.object(title.os, 'write', side_effect=counted):
+            self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        self.assertEqual(len(writes), 1)
+        lines = self.orders()
+        self.assertRegex(lines[0], r'^order\t\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$')
+        self.assertEqual(lines[1:], [f'cover\t{clone}\t{head}' for clone, head in heads.items()])
+        self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-2'}, self.root))
+        self.assertEqual([line.split('\t')[1] for line in self.orders('s-2')[1:]], ['2026-12-13-billing-other/app'])
+
+    def test_only_a_plain_merge_lists_the_clones(self):
+        """AC-6: a /merge with an argument, /promote, /bugfix and any other prompt never run the listing."""
+        self.ready_clone('2026-12-13-billing-one', 'app')
+        with mock.patch.object(title, 'cover_lines', return_value='') as listing:
+            for prompt in ('/merge 2026-12-13-billing-one/app', '/promote qa', '/bugfix main', 'hello', '/mergex'):
+                title.record_merge_order({'prompt': prompt, 'session_id': 's-1'}, self.root)
+            listing.assert_not_called()
+            title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root)
+            listing.assert_called_once_with(self.root, 's-1')
+        self.assertEqual(self.orders()[0].split('\t')[2:], ['text', '-'])
+        self.assertFalse(any(line.startswith('cover') for line in self.orders()))
+
+    def test_a_listing_that_fails_leaves_the_order_alone(self):
+        """AC-6, BR-3: a listing that raises, times out, fails or prints what is no clone line records the plain
+        order line alone, and the prompt goes on."""
+        self.ready_clone('2026-12-13-billing-one', 'app')
+        failed = subprocess.CompletedProcess([], 1, stdout='2026-12-13-billing-one/app\t' + 'a' * 40 + '\n')
+        garbage = subprocess.CompletedProcess([], 0, stdout='no clone\nx/y\tnot-a-sha\n../a\t' + 'a' * 40 + '\n')
+        for fake in (
+            mock.patch.object(title, 'cover_lines', side_effect=RuntimeError('boom')),
+            mock.patch.object(title.subprocess, 'run', side_effect=subprocess.TimeoutExpired('x', 3)),
+            mock.patch.object(title.subprocess, 'run', side_effect=OSError('no python')),
+            mock.patch.object(title.subprocess, 'run', return_value=failed),
+            mock.patch.object(title.subprocess, 'run', return_value=garbage),
+        ):
+            with fake:
+                self.assertTrue(title.record_merge_order({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        lines = self.orders()
+        self.assertEqual(len(lines), 5)
+        self.assertTrue(all(line.startswith('order\t') and line.count('\t') == 1 for line in lines))
+        with mock.patch.object(title, 'title_for', return_value=None):
+            self.assertIsNone(title.hook_output({'prompt': '/merge', 'session_id': 's-1'}, self.root))
+        self.assertEqual(self.orders()[-1].split('\t')[0], 'cover')
+
 
 SCRIPTS = Path(__file__).resolve().parent.parent
 MARK = '<!-- AI-WORKSPACE-PROJECT {} -->'
