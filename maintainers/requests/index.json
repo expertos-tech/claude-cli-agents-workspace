@@ -120,8 +120,8 @@
     {
       "kind": "request",
       "name": "2026-12-10-bugfix-migration",
-      "path": "maintainers/requests/to-do/2026-12-10-bugfix-migration.md",
-      "status": "to-do",
+      "path": "maintainers/requests/dev/2026-12-10-bugfix-migration.md",
+      "status": "dev",
       "summary": "a fix of qa or main keeps migration records: how each correction applies to the branch below, followed and recorded by its way down",
       "keywords": [
         "bugfix",
@@ -137,11 +137,23 @@
           "event": "status",
           "from": null,
           "to": "to-do"
+        },
+        {
+          "at": "2026-12-13T06:46:09Z",
+          "event": "status",
+          "from": "to-do",
+          "to": "dev"
         }
       ],
       "target": "both",
       "ready": true,
       "type": "feat",
+      "repos": [
+        {
+          "name": "claude-cli-agents-workspace",
+          "sha": "c7d31f907a653fcb44615fac7cbb69017de13e41"
+        }
+      ],
       "steps": [
         {
           "id": "step1",
